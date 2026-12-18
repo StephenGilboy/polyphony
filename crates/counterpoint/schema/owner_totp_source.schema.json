@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerTotpSource",
+  "description": "Which TOTP secret checks Owner codes (FER-0012, D-374).",
+  "oneOf": [
+    {
+      "description": "The deploy's `OWNER_TOTP_SECRET`: no Live enrolment, or one a newer\ndeploy secret outranks (the bootstrap reset).",
+      "type": "string",
+      "const": "Deploy"
+    },
+    {
+      "description": "The Live enrolment Fermata holds: it was made over the deploy secret\nin force now. If the shell can't unseal it, no code is checked (fail\nclosed); it never falls back to the deploy secret.",
+      "type": "string",
+      "const": "Stored"
+    },
+    {
+      "description": "No deploy secret: Private scopes are refused (D-330), whatever is\nstored.",
+      "type": "string",
+      "const": "Absent"
+    }
+  ]
+}

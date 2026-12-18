@@ -24,7 +24,6 @@
 //                                               Access facts and storage ids (access-facts.sh); apply
 //                                               D1 migrations first and prepare held Workers' storage
 //   cli.mjs workers production --result <file>
-//   cli.mjs with-staging-totp -- <command...>   runs it with POLYPHONY_STAGING_TOTP_SECRET (D-170)
 //   cli.mjs with-workers-dev <staging|production> -- <command...>
 //                                               runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN and
 //                                               POLYPHONY_PREVIEW_VERSIONS (each Worker's live version
@@ -38,7 +37,7 @@ import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
-import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
+import { readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
@@ -363,11 +362,6 @@ const commands = {
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);
     return problems.length ? 1 : 0;
   },
-  "with-staging-totp"(argv) {
-    const secret = deriveStagingTotpSecret(process.env.TF_STATE_PASSPHRASE);
-    mask(secret);
-    return runWith({ POLYPHONY_STAGING_TOTP_SECRET: secret }, argv);
-  },
   // The subdomain and each Worker's live version ids for the live checks'
   // reachability scenarios (OPS-0003). Read only when the environment has
   // Workers; a Worker that doesn't exist gets no ids, which the scenario fails.
@@ -400,7 +394,7 @@ const commands = {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (!Object.hasOwn(commands, cmd)) {
-  console.error("usage: cli.mjs summary|digest|may-promote|drift-enabled|dry-run|workers|with-staging-totp|with-workers-dev ...");
+  console.error("usage: cli.mjs summary|digest|may-promote|drift-enabled|dry-run|workers|with-workers-dev ...");
   process.exit(2);
 }
 try {
