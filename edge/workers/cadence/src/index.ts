@@ -9,6 +9,8 @@ import { authorityFor } from "./shell/authority.ts";
 import { type Cadence, type WaitUntil, createCadence } from "./shell/mcp.ts";
 
 export { MotifRegistry } from "./shell/registry/durable_object.ts";
+// Overture's chat door (OVT-0003, D-82): the chat model Scope set, the chat Subject and Grant, Lockdown on every call.
+export { PublicChat } from "./shell/public_chat.ts";
 
 const instances = new WeakMap<object, Cadence>();
 

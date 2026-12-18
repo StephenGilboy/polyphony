@@ -3,7 +3,9 @@
 // token's name, shaped like Fermata's TokenAnswer (edge/workers/fermata/
 // src/domain/oauth/index.ts; test/auth/fermata-contract.test.ts feeds
 // Fermata's own tokenAnswer() output to Cadence's readAnswer), and counts
-// the calls it gets, in all and per token. Plain JS: no imports beyond the
+// the calls it gets, in all and per token. It also keeps every last-used
+// report it gets (D-09), in order, so a test can see one cross the real
+// binding (FU-759). Plain JS: no imports beyond the
 // runtime's own.
 import { WorkerEntrypoint } from "cloudflare:workers";
 
@@ -31,6 +33,7 @@ const ANSWERS = {
 
 let calls = 0;
 const perToken = new Map();
+const lastUsed = [];
 
 export class TokenAuthority extends WorkerEntrypoint {
   async validateToken(token) {
@@ -40,8 +43,21 @@ export class TokenAuthority extends WorkerEntrypoint {
     const answer = Object.hasOwn(ANSWERS, token) ? ANSWERS[token] : () => ({ ok: false });
     return answer(n);
   }
+  // OVT-0003: Lockdown was never pressed. Tests that need it on or unknown pass their own FERMATA.
+  async lockdownState() {
+    return "off";
+  }
   async callCount(token) {
     return token === undefined ? calls : (perToken.get(token) ?? 0);
+  }
+
+  // Fermata's answer: true when a row changed. The stand-in always says true.
+  async recordLastUsed(grantId) {
+    lastUsed.push(grantId);
+    return true;
+  }
+  async lastUsedReports() {
+    return [...lastUsed];
   }
 }
 

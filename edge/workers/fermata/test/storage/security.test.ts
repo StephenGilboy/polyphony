@@ -148,7 +148,7 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
     expect((await db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'audit_log_time_is_now'").first<{ n: number }>())?.n).toBe(1);
   });
 
-  it("all thirty-six storage triggers (four Audit log, one last-used, three Sign-in link, four link request, four Grants link request, one Grants session, one Owner code guess, three used step, one Pending owner grant, two backup set, four backup code, six Lockdown row, two hold mark) exist after the migrations", async () => {
+  it("all thirty-nine storage triggers (four Audit log, one last-used, three Sign-in link, four link request, four Grants link request, one Grants session, one Owner code guess, three used step, one Pending owner grant, two backup set, four backup code, three Authenticator enrolment, six Lockdown row, two hold mark) exist after the migrations", async () => {
     const names = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all<{ name: string }>()).results.map((r) => r.name);
     expect(names).toEqual([
       "audit_log_no_replace",
@@ -174,6 +174,9 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
       "owner_backup_sets_fixed",
       "owner_backup_sets_no_delete",
       "owner_code_failures_fixed",
+      "owner_totp_enrolments_born_pending",
+      "owner_totp_enrolments_fixed",
+      "owner_totp_enrolments_no_delete",
       "owner_totp_state_forward",
       "owner_totp_state_no_delete",
       "owner_totp_state_no_reset",
