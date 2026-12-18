@@ -71,7 +71,9 @@ async function session(f: F, subjectId = OWNER, verified = true): Promise<{ cook
   if (p === null) throw new Error("pages unconfigured");
   const id = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const hash = await keyedHash(p.key, grantsSessionHashInput(id));
-  await db.prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) VALUES (?1, ?2, ?3, ?4)").bind(hash, subjectId, Math.floor(Date.now() / 1000), verified ? 1 : 0).run();
+  // Made at the Fermata's clock: a wall-clock start a second past it reads as not yet live, and the Owner step then counts nothing.
+  const at = "clock" in f ? (f as G).clock.now : Math.floor(Date.now() / 1000);
+  await db.prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) VALUES (?1, ?2, ?3, ?4)").bind(hash, subjectId, at, verified ? 1 : 0).run();
   return { cookie: `${GRANTS_COOKIE}=${id}`, hash };
 }
 
