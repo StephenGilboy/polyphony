@@ -16,6 +16,7 @@ paths:
   - development/backlog/stories/ANT-0004-triage.md
   - development/backlog/stories/ANT-0008-antiphon-on-staging.md
   - edge/workers/overture/src/domain/legal/facts.ts
+  - development/scripts/tests/deploy/unit/workers.test.mjs
 depends_on: [ANT-0002, MOT-0001]
 decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99, D-100, D-101, D-103, D-104, D-123]
 blocked_by_oq: []
