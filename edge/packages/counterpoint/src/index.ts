@@ -27,6 +27,7 @@ import type { LockdownSwitch } from "./generated/lockdown_switch.ts";
 import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
+import type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
 import type { BackupDecision } from "./generated/owner_backup_decision.ts";
 import type { BackupFound } from "./generated/owner_backup_found.ts";
 import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -68,6 +69,7 @@ export type { LockdownSwitch } from "./generated/lockdown_switch.ts";
 export type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 export type { CodeDecision } from "./generated/owner_code_decision.ts";
 export type { OwnerAttempt } from "./generated/owner_attempt.ts";
+export type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
 export type { BackupDecision } from "./generated/owner_backup_decision.ts";
 export type { BackupFound } from "./generated/owner_backup_found.ts";
 export type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -949,6 +951,20 @@ export function codeWellFormed(code: string): Result<boolean> {
 export function alertWindowSince(now: number): Result<number> {
   if (!isTime(now)) return fail(MALFORMED);
   return rt.call(() => raw.alert_window_since(now));
+}
+
+/**
+ * Which secret checks Owner codes (FER-0012, D-374): `deployFingerprint` is
+ * the SHA-256 fingerprint (64 lower-case hex) of the deploy's
+ * OWNER_TOTP_SECRET, undefined when it is absent; `liveReplaces` the one the
+ * Live Authenticator enrolment recorded, undefined for none.
+ */
+export function ownerTotpSource(deployFingerprint: string | undefined, liveReplaces: string | undefined): Result<OwnerTotpSource> {
+  for (const v of [deployFingerprint, liveReplaces]) {
+    const problem = v === undefined ? undefined : rt.check(v);
+    if (problem) return fail(problem);
+  }
+  return rt.call(() => raw.owner_totp_source(deployFingerprint, liveReplaces));
 }
 
 /** Whether a Pending owner grant made at `createdAt` (Unix seconds) has expired at `now`. */

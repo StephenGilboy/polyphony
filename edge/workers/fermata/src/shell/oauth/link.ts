@@ -20,7 +20,7 @@ import { startSession } from "../grants_view/session.ts";
 import { lockdownGate } from "../lockdown/gate.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
-import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
+import { ownerTotpKeyFor } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { logFermata } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
@@ -142,7 +142,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
       async run(_request, authRequest, clientLabel, preview) {
         const pv = await preview(found.email);
         // FER-0007: a Held preview shows its Scopes and says a code follows, once the TOTP secret is configured.
-        const held = pv.kind === "Held" && (await ownerTotpKeyFrom(env)) !== null;
+        const held = pv.kind === "Held" && (await ownerTotpKeyFor(env, db, f.ownerSubjectId)) !== null;
         if (pv.kind !== "Granted" && !held) return { kind: "Denied" };
         const redirectHost = hostOf((authRequest as { redirectUri?: unknown }).redirectUri);
         const scopes = pv.kind === "Granted" || pv.kind === "Held" ? pv.scopes : [];
