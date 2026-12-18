@@ -1044,7 +1044,7 @@ function fillVar(env, k, v, hosts, facts) {
     return { ok: true, value: name };
   }
   if (OVERTURE_SITE_PLACEHOLDERS.includes(v)) {
-    const site = readOvertureSite(facts?.overtureSite);
+    const site = readOvertureSite(facts?.overtureSite, facts?.repoCounts);
     if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
     return { ok: true, value: overtureSiteValue(site.vars, v) };
   }

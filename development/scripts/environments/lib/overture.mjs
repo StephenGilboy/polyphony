@@ -6,7 +6,14 @@
 // disagree. A problem names the variable and the member, never the value.
 // Loaded only if the repo has Overture: a copy without edge/workers/ (the
 // deploy suite's "no Workers" run) still loads the deploy's libraries.
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 const overtureConfig = await import("../../../../edge/workers/overture/src/domain/config.ts").catch(() => null);
+
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 
 export const OVERTURE_SITE_VAR = "POLYPHONY_OVERTURE_SITE";
 
@@ -34,6 +41,62 @@ const OTHERS = {
   LICENCE_HOLDER: "Holder",
 };
 
+// FU-753 PR 2: a showcase fact may name a count instead of a value, and the
+// deploy fills the value from the commit it deploys, so the numbers on the
+// Home page never go stale and nobody types them.
+/** The counts a showcase fact can name: what each one counts in the deployed commit. */
+export const SHOWCASE_COUNTS = Object.freeze({
+  "pull-requests": "the pull requests merged into the deployed commit's history (squash merges, subject ending (#n))",
+  "rust-tests": "the #[test] functions in the Rust crates",
+  "decisions": "the numbered decision files in requirements/decisions/",
+});
+
+function rustFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.name === "target" || e.name.startsWith(".")) return [];
+    const p = join(dir, e.name);
+    return e.isDirectory() ? rustFiles(p) : e.name.endsWith(".rs") ? [p] : [];
+  });
+}
+
+/** The counts in the repository at `root`: { ok, counts } or { ok: false, reason }. Refuses a shallow clone, where the history is cut. */
+export function repoCounts(root = REPO) {
+  try {
+    if (execFileSync("git", ["-C", root, "rev-parse", "--is-shallow-repository"], { encoding: "utf8" }).trim() !== "false") {
+      return { ok: false, reason: "counting pull requests needs the whole history, and this clone is shallow (check out with fetch-depth: 0)" };
+    }
+    const subjects = execFileSync("git", ["-C", root, "log", "--format=%s", "HEAD"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n");
+    const tests = rustFiles(join(root, "crates")).reduce((n, f) => n + (readFileSync(f, "utf8").match(/#\[test\]/g) ?? []).length, 0);
+    const decisions = readdirSync(join(root, "requirements/decisions")).filter((f) => /^D-\d+.*\.md$/.test(f)).length;
+    return { ok: true, counts: { "pull-requests": subjects.filter((x) => /\(#\d+\)$/.test(x)).length, "rust-tests": tests, decisions } };
+  } catch {
+    return { ok: false, reason: "the repository's counts can't be read here" };
+  }
+}
+
+const formatCount = (n) => new Intl.NumberFormat("en-US").format(n);
+
+/** The showcase with each counted fact's value filled: { ok, showcase } or { ok: false, reason }. Counts are read once, only if a fact names one. */
+function fillCounts(showcase, counts) {
+  const facts = showcase?.facts;
+  if (!Array.isArray(facts) || !facts.some((f) => f !== null && typeof f === "object" && "count" in f)) return { ok: true, showcase };
+  let read;
+  const filled = [];
+  for (const f of facts) {
+    if (f === null || typeof f !== "object" || !("count" in f)) {
+      filled.push(f);
+      continue;
+    }
+    const keys = Object.keys(f).sort();
+    if (keys.length !== 2 || keys[0] !== "count" || keys[1] !== "label") return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase.facts: a counted fact has exactly a count and a label` };
+    if (typeof f.count !== "string" || !Object.hasOwn(SHOWCASE_COUNTS, f.count)) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase.facts names a count the deploy doesn't know; it knows ${Object.keys(SHOWCASE_COUNTS).join(", ")}` };
+    read ??= counts();
+    if (!read.ok) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase.facts: ${read.reason}` };
+    filled.push({ value: formatCount(read.counts[f.count]), label: f.label });
+  }
+  return { ok: true, showcase: { ...showcase, facts: filled } };
+}
+
 /** Overture's var value for each member: text as given, lists and objects as JSON; optional members left out are defaults ([] links, HSTS on, no showcase). */
 function varsOf(site) {
   const out = {};
@@ -48,8 +111,8 @@ function varsOf(site) {
   return out;
 }
 
-/** POLYPHONY_OVERTURE_SITE read and judged: { ok, vars } (Overture key -> var value) or { ok: false, reason }. Never echoes a value. */
-export function readOvertureSite(raw) {
+/** POLYPHONY_OVERTURE_SITE read and judged: { ok, vars } (Overture key -> var value) or { ok: false, reason }. Never echoes a value. `counts` reads the repository's counts (tests pass their own). */
+export function readOvertureSite(raw, counts = repoCounts) {
   if (typeof raw !== "string" || raw === "") return { ok: false, reason: `${OVERTURE_SITE_VAR} is not set` };
   let v;
   try {
@@ -70,7 +133,9 @@ export function readOvertureSite(raw) {
     if (v[m] !== undefined && !Array.isArray(v[m])) return { ok: false, reason: `${OVERTURE_SITE_VAR}.${m} must be a list` };
   }
   if (v.showcase !== undefined && (v.showcase === null || typeof v.showcase !== "object" || Array.isArray(v.showcase))) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase must be an object` };
-  const vars = varsOf(v);
+  const showcase = fillCounts(v.showcase, counts);
+  if (!showcase.ok) return showcase;
+  const vars = varsOf({ ...v, ...(v.showcase === undefined ? {} : { showcase: showcase.showcase }) });
   if (overtureConfig === null) return { ok: false, reason: `${OVERTURE_SITE_VAR} can't be checked: Overture isn't in this repo` };
   const parsed = overtureConfig.parseSiteConfig({ ...OTHERS, ...vars });
   if (!parsed.ok) {
@@ -82,8 +147,8 @@ export function readOvertureSite(raw) {
 }
 
 /** What is wrong with POLYPHONY_OVERTURE_SITE, or null. */
-export function overtureSiteProblem(raw) {
-  const r = readOvertureSite(raw);
+export function overtureSiteProblem(raw, counts = repoCounts) {
+  const r = readOvertureSite(raw, counts);
   return r.ok ? null : r.reason;
 }
 
