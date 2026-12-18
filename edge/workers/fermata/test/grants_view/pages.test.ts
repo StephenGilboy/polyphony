@@ -5,7 +5,9 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
-import { dateInWords, isoUtc, renderBackupCodes, renderForgotten, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { base32, otpauthUri } from "../../src/domain/owner_grant/enrolment.ts";
+import { setupQr } from "../../src/shell/grants_view/qr.ts";
+import { type AuthenticatorPanel, dateInWords, isoUtc, renderAuthenticatorDone, renderAuthenticatorSetup, renderBackupCodes, renderForgotten, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { assetsFrom } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 
@@ -114,7 +116,7 @@ describe("given the page registry (D-121)", () => {
   it("then it names the Grants pages beside the sign-in pages, each once", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
     for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/grants/owner", "/oauth/grants/backup-codes", "/oauth/grants/backup-codes/shown", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
-    expect(new Set(HTML_ROUTES).size).toBe(17);
+    expect(new Set(HTML_ROUTES).size).toBe(19);
   });
 
   it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {
@@ -255,5 +257,57 @@ describe("given Forget me ran, when the done page renders", () => {
     expect(html).toContain("The Audit log keeps");
     expect(html).not.toContain("Sign out");
     expect(html).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[a-z]/);
+  });
+});
+
+describe("given the Owner's authenticator (FER-0012, D-374)", () => {
+  const all = (authenticator: AuthenticatorPanel) => renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, authenticator } });
+
+  it("with the setup script's, then the panel says the first-run text and a named form posts one labelled code field", () => {
+    const html = all({ source: "deploy", since: null });
+    expect(html).toContain('<h2 id="authenticator">Authenticator</h2>');
+    expect(html).toContain("<p>Your authenticator is the one the setup script gave you. If you lose it, sign in, enter a backup code below and set up a new one here.</p>");
+    expect(html).toContain('<form method="post" action="/oauth/grants/authenticator" novalidate aria-label="Set up a new authenticator">');
+    expect(html).toContain('<input id="authenticator-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="authenticator-code-hint">');
+  });
+
+  it("with one set up here, then it says when", () => {
+    expect(all({ source: "stored", since: 1_797_000_000 })).toContain("<p>Your authenticator was set up here on 11 December 2026 at 14:40 UTC.</p>");
+  });
+
+  it("after an expired setup, unavailable, or a wrong code, then it says so (D-123)", () => {
+    expect(all({ source: "deploy", since: null, notice: "expired" })).toContain("That setup took longer than 10 minutes and was cancelled. Start again with a new code.");
+    expect(all({ source: "deploy", since: null, notice: "unavailable" })).toContain("Setting up a new authenticator isn&#39;t available right now.");
+    const html = all({ source: "deploy", since: null, error: "refused", typed: "12" });
+    expect(html).toMatch(/<title>Error: /);
+    expect(html).toContain('<li><a href="#authenticator-code">');
+    expect(html).toContain('aria-describedby="authenticator-code-hint authenticator-code-error" aria-invalid="true"');
+  });
+
+  it("then the setup page shows the key grouped, its QR and otpauth link, and the confirm form; without the key, only the form", () => {
+    const secret = "A".repeat(32);
+    const html = renderAuthenticatorSetup({ ...shell, secret, qr: setupQr("Example Site", secret) });
+    expect(html).toContain("Setup key: <code>AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA</code>");
+    expect(html).toContain(`otpauth://totp/Example%20Site:Owner?secret=${secret}&amp;issuer=Example%20Site`);
+    expect(html).toContain('<svg role="img" aria-label="QR code for your authenticator app"');
+    expect(html).toContain('<form method="post" action="/oauth/grants/authenticator/confirm" novalidate aria-label="Confirm your new authenticator">');
+    const again = renderAuthenticatorSetup({ ...shell, error: "refused" });
+    expect(again).not.toContain("<svg");
+    expect(again).not.toContain("Setup key");
+    expect(again).toContain('<li><a href="#confirm-code">');
+  });
+
+  it("then the done page says the old one stopped, with the new backup codes only when a set was made", () => {
+    expect(renderAuthenticatorDone({ ...shell })).toContain("Your new authenticator is set up. Codes from the old one no longer work.");
+    expect(renderAuthenticatorDone({ ...shell })).not.toContain("backup-codes");
+    const html = renderAuthenticatorDone({ ...shell, codes: ["ABCD-EFGH-JKLM-NPQR"] });
+    expect(html).toContain("The old backup codes no longer work.");
+    expect(html).toContain("<li><code>ABCD-EFGH-JKLM-NPQR</code></li>");
+  });
+
+  it("then base32 and the otpauth URI match RFC 4648 and the Key URI format", () => {
+    expect(base32(new TextEncoder().encode("foobar"))).toBe("MZXW6YTBOI");
+    expect(base32(new Uint8Array(20))).toBe("A".repeat(32));
+    expect(otpauthUri("A & B", "ABC")).toBe("otpauth://totp/A%20%26%20B:Owner?secret=ABC&issuer=A%20%26%20B&algorithm=SHA1&digits=6&period=30");
   });
 });

@@ -21,7 +21,7 @@ depends_on: [ANT-0002, MOT-0001]
 decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99, D-100, D-101, D-103, D-104, D-123]
 blocked_by_oq: []
 acceptance:
-  - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
+  - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send; antiphon.my_messages' input schema is closed, and the Message Tools' schema lists the Message keys and allows only answer values for any other key, which antiphon-core refuses unless it is a Field of the chosen Category's form"
   - "Given a partial Message with no Category, when antiphon.intake is called, then the Categories come back; with a Category, its Intake form, open Fields and Closing line come back; nothing is written anywhere"
   - "Until FU-090 lands, when any client calls antiphon.send, the Message is stored unconfirmed and no InputRequiredResult is returned"
   - "Given a stored Message, when antiphon.send returns, then the answer is the acknowledgement with the Message reference, the Category's Closing line and the Source line, and holds no Tag, Priority, summary or Fit hint result"
@@ -38,7 +38,7 @@ acceptance:
 security:
   - "Given claims signed for another Motif, missing, expired, tampered or with an unknown key, when any Tool is called, then it is refused and nothing is read or written (B3)"
   - "Given claims without antiphon:send, when any Tool is called, then it is refused"
-  - "Given a caller that names another Subject anywhere in the arguments, when antiphon.send or antiphon.my_messages runs, then the argument is refused by the closed schema and only the claims' Subject is used"
+  - "Given a caller that names another Subject anywhere in the arguments, when antiphon.send or antiphon.my_messages runs, then my_messages refuses it by its closed schema and the Message Tools refuse it as a key the chosen form doesn't define, and only the claims' Subject is used"
   - "Given a guessed or enumerated Message reference, when used by anyone through a public Tool, then no public Tool takes a reference, so there is nothing to probe"
   - "Given a sender over their hourly or daily limit, or the global daily cap reached, or the burst limit, when antiphon.send is called, then a fixed refusal comes back before any write or Queue message, and it doesn't say which limit; and given two concurrent sends at a limit, at most the limit is stored"
   - "Given a Blocked sender, when they send, then the answer is identical to anyone else's acknowledgement, in shape and timing class"

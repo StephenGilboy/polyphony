@@ -13,7 +13,8 @@
     "@cloudflare/workers-oauth-provider": "1.4.2",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*",
-    "@polyphony/site-shell": "workspace:*"
+    "@polyphony/site-shell": "workspace:*",
+    "uqr": "0.1.3"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",

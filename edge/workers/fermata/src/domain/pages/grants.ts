@@ -4,7 +4,8 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { BACKUP_NUDGE_BELOW, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
+import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
+import { grouped, otpauthUri } from "../owner_grant/enrolment.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
 
@@ -13,7 +14,30 @@ const FOOTER = "Signing in with your email only proves you can read it. You see 
 /** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
 export type OwnerSection =
   | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string }
-  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel };
+  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel; readonly authenticator?: AuthenticatorPanel };
+
+/**
+ * The Owner's authenticator on the verified view (FER-0012, D-374): the
+ * setup script's (deploy) or one set up here and since when, a notice
+ * (the last setup expired, or setting up is unavailable), and a code
+ * step's answer.
+ */
+export type AuthenticatorPanel = { readonly source: "deploy" | "stored"; readonly since: number | null; readonly notice?: "expired" | "unavailable"; readonly error?: OwnerStepError; readonly typed?: string };
+
+/** The enrol page (FER-0012): the new secret, shown once, and the confirm form; without `secret`, the confirm form alone after a wrong code. */
+export interface AuthenticatorSetupPage extends Shell {
+  /** The secret as base32 text, ungrouped, and its otpauth URI's QR code as inline SVG (the shell draws it; no image request). */
+  readonly secret?: string;
+  readonly qr?: string;
+  readonly error?: OwnerStepError;
+  /** The app's code can't pass yet: the code that started this used the same 30 seconds. */
+  readonly wait?: true;
+}
+
+/** The done page (FER-0012): and the new backup set, shown once, when the setup began with a backup code. */
+export interface AuthenticatorDonePage extends Shell {
+  readonly codes?: readonly string[];
+}
 
 /** Lockdown on the verified view (FER-0009): whether it is on and since when, and a code step's answer. */
 export type LockdownPanel = { readonly on: boolean; readonly since: number | null; readonly error?: OwnerStepError; readonly typed?: string };
@@ -259,6 +283,29 @@ ${b.error === undefined ? "" : `<p class="error" id="backup-code-error" data-err
 </section>`;
 }
 
+export const AUTHENTICATOR_FIRST = "Your authenticator is the one the setup script gave you. If you lose it, sign in, enter a backup code below and set up a new one here.";
+export const AUTHENTICATOR_EXPIRED = "That setup took longer than 10 minutes and was cancelled. Start again with a new code.";
+const AUTHENTICATOR_UNAVAILABLE = "Setting up a new authenticator isn't available right now. Your authenticator still works.";
+
+/** The Authenticator section: which authenticator is in use, and a form that takes one more Owner code to set up a new one (D-123: the same field as the step). */
+function authenticatorSection(a: AuthenticatorPanel): string {
+  const message = a.error === undefined ? "" : STEP_ERROR[a.error];
+  const words = a.source === "stored" && a.since !== null ? `Your authenticator was set up here on ${html(dateInWords(a.since))}.` : html(AUTHENTICATOR_FIRST);
+  const notice = a.notice === undefined ? "" : `<p class="status" role="status">${html(a.notice === "expired" ? AUTHENTICATOR_EXPIRED : AUTHENTICATOR_UNAVAILABLE)}</p>\n`;
+  return `<section class="panel" aria-labelledby="authenticator">
+<h2 id="authenticator">Authenticator</h2>
+${notice}<p>${words}</p>
+<form method="post" action="${GRANTS_AUTHENTICATOR_PATH}" novalidate aria-label="Set up a new authenticator">
+<div class="field">
+<label for="authenticator-code">Code from your authenticator app or a backup code</label>
+<p class="hint" id="authenticator-code-hint" data-hint>Setting up a new authenticator takes a fresh code. The old one keeps working until you confirm the new one.</p>
+${a.error === undefined ? "" : `<p class="error" id="authenticator-code-error" data-error>${html(message)}</p>\n`}<input id="authenticator-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${a.typed === undefined ? "" : ` value="${html(a.typed)}"`} aria-describedby="authenticator-code-hint${a.error === undefined ? "" : " authenticator-code-error"}"${a.error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">Set up a new authenticator</button>
+</form>
+</section>`;
+}
+
 /** The panic button, or the clear while Lockdown is on: one more Owner code, in the same field as the step (D-123). */
 function lockdownSection(l: LockdownPanel): string {
   const message = l.error === undefined ? "" : STEP_ERROR[l.error];
@@ -289,7 +336,7 @@ ${l.error === undefined ? "" : `<p class="error" id="lockdown-code-error" data-e
 function backupPart(o: OwnerSection | undefined): string {
   if (o?.kind !== "all") return "";
   // Lockdown comes first of all: in an emergency it is what the Owner came for (FER-0009).
-  return `${o.lockdown === undefined ? "" : `${lockdownSection(o.lockdown)}\n`}${o.backup === undefined ? "" : `${backupSection(o.backup)}\n`}`;
+  return `${o.lockdown === undefined ? "" : `${lockdownSection(o.lockdown)}\n`}${o.backup === undefined ? "" : `${backupSection(o.backup)}\n`}${o.authenticator === undefined ? "" : `${authenticatorSection(o.authenticator)}\n`}`;
 }
 
 function ownerPart(o: OwnerSection | undefined): string {
@@ -332,8 +379,9 @@ function titleOf(o: OwnerSection | undefined): string {
 /** The Grants page itself: the session Subject's Grants, a status if any, the Owner's part, and sign-out. */
 export function renderGrants(m: GrantsPage): string {
   const lockdownError = m.owner?.kind === "all" ? m.owner.lockdown?.error : undefined;
-  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? m.owner.backup?.error) : undefined;
-  const field = m.owner?.kind === "all" ? (lockdownError === undefined ? "backup-code" : "lockdown-code") : "owner-code";
+  const authenticatorError = m.owner?.kind === "all" ? m.owner.authenticator?.error : undefined;
+  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? authenticatorError ?? m.owner.backup?.error) : undefined;
+  const field = m.owner?.kind === "all" ? (lockdownError !== undefined ? "lockdown-code" : authenticatorError !== undefined ? "authenticator-code" : "backup-code") : "owner-code";
   const status =
     stepError !== undefined
       ? `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
@@ -394,6 +442,77 @@ export function renderForgotten(m: Shell): string {
     `<p role="status">Every connection you made is revoked, and your email address is deleted from this site.</p>
 <p>The Audit log keeps its entries for your connections and for this request, under an ID that isn't your address, until they are a year old. Signing in again later starts afresh.</p>`,
     "You're forgotten",
+    FOOTER,
+  );
+}
+
+/**
+ * A new authenticator (FER-0012, D-374): the answer to the POST that made
+ * it, served no-store, with the secret as a QR code, as text and as an
+ * otpauth link, and the confirm form. Reloading never shows it again;
+ * after a wrong code the page has the form alone.
+ */
+export function renderAuthenticatorSetup(m: AuthenticatorSetupPage): string {
+  const message = m.error === undefined ? "" : STEP_ERROR[m.error];
+  const wait = m.wait === true ? '<p class="status" role="status" tabindex="-1" autofocus>Your app is still showing a code from the same 30 seconds as the code you just used. Wait for it to change, then enter the new one. Nothing was counted.</p>\n' : "";
+  const shown =
+    m.secret === undefined
+      ? "<p>Enter the code your authenticator app shows now for this site. The setup key isn't shown again: to see it, start again from your connections page.</p>"
+      : `<p>Add this site to your authenticator app: scan the QR code, or type the setup key in. Then enter the code it shows to confirm.</p>
+<figure class="qr">
+${m.qr ?? ""}
+<figcaption>Setup key: <code>${html(grouped(m.secret))}</code></figcaption>
+</figure>
+<p><a href="${html(otpauthUri(m.siteName, m.secret))}">Open in your authenticator app</a> (on this device).</p>
+<p>This page won't show the key again. The setup is cancelled if you don't confirm it within 10 minutes. Enter the code after the one your app shows now: the code you just used took these 30 seconds.</p>`;
+  const errorSummary =
+    m.error === undefined
+      ? ""
+      : `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
+<h2 id="error-summary-title">There is a problem</h2>
+<ul><li><a href="#confirm-code">${html(message)}</a></li></ul>
+</div>
+`;
+  return page(
+    m,
+    `${m.error === undefined ? "" : "Error: "}Set up your new authenticator`,
+    `${errorSummary}${wait}${shown}
+<form method="post" action="${GRANTS_AUTHENTICATOR_CONFIRM_PATH}" novalidate aria-label="Confirm your new authenticator">
+<div class="field">
+<label for="confirm-code">Code from your new authenticator</label>
+<p class="hint" id="confirm-code-hint" data-hint>The 6-digit code your app shows for this site now. Until you confirm, your old authenticator keeps working.</p>
+${m.error === undefined ? "" : `<p class="error" id="confirm-code-error" data-error>${html(message)}</p>\n`}<input id="confirm-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" aria-describedby="confirm-code-hint${m.error === undefined ? "" : " confirm-code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">Confirm</button>
+</form>
+<form method="get" action="${GRANTS_PATH}" aria-label="Back to your connections">
+<button class="button" type="submit">Back to your connections</button>
+</form>`,
+    "Set up your new authenticator",
+    FOOTER,
+  );
+}
+
+/** The new authenticator is confirmed (FER-0012): and, when it began with a backup code, the new backup set shown once. */
+export function renderAuthenticatorDone(m: AuthenticatorDonePage): string {
+  const codes =
+    m.codes === undefined
+      ? ""
+      : `<h2>Your new backup codes</h2>
+<p>You started with a backup code, so a new set was made. The old backup codes no longer work. Keep these offline; each works once.</p>
+<ol class="backup-codes">
+${m.codes.map((c) => `<li><code>${html(c)}</code></li>`).join("\n")}
+</ol>
+<p>Save them in your password manager or print them now: this page won't show them again.</p>
+`;
+  return page(
+    m,
+    "Your new authenticator is set up",
+    `<p role="status">Your new authenticator is set up. Codes from the old one no longer work.</p>
+${codes}<form method="get" action="${GRANTS_PATH}" aria-label="Back to your connections">
+<button class="button" type="submit">Back to your connections</button>
+</form>`,
+    "Your new authenticator is set up",
     FOOTER,
   );
 }

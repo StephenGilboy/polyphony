@@ -1,0 +1,111 @@
+// ANT-0002 PR 4 acceptance, in the Workers runtime: the package's public
+// surface is the committed list below and nothing raw is reachable from it.
+// A change to the list is a reviewed change.
+import * as antiphon from "@polyphony/antiphon";
+import { describe, expect, it } from "vitest";
+import { MESSAGE, NOTIFY, NOW, POLICY, REFERENCE, STORED, STORED_TRIAGE, TODAY, VERIFIED, VOCABULARY, wire } from "./helpers";
+
+/** The package's public runtime names (types aside). */
+const PUBLIC_NAMES = [
+  "acceptConfirmed",
+  "acceptMessage",
+  "acknowledgement",
+  "checkNotifyConfig",
+  "checkPolicyConfig",
+  "checkVocabulary",
+  "confirmRequest",
+  "floodStep",
+  "intake",
+  "limits",
+  "myMessage",
+  "notify",
+  "ownerEmail",
+  "publicCategories",
+  "retention",
+  "triage",
+  "triageSchema",
+];
+
+/** Every object and function reachable from `roots`: own properties (getters read), prototypes, and what zero-argument functions answer. */
+function reachable(...roots: unknown[]): { values: unknown[]; keys: string[] } {
+  const seen = new Set<unknown>();
+  const keys = new Set<string>();
+  const queue = [...roots];
+  while (queue.length > 0) {
+    const v = queue.shift();
+    if (v === null || (typeof v !== "object" && typeof v !== "function") || seen.has(v)) continue;
+    if (v === Object.prototype || v === Function.prototype || v === Array.prototype) continue;
+    seen.add(v);
+    for (const key of Reflect.ownKeys(v)) {
+      keys.add(String(key));
+      const d = Reflect.getOwnPropertyDescriptor(v, key);
+      if (d === undefined) continue;
+      if ("value" in d) queue.push(d.value);
+      if (d.get) {
+        try {
+          queue.push(d.get.call(v));
+        } catch {
+          // A getter that refuses this receiver gives nothing.
+        }
+      }
+    }
+    queue.push(Object.getPrototypeOf(v));
+    if (typeof v === "function" && v.length === 0) {
+      try {
+        queue.push(Reflect.apply(v, undefined, []));
+      } catch {
+        // Refused.
+      }
+    }
+  }
+  return { values: [...seen], keys: [...keys] };
+}
+
+describe("the package's public surface", () => {
+  it("is exactly the committed list of names", () => {
+    expect(Object.keys(antiphon).sort()).toEqual(PUBLIC_NAMES);
+  });
+
+  it("reaches no WASM memory, module or instance, and no __wbindgen_ or __wbg_ name, from the package or anything it answers", () => {
+    const state = wire<antiphon.StateWire>("notify high immediate", 4);
+    const answers = [
+      antiphon.limits(),
+      antiphon.checkVocabulary(VOCABULARY),
+      antiphon.publicCategories(VOCABULARY),
+      antiphon.intake(VOCABULARY, "{}"),
+      antiphon.acceptMessage(VOCABULARY, MESSAGE, VERIFIED),
+      antiphon.acknowledgement(VOCABULARY, "speaking", REFERENCE),
+      antiphon.confirmRequest(VOCABULARY, MESSAGE, VERIFIED, "00112233445566778899aabbccddeeff", NOW, 30),
+      antiphon.myMessage(STORED, VERIFIED),
+      antiphon.retention(STORED, STORED_TRIAGE, TODAY - 1, null, TODAY),
+      antiphon.triageSchema(VOCABULARY),
+      antiphon.triage(VOCABULARY, STORED, { not_run: true }, { standing: "known", today: TODAY }, POLICY),
+      antiphon.floodStep({ on: false, alert_sent: false }, 1, NOTIFY),
+      antiphon.notify(VOCABULARY, STORED, STORED_TRIAGE, REFERENCE, state, NOTIFY, NOW),
+      antiphon.ownerEmail(VOCABULARY, STORED, STORED_TRIAGE, REFERENCE),
+      antiphon.checkPolicyConfig(POLICY),
+      antiphon.checkNotifyConfig(NOTIFY),
+      antiphon.checkVocabulary(1 as unknown as string),
+    ];
+    expect(answers.map((r) => ("ok" in r ? r.ok : true))).toEqual([...answers.map(() => true).slice(1), false]);
+    const { values, keys } = reachable(antiphon, ...answers);
+    expect(values.length).toBeGreaterThan(50);
+    for (const v of values) {
+      expect(v instanceof WebAssembly.Memory || v instanceof WebAssembly.Module || v instanceof WebAssembly.Instance).toBe(false);
+    }
+    expect(keys.filter((k) => k.startsWith("__wbindgen") || k.startsWith("__wbg"))).toEqual([]);
+  });
+
+  it("gives every answer frozen, so a caller can't edit what a later call reads", () => {
+    const r = antiphon.acceptMessage(VOCABULARY, MESSAGE, VERIFIED);
+    expect(Object.isFrozen(r)).toBe(true);
+    if (r.ok) expect(Object.isFrozen(r.value)).toBe(true);
+  });
+});
+
+describe("security: a Worker that imports the raw WASM bindings", () => {
+  it("can't: the package exports only its checked API", async () => {
+    const path = "@polyphony/antiphon/wasm/antiphon_wasm.js";
+    await expect(import(/* @vite-ignore */ path)).rejects.toThrow();
+  });
+});

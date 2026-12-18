@@ -112,7 +112,7 @@ describe("security: a model output over its cap", () => {
     // One byte over the raw output's cap, in a valid suggestion's shape; and
     // a 4-byte character that crosses it.
     const fill = (pad: string) => marker + pad.repeat(antiphon.limits().model_output);
-    for (const output of [fill("x").slice(0, antiphon.limits().model_output + 1), `${"x".repeat(antiphon.limits().model_output - 2)}😀`]) {
+    for (const output of [fill("x").slice(0, antiphon.limits().model_output + 1), `${marker}${"x".repeat(antiphon.limits().model_output - marker.length - 2)}😀`]) {
       const r = antiphon.triage(vocabulary, sent.value.stored, { output }, { standing: "known", today: 20_138 }, '{"first_time_cap":"normal"}');
       if (!r.ok) throw new Error(JSON.stringify(r.error));
       expect(r.value.triage).toEqual({ state: "untriaged", why: "schema_miss", problems: [] });
