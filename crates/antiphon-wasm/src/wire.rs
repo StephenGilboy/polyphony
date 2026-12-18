@@ -3,6 +3,7 @@
 
 use antiphon_core::{ChatSession, Sender};
 use counterpoint::SubjectId;
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::envelope::BindingError;
@@ -10,10 +11,12 @@ use crate::envelope::BindingError;
 /// A sender as the Worker passes it: `{"verified": SubjectId}` (built only
 /// from `Subject::verified()`, FU-320) or `{"chat": chat session}`. One key,
 /// once; anything else is `InvalidSender`.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-enum SenderWire {
+pub enum SenderWire {
+    /// A verified Subject's SubjectId.
     Verified(String),
+    /// A public chat session's id.
     Chat(String),
 }
 

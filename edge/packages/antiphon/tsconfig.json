@@ -1,0 +1,26 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "es2024",
+      "webworker"
+    ],
+    "types": [
+      "node"
+    ],
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "erasableSyntaxOnly": true,
+    // The package's own tests import it by name, as a Worker does: resolve
+    // `exports` the way wrangler does (it has no `types` or `default`).
+    "customConditions": [
+      "workerd"
+    ]
+  },
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "*.config.ts"
+  ]
+}
