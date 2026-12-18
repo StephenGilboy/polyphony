@@ -40,7 +40,7 @@ import type { SenderWire } from "./generated/sender_wire.ts";
 import type { StateWire } from "./generated/state_wire.ts";
 import type { TriageAnswer } from "./generated/triage_answer.ts";
 import type { Vocabulary } from "./generated/vocabulary.ts";
-import { type AntiphonError, MALFORMED, type Result, Runtime, fail, utf8Length } from "./runtime.ts";
+import { MALFORMED, type Result, Runtime, fail, utf8Length } from "./runtime.ts";
 
 export type { Accepted, Acknowledgement, ConfirmRequest, FactsWire, FloodStep, FloodWire, Intake, Limits, ModelWire, MyMessage };
 export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
