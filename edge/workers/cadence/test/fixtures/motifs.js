@@ -117,4 +117,24 @@ export class InspectingMotif extends WorkerEntrypoint {
   }
 }
 
+/** Echo's id and Scope, answering with exactly what it was called with (OVT-0003: what the chat's call carries). */
+export class InspectingEchoMotif extends WorkerEntrypoint {
+  async manifest() {
+    return JSON.stringify({ motif: "echo", contract: this.env.CONTRACT, tools: [tool("echo.say", "echo:read")] });
+  }
+  async call(...args) {
+    return JSON.stringify({ kind: "ok", content: [{ type: "text", text: JSON.stringify(args) }] });
+  }
+}
+
+/** Echo's id and Scope, throwing with internal detail on every call (OVT-0003). */
+export class ThrowingEchoMotif extends WorkerEntrypoint {
+  async manifest() {
+    return JSON.stringify({ motif: "echo", contract: this.env.CONTRACT, tools: [tool("echo.say", "echo:read")] });
+  }
+  async call() {
+    throw new Error("internal detail: db at 10.0.0.7 refused the password");
+  }
+}
+
 export default { fetch: () => new Response("test motifs", { status: 404 }) };

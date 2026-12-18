@@ -27,13 +27,7 @@
 //      Motif over its binding with (claims, tool, arguments) only.
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
-import {
-  type CallContext,
-  type ScopeClaims,
-  type ToolSpec,
-  publicScopes,
-  signClaims,
-} from "@polyphony/counterpoint";
+import { type CallContext, type ToolSpec, publicScopes } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
@@ -44,14 +38,15 @@ import { reportDue } from "../domain/last_used.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
 import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/request.ts";
-import { GENERIC_FAILURE, type McpCallResult, mapMotifAnswer } from "../domain/result.ts";
+import { GENERIC_FAILURE } from "../domain/result.ts";
 import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
 import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
 import type { TokenAuthority } from "./authority.ts";
 import { keysFor } from "./keys.ts";
 import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog } from "./log.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
-import { type MotifRpc, motifsFor, within } from "./motifs.ts";
+import { type PreparedCall, callMotif } from "./call_motif.ts";
+import { motifsFor } from "./motifs.ts";
 
 export type CadenceOptions = {
   /** The TokenAuthority, or none (every request past the gates then gets 503). */
@@ -71,7 +66,7 @@ export type Cadence = { fetch(request: Request, env: Record<string, unknown>, ct
 
 const configs = new WeakMap<object, Parsed<CadenceConfig>>();
 
-function configFor(env: Record<string, unknown>): Parsed<CadenceConfig> {
+export function configFor(env: Record<string, unknown>): Parsed<CadenceConfig> {
   let c = configs.get(env);
   if (c === undefined) {
     c = parseConfig(env);
@@ -138,7 +133,7 @@ async function readBody(request: Request, max: number): Promise<Body> {
 
 type Prepared = {
   readonly tools: ToolSpec[] | null;
-  readonly call: { readonly name: string; readonly motif: string; readonly claims: ScopeClaims } | null;
+  readonly call: PreparedCall | null;
 };
 
 export function createCadence(options: CadenceOptions): Cadence {
@@ -147,30 +142,6 @@ export function createCadence(options: CadenceOptions): Cadence {
   const nowSeconds = options.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
   /** When this isolate last reported each Grant's use (D-09). */
   const reported = new Map<string, number>();
-
-  async function callMotif(env: Record<string, unknown>, binding: string, prepared: NonNullable<Prepared["call"]>, args: unknown, log: RequestLog, signer: Parameters<typeof signClaims>[1]): Promise<McpCallResult> {
-    const signed = await signClaims(prepared.claims, signer);
-    if (!signed.ok) {
-      log.outcome = "internal";
-      log.reason = `sign:${signed.error.type}`;
-      return GENERIC_FAILURE;
-    }
-    const rpc = env[binding] as MotifRpc;
-    const argsJson = JSON.stringify(args ?? {});
-    let text: string;
-    try {
-      text = await within(rpc.call(signed.value, prepared.name, argsJson), motifTimeoutMs, "motif call");
-    } catch (e) {
-      const timedOut = e instanceof Error && e.message === "motif call timed out";
-      log.outcome = timedOut ? "motif_timeout" : "motif_error";
-      log.reason = log.outcome;
-      return GENERIC_FAILURE;
-    }
-    const mapped = mapMotifAnswer(text);
-    log.outcome = mapped.outcome;
-    log.reason = mapped.reason;
-    return mapped.result;
-  }
 
   async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number, used: { grant?: string }): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome | "lockdown"; cacheable?: true }> {
     const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
@@ -275,7 +246,7 @@ export function createCadence(options: CadenceOptions): Cadence {
         if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
         const binding = motifs.bindingOf.get(call.motif);
         if (binding === undefined) return GENERIC_FAILURE;
-        return callMotif(env, binding, call, req.params.arguments, log, signer);
+        return callMotif(env, binding, call, req.params.arguments, log, signer, motifTimeoutMs);
       });
       return server;
     };
