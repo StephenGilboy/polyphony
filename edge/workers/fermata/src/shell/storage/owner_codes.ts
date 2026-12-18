@@ -48,6 +48,16 @@ export function reserveOwnerGuess(db: D1Database, a: GuessRequest): Promise<Stor
   });
 }
 
+/** The Owner's last used TOTP step, or null for none: one read (FER-0012 asks it before a confirm, to say "wait" rather than count a code that can't pass). */
+export function lastUsedStep(db: D1Database, owner: string): Promise<Stored<number | null>> {
+  if (!SUBJECT.test(owner)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const row = await db.prepare("SELECT last_used_step AS step FROM owner_totp_state WHERE owner_subject = ?1").bind(owner).first<{ step: unknown }>();
+    if (row !== null && typeof row.step !== "number") return failed("storage_failed");
+    return stored(row === null ? null : (row.step as number));
+  });
+}
+
 /**
  * What a released Owner code uses up: a TOTP step (it becomes the last
  * used step), or a backup code by its hash (spent, by this guess, at now).

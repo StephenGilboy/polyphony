@@ -25,6 +25,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "owner_view_verified",
   "owner_view_denied",
   "owner_backup_set_made",
+  "owner_totp_enrolled",
   "lockdown_on",
   "lockdown_off",
   "forgotten",
@@ -53,6 +54,8 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   owner_view_denied: { grant: false, client: false },
   // A new backup set replaced the live one (FER-0008 PR 4, D-36).
   owner_backup_set_made: { grant: false, client: false },
+  // A new authenticator was confirmed on the Grants page and replaced the old one (FER-0012, D-374).
+  owner_totp_enrolled: { grant: false, client: false },
   // The Owner turned Lockdown on or off (FER-0009, D-37).
   lockdown_on: { grant: false, client: false },
   lockdown_off: { grant: false, client: false },
