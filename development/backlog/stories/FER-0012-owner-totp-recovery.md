@@ -43,6 +43,7 @@ paths:
   - development/runbooks/secret-rotation.md
   - development/runbooks/owner-sign-in.md
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
+  - development/self-hosting.md
   - development/threat-model.md
   - GLOSSARY.md
 depends_on: [CAD-0005, FER-0007, FER-0008, FER-0009]
