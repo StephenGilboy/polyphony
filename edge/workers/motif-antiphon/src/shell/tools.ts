@@ -3,19 +3,22 @@
 // antiphon-core's, and every answer is mapped by domain/tools.ts.
 import { intake } from "@polyphony/antiphon";
 import type { Args } from "../domain/args.ts";
-import { type ToolOutcome, internal, notBuilt, notTakingMessages, okAnswer, refusedMessage } from "../domain/tools.ts";
+import { type Caller, type ToolOutcome, internal, notBuilt, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
 import type { Form } from "../domain/words.ts";
 import type { AntiphonStore } from "./storage.ts";
 
-/** What a Tool may use: the clock (read once per call) and the store. */
-export type ToolContext = { readonly now: number; readonly store: AntiphonStore };
+/** What a Tool may use: the clock (read once per call), the caller from the verified claims and the store. */
+export type ToolContext = { readonly now: number; readonly caller: Caller; readonly store: AntiphonStore };
 
 export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
   switch (args.tool) {
     case "antiphon.intake":
-      return intakeTool(args.text, args.category, ctx);
+      return { ...(await intakeTool(args.text, args.category, ctx)), count: args.keys };
     case "antiphon.send":
+      if (ctx.caller.kind === "chat") return { ...refusedChat(), count: args.keys };
+      return { ...notBuilt(), count: args.keys };
     case "antiphon.my_messages":
+      if (ctx.caller.kind === "chat") return refusedChat();
       return notBuilt();
   }
 }
