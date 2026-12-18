@@ -110,7 +110,7 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
     // Every call sends the model's options and the output limit; the Tools' answers go back under the tool role.
     for (const c of ai.calls) expect(c.input).toMatchObject({ max_completion_tokens: SAMPLE_LIMITS.output_tokens, chat_template_kwargs: { enable_thinking: false } });
     expect(ai.calls[0]?.input["tools"]).toHaveLength(2);
-    expect((ai.calls[1]?.input["messages"] as unknown[]).at(-1)).toMatchObject({ role: "tool", content: "tonic_work result" });
+    expect(((ai.calls[1]?.input["messages"] ?? []) as unknown[]).at(-1)).toMatchObject({ role: "tool", content: "tonic_work result" });
     const all = logged(lines);
     expect(all.filter((l) => l["outcome"] === "chat_tool")).toEqual([expect.objectContaining({ tool: "tonic_work" })]);
     expect(all.at(-1)).toMatchObject({ outcome: "chat_turn", reason: "glm-flash", status: 200, count: 1 });
@@ -135,7 +135,7 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
     const ai = scriptedAi([call("tonic_profile"), { text: "ok" }]);
     const env = envWith({ PUBLIC_CHAT: fakePublicChat({ answer: () => "y".repeat(SAMPLE_LIMITS.tool_result_chars + 500) }), AI: ai });
     await events(await turn(env));
-    const seen = (ai.calls[1]?.input["messages"] as { content: string }[]).at(-1)?.content ?? "";
+    const seen = ((ai.calls[1]?.input["messages"] ?? []) as { content: string }[]).at(-1)?.content ?? "";
     expect(seen).toBe("y".repeat(SAMPLE_LIMITS.tool_result_chars) + CUT);
   });
 
