@@ -24,7 +24,7 @@ async function session(env: Record<string, unknown>, now: number, ip = "192.0.2.
   return /^(__Host-overture-chat=[^;]+);/.exec(r.headers.get("set-cookie") ?? "")?.[1] ?? "";
 }
 
-const turnBody = (over: Record<string, unknown> = {}) => JSON.stringify({ model: DEFAULT_MODEL, message: "Who is Stephen?", history: [], ...over });
+const turnBody = (over: Record<string, unknown> = {}) => JSON.stringify({ model: DEFAULT_MODEL, message: "Who is the Owner?", history: [], ...over });
 
 async function turn(opts: { env?: Record<string, unknown>; now?: number; cookie?: string | null; body?: string; headers?: Record<string, string> } = {}): Promise<Response> {
   const env = opts.env ?? envWith();
@@ -152,7 +152,7 @@ describe("security: given sizes past their limits (security 9, 20)", () => {
   it("then history past its limits is trimmed oldest first, so the reservation counts only what is kept", async () => {
     const history = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 === 0 ? "user" : "assistant", content: "x".repeat(300) }));
     // Six entries of 300 kept (history_turns 6) and 14 dropped: the bound is exactly the kept text, the message and the margins, plus output_tokens.
-    const cap = { "glm-flash": { requests: 10, tokens: 1024 + 32 * 7 + 15 + 6 * 300 + 256 } };
+    const cap = { "glm-flash": { requests: 10, tokens: 1024 + 32 * 7 + 17 + 6 * 300 + 256 } };
     const tight = envWith({ CHAT: chatVar(undefined, { caps: { ...SAMPLE_CAPS, ...cap } }) });
     await refusedAs(await turn({ env: tight, now: freshDay(), body: turnBody({ history }) }), "unavailable");
     const short = { "glm-flash": { requests: 10, tokens: cap["glm-flash"].tokens - 1 } };
