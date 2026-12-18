@@ -93,7 +93,7 @@ export const fermataSite = {
     ],
     "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }],
     "/oauth/grants/backup-codes": [
-      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 } } },
+      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 }, authenticator: { source: "deploy" as const, since: null } } },
       // The verified view always carries the backup section, so the all-Grants sample lives here.
       {
         ...longShell,
@@ -113,6 +113,9 @@ export const fermataSite = {
       { ...shell, codes: Array.from({ length: 10 }, (_, i) => ["ABCD", "EFGH", "JKLM", `NPQ${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
       { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
     ],
+    // A synthetic setup key, for the a11y run only (FER-0012).
+    "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32) }, { ...longShell, error: "refused" as const }, { ...shell, wait: true as const }],
+    "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
     "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],

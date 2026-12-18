@@ -233,4 +233,17 @@ describe("the backup alert's parts", () => {
     expect(digest?.text).toContain("A used backup code was entered again");
     expect(digest?.text).toContain("1 more could not be read.");
   });
+
+  it("a new authenticator (FER-0012) is built with no secret, says when backup codes were replaced too, and reads back from a digest", () => {
+    const enrolled: AlertFacts = { kind: "totp_enrolled", at: facts.at, client: "", host: "", scopes: "", country: "NZ", browser: "Safari", place: "grants" };
+    expect(ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", facts: enrolled })?.subject).toBe("A new authenticator was set up on Example Site");
+    expect(ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", facts: enrolled })?.text).not.toContain("backup codes no longer work");
+    const replaced = ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", facts: { ...enrolled, backupReplaced: true } });
+    expect(replaced?.text).toContain("The old backup codes no longer work.");
+    const line = JSON.parse(digestLine({ ...enrolled, backupReplaced: true }));
+    expect(line).toMatchObject({ kind: "totp_enrolled", backupReplaced: true });
+    const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", lines: [line, { ...line, kind: "backup_used" }] });
+    expect(digest?.text).toContain("A new authenticator was set up on your connections page (new backup codes too)");
+    expect(digest?.text).toContain("1 more could not be read.");
+  });
 });
