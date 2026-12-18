@@ -199,6 +199,17 @@ describe("security: input that can't reach Rust unchanged is refused before any 
     }
   });
 
+  it("gives a model wire with any key beside the output InvalidWire, over the output's cap or under it, and never copies an over-cap output in", () => {
+    for (const output of ["{}", `é-zq-marker${"x".repeat(L.model_output)}`]) {
+      let r: Result<antiphon.TriageAnswer> | undefined;
+      const seen = encoded(() => {
+        r = antiphon.triage(VOCABULARY, STORED, { output, not_run: true } as never, { standing: "known", today: TODAY }, POLICY);
+      });
+      expect(r && errorOf(r)).toEqual({ type: "InvalidWire", detail: { argument: "model" } });
+      expect(seen.some((s) => s.includes("zq-marker"))).toBe(false);
+    }
+  });
+
   it("makes a lone surrogate in a model output U+FFFD and triages it, rather than leaving the Message without a Triage", () => {
     const r = antiphon.triage(VOCABULARY, STORED, { output: "\uD800" }, { standing: "known", today: TODAY }, POLICY);
     expect(value(r).triage).toMatchObject({ state: "untriaged", why: "schema_miss" });
