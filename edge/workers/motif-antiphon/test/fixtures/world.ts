@@ -6,7 +6,12 @@ import { env } from "cloudflare:workers";
 import { antiphonManifest } from "../../src/domain/manifest.ts";
 import { type MotifRpc, binding, claimsNow, logsOf, result, sign } from "../helpers.ts";
 
-type Db = { prepare(sql: string): { bind(...v: unknown[]): { run(): Promise<unknown>; first<T>(): Promise<T | null> }; first<T>(): Promise<T | null> } };
+type Db = {
+  prepare(sql: string): {
+    bind(...v: unknown[]): { run(): Promise<unknown>; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }> };
+    first<T>(): Promise<T | null>;
+  };
+};
 const base = env as unknown as { DB: Db; TEST_SAMPLE_VOCABULARY: string };
 export const DB = base.DB;
 export const SAMPLE_VOCABULARY = base.TEST_SAMPLE_VOCABULARY;
