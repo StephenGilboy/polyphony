@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Accepted",
+  "description": "What a send answers: the Stored Message to keep, exactly as written, and\nthe keys the Worker stores beside it.",
+  "type": "object",
+  "properties": {
+    "category": {
+      "description": "The Category the visitor chose.",
+      "$ref": "#/$defs/CategoryId"
+    },
+    "duplicate_key": {
+      "description": "The Duplicate key (the sender and the normalised request, hashed).",
+      "type": "string"
+    },
+    "form_revision": {
+      "description": "The revision of the form the Answers were checked against.",
+      "$ref": "#/$defs/FormRevision"
+    },
+    "hash": {
+      "description": "The Message's hash (SHA-256 of its canonical bytes, lower-case hex).",
+      "type": "string"
+    },
+    "stored": {
+      "description": "The Stored Message's canonical bytes (UTF-8 JSON text). Stored as\ngiven and handed back as given; never parsed or built in TypeScript.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stored",
+    "hash",
+    "duplicate_key",
+    "category",
+    "form_revision"
+  ],
+  "$defs": {
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "FormRevision": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^[0-9a-f]{16}$"
+    }
+  }
+}

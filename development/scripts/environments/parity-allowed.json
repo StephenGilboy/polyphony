@@ -111,12 +111,6 @@
     },
     {
       "kind": "deploy-config",
-      "subject": "POLYPHONY_OWNER_TOTP_SECRET: production only",
-      "why": "Production's Owner TOTP secret comes from the bootstrap; staging's is derived from its passphrase.",
-      "ref": "D-330"
-    },
-    {
-      "kind": "deploy-config",
       "subject": "SHARED_TF_STATE_PASSPHRASE: production only",
       "why": "The production job also applies the shared root (account-wide alerts); staging's job applies only staging.",
       "ref": "D-305"
