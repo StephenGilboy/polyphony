@@ -101,7 +101,7 @@ export function manifestJson<A>(domain: MotifDomain<A>): string {
 
 type Who = { claims: VerifiedClaims | null };
 /** A call's answer, with what only the log line carries. */
-type Answered = CallAnswer & { readonly count?: number; readonly refusedChat?: true };
+type Answered = CallAnswer & { readonly count?: number | undefined; readonly refusedChat?: true | undefined };
 
 async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<Answered> {
   if (!callShapeOk(signed, tool, argsJson)) return INVALID;
