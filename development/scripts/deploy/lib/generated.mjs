@@ -9,22 +9,21 @@
 //   ed25519-public        the same pair's public key to each verifier, as a
 //                         JWK Set with the same kid ({"keys":[{kty,crv,kid,x}]})
 //                         (CAD-0002, FU-331: the shapes Cadence and Motifs read)
-//   derived-totp          staging only: HKDF of staging's state passphrase (D-170)
 //   subject-pepper        the environment's Subject pepper, made by the
 //                         bootstrap (D-206), from POLYPHONY_SUBJECT_PEPPER;
 //                         the only kind a Subject pepper row may have, so no
 //                         Worker ever makes one of its own (INFRA-0006)
-//   owner-totp            the Owner's TOTP secret (FER-0007, D-330): on
-//                         staging the derived one above (the live checks
-//                         compute codes from it), on production the
+//   owner-totp            the Owner's starting TOTP secret (FER-0007,
+//                         D-330, D-374): on each environment the
 //                         bootstrap's random POLYPHONY_OWNER_TOTP_SECRET,
-//                         base32 of at least 128 bits; the only kind an
-//                         OWNER_TOTP_SECRET row may have
+//                         base32 of at least 128 bits, never derived, so a
+//                         staging state rotation leaves it alone; the only
+//                         kind an OWNER_TOTP_SECRET row may have
 //   owner-email           the Owner's email, from the deploy's
 //                         POLYPHONY_OWNER_EMAIL (FER-0004), already checked
 //                         against the pepper and the Owner SubjectId by
 //                         config.mjs's checkJob (D-206)
-// Production's TOTP secret is random, from the bootstrap. Backup codes are
+// Each environment's TOTP secret is random, from the bootstrap. Backup codes are
 // made only by Fermata, on the Owner's Grants page (FER-0008, D-355).
 // Staging's claims pair (D-328, TON-0005) is the one pair not generated once:
 // it is derived from staging's state passphrase and written to the holder and
@@ -34,7 +33,7 @@
 // the next run of the same commit.
 // Sourced rows (FER-0007 PR 6a, FU-703, FU-605) are those whose value comes
 // from outside the deploy and can change under a Worker that holds it:
-// owner-totp, derived-*, and staging's claims pair. Each Worker's tagged
+// owner-totp, turnstile-secret, and staging's claims pair. Each Worker's tagged
 // version message carries `src:<fp>`, a fingerprint of its sourced values
 // (sourceFingerprint); when the live one is missing or differs, the Worker's
 // sourced rows are put again. owner-email is not sourced: it is low-entropy,
@@ -43,13 +42,13 @@ import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync
 import { parsePepper } from "./subject.mjs";
 import { turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 
-export const LABELS = { totp: "polyphony/staging/totp/v1", claims: "polyphony/staging/claims/v1" };
+// Staging's old TOTP label is retired (FER-0012, D-374): never reuse it (retired-totp-label.test.mjs).
+export const LABELS = { claims: "polyphony/staging/claims/v1" };
 /** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
 export const DERIVED_STAGING_PAIR = "claims";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
-const STAGING_ONLY = new Set(["derived-totp"]);
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
 // turnstile-secret (CAD-0005, FU-497): production's widget secret from production's state; staging uses the committed test pair (D-267), so the row is production's only.
-const SOURCED = new Set(["owner-totp", "derived-totp", "turnstile-secret"]);
+const SOURCED = new Set(["owner-totp", "turnstile-secret"]);
 const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
 /** Whether a manifest row is made in env at all (turnstile-secret: production only). */
 export const rowIn = (r, env) => !(PRODUCTION_ONLY.has(r.kind) && env !== "production");
@@ -134,10 +133,6 @@ export function totpSecretFits(text) {
   return typeof text === "string" && /^[A-Z2-7]+$/.test(text) && base32Decode(text).length >= 16;
 }
 
-export function deriveStagingTotpSecret(passphrase) {
-  return base32Encode(derive(passphrase, LABELS.totp, 20));
-}
-
 /** Staging's claims key pair as a private JWK: HKDF of the passphrase under LABELS.claims, as the Ed25519 seed (D-328). */
 export function deriveStagingClaimsJwk(passphrase) {
   const seed = derive(passphrase, LABELS.claims, 32);
@@ -153,15 +148,14 @@ export function pairKid(pair, x) {
 }
 
 /**
- * Whether a manifest row's secret exists in an environment: a staging-only
- * kind (derived-totp) only on staging, a production-only kind
- * (turnstile-secret: staging keeps the committed test pair, D-267) only on
- * production. planGenerated skips by rowIn and manifestProblems refuses a
- * staging-only kind off staging; the parity report (PLAT-0020) reads both
- * through this.
+ * Whether a manifest row's secret exists in an environment: a production-only
+ * kind (turnstile-secret: staging keeps the committed test pair, D-267) only
+ * on production; every other kind on both (no kind is staging-only since
+ * staging's derived TOTP secret ended, FER-0012). The parity report
+ * (PLAT-0020) reads this.
  */
 export function appliesIn(row, env) {
-  return rowIn(row, env) && !(STAGING_ONLY.has(row.kind) && env !== "staging");
+  return rowIn(row, env);
 }
 
 export function readManifest(doc) {
@@ -179,7 +173,7 @@ export function readManifest(doc) {
         throw new Error(`secrets manifest: ${component}.${r.name}: a Subject pepper comes only from the bootstrap (D-206); its kind must be subject-pepper, not ${r.kind}`);
       }
       if (r.name === "OWNER_TOTP_SECRET" && r.kind !== "owner-totp") {
-        throw new Error(`secrets manifest: ${component}.${r.name}: the Owner's TOTP secret is staging's derived one or production's from the bootstrap (D-330); its kind must be owner-totp, not ${r.kind}`);
+        throw new Error(`secrets manifest: ${component}.${r.name}: the Owner's TOTP secret comes from the bootstrap (D-330, D-374); its kind must be owner-totp, not ${r.kind}`);
       }
       const isPair = r.kind.startsWith("ed25519-");
       if (isPair && !PAIR.test(String(r.pair))) throw new Error(`secrets manifest: ${component}.${r.name}: ${r.kind} needs a pair name`);
@@ -202,7 +196,6 @@ const defaultGen = {
  * (PLAT-0021): every problem, none of them a value. deployed: the components
  * this run deploys (required). absent: why a component isn't deployed
  * ("held", "staging-only"), for the message.
- *   - a staging-only kind (derived-*) on production is refused (D-170);
  *   - a pair needs exactly one ed25519-private row;
  *   - FU-743: a pair whose verifier this run deploys while its holder isn't
  *     deployed is refused, whatever the holder already holds. Secrets are
@@ -217,7 +210,6 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
   const pairs = {};
   for (const [c, rows] of Object.entries(manifest.workers)) {
     for (const r of rows) {
-      if (STAGING_ONLY.has(r.kind) && env !== "staging") problems.push(`${c}.${r.name}: ${r.kind} is staging only (D-170); production's comes from the bootstrap`);
       if (r.pair) {
         const p = (pairs[r.pair] ??= { priv: [], pub: [] });
         (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
@@ -274,7 +266,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
       // PLAT-0021: a Worker this run doesn't deploy gets nothing planned (its rows wait for the run that deploys it).
       if (!deployed.includes(c)) continue;
       if (SOURCED.has(r.kind)) {
-        const v = sourcedValue(r, at, env, { passphrase, ownerTotpSecret, turnstileSecret }, problems);
+        const v = sourcedValue(r, at, { ownerTotpSecret, turnstileSecret }, problems);
         if (v !== null) source(c, r.name, v);
         continue;
       }
@@ -344,22 +336,17 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
 }
 
 // A sourced row's value, or null with a problem.
-function sourcedValue(r, at, env, { passphrase, ownerTotpSecret, turnstileSecret }, problems) {
-  const pass = typeof passphrase === "string" && passphrase !== "";
+function sourcedValue(r, at, { ownerTotpSecret, turnstileSecret }, problems) {
   if (r.kind === "turnstile-secret") {
     const problem = turnstileKeyProblem(turnstileSecret, "production's Turnstile secret (the fermata_turnstile_secret output)");
     if (problem === null) return turnstileSecret;
     problems.push(`${at}: ${problem}`);
     return null;
   }
-  if (r.kind === "owner-totp" && env !== "staging") {
+  if (r.kind === "owner-totp") {
     if (totpSecretFits(ownerTotpSecret)) return ownerTotpSecret;
-    problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330)`);
+    problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330, D-374)`);
     return null;
   }
-  if (!pass) {
-    problems.push(`${at}: ${r.kind} needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
-    return null;
-  }
-  return deriveStagingTotpSecret(passphrase);
+  throw new Error(`${at}: ${r.kind} is not a sourced kind`);
 }
