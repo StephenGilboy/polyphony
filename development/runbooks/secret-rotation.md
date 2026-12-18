@@ -51,3 +51,9 @@ A state rotation leaves staging's Owner TOTP secret alone: it is the bootstrap's
 ## Production's and the shared root's passphrases
 
 Not yet: the bootstrap refuses to rotate them (FU-272). If one leaks, follow [a state passphrase lost or leaked](incidents/tofu-state-passphrase-lost-or-leaked.md).
+
+## Fermata's Owner TOTP seal key
+
+**Don't rotate `OWNER_TOTP_KEY` like other random secrets.** It is Fermata's AES-256-GCM key for the Owner's re-enrolled TOTP secret (D-374, FER-0012), made once by the deploy (`random32` in `development/scripts/deploy/secrets.json`) and never shown. It is the only key that opens the Live Authenticator enrolment. If it is deleted or replaced while an enrolment is Live, that secret can't be read, and Fermata fails closed and refuses every Private scope. It never falls back to the bootstrap's secret. Only the bootstrap reset recovers (`bootstrap.sh --rotate owner-totp`, or `owner-totp-staging`, then that environment's deploy; [the bootstrap](bootstrap.md#the-owners-authenticator-re-enrol-first-reset-last-fer-0012-d-374)).
+
+If it may have leaked: on its own it opens nothing, because the sealed secret is in Fermata's D1, which the key's holder would also need. Re-enrol on the Grants page (a new secret, sealed afresh) and treat the D1 copy as exposed only if D1 or a backup of it leaked too. There is no planned rotation of this key: changing it safely needs a step that re-seals the Live enrolment under the new key, which doesn't exist.
