@@ -93,7 +93,7 @@ export function buildContext({ env, vars, fetch, components, addSecret = refuseS
  * Everything it writes goes through the report's redactor, its top-level error handler included.
  */
 export async function runLive({ argv, vars, fetch, io, components, liveDir = LIVE_DIR, discover = discoverAll, deadlineMs }) {
-  const out = createOutput({ secrets: [vars.CF_ACCESS_CLIENT_ID, vars.CF_ACCESS_CLIENT_SECRET, vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN, vars.POLYPHONY_STAGING_TOTP_SECRET], io });
+  const out = createOutput({ secrets: [vars.CF_ACCESS_CLIENT_ID, vars.CF_ACCESS_CLIENT_SECRET, vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN], io });
   const [env, flag, selectorText, ...extra] = argv;
   if (!["staging", "production"].includes(env) || flag !== "--select" || !selectorText || extra.length) {
     out.error(USAGE);
