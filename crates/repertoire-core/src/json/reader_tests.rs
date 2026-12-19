@@ -366,6 +366,7 @@ fn each_rule_shows_the_same_name_it_serialises_to() {
         Rule::CredentialShape,
         Rule::LongOpaqueRun,
         Rule::PrivateTerm,
+        Rule::NotCanonical,
     ] {
         assert_eq!(
             serde_json::to_string(&rule).unwrap_or_default(),
