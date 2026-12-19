@@ -105,6 +105,9 @@ pub enum Rule {
     OneOf,
     /// The confirmed hash isn't the hash of the text being published.
     HashMismatch,
+    /// The text touches a security control and the Owner's security tick
+    /// wasn't given (REP-0005).
+    SecurityUnconfirmed,
     /// A link (`://` or `www.`) anywhere but an Evidence link.
     LinkOutsideEvidence,
     /// A long base64 or hex run.
@@ -180,6 +183,7 @@ impl Rule {
             Self::HostNotAllowed => "host_not_allowed",
             Self::OneOf => "one_of",
             Self::HashMismatch => "hash_mismatch",
+            Self::SecurityUnconfirmed => "security_unconfirmed",
             Self::LinkOutsideEvidence => "link_outside_evidence",
             Self::EncodedRun => "encoded_run",
             Self::RoleMarker => "role_marker",

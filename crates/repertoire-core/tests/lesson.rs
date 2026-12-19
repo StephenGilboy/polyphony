@@ -51,6 +51,7 @@ fn no_flags() -> FlagInput<'static> {
     FlagInput {
         config: CONFIG_ONCE.get_or_init(config),
         published: &[],
+        security_confirmed: true,
     }
 }
 
@@ -388,6 +389,141 @@ mod publishing {
         match view(&Viewer::Chat, &tomb, &[]) {
             Some(View::Withdrawn { reason, .. }) => assert_eq!(reason, WithdrawalReason::Privacy),
             other => unreachable!("{other:?}"),
+        }
+    }
+}
+
+/// The Owner's security tick (REP-0002 PR 3c, REP-0005): when the flag
+/// `publish` computes is set, nothing is published without the tick,
+/// whatever an earlier Approval showed.
+mod security_tick {
+    use super::*;
+    use repertoire_core::security_change;
+
+    /// The sample config with `merging` also a security Theme.
+    fn merging_is_security() -> RepertoireConfig {
+        let mut c: Value = serde_json::from_str(CONFIG).unwrap_or_default();
+        c["security_themes"] = json!(["merging", "security-checks"]);
+        check_config(c.to_string().as_bytes()).unwrap_or_else(|e| unreachable!("{e:?}"))
+    }
+
+    fn flags<'a>(
+        config: &'a RepertoireConfig,
+        published: &'a [&'a Record],
+        security_confirmed: bool,
+    ) -> FlagInput<'a> {
+        FlagInput {
+            config,
+            published,
+            security_confirmed,
+        }
+    }
+
+    /// Publishes `p` to the public with the exact hash.
+    fn publish_with(p: &Proposal, flags: FlagInput<'_>) -> Result<repertoire_core::Lesson, Rule> {
+        let (_, hash) = p.approval(Audience::Public);
+        publish(
+            p,
+            Audience::Public,
+            &hash,
+            LessonId::from_random(7),
+            date("2026-12-19"),
+            flags,
+        )
+    }
+
+    fn merging() -> Proposal {
+        proposal(&with("themes", json!(["ci", "merging"])))
+    }
+
+    #[test]
+    fn the_sample_is_not_flagged_so_these_cases_turn_on_one_input_each() {
+        let c = config();
+        for p in [proposal(&sample()), merging()] {
+            assert!(!security_change(p.text(), &c, &[]));
+        }
+    }
+
+    #[test]
+    fn a_proposal_flagged_only_by_a_security_theme_needs_the_tick() {
+        let c = config();
+        let p = proposal(&with("themes", json!(["ci", "security-checks"])));
+        assert!(security_change(p.text(), &c, &[]));
+        assert_eq!(
+            publish_with(&p, flags(&c, &[], false)).err(),
+            Some(Rule::SecurityUnconfirmed)
+        );
+        let l = publish_with(&p, flags(&c, &[], true)).unwrap_or_else(|e| unreachable!("{e:?}"));
+        assert!(l.security_change());
+    }
+
+    #[test]
+    fn a_proposal_flagged_only_by_contradicting_a_flagged_lesson_needs_the_tick() {
+        let c = config();
+        let flagged = lesson(
+            &with("themes", json!(["security-checks"])),
+            Audience::Public,
+            3,
+        );
+        assert!(flagged.security_change());
+        let unflagged = lesson(&sample(), Audience::Public, 3);
+        assert!(!unflagged.security_change());
+        let p = proposal(&superseding(3, "contradicts"));
+        assert_eq!(
+            publish_with(&p, flags(&c, &[&flagged], false)).err(),
+            Some(Rule::SecurityUnconfirmed)
+        );
+        let l = publish_with(&p, flags(&c, &[&flagged], true))
+            .unwrap_or_else(|e| unreachable!("{e:?}"));
+        assert!(l.security_change());
+        // The same link to an unflagged Lesson needs no tick.
+        let l = publish_with(&p, flags(&c, &[&unflagged], false))
+            .unwrap_or_else(|e| unreachable!("{e:?}"));
+        assert!(!l.security_change());
+    }
+
+    #[test]
+    fn a_security_theme_added_after_the_approval_is_enforced_at_publish() {
+        let p = merging();
+        // At the Approval the flag is off, so the form shows no tick.
+        assert!(!security_change(p.text(), &config(), &[]));
+        // The Owner makes `merging` a security Theme before publishing.
+        let later = merging_is_security();
+        assert_eq!(
+            publish_with(&p, flags(&later, &[], false)).err(),
+            Some(Rule::SecurityUnconfirmed)
+        );
+        let l =
+            publish_with(&p, flags(&later, &[], true)).unwrap_or_else(|e| unreachable!("{e:?}"));
+        assert!(l.security_change());
+    }
+
+    #[test]
+    fn a_tick_given_with_no_flag_publishes_the_lesson_unflagged() {
+        let c = config();
+        let l = publish_with(&proposal(&sample()), flags(&c, &[], true))
+            .unwrap_or_else(|e| unreachable!("{e:?}"));
+        assert!(!l.security_change());
+    }
+
+    #[test]
+    fn a_wrong_hash_is_refused_as_a_hash_mismatch_before_the_tick_is_asked() {
+        let c = config();
+        let p = proposal(&with("themes", json!(["security-checks"])));
+        let (_, other) = proposal(&sample()).approval(Audience::Public);
+        for tick in [false, true] {
+            assert_eq!(
+                publish(
+                    &p,
+                    Audience::Public,
+                    &other,
+                    LessonId::from_random(7),
+                    date("2026-12-19"),
+                    flags(&c, &[], tick),
+                )
+                .err(),
+                Some(Rule::HashMismatch)
+            );
         }
     }
 }

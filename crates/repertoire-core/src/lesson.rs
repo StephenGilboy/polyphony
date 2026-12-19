@@ -441,12 +441,19 @@ pub struct FlagInput<'a> {
     pub config: &'a RepertoireConfig,
     /// Stored Lessons (more is harmless).
     pub published: &'a [&'a Record],
+    /// Whether the Owner ticked "this touches a security control" on the
+    /// Approval form. Needed only when the flag is set; given when it
+    /// isn't, the Lesson is published unflagged.
+    pub security_confirmed: bool,
 }
 
 /// Publishes `proposal` with the `audience` the Owner chose, if
 /// `confirmed` is the hash of exactly that text. Anything the Owner didn't
 /// see, a Supersede link or an Audience included, is a `hash_mismatch`.
-/// The security-change flag is computed from the approved text and stored.
+/// The security-change flag is computed here from the approved text, the
+/// config and the stored Lessons, and stored; when it is set and the
+/// Owner's security tick wasn't given, nothing is published
+/// (`security_unconfirmed`), whatever an earlier Approval showed.
 pub fn publish(
     proposal: &Proposal,
     audience: Audience,
@@ -460,6 +467,9 @@ pub fn publish(
         return Err(Rule::HashMismatch);
     }
     let security_change = security_change(&text, flags.config, flags.published);
+    if security_change && !flags.security_confirmed {
+        return Err(Rule::SecurityUnconfirmed);
+    }
     Ok(Lesson {
         id,
         text,

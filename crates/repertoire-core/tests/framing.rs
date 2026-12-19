@@ -67,6 +67,7 @@ fn lesson_with(v: &Value, audience: Audience, n: u64, stored: &[&Record]) -> Rec
     let flags = FlagInput {
         config: &config,
         published: stored,
+        security_confirmed: true,
     };
     Record::Published(
         publish(&p, audience, &hash, id(n), date("2026-12-16"), flags)
