@@ -15,9 +15,11 @@
 //   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
 //      (only ever after valid claims) or refused; an Owner Tool also needs
 //      the core to name the claims' Subject the configured Owner, else
-//      refused (FUG-0004);
+//      refused (FUG-0004); a readers' Tool also needs the core to accept
+//      the claims' Subject as a sender (the chat Subject waits for FU-772),
+//      else refused (FUG-0005);
 //   5. the Tool's arguments, else invalid_arguments; then the Tool runs.
-// Nothing before step 5 reads D1 or R2.
+// Nothing before step 5 reads D1 or R2 or sends to the Queue.
 import {
   CONTRACT_VERSION,
   type ParsedManifest,
@@ -31,7 +33,18 @@ import {
   verifyClaims,
 } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
-import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, createIndexVerifyingKeys, createKeys, isOwner, loadConfig } from "@polyphony/fugue";
+import {
+  type CallSender,
+  type FugueConfig,
+  type FugueKeys,
+  type IndexVerifyingKeys,
+  type SenderWire,
+  callSender,
+  createIndexVerifyingKeys,
+  createKeys,
+  isOwner,
+  loadConfig,
+} from "@polyphony/fugue";
 import {
   type CallAnswer,
   INVALID,
@@ -52,10 +65,12 @@ import {
   parseIssuer,
   parseKeyConfig,
 } from "../domain/config.ts";
+import { RESPOND_TOOLS } from "../domain/manifest.ts";
 import { callShapeWithin, isOwnerTool, ownCredentialOf, ownerRefusal } from "../domain/owner.ts";
+import { senderRefusal } from "../domain/respond.ts";
 import { type Counts, NO_COUNTS, type ToolOutcome } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
-import { type D1Database, FugueStore, type R2Bucket } from "./storage.ts";
+import { type D1Database, FugueStore, type Queue, type R2Bucket } from "./storage.ts";
 
 const OUTCOMES: readonly Outcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
 
@@ -72,6 +87,8 @@ export interface Env {
   readonly FUGUE_INDEX_SIGNING_KEY?: string;
   readonly DB: D1Database;
   readonly POSTS: R2Bucket;
+  /** The moderation Queue's producer (FUG-0005): each stored Response's reference, nothing else. */
+  readonly MODERATION: Queue;
 }
 
 /** A Motif's own domain: its id, its manifest, its argument check and its Tools. */
@@ -169,6 +186,14 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
     const refused = ownerRefusal(isOwner(verified.value.claims.subject, config.config));
     if (refused !== null) return plain(refused);
   }
+  let sender: { wire: SenderWire; called: CallSender } | undefined;
+  if (RESPOND_TOOLS.includes(t)) {
+    // The sender comes from the verified claims only, never an argument.
+    const wire: SenderWire = { subject: verified.value.claims.subject };
+    const called = callSender(wire, config.config);
+    if (!called.ok) return plain(senderRefusal(called.error));
+    sender = { wire, called: called.value };
+  }
   const args = domain.parseArgs(t, argsJson as string);
   if (!args.ok) return plain(INVALID);
   const ctx: ToolContext = {
@@ -180,6 +205,8 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
     store: config.store,
     ownCredential: isOwnerTool(t) ? ownCredentialOf(env.FUGUE_INDEX_SIGNING_KEY) : "",
     signingKeyText: isOwnerTool(t) ? env.FUGUE_INDEX_SIGNING_KEY : undefined,
+    sender,
+    queue: env.MODERATION,
   };
   const ran = await domain.runTool(args.value, ctx);
   return { answer: { ...toolAnswer(ran.result), reason: ran.reason }, counts: ran.counts };

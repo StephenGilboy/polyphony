@@ -7,7 +7,8 @@
 // provisions its storage and secrets.
 //
 // Storage (FUG-0003): D1 `DB` (the migrations in migrations/) and R2
-// `POSTS` (`index/current`, `posts/<sha256>`). Local uses a synthetic id;
+// `POSTS` (`index/current`, `posts/<sha256>`). FUG-0005 adds the producer
+// `MODERATION` (each stored Response's reference, for FUG-0006's consumer). Local uses a synthetic id;
 // staging and production name placeholders the guard refuses to deploy
 // until FU-360 fills them from OpenTofu's outputs.
 {
@@ -27,6 +28,7 @@
     }
   ],
   "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-local" }],
+  "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-moderation-local" }] },
   "env": {
     "staging": {
       "name": "polyphony-motif-fugue-staging",
@@ -42,7 +44,8 @@
           "migrations_dir": "migrations"
         }
       ],
-      "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-staging" }]
+      "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-staging" }],
+      "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-moderation-staging" }] }
     },
     "production": {
       "name": "polyphony-motif-fugue-production",
@@ -58,7 +61,8 @@
           "migrations_dir": "migrations"
         }
       ],
-      "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-production" }]
+      "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-production" }],
+      "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-moderation-production" }] }
     }
   }
 }

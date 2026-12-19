@@ -54,6 +54,11 @@ pub enum Disposition {
     Collected,
 }
 
+/// The `disposition` a stored Response has before moderation decides one
+/// (FUG-0005): never a [`Disposition`], so nothing can read it as a verdict.
+/// Moderation (FUG-0006) replaces it.
+pub const PENDING_DISPOSITION: &str = "pending";
+
 /// One of the safety classifier's category codes, S1 to S14 (Llama Guard 3).
 /// A closed set: a successor model's new code is a schema miss.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]

@@ -46,6 +46,11 @@ export interface R2Bucket {
   delete(key: string): Promise<void>;
 }
 
+/** The part of a Queue producer binding Fugue uses (FUG-0005: the moderation Queue). */
+export interface Queue {
+  send(body: unknown): Promise<unknown>;
+}
+
 export const INDEX_KEY = "index/current";
 
 /** The R2 key of a Post version's text. */
@@ -464,6 +469,59 @@ export class FugueStore {
     const r = await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 RETURNING slug").bind(slug).all<{ slug: string }>();
     return r.results.length > 0;
   }
+
+  // ------------------------------------------------- readers' words (FUG-0005)
+
+  /**
+   * Stores a Response and its duplicate key in one transaction. The key's
+   * primary key decides between two identical sends: the second is
+   * `duplicate` and stores nothing. Any other failure throws.
+   */
+  async storeResponse(r: StoredResponse): Promise<"stored" | "duplicate"> {
+    try {
+      await this.db.batch([
+        this.db.prepare("INSERT INTO duplicate_keys (key, stored_at) VALUES (?1, ?2)").bind(r.duplicate_key, r.arrived),
+        this.db
+          .prepare("INSERT INTO responses (id, post, sender_key, ip_key, row, disposition, featured, arrived, handled, queued_at, duplicate_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, NULL, NULL, ?8)")
+          .bind(r.id, r.post, r.sender_key, r.ip_key, r.row, r.disposition, r.arrived, r.duplicate_key),
+      ]);
+      return "stored";
+    } catch (e) {
+      if (isDuplicateKeyClash(e)) return "duplicate";
+      throw e;
+    }
+  }
+
+  /** Records that the Response `id`'s moderation job is on the Queue. */
+  async markQueued(id: string, at: number): Promise<void> {
+    await this.db.prepare("UPDATE responses SET queued_at = ?2 WHERE id = ?1 AND queued_at IS NULL").bind(id, at).run();
+  }
+
+  /** Undoes a stored Response whose Queue send failed: it and its duplicate key, in one transaction. */
+  async unstoreResponse(id: string, duplicateKey: string): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM duplicate_keys WHERE key = ?1").bind(duplicateKey),
+      this.db.prepare("DELETE FROM responses WHERE id = ?1").bind(id),
+    ]);
+  }
+}
+
+/** A Response row as fugue.respond stores it: `row` is the core's Response JSON, `disposition` the core's pending word. */
+export type StoredResponse = {
+  readonly id: string;
+  readonly post: string;
+  readonly sender_key: string;
+  readonly ip_key: string | null;
+  readonly row: string;
+  readonly disposition: string;
+  readonly arrived: number;
+  readonly duplicate_key: string;
+};
+
+/** Whether a D1 failure is the duplicate key's primary key refusing a second row, and nothing else. */
+function isDuplicateKeyClash(e: unknown): boolean {
+  const message = e instanceof Error ? `${e.message} ${e.cause instanceof Error ? e.cause.message : ""}` : "";
+  return message.includes("UNIQUE constraint failed: duplicate_keys.key");
 }
 
 function rowsOf<T>(result: unknown): T[] {

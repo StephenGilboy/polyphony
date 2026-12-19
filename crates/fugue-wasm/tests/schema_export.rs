@@ -22,11 +22,11 @@ mod schema_export {
         SearchSync, Tallies, UnpublishedEntry, Vote,
     };
     use fugue_wasm::{
-        AcceptedResponse, AnswersWire, AppendWire, BindingError, CallWire, CheckedDraft,
-        CountsWire, CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire, GateAnswer,
-        IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire, NextIndexStatus,
-        NoteStateWire, PageQueryWire, PageWire, RetentionFactsWire, SearchHitWire, SenderWire,
-        SplitIndex, StoredPostWire, TailWire, TallyCountsWire, TextMarkdown,
+        AcceptedResponse, AnswersWire, AppendWire, BindingError, CallSender, CallWire,
+        CheckedDraft, CountsWire, CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire,
+        GateAnswer, IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire,
+        NextIndexStatus, NoteStateWire, PageQueryWire, PageWire, RetentionFactsWire, SearchHitWire,
+        SenderWire, SplitIndex, StoredPostWire, TailWire, TallyCountsWire, TextMarkdown,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -45,6 +45,7 @@ mod schema_export {
             ("answers_wire.schema.json", render::<AnswersWire>()),
             ("append_items.schema.json", render::<Vec<AppendWire>>()),
             ("binding_error.schema.json", render::<BindingError>()),
+            ("call_sender.schema.json", render::<CallSender>()),
             ("call_wire.schema.json", render::<CallWire>()),
             ("checked_draft.schema.json", render::<CheckedDraft>()),
             ("counts_wire.schema.json", render::<CountsWire>()),

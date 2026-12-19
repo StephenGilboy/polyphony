@@ -421,6 +421,7 @@ pub(crate) fn caps() -> Vec<Cap> {
         core("accept_response", "post_text", MAX_POST_BYTES),
         reader("accept_response", "text", MAX_RESPONSE_BYTES),
         wire("accept_response", "call", wire_call_bytes()),
+        wire("call_sender", "sender_wire", WIRE_SENDER_BYTES),
         wire("response_limits", "sender_wire", WIRE_SENDER_BYTES),
         wire("response_limits", "counts", WIRE_COUNTS_BYTES),
         wire("tally_limits", "sender_wire", WIRE_SENDER_BYTES),
