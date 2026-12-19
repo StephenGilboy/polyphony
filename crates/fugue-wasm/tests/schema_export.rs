@@ -25,8 +25,9 @@ mod schema_export {
         AcceptedResponse, AnswersWire, AppendWire, BindingError, CallSender, CallWire,
         CheckedDraft, CountsWire, CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire,
         GateAnswer, IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire,
-        NextIndexStatus, NoteStateWire, PageQueryWire, PageWire, RetentionFactsWire, SearchHitWire,
-        SenderWire, SplitIndex, StoredPostWire, TailWire, TallyCountsWire, TextMarkdown,
+        MyResponseWire, NextIndexStatus, NoteStateWire, PageQueryWire, PageWire,
+        RetentionFactsWire, SearchHitWire, SenderWire, SplitIndex, StoredPostWire, TailWire,
+        TallyCountsWire, TextMarkdown,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -76,6 +77,10 @@ mod schema_export {
             ("limit_answer.schema.json", render::<LimitAnswer>()),
             ("limits.schema.json", render::<Limits>()),
             ("logged_pairs.schema.json", render::<Vec<LoggedWire>>()),
+            (
+                "my_response_rows.schema.json",
+                render::<Vec<MyResponseWire>>(),
+            ),
             ("page_query.schema.json", render::<PageQueryWire>()),
             ("page_wire.schema.json", render::<PageWire>()),
             ("poll_tallies.schema.json", render::<Tallies<ChoiceId>>()),

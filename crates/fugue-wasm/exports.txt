@@ -33,8 +33,10 @@ latest_page: cursor environment page
 latest_query: cursor environment
 limit_message: answer_word
 limits:
+listing_since:
 moderate: facts gate_sender_key sender_key safety sorter
 moderation_gate: facts sender_key
+my_responses: rows
 next_index_generation:
 next_index_status:
 not_found:
@@ -74,3 +76,4 @@ text_markdown: slug post_text
 unpublish_entry: slug
 unpublish_index: slug
 vote_change: slug post_text previous text
+withdrawn:

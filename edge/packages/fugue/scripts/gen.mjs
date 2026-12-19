@@ -5,10 +5,10 @@
 // edge-gen step. To refresh after a schema change: `pnpm run gen`.
 //
 // Each file's root type is named from its file name, not its title (FUG-0002
-// drift 4): eight of fugue-core's schemas are all titled `PublicAnswer`, so
+// drift 4): ten of fugue-core's schemas are all titled `PublicAnswer`, so
 // those get the file's name plus `Answer` (`public_post.schema.json` gives
 // `PublicPostAnswer`), and every other root gets the file's name
-// (`page_query.schema.json` gives `PageQuery`). FU-356 gives the core's eight
+// (`page_query.schema.json` gives `PageQuery`). FU-356 gives the core's ten
 // distinct titles.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";

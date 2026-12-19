@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_MyResponseWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/MyResponseWire"
+  },
+  "$defs": {
+    "MyResponseWire": {
+      "description": "One of the sender's stored Responses, as the shell selected it.",
+      "type": "object",
+      "properties": {
+        "arrived": {
+          "description": "When it arrived, Unix seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "handled": {
+          "description": "Whether the Owner has handled it.",
+          "type": "boolean"
+        },
+        "post": {
+          "description": "The Post it answers.",
+          "type": "string"
+        },
+        "reference": {
+          "description": "The Response's reference (its id).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "post",
+        "arrived",
+        "handled"
+      ]
+    }
+  }
+}

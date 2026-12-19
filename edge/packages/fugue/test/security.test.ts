@@ -90,6 +90,43 @@ describe("security: who a fugue:respond call is from (FUG-0005)", () => {
   });
 });
 
+describe("security: a sender's own Responses (FUG-0005, D-377)", () => {
+  it("lists nothing as exactly an empty list in the public frame", async () => {
+    const { config } = await world();
+    const a = value(fugue.myResponses([], NOW, config));
+    expect(a.body).toEqual({ responses: [] });
+    expect(a.licence).toBeDefined();
+  });
+
+  it("refuses a row that carries a Disposition, naming no value", async () => {
+    const { config } = await world();
+    const rows = [{ reference: "a", post: "first-post", arrived: NOW, handled: false, disposition: "dropped" }] as unknown as fugue.MyResponseWire[];
+    const e = errorOf(fugue.myResponses(rows, NOW, config));
+    expect(e.type).toBe("WireShape");
+    expect(JSON.stringify(e)).not.toContain("dropped");
+  });
+
+  it("lists rows from listingSince on, newest first, and none before it", async () => {
+    const { config } = await world();
+    const since = value(fugue.listingSince(NOW, config));
+    const rows = [
+      { reference: "a", post: "first-post", arrived: since, handled: false },
+      { reference: "b", post: "first-post", arrived: NOW - 10, handled: true },
+      { reference: "old", post: "first-post", arrived: since - 86_400, handled: false },
+    ];
+    const listed = value(fugue.myResponses(rows, NOW, config)).body.responses;
+    expect(listed.map((r) => [r.reference, r.state])).toEqual([
+      ["b", "seen"],
+      ["a", "received"],
+    ]);
+  });
+
+  it("answers a withdrawal with the same fixed wording every time", async () => {
+    const { config } = await world();
+    expect(value(fugue.withdrawn(config))).toEqual(value(fugue.withdrawn(config)));
+  });
+});
+
 describe("security: Fugue's two keys (FU-218)", () => {
   it("refuses a cursor key whose bytes equal the duplicate-key key's: SameKeyBytes", () => {
     const same = { current: { kid: "k2", secret: DUPLICATE_KEY_SECRET }, accepted: [] };

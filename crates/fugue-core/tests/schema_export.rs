@@ -21,9 +21,9 @@ mod schema_export {
     use std::path::{Path, PathBuf};
 
     use fugue_core::{
-        Acknowledgement, Decision, FeaturedList, FugueConfig, FugueError, LatestPage, NotFound,
-        Note, PollCounts, Post, PostIndex, PublicAnswer, PublicNote, PublicPost, ReactionCounts,
-        Response, SearchPage, SorterSchema,
+        Acknowledgement, Decision, FeaturedList, FugueConfig, FugueError, LatestPage, MyResponses,
+        NotFound, Note, PollCounts, Post, PostIndex, PublicAnswer, PublicNote, PublicPost,
+        ReactionCounts, Response, SearchPage, SorterSchema, Withdrawn,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -49,6 +49,10 @@ mod schema_export {
             ),
             ("fugue_config.schema.json", render::<FugueConfig>()),
             ("fugue_error.schema.json", render::<FugueError>()),
+            (
+                "my_responses.schema.json",
+                render::<PublicAnswer<MyResponses>>(),
+            ),
             ("not_found.schema.json", render::<PublicAnswer<NotFound>>()),
             ("note.schema.json", render::<Note>()),
             ("post.schema.json", render::<Post>()),
@@ -73,6 +77,7 @@ mod schema_export {
             ("response.schema.json", render::<Response>()),
             ("search.schema.json", render::<PublicAnswer<SearchPage>>()),
             ("sorter_output.schema.json", render::<SorterSchema>()),
+            ("withdrawn.schema.json", render::<PublicAnswer<Withdrawn>>()),
         ]
     }
 
@@ -148,7 +153,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 17 }),
+            Ok(Outcome { checked: 19 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -185,8 +190,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 17 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 17 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 19 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 19 }));
     }
 
     #[test]
@@ -246,13 +251,13 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 17 schema files; review and commit them"),
+            error.contains("rewrote 19 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("post.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 17 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 17 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 19 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 19 }));
     }
 }

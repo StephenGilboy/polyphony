@@ -24,7 +24,8 @@ use fugue_core::limits::{
     MAX_SAFETY_BYTES, MAX_SEARCH_CHARS, MAX_SLUG_CHARS, MAX_SORTER_BYTES, MAX_TALLY_BYTES,
 };
 use fugue_core::{
-    Confirmation, ContentHash, Environment, FugueError, MAX_SIGNED_INDEX_BYTES, PushToFeed, Rule,
+    Confirmation, ContentHash, Environment, FugueError, MAX_LISTED_RESPONSES,
+    MAX_SIGNED_INDEX_BYTES, PushToFeed, Rule,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -145,6 +146,19 @@ pub const WIRE_ANSWERS_BYTES: usize = object(
         object(MAX_INTERACTIVE_BLOCKS * field_any(MAX_ID_CHARS, WIRE_TALLY_MAP_BYTES)),
     ) + field("reactions", WIRE_TALLY_MAP_BYTES)
         + field("featured", WIRE_FEATURED_LIST_BYTES),
+);
+/// A Response reference: a UUID's 36 characters.
+const REFERENCE: usize = 36;
+/// The sender's selected Responses `my_responses` takes, at most the core's
+/// `MAX_LISTED_RESPONSES`.
+pub const WIRE_MY_RESPONSES_BYTES: usize = array(
+    MAX_LISTED_RESPONSES,
+    object(
+        field("reference", string(REFERENCE))
+            + field("post", string(MAX_SLUG_CHARS))
+            + field("arrived", INT)
+            + field("handled", BOOL),
+    ),
 );
 /// The featured rows, each as its stored text.
 pub const WIRE_FEATURED_LIST_BYTES: usize =
@@ -425,6 +439,7 @@ pub(crate) fn caps() -> Vec<Cap> {
         wire("accept_response", "call", wire_call_bytes()),
         wire("call_sender", "sender_wire", WIRE_SENDER_BYTES),
         wire("limit_message", "answer_word", WIRE_LIMIT_WORD_BYTES),
+        wire("my_responses", "rows", WIRE_MY_RESPONSES_BYTES),
         wire("response_limits", "sender_wire", WIRE_SENDER_BYTES),
         wire("response_limits", "counts", WIRE_COUNTS_BYTES),
         wire("tally_limits", "sender_wire", WIRE_SENDER_BYTES),
@@ -529,7 +544,7 @@ pub(crate) fn caps() -> Vec<Cap> {
 }
 
 /// The most items an array argument holds, by entry point and argument.
-pub(crate) const ITEMS: [(&str, &str, usize); 15] = [
+pub(crate) const ITEMS: [(&str, &str, usize); 16] = [
     ("IndexKeys", "keys", WIRE_INDEX_KEYS),
     ("search_sync", "stored", WIRE_SYNC_ITEMS),
     ("note_search_sync", "notes", WIRE_SYNC_ITEMS),
@@ -539,6 +554,7 @@ pub(crate) const ITEMS: [(&str, &str, usize); 15] = [
     ("public_post", "answers.reactions", WIRE_REACTION_GROUPS),
     ("public_post", "answers.polls", WIRE_POLL_GROUPS),
     ("featured_list", "rows", WIRE_FEATURED_ROWS),
+    ("my_responses", "rows", MAX_LISTED_RESPONSES),
     ("latest_page", "page.fetched", WIRE_FETCHED_ITEMS),
     ("feed_append", "logged", MAX_INDEX_POSTS),
     ("feed_append", "notes", WIRE_APPEND_ITEMS),

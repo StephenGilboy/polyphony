@@ -3876,3 +3876,132 @@ mod properties {
         }
     }
 }
+
+#[cfg(test)]
+mod listing {
+    //! FUG-0005 PR 4: what a sender sees of their own Responses (D-377).
+    use super::support::*;
+    use proptest::prelude::*;
+
+    const DAY: u64 = 86_400;
+    const NOW: u64 = 1_800_000_000;
+
+    fn secs(n: u64) -> UnixSeconds {
+        UnixSeconds::new(n).unwrap()
+    }
+
+    fn row(reference: &str, arrived: u64, handled: bool) -> MyResponseRow {
+        MyResponseRow {
+            reference: reference.to_owned(),
+            post: PostSlug::try_from("first-post").unwrap(),
+            arrived: secs(arrived),
+            handled,
+        }
+    }
+
+    fn with_days(held: u32, collected: u32) -> FugueConfig {
+        let v = config_with(&["retention", "held_days"], json!(held));
+        let mut v = v;
+        v["retention"]["collected_days"] = json!(collected);
+        config_from(&v)
+    }
+
+    #[test]
+    fn given_a_sender_with_no_responses_when_listed_then_exactly_an_empty_list() {
+        let a = my_responses(&[], secs(NOW), &config());
+        assert_eq!(
+            serde_json::to_value(a.body()).unwrap(),
+            json!({"responses": []})
+        );
+        assert!(serde_json::to_value(&a).unwrap().get("licence").is_some());
+    }
+
+    #[test]
+    fn given_responses_then_each_is_received_or_seen_newest_first_with_no_disposition() {
+        let a = my_responses(
+            &[row("a", NOW - 100, false), row("b", NOW - 10, true)],
+            secs(NOW),
+            &config(),
+        );
+        assert_eq!(
+            serde_json::to_value(a.body()).unwrap(),
+            json!({"responses": [
+                {"reference": "b", "post": "first-post", "sent": NOW - 10, "state": "seen"},
+                {"reference": "a", "post": "first-post", "sent": NOW - 100, "state": "received"},
+            ]})
+        );
+    }
+
+    #[test]
+    fn given_the_listing_window_then_it_is_the_shorter_of_held_and_collected_days_from_arrival() {
+        // Fixture: held 30, collected 60, so the window is 30 days.
+        let today = secs(NOW).day();
+        let start = NOW / DAY * DAY;
+        let inside = row("in", start - 30 * DAY, false);
+        let outside = row("out", start - 30 * DAY - 1, false);
+        let a = my_responses(&[inside, outside], secs(NOW), &config());
+        assert_eq!(a.body().responses.len(), 1);
+        assert_eq!(a.body().responses[0].reference, "in");
+        assert_eq!(listing_since(secs(NOW), &config()), secs(start - 30 * DAY));
+        assert!(!listing_window_passed(Day(today.0 - 30), today, &config()));
+        assert!(listing_window_passed(Day(today.0 - 31), today, &config()));
+        assert_eq!(
+            listing_since(secs(NOW), &with_days(60, 5)),
+            secs(start - 5 * DAY)
+        );
+    }
+
+    #[test]
+    fn given_more_than_the_ceiling_then_the_newest_are_listed() {
+        let rows: Vec<MyResponseRow> = (0..(MAX_LISTED_RESPONSES as u64 + 5))
+            .map(|i| row(&format!("r{i:03}"), NOW - i, false))
+            .collect();
+        let a = my_responses(&rows, secs(NOW), &config());
+        assert_eq!(a.body().responses.len(), MAX_LISTED_RESPONSES);
+        assert_eq!(a.body().responses[0].reference, "r000");
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        // No unhandled, unfeatured Held or Collected Response is purged on a
+        // day it would still be listed, so leaving the list never says how
+        // it was judged (round 3 suggestion: one boundary).
+        #[test]
+        fn no_held_or_collected_response_is_purged_while_it_is_listed(
+            held in 1u32..400, collected in 1u32..400, arrived in 19_000u32..21_000, age in 0u32..800,
+        ) {
+            let c = with_days(held, collected);
+            let today = Day(arrived + age);
+            if !listing_window_passed(Day(arrived), today, &c) {
+                for disposition in [Disposition::Held, Disposition::Collected] {
+                    let facts = RetentionFacts { disposition, featured: false, arrived: Day(arrived), handled: None };
+                    prop_assert_eq!(retention(&facts, today, &c), Retention::Keep);
+                }
+            }
+        }
+
+        // The shell's select (`arrived >= listing_since`) and the core's
+        // filter agree at every second.
+        #[test]
+        fn listing_since_matches_the_window(
+            held in 1u32..400, collected in 1u32..400, now in 1_000_000_000u64..2_000_000_000, back in 0u64..(500 * DAY),
+        ) {
+            let c = with_days(held, collected);
+            let arrived = now.saturating_sub(back);
+            let selected = arrived >= listing_since(secs(now), &c).get();
+            let listed = !listing_window_passed(secs(arrived).day(), secs(now).day(), &c);
+            prop_assert_eq!(selected, listed);
+        }
+
+        // The answer depends only on reference, Post, arrival and handled:
+        // the same rows give the same list whatever else is stored.
+        #[test]
+        fn a_listed_entry_is_received_unless_handled(age in 0u64..(29 * DAY), handled in any::<bool>()) {
+            let a = my_responses(&[row("x", NOW - age, handled)], secs(NOW), &config());
+            prop_assert_eq!(a.body().responses.len(), 1);
+            let want = if handled { MyResponseState::Seen } else { MyResponseState::Received };
+            prop_assert_eq!(a.body().responses[0].state, want);
+        }
+    }
+}

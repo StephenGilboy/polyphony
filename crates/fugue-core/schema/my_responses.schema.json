@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PublicAnswer",
+  "description": "A public answer: its `body` and the frame's `licence`, `about` and\n`source`, as fixed fields (D-103, D-104, D-119). Only\n[`PublicAnswer::new`] makes one, and it needs a [`PublicFrame`], which only\n[`check_config`](crate::check_config) makes.",
+  "type": "object",
+  "properties": {
+    "about": {
+      "description": "The `about` sentence.",
+      "type": "string",
+      "maxLength": 400,
+      "minLength": 1
+    },
+    "body": {
+      "description": "The answer's body.",
+      "$ref": "#/$defs/MyResponses"
+    },
+    "licence": {
+      "description": "The content licence.",
+      "$ref": "#/$defs/Licence"
+    },
+    "source": {
+      "description": "Where the code that serves this is.",
+      "$ref": "#/$defs/HttpsUrl"
+    }
+  },
+  "required": [
+    "body",
+    "licence",
+    "about",
+    "source"
+  ],
+  "$defs": {
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%\\[\\]-]*)?$"
+    },
+    "Licence": {
+      "description": "The content licence, as the Owner's config names it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The licence's name.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "notice": {
+          "description": "The notice a reader sees, for example what needs permission.",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "requests": {
+          "description": "The licence-request pointer: how to ask for other terms, through\nAntiphon; never an email address (D-103).",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "url": {
+          "description": "Where its text is.",
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "notice",
+        "requests"
+      ]
+    },
+    "MyResponse": {
+      "description": "One listed Response.",
+      "type": "object",
+      "properties": {
+        "post": {
+          "description": "The Post it answers.",
+          "$ref": "#/$defs/PostSlug"
+        },
+        "reference": {
+          "description": "The reference `fugue.withdraw` takes.",
+          "type": "string"
+        },
+        "sent": {
+          "description": "When it was sent, Unix seconds.",
+          "$ref": "#/$defs/UnixSeconds"
+        },
+        "state": {
+          "description": "Received or seen.",
+          "$ref": "#/$defs/MyResponseState"
+        }
+      },
+      "required": [
+        "reference",
+        "post",
+        "sent",
+        "state"
+      ]
+    },
+    "MyResponseState": {
+      "description": "Received or seen: all a sender learns of how a Response is doing.",
+      "oneOf": [
+        {
+          "description": "Stored, whatever moderation decided.",
+          "type": "string",
+          "const": "received"
+        },
+        {
+          "description": "The Owner has handled it.",
+          "type": "string",
+          "const": "seen"
+        }
+      ]
+    },
+    "MyResponses": {
+      "description": "The sender's Responses: exactly `{\"responses\": [...]}`, empty when there\nis nothing to list. It is the `body` of a public answer (D-119).",
+      "type": "object",
+      "properties": {
+        "responses": {
+          "description": "Newest first, at most [`MAX_LISTED_RESPONSES`].",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MyResponse"
+          }
+        }
+      },
+      "required": [
+        "responses"
+      ]
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "UnixSeconds": {
+      "description": "A time in whole seconds since 1970-01-01T00:00:00Z (UTC, no leap\nseconds), at most [`MAX_UNIX_SECONDS`](crate::limits::MAX_UNIX_SECONDS),\nthe last second a [`Timestamp`] can write.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  }
+}

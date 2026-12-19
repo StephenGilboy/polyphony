@@ -6,7 +6,7 @@
 // core reads one as missing and starts again.
 import { limits } from "@polyphony/fugue";
 import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
-import { TOOL_LATEST, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE } from "./manifest.ts";
+import { TOOL_LATEST, TOOL_MY_RESPONSES, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE, TOOL_WITHDRAW } from "./manifest.ts";
 import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 
 export type Args =
@@ -19,7 +19,13 @@ export type Args =
   /** `text`: the Reaction document for the core, `{"reaction"}`. */
   | { readonly tool: typeof TOOL_REACT; readonly slug: string; readonly text: string }
   /** `poll`: the Poll, for the sender's earlier Vote; `text`: the Vote document for the core, `{"poll", "choice"}`. */
-  | { readonly tool: typeof TOOL_VOTE; readonly slug: string; readonly poll: string; readonly text: string };
+  | { readonly tool: typeof TOOL_VOTE; readonly slug: string; readonly poll: string; readonly text: string }
+  | { readonly tool: typeof TOOL_MY_RESPONSES }
+  /** `reference`: one of the sender's Responses, as fugue.my_responses gave it. */
+  | { readonly tool: typeof TOOL_WITHDRAW; readonly reference: string };
+
+/** A Response reference's most bytes: `crypto.randomUUID()`'s 36 characters, the binding's `my_responses` row cap. */
+const REFERENCE_BYTES = 36;
 
 /** A well-formed string of at most `max` UTF-8 bytes. */
 function fits(v: unknown, max: number | undefined): v is string {
@@ -68,6 +74,12 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
       if (!fits(poll, caps.poll_tallies?.poll) || typeof choice !== "string") return { ok: false };
       const text = JSON.stringify({ poll, choice });
       return fits(text, caps.vote_change?.text) ? { ok: true, value: { tool, slug: post, poll, text } } : { ok: false };
+    }
+    case TOOL_MY_RESPONSES:
+      return members(args, [], []) ? { ok: true, value: { tool } } : { ok: false };
+    case TOOL_WITHDRAW: {
+      const reference = args["reference"];
+      return members(args, ["reference"], ["reference"]) && fits(reference, REFERENCE_BYTES) ? { ok: true, value: { tool, reference } } : { ok: false };
     }
     default:
       return { ok: false };

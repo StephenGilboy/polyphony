@@ -22,6 +22,8 @@ export const TOOL_WITHDRAW_VERSION = "fugue.withdraw_version";
 export const TOOL_RESPOND = "fugue.respond";
 export const TOOL_REACT = "fugue.react";
 export const TOOL_VOTE = "fugue.vote";
+export const TOOL_MY_RESPONSES = "fugue.my_responses";
+export const TOOL_WITHDRAW = "fugue.withdraw";
 
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -127,6 +129,27 @@ export function fugueManifest(contract: string): ToolManifest {
         },
         required_scope: "fugue:respond",
         annotations: WRITES,
+      },
+      {
+        name: TOOL_MY_RESPONSES,
+        description:
+          "Lists the Responses you sent recently, newest first: each one's reference, Post, sent time and whether it is received or seen by the Owner. Nothing about how a Response was judged is shown. An empty list if there is nothing to show.",
+        input_schema: { type: "object", properties: {}, additionalProperties: false },
+        required_scope: "fugue:respond",
+        annotations: READ_ONLY,
+      },
+      {
+        name: TOOL_WITHDRAW,
+        description:
+          "Withdraws one of your Responses by its reference, as fugue.my_responses gave it: it is unfeatured if featured and deleted. The answer is the same fixed text whatever the reference named. Withdrawing does not give back a send toward your limits.",
+        input_schema: {
+          type: "object",
+          properties: { reference: { type: "string", description: "The Response's reference, as fugue.my_responses gave it." } },
+          required: ["reference"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:respond",
+        annotations: DESTROYS,
       },
       {
         name: TOOL_DRAFT_POST,
