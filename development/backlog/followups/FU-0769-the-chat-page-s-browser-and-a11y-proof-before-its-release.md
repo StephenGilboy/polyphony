@@ -1,6 +1,6 @@
 ---
 id: FU-769
-picked_up_by: "FU-724's fix PR, or OVT-0007 if it comes first"
+picked_up_by: "OVT-0007 (which also changes the /chat staging live scenario to the configured state), with FU-724's fix PR"
 status: "open"
 release: OVT-0007
 ---
