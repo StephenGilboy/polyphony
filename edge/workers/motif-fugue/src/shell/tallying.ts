@@ -1,9 +1,9 @@
 // fugue.react and fugue.vote (FUG-0005): what each reads, in what order,
 // which package call judges it, and what it writes. No rule lives here:
 // the core checks the Reaction or Vote against the served Post, decides
-// the change and the limit, and builds the counts. The sender comes from
+// the change and the limit, and builds the answer in the public frame. The sender comes from
 // the verified claims (motif.ts), never from an argument.
-import { limitMessage, limits, notFound, pollTallies, reactionChange, reactionTallies, tallyLimits, voteChange } from "@polyphony/fugue";
+import { limitMessage, limits, notFound, pollAnswer, reactionAnswer, reactionChange, tallyLimits, voteChange } from "@polyphony/fugue";
 import { isPostRefusal, limitRefusal, refusedResponse, windowsAt } from "../domain/respond.ts";
 import { type Counts, INTERNAL, type ToolOutcome, UNAVAILABLE, notFoundAnswer, okAnswer, outcome, reasonOf } from "../domain/tools.ts";
 import { type ToolContext, listedVersion } from "./reading.ts";
@@ -108,9 +108,9 @@ export async function react(ctx: ToolContext, slug: string, text: string): Promi
     return outcome(INTERNAL, "storage", counts());
   }
   if (grouped.overCeiling) return outcome(INTERNAL, "tallies-over-ceiling", counts());
-  const tallies = reactionTallies(wireOf(grouped));
-  if (!tallies.ok) return outcome(INTERNAL, reasonOf(tallies.error), counts());
-  return outcome(okAnswer({ post: slug, reactions: tallies.value }), change.value.change === "unchanged" ? "unchanged" : null, counts(1));
+  const answer = reactionAnswer(slug, wireOf(grouped), ctx.config);
+  if (!answer.ok) return outcome(INTERNAL, reasonOf(answer.error), counts());
+  return outcome(okAnswer(answer.value), change.value.change === "unchanged" ? "unchanged" : null, counts(1));
 }
 
 /**
@@ -152,7 +152,7 @@ export async function vote(ctx: ToolContext, slug: string, poll: string, text: s
     return outcome(INTERNAL, "storage", counts());
   }
   if (grouped.overCeiling) return outcome(INTERNAL, "tallies-over-ceiling", counts());
-  const tallies = pollTallies(post.index, slug, post.text, poll, wireOf(grouped));
-  if (!tallies.ok) return outcome(INTERNAL, reasonOf(tallies.error), counts());
-  return outcome(okAnswer({ post: slug, poll, tallies: tallies.value }), change.value.change === "unchanged" ? "unchanged" : null, counts(1));
+  const answer = pollAnswer(post.index, slug, post.text, poll, wireOf(grouped), ctx.config);
+  if (!answer.ok) return outcome(INTERNAL, reasonOf(answer.error), counts());
+  return outcome(okAnswer(answer.value), change.value.change === "unchanged" ? "unchanged" : null, counts(1));
 }

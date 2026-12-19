@@ -363,3 +363,49 @@ pub fn acknowledgement(frame: &PublicFrame) -> PublicAnswer<Acknowledgement> {
         frame,
     )
 }
+
+/// A Post's Reaction counts, as `fugue.react` answers them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ReactionCounts {
+    /// The Post.
+    post: PostSlug,
+    /// Its Reaction tallies, verified and web apart.
+    reactions: Tallies<Reaction>,
+}
+
+/// A Poll's counts, as `fugue.vote` answers them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct PollCounts {
+    /// The Post.
+    post: PostSlug,
+    /// The Poll.
+    poll: PollId,
+    /// Its tallies, verified and web apart.
+    tallies: Tallies<ChoiceId>,
+}
+
+/// The public answer for a Post's Reaction counts, in the frame (D-119).
+pub fn reaction_counts(
+    post: PostSlug,
+    reactions: Tallies<Reaction>,
+    frame: &PublicFrame,
+) -> PublicAnswer<ReactionCounts> {
+    PublicAnswer::new(ReactionCounts { post, reactions }, frame)
+}
+
+/// The public answer for a Poll's counts, in the frame (D-119).
+pub fn poll_counts(
+    post: PostSlug,
+    poll: PollId,
+    tallies: Tallies<ChoiceId>,
+    frame: &PublicFrame,
+) -> PublicAnswer<PollCounts> {
+    PublicAnswer::new(
+        PollCounts {
+            post,
+            poll,
+            tallies,
+        },
+        frame,
+    )
+}

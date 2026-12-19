@@ -17,6 +17,14 @@ const THIRD = `${"D".repeat(42)}A`;
 type ReactionsAnswer = { post: string; reactions: { verified: Record<string, number>; web: Record<string, number> } };
 type PollAnswer = { post: string; poll: string; tallies: { verified: Record<string, number>; web: Record<string, number> } };
 
+type Framed<T> = { body: T; licence: unknown; about: unknown; source: unknown };
+const FRAME = { licence: CONFIG.frame.licence, about: CONFIG.frame.about, source: CONFIG.frame.source };
+
+/** The answer's body, inside the public frame. */
+function inner<T>(r: Parameters<typeof body>[0]): T {
+  return body<Framed<T>>(r).body;
+}
+
 function m() {
   return readerFugue(new FakeQueue());
 }
@@ -44,10 +52,10 @@ describe("acceptance: given a Subject's Reaction or Vote, when they send another
     await publishAnswerable();
     const f = m();
     const first = await asReader(f, "fugue.react", { post: "first-post", reaction: "useful" });
-    expect(body<ReactionsAnswer>(first)).toEqual({ post: "first-post", reactions: { verified: { useful: 1 }, web: {} } });
+    expect(inner<ReactionsAnswer>(first)).toEqual({ post: "first-post", reactions: { verified: { useful: 1 }, web: {} } });
     await asReader(f, "fugue.react", { post: "first-post", reaction: "useful" }, { subject: OTHER });
     const moved = await asReader(f, "fugue.react", { post: "first-post", reaction: "disagree" });
-    expect(body<ReactionsAnswer>(moved).reactions).toEqual({ verified: { disagree: 1, useful: 1 }, web: {} });
+    expect(inner<ReactionsAnswer>(moved).reactions).toEqual({ verified: { disagree: 1, useful: 1 }, web: {} });
     expect(await count("reactions")).toBe(2);
     const row = await DB.prepare("SELECT sender_key, verified, reaction FROM reactions WHERE sender_key = ?1").bind(SENDER_KEY).first();
     expect(row).toEqual({ sender_key: SENDER_KEY, verified: 1, reaction: "disagree" });
@@ -56,14 +64,26 @@ describe("acceptance: given a Subject's Reaction or Vote, when they send another
   it("then the Vote replaces the first and that Poll's counts come back", async () => {
     await publishAnswerable();
     const f = m();
-    expect(body<PollAnswer>(await asReader(f, "fugue.vote", { post: "first-post", poll: "favourite", choice: "intro" }))).toEqual({
+    expect(inner<PollAnswer>(await asReader(f, "fugue.vote", { post: "first-post", poll: "favourite", choice: "intro" }))).toEqual({
       post: "first-post",
       poll: "favourite",
       tallies: { verified: { intro: 1 }, web: {} },
     });
     const moved = await asReader(f, "fugue.vote", { post: "first-post", poll: "favourite", choice: "code" });
-    expect(body<PollAnswer>(moved).tallies).toEqual({ verified: { code: 1 }, web: {} });
+    expect(inner<PollAnswer>(moved).tallies).toEqual({ verified: { code: 1 }, web: {} });
     expect(await count("votes")).toBe(1);
+  });
+
+  it("then each answer is in the public frame: licence, about and source (D-119)", async () => {
+    await publishAnswerable();
+    const f = m();
+    for (const r of [
+      await asReader(f, "fugue.react", { post: "first-post", reaction: "useful" }),
+      await asReader(f, "fugue.vote", { post: "first-post", poll: "favourite", choice: "code" }),
+    ]) {
+      const { licence, about, source } = body<Framed<unknown>>(r);
+      expect({ licence, about, source }).toEqual(FRAME);
+    }
   });
 
   it("then the same Reaction again changes nothing and still answers the counts", async () => {
@@ -71,7 +91,7 @@ describe("acceptance: given a Subject's Reaction or Vote, when they send another
     const f = m();
     await asReader(f, "fugue.react", { post: "first-post", reaction: "more_please" });
     const again = await asReaderLogged(f, "fugue.react", { post: "first-post", reaction: "more_please" });
-    expect(body<ReactionsAnswer>(again.result).reactions).toEqual({ verified: { more_please: 1 }, web: {} });
+    expect(inner<ReactionsAnswer>(again.result).reactions).toEqual({ verified: { more_please: 1 }, web: {} });
     expect(again.line).toMatchObject({ outcome: "ok", reason: "unchanged" });
     expect(await count("reactions")).toBe(1);
   });
@@ -257,7 +277,7 @@ describe("FU-366: given Votes for a Poll or choice a later revision removed", ()
     const read = await call(fugueWith(), "fugue.read", { slug: "first-post" });
     expect(body<{ body: { polls: unknown } }>(read).body.polls).toEqual({ favourite: { verified: { code: 1 }, web: {} } });
     const v = await asReader(m(), "fugue.vote", { post: "first-post", poll: "favourite", choice: "code" });
-    expect(body<PollAnswer>(v).tallies).toEqual({ verified: { code: 2 }, web: {} });
+    expect(inner<PollAnswer>(v).tallies).toEqual({ verified: { code: 2 }, web: {} });
     // A third sender's Vote for the gone choice is refused.
     expect(await asReader(m(), "fugue.vote", { post: "first-post", poll: "favourite", choice: "intro" }, { subject: THIRD })).toMatchObject({ kind: "err", code: "invalid_arguments" });
   });

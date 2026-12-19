@@ -62,6 +62,8 @@ import type { PublicNoteAnswer } from "./generated/public_note.ts";
 import type { PublicPostAnswer } from "./generated/public_post.ts";
 import type { ReactionChange } from "./generated/reaction_change.ts";
 import type { ReactionTallies } from "./generated/reaction_tallies.ts";
+import type { ReactionCountsAnswer } from "./generated/reaction_counts.ts";
+import type { PollCountsAnswer } from "./generated/poll_counts.ts";
 import type { Retention } from "./generated/retention.ts";
 import type { RetentionFactsWire } from "./generated/retention_facts_wire.ts";
 import type { SearchAnswer, SearchItem, SearchPage } from "./generated/search.ts";
@@ -81,7 +83,7 @@ export type { AcceptedResponse, AnswersWire, CallSender, AppendWire, CountsWire,
 export type { FeedEntries, FeedEntryWire, FloodStateWire, FloodStep, IndexEntry, LatestAnswer, LimitAnswer, Limits, LoggedWire };
 export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange };
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
-export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement };
+export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement, PollCountsAnswer, ReactionCountsAnswer };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
 export type { CheckedDraft, NextIndexStatus, PostDiff };
 export type { BindingError, Result } from "./runtime.ts";
@@ -1134,6 +1136,31 @@ export function voteChange(index: PostIndex, slug: string, postText: string, pre
 export function reactionTallies(counts: TallyCountsWire): Result<ReactionTallies> {
   const n = wire(counts, "reaction_tallies", "counts");
   return n.ok ? rt.call(() => raw.reaction_tallies(n.value)) : n;
+}
+
+/** fugue.react's answer: the Post's Reaction tallies from the shell's counts, in the public frame. */
+export function reactionAnswer(slug: string, counts: TallyCountsWire, config: FugueConfig): Result<ReactionCountsAnswer> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const n = wire(counts, "reaction_answer", "counts");
+  if (!n.ok) return n;
+  const problem = rt.check(slug, "reaction_answer", "slug");
+  return problem ? fail(problem) : rt.call(() => raw.reaction_answer(slug, n.value, c.get()));
+}
+
+/** fugue.vote's answer: a Poll's tallies, for the Post listed under `slug`, from the shell's counts, in the public frame. */
+export function pollAnswer(index: PostIndex, slug: string, postText: string, poll: string, counts: TallyCountsWire, config: FugueConfig): Result<PollCountsAnswer> {
+  const i = stateOf(indexes, index);
+  const c = stateOf(configs, config);
+  if (i === undefined || c === undefined) return fail(MALFORMED);
+  const n = wire(counts, "poll_answer", "counts");
+  if (!n.ok) return n;
+  const problem = firstProblem(
+    rt.check(slug, "poll_answer", "slug"),
+    rt.check(postText, "poll_answer", "post_text"),
+    rt.check(poll, "poll_answer", "poll"),
+  );
+  return problem ? fail(problem) : rt.call(() => raw.poll_answer(i.get(), slug, postText, poll, n.value, c.get()));
 }
 
 /** A Poll's tallies, for the Post listed under `slug`, from the shell's counts. */

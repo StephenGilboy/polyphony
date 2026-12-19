@@ -1723,6 +1723,48 @@ mod acceptance {
     }
 
     #[test]
+    fn given_reaction_and_poll_counts_when_answered_then_each_is_in_the_public_frame() {
+        let c = config();
+        let r = value(&reaction_answer(
+            "first-post",
+            r#"{"verified": {"useful": 2}, "web": {}}"#,
+            &c,
+        ));
+        assert_eq!(
+            r["body"],
+            json!({"post": "first-post", "reactions": {"verified": {"useful": 2}, "web": {}}})
+        );
+        let p = value(&poll_answer(
+            &index(),
+            "first-post",
+            &post_text(),
+            "favourite",
+            r#"{"verified": {"code": 1, "gone": 3}, "web": {}}"#,
+            &c,
+        ));
+        assert_eq!(
+            p["body"],
+            json!({"post": "first-post", "poll": "favourite", "tallies": {"verified": {"code": 1}, "web": {}}})
+        );
+        for a in [&r, &p] {
+            for key in ["licence", "about", "source"] {
+                assert!(a.get(key).is_some(), "{key} missing: {a}");
+            }
+        }
+        assert_eq!(
+            rules(&poll_answer(
+                &index(),
+                "first-post",
+                &post_text(),
+                "other",
+                r#"{"verified": {}, "web": {}}"#,
+                &c
+            )),
+            vec!["unknown_poll"]
+        );
+    }
+
+    #[test]
     fn given_votes_for_a_poll_or_choice_the_served_revision_lacks_when_public_post_is_built_then_it_is_ok_without_them()
      {
         // FU-366: leftover votes from an earlier revision never refuse the Post.

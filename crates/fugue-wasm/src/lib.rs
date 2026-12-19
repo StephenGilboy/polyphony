@@ -86,6 +86,8 @@ pub use signed::{
     IndexKeyWire, IndexKeys, IndexKeysStatus, SplitIndex, accept_signed_index, index_at_least,
     split_signed_index,
 };
-pub use tallies::{poll_tallies, reaction_change, reaction_tallies, vote_change};
+pub use tallies::{
+    poll_answer, poll_tallies, reaction_answer, reaction_change, reaction_tallies, vote_change,
+};
 pub use wire::{StrictMap, TallyCountsWire};
 pub use wire_limits::*;
