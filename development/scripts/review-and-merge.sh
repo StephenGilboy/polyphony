@@ -116,7 +116,24 @@ readiness_rel="development/backlog/readiness.md"
 git diff --no-renames --name-only -z "$merge_base" "$head_sha" >"$facts/changed"
 plans_changed="$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- development/backlog/plans/ | grep -v -x "$plan_rel" || true)"
 [[ -z "$plans_changed" ]] || problem "the branch changes a plan other than $plan_rel ($(head -n1 <<<"$plans_changed")); exactly one plan, the story's, may change"
-[[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
+# A chain PR after its plan PR merged (FU-774): main's plan already carries a
+# Plan review APPROVE, so the branch need not change the plan, but it must
+# change its PR notes. Main at the merge base then stands before the branch's
+# first commit in the order walk below (merge_rules.check_order, `base`).
+base_plan_approved=0
+if git cat-file -e "$merge_base:$plan_rel" 2>/dev/null; then
+    git show "$merge_base:$plan_rel" >"$work/base-plan.md"
+    "${PY[@]}" "$rules" plan-approved "$work/base-plan.md" && base_plan_approved=1
+fi
+if ((base_plan_approved)); then
+    mkdir -p "$facts/base-commit"
+    printf '%s\n' "$merge_base" >"$facts/base-commit/sha"
+    cp "$work/base-plan.md" "$facts/base-commit/plan"
+    git cat-file -e "$merge_base:$story_rel" 2>/dev/null && git show "$merge_base:$story_rel" >"$facts/base-commit/story"
+    [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$notes_rel")" ]] || problem "the branch changes neither its plan $plan_rel nor its PR notes $notes_rel (the PR title names $id)"
+else
+    [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
+fi
 
 # A caught-up stacked PR (PLAT-0015, D-361): its base PR squash-merged, so
 # its branch carries commits that are not on main. It is judged by content:
