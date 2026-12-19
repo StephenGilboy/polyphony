@@ -791,6 +791,52 @@ given_a_title_with_another_type_or_a_non_story_pr_when_it_is_merged_then_it_is_r
     expect_refused 'not a story'
 }
 
+# A plan PR that already merged: main holds the plan, approved or not.
+plan_on_main() {
+    put_plan "$@"
+    commit_all "plan(TST-0001): plan PR squash-merged"
+    g push -q origin main 2>/dev/null
+}
+
+given_a_chain_pr_after_its_approved_plan_merged_when_it_is_merged_then_it_passes() {
+    new_world chain
+    plan_on_main "$GOOD_APPROVE"
+    start_branch
+    step_code
+    step_tests
+    step_notes
+    given "main holds the plan with its APPROVE, and the branch starts with code and never touches the plan"
+    dry
+    then_ "it passes: the merged APPROVE comes before the first commit"
+    expect_rc 0
+}
+
+security_given_a_chain_pr_whose_merged_plan_is_not_approved_when_it_is_merged_then_it_is_refused() {
+    new_world chain-unapproved
+    plan_on_main "### Round 1, CHANGES, top tier, 2026-12-07"
+    start_branch
+    step_code
+    step_notes
+    given "main holds the plan, but its last Plan review is CHANGES"
+    dry
+    then_ "it is refused: the plan is unchanged and the code has no APPROVE before it"
+    expect_refused 'does not change its plan' 'before the plan.s APPROVE'
+}
+
+security_given_a_chain_pr_that_changes_neither_plan_nor_notes_when_it_is_merged_then_it_is_refused() {
+    new_world chain-no-notes
+    plan_on_main "$GOOD_APPROVE"
+    put_notes
+    commit_all "docs(TST-0001): notes of an earlier PR of the chain"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    given "main holds the approved plan and notes, and the branch changes only code"
+    dry
+    then_ "it is refused: it changes neither its plan nor its PR notes"
+    expect_refused 'changes neither its plan'
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -818,6 +864,9 @@ scenarios=(
     given_a_code_review_changes_then_fixes_then_approve_when_it_is_merged_then_it_passes
     given_a_widening_of_paths_before_the_first_code_commit_when_it_is_merged_then_it_passes
     given_a_sync_merge_of_main_when_it_is_merged_then_it_passes
+    given_a_chain_pr_after_its_approved_plan_merged_when_it_is_merged_then_it_passes
+    security_given_a_chain_pr_whose_merged_plan_is_not_approved_when_it_is_merged_then_it_is_refused
+    security_given_a_chain_pr_that_changes_neither_plan_nor_notes_when_it_is_merged_then_it_is_refused
     given_followups_readiness_and_own_files_when_the_branch_changes_them_then_they_are_allowed
     given_a_notes_file_with_a_missing_or_empty_required_section_when_it_is_merged_then_it_names_the_section
     given_a_title_with_another_type_or_a_non_story_pr_when_it_is_merged_then_it_is_refused_or_uses_the_type
