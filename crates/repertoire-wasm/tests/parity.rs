@@ -22,11 +22,13 @@ mod parity {
     use std::path::PathBuf;
 
     use repertoire_core::{
-        Audience, Date, FlagInput, GroupId, LessonId, NetInput, Record, check_proposal, publish,
+        Audience, Date, FlagInput, GroupId, LessonId, NetInput, Record, check_proposal,
+        publish as core_publish,
     };
     use repertoire_wasm::{
-        add_sketch, check_config, lessons, limits, lookup, my_proposal, oversized,
-        proposal_summary, propose, sketch_expired, sketches, themes,
+        add_sketch, approval, check_config, lessons, limits, lookup, my_proposal, oversized,
+        proposal_summary, proposal_view, propose, publish, sketch_expired, sketches, themes,
+        withdraw,
     };
     use serde_json::{Value, json};
 
@@ -75,7 +77,7 @@ mod parity {
             security_confirmed: true,
         };
         let day = Date::parse("2026-12-19").unwrap();
-        let l = publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
+        let l = core_publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
         String::from_utf8(Record::Published(l).to_bytes()).unwrap()
     }
 
@@ -147,6 +149,25 @@ mod parity {
             ),
             1,
         )
+    }
+
+    /// The hash `approval` gives for a stored Proposal.
+    fn approved_hash(stored: &str, audience: &str, records: &str) -> String {
+        let out: Value =
+            serde_json::from_str(&approval(CONFIG, stored, audience, records, "local")).unwrap();
+        out["value"]["hash"].as_str().unwrap().to_owned()
+    }
+
+    /// Lesson 1 withdrawn, by the export.
+    fn tombstone() -> String {
+        let out: Value = serde_json::from_str(&withdraw(
+            &stored(1, "Public lesson", Audience::Public, false),
+            "privacy",
+            "2026-12-21",
+            "local",
+        ))
+        .unwrap();
+        out["value"]["stored_record"].as_str().unwrap().to_owned()
     }
 
     enum Arg {
@@ -563,6 +584,150 @@ mod parity {
                 ],
             ),
             (
+                "a proposal view",
+                "proposal_view",
+                vec![t(stored_proposal(PROPOSAL)), t("local")],
+            ),
+            (
+                "a proposal view over its cap",
+                "proposal_view",
+                vec![
+                    Arg::OverCap("proposal_view.stored", "{".to_owned()),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval to the public",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("public"),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval contradicting a Lesson not passed",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(&contradicting())),
+                    t("owner"),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval to an audience off its spelling",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("everyone"),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
+                "a publish with the hash the owner saw",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("public"),
+                    t(approved_hash(&stored_proposal(PROPOSAL), "public", "[]")),
+                    t("[]"),
+                    t("false"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with the hash of another audience",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("public"),
+                    t(approved_hash(&stored_proposal(PROPOSAL), "owner", "[]")),
+                    t("[]"),
+                    t("false"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a flagged publish without the tick",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(&contradicting())),
+                    t("public"),
+                    t(approved_hash(
+                        &stored_proposal(&contradicting()),
+                        "public",
+                        "[]",
+                    )),
+                    t("[]"),
+                    t("false"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a flagged publish with the tick",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(&contradicting())),
+                    t("public"),
+                    t(approved_hash(
+                        &stored_proposal(&contradicting()),
+                        "public",
+                        "[]",
+                    )),
+                    t("[]"),
+                    t("true"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a tick off its spelling",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("public"),
+                    t(approved_hash(&stored_proposal(PROPOSAL), "public", "[]")),
+                    t("[]"),
+                    t("yes"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a withdrawal for privacy",
+                "withdraw",
+                vec![
+                    t(stored(1, "Public lesson", Audience::Public, false)),
+                    t("privacy"),
+                    t("2026-12-21"),
+                    t("local"),
+                ],
+            ),
+            (
+                "a withdrawal of a synthetic Lesson in production",
+                "withdraw",
+                vec![
+                    t(stored(1, "Public lesson", Audience::Public, true)),
+                    t("mistaken"),
+                    t("2026-12-21"),
+                    t("production"),
+                ],
+            ),
+            (
+                "a withdrawal of a tombstone",
+                "withdraw",
+                vec![t(tombstone()), t("duplicate"), t("2026-12-21"), t("local")],
+            ),
+            (
                 "oversized config",
                 "oversized",
                 vec![t("check_config"), t("config")],
@@ -614,6 +779,12 @@ mod parity {
             ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
             ("proposal_summary", [c, st, r, e]) => proposal_summary(s(c), s(st), s(r), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
+            ("proposal_view", [st, e]) => proposal_view(s(st), s(e)),
+            ("approval", [c, st, a, r, e]) => approval(s(c), s(st), s(a), s(r), s(e)),
+            ("publish", [c, st, a, h, r, k, x]) => {
+                publish(s(c), s(st), s(a), s(h), s(r), s(k), s(x))
+            }
+            ("withdraw", [r, why, d, e]) => withdraw(s(r), s(why), s(d), s(e)),
             ("sketch_expired", [l, d, c, e]) => sketch_expired(s(l), s(d), s(c), s(e)),
             ("limits", []) => limits(),
             ("oversized", [e, arg]) => oversized(s(e), s(arg)),

@@ -20,8 +20,9 @@ mod schema_export {
     use std::path::Path;
 
     use repertoire_wasm::{
-        AddedSketch, BindingError, ContextWire, EnvironmentWire, LessonsAnswer, Limits, MyProposal,
-        ProposalSummary, Proposed, SketchesAnswer, ThemesAnswer, ViewerWire,
+        AddedSketch, Approval, BindingError, ContextWire, EnvironmentWire, LessonsAnswer, Limits,
+        MyProposal, ProposalSummary, Proposed, Published, SketchesAnswer, ThemesAnswer, ViewerWire,
+        WithdrawnRecord,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -36,6 +37,7 @@ mod schema_export {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");
         let files = [
             ("added_sketch.schema.json", render::<AddedSketch>()),
+            ("approval.schema.json", render::<Approval>()),
             ("binding_error.schema.json", render::<BindingError>()),
             ("context_wire.schema.json", render::<ContextWire>()),
             ("environment_wire.schema.json", render::<EnvironmentWire>()),
@@ -44,9 +46,11 @@ mod schema_export {
             ("my_proposal.schema.json", render::<MyProposal>()),
             ("proposal_summary.schema.json", render::<ProposalSummary>()),
             ("proposed.schema.json", render::<Proposed>()),
+            ("published.schema.json", render::<Published>()),
             ("sketches_answer.schema.json", render::<SketchesAnswer>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
             ("viewer_wire.schema.json", render::<ViewerWire>()),
+            ("withdrawn_record.schema.json", render::<WithdrawnRecord>()),
         ];
         let write = std::env::var("REPERTOIRE_WASM_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());
         let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());
