@@ -57,6 +57,8 @@ export function linkAllowed(u, places) {
   return places.some((p) => {
     if (p.origin !== u.origin) return false;
     if (p.prefix === null) return true;
+    // An empty prefix names no page: never read it as the whole origin (FU-784).
+    if (p.prefix === "") return false;
     const path = u.pathname;
     if (path === p.prefix) return true;
     // FU-784: an exact place (a foreign origin's root) is that one page.

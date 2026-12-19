@@ -24,9 +24,11 @@ export function linkPlaces(config: SiteConfig): LinkPlace[] {
     if (safe === null) continue;
     const u = new URL(safe);
     if (u.origin === config.origin) continue;
-    // FU-784: a trailing slash is dropped, so /a/ and /a name one place; a
-    // foreign root names only its own page, never the whole origin.
-    const place: LinkPlace = u.pathname === "/" ? { origin: u.origin, prefix: "/", exact: true } : { origin: u.origin, prefix: u.pathname.replace(/\/+$/, "") };
+    // FU-784: trailing slashes are dropped, so /a/ and /a name one place; a
+    // foreign root (any path of only slashes, such as // too) names only its
+    // own page, never the whole origin.
+    const path = u.pathname.replace(/\/+$/, "");
+    const place: LinkPlace = path === "" ? { origin: u.origin, prefix: "/", exact: true } : { origin: u.origin, prefix: path };
     if (out.some((p) => p.origin === place.origin && p.prefix === place.prefix)) continue;
     out.push(place);
   }
