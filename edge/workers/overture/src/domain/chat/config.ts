@@ -1,14 +1,16 @@
-// The chat's config (OVT-0005 PR 1). Pure. The chat runs only when all of
-// it is there and sound: the CHAT deploy variable (the widget's sitekey and
-// the session's length), the two secrets (Turnstile's secret and the
+// The chat's config (OVT-0005 PR 1, limits and caps PR 2). Pure. The chat
+// runs only when all of it is there and sound: the CHAT deploy variable (the
+// widget's sitekey, the session's length, the limits and each callable
+// model's daily cap, limits.ts), the two secrets (Turnstile's secret and the
 // session key) and the bindings it needs. Anything missing or malformed
 // makes every chat route answer `unavailable`; the pages don't depend on
 // any of it. D-267: Cloudflare's public test keys pass anyone's Turnstile,
 // so production refuses them, and staging and local take only them (the
 // test pair), so the two checks never meet the wrong keys.
+import { type Caps, type ChatLimits, parseCaps, parseLimits } from "./limits.ts";
 import { type TurnstileCheck, isTestKey } from "./turnstile.ts";
 
-export const CHAT_CONFIG_KEYS = ["POLYPHONY_ENVIRONMENT", "CHAT", "CHAT_TURNSTILE_SECRET", "OVERTURE_CHAT_SESSION_KEY", "CHAT_GUARD", "CHAT_IP_LIMIT"] as const;
+export const CHAT_CONFIG_KEYS = ["POLYPHONY_ENVIRONMENT", "CHAT", "CHAT_TURNSTILE_SECRET", "OVERTURE_CHAT_SESSION_KEY", "CHAT_GUARD", "CHAT_IP_LIMIT", "CHAT_SESSION_LIMIT"] as const;
 export type ChatConfigKey = (typeof CHAT_CONFIG_KEYS)[number];
 
 export interface ChatConfig {
@@ -18,6 +20,8 @@ export interface ChatConfig {
   readonly sessionKey: Uint8Array<ArrayBuffer>;
   readonly sessionSeconds: number;
   readonly check: TurnstileCheck;
+  readonly limits: ChatLimits;
+  readonly caps: Caps;
 }
 
 export type ChatConfigResult = { readonly ok: true; readonly chat: ChatConfig } | { readonly ok: false; readonly keys: readonly ChatConfigKey[] };
@@ -32,7 +36,7 @@ function base64url(s: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
 
-function chatVar(v: unknown): { sitekey: string; sessionSeconds: number } | null {
+function chatVar(v: unknown): { sitekey: string; sessionSeconds: number; limits: ChatLimits; caps: Caps } | null {
   if (typeof v !== "string") return null;
   let j: unknown;
   try {
@@ -43,12 +47,15 @@ function chatVar(v: unknown): { sitekey: string; sessionSeconds: number } | null
   if (j === null || typeof j !== "object" || Array.isArray(j)) return null;
   const o = j as Record<string, unknown>;
   const keys = Object.keys(o).sort();
-  if (keys.join(",") !== "session_seconds,turnstile_sitekey") return null;
+  if (keys.join(",") !== "caps,limits,session_seconds,turnstile_sitekey") return null;
   const sitekey = o["turnstile_sitekey"];
   const seconds = o["session_seconds"];
   if (typeof sitekey !== "string" || !SITEKEY.test(sitekey)) return null;
   if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < SESSION_SECONDS.min || seconds > SESSION_SECONDS.max) return null;
-  return { sitekey, sessionSeconds: seconds };
+  const limits = parseLimits(o["limits"]);
+  const caps = parseCaps(o["caps"]);
+  if (limits === null || caps === null) return null;
+  return { sitekey, sessionSeconds: seconds, limits, caps };
 }
 
 function binding(v: unknown, method: string): boolean {
@@ -70,7 +77,8 @@ export function parseChatConfig(env: Readonly<Record<string, unknown>>, siteOrig
   if (typeof key !== "string" || !KEY_TEXT.test(key)) problems.push("OVERTURE_CHAT_SESSION_KEY");
   if (!binding(env["CHAT_GUARD"], "getByName")) problems.push("CHAT_GUARD");
   if (!binding(env["CHAT_IP_LIMIT"], "limit")) problems.push("CHAT_IP_LIMIT");
+  if (!binding(env["CHAT_SESSION_LIMIT"], "limit")) problems.push("CHAT_SESSION_LIMIT");
   if (problems.length > 0 || v === null || typeof secret !== "string" || typeof key !== "string") return { ok: false, keys: problems };
   const check: TurnstileCheck = testPair ? { kind: "test-pair" } : { kind: "strict", hostname: new URL(siteOrigin).hostname };
-  return { ok: true, chat: { sitekey: v.sitekey, secret, sessionKey: base64url(key), sessionSeconds: v.sessionSeconds, check } };
+  return { ok: true, chat: { sitekey: v.sitekey, secret, sessionKey: base64url(key), sessionSeconds: v.sessionSeconds, check, limits: v.limits, caps: v.caps } };
 }

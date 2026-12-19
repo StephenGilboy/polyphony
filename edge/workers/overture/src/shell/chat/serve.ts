@@ -6,8 +6,11 @@ import type { Logger } from "@polyphony/logging";
 import { refusal } from "../../domain/chat/answers.ts";
 import { type ChatAnswer, type ChatDeps, type ChatRoute, CHAT_ROUTES, chatConfigOf, gateAnswer, refused, toResponse } from "./respond.ts";
 import { startSession } from "./session.ts";
+import { takeTurn } from "./turn.ts";
 
-export type ChatOutcome = "chat_session" | "chat_unavailable";
+export type ChatOutcome = "chat_session" | "chat_turn" | "chat_unavailable";
+
+const OUTCOMES: Readonly<Record<ChatRoute, ChatOutcome>> = { session: "chat_session", turn: "chat_turn" };
 
 export async function serveChat(request: Request, name: ChatRoute, env: Readonly<Record<string, unknown>>, deps: ChatDeps, site: { readonly origin: string; readonly hsts: boolean }, log: Logger<ChatOutcome | "unconfigured">): Promise<Response> {
   const request_id = crypto.randomUUID();
@@ -22,12 +25,20 @@ export async function serveChat(request: Request, name: ChatRoute, env: Readonly
   if (gated !== null) answer = gated;
   else {
     try {
-      answer = await startSession(request, { config: configured.chat, env, deps });
+      const ctx = { config: configured.chat, env, deps };
+      answer = await (name === "session" ? startSession(request, ctx) : takeTurn(request, ctx));
     } catch {
       answer = refused("unavailable", "exception");
     }
   }
   if (answer.kind === "json" && answer.problem !== undefined) log.problem("chat_unavailable", { request_id, reason: answer.problem });
-  log.event("chat_session", { request_id, reason: answer.kind === "json" ? (answer.code ?? null) : `gate:${answer.gate}`, status: answer.status });
+  log.event(OUTCOMES[name], { request_id, reason: reasonOf(answer), status: answer.status });
   return toResponse(answer, site.hsts);
+}
+
+/** A log line's reason: a gate refusal as gate:<word>, else the refusal code, joined with the model's code word when there is one (cap:glm-flash). */
+function reasonOf(a: ChatAnswer): string | null {
+  if (a.kind === "plain") return `gate:${a.gate}`;
+  const parts = [a.code, a.model].filter((p): p is string => p !== undefined);
+  return parts.length === 0 ? null : parts.join(":");
 }

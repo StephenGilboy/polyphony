@@ -185,6 +185,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
 | **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-overture-chat` cookie. Not a Grant, and carries no Scopes (D-83). |
 | **Chat guard** | `ChatGuard` | Overture's Durable Object where the chat counts exactly: each redeemed Turnstile token's hash for its 300-second life, so a token starts one Chat session (OVT-0005), and the Daily cap. |
+| **Chat turn** | `takeTurn` | One visitor message and its answer, `POST /chat/turn`: every limit and the Daily cap are checked before each model call (OVT-0005). |
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |

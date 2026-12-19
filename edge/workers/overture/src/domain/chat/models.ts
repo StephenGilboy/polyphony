@@ -1,0 +1,82 @@
+// The chat's model list (D-85, OVT-0005 PR 2). Pure, reviewed like code.
+// Callable entries are Workers AI models with Tool calling; the others are
+// shown disabled and can never be chosen, so no call ever goes to another
+// provider. A visitor chooses by the model's id; anything not callable here
+// is refused before the cap or any call.
+//
+// The cap's input bound (cap.ts) holds only for a byte-level tokenizer fed
+// NFC text, and its output bound only when `max_completion_tokens` bounds
+// every token the model generates. Each callable entry records where that
+// was confirmed (read 2026-12-18); a model that can't be confirmed is not
+// callable. Thinking is turned off through the chat template, so a turn
+// spends no reasoning tokens at all.
+
+export interface CallableModel {
+  readonly callable: true;
+  /** The Workers AI model id, which the page sends. */
+  readonly id: string;
+  /** The model's code word: its cap's key in CHAT and its part of a log reason. */
+  readonly code: string;
+  readonly label: string;
+  /** Sent with every call to this model (PR 4). */
+  readonly options: { readonly chat_template_kwargs: { readonly enable_thinking: false } };
+  /** Where the tokenizer and the output bound were confirmed. */
+  readonly confirmed: { readonly tokenizer: string; readonly output: string };
+}
+
+export interface DisabledModel {
+  readonly callable: false;
+  readonly code: string;
+  readonly label: string;
+  readonly provider: string;
+}
+
+export type ChatModel = CallableModel | DisabledModel;
+
+const NO_THINKING = { chat_template_kwargs: { enable_thinking: false } } as const;
+const OUTPUT = "Workers AI model page: max_completion_tokens is 'an upper bound for the number of tokens that can be generated'; thinking is off";
+
+export const CHAT_MODELS: readonly ChatModel[] = [
+  {
+    callable: true,
+    id: "@cf/zai-org/glm-4.7-flash",
+    code: "glm-flash",
+    label: "GLM 4.7 Flash (fast)",
+    options: NO_THINKING,
+    confirmed: { tokenizer: "zai-org/GLM-4.7-Flash tokenizer.json: BPE, ByteLevel, no normalizer; chat_template.jinja reads enable_thinking", output: OUTPUT },
+  },
+  {
+    callable: true,
+    id: "@cf/qwen/qwen3.8-27b",
+    code: "qwen-27b",
+    label: "Qwen 3.8 27B",
+    options: NO_THINKING,
+    confirmed: { tokenizer: "Qwen/Qwen3.8-27B tokenizer.json: BPE, ByteLevel, NFC normalizer; chat_template.jinja reads enable_thinking", output: OUTPUT },
+  },
+  {
+    callable: true,
+    id: "@cf/nvidia/nemotron-3-120b-a12b",
+    code: "nemotron-super",
+    label: "Nemotron 3 Super",
+    options: NO_THINKING,
+    confirmed: {
+      tokenizer: "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16 tokenizer.json: BPE, ByteLevel, no normalizer; Workers AI documents enable_thinking in chat_template_kwargs",
+      output: OUTPUT,
+    },
+  },
+  { callable: false, code: "claude", label: "Claude", provider: "Anthropic" },
+  { callable: false, code: "gpt", label: "GPT", provider: "OpenAI" },
+  { callable: false, code: "gemini", label: "Gemini", provider: "Google" },
+];
+
+/** The default choice: the fast model. */
+export const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
+
+/** The callable models' code words, each of which needs a cap in CHAT. */
+export const CALLABLE_CODES: readonly string[] = CHAT_MODELS.filter((m) => m.callable).map((m) => m.code);
+
+/** The callable model a visitor chose by id, or null: unknown, disabled, another provider's, or not a string. */
+export function callableModel(choice: unknown): CallableModel | null {
+  if (typeof choice !== "string") return null;
+  return CHAT_MODELS.find((m): m is CallableModel => m.callable && m.id === choice) ?? null;
+}

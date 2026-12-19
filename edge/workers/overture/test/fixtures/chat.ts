@@ -11,7 +11,16 @@ export const REAL_SHAPED_SECRET = ["0x4AAAAAAA", "Cfixture-secret-0000000000"].j
 /** 35 made-up bytes (a readable phrase), base64url, built here so no scanner reads it as a real key. */
 export const TEST_SESSION_KEY = btoa("session-key-for-overture-chat-tests").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export const CHAT_SAMPLE = JSON.stringify({ turnstile_sitekey: TEST_SITEKEY, session_seconds: 1800 });
+/** Made-up limits and caps for tests only; the real numbers are the deploy variable's (D-06, OVT-0007). */
+export const SAMPLE_LIMITS = { message_chars: 500, history_turns: 6, history_chars: 2000, tool_result_chars: 4000, tool_calls: 3, output_tokens: 256 };
+export const SAMPLE_CAPS = { "glm-flash": { requests: 1000, tokens: 50_000_000 }, "qwen-27b": { requests: 1000, tokens: 50_000_000 }, "nemotron-super": { requests: 1000, tokens: 50_000_000 } };
+
+/** CHAT for tests, with `over` replacing any of its parts. */
+export function chatVar(sitekey: string = TEST_SITEKEY, over: Record<string, unknown> = {}): string {
+  return JSON.stringify({ turnstile_sitekey: sitekey, session_seconds: 1800, limits: SAMPLE_LIMITS, caps: SAMPLE_CAPS, ...over });
+}
+
+export const CHAT_SAMPLE = chatVar();
 
 /** What the local project's Workers pool binds for the chat's tests: CHAT and the two secrets. */
 export function chatBindings(): Record<string, string> {
@@ -22,6 +31,9 @@ export function chatBindings(): Record<string, string> {
 export function chatMiniflare() {
   return {
     durableObjects: { CHAT_GUARD: { className: "ChatGuard", useSQLite: true } },
-    ratelimits: { CHAT_IP_LIMIT: { namespace_id: "7033000", simple: { limit: 1000, period: 60 as const } } },
+    ratelimits: {
+      CHAT_IP_LIMIT: { namespace_id: "7033000", simple: { limit: 1000, period: 60 as const } },
+      CHAT_SESSION_LIMIT: { namespace_id: "7033001", simple: { limit: 1000, period: 60 as const } },
+    },
   };
 }

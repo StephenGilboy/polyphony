@@ -224,11 +224,12 @@ describe("security: given a request the page would never send (security 1)", () 
 });
 
 describe("given the chat's config is missing or its stores fail (fail closed)", () => {
-  it.each(["CHAT", "CHAT_TURNSTILE_SECRET", "OVERTURE_CHAT_SESSION_KEY", "CHAT_GUARD", "CHAT_IP_LIMIT"])("then without %s the session route is unavailable and the pages still work", async (key) => {
+  it.each(["CHAT", "CHAT_TURNSTILE_SECRET", "OVERTURE_CHAT_SESSION_KEY", "CHAT_GUARD", "CHAT_IP_LIMIT", "CHAT_SESSION_LIMIT"])("then without %s the session route is unavailable and the pages still work", async (key) => {
     const env = envWith({ [key]: undefined });
     const { verify, calls } = fakeVerify(true);
-    const { result, lines } = await captured(() => startWith(uniqueToken(), deps(verify), { env }));
+    const { result, lines, errors } = await captured(() => startWith(uniqueToken(), deps(verify), { env }));
     await refusedAs(result, "unavailable");
+    expect(errors).toEqual([]);
     expect(calls).toHaveLength(0);
     expect(lines.join("\n")).toContain(key);
     // Logged as an event, not a problem: an unconfigured chat is expected on staging until OVT-0007.
