@@ -4,7 +4,7 @@ context: Platform
 epic: ACC
 title: Live sweeps - the testkit against staging before promotion, and production daily
 type: platform
-wave: null   # after ACC-0003, OPS-0003 and OVT-0001 (D-129: new a11y work waits for Overture); Overture's go-live depends on it
+wave: null   # after ACC-0003, OPS-0003 and OVT-0001 (D-129: new a11y work waits for Overture); after launch, not a release gate for Overture (D-380)
 branch: story/ACC-0004-live-sweeps
 model_tier: top
 paths:

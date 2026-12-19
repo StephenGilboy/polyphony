@@ -113,7 +113,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0004 The connection page, with Scopes and Tools read live | OVT-0001, OVT-0003 and ACC-0001 merged |
 | unplaced | OVT-0005 Chat service - sessions, limits, the daily cap and the Tool loop | OVT-0003 merged |
 | unplaced | OVT-0006 Chat page - model picker, streaming and safe rendering | OVT-0005 and ACC-0002 merged |
-| unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005, ACC-0004 and OVT-0009 merged |
+| unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 and OVT-0009 merged |
 | unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 and ACC-0002 merged |
 | unplaced | OVT-0009 Privacy notice and terms of use, generated from the same config the code enforces | OVT-0001 and ACC-0001 merged |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged |
