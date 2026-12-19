@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProposalSummary",
+  "description": "A Stored Proposal as the Owner's list shows it. No title, text or\nreview note: nothing an agent wrote, so nothing in the list can carry\ninstructions to the Owner's model (B23).",
+  "type": "object",
+  "properties": {
+    "basis": {
+      "description": "Its Basis.",
+      "$ref": "#/$defs/Basis"
+    },
+    "client": {
+      "description": "The client that proposed it.",
+      "$ref": "#/$defs/ClientLabel"
+    },
+    "proposed": {
+      "description": "The day it was proposed.",
+      "$ref": "#/$defs/Date"
+    },
+    "reference": {
+      "description": "The reference.",
+      "$ref": "#/$defs/ProposalRef"
+    },
+    "security_change": {
+      "description": "The core's `security_change` over this call's config and Records.",
+      "type": "boolean"
+    },
+    "source_label": {
+      "description": "Its Source label, from the config.",
+      "$ref": "#/$defs/Line60"
+    },
+    "themes": {
+      "description": "Its Themes, from the vocabulary.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Theme"
+      }
+    }
+  },
+  "required": [
+    "reference",
+    "themes",
+    "basis",
+    "source_label",
+    "client",
+    "proposed",
+    "security_change"
+  ],
+  "$defs": {
+    "Basis": {
+      "description": "How much weight a Lesson carries (D-344).",
+      "oneOf": [
+        {
+          "description": "Numbers before and after.",
+          "type": "string",
+          "const": "measured"
+        },
+        {
+          "description": "Seen, not measured.",
+          "type": "string",
+          "const": "observed"
+        },
+        {
+          "description": "An opinion with reasons.",
+          "type": "string",
+          "const": "judgement"
+        }
+      ]
+    },
+    "ClientLabel": {
+      "description": "Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]\nmakes one; [`read_sketch`](crate::read_sketch) and\n[`read_stored_proposal`](crate::read_stored_proposal) read one back.",
+      "$ref": "#/$defs/Label"
+    },
+    "Date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "Label": {
+      "oneOf": [
+        {
+          "description": "The client's own name, checked.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "name"
+            },
+            "label": {
+              "$ref": "#/$defs/Line60"
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ]
+        },
+        {
+          "description": "The client id, because the name was missing or refused.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "id"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ]
+        }
+      ]
+    },
+    "Line60": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1
+    },
+    "ProposalRef": {
+      "type": "string",
+      "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "Theme": {
+      "description": "A Theme: lowercase letters, digits and `-`, at most\n[`MAX_THEME_CHARS`].",
+      "type": "string"
+    }
+  }
+}

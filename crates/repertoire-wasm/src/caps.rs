@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_RECORD_BYTES, MAX_SKETCH_INPUT_BYTES, MAX_STORED_SKETCH_BYTES,
+    MAX_CONFIG_BYTES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SKETCH_INPUT_BYTES,
+    MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -87,13 +88,15 @@ enum Over {
     Wire,
     /// `TooLarge` for this argument (a list).
     List,
+    /// `StoredInvalid` for this argument, with no index (one stored value).
+    Stored,
     /// `UnknownEntry` (`oversized`'s own arguments).
     Entry,
 }
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 24] = [
+const CAPS: [Cap; 34] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -146,12 +149,42 @@ const CAPS: [Cap; 24] = [
         ENVIRONMENT_BYTES,
         Over::Environment,
     ),
+    ("propose", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("propose", "proposal", MAX_PROPOSAL_BYTES, Over::Core),
+    ("propose", "records", RECORDS_BYTES, Over::List),
+    ("propose", "context", CONTEXT_BYTES, Over::Wire),
+    (
+        "my_proposal",
+        "stored",
+        MAX_STORED_PROPOSAL_BYTES,
+        Over::Stored,
+    ),
+    (
+        "my_proposal",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("proposal_summary", "config", MAX_CONFIG_BYTES, Over::Core),
+    (
+        "proposal_summary",
+        "stored",
+        MAX_STORED_PROPOSAL_BYTES,
+        Over::Stored,
+    ),
+    ("proposal_summary", "records", RECORDS_BYTES, Over::List),
+    (
+        "proposal_summary",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
     ("oversized", "entry", NAME_BYTES, Over::Entry),
     ("oversized", "argument", NAME_BYTES, Over::Entry),
 ];
 
 /// The longest entry point or argument name, `oversized`'s own cap.
-const NAME_BYTES: usize = "sketch_expired".len();
+const NAME_BYTES: usize = "proposal_summary".len();
 
 const _: () = {
     let mut i = 0;
@@ -174,6 +207,10 @@ fn refusal(&(_, argument, _, over): &Cap) -> BindingError {
         Over::Date => BindingError::InvalidDate,
         Over::Wire => invalid_wire(argument),
         Over::List => too_large(argument),
+        Over::Stored => BindingError::StoredInvalid {
+            argument: argument.to_owned(),
+            index: None,
+        },
         Over::Entry => BindingError::UnknownEntry,
     }
 }

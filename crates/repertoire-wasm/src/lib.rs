@@ -34,6 +34,7 @@
 mod caps;
 mod config;
 mod envelope;
+mod proposals;
 mod reading;
 mod shelves;
 mod wire;
@@ -41,6 +42,7 @@ mod wire;
 pub use caps::{Limits, limits, oversized};
 pub use config::ThemesAnswer;
 pub use envelope::BindingError;
+pub use proposals::{MyProposal, ProposalSummary, Proposed};
 pub use reading::{LessonsAnswer, MAX_RECORDS_PER_CALL};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
@@ -109,6 +111,38 @@ pub fn sketch_expired(last_read: &str, today: &str, config: &str, environment: &
         last_read,
         today,
         config,
+        environment,
+    ))
+}
+
+/// Checks an agent's `proposal` against `config` (both nets, D-347) and
+/// stores it with the reference from `context`'s random bits, today's date
+/// and the label of the client that proposed it ([`Proposed`]): the bytes
+/// to store, exactly, its reference and the core's security-change flag
+/// over `records` (the stored Lessons it links to). `context` is a
+/// [`ContextWire`]. A synthetic config or Proposal is refused in
+/// production.
+#[wasm_bindgen]
+pub fn propose(config: &str, proposal: &str, records: &str, context: &str) -> String {
+    answer(proposals::propose(config, proposal, records, context))
+}
+
+/// A stored Proposal as the proposer's own list shows it ([`MyProposal`]):
+/// reference, title and day. `stored` is the exact bytes [`propose`] gave.
+#[wasm_bindgen]
+pub fn my_proposal(stored: &str, environment: &str) -> String {
+    answer(proposals::my_proposal(stored, environment))
+}
+
+/// A stored Proposal as the Owner's list shows it ([`ProposalSummary`]):
+/// no title, text or review note. The security-change flag is recomputed
+/// from `config` and `records` at this call.
+#[wasm_bindgen]
+pub fn proposal_summary(config: &str, stored: &str, records: &str, environment: &str) -> String {
+    answer(proposals::proposal_summary(
+        config,
+        stored,
+        records,
         environment,
     ))
 }
