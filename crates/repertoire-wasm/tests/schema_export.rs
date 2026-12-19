@@ -20,8 +20,8 @@ mod schema_export {
     use std::path::Path;
 
     use repertoire_wasm::{
-        AddedSketch, BindingError, ContextWire, EnvironmentWire, LessonsAnswer, Limits,
-        SketchesAnswer, ThemesAnswer, ViewerWire,
+        AddedSketch, BindingError, ContextWire, EnvironmentWire, LessonsAnswer, Limits, MyProposal,
+        ProposalSummary, Proposed, SketchesAnswer, ThemesAnswer, ViewerWire,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -41,6 +41,9 @@ mod schema_export {
             ("environment_wire.schema.json", render::<EnvironmentWire>()),
             ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
+            ("my_proposal.schema.json", render::<MyProposal>()),
+            ("proposal_summary.schema.json", render::<ProposalSummary>()),
+            ("proposed.schema.json", render::<Proposed>()),
             ("sketches_answer.schema.json", render::<SketchesAnswer>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
             ("viewer_wire.schema.json", render::<ViewerWire>()),

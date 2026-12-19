@@ -25,8 +25,8 @@ mod parity {
         Audience, Date, FlagInput, GroupId, LessonId, NetInput, Record, check_proposal, publish,
     };
     use repertoire_wasm::{
-        add_sketch, check_config, lessons, limits, lookup, oversized, sketch_expired, sketches,
-        themes,
+        add_sketch, check_config, lessons, limits, lookup, my_proposal, oversized,
+        proposal_summary, propose, sketch_expired, sketches, themes,
     };
     use serde_json::{Value, json};
 
@@ -120,6 +120,32 @@ mod parity {
         let out: Value =
             serde_json::from_str(&add_sketch(CONFIG, SKETCH, &context(random, "local"))).unwrap();
         out["value"]["stored"].as_str().unwrap().to_owned()
+    }
+
+    const PROPOSAL: &str = r#"{"title":"Baseline first","what_happened":"The local gate took 40 minutes.","what_we_learned":"Record a baseline first.","applies_when":"when a check is about to be removed","themes":["ci"],"basis":"measured","evidence":[],"source_label":"Example project","happened":"2026-12","review_note":"Worth a look."}"#;
+
+    /// A stored Proposal, made by the export.
+    fn stored_proposal(proposal: &str) -> String {
+        let out: Value = serde_json::from_str(&propose(
+            CONFIG,
+            proposal,
+            "[]",
+            &context("00000000000000ff", "local"),
+        ))
+        .unwrap();
+        out["value"]["stored"].as_str().unwrap().to_owned()
+    }
+
+    /// `PROPOSAL` with a `contradicts` link to Lesson 1.
+    fn contradicting() -> String {
+        PROPOSAL.replacen(
+            '{',
+            &format!(
+                r#"{{"supersedes":[{{"id":"{}","kind":"contradicts"}}],"#,
+                lesson_id(1)
+            ),
+            1,
+        )
     }
 
     enum Arg {
@@ -429,6 +455,113 @@ mod parity {
                 vec![t("2026-02-30"), t(TODAY), t(CONFIG), t("local")],
             ),
             (
+                "a proposal",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal on a security Theme",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace(r#"["ci"]"#, r#"["security-checks"]"#)),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal contradicting a Lesson not passed",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(contradicting()),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal the core refuses",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace("measured", "guess")),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a synthetic proposal in production",
+                "propose",
+                vec![
+                    t(deployed_config()),
+                    t(PROPOSAL.replacen('{', r#"{"synthetic":true,"#, 1)),
+                    t("[]"),
+                    t(context("00000000000000ff", "production")),
+                ],
+            ),
+            (
+                "a proposal with records over their cap",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL),
+                    Arg::OverCap("propose.records", "[".to_owned()),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "my proposal",
+                "my_proposal",
+                vec![t(stored_proposal(PROPOSAL)), t("local")],
+            ),
+            (
+                "my proposal off its spelling",
+                "my_proposal",
+                vec![t(format!(" {}", stored_proposal(PROPOSAL))), t("local")],
+            ),
+            (
+                "my proposal over its cap",
+                "my_proposal",
+                vec![
+                    Arg::OverCap("my_proposal.stored", "{".to_owned()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal summary",
+                "proposal_summary",
+                vec![t(CONFIG), t(stored_proposal(PROPOSAL)), t("[]"), t("local")],
+            ),
+            (
+                "a summary contradicting an unflagged Lesson passed",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(&contradicting())),
+                    t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a summary with a synthetic stored proposal in production",
+                "proposal_summary",
+                vec![
+                    t(deployed_config()),
+                    t(stored_proposal(&PROPOSAL.replacen(
+                        '{',
+                        r#"{"synthetic":true,"#,
+                        1,
+                    ))),
+                    t("[]"),
+                    t("production"),
+                ],
+            ),
+            (
                 "oversized config",
                 "oversized",
                 vec![t("check_config"), t("config")],
@@ -476,6 +609,9 @@ mod parity {
             ("lessons", [v, i, r, d, e]) => lessons(s(v), s(i), s(r), s(d), s(e)),
             ("lookup", [v, i, r, e]) => lookup(s(v), s(i), s(r), s(e)),
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
+            ("propose", [c, p, r, x]) => propose(s(c), s(p), s(r), s(x)),
+            ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
+            ("proposal_summary", [c, st, r, e]) => proposal_summary(s(c), s(st), s(r), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
             ("sketch_expired", [l, d, c, e]) => sketch_expired(s(l), s(d), s(c), s(e)),
             ("limits", []) => limits(),
