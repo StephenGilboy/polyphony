@@ -477,9 +477,13 @@ export class FugueStore {
    * primary key decides between two identical sends: the second is
    * `duplicate` and stores nothing. Any other failure throws.
    */
-  async storeResponse(r: StoredResponse): Promise<"stored" | "duplicate"> {
+  async storeResponse(r: StoredResponse, expired?: number): Promise<"stored" | "duplicate"> {
+    // An expired key is deleted first, only if it is still the one read
+    // (same stored_at), so a racing fresh key is never removed.
+    const clear = expired === undefined ? [] : [this.db.prepare("DELETE FROM duplicate_keys WHERE key = ?1 AND stored_at = ?2").bind(r.duplicate_key, expired)];
     try {
       await this.db.batch([
+        ...clear,
         this.db.prepare("INSERT INTO duplicate_keys (key, stored_at) VALUES (?1, ?2)").bind(r.duplicate_key, r.arrived),
         this.db
           .prepare("INSERT INTO responses (id, post, sender_key, ip_key, row, disposition, featured, arrived, handled, queued_at, duplicate_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, NULL, NULL, ?8)")
@@ -490,6 +494,41 @@ export class FugueStore {
       if (isDuplicateKeyClash(e)) return "duplicate";
       throw e;
     }
+  }
+
+  /** When the duplicate key `key` was stored, if it is. */
+  async duplicateStoredAt(key: string): Promise<number | undefined> {
+    const r = await this.db.prepare("SELECT stored_at FROM duplicate_keys WHERE key = ?1 LIMIT 1").bind(key).first<{ stored_at: number }>();
+    return r?.stored_at;
+  }
+
+  /**
+   * Reserves one send in the Send log and reads, in the same transaction,
+   * the counts the limits need (this send included): the sender's sends of
+   * `kind` to `post` and to any Post since `hourStart` and `dayStart`, and
+   * everyone's sends of `kind` since `utcDayStart`. Gives the reservation's
+   * row id, to release it if the core refuses.
+   */
+  async reserve(kind: SendKind, senderKey: string, post: string, at: number, since: Windows): Promise<Reserved> {
+    const [inserted, mine, everyone] = await this.db.batch([
+      this.db.prepare("INSERT INTO sends (kind, sender_key, post, at) VALUES (?1, ?2, ?3, ?4) RETURNING rowid AS id").bind(kind, senderKey, post, at),
+      this.db
+        .prepare(
+          "SELECT COALESCE(SUM(post = ?3 AND at >= ?4), 0) AS post_hour, COUNT(post = ?3 OR NULL) AS post_day, COALESCE(SUM(at >= ?4), 0) AS all_hour, COUNT(*) AS all_day FROM sends WHERE kind = ?1 AND sender_key = ?2 AND at >= ?5",
+        )
+        .bind(kind, senderKey, post, since.hour, since.day),
+      this.db.prepare("SELECT COUNT(*) AS n FROM sends WHERE kind = ?1 AND at >= ?2").bind(kind, since.utcDay),
+    ]);
+    const id = rowsOf<{ id: number }>(inserted)[0]?.id;
+    const c = rowsOf<SendCounts>(mine)[0];
+    const n = rowsOf<{ n: number }>(everyone)[0]?.n;
+    if (id === undefined || c === undefined || n === undefined) throw new Error("reservation not read back");
+    return { id, counts: c, everyone: n };
+  }
+
+  /** Releases a reservation the core refused. */
+  async release(id: number): Promise<void> {
+    await this.db.prepare("DELETE FROM sends WHERE rowid = ?1").bind(id).run();
   }
 
   /** Records that the Response `id`'s moderation job is on the Queue. */
@@ -505,6 +544,15 @@ export class FugueStore {
     ]);
   }
 }
+
+/** What a Send log row records. */
+export type SendKind = "response" | "reaction" | "vote";
+/** The window starts the limits count from, in Unix seconds. */
+export type Windows = { readonly hour: number; readonly day: number; readonly utcDay: number };
+/** A sender's sends of one kind, this one included. */
+export type SendCounts = { readonly post_hour: number; readonly post_day: number; readonly all_hour: number; readonly all_day: number };
+/** A reservation: its row id, the sender's counts and everyone's count today, each including it. */
+export type Reserved = { readonly id: number; readonly counts: SendCounts; readonly everyone: number };
 
 /** A Response row as fugue.respond stores it: `row` is the core's Response JSON, `disposition` the core's pending word. */
 export type StoredResponse = {

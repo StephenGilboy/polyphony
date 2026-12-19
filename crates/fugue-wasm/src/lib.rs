@@ -73,7 +73,7 @@ pub use reading::{
 };
 pub use responses::{
     AcceptedResponse, CallSender, CallWire, CountsWire, SenderWire, accept_response, call_sender,
-    pending_disposition, response_limits, tally_limits,
+    limit_message, pending_disposition, response_limits, tally_limits,
 };
 pub use retention::{RetentionFactsWire, drop_count_expired, duplicate_key_expired, retention};
 pub use search::{

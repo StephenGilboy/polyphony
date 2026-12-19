@@ -200,6 +200,26 @@ pub fn response_limits(
     })())
 }
 
+/// The fixed wording a reader sees for a limit answer (`slow_down` or
+/// `full`), or null for `allowed`. The same words whichever limit was
+/// reached (D-113, FUG-0005).
+#[wasm_bindgen]
+pub fn limit_message(answer_word: &str) -> String {
+    answer((|| -> Result<Option<&'static str>, BindingError> {
+        fit("limit_message", "answer_word", answer_word)?;
+        let a = word(
+            &[
+                LimitAnswer::Allowed,
+                LimitAnswer::SlowDown,
+                LimitAnswer::Full,
+            ],
+            answer_word,
+            "answer_word",
+        )?;
+        Ok(a.message())
+    })())
+}
+
 /// Whether the sender may react or vote again, from the counts.
 #[wasm_bindgen]
 pub fn tally_limits(

@@ -1093,6 +1093,12 @@ export function responseLimits(senderWire: SenderWire, counts: CountsWire, store
   return rt.call(() => raw.response_limits(s.value, n.value, storedToday, c.get()));
 }
 
+/** The fixed wording a reader sees for a limit answer, or null for `allowed`: the same whichever limit was reached. */
+export function limitMessage(answer: LimitAnswer): Result<string | null> {
+  const problem = rt.check(answer, "limit_message", "answer_word");
+  return problem ? fail(problem) : rt.call(() => raw.limit_message(answer));
+}
+
 /** Whether the sender may react or vote again, from the counts. */
 export function tallyLimits(senderWire: SenderWire, hourCount: number, ipHour: number | undefined, config: FugueConfig): Result<LimitAnswer> {
   const c = stateOf(configs, config);
