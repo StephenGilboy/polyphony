@@ -32,7 +32,8 @@ describe("fugue.react and fugue.vote in the manifest", () => {
       const t = MANIFEST.tools.find((x) => x.name === name);
       expect(t?.required_scope).toBe("fugue:respond");
       expect(t?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
-      const props = Object.keys((t?.input_schema as { properties: object }).properties);
+      const props = Object.keys((t?.input_schema as { properties?: object } | undefined)?.properties ?? {});
+      expect(props.length).toBeGreaterThan(0);
       expect(props.some((p) => /subject|sender/.test(p))).toBe(false);
     }
   });
