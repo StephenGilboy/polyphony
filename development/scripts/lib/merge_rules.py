@@ -244,15 +244,28 @@ def verdict_key(v: Verdict) -> tuple[int, str | None]:
 
 
 def check_order(
-    commits: list[Commit], story_id: str, plan_rel: str, story_rel: str, notes_rel: str
+    commits: list[Commit],
+    story_id: str,
+    plan_rel: str,
+    story_rel: str,
+    notes_rel: str,
+    base: Commit | None = None,
 ) -> tuple[list[str], str | None]:
     """Problems with the order of work, and the story text frozen for the
     scope check: the story as of the last commit before the first code commit
     that follows the commit adding the latest APPROVE (the head's when there
     is none). A code commit at or after the commit that adds the PR notes'
-    latest Code review APPROVE is refused: it was never reviewed."""
+    latest Code review APPROVE is refused: it was never reviewed.
+
+    `base` is main at the merge base, given only when main's plan already
+    carries a Plan review APPROVE (a chain PR after its plan PR merged,
+    FU-774): it stands before the branch's first commit, so code in that commit
+    follows the merged APPROVE. Its notes are left out: a Code review on main
+    belongs to another PR of the chain."""
     if not commits:
         return ["the branch has no commits of its own"], None
+    if base is not None:
+        commits = [Commit(base.sha, (), base.plan, base.story, None)] + list(commits)
     paperwork = _Paperwork({plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS})
     problems: list[str] = []
     verdicts: list[Verdict | None] = []
@@ -443,7 +456,11 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
         commits.append(
             Commit((cd / "sha").read_text(encoding="utf-8").strip(), files, _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"))
         )
-    order, frozen = check_order(commits, story_id, plan_rel, story_rel, notes_rel)
+    base = None
+    bd = d / "base-commit"
+    if bd.is_dir():
+        base = Commit((bd / "sha").read_text(encoding="utf-8").strip(), (), _read(bd / "plan"), _read(bd / "story"), None)
+    order, frozen = check_order(commits, story_id, plan_rel, story_rel, notes_rel, base)
     problems += order
     if frozen is not None:
         (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
@@ -461,8 +478,15 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"{parsed[0]} {parsed[1]}")
         return 0
+    if len(argv) == 3 and argv[1] == "plan-approved":
+        # Exit 0 when the plan file's last Plan review verdict is APPROVE.
+        try:
+            v = parse_verdict(plan_review_section(Path(argv[2]).read_text(encoding="utf-8")))
+        except (OSError, AmbiguousVerdict):
+            return 1
+        return 0 if v is not None and v.word == "APPROVE" else 1
     if len(argv) != 7 or argv[1] != "check":
-        print("usage: merge_rules.py title TITLE | check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL", file=sys.stderr)
+        print("usage: merge_rules.py title TITLE | plan-approved FILE | check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL", file=sys.stderr)
         return 2
     _, _, d, story_id, story_rel, plan_rel, notes_rel = argv
     try:
