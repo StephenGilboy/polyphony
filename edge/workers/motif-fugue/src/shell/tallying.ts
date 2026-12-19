@@ -67,8 +67,14 @@ function refused(ctx: ToolContext, error: Parameters<typeof refusedResponse>[0],
   return outcome(a.result, a.reason, counts());
 }
 
-function ceiling(): number {
+/** The most grouped Reaction counts read back: the binding's ceiling for a Post's Reactions. */
+function reactionCeiling(): number {
   return limits().items.public_post?.["answers.reactions"] ?? 0;
+}
+
+/** The most grouped counts read back for one Poll: the binding's ceiling for a Post's Polls. */
+function pollCeiling(): number {
+  return limits().items.public_post?.["answers.polls"] ?? 0;
 }
 
 function wireOf(c: TallyCounts): { verified: Record<string, number>; web: Record<string, number> } {
@@ -102,8 +108,8 @@ export async function react(ctx: ToolContext, slug: string, text: string): Promi
   try {
     grouped =
       change.value.change === "unchanged"
-        ? await ctx.store.reactionCounts(slug, ceiling())
-        : await ctx.store.setReaction(slug, key, sender.called.kind === "verified", change.value.to, ctx.now, ceiling());
+        ? await ctx.store.reactionCounts(slug, reactionCeiling())
+        : await ctx.store.setReaction(slug, key, sender.called.kind === "verified", change.value.to, ctx.now, reactionCeiling());
   } catch {
     return outcome(INTERNAL, "storage", counts());
   }
@@ -133,10 +139,9 @@ export async function vote(ctx: ToolContext, slug: string, poll: string, text: s
   }
   const previous = stored === undefined ? undefined : JSON.stringify({ poll, choice: stored });
   let change = voteChange(post.index, slug, post.text, previous, text);
-  if (!change.ok && previous !== undefined) {
-    const alone = voteChange(post.index, slug, post.text, undefined, text);
-    if (alone.ok) change = alone;
-  }
+  // Refused with a stored Vote: judge the new Vote alone, and answer its
+  // own result, so a refusal never names the stored Vote's paths.
+  if (!change.ok && previous !== undefined) change = voteChange(post.index, slug, post.text, undefined, text);
   if (!change.ok) return refused(ctx, change.error, "Vote");
 
   const over = await limited(ctx, "vote", key, slug);
@@ -146,8 +151,8 @@ export async function vote(ctx: ToolContext, slug: string, poll: string, text: s
   try {
     grouped =
       change.value.change === "unchanged"
-        ? await ctx.store.pollCounts(slug, poll, ceiling())
-        : await ctx.store.setVote(slug, change.value.to.poll, key, sender.called.kind === "verified", change.value.to.choice, ctx.now, ceiling());
+        ? await ctx.store.pollCounts(slug, poll, pollCeiling())
+        : await ctx.store.setVote(slug, change.value.to.poll, key, sender.called.kind === "verified", change.value.to.choice, ctx.now, pollCeiling());
   } catch {
     return outcome(INTERNAL, "storage", counts());
   }

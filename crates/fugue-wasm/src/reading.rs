@@ -75,7 +75,7 @@ fn post_answer(
     for (id, counts) in &a.polls.0 {
         let poll = PollId::try_from(id.as_str()).map_err(|_| shape("answers.polls"))?;
         // Votes for a Poll or choice an earlier revision had are left out
-        // (FU-366); the shell compares totals for its log.
+        // (FU-366).
         match served_poll_tallies(&post, poll.as_str(), &counts.verified.0, &counts.web.0) {
             Ok(t) => {
                 polls.insert(poll, t);

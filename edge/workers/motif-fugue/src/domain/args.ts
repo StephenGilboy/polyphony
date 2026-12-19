@@ -56,6 +56,7 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
     case TOOL_RESPOND:
       return respondArgs(args, caps.accept_response?.slug, caps.accept_response?.text);
     case TOOL_REACT: {
+      // reaction_change takes no Post, so the slug's cap is vote_change's (the same Post slug cap).
       const { post, reaction } = args;
       if (!members(args, ["post", "reaction"], ["post", "reaction"]) || !fits(post, caps.vote_change?.slug)) return { ok: false };
       const text = typeof reaction === "string" ? JSON.stringify({ reaction }) : undefined;
