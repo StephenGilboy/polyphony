@@ -30,6 +30,7 @@
 #![deny(missing_docs)]
 
 mod config;
+mod drafts;
 mod envelope;
 mod feed;
 mod keys;
@@ -45,6 +46,7 @@ mod wire;
 mod wire_limits;
 
 pub use config::Config;
+pub use drafts::{CheckedDraft, check_draft, is_owner, post_diff, post_diff_without_index};
 pub use envelope::BindingError;
 pub use feed::{
     AppendWire, FeedEntryWire, FeedItemWire, LoggedWire, PageQueryWire, PageWire, SeqRangeWire,

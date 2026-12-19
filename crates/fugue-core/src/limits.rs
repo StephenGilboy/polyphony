@@ -105,6 +105,8 @@ pub const MAX_PAGE_SIZE: i64 = 100;
 pub const MAX_CURSOR_LIFETIME_SECS: i64 = 366 * 24 * 3_600;
 /// The ceiling on how far in the future a Feed cursor's issue time may be.
 pub const MAX_CURSOR_FUTURE_SKEW_SECS: i64 = 3_600;
+/// The ceiling on how far past now a draft's dates may be (`owner.date_skew_secs`).
+pub const MAX_DATE_SKEW_SECS: i64 = 24 * 3_600;
 /// The most earlier Feed cursor keys still accepted besides the current one.
 pub const MAX_ACCEPTED_CURSOR_KEYS: usize = 8;
 /// The most bytes in a signing key id (Counterpoint's `KeyId`).
@@ -359,6 +361,10 @@ pub const MAX_CONFIG_BYTES: usize = object(
                     + field("cursor_future_skew_secs", INT)
                     + field("push_edits_default", 5),
             ),
+        )
+        + field(
+            "owner",
+            object(field("subject", 2 + 43) + field("date_skew_secs", INT)),
         )
         + field(
             "retention",
