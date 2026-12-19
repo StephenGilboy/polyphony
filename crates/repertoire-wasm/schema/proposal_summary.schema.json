@@ -25,11 +25,11 @@
       "type": "boolean"
     },
     "source_label": {
-      "description": "Its Source label, from the config.",
+      "description": "Its Source label, as checked when proposed.",
       "$ref": "#/$defs/Line60"
     },
     "themes": {
-      "description": "Its Themes, from the vocabulary.",
+      "description": "Its Themes, as checked when proposed.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Theme"

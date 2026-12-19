@@ -153,8 +153,9 @@ mod security {
     use proptest::prelude::*;
     use repertoire_core::limits::MAX_CONFIG_BYTES;
     use repertoire_wasm::{
-        add_sketch, check_config, lessons, limits, lookup, my_proposal, oversized,
-        proposal_summary, propose, sketch_expired, sketches, themes,
+        add_sketch, approval, check_config, lessons, limits, lookup, my_proposal, oversized,
+        proposal_summary, proposal_view, propose, publish, sketch_expired, sketches, themes,
+        withdraw,
     };
 
     fn cap(entry: &str, argument: &str) -> usize {
@@ -372,6 +373,7 @@ mod security {
     }
 
     const SKETCH: &str = r#"{"shelf":"gate-work","title":"Gate timings","text":"Notes."}"#;
+    const HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
     const CONTEXT: &str = r#"{"tool_names":[],"client_id":"c_9","random":"00000000000000ff","today":"2026-12-21","environment":"local"}"#;
 
     fn envelope(text: &str) -> bool {
@@ -412,6 +414,24 @@ mod security {
                 proposal_summary(CONFIG, &s, "[]", "local"),
                 proposal_summary(CONFIG, "{}", &s, "local"),
                 proposal_summary(CONFIG, "{}", "[]", &s),
+                proposal_view(&s, "local"),
+                proposal_view("{}", &s),
+                approval(&s, "{}", "public", "[]", "local"),
+                approval(CONFIG, &s, "public", "[]", "local"),
+                approval(CONFIG, "{}", &s, "[]", "local"),
+                approval(CONFIG, "{}", "public", &s, "local"),
+                approval(CONFIG, "{}", "public", "[]", &s),
+                publish(&s, "{}", "public", HASH, "[]", "true", CONTEXT),
+                publish(CONFIG, &s, "public", HASH, "[]", "true", CONTEXT),
+                publish(CONFIG, "{}", &s, HASH, "[]", "true", CONTEXT),
+                publish(CONFIG, "{}", "public", &s, "[]", "true", CONTEXT),
+                publish(CONFIG, "{}", "public", HASH, &s, "true", CONTEXT),
+                publish(CONFIG, "{}", "public", HASH, "[]", &s, CONTEXT),
+                publish(CONFIG, "{}", "public", HASH, "[]", "true", &s),
+                withdraw(&s, "privacy", "2026-12-21", "local"),
+                withdraw("{}", &s, "2026-12-21", "local"),
+                withdraw("{}", "privacy", &s, "local"),
+                withdraw("{}", "privacy", "2026-12-21", &s),
                 sketch_expired(&s, "2026-12-21", CONFIG, "local"),
                 sketch_expired("2026-12-21", &s, CONFIG, "local"),
                 sketch_expired("2026-12-21", "2026-12-21", &s, "local"),

@@ -73,6 +73,18 @@ const CONTEXT_BYTES: usize =
         + DAY_BYTES
         + ENVIRONMENT_BYTES;
 
+/// The longest Audience word, `person:` and a Group id.
+const AUDIENCE_BYTES: usize = "person:".len() + ID_CHARS;
+
+/// A SHA-256 digest, 64 lower-case hex characters.
+const HASH_BYTES: usize = 64;
+
+/// The security tick, `true` or `false`.
+const TICK_BYTES: usize = "false".len();
+
+/// The longest Withdrawal reason, `duplicate`.
+const REASON_BYTES: usize = "duplicate".len();
+
 /// What an argument over its cap answers.
 #[derive(Clone, Copy)]
 enum Over {
@@ -90,13 +102,15 @@ enum Over {
     List,
     /// `StoredInvalid` for this argument, with no index (one stored value).
     Stored,
+    /// The core's `invalid_audience` for this argument (a word, not text).
+    Audience,
     /// `UnknownEntry` (`oversized`'s own arguments).
     Entry,
 }
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 34] = [
+const CAPS: [Cap; 52] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -179,12 +193,55 @@ const CAPS: [Cap; 34] = [
         ENVIRONMENT_BYTES,
         Over::Environment,
     ),
+    (
+        "proposal_view",
+        "stored",
+        MAX_STORED_PROPOSAL_BYTES,
+        Over::Stored,
+    ),
+    (
+        "proposal_view",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("approval", "config", MAX_CONFIG_BYTES, Over::Core),
+    (
+        "approval",
+        "stored",
+        MAX_STORED_PROPOSAL_BYTES,
+        Over::Stored,
+    ),
+    ("approval", "audience", AUDIENCE_BYTES, Over::Audience),
+    ("approval", "records", RECORDS_BYTES, Over::List),
+    (
+        "approval",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("publish", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("publish", "stored", MAX_STORED_PROPOSAL_BYTES, Over::Stored),
+    ("publish", "audience", AUDIENCE_BYTES, Over::Audience),
+    ("publish", "confirmed", HASH_BYTES, Over::Wire),
+    ("publish", "records", RECORDS_BYTES, Over::List),
+    ("publish", "security_confirmed", TICK_BYTES, Over::Wire),
+    ("publish", "context", CONTEXT_BYTES, Over::Wire),
+    ("withdraw", "stored_record", MAX_RECORD_BYTES, Over::Stored),
+    ("withdraw", "reason", REASON_BYTES, Over::Wire),
+    ("withdraw", "today", DAY_BYTES, Over::Date),
+    (
+        "withdraw",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
     ("oversized", "entry", NAME_BYTES, Over::Entry),
     ("oversized", "argument", NAME_BYTES, Over::Entry),
 ];
 
 /// The longest entry point or argument name, `oversized`'s own cap.
-const NAME_BYTES: usize = "proposal_summary".len();
+const NAME_BYTES: usize = "security_confirmed".len();
 
 const _: () = {
     let mut i = 0;
@@ -211,6 +268,7 @@ fn refusal(&(_, argument, _, over): &Cap) -> BindingError {
             argument: argument.to_owned(),
             index: None,
         },
+        Over::Audience => BindingError::rule(argument, Rule::InvalidAudience),
         Over::Entry => BindingError::UnknownEntry,
     }
 }

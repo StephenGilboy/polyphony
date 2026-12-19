@@ -164,6 +164,19 @@
       ]
     },
     {
+      "description": "`withdraw` was given a Lesson that is already withdrawn; nothing\nchanges.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "AlreadyWithdrawn"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
       "description": "A list holds more items than one call takes.",
       "type": "object",
       "properties": {

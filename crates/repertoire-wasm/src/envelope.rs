@@ -55,6 +55,9 @@ pub enum BindingError {
     /// `oversized` was asked about an entry point or argument the binding
     /// doesn't have.
     UnknownEntry,
+    /// `withdraw` was given a Lesson that is already withdrawn; nothing
+    /// changes.
+    AlreadyWithdrawn,
     /// A list holds more items than one call takes.
     TooLarge {
         /// Which argument.
