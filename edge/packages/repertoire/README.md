@@ -34,7 +34,7 @@ The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and 
 2. `myProposal(stored, environment)` for each row in the caller's own list: only rows made through the calling Grant.
 
 **Curation** (`repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.withdraw`, REP-0005):
-1. `proposalSummary(config, stored, records, environment)` per row of the Owner's list. It has no title, text or review note, by design (Proposal lists show no agent text).
+1. `proposalSummary(config, stored, records, environment)` per row of the Owner's list. It has no title, text or review note, by design (Proposal lists show no agent text). Its Themes and Source label are as they were checked when the Lesson was proposed, not against today's config.
 2. `proposalView(stored, environment)` for one Proposal in full, for the Owner's app-only view. Never put it in a model's context.
 3. `approval(config, stored, audience, records, environment)` gives the exact text under the chosen Audience, its `hash` and `security_change`. Show the Owner that text in the client's own elicitation form, with the security tick when `security_change` is set.
 4. `publish(config, stored, audience, hash, records, securityConfirmed, context)` with the hash from step 3 and the Owner's own tick from the form. Store `stored_record` exactly as answered under `id`. `publish` recomputes the flag over this call's config and Records, so a flag that turned on after step 3 is refused (`security_unconfirmed`): show the form again.
@@ -61,3 +61,5 @@ The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and 
 ## Tests
 
 `test/parity.test.ts` runs repertoire-wasm's shared fixture (`crates/repertoire-wasm/tests/fixtures/repertoire_parity.json`) in place inside workerd: the same envelope text from the raw build, and the same value or error from this package's function.
+
+The boundary tests, in workerd unless named: `security.test.ts` (every argument checked before it is copied in, seen through the glue's `TextEncoder`; one byte over any cap answers Rust's own value; a 4-byte character crossing a cap; lone surrogates and wrong JS types are `MalformedInput`; errors never echo input; nothing logs), `reset.test.ts` (a trap gives `Internal`, the real reset runs, the next call answers), `acceptance.test.ts` (the public names are a committed list; no WASM memory, module, instance or `__wbg`/`__wbindgen` name is reachable), `isolate.test.ts` (beside Counterpoint's module in one isolate), `measure.test.ts` (1,000 `lessons` and `propose` calls, timings printed) and, in Node, `node/bundle.test.ts` (wrangler's production dry-run bundles of the fixture Workers under `test/fixtures/workers/`: the WASM exports equal `exports.txt`, sizes printed, and a Worker importing the raw bindings fails to build).
