@@ -27,6 +27,8 @@ security:
   - "Given a flood of Responses past the moderation cap, when consumed, then each is Held and no model is called past the cap"
   - "Given a Dropped Response, when the sender calls fugue.my_responses, then it shows exactly as a Collected one would"
   - "Given a model's summary, when stored, then it is plain text with links and email addresses removed and capped in length"
+  - "Given a Dropped Response, when stored, then a text-free row (id, post, sender key, arrival, its duplicate key while that key lives, handled empty, no text or display name) stays for the listing window so fugue.my_responses lists it as received (D-377, FUG-0005 drift 6)"
+  - "Given a Response left with queued_at empty after a failed Queue send and a failed clean-up (FUG-0005 drift 4), when the consumer's sweep runs, then it is queued or dropped, never left unmoderated"
 tasks:
   - Queue consumer, model calls, cap counter (D-29's pattern)
   - the eval set, runner and first published results
