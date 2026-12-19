@@ -106,8 +106,9 @@ pub use index::{
 pub use markdown::{Inline, Node, TextBlock, parse_text, to_subset_markdown};
 pub use moderation::{
     DROP_FLOOR, Decision, Disposition, DropSet, FloodState, FloodStep, Gate, ModelsAllowed,
-    ModerationFacts, Reason, SafetyCode, SafetyOutcome, SorterOutcome, SorterOutput, SorterSchema,
-    SorterSummary, before_models, check_safety, check_sorter, decide, flood_step, moderate,
+    ModerationFacts, PENDING_DISPOSITION, Reason, SafetyCode, SafetyOutcome, SorterOutcome,
+    SorterOutput, SorterSchema, SorterSummary, before_models, check_safety, check_sorter, decide,
+    flood_step, moderate,
 };
 pub use note::{Note, check_note};
 pub use owner::{

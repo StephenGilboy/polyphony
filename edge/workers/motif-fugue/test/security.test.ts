@@ -52,6 +52,7 @@ const ARGS: Record<string, unknown> = {
   "fugue.restore_version": { slug: "first-post", version: "a".repeat(64) },
   "fugue.post_versions": { slug: "first-post" },
   "fugue.withdraw_version": { slug: "first-post", version: "a".repeat(64) },
+  "fugue.respond": { post: "first-post", kind: "thought", text: "A thought.", feature_consent: false },
 };
 
 /** A binding wrapped so every method call is counted. */
@@ -122,7 +123,7 @@ describe("security: given claims that don't verify, when each Tool is called", (
   });
 
   it("given only fugue:read, then every other Tool name is not_found, the same as for a name nobody lists", async () => {
-    for (const tool of ["fugue.respond", "fugue.response", "fugue.publish_note", "echo.say", "fugue.Latest", "fugue.nope"]) {
+    for (const tool of ["fugue.response", "fugue.publish_note", "echo.say", "fugue.Latest", "fugue.nope"]) {
       expect(JSON.parse(await motif.call(await sign(fugueClaims()), tool, "{}"))).toEqual(NOT_FOUND);
     }
   });

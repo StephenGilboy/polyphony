@@ -326,6 +326,8 @@ mod security {
                 feed_append_without_index(&s, &s, some.clone(), n),
                 accept_response(&i, "first-post", &post_text(), &s, &s, &k, &c),
                 response_limits(&s, &s, n, &c),
+                call_sender(&s, &c),
+                pending_disposition(),
                 tally_limits(&s, n, Some(n), &c),
                 reaction_change(some.clone(), &s),
                 vote_change(&i, "first-post", &post_text(), some.clone(), &s),
@@ -1016,6 +1018,49 @@ mod security {
                 "stored_at",
                 "{n}"
             );
+        }
+    }
+
+    // -- call_sender (FUG-0005): the key and kind every fugue:respond Tool uses.
+
+    #[test]
+    fn given_a_verified_subject_then_call_sender_gives_its_key_and_the_verified_kind() {
+        let out = value(&call_sender(&verified_wire().to_string(), &config()));
+        assert_eq!(
+            out,
+            json!({"sender_key": verified_key(), "kind": "verified"})
+        );
+    }
+
+    #[test]
+    fn given_the_chat_subject_with_session_and_ip_then_call_sender_gives_the_sessions_key_and_the_chat_kind()
+     {
+        let out = value(&call_sender(&chat_wire().to_string(), &config()));
+        assert_eq!(out, json!({"sender_key": other_key(), "kind": "chat"}));
+    }
+
+    #[test]
+    fn given_the_chat_subject_without_a_session_then_call_sender_refuses_with_sender_mismatch_only()
+    {
+        let bare = json!({"subject": hash43('C')}).to_string();
+        let out = call_sender(&bare, &config());
+        assert_eq!(rules(&out), vec!["sender_mismatch".to_owned()]);
+        assert!(!out.contains(&hash43('C')));
+    }
+
+    #[test]
+    fn given_a_subject_of_the_wrong_shape_then_call_sender_names_its_path_and_no_echo() {
+        let out = call_sender(r#"{"subject": "NOT-A-SUBJECT"}"#, &config());
+        assert_eq!(shape_path(&out), "sender_wire.subject");
+        assert!(!out.contains("NOT-A-SUBJECT"));
+    }
+
+    #[test]
+    fn the_pending_disposition_is_the_cores_constant_and_no_disposition() {
+        let out = value(&pending_disposition());
+        assert_eq!(out, json!(fugue_core::PENDING_DISPOSITION));
+        for d in ["dropped", "held", "collected"] {
+            assert_ne!(out, json!(d));
         }
     }
 

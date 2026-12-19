@@ -1,9 +1,9 @@
-// The Fugue Motif's Tool manifest (FUG-0003, FUG-0004): three reading Tools,
-// each needing only `fugue:read`, and the Owner's draft Tools, needing
-// `fugue:write` or `fugue:read_private` (Private Scopes, granted only on an
-// Owner Grant). Each input schema refuses any other member. The Contract
+// The Fugue Motif's Tool manifest (FUG-0003, FUG-0004, FUG-0005): three
+// reading Tools, each needing only `fugue:read`; the readers' Tools, needing
+// `fugue:respond`; and the Owner's draft Tools, needing `fugue:write` or
+// `fugue:read_private` (Private Scopes, granted only on an Owner Grant). Each input schema refuses any other member. The Contract
 // version is a parameter, so the domain needs no WASM value.
-import type { ToolAnnotations, ToolManifest } from "@polyphony/counterpoint";
+import { type ToolAnnotations, type ToolManifest, publicScopes } from "@polyphony/counterpoint";
 
 export const MOTIF = "fugue";
 
@@ -19,10 +19,12 @@ export const TOOL_UNPUBLISH_POST = "fugue.unpublish_post";
 export const TOOL_RESTORE_VERSION = "fugue.restore_version";
 export const TOOL_POST_VERSIONS = "fugue.post_versions";
 export const TOOL_WITHDRAW_VERSION = "fugue.withdraw_version";
+export const TOOL_RESPOND = "fugue.respond";
 
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const WRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const SENDS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const DESTROYS: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
 const SLUG = { type: "string", description: "The Post's slug." };
@@ -70,6 +72,26 @@ export function fugueManifest(contract: string): ToolManifest {
           additionalProperties: false,
         },
         required_scope: "fugue:read",
+      },
+      {
+        name: TOOL_RESPOND,
+        description:
+          "Sends your Response to a Post: a thought, a question, a correction or your own experience, in plain words. It is private: only the Owner reads it, after moderation. It is featured on the Post only if you consent and the Owner picks it. The answer is the same fixed acknowledgement however it is judged; fugue.my_responses lists what you sent.",
+        input_schema: {
+          type: "object",
+          properties: {
+            post: { type: "string", description: "The Post's slug, as fugue.read gave it." },
+            kind: { type: "string", enum: ["thought", "question", "correction", "experience"], description: "What the Response is." },
+            text: { type: "string", description: "The Response, in plain words." },
+            prompt: { type: "string", description: "The id of the Post's Prompt this answers, if any." },
+            display_name: { type: "string", description: "A name to show if the Response is featured. Leave it out to stay anonymous." },
+            feature_consent: { type: "boolean", description: "Whether the Owner may feature this Response on the Post." },
+          },
+          required: ["post", "kind", "text", "feature_consent"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:respond",
+        annotations: SENDS,
       },
       {
         name: TOOL_DRAFT_POST,
@@ -161,11 +183,20 @@ export function fugueManifest(contract: string): ToolManifest {
   };
 }
 
+/** Counterpoint's Public Scopes (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
+const PUBLIC_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(publicScopes());
+
 /**
- * The Owner's Tools: every Tool whose Scope isn't `fugue:read`. Each one
- * also refuses claims whose Subject isn't the configured Owner. Derived
- * from the manifest, so a new Private Tool can't miss the Owner check.
+ * The Owner's Tools: every Tool whose Scope isn't Public in Counterpoint's
+ * policy. Each one also refuses claims whose Subject isn't the configured
+ * Owner. Derived from the manifest and the policy, so a new Private Tool or
+ * Scope can't miss the Owner check.
  */
 export const OWNER_TOOLS: readonly string[] = fugueManifest("0.0.0")
-  .tools.filter((t) => t.required_scope !== "fugue:read")
+  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope))
+  .map((t) => t.name);
+
+/** The readers' write Tools (FUG-0005): every Tool needing `fugue:respond`. Each one keys its rows by the call's sender, never an argument. */
+export const RESPOND_TOOLS: readonly string[] = fugueManifest("0.0.0")
+  .tools.filter((t) => t.required_scope === "fugue:respond")
   .map((t) => t.name);

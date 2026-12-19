@@ -35,7 +35,7 @@ function frameOf(r: ToolResult): Record<string, unknown> {
 }
 
 describe("acceptance: the manifest", () => {
-  it("lists the three reading Tools needing only fugue:read and the Owner's draft and publishing Tools needing a Private Scope, each refusing other members, and Counterpoint parses it", async () => {
+  it("lists the three reading Tools needing only fugue:read, fugue.respond needing fugue:respond, and the Owner's draft and publishing Tools needing a Private Scope, each refusing other members, and Counterpoint parses it", async () => {
     const scopes = Object.fromEntries(MANIFEST.tools.map((t) => [t.name, t.required_scope]));
     expect(scopes).toEqual({
       "fugue.latest": "fugue:read",
@@ -50,6 +50,7 @@ describe("acceptance: the manifest", () => {
       "fugue.restore_version": "fugue:write",
       "fugue.post_versions": "fugue:read_private",
       "fugue.withdraw_version": "fugue:write",
+      "fugue.respond": "fugue:respond",
     });
     const destructive = MANIFEST.tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name);
     expect(destructive.sort()).toEqual(["fugue.discard_draft", "fugue.publish_post", "fugue.unpublish_post", "fugue.withdraw_version"]);
