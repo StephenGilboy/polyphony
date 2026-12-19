@@ -28,7 +28,7 @@ security:
   - "Given a Dropped Response, when the sender calls fugue.my_responses, then it shows exactly as a Collected one would"
   - "Given a model's summary, when stored, then it is plain text with links and email addresses removed and capped in length"
   - "Given a Dropped Response, when stored, then a text-free row (id, post, sender key, arrival, its duplicate key while that key lives, handled empty, no text or display name) stays for the listing window so fugue.my_responses lists it as received (D-377, FUG-0005 drift 6)"
-  - "Given a Response left with queued_at empty after a failed Queue send and a failed clean-up (FUG-0005 drift 4), when the consumer's sweep runs, then it is queued or dropped, never left unmoderated"
+  - "Given a Response with queued_at empty (a failed Queue send and a failed clean-up, FUG-0005 drift 4; or a good send whose queued_at write failed, or a send still in flight, FUG-0005 build item 6), when the consumer's sweep runs, then only a Response older than a grace period is queued again, and the consumer moderates a reference only while its disposition is still the pending word, so a second job for it does nothing and none is left unmoderated"
 tasks:
   - Queue consumer, model calls, cap counter (D-29's pattern)
   - the eval set, runner and first published results
