@@ -11,3 +11,6 @@ Planned: an Owner alert when a Motif goes Offline (FU-061).
 
 ## Staging before Fermata (D-140)
 Written 2026-12-07: CAD-0010 staging sign-in through Access, so the Owner's agent reaches Echo on staging after CAD-0002; deleted again by CAD-0003.
+
+## Composed views (D-381 to D-386)
+Written 2026-12-19: CAD-0011 Cadence's page read, Panel reads for Overture under the public Viewer's Scope set, each on its own deadline. It replaces FUG-0012's read-only reader. After CTR-0009 and CAD-0007. Reading `cadence.motifs` through it for the status page is OVT-0012's, after CAD-0008.
