@@ -16,8 +16,8 @@ import { pageHeaders } from "../../src/domain/headers.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { ASSETS_DIR, chatSamples } from "../fixtures/a11y-site.ts";
 
-// Trusted Types and this spec's CSP reports are Chromium's; the plan runs it there only.
-test.skip(({ browserName }) => browserName !== "chromium", "OVT-0006's browser spec runs in Chromium (plan, PR 3)");
+// Trusted Types and this spec's CSP reports are Chromium's; the plan runs it
+// there only, so Overture's playwright.config.ts leaves it out of the other projects.
 
 const HTML = renderPage(chatView(chatSamples[0]!));
 const HEADERS = pageHeaders("html", false, "chat");
