@@ -72,7 +72,8 @@ test("budget: on a deploy's run (no Sign-in mail allowed), or without Echo, Ferm
     ...["motif-echo", "fermata", "mail-capture"].map((c) => ({ components: { ...DEPLOYED, components: DEPLOYED.components.filter((x) => x !== c) } })),
   ];
   for (const c of cases) {
-    const w = fakeWorld();
+    // Without Echo deployed, Cadence binds Tonic alone and offers only its Scope (D-379).
+    const w = fakeWorld(c.components?.components.includes("motif-echo") === false ? { motifs: ["tonic"] } : {});
     const r = await run(w, c);
     assert.equal(r.code, 0, r.text);
     assert.match(line(r.text), / - none deployed$/, JSON.stringify(c));

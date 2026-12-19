@@ -19,7 +19,7 @@ const LIFETIMES = JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const STORAGE = { d1: { fermata: "11111111-2222-4333-8444-555555555555" }, kv: { fermata: "0123456789abcdef0123456789abcdef" } };
 const ACCESS = { teamDomain: "team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, lifetimes: LIFETIMES, signInLimits: SIGN_IN, oauthLimit: LIMIT, siteName: "Fixture Site", turnstileSitekey: ["0x4AAAAAAA", "FixtureSite", "key01"].join(""), ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, liveComponents: JSON.stringify(["cadence", "fermata", "motif-tonic"]), storage: STORAGE, access: ACCESS, lifetimes: LIFETIMES, signInLimits: SIGN_IN, oauthLimit: LIMIT, siteName: "Fixture Site", turnstileSitekey: ["0x4AAAAAAA", "FixtureSite", "key01"].join(""), ...over });
 
 function fermata() {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/fermata/wrangler.jsonc"), "utf8"));

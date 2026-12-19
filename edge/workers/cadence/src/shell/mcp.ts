@@ -15,8 +15,8 @@
 //   5. the body, read within MAX_REQUEST_BYTES (413), one JSON-RPC message;
 //      Mcp-Method / Mcp-Name headers that disagree with it get 400;
 //   6. the bearer token: none gets 401 naming the metadata and the Public
-//      Scopes; a malformed one, or one the TokenAuthority refuses, gets the
-//      one 401 invalid_token (CAD-0003); when Fermata can't answer (thrown,
+//      Scopes of the bound Motifs (D-379); a malformed one, or one the
+//      TokenAuthority refuses, gets the one 401 invalid_token (CAD-0003); when Fermata can't answer (thrown,
 //      timed out, ill-shaped), 503, never a 401 or a pass (D-291);
 //   7. tools/call: Counterpoint's claims for the body's Tool name, before the
 //      SDK runs, so 403 insufficient_scope and the unknown-Tool error are
@@ -27,7 +27,7 @@
 //      Motif over its binding with (claims, tool, arguments) only.
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
-import { type CallContext, type ToolSpec, publicScopes } from "@polyphony/counterpoint";
+import { type CallContext, type ToolSpec, liveScopes, publicScopes } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
@@ -46,7 +46,7 @@ import { keysFor } from "./keys.ts";
 import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog } from "./log.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
 import { type PreparedCall, callMotif } from "./call_motif.ts";
-import { motifsFor } from "./motifs.ts";
+import { boundMotifIds, motifsFor } from "./motifs.ts";
 
 export type CadenceOptions = {
   /** The TokenAuthority, or none (every request past the gates then gets 503). */
@@ -167,7 +167,9 @@ export function createCadence(options: CadenceOptions): Cadence {
     }
     // The issuer is checked to be https://<host>/mcp, so this is always a URL.
     const resourceMetadata = metadataUrl(config.value.issuer);
-    const scopes = publicScopes();
+    // Only the Public Scopes of the Motifs this environment binds (D-379): a Scope of a Motif that isn't live is never offered.
+    const pub = publicScopes();
+    const scopes = pub.ok ? liveScopes(pub.value.join(" "), boundMotifIds(env)) : pub;
     if (resourceMetadata === undefined || !scopes.ok) return refuse(plain(503, "config:metadata"));
     if (classified.route === "metadata-preflight") {
       log.outcome = "preflight";

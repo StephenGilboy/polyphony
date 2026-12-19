@@ -6,7 +6,7 @@ import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
 import { MAX_TOKEN_REQUEST_BYTES } from "../../src/domain/oauth/index.ts";
-import { identityOf } from "../fixtures/config.ts";
+import { LIVE_TONIC_ONLY, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { type KvLike, VISITOR_EMAIL, auditFor, db, downPastTheGate, fermataFor, grantOf, registered, rows } from "./harness.ts";
@@ -333,6 +333,62 @@ describe("security: Scopes", () => {
     const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:read_private" });
     expect(f.client.codeFrom(r)).toBeNull();
     expect(await rows("audit_log")).toEqual([]);
+  });
+});
+
+describe("security: only live Motifs' Scopes (D-379, FU-746)", () => {
+  const tonicOnly = { LIVE_COMPONENTS: LIVE_TONIC_ONLY };
+
+  it("given Tonic alone live, when a client fetches the metadata, then it offers tonic:read and offline_access only", async () => {
+    const f = fermataFor({ over: tonicOnly });
+    const r = await f.send(new Request(`${f.origin}/.well-known/oauth-authorization-server/oauth`));
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as Record<string, unknown>)["scopes_supported"]).toEqual(["tonic:read", "offline_access"]);
+  });
+
+  it("given Tonic alone live, when a Visitor's client names no Scope, then the Grant holds tonic:read only, never antiphon:send or fugue:respond", async () => {
+    const f = fermataFor({ over: tonicOnly });
+    const { tokens } = await f.client.signInAndRedeem(await registered(f));
+    expect(tokens.scope).toBe("tonic:read");
+    const a = await f.authority().validateToken(tokens.access_token);
+    expect(a.ok && a.scopes).toBe("tonic:read");
+    expect((await auditFor(grantOf(tokens.access_token)))[0]?.["scopes"]).toBe("tonic:read");
+  });
+
+  it("given Tonic alone live, when a client names only Scopes of Motifs that aren't live, then no Grant is made", async () => {
+    const f = fermataFor({ over: tonicOnly });
+    const clientId = await registered(f);
+    const { challenge } = await pkce();
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "antiphon:send fugue:respond" });
+    expect(f.client.codeFrom(r)).toBeNull();
+    expect(new URL(r.headers.get("location") ?? "https://x.test/").searchParams.get("error")).toBe("invalid_scope");
+    expect(await rows("audit_log")).toEqual([]);
+  });
+
+  it("given a Grant made while every Public Scope was granted, when Fermata runs with Tonic alone live, then its token is refused (it never gains a Motif that goes live later)", async () => {
+    const before = fermataFor();
+    const { tokens } = await before.client.signInAndRedeem(await registered(before));
+    expect(tokens.scope.split(" ")).toContain("antiphon:send");
+    const a = await before.authority().validateToken(tokens.access_token);
+    expect(a.ok).toBe(true);
+    const after = fermataFor({ over: tonicOnly });
+    expect(await after.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+  });
+
+  it("given that Grant, when its client refreshes with Tonic alone live, then the refresh is refused invalid_grant, no refreshed entry is written, the Grant ends as revoked and its refresh token is dead (D-379)", async () => {
+    const before = fermataFor();
+    const clientId = await registered(before);
+    const { tokens } = await before.client.signInAndRedeem(clientId);
+    const grant = grantOf(tokens.access_token);
+    const after = fermataFor({ over: tonicOnly });
+    const r = await after.client.refresh(clientId, tokens.refresh_token ?? "");
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as { error: string }).error).toBe("invalid_grant");
+    const events = (await auditFor(grant)).map((e) => e["event"]);
+    expect(events).not.toContain("refreshed");
+    expect(events).toEqual(["granted", "revoked"]);
+    // The library revoked the Grant: the refresh token fails even where every Motif is live.
+    expect((await before.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(400);
   });
 });
 

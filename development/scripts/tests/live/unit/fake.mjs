@@ -54,7 +54,7 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"] } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
@@ -95,7 +95,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const doc = {
       resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
       authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
-      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : ["echo:read", "tonic:read"],
+      // Cadence offers its bound Motifs' Public scopes (D-379): `motifs`, Echo and Tonic as staging binds them.
+      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : m("metadata-dormant-scope") ? ["antiphon:send", ...motifs.map((id) => `${id}:read`)] : motifs.map((id) => `${id}:read`),
       bearer_methods_supported: ["header"],
     };
     const headers = m("metadata-sniffable") ? { "cache-control": "public, max-age=300" } : { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };

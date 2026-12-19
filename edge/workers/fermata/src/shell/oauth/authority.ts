@@ -37,7 +37,7 @@ export class TokenAuthority extends WorkerEntrypoint<Record<string, unknown>> {
       }
       const answer = grantStandingAnswer(standing.value, "McpCall");
       if (answer === "Locked") return LOCKED_ANSWER;
-      return tokenAnswer({ userId: v.userId, props: v.props, scope: v.scope, expiresAt: v.expiresAt }, named, answer === "Refused", st.fermata.ownerSubjectId);
+      return tokenAnswer({ userId: v.userId, props: v.props, scope: v.scope, expiresAt: v.expiresAt }, named, answer === "Refused", st.fermata.ownerSubjectId, st.fermata.liveMotifs);
     } catch {
       return REFUSED;
     }

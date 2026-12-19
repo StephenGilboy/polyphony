@@ -21,6 +21,8 @@ export type Fermata = {
   readonly resource: string;
   /** The configured Owner's SubjectId, for Counterpoint's Scope rules. */
   readonly ownerSubjectId: string;
+  /** The Motifs live in this environment (D-379): only their Scopes are offered, granted and accepted. */
+  readonly liveMotifs: readonly string[];
   /** Fermata's logger, for this environment (OPS-0004). */
   readonly log: FermataLog;
   /** The Subject an email address derives to under this environment's pepper, and its kind. */
@@ -57,6 +59,7 @@ async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
     issuer: config.issuer,
     resource: config.resource,
     ownerSubjectId: config.ownerSubjectId,
+    liveMotifs: config.liveMotifs,
     log: fermataLog(config.environment),
     async subjectFor(address: string): Promise<Result<Subject>> {
       const derived = await deriveSubjectId(address, pepper);

@@ -21,7 +21,18 @@ describe("Fermata's config, read in the domain", () => {
       expect(r.value.lifetimes).toEqual(LIFETIMES);
       expect(r.value.issuer).toBe("https://staging.example.com/oauth");
       expect(r.value.resource).toBe("https://staging.example.com/mcp");
+      expect(r.value.liveMotifs).toEqual(["antiphon", "arpeggio", "echo", "fugue", "tonic"]);
     }
+  });
+
+  it("reads the live Motifs from the live components: each motif-<id> entry, nothing else (D-379)", () => {
+    const live = (list: unknown) => {
+      const r = readConfig({ ...good, LIVE_COMPONENTS: JSON.stringify(list) });
+      return r.ok ? r.value.liveMotifs : null;
+    };
+    expect(live(["fermata", "cadence", "overture", "motif-tonic"])).toEqual(["tonic"]);
+    expect(live(["fermata", "cadence"])).toEqual([]);
+    expect(live(["motif-echo", "motif-tonic"])).toEqual(["echo", "tonic"]);
   });
 
   it.each([
@@ -57,6 +68,15 @@ describe("Fermata's config, read in the domain", () => {
     [{ FERMATA_RESOURCE: "http://staging.example.com/mcp" }, ["FERMATA_RESOURCE"]],
     [{ FERMATA_RESOURCE: "https://staging.example.com/mcp?x" }, ["FERMATA_RESOURCE"]],
     [{ FERMATA_RESOURCE: "{{mcp-url}}" }, ["FERMATA_RESOURCE"]],
+    // D-379: the live components, from the deploy; a bad list is refused, never read as "nothing live".
+    [{ LIVE_COMPONENTS: undefined }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: "" }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: "{{live-components}}" }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: '{"motif-tonic":true}' }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: '["motif-tonic","motif-tonic"]' }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: '["motif-tonic",7]' }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: '["motif-Tonic"]' }, ["LIVE_COMPONENTS"]],
+    [{ LIVE_COMPONENTS: '["motif-fugue-x"]' }, ["LIVE_COMPONENTS"]],
   ] as const)("refuses %o naming %o", (over, names) => {
     expect(problems(over)).toEqual(names);
   });
