@@ -328,6 +328,7 @@ mod security {
                 response_limits(&s, &s, n, &c),
                 call_sender(&s, &c),
                 pending_disposition(),
+                limit_message(&s),
                 tally_limits(&s, n, Some(n), &c),
                 reaction_change(some.clone(), &s),
                 vote_change(&i, "first-post", &post_text(), some.clone(), &s),
@@ -1053,6 +1054,20 @@ mod security {
         let out = call_sender(r#"{"subject": "NOT-A-SUBJECT"}"#, &config());
         assert_eq!(shape_path(&out), "sender_wire.subject");
         assert!(!out.contains("NOT-A-SUBJECT"));
+    }
+
+    #[test]
+    fn each_limit_answer_word_gives_the_cores_fixed_wording_and_allowed_none() {
+        assert_eq!(value(&limit_message("allowed")), json!(null));
+        assert_eq!(
+            value(&limit_message("slow_down")),
+            json!(fugue_core::SLOW_DOWN_MESSAGE)
+        );
+        assert_eq!(
+            value(&limit_message("full")),
+            json!(fugue_core::INBOX_FULL_MESSAGE)
+        );
+        assert_eq!(shape_path(&limit_message("SlowDown")), "answer_word");
     }
 
     #[test]

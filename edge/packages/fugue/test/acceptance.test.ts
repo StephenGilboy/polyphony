@@ -68,6 +68,7 @@ const PUBLIC_NAMES = [
   "isOwner",
   "latestPage",
   "latestQuery",
+  "limitMessage",
   "limits",
   "loadConfig",
   "moderate",
