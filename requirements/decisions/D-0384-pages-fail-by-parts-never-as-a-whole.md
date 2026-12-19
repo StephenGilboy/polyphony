@@ -2,7 +2,7 @@
 group: "2026-12-19 Composed views (OVT-0010)"
 ---
 
-### D-384 A page fails by parts, never as a whole [PROPOSED 2026-12-19; written by OVT-0010; Stephen's requirement 2026-12-19: "graceful failures if 1 or all Motifs don't answer"]
+### D-384 A page fails by parts, never as a whole [PROPOSED 2026-12-19; written by OVT-0010; how a failing Panel looks DECIDED by Stephen 2026-12-19 (design board option C: last good copy with "as of", then the note); Stephen's requirement 2026-12-19: "graceful failures if 1 or all Motifs don't answer"]
 - **The spine never waits.** Every page has a spine Overture builds from its own config: site name, MCP URL with its copy button, the chat link, the status link, the footer and the legal links. With every Motif down, any page still connects an agent and opens the chat.
 - **Deadlines.** Panels are read in parallel through Cadence's page read (CAD-0011), each under the page's deadline from config; Cadence answers for an Offline or Disabled Motif at once without contacting it (CTR-0007's `check_call`). The page goes out when every Panel has an outcome, never later than the deadline plus rendering.
 - **Last-good copy.** Overture keeps the last good answer of each Panel, keyed by Panel kind, arguments and Viewer tier, and only for the public tier (D-386). Within the fresh time it is used as is; past it, it is shown with an "as of" time in words and refreshed after the response (one refresh per key per isolate); past the stale limit it is dropped. Times come from config. The home Page's own copy is also kept in KV, written only when its digest changes, so a cold isolate has it.
