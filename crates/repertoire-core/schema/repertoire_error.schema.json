@@ -197,6 +197,11 @@
           "const": "hash_mismatch"
         },
         {
+          "description": "The text touches a security control and the Owner's security tick\nwasn't given (REP-0005).",
+          "type": "string",
+          "const": "security_unconfirmed"
+        },
+        {
           "description": "A link (`://` or `www.`) anywhere but an Evidence link.",
           "type": "string",
           "const": "link_outside_evidence"
