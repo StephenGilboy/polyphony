@@ -72,6 +72,9 @@ pub struct VisitorWire {
 /// twice, or one the core couldn't have made, is refused, not ignored.
 pub(crate) fn viewer(text: &str) -> Result<Viewer, BindingError> {
     let wire: ViewerWire = serde_json::from_str(text).map_err(|_| BindingError::InvalidViewer)?;
+    if !objects_only(text) {
+        return Err(BindingError::InvalidViewer);
+    }
     match wire {
         ViewerWire::Chat(NoFields {}) => Ok(Viewer::Chat),
         ViewerWire::Owner(NoFields {}) => Ok(Viewer::Owner),
@@ -91,6 +94,18 @@ pub(crate) fn viewer(text: &str) -> Result<Viewer, BindingError> {
     }
 }
 
+/// Whether every struct in a wire `text` was written as an object. serde
+/// also reads a struct from a JSON array (`{"chat": []}`,
+/// `{"visitor": [[]]}`), which is no wire form; the typed read has already
+/// refused duplicate and unknown keys, so this only looks at shape: the
+/// value is an object, and so is the value under each of its keys.
+pub(crate) fn objects_only(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| {
+        v.as_object()
+            .is_some_and(|o| o.values().all(serde_json::Value::is_object))
+    })
+}
+
 /// A day, `YYYY-MM-DD` as the word itself, or `InvalidDate`.
 pub(crate) fn day(text: &str) -> Result<Date, BindingError> {
     Date::parse(text).map_err(|_| BindingError::InvalidDate)
@@ -101,12 +116,21 @@ pub(crate) fn lesson_id(text: &str, argument: &str) -> Result<LessonId, BindingE
     LessonId::parse(text).map_err(|_| invalid_wire(argument))
 }
 
-/// A JSON array of Lesson ids, at most [`MAX_RECORDS_PER_CALL`]: over it
-/// `TooLarge`, anything else wrong `InvalidWire`, naming `argument`.
+/// A JSON array of Lesson ids, each once, at most [`MAX_RECORDS_PER_CALL`]:
+/// over it `TooLarge`, anything else wrong (a repeated id too)
+/// `InvalidWire`, naming `argument`.
 pub(crate) fn lesson_ids(text: &str, argument: &str) -> Result<Vec<LessonId>, BindingError> {
     let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
     if list.len() > MAX_RECORDS_PER_CALL {
         return Err(too_large(argument));
     }
-    list.iter().map(|id| lesson_id(id, argument)).collect()
+    let ids = list
+        .iter()
+        .map(|id| lesson_id(id, argument))
+        .collect::<Result<Vec<_>, _>>()?;
+    let distinct: BTreeSet<LessonId> = ids.iter().copied().collect();
+    if distinct.len() != ids.len() {
+        return Err(invalid_wire(argument));
+    }
+    Ok(ids)
 }
