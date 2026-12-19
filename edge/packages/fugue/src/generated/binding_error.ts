@@ -161,7 +161,13 @@ export interface FugueError {
     | "weak_key"
     | "missing_version"
     | "sync_out_of_order"
-    | "too_many_problems";
+    | "too_many_problems"
+    | "credential_shape"
+    | "long_opaque_run"
+    | "run_credential"
+    | "date_in_future"
+    | "synthetic_slug"
+    | "not_canonical";
   /**
    * The first characters of the offending value, escaped.
    */
