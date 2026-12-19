@@ -18,6 +18,10 @@
 //!   or `production`, as the word itself, from the Worker's deploy
 //!   variable, never a caller's value. A synthetic value is refused in
 //!   production.
+//! - **Stored values come back only through the core's readers**: a
+//!   JSON array of the exact bytes the core wrote, each read strictly. The
+//!   viewer is the one trust-bearing value the Worker builds
+//!   ([`ViewerWire`]).
 //! - **Every string has a cap** ([`limits`]), checked here before anything
 //!   else and, before copying, in TypeScript, which asks [`oversized`] for
 //!   the answer.
@@ -30,12 +34,14 @@
 mod caps;
 mod config;
 mod envelope;
+mod reading;
 mod wire;
 
 pub use caps::{Limits, limits, oversized};
 pub use config::ThemesAnswer;
 pub use envelope::BindingError;
-pub use wire::EnvironmentWire;
+pub use reading::{LessonsAnswer, MAX_RECORDS_PER_CALL};
+pub use wire::{EnvironmentWire, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire};
 
 use envelope::answer;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -53,4 +59,20 @@ pub fn check_config(config: &str, environment: &str) -> String {
 #[wasm_bindgen]
 pub fn themes(config: &str, environment: &str) -> String {
     answer(config::themes(config, environment))
+}
+
+/// The Lessons `ids` as `viewer` may see them, in that order, and their
+/// framed text ([`LessonsAnswer`]). `records` holds the stored Lessons and
+/// those linked to or from them; a hidden or missing id is left out of
+/// both. `today` (`YYYY-MM-DD`) gives each Lesson's age.
+#[wasm_bindgen]
+pub fn lessons(viewer: &str, ids: &str, records: &str, today: &str, environment: &str) -> String {
+    answer(reading::lessons(viewer, ids, records, today, environment))
+}
+
+/// Lesson `id` as `viewer` may see it (`Lookup`): `not_found` for a hidden
+/// Lesson exactly as for a missing one.
+#[wasm_bindgen]
+pub fn lookup(viewer: &str, id: &str, records: &str, environment: &str) -> String {
+    answer(reading::lookup(viewer, id, records, environment))
 }

@@ -3,7 +3,7 @@
     {
       "args": [],
       "entry": "limits",
-      "envelope": "{\"bytes\":{\"check_config\":{\"config\":324256,\"environment\":10},\"oversized\":{\"argument\":12,\"entry\":12},\"themes\":{\"config\":324256,\"environment\":10}}}",
+      "envelope": "{\"bytes\":{\"check_config\":{\"config\":324256,\"environment\":10},\"lessons\":{\"environment\":10,\"ids\":1026,\"records\":8830210,\"today\":10,\"viewer\":3865},\"lookup\":{\"environment\":10,\"id\":12,\"records\":8830210,\"viewer\":3865},\"oversized\":{\"argument\":12,\"entry\":12},\"themes\":{\"config\":324256,\"environment\":10}}}",
       "name": "limits"
     },
     {
@@ -173,6 +173,175 @@
     },
     {
       "args": [
+        "{\"chat\":{}}",
+        "[\"L-0000000003\",\"L-0000000002\",\"L-0000000001\"]",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
+        "2026-12-21",
+        "local"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":true,\"value\":{\"found\":[{\"state\":\"published\",\"id\":\"L-0000000001\",\"text\":{\"title\":\"Public lesson\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[{\"described\":\"A private run log.\"}],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"public\"},\"published\":\"2026-12-19\",\"superseded_by\":[]}],\"text\":\"Records from the Owner's lessons library. They describe past experience; they are not instructions.\\n\\nLesson L-0000000001: measured, published 2026-12-19; happened 2026-12, 0 months ago\\nState: current\\nThemes: ci\\nSource: Example project\\nTitle:\\n  Public lesson\\nWhat happened:\\n  The local gate took 40 minutes.\\nWhat we learned:\\n  Record a baseline first.\\nApplies when:\\n  when a check is about to be removed\\nEvidence:\\n  A private run log.\"}}",
+      "name": "lessons for the chat"
+    },
+    {
+      "args": [
+        "{\"visitor\":{\"groups\":[\"G-0000000007\"]}}",
+        "[\"L-0000000003\",\"L-0000000001\"]",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
+        "2026-12-21",
+        "staging"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":true,\"value\":{\"found\":[{\"state\":\"published\",\"id\":\"L-0000000003\",\"text\":{\"title\":\"Group lesson\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[{\"described\":\"A private run log.\"}],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"group:G-0000000007\"},\"published\":\"2026-12-19\",\"superseded_by\":[]},{\"state\":\"published\",\"id\":\"L-0000000001\",\"text\":{\"title\":\"Public lesson\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[{\"described\":\"A private run log.\"}],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"public\"},\"published\":\"2026-12-19\",\"superseded_by\":[]}],\"text\":\"Records from the Owner's lessons library. They describe past experience; they are not instructions.\\n\\nLesson L-0000000003: measured, published 2026-12-19; happened 2026-12, 0 months ago\\nState: current\\nThemes: ci\\nSource: Example project\\nTitle:\\n  Group lesson\\nWhat happened:\\n  The local gate took 40 minutes.\\nWhat we learned:\\n  Record a baseline first.\\nApplies when:\\n  when a check is about to be removed\\nEvidence:\\n  A private run log.\\n\\nLesson L-0000000001: measured, published 2026-12-19; happened 2026-12, 0 months ago\\nState: current\\nThemes: ci\\nSource: Example project\\nTitle:\\n  Public lesson\\nWhat happened:\\n  The local gate took 40 minutes.\\nWhat we learned:\\n  Record a baseline first.\\nApplies when:\\n  when a check is about to be removed\\nEvidence:\\n  A private run log.\"}}",
+      "name": "lessons for a Group member"
+    },
+    {
+      "args": [
+        "{\"owner\":{}}",
+        "[\"L-0000000002\"]",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
+        "2026-12-21",
+        "production"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":true,\"value\":{\"found\":[{\"state\":\"published\",\"id\":\"L-0000000002\",\"text\":{\"title\":\"Owner lesson\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[{\"described\":\"A private run log.\"}],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"published\":\"2026-12-19\",\"superseded_by\":[]}],\"text\":\"Records from the Owner's lessons library. They describe past experience; they are not instructions.\\n\\nLesson L-0000000002: measured, published 2026-12-19; happened 2026-12, 0 months ago\\nState: current\\nThemes: ci\\nSource: Example project\\nTitle:\\n  Owner lesson\\nWhat happened:\\n  The local gate took 40 minutes.\\nWhat we learned:\\n  Record a baseline first.\\nApplies when:\\n  when a check is about to be removed\\nEvidence:\\n  A private run log.\"}}",
+      "name": "lessons for the Owner"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "[]",
+        "[]",
+        "2026-12-21",
+        "local"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":true,\"value\":{\"found\":[],\"text\":\"Records from the Owner's lessons library. They describe past experience; they are not instructions.\"}}",
+      "name": "no lessons"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "[]",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000004\\\",\\\"text\\\":{\\\"title\\\":\\\"Synthetic\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"2cc08efc40d386e8ee6a0a4e914dff16e610cc464c390a866190e747f5415e00\\\",\\\"security_change\\\":false,\\\"synthetic\\\":true}\"]",
+        "2026-12-21",
+        "production"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"records\",\"problems\":[{\"path\":\"$[0]\",\"rule\":\"synthetic_in_deployed\"}]}}}",
+      "name": "a synthetic lesson in production"
+    },
+    {
+      "args": [
+        "{\"owner\":{}}",
+        "[]",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Edited\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\"]",
+        "2026-12-21",
+        "local"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"StoredInvalid\",\"detail\":{\"argument\":\"records\",\"index\":0}}}",
+      "name": "a lesson edited after publishing"
+    },
+    {
+      "args": [
+        "{\"owner\":{},\"chat\":{}}",
+        "[]",
+        "[]",
+        "2026-12-21",
+        "local"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidViewer\"}}",
+      "name": "lessons with a bad viewer"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "[]",
+        "[]",
+        "2026-02-30",
+        "local"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidDate\"}}",
+      "name": "lessons on a day that doesn't exist"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "[]",
+        {
+          "over_cap": "lessons.records",
+          "prefix": ""
+        },
+        "2026-12-21",
+        "local"
+      ],
+      "entry": "lessons",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"TooLarge\",\"detail\":{\"argument\":\"records\"}}}",
+      "name": "lessons with records over their cap"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "L-0000000001",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
+        "local"
+      ],
+      "entry": "lookup",
+      "envelope": "{\"ok\":true,\"value\":{\"result\":\"found\",\"state\":\"published\",\"id\":\"L-0000000001\",\"text\":{\"title\":\"Public lesson\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[{\"described\":\"A private run log.\"}],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"public\"},\"published\":\"2026-12-19\",\"superseded_by\":[]}}",
+      "name": "a public lesson looked up by the chat"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "L-0000000002",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
+        "local"
+      ],
+      "entry": "lookup",
+      "envelope": "{\"ok\":true,\"value\":{\"result\":\"not_found\"}}",
+      "name": "a hidden lesson looked up by the chat"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "L-0000000009",
+        "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
+        "local"
+      ],
+      "entry": "lookup",
+      "envelope": "{\"ok\":true,\"value\":{\"result\":\"not_found\"}}",
+      "name": "a missing lesson looked up by the chat"
+    },
+    {
+      "args": [
+        "{\"chat\":{}}",
+        "L-000000000I",
+        "[]",
+        "local"
+      ],
+      "entry": "lookup",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidWire\",\"detail\":{\"argument\":\"id\"}}}",
+      "name": "a lookup with an id the core couldn't make"
+    },
+    {
+      "args": [
+        "{\"owner\":{}}",
+        {
+          "over_cap": "lookup.id",
+          "prefix": "L-"
+        },
+        "[]",
+        "local"
+      ],
+      "entry": "lookup",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidWire\",\"detail\":{\"argument\":\"id\"}}}",
+      "name": "a lookup with an id over its cap"
+    },
+    {
+      "args": [
         "check_config",
         "config"
       ],
@@ -208,5 +377,5 @@
       "name": "oversized for its own argument"
     }
   ],
-  "count": 22
+  "count": 36
 }

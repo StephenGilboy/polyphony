@@ -85,6 +85,28 @@ impl BindingError {
     }
 }
 
+/// `InvalidWire` for `argument`.
+pub(crate) fn invalid_wire(argument: &str) -> BindingError {
+    BindingError::InvalidWire {
+        argument: argument.to_owned(),
+    }
+}
+
+/// `TooLarge` for `argument`.
+pub(crate) fn too_large(argument: &str) -> BindingError {
+    BindingError::TooLarge {
+        argument: argument.to_owned(),
+    }
+}
+
+/// `StoredInvalid` for element `index` of `argument`.
+pub(crate) fn stored_invalid(argument: &str, index: usize) -> BindingError {
+    BindingError::StoredInvalid {
+        argument: argument.to_owned(),
+        index: Some(index),
+    }
+}
+
 /// `{"ok": true, "value": T}` or `{"ok": false, "error": BindingError}`.
 struct Envelope<'a, T>(&'a Result<T, BindingError>);
 
