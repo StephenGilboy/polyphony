@@ -24,8 +24,7 @@ mod parity {
     use repertoire_wasm::{check_config, limits, oversized, themes};
     use serde_json::{Value, json};
 
-    const CONFIG: &str =
-        include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
+    const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
 
     fn deployed_config() -> String {
         let mut v: Value = serde_json::from_str(CONFIG).unwrap();
@@ -139,10 +138,7 @@ mod parity {
             (
                 "the Themes for an environment over its cap",
                 "themes",
-                vec![
-                    t(CONFIG),
-                    Arg::OverCap("themes.environment", String::new()),
-                ],
+                vec![t(CONFIG), Arg::OverCap("themes.environment", String::new())],
             ),
             (
                 "oversized config",
@@ -277,7 +273,11 @@ mod parity {
             let checked = case["entry"] == "check_config"
                 && serde_json::from_str::<Value>(envelope).unwrap()["ok"] == true;
             if !checked {
-                assert!(!envelope.contains("Project Placeholder"), "{}", case["name"]);
+                assert!(
+                    !envelope.contains("Project Placeholder"),
+                    "{}",
+                    case["name"]
+                );
             }
         }
     }

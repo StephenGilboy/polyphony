@@ -1,2 +1,56 @@
-//! Repertoire for Workers (REP-0002): not built yet.
+//! Repertoire for Workers (REP-0002, D-24, D-30): `repertoire-core`'s rules
+//! in one WASM build, so no Library rule is written in TypeScript. The
+//! Worker only reads, calls these and writes.
+//!
+//! Every entry point takes text and answers with one JSON envelope:
+//! `{"ok": true, "value": ...}` or `{"ok": false, "error": {"type": ...,
+//! "detail": ...}}`, the error being [`BindingError`]. Nothing panics on any
+//! input. The envelope is a typed `Serialize` value, never spliced text, and
+//! serde_json's `raw_value` is never used (RUSTSEC-2026-0649).
+//!
+//! - **Input goes in as text.** The config reaches the core's own strict
+//!   reader as the bytes the Worker was given, so a duplicate key, `-0` or
+//!   `1e3` is refused, never rewritten. No checked value is built in
+//!   TypeScript.
+//! - **Errors name nothing from the input.** `Refused` carries the core's
+//!   paths and rules, which never hold a sample.
+//! - **The environment is the Worker's own** (D-349): `local`, `staging`
+//!   or `production`, as the word itself, from the Worker's deploy
+//!   variable, never a caller's value. A synthetic value is refused in
+//!   production.
+//! - **Every string has a cap** ([`limits`]), checked here before anything
+//!   else and, before copying, in TypeScript, which asks [`oversized`] for
+//!   the answer.
+//!
+//! Each `#[wasm_bindgen]` item is a one-line adapter over a pure function
+//! that returns a `Result`; `exports.txt` lists them all.
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+mod caps;
+mod config;
+mod envelope;
+mod wire;
+
+pub use caps::{Limits, limits, oversized};
+pub use config::ThemesAnswer;
+pub use envelope::BindingError;
+pub use wire::EnvironmentWire;
+
+use envelope::answer;
+use wasm_bindgen::prelude::wasm_bindgen;
+
+/// Checks the Owner's Library config for `environment`: the checked
+/// `RepertoireConfig`, or every problem. A synthetic config is refused in
+/// production.
+#[wasm_bindgen]
+pub fn check_config(config: &str, environment: &str) -> String {
+    answer(config::check_config(config, environment))
+}
+
+/// The configured Theme vocabulary, in the config's order ([`ThemesAnswer`]),
+/// for `repertoire.themes`. Refused as [`check_config`] refuses.
+#[wasm_bindgen]
+pub fn themes(config: &str, environment: &str) -> String {
+    answer(config::themes(config, environment))
+}

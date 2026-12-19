@@ -61,7 +61,11 @@ mod acceptance {
     fn given_the_owners_config_when_checked_locally_or_on_staging_then_the_cores_config_comes_back()
     {
         for env in ["local", "staging"] {
-            assert_eq!(value(&check_config(CONFIG, env)), core_config(CONFIG), "{env}");
+            assert_eq!(
+                value(&check_config(CONFIG, env)),
+                core_config(CONFIG),
+                "{env}"
+            );
         }
         let deployed = deployed_config();
         for env in ["local", "staging", "production"] {
@@ -86,7 +90,10 @@ mod acceptance {
             error(&check_config(&bad, "staging")),
             refused("config", &problems)
         );
-        assert_eq!(error(&themes(&bad, "staging")), refused("config", &problems));
+        assert_eq!(
+            error(&themes(&bad, "staging")),
+            refused("config", &problems)
+        );
     }
 
     #[test]
@@ -108,7 +115,10 @@ mod acceptance {
             value(&themes(CONFIG, "local")),
             json!(["ci", "merging", "security-checks", "testing"])
         );
-        assert_eq!(value(&themes(CONFIG, "local")), core_config(CONFIG)["themes"]);
+        assert_eq!(
+            value(&themes(CONFIG, "local")),
+            core_config(CONFIG)["themes"]
+        );
         assert_eq!(
             value(&themes(&deployed_config(), "production")),
             core_config(CONFIG)["themes"]
@@ -127,7 +137,11 @@ mod acceptance {
             "dev",
         ] {
             for out in [check_config(CONFIG, bad), themes(CONFIG, bad)] {
-                assert_eq!(error(&out), json!({"type": "InvalidEnvironment"}), "{bad:?}");
+                assert_eq!(
+                    error(&out),
+                    json!({"type": "InvalidEnvironment"}),
+                    "{bad:?}"
+                );
             }
         }
     }
@@ -136,9 +150,9 @@ mod acceptance {
 #[cfg(test)]
 mod security {
     use super::support::*;
+    use proptest::prelude::*;
     use repertoire_core::limits::MAX_CONFIG_BYTES;
     use repertoire_wasm::{check_config, limits, oversized, themes};
-    use proptest::prelude::*;
 
     fn cap(entry: &str, argument: &str) -> usize {
         usize::try_from(parse(&limits())["bytes"][entry][argument].as_u64().unwrap()).unwrap()
@@ -246,7 +260,11 @@ mod security {
             ("themes", "themes"),
             ("oversized", "entry"),
         ] {
-            assert_eq!(error(&oversized(e, a)), json!({"type": "UnknownEntry"}), "{e}.{a}");
+            assert_eq!(
+                error(&oversized(e, a)),
+                json!({"type": "UnknownEntry"}),
+                "{e}.{a}"
+            );
         }
         let long = "x".repeat(cap("oversized", "entry") + 1);
         assert_eq!(

@@ -83,11 +83,11 @@ mod schema_export {
     #[test]
     fn the_environment_wire_is_the_three_words_the_core_reads() {
         let schema = serde_json::to_value(schema_for!(EnvironmentWire)).unwrap();
-        let words: Vec<String> = schema["enum"]
+        let words: Vec<String> = schema["oneOf"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|w| w.as_str().unwrap().to_owned())
+            .map(|w| w["const"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(words, ["local", "staging", "production"]);
         for w in &words {

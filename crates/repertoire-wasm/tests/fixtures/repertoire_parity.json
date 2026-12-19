@@ -1,0 +1,212 @@
+{
+  "cases": [
+    {
+      "args": [],
+      "entry": "limits",
+      "envelope": "{\"bytes\":{\"check_config\":{\"config\":324256,\"environment\":10},\"oversized\":{\"argument\":12,\"entry\":12},\"themes\":{\"config\":324256,\"environment\":10}}}",
+      "name": "limits"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "local"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"synthetic\":true}}",
+      "name": "a synthetic config, locally"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "staging"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"synthetic\":true}}",
+      "name": "a synthetic config on staging"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "production"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$\",\"rule\":\"synthetic_in_deployed\"}]}}}",
+      "name": "a synthetic config in production"
+    },
+    {
+      "args": [
+        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "production"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180}}",
+      "name": "a deployed config in production"
+    },
+    {
+      "args": [
+        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
+        "staging"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$.themes[0]\",\"rule\":\"not_a_slug\"},{\"path\":\"$.shelf_expiry_days\",\"rule\":\"out_of_range\"}]}}}",
+      "name": "an invalid config"
+    },
+    {
+      "args": [
+        "{\"themes\": [\"ci\"],\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "staging"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$.themes\",\"rule\":\"duplicate_key\"}]}}}",
+      "name": "a duplicate key"
+    },
+    {
+      "args": [
+        "{",
+        "local"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$\",\"rule\":\"malformed_json\"}]}}}",
+      "name": "not JSON"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "Production"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidEnvironment\"}}",
+      "name": "an unknown environment"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "\"staging\""
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidEnvironment\"}}",
+      "name": "a quoted environment"
+    },
+    {
+      "args": [
+        {
+          "over_cap": "check_config.config",
+          "prefix": "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n"
+        },
+        "local"
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$\",\"rule\":\"too_large\"}]}}}",
+      "name": "a config over its cap"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        {
+          "over_cap": "check_config.environment",
+          "prefix": "production"
+        }
+      ],
+      "entry": "check_config",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidEnvironment\"}}",
+      "name": "an environment over its cap"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "local"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":true,\"value\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+      "name": "the Theme vocabulary"
+    },
+    {
+      "args": [
+        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "production"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":true,\"value\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+      "name": "the Theme vocabulary in production"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        "production"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$\",\"rule\":\"synthetic_in_deployed\"}]}}}",
+      "name": "the Themes of a synthetic config in production"
+    },
+    {
+      "args": [
+        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
+        "staging"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$.themes[0]\",\"rule\":\"not_a_slug\"},{\"path\":\"$.shelf_expiry_days\",\"rule\":\"out_of_range\"}]}}}",
+      "name": "the Themes of an invalid config"
+    },
+    {
+      "args": [
+        {
+          "over_cap": "themes.config",
+          "prefix": ""
+        },
+        "local"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$\",\"rule\":\"too_large\"}]}}}",
+      "name": "the Themes of a config over its cap"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"synthetic\": true\n}\n",
+        {
+          "over_cap": "themes.environment",
+          "prefix": ""
+        }
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidEnvironment\"}}",
+      "name": "the Themes for an environment over its cap"
+    },
+    {
+      "args": [
+        "check_config",
+        "config"
+      ],
+      "entry": "oversized",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"Refused\",\"detail\":{\"argument\":\"config\",\"problems\":[{\"path\":\"$\",\"rule\":\"too_large\"}]}}}",
+      "name": "oversized config"
+    },
+    {
+      "args": [
+        "themes",
+        "environment"
+      ],
+      "entry": "oversized",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidEnvironment\"}}",
+      "name": "oversized environment"
+    },
+    {
+      "args": [
+        "themes",
+        "draft"
+      ],
+      "entry": "oversized",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"UnknownEntry\"}}",
+      "name": "oversized for an unknown argument"
+    },
+    {
+      "args": [
+        "oversized",
+        "entry"
+      ],
+      "entry": "oversized",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"UnknownEntry\"}}",
+      "name": "oversized for its own argument"
+    }
+  ],
+  "count": 22
+}
