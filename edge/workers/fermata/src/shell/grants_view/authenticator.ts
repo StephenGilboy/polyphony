@@ -6,9 +6,10 @@
 // enrolment this session started (nothing from the form names it) is
 // unsealed and its key checks the code through checkOwnerCode, so one
 // hourly budget, one lockout and the step's spend cover it too; a code
-// that releases replaces the Live enrolment, confirms this one, writes
-// owner_totp_enrolled and, when it began with a backup code, replaces the
-// backup set, all in one batch. Both stay open during Lockdown (D-374 rule
+// that releases replaces the Live enrolment, confirms this one, ends every
+// other Grants session of the Owner's (FU-775), writes owner_totp_enrolled
+// and owner_sessions_ended and, when it began with a backup code, replaces
+// the backup set, all in one batch. Both stay open during Lockdown (D-374 rule
 // 5): they issue no Grant or token. The secret, its text and its URI are
 // only ever in the enrol page's body.
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
@@ -18,7 +19,7 @@ import { grantsSessionIsOwner, mustWaitForNextStep, pendingTimedOut, totpSource 
 import { type OwnerStepError, renderAuthenticatorDone, renderAuthenticatorSetup } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
-import { type GrantsSession, auditStatement, commitOwnerCode, confirmEnrolment, lastUsedStep, insertPendingEnrolment, readPendingEnrolment, replaceBackupSet } from "../storage/index.ts";
+import { type GrantsSession, auditStatement, commitOwnerCode, confirmEnrolment, endOtherGrantsSessions, lastUsedStep, insertPendingEnrolment, readPendingEnrolment, replaceBackupSet } from "../storage/index.ts";
 import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
 import { ownerTotpSealKeyFrom, sealOwnerTotp, unsealOwnerTotp } from "../owner_grant/sealed.ts";
@@ -160,9 +161,15 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   const drawn = backupKey === null ? null : await drawBackupSet(c.db, backupKey);
   const newSet = drawn !== null && drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId: hexId(), hashes: drawn.value.hashes, now }) : null;
   const confirm = confirmEnrolment(c.db, { owner, enrolmentId: row.enrolmentId, now });
-  const entries = [makeAuditEntry({ event: "owner_totp_enrolled", subjectId: owner }), ...(replaceSet ? [makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner })] : [])];
+  // Every other Grants session of the Owner's ends with the old authenticator; this one stays (FU-775).
+  const signOut = sessionRef === null ? null : endOtherGrantsSessions(c.db, owner, sessionRef);
+  const entries = [
+    makeAuditEntry({ event: "owner_totp_enrolled", subjectId: owner }),
+    makeAuditEntry({ event: "owner_sessions_ended", subjectId: owner }),
+    ...(replaceSet ? [makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner })] : []),
+  ];
   const recorded = entries.map((e) => (e.ok ? auditStatement(c.db, e.value) : null));
-  if (confirm === null || recorded.some((s) => s === null) || (replaceSet && newSet === null)) {
+  if (confirm === null || signOut === null || recorded.some((s) => s === null) || (replaceSet && newSet === null)) {
     logFermata(c.fermata.log, "grants_authenticator_failed");
     return unavailableNow();
   }
@@ -184,7 +191,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   if (refused !== null) return page(refused, refused === "locked" ? 429 : 400);
   if (outcome.kind !== "Release") return unavailableNow();
 
-  const statements = [...confirm, ...(newSet ?? []), ...recorded.filter((s) => s !== null)];
+  const statements = [...confirm, signOut, ...(newSet ?? []), ...recorded.filter((s) => s !== null)];
   const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, statements);
   if (!committed.ok || !committed.value) {
     // A racing confirm or code took this step, or D1 refused the batch: nothing changed, the old authenticator still works and this guess stays counted.
