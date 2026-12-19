@@ -1485,6 +1485,20 @@ mod properties {
         }
 
         #[test]
+        fn any_checked_post_prints_to_a_document_that_checks_back_to_itself(s in markdownish(), q in markdownish()) {
+            // FUG-0004: the canonical document is what Fugue stores and hashes.
+            let mut v = post_json();
+            v["blocks"][0]["text"] = json!(s);
+            v["blocks"][2]["text"] = json!(q);
+            if let Ok(post) = check_post(&bytes(&v)) {
+                let printed = post_document(&post);
+                let again = check_post(&printed);
+                prop_assert_eq!(again.as_ref().ok(), Some(&post), "{:?}", String::from_utf8_lossy(&printed));
+                prop_assert_eq!(post_document(&check_post(&printed).unwrap()), printed);
+            }
+        }
+
+        #[test]
         fn fold_is_idempotent(s in "\\PC{0,30}") {
             let once = fold(&s);
             prop_assert_eq!(fold(&once), once);
