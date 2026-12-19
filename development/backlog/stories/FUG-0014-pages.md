@@ -12,6 +12,8 @@ paths:
   - crates/fugue-wasm/**
   - edge/packages/fugue/**
   - edge/workers/motif-fugue/**
+  - crates/counterpoint/data/panels.json
+  - crates/counterpoint/tests/panels_*.rs
   - GLOSSARY.md
 depends_on: [FUG-0004, CTR-0009]
 decisions: [D-383, D-382, D-376, D-111, D-112, D-117, D-121, D-347]
@@ -25,6 +27,7 @@ acceptance:
   - "publishing a Page into a taken Slot moves the Slot to it, and at most one published Page holds a Slot"
   - "a slug is lowercase letters, digits and single hyphens, bounded in length"
   - "each environment has its own Pages, and staging's are synthetic"
+  - "fugue.page joins Counterpoint's Panel list as the page source, with its Tool and bounds, and CTR-0009's vocabulary tests cover it"
 security:
   - "Given Page text with markup, script, a link outside D-121's rules or a credential shape, when drafted or before signing, then it is refused"
   - "Given a Panel Block naming an unknown kind, an Owner or write Tool, or arguments outside its bounds, when drafted or before signing, then it is refused by check_page_blocks"

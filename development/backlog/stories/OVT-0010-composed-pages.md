@@ -20,7 +20,7 @@ acceptance:
   - "Given every Motif down, when any page is asked for, then it still shows the spine with the MCP URL and the chat link"
   - "kept Panels are read in parallel through the page read under one page deadline from config, and the page is sent no later than the deadline plus rendering"
   - "each kept Panel shows its fresh answer, or its copy with an 'as of' time in words, or its one-line note naming what is missing and linking to /status, as panel_outcome decides"
-  - "Given Lockdown, when a page is asked for, then it shows the spine and 'Paused by the owner' and no Motif data, copies included"
+  - "Given Lockdown, when a page is asked for, then it shows the spine and 'Paused by the owner' and no Motif data, copies included, and the spine says the MCP URL and the chat are paused"
   - "Given a Disabled Motif, when its Panel is planned, then it shows the note and never a copy"
   - "a copy is refreshed after the response, at most once per key per isolate, and a degraded page carries a short Cache-Control and never replaces a good copy"
   - "status codes follow D-384: 200 with Panels in fallback, 503 with Retry-After only when the page's own content is missing"
@@ -36,7 +36,7 @@ security:
 tasks:
   - "composer in src/domain (pure): page model, outcomes to sections, heading numbering"
   - "shell: page read call, deadline, Cache API copies, waitUntil refresh"
-  - "renderers for site.mcp_url, site.chat, site.status_summary, tonic.summary and fugue.latest"
+  - "renderers for D-382's first kinds: site.mcp_url, site.chat, site.status_summary, tonic.profile, fugue.latest and fugue.read"
   - "move the current home page onto the composer with the same output"
 ---
 

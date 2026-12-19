@@ -21,8 +21,8 @@ acceptance:
   - "results come back per Panel with a reason code, so one Motif's failure never fails another Panel"
   - "the answer carries Lockdown and the state of each Motif the plan reads, so Overture can apply D-384 without a second call"
   - "cadence.motifs is readable through the page read for the status page, with the public Viewer's Scope set"
-  - "the page read has its own rate limit, apart from the chat's limits and cap, and claims it signs carry a reserved page Grant so Motifs and logs tell page reads from chat calls"
-  - "FUG-0012's read-only reader is this page read: fugue.latest, fugue.read and fugue.page are Panel kinds, and FUG-0012 keeps only the click-only writes"
+  - "the page read has its own rate limit, apart from the chat's limits and cap, and claims it signs carry the reserved Grant page (D-382) so Motifs and logs tell page reads from chat calls"
+  - "FUG-0012's read-only reader is this page read: fugue.latest and fugue.read are Panel kinds (D-382), and fugue.page joins once FUG-0014 adds it, and FUG-0012 keeps only the click-only writes"
   - "the threat model gains B25 (Motif data to composed pages) and abuse-cases gains the family Composed page leaks"
 security:
   - "Given a Panel read naming a Tool not in the vocabulary, a write Tool or an Owner Tool, when received, then it is refused before any call to a Motif"

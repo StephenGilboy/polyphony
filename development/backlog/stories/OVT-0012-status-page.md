@@ -21,11 +21,13 @@ acceptance:
   - "the status is cached for a short time from config, public Viewer only, and never shown stale past it"
   - "the site.status_summary Panel shows one line ('Everything is answering', or which Motifs are not) linking to /status"
   - "the status page is in the page registry and passes the a11y testkit in light and dark at a phone width, with each state in words"
+  - "Given a Viewer who can see no live Motif, when /status is asked for, then it shows the gateway and pause lines and 'Nothing here is public yet.', and no list"
   - "the route table gains /status for Overture, and llms.txt lists it"
   - "a staging live scenario reads /status and finds every staging Motif the public Viewer can see"
 security:
   - "Given the public Viewer, when /status is rendered, then it holds no reason, manifest digest or history"
   - "Given a Motif the Viewer can't see or that isn't live, when /status is rendered, then it is absent, the same whether it is Online, Offline or Disabled"
+  - "Given a Motif the Viewer can't see or that isn't live, in any state, when site.status_summary is rendered, then it is byte-identical to the summary without that Motif"
   - "Given a Motif's name or state text holding markup, when rendered, then it is text"
 tasks:
   - "status page model, HTML and Markdown renderers"

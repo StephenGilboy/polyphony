@@ -4,7 +4,7 @@ context: Site
 epic: OVT
 title: The Owner's own view on the web - a Fermata browser session that pages render for
 type: security
-wave: null   # waits on Stephen's choice in D-386; after OVT-0012 and FER-0007
+wave: null   # blocked by OQ-24 (Stephen's pick in D-386); after OVT-0012 and FER-0007
 branch: story/OVT-0013-owner-view
 model_tier: top
 paths:
@@ -16,7 +16,7 @@ paths:
   - development/review/abuse-cases.md
 depends_on: [OVT-0012, FER-0007, FER-0009]
 decisions: [D-386, D-382, D-384, D-385, D-10, D-34, D-37, D-61, D-82]
-blocked_by_oq: []
+blocked_by_oq: [OQ-24]
 acceptance:
   - "after TOTP on Fermata's page, the Owner's browser holds a short-lived __Host- session cookie that Fermata issued and alone can resolve"
   - "Overture forwards the cookie unread to the page read, and Cadence asks Fermata for the Scope set it stands for"
@@ -41,7 +41,7 @@ tasks:
 The Owner sees the site as he can use it, private parts included, without Overture ever holding a token or a claim, and without any visitor being able to tell the Owner's parts exist (D-386).
 
 ## Notes
-Written as the recommended next step; it waits on Stephen's pick on the design board. If he picks "public only", this story is dropped; if he picks "everyone signs in", FU-798 joins it.
+Written as the recommended next step; it is blocked by OQ-24, Stephen's pick on the design board. If he picks "public only", this story is dropped; if he picks "everyone signs in", FU-798 joins it.
 
 ## Out of scope
 Visitors signed in on the web (FU-798). Draft previews (FU-797).
