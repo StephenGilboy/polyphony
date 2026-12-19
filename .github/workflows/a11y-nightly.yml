@@ -4,6 +4,8 @@
 # main only, with no pull-request base, so the step always runs in full
 # (D-127). A failure is a red run on main. The same fetch-then-offline shape
 # as check.yml's gate job (gate.test.sh pins both). No cache (D-205).
+# D-378: POLYPHONY_A11Y=1 lifts D-354's pause for this job only, so the
+# nightly runs for real while the local gate and pull requests stay paused.
 name: a11y-nightly
 on:
   schedule:
@@ -16,6 +18,8 @@ jobs:
   a11y:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      POLYPHONY_A11Y: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
