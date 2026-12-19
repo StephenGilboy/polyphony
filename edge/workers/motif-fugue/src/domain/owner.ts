@@ -72,6 +72,9 @@ export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number |
   if (!plainObject(args) || Object.hasOwn(args, "__proto__")) return { ok: false };
   switch (tool) {
     case TOOL_DRAFT_POST: {
+      // Re-serialising collapses duplicate keys before the core's
+      // duplicate_key rule could see them. Harmless: Cadence parsed the
+      // arguments already, and the answer's diff shows what was stored.
       const post = args["post"];
       if (!only(args, ["post"]) || !plainObject(post)) return { ok: false };
       return { ok: true, value: { tool, text: JSON.stringify(post) } };
@@ -145,6 +148,10 @@ export function refusedDraftAnswer(error: BindingError): OwnerAnswer {
   return { result: okAnswer({ stored: false, findings }), reason: reasonOf(error) };
 }
 
+/** What a listed draft's slug and version may look like; the core checks the text itself on show and publish. */
+const SLUG_SHAPE = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const VERSION_SHAPE = /^[0-9a-f]{64}$/;
+
 export type DraftRow = { readonly slug: string; readonly version: string; readonly updated_at: number };
 
 /**
@@ -153,7 +160,11 @@ export type DraftRow = { readonly slug: string; readonly version: string; readon
  * fugue.show_draft and publishing check the text again.
  */
 export function draftsAnswer(rows: readonly DraftRow[], more: boolean): OwnerAnswer {
-  const drafts = rows.map((r) => ({ slug: r.slug, version: r.version, updated_at: r.updated_at }));
+  // A row planted in D1 could put any text in front of the Owner's agent:
+  // only a slug's shape and a version's shape are ever listed.
+  const drafts = rows
+    .filter((r) => SLUG_SHAPE.test(r.slug) && VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.updated_at))
+    .map((r) => ({ slug: r.slug, version: r.version, updated_at: r.updated_at }));
   return { result: okAnswer(more ? { drafts, more: true } : { drafts }), reason: null };
 }
 

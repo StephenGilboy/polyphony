@@ -15,8 +15,6 @@ export const TOOL_DRAFTS = "fugue.drafts";
 export const TOOL_SHOW_DRAFT = "fugue.show_draft";
 export const TOOL_DISCARD_DRAFT = "fugue.discard_draft";
 
-/** The Owner's Tools: every one also refuses claims whose Subject isn't the configured Owner. */
-export const OWNER_TOOLS: readonly string[] = [TOOL_DRAFT_POST, TOOL_DRAFTS, TOOL_SHOW_DRAFT, TOOL_DISCARD_DRAFT];
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const WRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -104,3 +102,12 @@ export function fugueManifest(contract: string): ToolManifest {
     ],
   };
 }
+
+/**
+ * The Owner's Tools: every Tool whose Scope isn't `fugue:read`. Each one
+ * also refuses claims whose Subject isn't the configured Owner. Derived
+ * from the manifest, so a new Private Tool can't miss the Owner check.
+ */
+export const OWNER_TOOLS: readonly string[] = fugueManifest("0.0.0")
+  .tools.filter((t) => t.required_scope !== "fugue:read")
+  .map((t) => t.name);
