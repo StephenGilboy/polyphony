@@ -70,9 +70,11 @@ const PUBLIC_NAMES = [
   "latestQuery",
   "limitMessage",
   "limits",
+  "listingSince",
   "loadConfig",
   "moderate",
   "moderationGate",
+  "myResponses",
   "nextIndexGeneration",
   "notFound",
   "noteMarkdown",
@@ -104,6 +106,7 @@ const PUBLIC_NAMES = [
   "unpublishIndex",
   "verifyPostIndex",
   "voteChange",
+  "withdrawn",
 ];
 
 describe("fugue-core's checks and rules, callable through @polyphony/fugue", () => {

@@ -624,6 +624,41 @@ export class FugueStore {
     await this.db.prepare("UPDATE responses SET queued_at = ?2 WHERE id = ?1 AND queued_at IS NULL").bind(id, at).run();
   }
 
+  /**
+   * The sender's Responses that arrived at or after `since` (the core's
+   * listing window start), newest first, at most `limit`. No Disposition or
+   * text is read: only the reference, Post, arrival and whether handled.
+   */
+  async myResponses(senderKey: string, since: number, limit: number): Promise<{ reference: string; post: string; arrived: number; handled: boolean }[]> {
+    const r = await this.db
+      .prepare("SELECT id, post, arrived, handled IS NOT NULL AS handled FROM responses WHERE sender_key = ?1 AND arrived >= ?2 ORDER BY arrived DESC, id LIMIT ?3")
+      .bind(senderKey, since, limit)
+      .all<{ id: string; post: string; arrived: number; handled: number }>();
+    return r.results.map((row) => ({ reference: row.id, post: row.post, arrived: row.arrived, handled: row.handled === 1 }));
+  }
+
+  /**
+   * Withdraws the sender's Response `id`, in one transaction: its featured
+   * Feed entry, its duplicate key (only the one stored with this Response:
+   * an expired key can be reused by a later Response), then the Response.
+   * Every statement is keyed by the sender too, so another sender's or an
+   * unknown reference changes nothing. The Send log is untouched, so a
+   * withdrawn Response still counts toward the limits.
+   */
+  async withdrawResponse(id: string, senderKey: string): Promise<void> {
+    await this.db.batch([
+      this.db
+        .prepare("DELETE FROM feed_log WHERE kind = 'featured' AND item_id = ?1 AND EXISTS (SELECT 1 FROM responses WHERE id = ?1 AND sender_key = ?2)")
+        .bind(id, senderKey),
+      this.db
+        .prepare(
+          "DELETE FROM duplicate_keys WHERE EXISTS (SELECT 1 FROM responses r WHERE r.id = ?1 AND r.sender_key = ?2 AND r.duplicate_key = duplicate_keys.key AND r.arrived = duplicate_keys.stored_at)",
+        )
+        .bind(id, senderKey),
+      this.db.prepare("DELETE FROM responses WHERE id = ?1 AND sender_key = ?2").bind(id, senderKey),
+    ]);
+  }
+
   /** Undoes a stored Response whose Queue send failed: it and its duplicate key, in one transaction. */
   async unstoreResponse(id: string, duplicateKey: string): Promise<void> {
     await this.db.batch([

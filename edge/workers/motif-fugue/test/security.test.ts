@@ -55,6 +55,8 @@ const ARGS: Record<string, unknown> = {
   "fugue.respond": { post: "first-post", kind: "thought", text: "A thought.", feature_consent: false },
   "fugue.react": { post: "first-post", reaction: "useful" },
   "fugue.vote": { post: "first-post", poll: "favourite", choice: "code" },
+  "fugue.my_responses": {},
+  "fugue.withdraw": { reference: "00000000-0000-4000-8000-000000000000" },
 };
 
 /** A binding wrapped so every method call is counted. */

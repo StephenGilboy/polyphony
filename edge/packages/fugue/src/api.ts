@@ -77,6 +77,9 @@ import type { TallyCountsWire } from "./generated/tally_counts_wire.ts";
 import type { TextMarkdowns } from "./generated/text_markdowns.ts";
 import type { UnpublishedEntry } from "./generated/unpublished_entry.ts";
 import type { VoteChange } from "./generated/vote_change.ts";
+import type { MyResponseWire } from "./generated/my_response_rows.ts";
+import type { MyResponsesAnswer } from "./generated/my_responses.ts";
+import type { WithdrawnAnswer } from "./generated/withdrawn.ts";
 import { type BindingError, INTERNAL, type Live, MALFORMED, type Result, Runtime, fail, ok } from "./runtime.ts";
 
 export type { AcceptedResponse, AnswersWire, CallSender, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
@@ -86,6 +89,7 @@ export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWi
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement, PollCountsAnswer, ReactionCountsAnswer };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
 export type { CheckedDraft, NextIndexStatus, PostDiff };
+export type { MyResponseWire, MyResponsesAnswer, WithdrawnAnswer };
 export type { BindingError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -1241,6 +1245,29 @@ export function retention(facts: RetentionFactsWire, today: number, config: Fugu
   if (c === undefined || !isCount(today)) return fail(MALFORMED);
   const f = wire(facts, "retention", "facts");
   return f.ok ? rt.call(() => raw.retention(f.value, today, c.get())) : f;
+}
+
+/** The first second (Unix) a Response may have arrived at and still be listed at `now`: the shell selects only rows at or after it (D-377). */
+export function listingSince(now: number, config: FugueConfig): Result<number> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  return rt.call(() => raw.listing_since(now, c.get()));
+}
+
+/** fugue.my_responses' answer: the sender's selected rows, inside the listing window only, newest first, each received or seen, in the public frame. */
+export function myResponses(rows: readonly MyResponseWire[], now: number, config: FugueConfig): Result<MyResponsesAnswer> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  const copy = list(rows, "my_responses", "rows");
+  if (!copy.ok) return copy;
+  const n = wire(copy.value, "my_responses", "rows");
+  return n.ok ? rt.call(() => raw.my_responses(n.value, now, c.get())) : n;
+}
+
+/** fugue.withdraw's answer: the core's fixed wording, whatever the reference named, in the public frame. */
+export function withdrawn(config: FugueConfig): Result<WithdrawnAnswer> {
+  const c = stateOf(configs, config);
+  return c === undefined ? fail(MALFORMED) : rt.call(() => raw.withdrawn(c.get()));
 }
 
 /** Whether a duplicate key stored at `storedAt` is past its window at `now`. */

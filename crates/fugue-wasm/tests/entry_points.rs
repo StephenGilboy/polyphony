@@ -328,6 +328,11 @@ mod security {
                 response_limits(&s, &s, n, &c),
                 call_sender(&s, &c),
                 pending_disposition(),
+                listing_since(n, &c),
+                reaction_answer(&s, &s, &c),
+                poll_answer(&i, "first-post", &post_text(), &s, &s, &c),
+                my_responses(&s, n, &c),
+                withdrawn(&c),
                 limit_message(&s),
                 tally_limits(&s, n, Some(n), &c),
                 reaction_change(some.clone(), &s),
@@ -630,6 +635,29 @@ mod security {
             )),
             json!({"type": "TooLarge", "detail": {"path": "facts"}})
         );
+        assert_eq!(
+            error(&reaction_answer(
+                "first-post",
+                &big(cap("reaction_answer", "counts")),
+                &c
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "counts"}})
+        );
+        assert_eq!(
+            error(&poll_answer(
+                &i,
+                "first-post",
+                &post_text(),
+                "favourite",
+                &big(cap("poll_answer", "counts")),
+                &c
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "counts"}})
+        );
+        assert_eq!(
+            error(&my_responses(&big(cap("my_responses", "rows")), NOW, &c)),
+            json!({"type": "TooLarge", "detail": {"path": "rows"}})
+        );
     }
 
     /// The largest valid value of each wire type, built from the core's
@@ -682,6 +710,7 @@ mod security {
             (WIRE_SENDER_KEY_BYTES, verified_key()),
             (WIRE_SLUG_BYTES, slug.clone()),
             (WIRE_POLL_BYTES, id.clone()),
+            (WIRE_MY_RESPONSES_BYTES, json!(vec![json!({"reference": "f".repeat(36), "post": slug, "arrived": int, "handled": false}); fugue_core::MAX_LISTED_RESPONSES]).to_string()),
             (wire_environment_bytes(), "production".to_owned()),
             (wire_version_bytes(), hash("x")),
             (wire_push_bytes(), "use_default".to_owned()),
@@ -1077,6 +1106,57 @@ mod security {
         for d in ["dropped", "held", "collected"] {
             assert_ne!(out, json!(d));
         }
+    }
+
+    #[test]
+    fn given_no_rows_then_my_responses_is_exactly_an_empty_list_in_the_public_frame() {
+        let c = config();
+        let out = value(&my_responses("[]", NOW, &c));
+        assert_eq!(out["body"], json!({"responses": []}));
+        assert!(!out["licence"].is_null());
+    }
+
+    #[test]
+    fn given_rows_then_my_responses_lists_them_newest_first_received_or_seen_and_the_shell_selects_from_listing_since()
+     {
+        let c = config();
+        let now = NOW;
+        let since = value(&listing_since(now, &c)).as_u64().unwrap();
+        let day = 86_400_u64;
+        assert!(since <= now as u64 && now as u64 - since <= 31 * day);
+        let rows = json!([
+            {"reference": "a", "post": "first-post", "arrived": since, "handled": false},
+            {"reference": "b", "post": "first-post", "arrived": now as u64 - 10, "handled": true},
+            {"reference": "old", "post": "first-post", "arrived": since - day, "handled": false},
+        ])
+        .to_string();
+        let out = value(&my_responses(&rows, now, &c));
+        let refs: Vec<&str> = out["body"]["responses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["reference"].as_str().unwrap())
+            .collect();
+        assert_eq!(refs, vec!["b", "a"]);
+        assert_eq!(out["body"]["responses"][0]["state"], json!("seen"));
+        assert_eq!(out["body"]["responses"][1]["state"], json!("received"));
+    }
+
+    #[test]
+    fn given_a_row_with_a_disposition_then_my_responses_refuses_it_by_path_only() {
+        let c = config();
+        let rows = json!([{"reference": "a", "post": "first-post", "arrived": 1, "handled": false, "disposition": "dropped"}]).to_string();
+        let out = my_responses(&rows, NOW, &c);
+        assert!(shape_path(&out).starts_with("rows"));
+        assert!(!out.contains("dropped"));
+    }
+
+    #[test]
+    fn withdrawn_is_the_cores_fixed_wording_in_the_public_frame() {
+        assert_eq!(
+            value(&withdrawn(&config()))["body"]["message"],
+            json!(fugue_core::WITHDRAWN_MESSAGE)
+        );
     }
 
     #[test]
