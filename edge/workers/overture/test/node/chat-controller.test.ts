@@ -163,7 +163,7 @@ describe("given the polite status region's voice (the announcer, D-122)", () => 
           times.push(clock.now());
         },
         get textContent() {
-          return null;
+          return "";
         },
       },
       clock,
@@ -388,7 +388,9 @@ function setup(replies: Reply[], turnstile: "pass" | "fail" | "none" = "pass") {
   // The page's status element records every update.
   Object.defineProperty(page.el("chat-status"), "textContent", {
     get: () => status.textContent,
-    set: (v: string) => (status.textContent = v),
+    set: (v: string) => {
+      status.textContent = v;
+    },
   });
   return { page, clock, ...w, q, send, said: status.said, alert: page.el("chat-alert") };
 }
