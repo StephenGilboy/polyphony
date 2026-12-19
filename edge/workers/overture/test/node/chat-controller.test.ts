@@ -516,6 +516,21 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     expect(sent[1]?.map((e) => e.content)).toEqual(["q0", `${"0".repeat(30)}é`]);
   });
 
+  it.each([1, 2, 3])("then with only the turn limit binding (%i entries), exactly that many newest entries are sent (round 2 note)", async (turns) => {
+    const n = 4;
+    const streams = Array.from({ length: n }, () => streamed());
+    const t = setup([{ kind: "ok" }, ...streams.map((s): Reply => ({ kind: "stream", s }))], "pass", { turns, chars: 1_000_000 });
+    for (let i = 0; i < n; i++) {
+      await t.send(`q${i}`);
+      streams[i]?.send("text", { text: `a${i}` });
+      streams[i]?.send("done", {});
+      streams[i]?.close();
+      await settle();
+    }
+    const last = t.calls[t.calls.length - 1]?.body["history"] as { content: string }[];
+    expect(last.map((e) => e.content)).toEqual(["q0", "a0", "q1", "a1", "q2", "a2"].slice(-turns));
+  });
+
   it("then a refusal on the stream is said once in the alert region, and the question stays in the box (acceptance 11, D-123)", async () => {
     const s = streamed();
     const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
