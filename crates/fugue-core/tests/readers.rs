@@ -70,6 +70,7 @@ mod support {
                 "sorter_harassment_drops": true
             },
             "flood": {"flood_on": 31, "flood_off": 20},
+            "owner": {"subject": format!("{}A", "O".repeat(42)), "date_skew_secs": 300},
             "feed": {
                 "page_size": 3, "cursor_lifetime_secs": 3600,
                 "cursor_future_skew_secs": 60, "push_edits_default": false
@@ -2603,11 +2604,45 @@ mod acceptance {
             "flood",
             "feed",
             "retention",
+            "owner",
         ] {
             let mut v = config_json();
             v.as_object_mut().unwrap().remove(section);
             assert_eq!(config_rules(&v), vec![Rule::MissingField], "{section}");
         }
+    }
+
+    /// FUG-0004 PR 2: the Owner section names the one Subject the Owner's
+    /// Tools answer and the date skew, capped by a structural ceiling.
+    #[test]
+    fn given_the_owner_section_when_checked_then_only_its_subject_is_the_owner_and_the_skew_is_capped()
+     {
+        let owner = format!("{}A", "O".repeat(42));
+        let other = format!("{}A", "C".repeat(42));
+        let c = config();
+        assert!(c.owner().is_owner(&counterpoint::SubjectId::try_from(owner.as_str()).unwrap()));
+        assert!(!c.owner().is_owner(&counterpoint::SubjectId::try_from(other.as_str()).unwrap()));
+        assert_eq!(c.owner().date_skew_secs(), 300);
+        let ceiling = u64::try_from(MAX_DATE_SKEW_SECS).unwrap();
+        let at_ceiling = config_from(&config_with(&["owner", "date_skew_secs"], json!(ceiling)));
+        assert_eq!(at_ceiling.owner().date_skew_secs(), ceiling);
+        assert_eq!(
+            config_rules(&config_with(&["owner", "date_skew_secs"], json!(ceiling + 1))),
+            vec![Rule::OutOfRange]
+        );
+        assert_eq!(
+            config_rules(&config_with(&["owner", "subject"], json!("not a subject"))),
+            vec![Rule::InvalidId]
+        );
+        for path in [["owner", "subject"], ["owner", "date_skew_secs"]] {
+            let mut v = config_json();
+            v[path[0]].as_object_mut().unwrap().remove(path[1]);
+            assert_eq!(config_rules(&v), vec![Rule::MissingField], "{path:?}");
+        }
+        assert_eq!(
+            config_rules(&config_with(&["owner", "extra"], json!(1))),
+            vec![Rule::UnknownField]
+        );
     }
 
     #[test]

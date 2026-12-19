@@ -90,6 +90,7 @@ mod support {
                 "sorter_harassment_drops": true
             },
             "flood": {"flood_on": 31, "flood_off": 20},
+            "owner": {"subject": format!("{}A", "O".repeat(42)), "date_skew_secs": 300},
             "feed": {
                 "page_size": 3, "cursor_lifetime_secs": 3600,
                 "cursor_future_skew_secs": 60, "push_edits_default": false
@@ -339,6 +340,12 @@ mod security {
                 drop_count_expired(n, n, &c),
                 text_markdown(&i, &s, &s),
                 note_markdown(&s, &c),
+                check_draft(&s, &s, n, &s, &c),
+                check_draft(&post_text(), "staging", NOW, &s, &c),
+                post_diff(&i, &s, &s, &s, n, &s, &c),
+                post_diff(&i, &s, &post_text(), "staging", NOW, "", &c),
+                post_diff_without_index(&s, &s, n, &s, &c),
+                is_owner(&s, &c),
                 oversized(&s, &s),
             ];
             for out in outs {
@@ -1821,5 +1828,161 @@ mod acceptance {
             error(&oversized("no_such_entry", "x"))["type"],
             json!("WireShape")
         );
+    }
+}
+
+/// FUG-0004 PR 2: the Owner's draft entry points. The draft check, the diff
+/// and the Owner check are the core's; these pin what the binding adds: the
+/// skew read from config, the run's credential passed in, the served text
+/// re-accepted from the index, and no sample in any refusal.
+#[cfg(test)]
+mod drafts {
+    use super::support::*;
+
+    /// Made-up, 43 characters, the shape of an Ed25519 `d`.
+    fn own() -> String {
+        format!("{}{}", "Own", "q".repeat(40))
+    }
+
+    fn owner() -> String {
+        format!("{}A", "O".repeat(42))
+    }
+
+    fn draft(text: &str) -> Value {
+        value(&check_draft(text, "staging", NOW, &own(), &config()))
+    }
+
+    // -- Security first.
+
+    #[test]
+    fn given_a_draft_holding_the_runs_credential_when_checked_then_it_is_refused_by_path_and_rule_without_a_sample()
+     {
+        let mut v = parse(&post_text());
+        v["blocks"][0]["text"] = json!(format!("The key is {}", own()));
+        let out = check_draft(&v.to_string(), "staging", NOW, &own(), &config());
+        assert_eq!(rules(&out), vec!["run_credential"]);
+        assert!(!out.contains(&own()), "the credential is echoed: {out}");
+        let e = error(&out);
+        assert_eq!(
+            e["detail"]["problems"][0]["path"],
+            json!("$.blocks[0].text")
+        );
+        assert!(e["detail"]["problems"][0].get("sample").is_none());
+        // Without the credential passed (a missing secret), the other nets
+        // still run: this one is a long opaque run.
+        let without = check_draft(&v.to_string(), "staging", NOW, "", &config());
+        assert_eq!(rules(&without), vec!["long_opaque_run"]);
+    }
+
+    #[test]
+    fn given_a_date_past_now_plus_the_configured_skew_when_checked_then_it_is_refused() {
+        // The config's skew is 300 seconds; the fixture's updated time is
+        // 2027-01-02T09:30:00Z.
+        let updated = 1_798_882_200.0;
+        let at = |now: f64| check_draft(&post_text(), "staging", now, "", &config());
+        value(&at(updated - 300.0));
+        assert_eq!(rules(&at(updated - 301.0)), vec!["date_in_future"]);
+    }
+
+    #[test]
+    fn given_an_own_credential_over_its_cap_when_checked_then_too_large_before_the_draft_is_read() {
+        let out = check_draft(&post_text(), "staging", NOW, &"q".repeat(44), &config());
+        assert_eq!(error(&out)["type"], json!("TooLarge"));
+    }
+
+    #[test]
+    fn given_a_served_text_that_is_not_the_listed_version_when_diffed_then_the_core_refuses_it() {
+        let mut changed = parse(&post_text());
+        changed["title"] = json!("Changed in storage");
+        let out = post_diff(
+            &index(),
+            &changed.to_string(),
+            &post_text(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        );
+        assert_eq!(rules(&out), vec!["hash_mismatch"]);
+    }
+
+    #[test]
+    fn given_an_index_for_another_environment_when_diffed_then_it_is_refused() {
+        let out = post_diff(
+            &index(),
+            &post_text(),
+            &post_text(),
+            "production",
+            NOW,
+            "",
+            &config(),
+        );
+        assert_eq!(shape_path(&out), "environment");
+    }
+
+    #[test]
+    fn given_claims_subject_when_checked_then_only_the_configured_owner_is_the_owner() {
+        assert_eq!(value(&is_owner(&owner(), &config())), json!(true));
+        let other = format!("{}A", "C".repeat(42));
+        assert_eq!(value(&is_owner(&other, &config())), json!(false));
+        assert_eq!(shape_path(&is_owner("not a subject", &config())), "subject");
+    }
+
+    // -- Acceptance.
+
+    #[test]
+    fn given_an_accepted_draft_when_checked_then_its_canonical_text_hashes_to_its_version() {
+        let d = draft(&post_text());
+        let text = d["text"].as_str().unwrap();
+        assert_eq!(d["slug"], json!("first-post"));
+        assert_eq!(d["version"], json!(hash(text)));
+        // Canonical: checking the stored text again gives the same draft.
+        assert_eq!(draft(text), d);
+    }
+
+    #[test]
+    fn given_a_draft_when_diffed_then_it_is_new_a_revision_or_the_same_as_listed() {
+        let none = value(&post_diff_without_index(
+            &post_text(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(none["status"], json!("new"));
+        let unlisted = value(&post_diff(
+            &index(),
+            "",
+            &post_text_at("third-post", 1),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(unlisted["status"], json!("new"));
+        let same = value(&post_diff(
+            &index(),
+            &post_text(),
+            &post_text(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(same["status"], json!("same"));
+        let mut revised = parse(&post_text());
+        revised["revision"] = json!(3);
+        revised["blocks"][0]["text"] = json!("Other words.");
+        let rev = value(&post_diff(
+            &index(),
+            &post_text(),
+            &revised.to_string(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(rev["status"], json!("revision"));
+        assert_eq!(rev["blocks"][0]["change"], json!("changed"));
     }
 }

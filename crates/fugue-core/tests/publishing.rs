@@ -48,6 +48,7 @@ mod support {
                 "sorter_harassment_drops": true
             },
             "flood": {"flood_on": 31, "flood_off": 20},
+            "owner": {"subject": format!("{}A", "O".repeat(42)), "date_skew_secs": 300},
             "feed": {
                 "page_size": 3, "cursor_lifetime_secs": 3600,
                 "cursor_future_skew_secs": 60, "push_edits_default": false
