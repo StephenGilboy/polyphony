@@ -12,6 +12,7 @@ paths:
   - edge/packages/site-shell/**
   - edge/.oxlintrc.json
   - development/live/overture/**
+  - development/scripts/tests/live/unit/**
 depends_on: [OVT-0005, ACC-0002]
 decisions: [D-38, D-80, D-84, D-85, D-86, D-88, D-120, D-121, D-122, D-123, D-124, D-354, D-375]
 blocked_by_oq: []
