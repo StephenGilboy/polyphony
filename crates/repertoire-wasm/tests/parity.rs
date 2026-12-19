@@ -5,7 +5,7 @@
 //! survives the file's own parsing. An argument may instead be
 //! `{"over_cap": "<entry>.<argument>", "prefix": "<text>"}`: the prefix
 //! padded with spaces to one byte over that argument's cap in `limits()`,
-//! so no limit number is in the file. `@polyphony/repertoire`'s parity test
+//! so no cap is typed into the over-cap cases. `@polyphony/repertoire`'s parity test
 //! (PR 4a) reads the same file in place and requires the same text.
 //!
 //! To refresh, review and commit:
@@ -24,7 +24,10 @@ mod parity {
     use repertoire_core::{
         Audience, Date, FlagInput, GroupId, LessonId, NetInput, Record, check_proposal, publish,
     };
-    use repertoire_wasm::{check_config, lessons, limits, lookup, oversized, themes};
+    use repertoire_wasm::{
+        add_sketch, check_config, lessons, limits, lookup, oversized, sketch_expired, sketches,
+        themes,
+    };
     use serde_json::{Value, json};
 
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
@@ -96,6 +99,27 @@ mod parity {
 
     fn visitor(g: u64) -> String {
         json!({"visitor": {"groups": [GroupId::from_random(g).to_string()]}}).to_string()
+    }
+
+    const SKETCH: &str = r#"{"shelf":"gate-work","title":"Gate timings","text":"The suites step takes most of the time.","themes":["ci"]}"#;
+
+    fn context(random: &str, env: &str) -> String {
+        json!({
+            "tool_names": ["antiphon.send"],
+            "client_name": "Planning laptop",
+            "client_id": "c_9",
+            "random": random,
+            "today": TODAY,
+            "environment": env,
+        })
+        .to_string()
+    }
+
+    /// A stored Sketch, made by the export.
+    fn stored_sketch(random: &str) -> String {
+        let out: Value =
+            serde_json::from_str(&add_sketch(CONFIG, SKETCH, &context(random, "local"))).unwrap();
+        out["value"]["stored"].as_str().unwrap().to_owned()
     }
 
     enum Arg {
@@ -319,6 +343,92 @@ mod parity {
                 ],
             ),
             (
+                "a sketch added locally",
+                "add_sketch",
+                vec![
+                    t(CONFIG),
+                    t(SKETCH),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a sketch naming a served Tool",
+                "add_sketch",
+                vec![
+                    t(CONFIG),
+                    t(r#"{"shelf":"gate-work","title":"Next","text":"Then call antiphon.send."}"#),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a sketch with a synthetic config in production",
+                "add_sketch",
+                vec![
+                    t(CONFIG),
+                    t(SKETCH),
+                    t(context("00000000000000ff", "production")),
+                ],
+            ),
+            (
+                "a sketch with random bits in capitals",
+                "add_sketch",
+                vec![
+                    t(CONFIG),
+                    t(SKETCH),
+                    t(context("00000000000000FF", "local")),
+                ],
+            ),
+            (
+                "a sketch with a context over its cap",
+                "add_sketch",
+                vec![
+                    t(CONFIG),
+                    t(SKETCH),
+                    Arg::OverCap("add_sketch.context", "{".to_owned()),
+                ],
+            ),
+            ("no sketches", "sketches", vec![t("[]"), t("local")]),
+            (
+                "two sketches",
+                "sketches",
+                vec![
+                    t(json!([
+                        stored_sketch("0000000000000001"),
+                        stored_sketch("0000000000000002")
+                    ])
+                    .to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a stored sketch off its spelling",
+                "sketches",
+                vec![
+                    t(
+                        json!(
+                            [stored_sketch("0000000000000001").replace("gate-work", "Gate Work")]
+                        )
+                        .to_string(),
+                    ),
+                    t("local"),
+                ],
+            ),
+            (
+                "a sketch read 180 days ago",
+                "sketch_expired",
+                vec![t("2026-06-24"), t(TODAY), t(CONFIG), t("local")],
+            ),
+            (
+                "a sketch read 181 days ago",
+                "sketch_expired",
+                vec![t("2026-06-23"), t(TODAY), t(CONFIG), t("local")],
+            ),
+            (
+                "sketch expiry on a day that doesn't exist",
+                "sketch_expired",
+                vec![t("2026-02-30"), t(TODAY), t(CONFIG), t("local")],
+            ),
+            (
                 "oversized config",
                 "oversized",
                 vec![t("check_config"), t("config")],
@@ -365,6 +475,9 @@ mod parity {
             ("themes", [c, e]) => themes(s(c), s(e)),
             ("lessons", [v, i, r, d, e]) => lessons(s(v), s(i), s(r), s(d), s(e)),
             ("lookup", [v, i, r, e]) => lookup(s(v), s(i), s(r), s(e)),
+            ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
+            ("sketches", [l, e]) => sketches(s(l), s(e)),
+            ("sketch_expired", [l, d, c, e]) => sketch_expired(s(l), s(d), s(c), s(e)),
             ("limits", []) => limits(),
             ("oversized", [e, arg]) => oversized(s(e), s(arg)),
             _ => panic!("no export {entry} with {} arguments", a.len()),

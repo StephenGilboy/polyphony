@@ -152,7 +152,10 @@ mod security {
     use super::support::*;
     use proptest::prelude::*;
     use repertoire_core::limits::MAX_CONFIG_BYTES;
-    use repertoire_wasm::{check_config, lessons, limits, lookup, oversized, themes};
+    use repertoire_wasm::{
+        add_sketch, check_config, lessons, limits, lookup, oversized, sketch_expired, sketches,
+        themes,
+    };
 
     fn cap(entry: &str, argument: &str) -> usize {
         usize::try_from(parse(&limits())["bytes"][entry][argument].as_u64().unwrap()).unwrap()
@@ -172,6 +175,7 @@ mod security {
             assert_eq!(n, MAX_CONFIG_BYTES);
             let at = padded(CONFIG, n);
             assert_eq!(parse(&check_config(&at, "local"))["ok"], true);
+            assert_eq!(parse(&themes(&at, "local"))["ok"], true);
             let over = padded(CONFIG, n + 1);
             let answer = refused("config", &core_problems(&over));
             assert_eq!(
@@ -324,7 +328,10 @@ mod security {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut out = Vec::new();
         for f in std::fs::read_dir(dir).unwrap() {
-            let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+            let path = f.unwrap().path();
+            // Flat on purpose: a module folder would need walking here.
+            assert!(path.is_file(), "{} is a folder under src/", path.display());
+            let text = std::fs::read_to_string(path).unwrap();
             let mut pending = false;
             // A signature rustfmt wraps is joined back into one line.
             let mut joined: Vec<String> = Vec::new();
@@ -364,6 +371,9 @@ mod security {
         out
     }
 
+    const SKETCH: &str = r#"{"shelf":"gate-work","title":"Gate timings","text":"Notes."}"#;
+    const CONTEXT: &str = r#"{"tool_names":[],"client_id":"c_9","random":"00000000000000ff","today":"2026-12-21","environment":"local"}"#;
+
     fn envelope(text: &str) -> bool {
         serde_json::from_str::<Value>(text).is_ok_and(|v| v["ok"].is_boolean())
     }
@@ -387,6 +397,15 @@ mod security {
                 lookup(r#"{"owner":{}}"#, &s, "[]", "local"),
                 lookup(r#"{"owner":{}}"#, "L-0000000001", &s, "local"),
                 lookup(r#"{"owner":{}}"#, "L-0000000001", "[]", &s),
+                add_sketch(&s, SKETCH, CONTEXT),
+                add_sketch(CONFIG, &s, CONTEXT),
+                add_sketch(CONFIG, SKETCH, &s),
+                sketches(&s, "local"),
+                sketches("[]", &s),
+                sketch_expired(&s, "2026-12-21", CONFIG, "local"),
+                sketch_expired("2026-12-21", &s, CONFIG, "local"),
+                sketch_expired("2026-12-21", "2026-12-21", &s, "local"),
+                sketch_expired("2026-12-21", "2026-12-21", CONFIG, &s),
             ] {
                 prop_assert!(envelope(&out), "{}", out);
             }

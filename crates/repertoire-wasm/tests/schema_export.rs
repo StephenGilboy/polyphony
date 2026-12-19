@@ -20,7 +20,8 @@ mod schema_export {
     use std::path::Path;
 
     use repertoire_wasm::{
-        BindingError, EnvironmentWire, LessonsAnswer, Limits, ThemesAnswer, ViewerWire,
+        AddedSketch, BindingError, ContextWire, EnvironmentWire, LessonsAnswer, Limits,
+        SketchesAnswer, ThemesAnswer, ViewerWire,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -34,10 +35,13 @@ mod schema_export {
     fn the_committed_schema_files_match_what_the_types_export() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");
         let files = [
+            ("added_sketch.schema.json", render::<AddedSketch>()),
             ("binding_error.schema.json", render::<BindingError>()),
+            ("context_wire.schema.json", render::<ContextWire>()),
             ("environment_wire.schema.json", render::<EnvironmentWire>()),
             ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
+            ("sketches_answer.schema.json", render::<SketchesAnswer>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
             ("viewer_wire.schema.json", render::<ViewerWire>()),
         ];
