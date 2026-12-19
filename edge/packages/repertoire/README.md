@@ -1,0 +1,63 @@
+# @polyphony/repertoire
+
+The Library's rules for the Repertoire Worker (REP-0002). Every rule is `repertoire-core`'s Rust, compiled to WASM (`crates/repertoire-wasm`, D-24, D-30); this package checks what it copies in, calls, and hands back frozen values. The Worker reads rows, calls these and writes rows. It never builds a value a rule depends on: no Lesson, Proposal or Sketch text, no hash, no security flag, no decision about who may see a Lesson.
+
+Import it by name, in the Worker only:
+
+```ts
+import { lessons, lookup, propose, publish } from "@polyphony/repertoire";
+```
+
+Its `exports` has the `workerd` and `worker` conditions only; there is no Node entry. The raw bindings (`wasm/`, built by the gate's `edge-wasm` step and git-ignored) are never imported by path: the edge lint refuses it.
+
+Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error }`, where `error` is the binding's `BindingError` (generated from its JSON Schema), `MalformedInput` (a wrong JS type or a lone surrogate) or `Internal` (the module trapped; it was reset and the next call works). The core's own problem type is `RepertoireError`, inside a `Refused` error. Nothing throws and nothing logs.
+
+## Call order, per Tool
+
+The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and the MCP shapes. This is the order each calls this package in.
+
+**Every call.** Read the config, the environment and the clock once per request. `checkConfig(config, environment)` checks the Owner's config (a synthetic one is refused in production); `themes(config, environment)` answers `repertoire.themes`.
+
+**Reading** (`repertoire.search`, `repertoire.read`, REP-0003):
+1. Build the `ViewerWire` (Rules, below) and find candidate ids (D1 full-text search for `search`, the asked id for `read`).
+2. Load the stored Records for those ids **and** the Lessons linked to or from them, each once.
+3. `lessons(viewer, ids, records, today, environment)` for a list, `lookup(viewer, id, records, environment)` for one. A hidden Lesson is left out of `lessons` and is `not_found` from `lookup`, exactly as a missing one: answer it the same way, and never say why.
+4. Give a model the answer's `text` (the Library framing comes first), not your own rendering of `found`.
+
+**The Reading room** (`repertoire.sketch_add`, `repertoire.sketches`, REP-0004):
+1. `addSketch(config, draft, context)` with the agent's draft unchanged. Store `stored` **exactly as answered** under its `id`.
+2. `sketches(stored, environment)` with the stored Sketches as kept; give a model `text` (the framing first, each Sketch naming its client).
+3. On each read and on the purge, `sketchExpired(lastRead, today, config, environment)` decides whether a Sketch has gone (D-348); delete it when it answers `true`.
+
+**Proposing** (`repertoire.propose`, `repertoire.my_proposals`, REP-0004; `repertoire.import`, REP-0005):
+1. `propose(config, proposal, records, context)` with the agent's Proposal unchanged and the stored Records of the Lessons it links to. Store `stored` exactly as answered under `reference`, with `security_change` as a column for filtering only.
+2. `myProposal(stored, environment)` for each row in the caller's own list: only rows made through the calling Grant.
+
+**Curation** (`repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.withdraw`, REP-0005):
+1. `proposalSummary(config, stored, records, environment)` per row of the Owner's list. It has no title, text or review note, by design (Proposal lists show no agent text).
+2. `proposalView(stored, environment)` for one Proposal in full, for the Owner's app-only view. Never put it in a model's context.
+3. `approval(config, stored, audience, records, environment)` gives the exact text under the chosen Audience, its `hash` and `security_change`. Show the Owner that text in the client's own elicitation form, with the security tick when `security_change` is set.
+4. `publish(config, stored, audience, hash, records, securityConfirmed, context)` with the hash from step 3 and the Owner's own tick from the form. Store `stored_record` exactly as answered under `id`. `publish` recomputes the flag over this call's config and Records, so a flag that turned on after step 3 is refused (`security_unconfirmed`): show the form again.
+5. `withdraw(storedRecord, reason, today, environment)` gives the tombstone. Store it **in place of** the Lesson's Record, exactly as answered. A tombstone given again is `AlreadyWithdrawn` (checked before `reason` and `today` are read), and the first Withdrawal stands.
+
+## Rules for the Worker
+
+- **The `owner` Viewer comes only from Counterpoint's `Subject::owner()` on verified claims** (plan drift 4). The public chat is always `{ chat: {} }`. A Visitor is `{ visitor: { groups } }` with the Group and person Audience ids their membership rows hold, each once. This is the one trust-bearing value the Worker builds.
+- **Keep stored values exactly as answered.** `stored` and `stored_record` are read back by the core's strict readers; any other spelling (re-serialised JSON, trimmed text, a changed key order) is `StoredInvalid`. A stored list is a `string[]` of those values, each Lesson id once.
+- **The environment is a word from the Worker's own deploy variable** (`local`, `staging` or `production`, D-349), never a caller's value. It is how production refuses synthetic config, Proposals, Sketches and Lessons.
+- **`context.random` is 16 lower-case hex digits from `crypto.getRandomValues`**, fresh per call. Never `Math.random`, a counter or a caller's value: new ids are unguessable only because these are.
+- **`context.tool_names` is Cadence's full served Tool list** (`motif.tool`), never a caller's value. An empty list turns off the Tool-name net.
+- **Pass `propose` only the Lessons the caller may see.** Its `security_change` tells whether a `contradicts` target is a flagged Lesson, so a hidden Lesson in `records` would tell an agent it exists.
+- **Pass the Owner's own tick to `publish`**, never a constant. The core refuses a flagged Lesson without it.
+- **`today` is the server's day**, `YYYY-MM-DD`, read once per request. The core does not check that a Withdrawal is dated on or after its Lesson's published day; only the server's clock keeps that true.
+- **An Audience that isn't one** answers `invalid_audience` (a word off its spelling, or over its cap) or `invalid_id` (`group:` or `person:` followed by a bad id). Treat both as "not an Audience".
+- **Never log a `sample`.** A `Refused` error's problems carry paths and rules only (unknown keys by position, `#3`), so the answer to an agent about its own input is safe to send back to it and nowhere else.
+- Config, Proposal, Sketch and stored text go in as the bytes the Worker was given, never parsed and re-stringified (FU-075).
+
+## Generated types
+
+`src/generated/` comes from `crates/repertoire-core/schema/` and `crates/repertoire-wasm/schema/`. After a schema change: `pnpm run gen`. The gate's `edge-gen` step fails on any difference.
+
+## Tests
+
+`test/parity.test.ts` runs repertoire-wasm's shared fixture (`crates/repertoire-wasm/tests/fixtures/repertoire_parity.json`) in place inside workerd: the same envelope text from the raw build, and the same value or error from this package's function.
