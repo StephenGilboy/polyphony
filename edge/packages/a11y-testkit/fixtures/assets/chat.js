@@ -4,7 +4,9 @@
 // "Answer complete", with a queue that speaks at most once a second. Focus
 // stays in the question box (the blur defect takes it away). data-chat on
 // the section switches on one defect; data-endpoint makes it read its answer
-// from the Worker in one burst. ACC-0003's repeat defects say the first
+// from the Worker in one burst; data-session makes it first ask the site's
+// human-check stub (window.fixtureHuman, a /__site/ script) for a token and
+// post it to a session endpoint, as a real chat does. ACC-0003's repeat defects say the first
 // paragraph again: right after itself (repeat-adjacent) or after the second
 // (repeat-apart). The same text twice in a row is cleared, then set again a
 // moment later, so the region really changes.
@@ -129,12 +131,21 @@ function setup(section) {
   ask.addEventListener("submit", (event) => {
     event.preventDefault();
     const question = input.value;
+    // Sending keeps focus in the question box, even from the send button.
     if (mode === "blur") input.blur();
+    else input.focus();
     speak("Answering");
     const sink = answer(question);
     const endpoint = section.dataset.endpoint;
+    const session = section.dataset.session;
+    const opened = session
+      ? fetch(session, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: window.fixtureHuman?.() ?? null }) })
+          .then((r) => r.json())
+          .then((answer) => answer.ok === true)
+      : Promise.resolve(true);
     if (endpoint) {
-      fetch(endpoint, { method: "POST", body: question })
+      opened
+        .then((ok) => (ok ? fetch(endpoint, { method: "POST", body: question }) : Promise.reject(new Error("no session"))))
         .then((r) => r.text())
         .then((body) => {
           const list = body

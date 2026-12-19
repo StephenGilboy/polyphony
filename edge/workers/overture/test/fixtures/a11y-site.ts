@@ -1,14 +1,25 @@
+/// <reference path="../../src/shell/chat/cloudflare-durable-object.d.ts" />
 // The site Overture hands the a11y testkit (D-121): its page registry, sample
 // page models, HTML routes, headers module and assets folder. The testkit
 // serves the folder at /assets/, so the samples' asset references point
 // there, with SRI hashes of the same files (D-261's manifest holds the real
 // /connect/assets/ ones, and a Workers-pool test proves those serve the same
-// bytes).
+// bytes). The configured chat (FU-198) loads a same-origin Turnstile stub,
+// is served with its own CSP, and is answered by the Worker's own stream
+// (converse) with a scripted fake model and Tool, so the suite listens to a
+// real answer without any network or spend.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chatPage } from "../../src/domain/chat-page.ts";
 import { parseChatConfig } from "../../src/domain/chat/config.ts";
+import { turnOf } from "../../src/domain/chat/history.ts";
+import { type McpTool, opening } from "../../src/domain/chat/loop.ts";
+import { callableModel } from "../../src/domain/chat/models.ts";
+import { toolPhrase } from "../../src/domain/chat/phrases.ts";
+import { systemPrompt } from "../../src/domain/chat/prompt.ts";
+import { setCookie } from "../../src/domain/chat/session.ts";
+import { converse } from "../../src/shell/chat/converse.ts";
 import { parseSiteConfig } from "../../src/domain/config.ts";
 import { homePage, type PageAssets } from "../../src/domain/home.ts";
 import { COMPONENTS } from "../../src/domain/legal/facts.ts";
@@ -18,6 +29,8 @@ import { RETENTION } from "../../src/shell/retention.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
 import { chatBindings } from "./chat.ts";
+import { scriptedAi } from "./fake-ai.ts";
+import { fakePublicChat } from "./fake-public-chat.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
 
 export const ASSETS_DIR = fileURLToPath(new URL("../../public/connect/assets/", import.meta.url));
@@ -71,15 +84,95 @@ export const termsSamples = [
   ),
 ];
 
-/** The sample chat pages (OVT-0006): configured, and the chat not available (titles must differ). */
-export const chatSamples = (() => {
-  const site = config(siteVars(LOCAL_MCP_URL));
+/** Where the samples load Turnstile from: a stub the suite serves, since it fetches nothing from another origin. */
+export const TURNSTILE_STUB = "/__site/turnstile.js";
+
+/**
+ * The stand-in for Turnstile's explicit-render API (render, execute, reset),
+ * passing every check at once with a made-up token. Test-only: never in
+ * public/, so no build of the Worker can serve it.
+ */
+export const TURNSTILE_STUB_SCRIPT = `(() => {
+  let options = null;
+  window.turnstile = {
+    render(_container, o) { options = o; return "a11y-widget"; },
+    execute() { options?.callback?.("a11y-turnstile-token"); },
+    reset() {},
+  };
+})();
+`;
+
+const chatSite = config(siteVars(LOCAL_MCP_URL));
+const chatConfig = (() => {
   const fakeGuard = { getByName: () => undefined };
   const fakeLimit = { limit: () => undefined };
-  const c = parseChatConfig({ POLYPHONY_ENVIRONMENT: "local", ...chatBindings(), CHAT_GUARD: fakeGuard, CHAT_IP_LIMIT: fakeLimit, CHAT_SESSION_LIMIT: fakeLimit }, site.origin);
+  const c = parseChatConfig({ POLYPHONY_ENVIRONMENT: "local", ...chatBindings(), CHAT_GUARD: fakeGuard, CHAT_IP_LIMIT: fakeLimit, CHAT_SESSION_LIMIT: fakeLimit }, chatSite.origin);
   if (!c.ok) throw new Error(`sample chat config refused: ${c.keys.join(", ")}`);
-  return [chatPage(site, c.chat, TESTKIT_ASSETS), chatPage({ ...site, siteName: "An Example Site With A Rather Long Name" }, null, TESTKIT_ASSETS)];
+  return c.chat;
 })();
+
+/** The sample chat pages (OVT-0006): configured, and the chat not available (titles must differ); both load the stub. */
+export const chatSamples = [
+  { ...chatPage(chatSite, chatConfig, TESTKIT_ASSETS), turnstileScript: TURNSTILE_STUB },
+  { ...chatPage({ ...chatSite, siteName: "An Example Site With A Rather Long Name" }, null, TESTKIT_ASSETS), turnstileScript: TURNSTILE_STUB },
+];
+
+/** The Tool the fake model calls, and the two paragraphs it answers with. */
+const CHAT_TOOL = "tonic.profile";
+const TOOLS: readonly McpTool[] = [{ name: CHAT_TOOL, description: "The Owner's public profile.", inputSchema: { type: "object", properties: {} } }];
+export const CHAT_PARAGRAPHS = ["The profile lists work on public MCP servers and agent tooling.", "Ask about a project to hear more about it."] as const;
+
+/**
+ * The turn's answer as the Worker streams it: OVT-0005's converse() with a
+ * scripted fake model (one Tool call, then the answer) and a fake
+ * PublicChat, for the message the page posted. A body the Worker would
+ * refuse fails the test instead.
+ */
+async function turnStream(body: string): Promise<string> {
+  const turn = turnOf(JSON.parse(body));
+  const model = callableModel(turn?.model);
+  if (turn === null || model === null) throw new Error(`the chat page posted a turn the Worker would refuse: ${body}`);
+  const ai = scriptedAi([{ toolCalls: [{ name: CHAT_TOOL, arguments: {} }] }, { text: CHAT_PARAGRAPHS.join("\n\n") }]);
+  const guard = { reserve: async () => ({ ok: true as const, id: "a11y-reservation" }), settle: async () => ({ ok: true }) };
+  const run = converse({
+    ai,
+    publicChat: fakePublicChat({ tools: TOOLS }),
+    guard,
+    model,
+    cap: { requests: 1, tokens: 1 },
+    limits: chatConfig.limits,
+    now: 0,
+    messages: opening(systemPrompt(chatSite), [], turn.message),
+    tools: TOOLS,
+    reservation: "a11y-first",
+    reserved: 1,
+    signal: new AbortController().signal,
+  });
+  return new Response(run.body).text();
+}
+
+/** The configured /chat, asked one question (FU-198, D-122): a session through the stub's token, then the streamed turn. */
+// Typed by the suite where a11y.spec.ts hands it over: this file is also in the Workers tsconfig, which can't load the testkit's DOM code.
+export const chatCase = {
+  path: "/chat",
+  input: "#chat-question",
+  // The question box is a textarea, where Enter starts a new line: the chat sends from its button.
+  send: '#chat-form button[type="submit"]',
+  prompt: "What does the Owner work on?",
+  endpoints: [
+    {
+      path: "/chat/session",
+      type: "json" as const,
+      cookie: setCookie("a11y-session", chatConfig.sessionSeconds),
+      respond: (body: string) => {
+        if ((JSON.parse(body) as { turnstile?: unknown }).turnstile !== "a11y-turnstile-token") throw new Error(`the chat page posted a session without the stub's token: ${body}`);
+        return JSON.stringify({ expires_at: chatConfig.sessionSeconds });
+      },
+    },
+    { path: "/chat/turn", type: "stream" as const, respond: turnStream },
+  ],
+  expect: { tools: [toolPhrase(CHAT_TOOL, chatSite.ownerName)], paragraphs: [...CHAT_PARAGRAPHS] },
+};
 
 export const overtureSite = {
   name: "overture",
@@ -91,5 +184,7 @@ export const overtureSite = {
   accents: ACCENTS,
   accentStorageKey: ACCENT_STORAGE_KEY,
   forms: [],
-  chats: [],
+  chats: [chatCase],
+  pageHeaders: { "/chat": pageHeaders("html", true, "chat") },
+  stubs: { [TURNSTILE_STUB]: TURNSTILE_STUB_SCRIPT },
 };

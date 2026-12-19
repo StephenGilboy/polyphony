@@ -36,6 +36,10 @@ const head = (title: string, assets: AssetIntegrity, extra = "") => `<head>
 export const formScript = (assets: AssetIntegrity) => `\n<script src="/assets/form.js" integrity="${assets.form}" defer></script>`;
 export const chatScript = (assets: AssetIntegrity) => `\n<script src="/assets/chat.js" integrity="${assets.chat}" defer></script>`;
 
+/** The site's stand-in for an outside human-check script (served from /__site/, never fetched from another origin). */
+export const humanStubScript = `\n<script src="/__site/human.js" async></script>`;
+export const HUMAN_STUB = 'window.fixtureHuman = () => "fixture-token";\n';
+
 /** The deferred script of the focus-trap fixture. */
 export const trapScript = (assets: AssetIntegrity) => `\n<script src="/assets/trap.js" integrity="${assets.trap}" defer></script>`;
 
@@ -180,9 +184,9 @@ export function refusedFields(body: URLSearchParams): ("email" | "code")[] {
 export type ChatMode = "clean" | "every-token" | "partial" | "live-article" | "blur" | "repeat-adjacent" | "repeat-apart";
 
 /** The chat's markup: turns, two polite regions (the second only for the two-region defect), the question box. */
-export function chatMarkup(mode: ChatMode, endpoint?: string): string {
+export function chatMarkup(mode: ChatMode, endpoint?: string, session?: string): string {
   const chatter = mode === "every-token" ? '\n<p class="status" role="status" id="chatter"></p>' : "";
-  return `<section class="chat" aria-labelledby="chat-title" data-chat="${mode}"${endpoint ? ` data-endpoint="${endpoint}"` : ""}>
+  return `<section class="chat" aria-labelledby="chat-title" data-chat="${mode}"${endpoint ? ` data-endpoint="${endpoint}"` : ""}${session ? ` data-session="${session}"` : ""}>
 <h2 id="chat-title">Ask the fixture</h2>
 <div id="turns"></div>
 <p class="status" role="status" id="status"></p>${chatter}

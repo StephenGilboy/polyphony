@@ -51,7 +51,7 @@ test.describe("the clean form and chats", () => {
   });
 
   test("given the timer-driven fixture chat, when recorded twice, then the two recordings are equal, times included", async ({ browser, browserName }) => {
-    const chat = cleanSite.chats.find((c) => c.endpoint === undefined);
+    const chat = cleanSite.chats.find((c) => c.endpoints === undefined);
     if (!chat) throw new Error("no timer-driven chat");
     const a = await recordChat(browser, cleanSite, chat, engineOf(browserName));
     const b = await recordChat(browser, cleanSite, chat, engineOf(browserName));
