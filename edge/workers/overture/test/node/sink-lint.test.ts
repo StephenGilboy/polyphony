@@ -8,13 +8,15 @@
 // are refused by the page CSP, which allows no 'unsafe-eval'. The output
 // format is named (unix): oxlint picks GitHub's format by itself in Actions.
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 const EDGE = fileURLToPath(new URL("../../../../", import.meta.url));
 const ASSETS = fileURLToPath(new URL("../../public/connect/assets/", import.meta.url));
 const PROBE = `sink-probe-${process.pid}.js`;
+/** Every script in the folder, read when the test starts (the probe is written later). */
+const SCRIPTS = readdirSync(ASSETS).filter((n) => n.endsWith(".js") && !n.startsWith("sink-probe-")).sort();
 
 const PLANTED: Record<string, string> = {
   innerHTML: 'document.body.innerHTML = "x";',
@@ -25,6 +27,8 @@ const PLANTED: Record<string, string> = {
   createContextualFragment: 'document.createRange().createContextualFragment("x");',
   "document.write": 'document.write("x");',
   "document.writeln": 'document.writeln("x");',
+  parseFromString: 'new DOMParser().parseFromString("x", "text/html");',
+  parseHTMLUnsafe: 'Document.parseHTMLUnsafe("x");',
   "no-eval": 'eval("1");',
   "no-new-func": 'new Function("return 1");',
 };
@@ -48,7 +52,11 @@ describe("security: given a browser script under workers/overture/public (securi
     expect(out).not.toMatch(new RegExp(`${PROBE}:${lines.length + 2}:`, "u"));
   });
 
-  it.each(["chat.js", "page.js", "accent.js"])("then %s carries no lint directive and passes the lint", (name) => {
+  it("then the folder's scripts are the ones checked below, so a new one can't skip the check", () => {
+    expect(SCRIPTS).toEqual(expect.arrayContaining(["accent.js", "chat.js", "page.js"]));
+  });
+
+  it.each(SCRIPTS)("then %s carries no lint directive and passes the lint", (name) => {
     expect(readFileSync(`${ASSETS}${name}`, "utf8")).not.toMatch(/(eslint|oxlint)-(disable|enable)/u);
     expect(lint(`workers/overture/public/connect/assets/${name}`)).toEqual({ status: 0, out: "" });
   });

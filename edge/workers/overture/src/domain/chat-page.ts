@@ -5,12 +5,14 @@
 // way to connect an agent. Everything shown comes from the site config,
 // the chat config and the model list; nothing typed is ever part of it.
 import { ACCENTS } from "./accents.ts";
+import { type ChatCode, refusal } from "./chat/answers.ts";
 import type { ChatConfig } from "./chat/config.ts";
 import { CHAT_MODELS, DEFAULT_MODEL } from "./chat/models.ts";
 import { phrasesFor } from "./chat/phrases.ts";
 import { type LinkPlace, linkPlaces } from "./chat/places.ts";
 import type { SiteConfig } from "./config.ts";
-import { CONNECT_PAGE, siteFooter, type Inline, type PageAssets, type PageView, type Section } from "./home.ts";
+import { CONNECT_PAGE, siteFooter, type Inline, type PageAssets, type PageScript, type PageView, type Section } from "./home.ts";
+import { TURNSTILE_ORIGIN } from "./headers.ts";
 import { duration } from "./legal/privacy.ts";
 
 export interface ChatPanel {
@@ -20,11 +22,16 @@ export interface ChatPanel {
   readonly disabled: readonly { readonly label: string; readonly provider: string }[];
   readonly defaultModel: string;
   readonly messageChars: number;
+  /** The history limits the service trims to (OVT-0005), so the page never sends more than the service keeps. */
+  readonly historyTurns: number;
+  readonly historyChars: number;
   readonly places: readonly LinkPlace[];
   readonly phrases: Readonly<Record<string, string>>;
   readonly examples: readonly string[];
   readonly note: string;
   readonly connectHref: string;
+  /** The service's own words for the refusals the page can tell before sending (D-123). */
+  readonly refusals: Readonly<Record<"failed" | "human" | "model" | "too_long", string>>;
 }
 
 export interface ChatPage {
@@ -64,14 +71,22 @@ export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: Pa
           disabled: CHAT_MODELS.flatMap((m) => (m.callable ? [] : [{ label: m.label, provider: m.provider }])),
           defaultModel: DEFAULT_MODEL,
           messageChars: chat.limits.messageChars,
+          historyTurns: chat.limits.historyTurns,
+          historyChars: chat.limits.historyChars,
           places: linkPlaces(config),
           phrases: phrasesFor(config.ownerName),
           examples: config.examples,
           note: `A quick check that you're human runs before your first question. The model can read only public Tools. Each model has a daily limit; when it runs out, connect your own agent. ${sessionLength(chat.sessionSeconds)}`,
           connectHref: href,
+          refusals: { failed: say("failed", connectPage), human: say("human", connectPage), model: say("model", connectPage), too_long: say("too_long", connectPage) },
         };
   return { title: `Ask about ${config.ownerName} - ${config.siteName}`, siteName: config.siteName, ownerName: config.ownerName, accents: ACCENTS, assets, connectHref: href, panel };
 }
+
+/** Turnstile's script, rendered explicitly by chat.js; it must not be proxied or cached, so it carries no SRI. */
+export const TURNSTILE_SCRIPT = `${TURNSTILE_ORIGIN}/turnstile/v0/api.js?render=explicit`;
+
+const say = (code: ChatCode, connectPage: boolean): string => refusal(code, connectPage).body.message;
 
 const t = (text: string): Inline => ({ kind: "text", text });
 const connect = (href: string): Inline => ({ kind: "page", label: "Connect your own agent", path: href });
@@ -101,5 +116,6 @@ export function chatView(model: ChatPage): PageView {
             { kind: "noscript", inline: [t("The chat needs JavaScript. "), connect(model.connectHref), t(" instead.")] },
           ],
         };
-  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter()], layout: "chat" };
+  const scripts: readonly PageScript[] = model.panel === null ? [] : [{ kind: "module", ref: model.assets.chat }, { kind: "async", href: TURNSTILE_SCRIPT }];
+  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter()], layout: "chat", scripts };
 }

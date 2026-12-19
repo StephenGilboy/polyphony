@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { chatPage, chatView, sessionLength } from "../../src/domain/chat-page.ts";
 import type { ChatConfig } from "../../src/domain/chat/config.ts";
+import { refusal } from "../../src/domain/chat/answers.ts";
 import { CHAT_MODELS, DEFAULT_MODEL } from "../../src/domain/chat/models.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
@@ -13,7 +14,7 @@ import { SAMPLE_LIMITS, TEST_SITEKEY } from "../fixtures/chat.ts";
 
 /** A made-up chat config: only what the page reads matters here. */
 const chat = (over: Partial<ChatConfig> = {}): ChatConfig =>
-  ({ sitekey: TEST_SITEKEY, secret: "x", sessionKey: new Uint8Array(32), sessionSeconds: 1_800, check: { kind: "test-pair" }, limits: { messageChars: SAMPLE_LIMITS.message_chars } as ChatConfig["limits"], caps: {}, ...over }) as ChatConfig;
+  ({ sitekey: TEST_SITEKEY, secret: "x", sessionKey: new Uint8Array(32), sessionSeconds: 1_800, check: { kind: "test-pair" }, limits: { messageChars: SAMPLE_LIMITS.message_chars, historyTurns: SAMPLE_LIMITS.history_turns, historyChars: SAMPLE_LIMITS.history_chars } as ChatConfig["limits"], caps: {}, ...over }) as ChatConfig;
 
 const htmlOf = (site: Partial<SiteConfig> = {}, c: ChatConfig | null = chat(), connectPage = false) => renderPage(chatView(chatPage(sampleConfig(site), c, FAKE_ASSETS, connectPage)));
 const textOf = (h: string) => h.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
@@ -84,6 +85,9 @@ describe("given a visitor opens /chat with the chat configured", () => {
   it("then the page carries the sitekey, the models, the question limit, the link places and the Tool phrases as data, nothing secret", () => {
     expect(attrOf(html, "data-sitekey")).toBe(TEST_SITEKEY);
     expect(attrOf(html, "data-message-chars")).toBe(String(SAMPLE_LIMITS.message_chars));
+    // The history limits, so the page sends only what the service keeps (code review round 1 of PR 3, finding 1).
+    expect(attrOf(html, "data-history-turns")).toBe(String(SAMPLE_LIMITS.history_turns));
+    expect(attrOf(html, "data-history-chars")).toBe(String(SAMPLE_LIMITS.history_chars));
     expect(JSON.parse(attrOf(html, "data-models"))).toEqual(CHAT_MODELS.filter((m) => m.callable).map((m) => ({ id: m.id, label: m.label })));
     expect(JSON.parse(attrOf(html, "data-link-places"))).toContainEqual({ origin: "https://example.com", prefix: null });
     expect(JSON.parse(attrOf(html, "data-tool-phrases"))["tonic.profile"]).toBe("Looked up Example Owner's profile");
@@ -136,5 +140,28 @@ describe("given the page registry", () => {
   it("then /chat is registered and served as HTML", () => {
     expect(pageRegistry.map((p) => p.path)).toContain("/chat");
     expect(HTML_ROUTES).toContain("/chat");
+  });
+});
+
+describe("given the chat page's scripts (OVT-0006 PR 3)", () => {
+  it("then with the chat configured the page loads chat.js as a module with its SRI and Turnstile's script with explicit rendering, async and without SRI", () => {
+    const html = htmlOf();
+    expect(html).toContain(`<script type="module" src="${FAKE_ASSETS.chat.href}" integrity="${FAKE_ASSETS.chat.integrity}"></script>`);
+    expect(html).toContain('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>');
+    expect(html.match(/<script/g)).toHaveLength(4);
+  });
+
+  it("then without chat config neither script loads", () => {
+    const html = htmlOf({}, null);
+    expect(html).not.toContain("chat.js");
+    expect(html).not.toContain("challenges.cloudflare.com");
+  });
+
+  it("then the page carries the service's own refusal messages for the checks it makes before sending, so both say the same words (D-123)", () => {
+    for (const connectPage of [false, true]) {
+      const r = JSON.parse(attrOf(htmlOf({}, chat(), connectPage), "data-refusals")) as Record<string, string>;
+      expect(Object.keys(r).sort()).toEqual(["failed", "human", "model", "too_long"]);
+      for (const code of ["failed", "human", "model", "too_long"] as const) expect(r[code]).toBe(refusal(code, connectPage).body.message);
+    }
   });
 });

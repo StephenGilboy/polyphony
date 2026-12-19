@@ -10,6 +10,7 @@ export const PAGE_ASSETS: PageAssets = {
   site: ref("overture.css"),
   accent: ref("accent.js"),
   page: ref("page.js"),
+  chat: ref("chat.js"),
 };
 
 /** Each asset's content type, by name; never from the assets binding's guess. */

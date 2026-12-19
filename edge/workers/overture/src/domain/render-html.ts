@@ -84,7 +84,7 @@ function chatPanel(c: ChatPanel): string {
   const others = c.disabled.map((m) => m.label);
   const named = others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others[others.length - 1] ?? ""}` : (others[0] ?? "");
   return [
-    `<div class="chat-panel" id="chat-panel" data-sitekey="${attr(c.sitekey)}" data-models="${data(c.callable)}" data-message-chars="${c.messageChars}" data-link-places="${data(c.places)}" data-tool-phrases="${data(c.phrases)}">`,
+    `<div class="chat-panel" id="chat-panel" data-sitekey="${attr(c.sitekey)}" data-models="${data(c.callable)}" data-message-chars="${c.messageChars}" data-history-turns="${c.historyTurns}" data-history-chars="${c.historyChars}" data-link-places="${data(c.places)}" data-tool-phrases="${data(c.phrases)}" data-refusals="${data(c.refusals)}">`,
     '<div class="chat-bar">',
     `<p class="chat-title">${html(c.title)}</p>`,
     '<div class="chat-model">',
@@ -165,7 +165,7 @@ export function renderPage(model: PageView): string {
 <link rel="stylesheet" href="${attr(a.site.href)}" integrity="${attr(a.site.integrity)}">
 <script src="${attr(a.accent.href)}" integrity="${attr(a.accent.integrity)}"></script>
 <script type="module" src="${attr(a.page.href)}" integrity="${attr(a.page.integrity)}"></script>
-</head>
+${(model.scripts ?? []).map((s) => (s.kind === "module" ? `<script type="module" src="${attr(s.ref.href)}" integrity="${attr(s.ref.integrity)}"></script>\n` : `<script src="${attr(s.href)}" async defer></script>\n`)).join("")}</head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 ${home ? "" : `<header class="site-header">\n<p class="site-name">${html(model.siteName)}</p>\n</header>\n`}<main id="main" tabindex="-1"${home ? ' class="home"' : model.layout === "chat" ? ' class="chat"' : ""}>

@@ -22,6 +22,8 @@ export interface PageAssets {
   readonly site: AssetRef;
   readonly accent: AssetRef;
   readonly page: AssetRef;
+  /** The chat page's script (OVT-0006); only /chat loads it. */
+  readonly chat: AssetRef;
 }
 
 export interface HomePage {
@@ -103,7 +105,11 @@ export interface PageView {
   readonly sections: readonly Section[];
   /** The Home page's h1 is the site's name, so it leaves out the header that repeats it and uses the wide layout. */
   readonly layout?: "home" | "chat";
+  /** Scripts this page loads after the shell's own: a module of the shell's, with its SRI, or a third party's async script that can't carry one. */
+  readonly scripts?: readonly PageScript[];
 }
+
+export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | { readonly kind: "async"; readonly href: string };
 
 /** The footer every page carries, so the privacy notice and the terms are one step from anywhere (OVT-0009). */
 export function siteFooter(): Section {
