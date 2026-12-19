@@ -536,4 +536,24 @@ describe("security: re-enrolment signs out the Owner's other Grants sessions", (
     expect((await sessionHashes()).sort()).toEqual([mine.hash, other.hash].sort());
     expect(await events()).not.toContain("owner_sessions_ended");
   });
+
+  it("Given a confirm whose code releases but whose batch D1 refuses, then the old authenticator stays, every other session survives and nothing is in the Audit about it", async () => {
+    const f = owner();
+    const mine = await session(f);
+    const otherVerified = await session(f);
+    const otherUnverified = await session(f, OWNER, false);
+    const { secret } = await started(f, mine.cookie);
+    // D1 refuses the confirm's batch as a whole at its last write, after the sign-out's DELETE has run inside it.
+    await db.prepare("CREATE TRIGGER fu775_refuse BEFORE INSERT ON audit_log WHEN NEW.event = 'owner_totp_enrolled' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END").run();
+    try {
+      expect((await confirmed(f, mine.cookie, secret)).status).toBe(503);
+    } finally {
+      await db.prepare("DROP TRIGGER fu775_refuse").run();
+    }
+    expect((await sessionHashes()).sort()).toEqual([mine.hash, otherVerified.hash, otherUnverified.hash].sort());
+    expect(await events()).not.toContain("owner_sessions_ended");
+    expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: false })]);
+    // And the other verified session still holds the Owner's page, with the old authenticator.
+    expect(await page(f, otherVerified.cookie)).toContain(START);
+  });
 });
