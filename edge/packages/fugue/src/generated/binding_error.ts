@@ -119,6 +119,7 @@ export interface FugueError {
     | "note_one_text_block"
     | "wrong_environment"
     | "not_listed"
+    | "replaces_stale"
     | "hash_mismatch"
     | "slug_mismatch"
     | "revision_mismatch"

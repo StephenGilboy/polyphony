@@ -76,7 +76,7 @@ fn checked(
     Ok(core_check_draft(text.as_bytes(), &rules)?)
 }
 
-fn wire_draft(d: &Draft) -> Result<CheckedDraft, BindingError> {
+pub(crate) fn wire_draft(d: &Draft) -> Result<CheckedDraft, BindingError> {
     Ok(CheckedDraft {
         slug: d.post().slug().as_str().to_owned(),
         version: d.version().as_str().to_owned(),

@@ -35,6 +35,7 @@ mod envelope;
 mod feed;
 mod keys;
 mod moderation;
+mod owner_index;
 mod publishing;
 mod reading;
 mod responses;
@@ -55,6 +56,11 @@ pub use feed::{
 pub use keys::{CursorKeyWire, CursorKeysWire, Keys};
 pub use moderation::{
     FactsWire, FloodStateWire, GateAnswer, flood_step, moderate, moderation_gate, sorter_schema,
+};
+pub use owner_index::{
+    NextIndex, NextIndexStatus, OwnerRun, assemble_signed_index, index_signing_input,
+    next_index_status, publish_first_index, publish_index, restore_draft,
+    restore_draft_without_index, unpublish_index,
 };
 pub use publishing::{
     Index, TextMarkdown, accept_post, check_note, check_post, first_index_entry,
