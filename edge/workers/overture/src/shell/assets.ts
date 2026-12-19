@@ -18,4 +18,5 @@ export const ASSET_TYPES: Readonly<Record<string, string>> = {
   "overture.css": "text/css; charset=utf-8",
   "accent.js": "text/javascript; charset=utf-8",
   "page.js": "text/javascript; charset=utf-8",
+  "chat.js": "text/javascript; charset=utf-8",
 };

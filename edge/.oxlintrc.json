@@ -110,6 +110,52 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "workers/overture/public/**"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "innerHTML",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "property": "outerHTML",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "property": "insertAdjacentHTML",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "property": "srcdoc",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "property": "setHTMLUnsafe",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "property": "createContextualFragment",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "object": "document",
+            "property": "write",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "object": "document",
+            "property": "writeln",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          }
+        ],
+        "no-eval": "error",
+        "no-new-func": "error"
+      }
     }
   ]
 }
