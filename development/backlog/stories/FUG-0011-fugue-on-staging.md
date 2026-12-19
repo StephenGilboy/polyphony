@@ -12,7 +12,8 @@ paths:
   - edge/workers/cadence/wrangler.jsonc
   - infra/**
   - development/scripts/live-checks/fugue/**
-depends_on: [FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007, OVT-0009]
+  - edge/workers/overture/src/domain/legal/**
+depends_on: [FUG-0004, FUG-0005, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007, OVT-0009]
 decisions: [D-46, D-47, D-114, D-117, D-119]
 blocked_by_oq: []
 acceptance:
@@ -20,6 +21,8 @@ acceptance:
   - "Zone settings for AI crawler blocking and the managed robots.txt are set by OpenTofu where they fit D-119"
   - "The deploy pipeline deploys motif-fugue to staging on merge and to production only with Stephen's approval"
   - "Live checks on staging read a synthetic Post, respond, react and vote with a test Grant, and see the Response Held or Collected"
+  - "Live checks call fugue.my_responses with nothing sent yet and get an empty list"
+  - "Fugue's legal facts and retention table describe Responses, Reactions, Votes and the Send log before Fugue deploys (FU-702)"
 security:
   - "Given the staging Worker, when called without Cloudflare Access credentials, then it is refused"
   - "Given a live check, when it runs, then it uses synthetic content only and leaves no Response behind"

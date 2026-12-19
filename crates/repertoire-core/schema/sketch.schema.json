@@ -44,7 +44,7 @@
   ],
   "$defs": {
     "ClientLabel": {
-      "description": "Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]\nmakes one.",
+      "description": "Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]\nmakes one; [`read_sketch`](crate::read_sketch) and\n[`read_stored_proposal`](crate::read_stored_proposal) read one back.",
       "$ref": "#/$defs/Label"
     },
     "Date": {

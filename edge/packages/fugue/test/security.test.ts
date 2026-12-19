@@ -61,6 +61,35 @@ const over = (n: number) => "a".repeat(n + 1);
 
 // -------------------------------------------------------------------- keys
 
+describe("security: who a fugue:respond call is from (FUG-0005)", () => {
+  it("gives a verified Subject's key and kind, and the chat Subject's session key", async () => {
+    const { config } = await world();
+    expect(value(fugue.callSender(VERIFIED_SENDER, config))).toEqual({ sender_key: VERIFIED_KEY, kind: "verified" });
+    expect(value(fugue.callSender(CHAT_SENDER, config)).kind).toBe("chat");
+  });
+
+  it("refuses the chat Subject without a chat session with the core's sender_mismatch, and no echo", async () => {
+    const { config } = await world();
+    const r = fugue.callSender({ subject: CHAT_SENDER.subject }, config);
+    expect(rules(r)).toEqual(["sender_mismatch"]);
+    expect(JSON.stringify(r)).not.toContain(CHAT_SENDER.subject);
+  });
+
+  it("gives one fixed wording per limit answer, never naming the limit, and none for allowed", () => {
+    expect(value(fugue.limitMessage("allowed"))).toBeNull();
+    const slow = value(fugue.limitMessage("slow_down"));
+    expect(typeof slow).toBe("string");
+    expect(value(fugue.limitMessage("full"))).not.toBe(slow);
+    expect(slow).not.toMatch(/hour|day|post|limit/i);
+  });
+
+  it("stores a Response as the core's pending word, which is no Disposition", () => {
+    const pending = value(fugue.pendingDisposition());
+    expect(pending).toBe("pending");
+    expect(["dropped", "held", "collected"]).not.toContain(pending);
+  });
+});
+
 describe("security: Fugue's two keys (FU-218)", () => {
   it("refuses a cursor key whose bytes equal the duplicate-key key's: SameKeyBytes", () => {
     const same = { current: { kid: "k2", secret: DUPLICATE_KEY_SECRET }, accepted: [] };

@@ -1,6 +1,8 @@
 //! Proposals, Lessons and their lifecycle (D-344, D-345, D-352).
 //!
-//! A [`Proposal`] comes only from [`check_proposal`]. The Owner confirms
+//! A [`Proposal`] comes only from [`check_proposal`], or back from its
+//! stored bytes through [`read_stored_proposal`](crate::read_stored_proposal).
+//! The Owner confirms
 //! the exact [`ApprovedText`] (every published field, Supersede links and
 //! Audience included); [`publish`] recomputes its hash and refuses a
 //! mismatch, so nothing the Owner didn't see is published. A published
@@ -20,8 +22,10 @@ use crate::error::{Problems, RepertoireError, Rule, field, index};
 use crate::flags::security_change;
 use crate::ids::{LessonId, SketchRef};
 use crate::injection::{injection_net, joined_injection_net};
-use crate::json::{J, array, object, parsed, read, word};
-use crate::limits::{MAX_EVIDENCE, MAX_PROPOSAL_BYTES, MAX_SUPERSEDES, MAX_THEMES, MIN_THEMES};
+use crate::json::{J, Obj, array, object, parsed, read, word};
+use crate::limits::{
+    MAX_EVIDENCE, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SUPERSEDES, MAX_THEMES, MIN_THEMES,
+};
 use crate::shareable::{shareable_link, shareable_net};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
@@ -234,16 +238,17 @@ impl ApprovedText {
     }
 }
 
-/// A Lesson waiting for the Owner. Only [`check_proposal`] makes one.
+/// A Lesson waiting for the Owner. Only [`check_proposal`] makes one;
+/// [`read_stored_proposal`](crate::read_stored_proposal) reads one back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Proposal {
-    text: ApprovedText,
+    pub(crate) text: ApprovedText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    review_note: Option<ReviewNote>,
+    pub(crate) review_note: Option<ReviewNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    from_sketch: Option<SketchRef>,
+    pub(crate) from_sketch: Option<SketchRef>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    synthetic: bool,
+    pub(crate) synthetic: bool,
 }
 
 impl Proposal {
@@ -323,6 +328,21 @@ impl Synthetic for Lesson {
     }
 }
 
+impl Synthetic for Withdrawn {
+    fn is_synthetic(&self) -> bool {
+        self.synthetic
+    }
+}
+
+impl Synthetic for Record {
+    fn is_synthetic(&self) -> bool {
+        match self {
+            Record::Published(l) => l.synthetic,
+            Record::Withdrawn(w) => w.synthetic,
+        }
+    }
+}
+
 /// Why a Lesson was withdrawn: D-344's closed set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -349,6 +369,8 @@ pub struct Withdrawn {
     withdrawn: Date,
     reason: WithdrawalReason,
     security_change: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    synthetic: bool,
 }
 
 impl Withdrawn {
@@ -459,6 +481,7 @@ pub fn withdraw(lesson: Lesson, reason: WithdrawalReason, date: Date) -> Withdra
         withdrawn: date,
         reason,
         security_change: lesson.security_change,
+        synthetic: lesson.synthetic,
     }
 }
 
@@ -526,7 +549,7 @@ pub fn check_proposal(
     }
 }
 
-fn text<T>(
+pub(crate) fn text<T>(
     p: &mut Problems,
     v: Option<&J>,
     path: &str,
@@ -537,57 +560,7 @@ fn text<T>(
 
 fn proposal(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Proposal> {
     let o = object(p, v, "$", REQUIRED, OPTIONAL)?;
-    let title = text(p, o.get("title"), "$.title", Title::check);
-    let what_happened = text(
-        p,
-        o.get("what_happened"),
-        "$.what_happened",
-        WhatHappened::check,
-    );
-    let what_we_learned = text(
-        p,
-        o.get("what_we_learned"),
-        "$.what_we_learned",
-        WhatWeLearned::check,
-    );
-    let applies_when = text(
-        p,
-        o.get("applies_when"),
-        "$.applies_when",
-        AppliesWhen::check,
-    );
-    let themes = o
-        .get("themes")
-        .and_then(|v| themes(p, v, config, MIN_THEMES));
-    let basis = o.get("basis").and_then(|v| {
-        word(p, v, "$.basis", &["measured", "observed", "judgement"]).map(|w| match w {
-            "measured" => Basis::Measured,
-            "observed" => Basis::Observed,
-            _ => Basis::Judgement,
-        })
-    });
-    let evidence = o.get("evidence").and_then(|v| evidence(p, v, config));
-    let source_label = o.get("source_label").and_then(|v| {
-        let label = parsed(p, v, "$.source_label", SourceLabel::check)?;
-        if config.source_labels().contains(&label) {
-            Some(label)
-        } else {
-            p.push(RepertoireError::new(
-                "$.source_label",
-                Rule::NotInVocabulary,
-            ));
-            None
-        }
-    });
-    let happened = text(p, o.get("happened"), "$.happened", Month::parse);
-    let supersedes = match o.get("supersedes") {
-        None => Some(Vec::new()),
-        Some(v) => supersedes(p, v),
-    };
-    let audience = match o.get("audience") {
-        None => Some(Audience::Owner),
-        Some(v) => parsed(p, v, "$.audience", Audience::parse),
-    };
+    let text = approved_text(p, &o, "$", Some(config));
     let review_note = match o.get("review_note") {
         None => Some(None),
         Some(v) => parsed(p, v, "$.review_note", ReviewNote::check).map(Some),
@@ -605,19 +578,7 @@ fn proposal(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Propos
         }
     };
     Some(Proposal {
-        text: ApprovedText {
-            title: title?,
-            what_happened: what_happened?,
-            what_we_learned: what_we_learned?,
-            applies_when: applies_when?,
-            themes: themes?,
-            basis: basis?,
-            evidence: evidence?,
-            source_label: source_label?,
-            happened: happened?,
-            supersedes: supersedes?,
-            audience: audience?,
-        },
+        text: text?,
         review_note: review_note?,
         from_sketch: from_sketch?,
         synthetic,
@@ -631,17 +592,30 @@ pub(crate) fn themes(
     config: &RepertoireConfig,
     min: usize,
 ) -> Option<Vec<Theme>> {
-    let items = array(p, v, "$.themes", MAX_THEMES)?;
+    themes_at(p, v, "$.themes", Some(config), min)
+}
+
+/// Reads `min` to [`MAX_THEMES`] distinct Themes at `path`; with a config,
+/// each must be in its vocabulary, without one only its spelling is checked
+/// (a stored value, read back after the vocabulary may have changed).
+pub(crate) fn themes_at(
+    p: &mut Problems,
+    v: &J,
+    path: &str,
+    vocab: Option<&RepertoireConfig>,
+    min: usize,
+) -> Option<Vec<Theme>> {
+    let items = array(p, v, path, MAX_THEMES)?;
     if items.len() < min {
-        p.push(RepertoireError::new("$.themes", Rule::TooFew));
+        p.push(RepertoireError::new(path, Rule::TooFew));
         return None;
     }
     let mut out = Vec::new();
     let mut ok = true;
     for (i, item) in items.iter().enumerate() {
-        let at = index("$.themes", i);
+        let at = index(path, i);
         match parsed(p, item, &at, Theme::check) {
-            Some(t) if !config.themes().contains(&t) => {
+            Some(t) if vocab.is_some_and(|c| !c.themes().contains(&t)) => {
                 p.push(RepertoireError::new(at, Rule::NotInVocabulary));
                 ok = false;
             }
@@ -656,12 +630,17 @@ pub(crate) fn themes(
     ok.then_some(out)
 }
 
-fn evidence(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Vec<Evidence>> {
-    let items = array(p, v, "$.evidence", MAX_EVIDENCE)?;
+fn evidence(
+    p: &mut Problems,
+    v: &J,
+    path: &str,
+    vocab: Option<&RepertoireConfig>,
+) -> Option<Vec<Evidence>> {
+    let items = array(p, v, path, MAX_EVIDENCE)?;
     let mut out = Vec::new();
     let mut ok = true;
     for (i, item) in items.iter().enumerate() {
-        let at = index("$.evidence", i);
+        let at = index(path, i);
         let Some(o) = object(p, item, &at, &[], &["link", "described"]) else {
             ok = false;
             continue;
@@ -670,11 +649,10 @@ fn evidence(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Vec<Ev
             (Some(link), None) => {
                 let path = field(&at, "link");
                 parsed(p, link, &path, HttpsUrl::check).and_then(|url| {
-                    if config
-                        .evidence_hosts()
-                        .iter()
-                        .any(|h| h.as_str() == url.host())
-                    {
+                    let allowed = vocab.is_none_or(|c| {
+                        c.evidence_hosts().iter().any(|h| h.as_str() == url.host())
+                    });
+                    if allowed {
                         Some(Evidence::Link(url))
                     } else {
                         p.push(RepertoireError::new(path, Rule::HostNotAllowed));
@@ -698,13 +676,13 @@ fn evidence(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Vec<Ev
     ok.then_some(out)
 }
 
-fn supersedes(p: &mut Problems, v: &J) -> Option<Vec<Supersede>> {
-    let items = array(p, v, "$.supersedes", MAX_SUPERSEDES)?;
+fn supersedes(p: &mut Problems, v: &J, path: &str) -> Option<Vec<Supersede>> {
+    let items = array(p, v, path, MAX_SUPERSEDES)?;
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     let mut ok = true;
     for (i, item) in items.iter().enumerate() {
-        let at = index("$.supersedes", i);
+        let at = index(path, i);
         let Some(o) = object(p, item, &at, &["id", "kind"], &[]) else {
             ok = false;
             continue;
@@ -795,5 +773,264 @@ fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
                 rule,
             ));
         }
+    }
+}
+
+/// Reads the fields of an [`ApprovedText`] from `o`, an object at `at`.
+/// With a config, Themes, the Source label and Evidence hosts must be in
+/// it; without one (a stored value) only their spelling is checked. A
+/// missing Supersede list is empty and a missing Audience is `owner`
+/// (D-352); the stored shape requires both, so the defaults only reach a
+/// Proposal.
+pub(crate) fn approved_text(
+    p: &mut Problems,
+    o: &Obj<'_>,
+    at: &str,
+    vocab: Option<&RepertoireConfig>,
+) -> Option<ApprovedText> {
+    let f = |name: &str| field(at, name);
+    let title = text(p, o.get("title"), &f("title"), Title::check);
+    let what_happened = text(
+        p,
+        o.get("what_happened"),
+        &f("what_happened"),
+        WhatHappened::check,
+    );
+    let what_we_learned = text(
+        p,
+        o.get("what_we_learned"),
+        &f("what_we_learned"),
+        WhatWeLearned::check,
+    );
+    let applies_when = text(
+        p,
+        o.get("applies_when"),
+        &f("applies_when"),
+        AppliesWhen::check,
+    );
+    let themes = o
+        .get("themes")
+        .and_then(|v| themes_at(p, v, &f("themes"), vocab, MIN_THEMES));
+    let basis = o.get("basis").and_then(|v| {
+        word(p, v, &f("basis"), &["measured", "observed", "judgement"]).map(|w| match w {
+            "measured" => Basis::Measured,
+            "observed" => Basis::Observed,
+            _ => Basis::Judgement,
+        })
+    });
+    let evidence = o
+        .get("evidence")
+        .and_then(|v| evidence(p, v, &f("evidence"), vocab));
+    let source_label = o.get("source_label").and_then(|v| {
+        let path = f("source_label");
+        let label = parsed(p, v, &path, SourceLabel::check)?;
+        if vocab.is_none_or(|c| c.source_labels().contains(&label)) {
+            Some(label)
+        } else {
+            p.push(RepertoireError::new(path, Rule::NotInVocabulary));
+            None
+        }
+    });
+    let happened = text(p, o.get("happened"), &f("happened"), Month::parse);
+    let supersedes = match o.get("supersedes") {
+        None => Some(Vec::new()),
+        Some(v) => supersedes(p, v, &f("supersedes")),
+    };
+    let audience = match o.get("audience") {
+        None => Some(Audience::Owner),
+        Some(v) => parsed(p, v, &f("audience"), Audience::parse),
+    };
+    Some(ApprovedText {
+        title: title?,
+        what_happened: what_happened?,
+        what_we_learned: what_we_learned?,
+        applies_when: applies_when?,
+        themes: themes?,
+        basis: basis?,
+        evidence: evidence?,
+        source_label: source_label?,
+        happened: happened?,
+        supersedes: supersedes?,
+        audience: audience?,
+    })
+}
+
+// ------------------------------------------------------- stored Records
+
+pub(crate) const TEXT_FIELDS: &[&str] = &[
+    "title",
+    "what_happened",
+    "what_we_learned",
+    "applies_when",
+    "themes",
+    "basis",
+    "evidence",
+    "source_label",
+    "happened",
+    "supersedes",
+    "audience",
+];
+const RECORD_KNOWN: &[&str] = &[
+    "state",
+    "id",
+    "text",
+    "published",
+    "hash",
+    "security_change",
+    "synthetic",
+    "audience",
+    "supersedes",
+    "withdrawn",
+    "reason",
+    "title",
+    "what_happened",
+    "what_we_learned",
+    "applies_when",
+    "themes",
+    "basis",
+    "evidence",
+    "source_label",
+    "happened",
+    "link",
+    "described",
+    "kind",
+];
+const PUBLISHED_REQUIRED: &[&str] = &[
+    "state",
+    "id",
+    "text",
+    "published",
+    "hash",
+    "security_change",
+];
+const WITHDRAWN_REQUIRED: &[&str] = &[
+    "state",
+    "id",
+    "audience",
+    "supersedes",
+    "published",
+    "withdrawn",
+    "reason",
+    "security_change",
+];
+const SYNTHETIC: &[&str] = &["synthetic"];
+
+impl Record {
+    /// The exact bytes a Record is stored as, which [`read_record`] reads
+    /// back (REP-0002).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        // Serialising a Record can't fail: every field is a string, a bool,
+        // an enum or a list of them.
+        serde_json::to_vec(self).unwrap_or_default()
+    }
+}
+
+/// Reads a stored Record back without the config (REP-0002): exactly the
+/// bytes [`Record::to_bytes`] writes, every field checked by its own type
+/// and cap, Themes, the Source label and Evidence hosts by spelling only.
+/// The nets don't re-run: they ran when the Lesson was proposed, and a
+/// published Lesson leaves only by Withdrawal (D-344). A published Lesson
+/// whose text no longer matches its stored hash is `hash_mismatch`; any
+/// other spelling of a valid Record is `not_canonical`.
+///
+/// The hash is unkeyed: it catches partial and inconsistent edits of a
+/// stored row, not a writer with write access who recomputes it (B23).
+pub fn read_record(bytes: &[u8]) -> Result<Record, Vec<RepertoireError>> {
+    let v = read(bytes, MAX_RECORD_BYTES, RECORD_KNOWN)?;
+    let mut p = Problems::new();
+    let record = record(&mut p, &v);
+    let record = match record {
+        Some(r) if p.is_empty() => r,
+        _ => return Err(p.into_vec()),
+    };
+    if let Record::Published(l) = &record
+        && l.hash != l.text.hash()
+    {
+        return Err(vec![RepertoireError::new("$.hash", Rule::HashMismatch)]);
+    }
+    if record.to_bytes() != bytes {
+        return Err(vec![RepertoireError::new("$", Rule::NotCanonical)]);
+    }
+    Ok(record)
+}
+
+fn record(p: &mut Problems, v: &J) -> Option<Record> {
+    let o = object(p, v, "$", &["state"], RECORD_KNOWN)?;
+    let state = word(p, o.get("state")?, "$.state", &["published", "withdrawn"])?;
+    if state == "published" {
+        let o = object(p, v, "$", PUBLISHED_REQUIRED, SYNTHETIC)?;
+        let id = text(p, o.get("id"), "$.id", LessonId::parse);
+        let approved = o.get("text").and_then(|t| {
+            let t = object(p, t, "$.text", TEXT_FIELDS, &[])?;
+            approved_text(p, &t, "$.text", None)
+        });
+        let published = text(p, o.get("published"), "$.published", Date::parse);
+        let hash = text(p, o.get("hash"), "$.hash", |s| {
+            Sha256Digest::try_from(s).map_err(|_| Rule::InvalidId)
+        });
+        let security_change = flag(p, o.get("security_change"), "$.security_change");
+        let synthetic = optional_flag(p, o.get("synthetic"), "$.synthetic");
+        Some(Record::Published(Lesson {
+            id: id?,
+            text: approved?,
+            published: published?,
+            hash: hash?,
+            security_change: security_change?,
+            synthetic: synthetic?,
+        }))
+    } else {
+        let o = object(p, v, "$", WITHDRAWN_REQUIRED, SYNTHETIC)?;
+        let id = text(p, o.get("id"), "$.id", LessonId::parse);
+        let audience = text(p, o.get("audience"), "$.audience", Audience::parse);
+        let links = o
+            .get("supersedes")
+            .and_then(|v| supersedes(p, v, "$.supersedes"));
+        let published = text(p, o.get("published"), "$.published", Date::parse);
+        let withdrawn = text(p, o.get("withdrawn"), "$.withdrawn", Date::parse);
+        let reason = o.get("reason").and_then(|v| {
+            word(
+                p,
+                v,
+                "$.reason",
+                &["privacy", "harmful", "mistaken", "duplicate"],
+            )
+            .map(|w| match w {
+                "privacy" => WithdrawalReason::Privacy,
+                "harmful" => WithdrawalReason::Harmful,
+                "mistaken" => WithdrawalReason::Mistaken,
+                _ => WithdrawalReason::Duplicate,
+            })
+        });
+        let security_change = flag(p, o.get("security_change"), "$.security_change");
+        let synthetic = optional_flag(p, o.get("synthetic"), "$.synthetic");
+        Some(Record::Withdrawn(Withdrawn {
+            id: id?,
+            audience: audience?,
+            supersedes: links?,
+            published: published?,
+            withdrawn: withdrawn?,
+            reason: reason?,
+            security_change: security_change?,
+            synthetic: synthetic?,
+        }))
+    }
+}
+
+/// A required JSON `true` or `false`.
+pub(crate) fn flag(p: &mut Problems, v: Option<&J>, path: &str) -> Option<bool> {
+    match v? {
+        J::Bool(b) => Some(*b),
+        _ => {
+            p.push(RepertoireError::new(path, Rule::WrongType));
+            None
+        }
+    }
+}
+
+/// The optional `synthetic` flag: absent is `false`.
+pub(crate) fn optional_flag(p: &mut Problems, v: Option<&J>, path: &str) -> Option<bool> {
+    match v {
+        None => Some(false),
+        Some(v) => flag(p, Some(v), path),
     }
 }

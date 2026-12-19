@@ -6,12 +6,16 @@
 // core reads one as missing and starts again.
 import { limits } from "@polyphony/fugue";
 import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
-import { TOOL_LATEST, TOOL_READ, TOOL_SEARCH } from "./manifest.ts";
+import { TOOL_LATEST, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH } from "./manifest.ts";
+import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 
 export type Args =
+  | OwnerArgs
   | { readonly tool: typeof TOOL_LATEST; readonly cursor: string | undefined }
   | { readonly tool: typeof TOOL_SEARCH; readonly words: string }
-  | { readonly tool: typeof TOOL_READ; readonly slug: string };
+  | { readonly tool: typeof TOOL_READ; readonly slug: string }
+  /** `slug`: the Post it answers; `response`: the Response document for the core, `\r\n` already `\n` (FU-222). */
+  | { readonly tool: typeof TOOL_RESPOND; readonly slug: string; readonly response: string };
 
 /** A well-formed string of at most `max` UTF-8 bytes. */
 function fits(v: unknown, max: number | undefined): v is string {
@@ -26,6 +30,7 @@ function members(args: Readonly<Record<string, unknown>>, allowed: readonly stri
 
 /** The arguments of `tool`, or invalid_arguments: unknown keys, wrong types and over-cap values are refused. */
 export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
+  if (isOwnerTool(tool)) return parseOwnerArgs(tool, argsJson, limits().bytes.public_post?.slug);
   const args = argsObject(argsJson);
   if (args === undefined) return { ok: false };
   const caps = limits().bytes;
@@ -44,7 +49,26 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
       const slug = args["slug"];
       return members(args, ["slug"], ["slug"]) && fits(slug, caps.public_post?.slug) ? { ok: true, value: { tool, slug } } : { ok: false };
     }
+    case TOOL_RESPOND:
+      return respondArgs(args, caps.accept_response?.slug, caps.accept_response?.text);
     default:
       return { ok: false };
   }
+}
+
+const RESPOND_MEMBERS = ["post", "kind", "text", "prompt", "display_name", "feature_consent"];
+
+/**
+ * fugue.respond's arguments: exactly the Response's own members, so no
+ * Subject, sender or reference can be named. The core checks every value;
+ * this only refuses wrong types and anything over the core's caps, and
+ * turns each `\r\n` in the text into `\n` (FU-222), since the core refuses `\r`.
+ */
+function respondArgs(args: Readonly<Record<string, unknown>>, slugCap: number | undefined, responseCap: number | undefined): ParsedArgs<Args> {
+  if (!members(args, RESPOND_MEMBERS, ["post", "kind", "text", "feature_consent"])) return { ok: false };
+  const { post, kind, text, prompt, display_name: name, feature_consent: consent } = args;
+  if (!fits(post, slugCap) || !fits(kind, responseCap) || !fits(text, responseCap) || typeof consent !== "boolean") return { ok: false };
+  if ((prompt !== undefined && !fits(prompt, responseCap)) || (name !== undefined && !fits(name, responseCap))) return { ok: false };
+  const response = JSON.stringify({ post, kind, text: text.replaceAll("\r\n", "\n"), prompt, display_name: name, feature_consent: consent });
+  return fits(response, responseCap) ? { ok: true, value: { tool: TOOL_RESPOND, slug: post, response } } : { ok: false };
 }

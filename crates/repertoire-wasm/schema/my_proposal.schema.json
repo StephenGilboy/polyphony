@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MyProposal",
+  "description": "One of the proposer's own Proposals, as `my_proposals` lists it: the\nreference, the proposer's own title and the day.",
+  "type": "object",
+  "properties": {
+    "proposed": {
+      "description": "The day it was proposed.",
+      "$ref": "#/$defs/Date"
+    },
+    "reference": {
+      "description": "The reference.",
+      "$ref": "#/$defs/ProposalRef"
+    },
+    "title": {
+      "description": "The title the proposer wrote.",
+      "$ref": "#/$defs/Line100"
+    }
+  },
+  "required": [
+    "reference",
+    "title",
+    "proposed"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "Line100": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1
+    },
+    "ProposalRef": {
+      "type": "string",
+      "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    }
+  }
+}

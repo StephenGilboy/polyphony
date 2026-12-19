@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NextIndexStatus",
+  "description": "What the core decided for a publish or an unpublish.",
+  "type": "object",
+  "properties": {
+    "generation": {
+      "description": "The next index's generation; when unchanged, the current one.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "unchanged": {
+      "description": "True when the version is already listed: nothing is written.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "unchanged",
+    "generation"
+  ]
+}

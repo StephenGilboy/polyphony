@@ -239,16 +239,24 @@ Fugue's words (D-110 to D-119).
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Post** | `Post`, `PostSlug` | A long piece of Stephen's writing: title, summary, Tags, dates, revision and Blocks. Published from his private content source as a signed Post version (D-112). |
+| **Post** | `Post`, `PostSlug` | A long piece of Stephen's writing: title, summary, Tags, dates, revision and Blocks. Written as a Post draft and published through Fugue's own Owner Tools as a signed Post version (D-112, amended by D-376). |
 | **Note** | `Note`, `NoteId` | A short piece of Stephen's writing, one Text block, published from his own client after he confirms it (D-112). |
 | **Block** | `Block` | One part of a Post: Text, Code, Quote, Prompt or Poll. A closed set, checked in `fugue-core` (D-111). |
 | **Prompt** | `Block::Prompt`, `PromptId` | A question Stephen asks readers inside a Post. A Response may name it. |
 | **Poll** | `Block::Poll`, `PollId` | A question with two to six fixed choices. Each Subject has at most one Vote. |
 | **Post index** | `PostIndex` | The signed list of current Posts and their versions that Fugue serves, signed together with its environment. Unpublishing removes a Post from it. |
-| **Content source** | | Stephen's private repository where Posts are written, drafts included, and from whose CI they are signed and published (D-112). Not named in this repo. |
+| **Post draft** | `post_drafts`, `check_draft`, `CheckedDraft`, `fugue.draft_post`, `fugue.drafts`, `fugue.show_draft`, `fugue.discard_draft` | The one Post document per slug the Owner is working on, stored by Fugue after `check_draft` accepts it (`check_post`, the credential, run-credential and date nets), with its version and per-Block diff against the listed version. Never served through `fugue:read` (FUG-0004, D-376). Not the Profile's **Draft** (Tonic). |
+| **Replaces** | `replaces`, `Rule::ReplacesStale` (`replaces_stale`) | The index generation an Owner's publish or unpublish says it builds on (0 when there is no index yet). `next_post_index` refuses the change as `replaces_stale` unless it is still the current generation, so two racing changes can't both land (FUG-0004, D-376). |
+| **Restore a version** | `fugue.restore_version`, `restored_draft`, `restore_draft` | The Owner making a stored Post version of a slug (listed now, or in its history) the slug's new Post draft, checked again as a draft. Nothing is published until the Owner publishes that draft (FUG-0004). |
+| **Withdraw a version** | `fugue.withdraw_version` | The Owner deleting a stored Post version that no index entry lists, with its history rows. Not **Withdraw** (`fugue.withdraw`, a sender deleting a Response) (FUG-0004). |
+| **Content source** | | Retired by D-376: Posts were once to be written in a private repository and published from its CI (D-112); they are now drafted and published through Fugue's Owner Tools (see **Post draft**). |
 | **Response** | `Response`, `ResponseRef` | What a reader sends about a Post or one of its Prompts: kind, text, optional stated display name and featuring consent. Owned by the sender's Subject; private unless featured (D-113, D-115). |
 | **Featuring consent** | `FeatureConsent` | The sender's yes or no to Stephen showing their Response publicly. Only a yes the person gave (in their client's confirmation form, or on the chat send card) allows featuring (D-115). |
-| **Withdraw** | `fugue.withdraw` | A sender deleting one of their own Responses, unfeaturing it first. |
+| **Acknowledgement** (Publishing) | `acknowledgement`, `Acknowledgement` | The fixed answer to `fugue.respond`: the same for every Response stored and for a duplicate, whatever moderation later decides. Unlike Contact's **Acknowledgement**, it holds no reference; a sender finds their references only through `fugue.my_responses` (FUG-0005). |
+| **Pending** | `PENDING_DISPOSITION`, `pending_disposition` | The `disposition` a stored Response has until moderation decides one. Never a **Disposition**, so nothing reads it as a verdict (FUG-0005). |
+| **Send log** | `sends` | One row per send (Response, Reaction or Vote) by sender key, Post and time, which the limits count. Kept one day, for the limits only; the global daily cap counts sends, not stored Responses (FUG-0005). |
+| **Reservation** (Publishing) | `reserve`, `release` | One Send log row written, in the same transaction as the counts are read, before the core decides the limits; deleted again if the core refuses. Racing senders can only be refused too often, never let past a limit (FUG-0005). |
+| **Withdraw** | `fugue.withdraw` | A sender deleting one of their own Responses, unfeaturing it first. Not **Withdraw a version** (the Owner deleting a stored Post version). |
 | **Reaction** | `Reaction` | A Subject's (or chat session's) one reaction to a Post: useful, more please or disagree. Replaceable. Verified and web tallies are kept apart. |
 | **Vote** | `Vote` | A Subject's (or chat session's) one choice on a Poll. Replaceable. Verified and web tallies are kept apart. |
 | **Safety classifier** | | The Workers AI model that flags hate, harassment, threats and other unsafe categories in a Response. No Tools (D-114). |
@@ -286,6 +294,8 @@ Fugue's words (D-110 to D-119).
 | **Evidence** | `Evidence` | Up to five items behind a Lesson: a link to an allowlisted host, or a sentence describing private evidence without identifying it. |
 | **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
 | **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
+| **Record** | `Record`, `read_record` | A stored Lesson, published or withdrawn (a tombstone), as the core wrote it; read back only through `read_record`, without the config (REP-0002). |
+| **Stored Proposal** | `StoredProposal`, `read_stored_proposal` | A Proposal as Repertoire keeps it: with its random reference, the client that proposed it and the day, in the exact bytes the core wrote. Read back without the config; any other spelling is refused (REP-0002). |
 | **Withdrawal** | `Withdrawal`, `WithdrawalReason` | The Owner removing a Lesson's text (privacy, harmful, mistaken, duplicate); its id stays as a tombstone. The only deletion of a Lesson. |
 | **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference (`P-` and ten base32 characters) until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
 | **Approval** | `approve` | The Owner confirming a Proposal's exact text in the Owner's own client (elicitation); the only way a Proposal becomes a Lesson. The text's hash is kept. A Proposal flagged as a security change also needs the Owner's separate tick in the same form (D-345). |
@@ -295,6 +305,7 @@ Fugue's words (D-110 to D-119).
 | **Injection net** | `injection_net` | `repertoire-core`'s check that refuses text addressed to a model, tool-call shapes, Tool names, stray links, encoded runs and hidden characters. A net, not the boundary. |
 | **Shareable net** | `shareable_net` | `repertoire-core`'s check that refuses personal data, ids, private hosts, credential shapes and the Owner's private terms (D-347). A net, not the boundary. |
 | **Audience** | `Audience` | Who may see a Lesson: `public`, `group` (a Group's members), `person` (one member) or `owner`. Outside it, a Lesson answers as missing (D-352). |
+| **Viewer** | `Viewer`, `ViewerWire` | Who is reading Lessons: the public chat, a Visitor with the Groups and person Audiences they belong to, or the Owner (Agent Grants included). The Worker builds it; the Owner form only from verified Owner claims (REP-0002). |
 | **Group** | `GroupId` | A named set of Subjects the Owner shares Lessons with; members join by Invite. A person Audience is a Group of one. |
 | **Invite** | `Invite` | A single-use, expiring code the Owner makes for a Group; redeeming it with `repertoire.join` adds the caller's SubjectId. Only its hash is stored. |
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |

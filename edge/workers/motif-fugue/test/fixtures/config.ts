@@ -50,6 +50,7 @@ export const CONFIG = {
     sorter_harassment_drops: true,
   },
   flood: { flood_on: 31, flood_off: 20 },
+  owner: { subject: `${"O".repeat(42)}A`, date_skew_secs: 300 },
   feed: { page_size: 3, cursor_lifetime_secs: 3600, cursor_future_skew_secs: 60, push_edits_default: false },
   retention: { held_days: 30, collected_days: 60, handled_days: 10, duplicate_key_hours: 24, drop_count_days: 7 },
 };

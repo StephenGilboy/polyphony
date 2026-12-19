@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EnvironmentWire",
+  "description": "Where the call runs, as the Worker passes it: the word itself (not JSON\ntext), from its own deploy variable (D-349). `local` is `wrangler dev`\nand the tests. Anything else is `InvalidEnvironment`.",
+  "oneOf": [
+    {
+      "description": "A developer's machine and the tests.",
+      "type": "string",
+      "const": "local"
+    },
+    {
+      "description": "Staging (D-46).",
+      "type": "string",
+      "const": "staging"
+    },
+    {
+      "description": "Production.",
+      "type": "string",
+      "const": "production"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ContextWire",
+  "description": "Everything a writing export needs beyond its own input, as one JSON\nobject, so no export goes past seven arguments (plan, shared shapes).\nEvery key once; anything else is `InvalidWire` naming `context`.",
+  "type": "object",
+  "properties": {
+    "client_id": {
+      "description": "The calling client's OAuth client id.",
+      "type": "string"
+    },
+    "client_name": {
+      "description": "The calling client's registered name, if it has one.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "environment": {
+      "description": "The Worker's own environment word (D-349).",
+      "type": "string"
+    },
+    "random": {
+      "description": "16 lower-case hex digits from `crypto.getRandomValues`, for the new\nid.",
+      "type": "string"
+    },
+    "today": {
+      "description": "Today, `YYYY-MM-DD`.",
+      "type": "string"
+    },
+    "tool_names": {
+      "description": "Every Tool name Cadence serves (`motif.tool`), for the injection\nnet; at most [`MAX_TOOL_NAMES`].",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "tool_names",
+    "client_id",
+    "random",
+    "today",
+    "environment"
+  ]
+}

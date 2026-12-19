@@ -261,6 +261,11 @@
           "const": "not_listed"
         },
         {
+          "description": "A publish or unpublish whose `replaces` is not the current index's\ngeneration (0 for none): someone else published since the Owner read.",
+          "type": "string",
+          "const": "replaces_stale"
+        },
+        {
           "description": "A Post version whose SHA-256 is not the one the Post index lists.",
           "type": "string",
           "const": "hash_mismatch"
@@ -474,6 +479,36 @@
           "description": "There were more problems than `MAX_PROBLEMS`.",
           "type": "string",
           "const": "too_many_problems"
+        },
+        {
+          "description": "A credential shape: a token, a private key block, a JWK private\nmember or an AWS access key id (FUG-0004).",
+          "type": "string",
+          "const": "credential_shape"
+        },
+        {
+          "description": "32 or more of `A-Za-z0-9_-` in a row, outside a link URL: most bearer\nsecrets, and also hashes and long names (FUG-0004).",
+          "type": "string",
+          "const": "long_opaque_run"
+        },
+        {
+          "description": "The run's own credential (the index signing key) (FUG-0004).",
+          "type": "string",
+          "const": "run_credential"
+        },
+        {
+          "description": "A published or updated time later than now plus the configured skew\n(FUG-0004).",
+          "type": "string",
+          "const": "date_in_future"
+        },
+        {
+          "description": "A `synthetic-` slug in production (FUG-0004).",
+          "type": "string",
+          "const": "synthetic_slug"
+        },
+        {
+          "description": "Stored bytes that aren't the Post's canonical document (FUG-0004).",
+          "type": "string",
+          "const": "not_canonical"
         }
       ]
     }

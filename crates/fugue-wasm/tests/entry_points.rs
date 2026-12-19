@@ -90,6 +90,7 @@ mod support {
                 "sorter_harassment_drops": true
             },
             "flood": {"flood_on": 31, "flood_off": 20},
+            "owner": {"subject": format!("{}A", "O".repeat(42)), "date_skew_secs": 300},
             "feed": {
                 "page_size": 3, "cursor_lifetime_secs": 3600,
                 "cursor_future_skew_secs": 60, "push_edits_default": false
@@ -325,6 +326,9 @@ mod security {
                 feed_append_without_index(&s, &s, some.clone(), n),
                 accept_response(&i, "first-post", &post_text(), &s, &s, &k, &c),
                 response_limits(&s, &s, n, &c),
+                call_sender(&s, &c),
+                pending_disposition(),
+                limit_message(&s),
                 tally_limits(&s, n, Some(n), &c),
                 reaction_change(some.clone(), &s),
                 vote_change(&i, "first-post", &post_text(), some.clone(), &s),
@@ -339,6 +343,20 @@ mod security {
                 drop_count_expired(n, n, &c),
                 text_markdown(&i, &s, &s),
                 note_markdown(&s, &c),
+                check_draft(&s, &s, n, &s, &c),
+                check_draft(&post_text(), "staging", NOW, &s, &c),
+                post_diff(&i, &s, &s, &s, n, &s, &c),
+                post_diff(&i, &s, &post_text(), "staging", NOW, "", &c),
+                post_diff_without_index(&s, &s, n, &s, &c),
+                is_owner(&s, &c),
+                OwnerRun::new(&s, n, &s, &c).status(),
+                next_index_status(&publish_index(&i, &s, &s, &s, &s, n, &OwnerRun::new("staging", NOW, "", &c))),
+                next_index_status(&publish_first_index(&s, &s, &s, &s, n, &OwnerRun::new(&s, n, &s, &c))),
+                next_index_status(&unpublish_index(&i, &s, n, &OwnerRun::new("staging", NOW, "", &c))),
+                index_signing_input(&publish_first_index(&s, &s, &s, &s, n, &OwnerRun::new("staging", NOW, "", &c)), &s),
+                assemble_signed_index(&s, s.as_bytes()),
+                restore_draft(&i, &s, &s, &s, &OwnerRun::new("staging", NOW, "", &c)),
+                restore_draft_without_index(&s, &s, &s, &OwnerRun::new(&s, n, &s, &c)),
                 oversized(&s, &s),
             ];
             for out in outs {
@@ -1001,6 +1019,63 @@ mod security {
                 "stored_at",
                 "{n}"
             );
+        }
+    }
+
+    // -- call_sender (FUG-0005): the key and kind every fugue:respond Tool uses.
+
+    #[test]
+    fn given_a_verified_subject_then_call_sender_gives_its_key_and_the_verified_kind() {
+        let out = value(&call_sender(&verified_wire().to_string(), &config()));
+        assert_eq!(
+            out,
+            json!({"sender_key": verified_key(), "kind": "verified"})
+        );
+    }
+
+    #[test]
+    fn given_the_chat_subject_with_session_and_ip_then_call_sender_gives_the_sessions_key_and_the_chat_kind()
+     {
+        let out = value(&call_sender(&chat_wire().to_string(), &config()));
+        assert_eq!(out, json!({"sender_key": other_key(), "kind": "chat"}));
+    }
+
+    #[test]
+    fn given_the_chat_subject_without_a_session_then_call_sender_refuses_with_sender_mismatch_only()
+    {
+        let bare = json!({"subject": hash43('C')}).to_string();
+        let out = call_sender(&bare, &config());
+        assert_eq!(rules(&out), vec!["sender_mismatch".to_owned()]);
+        assert!(!out.contains(&hash43('C')));
+    }
+
+    #[test]
+    fn given_a_subject_of_the_wrong_shape_then_call_sender_names_its_path_and_no_echo() {
+        let out = call_sender(r#"{"subject": "NOT-A-SUBJECT"}"#, &config());
+        assert_eq!(shape_path(&out), "sender_wire.subject");
+        assert!(!out.contains("NOT-A-SUBJECT"));
+    }
+
+    #[test]
+    fn each_limit_answer_word_gives_the_cores_fixed_wording_and_allowed_none() {
+        assert_eq!(value(&limit_message("allowed")), json!(null));
+        assert_eq!(
+            value(&limit_message("slow_down")),
+            json!(fugue_core::SLOW_DOWN_MESSAGE)
+        );
+        assert_eq!(
+            value(&limit_message("full")),
+            json!(fugue_core::INBOX_FULL_MESSAGE)
+        );
+        assert_eq!(shape_path(&limit_message("SlowDown")), "answer_word");
+    }
+
+    #[test]
+    fn the_pending_disposition_is_the_cores_constant_and_no_disposition() {
+        let out = value(&pending_disposition());
+        assert_eq!(out, json!(fugue_core::PENDING_DISPOSITION));
+        for d in ["dropped", "held", "collected"] {
+            assert_ne!(out, json!(d));
         }
     }
 
@@ -1821,5 +1896,450 @@ mod acceptance {
             error(&oversized("no_such_entry", "x"))["type"],
             json!("WireShape")
         );
+    }
+}
+
+/// FUG-0004 PR 2: the Owner's draft entry points. The draft check, the diff
+/// and the Owner check are the core's; these pin what the binding adds: the
+/// skew read from config, the run's credential passed in, the served text
+/// re-accepted from the index, and no sample in any refusal.
+#[cfg(test)]
+mod drafts {
+    use super::support::*;
+
+    /// Made-up, 43 characters, the shape of an Ed25519 `d`.
+    fn own() -> String {
+        format!("{}{}", "Own", "q".repeat(40))
+    }
+
+    fn owner() -> String {
+        format!("{}A", "O".repeat(42))
+    }
+
+    fn draft(text: &str) -> Value {
+        value(&check_draft(text, "staging", NOW, &own(), &config()))
+    }
+
+    // -- Security first.
+
+    #[test]
+    fn given_a_draft_holding_the_runs_credential_when_checked_then_it_is_refused_by_path_and_rule_without_a_sample()
+     {
+        let mut v = parse(&post_text());
+        v["blocks"][0]["text"] = json!(format!("The key is {}", own()));
+        let out = check_draft(&v.to_string(), "staging", NOW, &own(), &config());
+        assert_eq!(rules(&out), vec!["run_credential"]);
+        assert!(!out.contains(&own()), "the credential is echoed: {out}");
+        let e = error(&out);
+        assert_eq!(
+            e["detail"]["problems"][0]["path"],
+            json!("$.blocks[0].text")
+        );
+        assert!(e["detail"]["problems"][0].get("sample").is_none());
+        // Without the credential passed (a missing secret), the other nets
+        // still run: this one is a long opaque run.
+        let without = check_draft(&v.to_string(), "staging", NOW, "", &config());
+        assert_eq!(rules(&without), vec!["long_opaque_run"]);
+    }
+
+    #[test]
+    fn given_a_date_past_now_plus_the_configured_skew_when_checked_then_it_is_refused() {
+        // The config's skew is 300 seconds; the fixture's updated time is
+        // 2027-01-02T09:30:00Z.
+        let updated = 1_798_882_200.0;
+        let at = |now: f64| check_draft(&post_text(), "staging", now, "", &config());
+        value(&at(updated - 300.0));
+        assert_eq!(rules(&at(updated - 301.0)), vec!["date_in_future"]);
+    }
+
+    #[test]
+    fn given_an_own_credential_over_its_cap_when_checked_then_too_large_before_the_draft_is_read() {
+        let out = check_draft(&post_text(), "staging", NOW, &"q".repeat(44), &config());
+        assert_eq!(error(&out)["type"], json!("TooLarge"));
+    }
+
+    #[test]
+    fn given_a_served_text_that_is_not_the_listed_version_when_diffed_then_the_core_refuses_it() {
+        let mut changed = parse(&post_text());
+        changed["title"] = json!("Changed in storage");
+        let out = post_diff(
+            &index(),
+            &changed.to_string(),
+            &post_text(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        );
+        assert_eq!(rules(&out), vec!["hash_mismatch"]);
+    }
+
+    #[test]
+    fn given_an_index_for_another_environment_when_diffed_then_it_is_refused() {
+        let out = post_diff(
+            &index(),
+            &post_text(),
+            &post_text(),
+            "production",
+            NOW,
+            "",
+            &config(),
+        );
+        assert_eq!(shape_path(&out), "environment");
+    }
+
+    #[test]
+    fn given_claims_subject_when_checked_then_only_the_configured_owner_is_the_owner() {
+        assert_eq!(value(&is_owner(&owner(), &config())), json!(true));
+        let other = format!("{}A", "C".repeat(42));
+        assert_eq!(value(&is_owner(&other, &config())), json!(false));
+        assert_eq!(shape_path(&is_owner("not a subject", &config())), "subject");
+    }
+
+    // -- Acceptance.
+
+    #[test]
+    fn given_an_accepted_draft_when_checked_then_its_canonical_text_hashes_to_its_version() {
+        let d = draft(&post_text());
+        let text = d["text"].as_str().unwrap();
+        assert_eq!(d["slug"], json!("first-post"));
+        assert_eq!(d["version"], json!(hash(text)));
+        // Canonical: checking the stored text again gives the same draft.
+        assert_eq!(draft(text), d);
+    }
+
+    #[test]
+    fn given_a_draft_when_diffed_then_it_is_new_a_revision_or_the_same_as_listed() {
+        let none = value(&post_diff_without_index(
+            &post_text(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(none["status"], json!("new"));
+        let unlisted = value(&post_diff(
+            &index(),
+            "",
+            &post_text_at("third-post", 1),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(unlisted["status"], json!("new"));
+        let same = value(&post_diff(
+            &index(),
+            &post_text(),
+            &post_text(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(same["status"], json!("same"));
+        let mut revised = parse(&post_text());
+        revised["revision"] = json!(3);
+        revised["blocks"][0]["text"] = json!("Other words.");
+        let rev = value(&post_diff(
+            &index(),
+            &post_text(),
+            &revised.to_string(),
+            "staging",
+            NOW,
+            "",
+            &config(),
+        ));
+        assert_eq!(rev["status"], json!("revision"));
+        assert_eq!(rev["blocks"][0]["change"], json!("changed"));
+    }
+}
+
+/// FUG-0004 PR 3: the Owner's publishing through the binding. The rules are
+/// the core's (`next_post_index`, `stored_version`, `restored_draft`); these
+/// pin what the binding adds: the run's facts read once, the bytes to sign
+/// kept in the handle, the envelope, and refusals by path and rule.
+#[cfg(test)]
+mod owner_publishing {
+    use super::support::*;
+    use ed25519_dalek::Signer;
+
+    fn run() -> OwnerRun {
+        let r = OwnerRun::new("staging", NOW, "", &config());
+        value(&r.status());
+        r
+    }
+
+    /// The canonical draft text for `text`, as `check_draft` stores it.
+    fn canonical(text: &str) -> (String, String) {
+        let d = value(&check_draft(text, "staging", NOW, "", &config()));
+        (
+            d["text"].as_str().unwrap().to_owned(),
+            d["version"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    fn signing() -> ed25519_dalek::SigningKey {
+        ed25519_dalek::SigningKey::from_bytes(&[9; 32])
+    }
+
+    /// Signs `next` the way the shell does, through the binding.
+    fn sign(next: &NextIndex) -> String {
+        let input: String =
+            serde_json::from_value(value(&index_signing_input(next, "idx-1"))).unwrap();
+        let sig = signing().sign(input.as_bytes()).to_bytes();
+        serde_json::from_value(value(&assemble_signed_index(&input, &sig))).unwrap()
+    }
+
+    fn verify(text: &str, floor: Option<u64>) -> fugue_core::PostIndex {
+        let kid = counterpoint::KeyId::try_from("idx-1").unwrap();
+        let keys = fugue_core::IndexVerifyingKeys::from_pairs(&[(
+            kid,
+            signing().verifying_key().to_bytes(),
+        )])
+        .unwrap();
+        fugue_core::verify_signed_index(
+            &keys,
+            text,
+            fugue_core::Environment::Staging,
+            floor.and_then(fugue_core::Generation::new),
+        )
+        .unwrap()
+    }
+
+    // -- Security first.
+
+    #[test]
+    fn given_draft_bytes_that_are_not_the_named_version_or_not_canonical_when_published_then_refused_and_nothing_to_sign()
+     {
+        let (text, version) = canonical(&post_text_at("third-post", 1));
+        let other = hash("something else");
+        let next = publish_index(
+            &index(),
+            "third-post",
+            &other,
+            &text,
+            "use_default",
+            3.0,
+            &run(),
+        );
+        assert_eq!(rules(&next_index_status(&next)), vec!["hash_mismatch"]);
+        assert_eq!(
+            rules(&index_signing_input(&next, "idx-1")),
+            vec!["hash_mismatch"]
+        );
+        // Bytes that aren't the core's print (a trailing space): refused
+        // even under their own hash.
+        let raw = format!("{} ", post_text_at("third-post", 1));
+        let next = publish_index(
+            &index(),
+            "third-post",
+            &hash(&raw),
+            &raw,
+            "use_default",
+            3.0,
+            &run(),
+        );
+        assert_eq!(rules(&next_index_status(&next)), vec!["not_canonical"]);
+        // Under another slug than the one named.
+        let next = publish_index(
+            &index(),
+            "fourth-post",
+            &version,
+            &text,
+            "use_default",
+            3.0,
+            &run(),
+        );
+        assert_eq!(rules(&next_index_status(&next)), vec!["slug_mismatch"]);
+    }
+
+    #[test]
+    fn given_a_replaces_that_is_not_the_current_generation_when_published_or_unpublished_then_replaces_stale()
+     {
+        let (text, version) = canonical(&post_text_at("third-post", 1));
+        for stale in [0.0, 2.0, 4.0] {
+            let next = publish_index(
+                &index(),
+                "third-post",
+                &version,
+                &text,
+                "push",
+                stale,
+                &run(),
+            );
+            assert_eq!(
+                rules(&next_index_status(&next)),
+                vec!["replaces_stale"],
+                "{stale}"
+            );
+            let next = unpublish_index(&index(), "first-post", stale, &run());
+            assert_eq!(
+                rules(&next_index_status(&next)),
+                vec!["replaces_stale"],
+                "{stale}"
+            );
+        }
+        let first = publish_first_index("third-post", &version, &text, "push", 1.0, &run());
+        assert_eq!(rules(&next_index_status(&first)), vec!["replaces_stale"]);
+        assert_eq!(
+            shape_path(&next_index_status(&publish_first_index(
+                "third-post",
+                &version,
+                &text,
+                "push",
+                0.5,
+                &run()
+            ))),
+            "replaces"
+        );
+    }
+
+    #[test]
+    fn given_an_unchanged_index_or_a_bad_kid_or_signature_then_nothing_is_assembled() {
+        let (text, version) = canonical(&post_text());
+        let (listed, _) = canonical(&post_text());
+        assert_eq!(text, listed);
+        let first = publish_first_index("first-post", &version, &text, "use_default", 0.0, &run());
+        assert_eq!(shape_path(&index_signing_input(&first, "not a kid")), "kid");
+        assert_eq!(
+            shape_path(&assemble_signed_index("x.y.z", &[0; 63])),
+            "signature"
+        );
+        // An OwnerRun for an unknown environment refuses every call made with it.
+        let bad = OwnerRun::new("elsewhere", NOW, "", &config());
+        assert_eq!(shape_path(&bad.status()), "environment");
+        assert_eq!(
+            shape_path(&next_index_status(&publish_first_index(
+                "first-post",
+                &version,
+                &text,
+                "push",
+                0.0,
+                &bad
+            ))),
+            "environment"
+        );
+    }
+
+    #[test]
+    fn given_a_stored_version_that_does_not_hash_to_its_name_or_is_under_another_slug_when_restored_then_refused()
+     {
+        let stored = post_text();
+        assert_eq!(
+            rules(&restore_draft(
+                &index(),
+                "first-post",
+                &hash("other"),
+                &stored,
+                &run()
+            )),
+            vec!["hash_mismatch"]
+        );
+        assert_eq!(
+            rules(&restore_draft(
+                &index(),
+                "second-post",
+                &hash(&stored),
+                &stored,
+                &run()
+            )),
+            vec!["slug_mismatch"]
+        );
+    }
+
+    // -- Acceptance.
+
+    #[test]
+    fn given_no_index_when_the_first_post_is_published_and_signed_then_generation_1_verifies() {
+        let (text, version) = canonical(&post_text());
+        let next = publish_first_index("first-post", &version, &text, "use_default", 0.0, &run());
+        assert_eq!(
+            value(&next_index_status(&next)),
+            json!({"unchanged": false, "generation": 1})
+        );
+        let index = verify(&sign(&next), None);
+        assert_eq!(index.generation().get(), 1);
+        assert_eq!(
+            index
+                .entry(&fugue_core::PostSlug::try_from("first-post").unwrap())
+                .unwrap()
+                .version()
+                .as_str(),
+            version
+        );
+    }
+
+    #[test]
+    fn given_the_listed_version_when_published_again_then_unchanged_at_the_current_generation() {
+        let (text, version) = canonical(&post_text());
+        // index() lists post_text() itself; the core's print is listed only if equal.
+        let listed = Index::new(
+            &index_json(
+                "staging",
+                3,
+                &[
+                    json!({"slug": "first-post", "version": version, "revision": 2,
+                "feed_revision": 2, "feed_at": "2027-01-02T09:30:00Z"}),
+                ],
+                &[],
+            ),
+            "staging",
+        );
+        let next = publish_index(&listed, "first-post", &version, &text, "push", 3.0, &run());
+        assert_eq!(
+            value(&next_index_status(&next)),
+            json!({"unchanged": true, "generation": 3})
+        );
+        assert_eq!(
+            shape_path(&index_signing_input(&next, "idx-1")),
+            "unchanged"
+        );
+    }
+
+    #[test]
+    fn given_a_revision_and_an_unpublish_then_each_signs_the_next_generation() {
+        let (text, version) = canonical(&post_text_at("first-post", 3));
+        let next = publish_index(&index(), "first-post", &version, &text, "push", 3.0, &run());
+        let four = verify(&sign(&next), Some(3));
+        assert_eq!(four.generation().get(), 4);
+        let gone = unpublish_index(&index(), "second-post", 3.0, &run());
+        let four = verify(&sign(&gone), Some(3));
+        assert_eq!(four.posts().len(), 1);
+        assert_eq!(four.unpublished().len(), 1);
+        assert_eq!(
+            rules(&next_index_status(&unpublish_index(
+                &index(),
+                "third-post",
+                3.0,
+                &run()
+            ))),
+            vec!["not_listed"]
+        );
+    }
+
+    #[test]
+    fn given_a_stored_version_when_restored_then_a_canonical_draft_at_the_next_revision_updated_now()
+     {
+        let d = value(&restore_draft(
+            &index(),
+            "first-post",
+            &hash(&post_text()),
+            &post_text(),
+            &run(),
+        ));
+        let text = d["text"].as_str().unwrap();
+        assert_eq!(d["version"], json!(hash(text)));
+        let post = parse(text);
+        assert_eq!(post["revision"], json!(3));
+        assert_eq!(post["updated"], json!("2027-01-15T08:00:00Z"));
+        // Without an index, the version's own revision plus one.
+        let d = value(&restore_draft_without_index(
+            "first-post",
+            &hash(&post_text()),
+            &post_text(),
+            &run(),
+        ));
+        assert_eq!(parse(d["text"].as_str().unwrap())["revision"], json!(3));
     }
 }

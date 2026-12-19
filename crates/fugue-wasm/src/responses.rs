@@ -3,9 +3,9 @@
 
 use counterpoint::SubjectId;
 use fugue_core::{
-    ChatSession, Confirmation, DuplicateKey, FugueConfig, IpHash, IpKey, LimitAnswer, Response,
-    Sender, SenderCounts, SenderKey, check_response, check_response_limits, check_tally_limits,
-    duplicate_key, ip_key, sender_key,
+    ChatSession, Confirmation, DuplicateKey, FugueConfig, IpHash, IpKey, LimitAnswer,
+    PENDING_DISPOSITION, Response, Sender, SenderCounts, SenderKey, SenderKind, check_response,
+    check_response_limits, check_tally_limits, duplicate_key, ip_key, sender_key,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -77,6 +77,16 @@ pub struct AcceptedResponse {
     pub ip_key: Option<IpKey>,
 }
 
+/// Who made a call, as every `fugue:respond` Tool keys its rows: the
+/// sender's key, and which side of a tally it counts on.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CallSender {
+    /// The one key for every stored row about this sender.
+    pub sender_key: SenderKey,
+    /// Verified or chat.
+    pub kind: SenderKind,
+}
+
 pub(crate) fn sender(
     w: &SenderWire,
     path: &str,
@@ -94,6 +104,30 @@ pub(crate) fn sender(
             .map(|s| IpHash::try_from(s).map_err(|_| shape(format!("{path}.ip"))))
             .transpose()?;
     Ok(Sender::from_call(&subject, session, ip, config.readers())?)
+}
+
+/// The sender of a call, from the call's Subject (and, for the chat Subject,
+/// its hashed chat session and IP). The chat Subject without both is the
+/// core's `sender_mismatch` refusal (FUG-0005).
+#[wasm_bindgen]
+pub fn call_sender(sender_wire: &str, config: &Config) -> String {
+    answer((|| -> Result<CallSender, BindingError> {
+        fit("call_sender", "sender_wire", sender_wire)?;
+        let config = config.get()?;
+        let s: SenderWire = wire(sender_wire, "sender_wire")?;
+        let s = sender(&s, "sender_wire", config)?;
+        Ok(CallSender {
+            sender_key: sender_key(&s),
+            kind: s.kind(),
+        })
+    })())
+}
+
+/// The `disposition` a Response is stored with before moderation decides
+/// one (FUG-0005, the core's `PENDING_DISPOSITION`).
+#[wasm_bindgen]
+pub fn pending_disposition() -> String {
+    answer(Ok::<_, BindingError>(PENDING_DISPOSITION))
 }
 
 /// Checks the Response `text` to the Post listed under `slug`, sent as
@@ -163,6 +197,26 @@ pub fn response_limits(
         };
         let stored_today = whole(stored_today, "stored_today")?;
         Ok(check_response_limits(&s, &counts, stored_today, config)?)
+    })())
+}
+
+/// The fixed wording a reader sees for a limit answer (`slow_down` or
+/// `full`), or null for `allowed`. The same words whichever limit was
+/// reached (D-113, FUG-0005).
+#[wasm_bindgen]
+pub fn limit_message(answer_word: &str) -> String {
+    answer((|| -> Result<Option<&'static str>, BindingError> {
+        fit("limit_message", "answer_word", answer_word)?;
+        let a = word(
+            &[
+                LimitAnswer::Allowed,
+                LimitAnswer::SlowDown,
+                LimitAnswer::Full,
+            ],
+            answer_word,
+            "answer_word",
+        )?;
+        Ok(a.message())
     })())
 }
 

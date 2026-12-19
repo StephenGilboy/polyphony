@@ -29,6 +29,7 @@
 import * as raw from "../wasm/fugue_wasm.js";
 import type { Acknowledgement as GeneratedAcknowledgement, AcknowledgementAnswer } from "./generated/acknowledgement.ts";
 import type { AcceptedResponse } from "./generated/accepted_response.ts";
+import type { CallSender } from "./generated/call_sender.ts";
 import type { AnswersWire } from "./generated/answers_wire.ts";
 import type { AppendWire } from "./generated/append_items.ts";
 import type { CursorKeysWire } from "./generated/cursor_keys_wire.ts";
@@ -48,11 +49,14 @@ import type { LoggedWire } from "./generated/logged_pairs.ts";
 import type { NotFoundAnswer } from "./generated/not_found.ts";
 import type { Note } from "./generated/note.ts";
 import type { NoteStateWire } from "./generated/note_states.ts";
+import type { CheckedDraft } from "./generated/checked_draft.ts";
 import type { CountsWire } from "./generated/counts_wire.ts";
 import type { FeedEntryWire } from "./generated/page_wire.ts";
 import type { PageQuery } from "./generated/page_query.ts";
 import type { PollTallies } from "./generated/poll_tallies.ts";
 import type { Post } from "./generated/post.ts";
+import type { PostDiff } from "./generated/post_diff.ts";
+import type { NextIndexStatus } from "./generated/next_index_status.ts";
 import type { PostIndex as PostIndexJson } from "./generated/post_index.ts";
 import type { PublicNoteAnswer } from "./generated/public_note.ts";
 import type { PublicPostAnswer } from "./generated/public_post.ts";
@@ -73,12 +77,13 @@ import type { UnpublishedEntry } from "./generated/unpublished_entry.ts";
 import type { VoteChange } from "./generated/vote_change.ts";
 import { type BindingError, INTERNAL, type Live, MALFORMED, type Result, Runtime, fail, ok } from "./runtime.ts";
 
-export type { AcceptedResponse, AnswersWire, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
+export type { AcceptedResponse, AnswersWire, CallSender, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
 export type { FeedEntries, FeedEntryWire, FloodStateWire, FloodStep, IndexEntry, LatestAnswer, LimitAnswer, Limits, LoggedWire };
 export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange };
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
+export type { CheckedDraft, NextIndexStatus, PostDiff };
 export type { BindingError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -414,6 +419,266 @@ export function noteMarkdown(text: string, config: FugueConfig): Result<string> 
   if (c === undefined) return fail(MALFORMED);
   const problem = rt.check(text, "note_markdown", "text");
   return problem ? fail(problem) : rt.call(() => raw.note_markdown(text, c.get()));
+}
+
+// -------------------------------------------------------- the Owner's drafts
+
+/**
+ * Checks the Post document `text` as the Owner's draft (FUG-0004): the
+ * core's `check_draft` in `environment` at `now` (Unix seconds), with the
+ * date skew from `config` and `ownCredential` (the index signing key's
+ * private part, or "" for none) refused wherever it appears. The slug,
+ * version and canonical text to store, or a refusal by path and rule with
+ * no sample.
+ */
+export function checkDraft(text: string, environment: Environment, now: number, ownCredential: string, config: FugueConfig): Result<CheckedDraft> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  const problem = firstProblem(
+    rt.check(text, "check_draft", "text"),
+    rt.check(environment, "check_draft", "environment"),
+    rt.check(ownCredential, "check_draft", "own_credential"),
+  );
+  return problem ? fail(problem) : rt.call(() => raw.check_draft(text, environment, now, ownCredential, c.get()));
+}
+
+/**
+ * The draft `draftText` (checked again, as `checkDraft` does) against the
+ * Post `index` lists under its slug, whose stored text is `servedText`.
+ * Without an index, or for a slug the index doesn't list, it is new and
+ * `servedText` isn't read.
+ */
+export function postDiff(
+  index: PostIndex | undefined,
+  servedText: string,
+  draftText: string,
+  environment: Environment,
+  now: number,
+  ownCredential: string,
+  config: FugueConfig,
+): Result<PostDiff> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  if (index === undefined) {
+    const problem = firstProblem(
+      rt.check(draftText, "post_diff_without_index", "draft_text"),
+      rt.check(environment, "post_diff_without_index", "environment"),
+      rt.check(ownCredential, "post_diff_without_index", "own_credential"),
+    );
+    return problem ? fail(problem) : rt.call(() => raw.post_diff_without_index(draftText, environment, now, ownCredential, c.get()));
+  }
+  const i = stateOf(indexes, index);
+  if (i === undefined) return fail(MALFORMED);
+  const problem = firstProblem(
+    rt.check(servedText, "post_diff", "served_text"),
+    rt.check(draftText, "post_diff", "draft_text"),
+    rt.check(environment, "post_diff", "environment"),
+    rt.check(ownCredential, "post_diff", "own_credential"),
+  );
+  return problem ? fail(problem) : rt.call(() => raw.post_diff(i.get(), servedText, draftText, environment, now, ownCredential, c.get()));
+}
+
+/** Whether `subject`, a verified claims' Subject, is the Owner `config` names. */
+export function isOwner(subject: string, config: FugueConfig): Result<boolean> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const problem = rt.check(subject, "is_owner", "subject");
+  return problem ? fail(problem) : rt.call(() => raw.is_owner(subject, c.get()));
+}
+
+// ----------------------------------------------------- the Owner's publishing
+
+declare const nextBrand: unique symbol;
+declare const signingBrand: unique symbol;
+/** The next Post index the core built for a publish or an unpublish (`publishIndex`, `unpublishIndex`). */
+export type NextPostIndex = { readonly status: NextIndexStatus; readonly [nextBrand]: true };
+/** The index signing key, imported for signing only and checked against the verifying set (`importIndexSigningKey`). */
+export type IndexSigningKey = { readonly kid: string; readonly [signingBrand]: true };
+
+const nextIndexes = new WeakMap<object, Live<raw.NextIndex>>();
+const signingKeys = new WeakMap<object, CryptoKey>();
+
+/** Runs `f` with one call's facts as the core holds them (the environment, now, the run's credential, the config's skew and Feed rules), freed after. */
+function withRun<T>(environment: Environment, now: number, ownCredential: string, c: Live<raw.Config>, f: (run: raw.OwnerRun) => Result<T>): Result<T> {
+  const problem = firstProblem(rt.check(environment, "OwnerRun", "environment"), rt.check(ownCredential, "OwnerRun", "own_credential"));
+  if (problem) return fail(problem);
+  let run: raw.OwnerRun | undefined;
+  const made = rt.call<null>(() => {
+    run = new raw.OwnerRun(environment, now, ownCredential, c.get());
+    return run.status();
+  });
+  if (!made.ok || run === undefined) return made.ok ? fail(INTERNAL) : made;
+  const r = run;
+  try {
+    return f(r);
+  } finally {
+    try {
+      r.free();
+    } catch {
+      // A reset module has already dropped it.
+    }
+  }
+}
+
+/** `f(run)`, then `run` freed: an OwnerRun lives only for the call it was made for. */
+function withRaw<T>(run: raw.OwnerRun, f: (run: raw.OwnerRun) => T): T {
+  try {
+    return f(run);
+  } finally {
+    run.free();
+  }
+}
+
+/** A NextIndex handle from `build`, with its status; the handle is rebuilt the same way after a reset. */
+function nextFrom(build: () => raw.NextIndex): Result<NextPostIndex> {
+  const live = rt.live(build);
+  const status = rt.call<NextIndexStatus>(() => raw.next_index_status(live.get()));
+  if (!status.ok) return status;
+  const o = Object.freeze({ status: status.value }) as NextPostIndex;
+  nextIndexes.set(o, live);
+  return ok(o);
+}
+
+/**
+ * The next index with the stored draft `draftText` listed under `slug` as
+ * `version`, the version the Owner named (FUG-0004, D-376). The core checks
+ * the draft again (every draft rule, its bytes canonical and hashing to
+ * `version`, its slug), refuses a `replaces` that isn't `previous`'s
+ * generation (0 for no index) as `replaces_stale`, and answers unchanged
+ * when the version is already listed. `push` follows D-132.
+ */
+export function publishIndex(
+  previous: PostIndex | undefined,
+  draft: { readonly slug: string; readonly version: string; readonly text: string; readonly push: PushToFeed; readonly replaces: number },
+  environment: Environment,
+  now: number,
+  ownCredential: string,
+  config: FugueConfig,
+): Result<NextPostIndex> {
+  const c = stateOf(configs, config);
+  const p = previous === undefined ? undefined : stateOf(indexes, previous);
+  if (c === undefined || (previous !== undefined && p === undefined) || !isCount(now) || !isCount(draft.replaces)) return fail(MALFORMED);
+  const entry = p === undefined ? "publish_first_index" : "publish_index";
+  const problem = firstProblem(
+    rt.check(draft.slug, entry, "slug"),
+    rt.check(draft.version, entry, "version"),
+    rt.check(draft.text, entry, "draft_text"),
+    rt.check(draft.push, entry, "push"),
+  );
+  if (problem) return fail(problem);
+  const problems = firstProblem(rt.check(environment, "OwnerRun", "environment"), rt.check(ownCredential, "OwnerRun", "own_credential"));
+  if (problems) return fail(problems);
+  const { slug, version, text, push, replaces } = draft;
+  return nextFrom(() =>
+    withRaw(new raw.OwnerRun(environment, now, ownCredential, c.get()), (run) =>
+      p === undefined ? raw.publish_first_index(slug, version, text, push, replaces, run) : raw.publish_index(p.get(), slug, version, text, push, replaces, run),
+    ),
+  );
+}
+
+/** The next index after `previous` without the Post listed under `slug` (its feed record kept); `replaces` as for `publishIndex`, and a slug not listed is `not_listed`. */
+export function unpublishIndex(previous: PostIndex, slug: string, replaces: number, environment: Environment, now: number, config: FugueConfig): Result<NextPostIndex> {
+  const c = stateOf(configs, config);
+  const p = stateOf(indexes, previous);
+  if (c === undefined || p === undefined || !isCount(now) || !isCount(replaces)) return fail(MALFORMED);
+  const problem = rt.check(slug, "unpublish_index", "slug");
+  if (problem) return fail(problem);
+  const envProblem = rt.check(environment, "OwnerRun", "environment");
+  if (envProblem) return fail(envProblem);
+  return nextFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_index(p.get(), slug, replaces, run)));
+}
+
+/** Unpadded base64url's alphabet and an Ed25519 key's 43 characters. */
+const B64URL_43 = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The index signing key from its private JWK text (`FUGUE_INDEX_SIGNING_KEY`),
+ * imported into Web Crypto for signing only, non-extractable. Its `kid` must
+ * be one of `keys` (the verifying set), and a probe it signs must verify with
+ * that kid's public key, so a key that isn't the pair's private half is
+ * refused here, before anything is signed or written. Missing, unparseable
+ * or mismatched: MalformedInput or bad_signature, never the key's text.
+ */
+export async function importIndexSigningKey(jwkText: string | undefined, keys: IndexVerifyingKeys): Promise<Result<IndexSigningKey>> {
+  const k = stateOf(indexKeySets, keys);
+  if (k === undefined || typeof jwkText !== "string") return fail(MALFORMED);
+  let jwk: unknown;
+  try {
+    jwk = JSON.parse(jwkText);
+  } catch {
+    return fail(MALFORMED);
+  }
+  const { kty, crv, kid, d, x } = (jwk !== null && typeof jwk === "object" ? jwk : {}) as Record<string, unknown>;
+  if (kty !== "OKP" || crv !== "Ed25519" || typeof kid !== "string" || typeof d !== "string" || typeof x !== "string" || !B64URL_43.test(d) || !B64URL_43.test(x)) {
+    return fail(MALFORMED);
+  }
+  const verifier = k.byKid.get(kid);
+  if (verifier === undefined) return fail(MALFORMED);
+  let signer: CryptoKey;
+  let good: boolean;
+  try {
+    signer = await crypto.subtle.importKey("jwk", { kty, crv, d, x }, "Ed25519", false, ["sign"]);
+    const probe = encoder.encode("fugue-index-signing-key-probe");
+    const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", signer, probe));
+    good = await crypto.subtle.verify("Ed25519", verifier, sig, probe);
+  } catch {
+    return fail(MALFORMED);
+  }
+  if (!good) return fail(BAD_SIGNATURE);
+  const o = Object.freeze({ kid }) as IndexSigningKey;
+  signingKeys.set(o, signer);
+  return ok(o);
+}
+
+/**
+ * `next` signed with `key`: the core's signing input over the exact bytes it
+ * built, signed by Web Crypto, assembled by the core. The caller verifies the
+ * result with `verifyPostIndex` before writing it. An unchanged index has
+ * nothing to sign (WireShape `unchanged`).
+ */
+export async function signNextIndex(next: NextPostIndex, key: IndexSigningKey): Promise<Result<string>> {
+  const n = stateOf(nextIndexes, next);
+  const signer = stateOf(signingKeys, key);
+  if (n === undefined || signer === undefined) return fail(MALFORMED);
+  const problem = rt.check(key.kid, "index_signing_input", "kid");
+  if (problem) return fail(problem);
+  const input = rt.call<string>(() => raw.index_signing_input(n.get(), key.kid));
+  if (!input.ok) return input;
+  let signature: Uint8Array;
+  try {
+    signature = new Uint8Array(await crypto.subtle.sign("Ed25519", signer, encoder.encode(input.value)));
+  } catch {
+    return fail(INTERNAL);
+  }
+  const text = input.value;
+  const tooLong = rt.check(text, "assemble_signed_index", "signing_input");
+  if (tooLong) return fail(tooLong);
+  return rt.call<string>(() => raw.assemble_signed_index(text, signature));
+}
+
+/**
+ * A stored version of `slug` (`storedText`, which must hash to `version`)
+ * restored as a new draft: at the revision after the slug's last in `index`
+ * (or the version's own without one), updated `now`, checked as a draft.
+ */
+export function restoreDraft(
+  index: PostIndex | undefined,
+  stored: { readonly slug: string; readonly version: string; readonly text: string },
+  environment: Environment,
+  now: number,
+  ownCredential: string,
+  config: FugueConfig,
+): Result<CheckedDraft> {
+  const c = stateOf(configs, config);
+  const i = index === undefined ? undefined : stateOf(indexes, index);
+  if (c === undefined || (index !== undefined && i === undefined) || !isCount(now)) return fail(MALFORMED);
+  const entry = i === undefined ? "restore_draft_without_index" : "restore_draft";
+  const problem = firstProblem(rt.check(stored.slug, entry, "slug"), rt.check(stored.version, entry, "version"), rt.check(stored.text, entry, "stored_text"));
+  if (problem) return fail(problem);
+  const { slug, version, text } = stored;
+  return withRun(environment, now, ownCredential, c, (run) =>
+    rt.call<CheckedDraft>(() => (i === undefined ? raw.restore_draft_without_index(slug, version, text, run) : raw.restore_draft(i.get(), slug, version, text, run))),
+  );
 }
 
 // --------------------------------------------------------- public answers
@@ -800,6 +1065,23 @@ export function acceptResponse(
   return rt.call(() => raw.accept_response(i.get(), slug, postText, text, callText, k.get(), c.get()));
 }
 
+/**
+ * Who made a call, as every `fugue:respond` Tool keys its rows: the sender's
+ * key and kind. The chat Subject without a chat session and IP is the core's
+ * `sender_mismatch` refusal (FUG-0005).
+ */
+export function callSender(senderWire: SenderWire, config: FugueConfig): Result<CallSender> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const s = wire(senderWire, "call_sender", "sender_wire");
+  return s.ok ? rt.call(() => raw.call_sender(s.value, c.get())) : s;
+}
+
+/** The `disposition` a Response is stored with until moderation decides one: the core's, never a Disposition. */
+export function pendingDisposition(): Result<string> {
+  return rt.call(() => raw.pending_disposition());
+}
+
 /** Whether the sender may send another Response, from the counts. */
 export function responseLimits(senderWire: SenderWire, counts: CountsWire, storedToday: number, config: FugueConfig): Result<LimitAnswer> {
   const c = stateOf(configs, config);
@@ -809,6 +1091,12 @@ export function responseLimits(senderWire: SenderWire, counts: CountsWire, store
   const n = wire(counts, "response_limits", "counts");
   if (!n.ok) return n;
   return rt.call(() => raw.response_limits(s.value, n.value, storedToday, c.get()));
+}
+
+/** The fixed wording a reader sees for a limit answer, or null for `allowed`: the same whichever limit was reached. */
+export function limitMessage(answer: LimitAnswer): Result<string | null> {
+  const problem = rt.check(answer, "limit_message", "answer_word");
+  return problem ? fail(problem) : rt.call(() => raw.limit_message(answer));
 }
 
 /** Whether the sender may react or vote again, from the counts. */

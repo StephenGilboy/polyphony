@@ -1,0 +1,245 @@
+// The Owner's draft Tools (FUG-0004 PR 2, D-376), pure: the arguments, the
+// Owner check's answer, the run's credential from the signing key's text,
+// and every answer. Following Tonic's Owner Tools (D-351): a refused draft
+// is an ok answer naming paths and rules, never a value, since Cadence
+// shows a client only a fixed text for a Tool error. Every check on a
+// draft is fugue-core's (checkDraft, postDiff, isOwner); the shell only
+// reads and writes D1 and R2.
+import type { ToolResult } from "@polyphony/counterpoint";
+import type { BindingError, CheckedDraft, PostDiff, PushToFeed, Result } from "@polyphony/fugue";
+import { type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "./call.ts";
+import {
+  OWNER_TOOLS,
+  TOOL_DISCARD_DRAFT,
+  TOOL_DRAFTS,
+  TOOL_DRAFT_POST,
+  TOOL_POST_VERSIONS,
+  TOOL_PUBLISH_POST,
+  TOOL_RESTORE_VERSION,
+  TOOL_SHOW_DRAFT,
+  TOOL_UNPUBLISH_POST,
+  TOOL_WITHDRAW_VERSION,
+} from "./manifest.ts";
+import { INTERNAL, UNAVAILABLE, okAnswer, reasonOf } from "./tools.ts";
+
+/**
+ * The largest arguments fugue.draft_post takes: 256 KiB of UTF-8, Cadence's
+ * own request cap (nothing larger can reach Fugue). Every other Tool keeps
+ * the template's 64 KiB. Tool names are public, so the bound reveals nothing.
+ */
+export const MAX_DRAFT_ARGS_BYTES = 256 * 1024;
+
+export function maxArgsBytes(tool: unknown): number {
+  return tool === TOOL_DRAFT_POST ? MAX_DRAFT_ARGS_BYTES : MAX_ARGS_BYTES;
+}
+
+/**
+ * Whether a call's inputs can be looked at all, with the Tool's own bound:
+ * the template's callShapeOk with fugue.draft_post's larger one. Checked
+ * before the claims, so it needs none and reveals nothing but the bound.
+ */
+export function callShapeWithin(signedClaims: unknown, tool: unknown, argsJson: unknown): boolean {
+  if (typeof signedClaims !== "string" || typeof tool !== "string" || typeof argsJson !== "string") return false;
+  const max = maxArgsBytes(tool);
+  return argsJson.length <= max && utf8Length(argsJson) <= max;
+}
+
+export function isOwnerTool(tool: unknown): boolean {
+  return typeof tool === "string" && OWNER_TOOLS.includes(tool);
+}
+
+export type OwnerArgs =
+  /** `text`: the Post document, serialised once for the core (never parsed here). */
+  | { readonly tool: typeof TOOL_DRAFT_POST; readonly text: string }
+  | { readonly tool: typeof TOOL_DRAFTS }
+  | { readonly tool: typeof TOOL_SHOW_DRAFT | typeof TOOL_DISCARD_DRAFT | typeof TOOL_POST_VERSIONS; readonly slug: string }
+  | { readonly tool: typeof TOOL_PUBLISH_POST; readonly slug: string; readonly version: string; readonly replaces: number; readonly push: PushToFeed }
+  | { readonly tool: typeof TOOL_UNPUBLISH_POST; readonly slug: string; readonly replaces: number }
+  | { readonly tool: typeof TOOL_RESTORE_VERSION | typeof TOOL_WITHDRAW_VERSION; readonly slug: string; readonly version: string };
+
+function plainObject(v: unknown): v is Readonly<Record<string, unknown>> {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const proto: unknown = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+/** A version's shape: 64 lowercase hex characters (the core checks it is the right one). */
+const VERSION_ARG = /^[0-9a-f]{64}$/;
+
+/** Exactly the members `names`, with every one in `optional` allowed to be missing. */
+function within(args: Readonly<Record<string, unknown>>, names: readonly string[], optional: readonly string[] = []): boolean {
+  const keys = Object.keys(args);
+  return keys.every((k) => names.includes(k)) && names.every((n) => optional.includes(n) || Object.hasOwn(args, n));
+}
+
+/** Exactly the members `names`. */
+function only(args: Readonly<Record<string, unknown>>, names: readonly string[]): boolean {
+  const keys = Object.keys(args);
+  return keys.length === names.length && names.every((n) => Object.hasOwn(args, n));
+}
+
+/**
+ * An Owner Tool's arguments, or not ok. `argsJson` is within the Tool's
+ * bound already. A draft's `post` must be a JSON object; it reaches the core
+ * as text, which checks everything else. A slug over `slugCap` bytes reads
+ * nothing.
+ */
+export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number | undefined): ParsedArgs<OwnerArgs> {
+  if (!argsJson.isWellFormed()) return { ok: false };
+  let args: unknown;
+  try {
+    args = JSON.parse(argsJson);
+  } catch {
+    return { ok: false };
+  }
+  if (!plainObject(args) || Object.hasOwn(args, "__proto__")) return { ok: false };
+  switch (tool) {
+    case TOOL_DRAFT_POST: {
+      // Re-serialising collapses duplicate keys before the core's
+      // duplicate_key rule could see them. Harmless: Cadence parsed the
+      // arguments already, and the answer's diff shows what was stored.
+      const post = args["post"];
+      if (!only(args, ["post"]) || !plainObject(post)) return { ok: false };
+      return { ok: true, value: { tool, text: JSON.stringify(post) } };
+    }
+    case TOOL_DRAFTS:
+      return only(args, []) ? { ok: true, value: { tool } } : { ok: false };
+    case TOOL_SHOW_DRAFT:
+    case TOOL_DISCARD_DRAFT:
+    case TOOL_POST_VERSIONS: {
+      const slug = args["slug"];
+      return only(args, ["slug"]) && slugFits(slug, slugCap) ? { ok: true, value: { tool, slug } } : { ok: false };
+    }
+    case TOOL_PUBLISH_POST: {
+      const { slug, version, replaces, push_to_feed: push } = args;
+      if (!within(args, ["slug", "version", "replaces", "push_to_feed"], ["push_to_feed"])) return { ok: false };
+      if (!slugFits(slug, slugCap) || !isVersion(version) || !isGeneration(replaces)) return { ok: false };
+      if (push !== undefined && typeof push !== "boolean") return { ok: false };
+      return { ok: true, value: { tool, slug, version, replaces, push: push === undefined ? "use_default" : push ? "push" : "dont_push" } };
+    }
+    case TOOL_UNPUBLISH_POST: {
+      const { slug, replaces } = args;
+      return only(args, ["slug", "replaces"]) && slugFits(slug, slugCap) && isGeneration(replaces) ? { ok: true, value: { tool, slug, replaces } } : { ok: false };
+    }
+    case TOOL_RESTORE_VERSION:
+    case TOOL_WITHDRAW_VERSION: {
+      const { slug, version } = args;
+      return only(args, ["slug", "version"]) && slugFits(slug, slugCap) && isVersion(version) ? { ok: true, value: { tool, slug, version } } : { ok: false };
+    }
+    default:
+      return { ok: false };
+  }
+}
+
+function slugFits(slug: unknown, slugCap: number | undefined): slug is string {
+  return typeof slug === "string" && slug.isWellFormed() && slugCap !== undefined && utf8Length(slug) <= slugCap;
+}
+
+function isVersion(v: unknown): v is string {
+  return typeof v === "string" && VERSION_ARG.test(v);
+}
+
+/** The generation the Owner read: a whole number from 0 (none) that JavaScript holds exactly. */
+function isGeneration(n: unknown): n is number {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+}
+
+/**
+ * The Owner check's answer as a refusal, or null to go on: claims for any
+ * Subject but the configured Owner are refused with the same fixed
+ * "refused" as every other refusal, whatever Scopes they carry.
+ */
+export function ownerRefusal(isOwner: Result<boolean>): CallAnswer | null {
+  if (isOwner.ok && isOwner.value) return null;
+  return refusedFor(isOwner.ok ? "not-owner" : `owner-check:${reasonOf(isOwner.error)}`);
+}
+
+/**
+ * The run's own credential for the draft check: the `d` member of the
+ * index signing key's private JWK, as text, never imported. Missing,
+ * unparseable or without a string `d`: "" (none), so the other nets still
+ * run. Publishing (PR 3) imports and checks the key itself.
+ */
+export function ownCredentialOf(signingKeyText: string | undefined): string {
+  if (signingKeyText === undefined) return "";
+  try {
+    const jwk: unknown = JSON.parse(signingKeyText);
+    const d = plainObject(jwk) ? jwk["d"] : undefined;
+    return typeof d === "string" && /^[A-Za-z0-9_-]{43}$/.test(d) ? d : "";
+  } catch {
+    return "";
+  }
+}
+
+export type Finding = { readonly path: string; readonly rule: string };
+
+/** The findings of the core's refusal: path and rule, nothing else. */
+export function findingsOf(error: BindingError): Finding[] | undefined {
+  return error.type === "Refused" ? error.detail.problems.map((p) => ({ path: p.path, rule: p.rule })) : undefined;
+}
+
+/** What a draft Tool answered, with a fixed reason for the log. */
+export type OwnerAnswer = { readonly result: ToolResult; readonly reason: string | null };
+
+const NOT_FOUND_ANSWER = okAnswer({ done: false, refusal: "not_found" });
+
+/** The diff, or null with `served_unavailable` when the published Post couldn't be read to diff against. */
+function against(diff: PostDiff | null): { diff: PostDiff | null; served_unavailable?: true } {
+  return diff === null ? { diff: null, served_unavailable: true } : { diff };
+}
+
+/** fugue.draft_post: stored, with its diff (`reason` says why there is none, for the log). */
+export function draftAnswer(draft: CheckedDraft, diff: PostDiff | null, reason: string | null): OwnerAnswer {
+  return { result: okAnswer({ stored: true, slug: draft.slug, version: draft.version, ...against(diff) }), reason };
+}
+
+/** fugue.draft_post refused by the core: its findings when it refused the draft, else internal. Nothing is stored either way. */
+export function refusedDraftAnswer(error: BindingError): OwnerAnswer {
+  const findings = findingsOf(error);
+  if (findings === undefined) return { result: INTERNAL, reason: reasonOf(error) };
+  return { result: okAnswer({ stored: false, findings }), reason: reasonOf(error) };
+}
+
+/** What a listed draft's slug and version may look like; the core checks the text itself on show and publish. */
+const SLUG_SHAPE = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const VERSION_SHAPE = /^[0-9a-f]{64}$/;
+
+export type DraftRow = { readonly slug: string; readonly version: string; readonly updated_at: number };
+
+/**
+ * fugue.drafts: the stored drafts' slugs, versions and times, by slug;
+ * `more` when there are more than listed. Versions are as stored:
+ * fugue.show_draft and publishing check the text again.
+ */
+export function draftsAnswer(rows: readonly DraftRow[], more: boolean): OwnerAnswer {
+  // A row planted in D1 could put any text in front of the Owner's agent:
+  // only a slug's shape and a version's shape are ever listed.
+  const drafts = rows
+    .filter((r) => SLUG_SHAPE.test(r.slug) && VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.updated_at))
+    .map((r) => ({ slug: r.slug, version: r.version, updated_at: r.updated_at }));
+  return { result: okAnswer(more ? { drafts, more: true } : { drafts }), reason: null };
+}
+
+/** fugue.show_draft: the draft checked again, with its diff. */
+export function showDraftAnswer(draft: CheckedDraft, diff: PostDiff | null, reason: string | null): OwnerAnswer {
+  return { result: okAnswer({ slug: draft.slug, version: draft.version, ...against(diff) }), reason };
+}
+
+/** A slug with no draft. */
+export function notFoundAnswer(): OwnerAnswer {
+  return { result: NOT_FOUND_ANSWER, reason: "no-draft" };
+}
+
+/** fugue.discard_draft: deleted. */
+export function discardedAnswer(): OwnerAnswer {
+  return { result: okAnswer({ done: true }), reason: null };
+}
+
+/**
+ * A stored draft the core no longer accepts (planted in D1, changed, or
+ * the rules moved), or a published Post that can't be read for the diff:
+ * unavailable, never echoed.
+ */
+export function unavailableAnswer(reason: string): OwnerAnswer {
+  return { result: UNAVAILABLE, reason };
+}

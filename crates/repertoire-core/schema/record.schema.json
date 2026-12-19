@@ -332,6 +332,9 @@
             "$ref": "#/$defs/Supersede"
           }
         },
+        "synthetic": {
+          "type": "boolean"
+        },
         "withdrawn": {
           "$ref": "#/$defs/Date"
         }

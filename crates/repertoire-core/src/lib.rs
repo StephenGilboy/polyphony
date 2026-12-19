@@ -19,7 +19,10 @@
 //! only from [`check_proposal`] and a [`SketchDraft`] only from
 //! [`check_sketch`]; all take bytes, and checked types have no
 //! `Deserialize`. A [`ClientLabel`] comes only from
-//! [`ClientLabel::from_name`].
+//! [`ClientLabel::from_name`]. Stored values come back only through the
+//! config-free readers of the bytes the core wrote: [`read_record`],
+//! [`read_stored_proposal`] (a Proposal with its reference, client and day)
+//! and [`read_sketch`].
 //!
 //! ```compile_fail
 //! let c: repertoire_core::RepertoireConfig = serde_json::from_str("{}").unwrap();
@@ -56,6 +59,7 @@ pub mod limits;
 mod pii;
 mod shareable;
 mod sketch;
+mod stored;
 mod synthetic;
 mod text;
 mod url;
@@ -73,10 +77,12 @@ pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use injection::{injection_net, joined_injection_net};
 pub use lesson::{
     ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,
-    Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, withdraw,
+    Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, read_record,
+    withdraw,
 };
 pub use shareable::{shareable_link, shareable_net};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
+pub use stored::{StoredProposal, read_sketch, read_stored_proposal};
 pub use synthetic::{Environment, Synthetic, deployable};
 pub use text::{
     AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,

@@ -1,0 +1,148 @@
+//! Repertoire for Workers (REP-0002, D-24, D-30): `repertoire-core`'s rules
+//! in one WASM build, so no Library rule is written in TypeScript. The
+//! Worker only reads, calls these and writes.
+//!
+//! Every entry point takes text and answers with one JSON envelope:
+//! `{"ok": true, "value": ...}` or `{"ok": false, "error": {"type": ...,
+//! "detail": ...}}`, the error being [`BindingError`]. Nothing panics on any
+//! input. The envelope is a typed `Serialize` value, never spliced text, and
+//! serde_json's `raw_value` is never used (RUSTSEC-2026-0649).
+//!
+//! - **Input goes in as text.** The config reaches the core's own strict
+//!   reader as the bytes the Worker was given, so a duplicate key, `-0` or
+//!   `1e3` is refused, never rewritten. No checked value is built in
+//!   TypeScript.
+//! - **Errors name nothing from the input.** `Refused` carries the core's
+//!   paths and rules, which never hold a sample.
+//! - **The environment is the Worker's own** (D-349): `local`, `staging`
+//!   or `production`, as the word itself, from the Worker's deploy
+//!   variable, never a caller's value. A synthetic value is refused in
+//!   production.
+//! - **Stored values come back only through the core's readers**: a
+//!   JSON array of the exact bytes the core wrote, each read strictly. The
+//!   viewer is the one trust-bearing value the Worker builds
+//!   ([`ViewerWire`]).
+//! - **Every string has a cap** ([`limits`]), checked here before anything
+//!   else and, before copying, in TypeScript, which asks [`oversized`] for
+//!   the answer.
+//!
+//! Each `#[wasm_bindgen]` item is a one-line adapter over a pure function
+//! that returns a `Result`; `exports.txt` lists them all.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+mod caps;
+mod config;
+mod envelope;
+mod proposals;
+mod reading;
+mod shelves;
+mod wire;
+
+pub use caps::{Limits, limits, oversized};
+pub use config::ThemesAnswer;
+pub use envelope::BindingError;
+pub use proposals::{MyProposal, ProposalSummary, Proposed};
+pub use reading::{LessonsAnswer, MAX_RECORDS_PER_CALL};
+pub use shelves::{AddedSketch, SketchesAnswer};
+pub use wire::{
+    ContextWire, EnvironmentWire, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
+    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire,
+};
+
+use envelope::answer;
+use wasm_bindgen::prelude::wasm_bindgen;
+
+/// Checks the Owner's Library config for `environment`: the checked
+/// `RepertoireConfig`, or every problem. A synthetic config is refused in
+/// production.
+#[wasm_bindgen]
+pub fn check_config(config: &str, environment: &str) -> String {
+    answer(config::check_config(config, environment))
+}
+
+/// The configured Theme vocabulary, in the config's order ([`ThemesAnswer`]),
+/// for `repertoire.themes`. Refused as [`check_config`] refuses.
+#[wasm_bindgen]
+pub fn themes(config: &str, environment: &str) -> String {
+    answer(config::themes(config, environment))
+}
+
+/// The Lessons `ids` as `viewer` may see them, in that order, and their
+/// framed text ([`LessonsAnswer`]). `records` holds the stored Lessons and
+/// those linked to or from them; a hidden or missing id is left out of
+/// both. `today` (`YYYY-MM-DD`) gives each Lesson's age.
+#[wasm_bindgen]
+pub fn lessons(viewer: &str, ids: &str, records: &str, today: &str, environment: &str) -> String {
+    answer(reading::lessons(viewer, ids, records, today, environment))
+}
+
+/// Lesson `id` as `viewer` may see it (`Lookup`): `not_found` for a hidden
+/// Lesson exactly as for a missing one.
+#[wasm_bindgen]
+pub fn lookup(viewer: &str, id: &str, records: &str, environment: &str) -> String {
+    answer(reading::lookup(viewer, id, records, environment))
+}
+
+/// Checks an agent's Sketch `draft` against `config` (both nets, D-346,
+/// D-347) and makes it with the id from `context`'s random bits, today's
+/// date and the label of the client that wrote it ([`AddedSketch`]): the
+/// bytes to store, exactly, and its reference. `context` is a
+/// [`ContextWire`]. A synthetic config or draft is refused in production.
+#[wasm_bindgen]
+pub fn add_sketch(config: &str, draft: &str, context: &str) -> String {
+    answer(shelves::add_sketch(config, draft, context))
+}
+
+/// Stored Sketches as readers see them, and their framed text
+/// ([`SketchesAnswer`]): `SKETCH_FRAMING` first, each naming the client
+/// that wrote it. No Sketches: the framing alone.
+#[wasm_bindgen]
+pub fn sketches(sketches: &str, environment: &str) -> String {
+    answer(shelves::sketches(sketches, environment))
+}
+
+/// Whether a Sketch last read on `last_read` has expired by `today`
+/// (`YYYY-MM-DD` each): unread for more than the config's
+/// `shelf_expiry_days` (D-348).
+#[wasm_bindgen]
+pub fn sketch_expired(last_read: &str, today: &str, config: &str, environment: &str) -> String {
+    answer(shelves::sketch_expired(
+        last_read,
+        today,
+        config,
+        environment,
+    ))
+}
+
+/// Checks an agent's `proposal` against `config` (both nets, D-347) and
+/// stores it with the reference from `context`'s random bits, today's date
+/// and the label of the client that proposed it ([`Proposed`]): the bytes
+/// to store, exactly, its reference and the core's security-change flag
+/// over `records` (the stored Lessons it links to). `context` is a
+/// [`ContextWire`]. A synthetic config or Proposal is refused in
+/// production.
+#[wasm_bindgen]
+pub fn propose(config: &str, proposal: &str, records: &str, context: &str) -> String {
+    answer(proposals::propose(config, proposal, records, context))
+}
+
+/// A stored Proposal as the proposer's own list shows it ([`MyProposal`]):
+/// reference, title and day. `stored` is the exact bytes [`propose`] gave.
+#[wasm_bindgen]
+pub fn my_proposal(stored: &str, environment: &str) -> String {
+    answer(proposals::my_proposal(stored, environment))
+}
+
+/// A stored Proposal as the Owner's list shows it ([`ProposalSummary`]):
+/// no title, text or review note. The security-change flag is recomputed
+/// from `config` and `records` at this call.
+#[wasm_bindgen]
+pub fn proposal_summary(config: &str, stored: &str, records: &str, environment: &str) -> String {
+    answer(proposals::proposal_summary(
+        config,
+        stored,
+        records,
+        environment,
+    ))
+}

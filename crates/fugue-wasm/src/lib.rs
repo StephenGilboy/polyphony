@@ -30,10 +30,12 @@
 #![deny(missing_docs)]
 
 mod config;
+mod drafts;
 mod envelope;
 mod feed;
 mod keys;
 mod moderation;
+mod owner_index;
 mod publishing;
 mod reading;
 mod responses;
@@ -45,6 +47,7 @@ mod wire;
 mod wire_limits;
 
 pub use config::Config;
+pub use drafts::{CheckedDraft, check_draft, is_owner, post_diff, post_diff_without_index};
 pub use envelope::BindingError;
 pub use feed::{
     AppendWire, FeedEntryWire, FeedItemWire, LoggedWire, PageQueryWire, PageWire, SeqRangeWire,
@@ -53,6 +56,11 @@ pub use feed::{
 pub use keys::{CursorKeyWire, CursorKeysWire, Keys};
 pub use moderation::{
     FactsWire, FloodStateWire, GateAnswer, flood_step, moderate, moderation_gate, sorter_schema,
+};
+pub use owner_index::{
+    NextIndex, NextIndexStatus, OwnerRun, assemble_signed_index, index_signing_input,
+    next_index_status, publish_first_index, publish_index, restore_draft,
+    restore_draft_without_index, unpublish_index,
 };
 pub use publishing::{
     Index, TextMarkdown, accept_post, check_note, check_post, first_index_entry,
@@ -64,8 +72,8 @@ pub use reading::{
     public_post,
 };
 pub use responses::{
-    AcceptedResponse, CallWire, CountsWire, SenderWire, accept_response, response_limits,
-    tally_limits,
+    AcceptedResponse, CallSender, CallWire, CountsWire, SenderWire, accept_response, call_sender,
+    limit_message, pending_disposition, response_limits, tally_limits,
 };
 pub use retention::{RetentionFactsWire, drop_count_expired, duplicate_key_expired, retention};
 pub use search::{

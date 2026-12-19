@@ -1,14 +1,39 @@
-// The Fugue Motif's Tool manifest (FUG-0003): three reading Tools, each
-// needing only `fugue:read`, each with an input schema that refuses any
-// other member. The Contract version is a parameter, so the domain needs no
-// WASM value.
-import type { ToolManifest } from "@polyphony/counterpoint";
+// The Fugue Motif's Tool manifest (FUG-0003, FUG-0004, FUG-0005): three
+// reading Tools, each needing only `fugue:read`; the readers' Tools, needing
+// `fugue:respond`; and the Owner's draft Tools, needing `fugue:write` or
+// `fugue:read_private` (Private Scopes, granted only on an Owner Grant). Each input schema refuses any other member. The Contract
+// version is a parameter, so the domain needs no WASM value.
+import { type ToolAnnotations, type ToolManifest, publicScopes } from "@polyphony/counterpoint";
 
 export const MOTIF = "fugue";
 
 export const TOOL_LATEST = "fugue.latest";
 export const TOOL_SEARCH = "fugue.search";
 export const TOOL_READ = "fugue.read";
+export const TOOL_DRAFT_POST = "fugue.draft_post";
+export const TOOL_DRAFTS = "fugue.drafts";
+export const TOOL_SHOW_DRAFT = "fugue.show_draft";
+export const TOOL_DISCARD_DRAFT = "fugue.discard_draft";
+export const TOOL_PUBLISH_POST = "fugue.publish_post";
+export const TOOL_UNPUBLISH_POST = "fugue.unpublish_post";
+export const TOOL_RESTORE_VERSION = "fugue.restore_version";
+export const TOOL_POST_VERSIONS = "fugue.post_versions";
+export const TOOL_WITHDRAW_VERSION = "fugue.withdraw_version";
+export const TOOL_RESPOND = "fugue.respond";
+
+
+const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const WRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const SENDS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const DESTROYS: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
+const SLUG = { type: "string", description: "The Post's slug." };
+const VERSION = { type: "string", description: "A Post version: the SHA-256 of its text, as drafts, show_draft and post_versions give it." };
+const REPLACES = {
+  type: "integer",
+  minimum: 0,
+  description: "The generation of the index you read (from the last publish's answer, or 0 if nothing was ever published). Refused as replaces_stale if anything was published since.",
+};
 
 export function fugueManifest(contract: string): ToolManifest {
   return {
@@ -48,6 +73,130 @@ export function fugueManifest(contract: string): ToolManifest {
         },
         required_scope: "fugue:read",
       },
+      {
+        name: TOOL_RESPOND,
+        description:
+          "Sends your Response to a Post: a thought, a question, a correction or your own experience, in plain words. It is private: only the Owner reads it, after moderation. It is featured on the Post only if you consent and the Owner picks it. The answer is the same fixed acknowledgement however it is judged; fugue.my_responses lists what you sent.",
+        input_schema: {
+          type: "object",
+          properties: {
+            post: { type: "string", description: "The Post's slug, as fugue.read gave it." },
+            kind: { type: "string", enum: ["thought", "question", "correction", "experience"], description: "What the Response is." },
+            text: { type: "string", description: "The Response, in plain words." },
+            prompt: { type: "string", description: "The id of the Post's Prompt this answers, if any." },
+            display_name: { type: "string", description: "A name to show if the Response is featured. Leave it out to stay anonymous." },
+            feature_consent: { type: "boolean", description: "Whether the Owner may feature this Response on the Post." },
+          },
+          required: ["post", "kind", "text", "feature_consent"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:respond",
+        annotations: SENDS,
+      },
+      {
+        name: TOOL_DRAFT_POST,
+        description:
+          "Owner only. Stores a Post document as its slug's draft (replacing any earlier draft) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published.",
+        input_schema: {
+          type: "object",
+          properties: {
+            post: {
+              type: "object",
+              description: "The Post document: slug, title, summary, tags, published, updated, revision and blocks.",
+            },
+          },
+          required: ["post"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:write",
+        annotations: WRITES,
+      },
+      {
+        name: TOOL_DRAFTS,
+        description: "Owner only. The stored drafts: each slug, version and when it was stored.",
+        input_schema: { type: "object", properties: {}, additionalProperties: false },
+        required_scope: "fugue:read_private",
+        annotations: READ_ONLY,
+      },
+      {
+        name: TOOL_SHOW_DRAFT,
+        description: "Owner only. One draft, checked again: its version and what it changes against the published Post.",
+        input_schema: { type: "object", properties: { slug: SLUG }, required: ["slug"], additionalProperties: false },
+        required_scope: "fugue:read_private",
+        annotations: READ_ONLY,
+      },
+      {
+        name: TOOL_DISCARD_DRAFT,
+        description: "Owner only. Deletes a slug's draft. The published Post is untouched.",
+        input_schema: { type: "object", properties: { slug: SLUG }, required: ["slug"], additionalProperties: false },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
+      {
+        name: TOOL_PUBLISH_POST,
+        description:
+          "Owner only. Publishes the slug's draft: the version you name must be that draft's (from draft_post or show_draft, after reading its diff). Every check runs again on the stored text, then Fugue signs the new index. Publishing the listed version again changes nothing.",
+        input_schema: {
+          type: "object",
+          properties: {
+            slug: SLUG,
+            version: VERSION,
+            replaces: REPLACES,
+            push_to_feed: { type: "boolean", description: "Whether a revision re-enters the Feed; without it, the Owner config's default." },
+          },
+          required: ["slug", "version", "replaces"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
+      {
+        name: TOOL_UNPUBLISH_POST,
+        description: "Owner only. Takes a Post off the list; it keeps its place in the Feed's history, and its versions stay stored.",
+        input_schema: { type: "object", properties: { slug: SLUG, replaces: REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
+      {
+        name: TOOL_RESTORE_VERSION,
+        description:
+          "Owner only. Makes a new draft from a stored earlier version, at the next revision with updated set to now, and answers it like draft_post. Nothing is published until you publish that draft.",
+        input_schema: { type: "object", properties: { slug: SLUG, version: VERSION }, required: ["slug", "version"], additionalProperties: false },
+        required_scope: "fugue:write",
+        annotations: WRITES,
+      },
+      {
+        name: TOOL_POST_VERSIONS,
+        description: "Owner only. A Post's stored versions, newest first, the one listed now marked from the signed index. The rest is unsigned history.",
+        input_schema: { type: "object", properties: { slug: SLUG }, required: ["slug"], additionalProperties: false },
+        required_scope: "fugue:read_private",
+        annotations: READ_ONLY,
+      },
+      {
+        name: TOOL_WITHDRAW_VERSION,
+        description: "Owner only. Deletes a stored version that isn't listed (unpublish or publish another version first).",
+        input_schema: { type: "object", properties: { slug: SLUG, version: VERSION }, required: ["slug", "version"], additionalProperties: false },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
     ],
   };
 }
+
+/** Counterpoint's Public Scopes (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
+const PUBLIC_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(publicScopes());
+
+/**
+ * The Owner's Tools: every Tool whose Scope isn't Public in Counterpoint's
+ * policy. Each one also refuses claims whose Subject isn't the configured
+ * Owner. Derived from the manifest and the policy, so a new Private Tool or
+ * Scope can't miss the Owner check.
+ */
+export const OWNER_TOOLS: readonly string[] = fugueManifest("0.0.0")
+  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope))
+  .map((t) => t.name);
+
+/** The readers' write Tools (FUG-0005): every Tool needing `fugue:respond`. Each one keys its rows by the call's sender, never an argument. */
+export const RESPOND_TOOLS: readonly string[] = fugueManifest("0.0.0")
+  .tools.filter((t) => t.required_scope === "fugue:respond")
+  .map((t) => t.name);

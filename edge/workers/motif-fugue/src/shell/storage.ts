@@ -16,6 +16,12 @@ import {
   indexAtLeast,
   verifyPostIndex,
 } from "@polyphony/fugue";
+
+/** The index as the Owner's Tools build on it: verified, with the stored object's etag for the swap. */
+export type OwnerIndexRead =
+  | { readonly kind: "ok"; readonly index: PostIndex; readonly etag: string; readonly floor: number }
+  | { readonly kind: "none"; readonly floor: number }
+  | { readonly kind: "unavailable"; readonly reason: string };
 import { reasonOf } from "../domain/tools.ts";
 
 /** The most rows each of fugue.read's answer reads may hold (the package's `limits().items.public_post`). */
@@ -34,7 +40,15 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
 }
 export interface R2Bucket {
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  get(key: string): Promise<{ text(): Promise<string>; readonly etag: string } | null>;
+  /** With `onlyIf`, null (and nothing stored) when the condition fails. */
+  put(key: string, value: string, options?: { onlyIf?: { etagMatches: string } | Headers }): Promise<unknown>;
+  delete(key: string): Promise<void>;
+}
+
+/** The part of a Queue producer binding Fugue uses (FUG-0005: the moderation Queue). */
+export interface Queue {
+  send(body: unknown): Promise<unknown>;
 }
 
 export const INDEX_KEY = "index/current";
@@ -345,6 +359,217 @@ export class FugueStore {
     const r = await this.db.prepare("SELECT body, body_sha256 FROM notes WHERE id = ?1 LIMIT 1").bind(id).first<{ body: string; body_sha256: string }>();
     return r ?? undefined;
   }
+
+  // --------------------------------------------- the Owner's publishing (FUG-0004)
+
+  /**
+   * The index a publish builds on: the stored object read once, verified
+   * against the floor with no cache, and its etag kept so the swap writes
+   * only if it is still that object. "none" only while the floor is 0 (no
+   * index was ever swapped in); a missing index above floor 0 was lost or
+   * deleted, so it is unavailable like an unverifiable or gone-back one, and
+   * no Owner Tool acts on it.
+   */
+  async ownerIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<OwnerIndexRead> {
+    let o: { text(): Promise<string>; readonly etag: string } | null;
+    let text: string | undefined;
+    try {
+      o = await this.posts.get(INDEX_KEY);
+      text = o === null ? undefined : await o.text();
+    } catch {
+      return { kind: "unavailable", reason: "storage" };
+    }
+    const floor = await this.floor();
+    if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
+    if (o === null || text === undefined) return floor === 0 ? { kind: "none", floor } : { kind: "unavailable", reason: "index-missing" };
+    const verified = await verifyPostIndex(text, keys, environment, floor);
+    if (!verified.ok) return { kind: "unavailable", reason: `index:${reasonOf(verified.error)}` };
+    return { kind: "ok", index: verified.value, etag: o.etag, floor };
+  }
+
+  /** Stores a Post version's text under its hash; always written, so a racing withdraw can't leave a listed version missing. */
+  async putPost(version: string, text: string): Promise<void> {
+    await this.posts.put(postKey(version), text);
+  }
+
+  /**
+   * Swaps in the signed index `text` only if the stored one is still the
+   * one read (`etag`), or, with none read, only if there still is none
+   * (create-only, `If-None-Match: *`). False when another write won.
+   */
+  async swapIndex(text: string, etag: string | undefined): Promise<boolean> {
+    const onlyIf = etag === undefined ? new Headers({ "If-None-Match": "*" }) : { etagMatches: etag };
+    return (await this.posts.put(INDEX_KEY, text, { onlyIf })) !== null;
+  }
+
+  /** Records that `version` of `slug` was listed by `generation` at `at` (unsigned history, D-232). */
+  async recordListed(slug: string, version: string, at: number, generation: number): Promise<void> {
+    await this.db
+      .prepare("INSERT INTO post_history (slug, version, published_at, generation) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING")
+      .bind(slug, version, at, generation)
+      .run();
+  }
+
+  /** Drops `slug`'s draft only if it is still `version` (a newer draft stays). */
+  async dropDraftIf(slug: string, version: string): Promise<void> {
+    await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 AND body_sha256 = ?2").bind(slug, version).run();
+  }
+
+  /** `slug`'s history rows, newest first, at most `limit`. */
+  async history(slug: string, limit: number): Promise<{ version: string; published_at: number; generation: number }[]> {
+    const r = await this.db
+      .prepare("SELECT version, max(published_at) AS published_at, max(generation) AS generation FROM post_history WHERE slug = ?1 GROUP BY version ORDER BY generation DESC LIMIT ?2")
+      .bind(slug, limit)
+      .all<{ version: string; published_at: number; generation: number }>();
+    return r.results;
+  }
+
+  /** Whether `version` of `slug` was ever listed (a history row). */
+  async wasListed(slug: string, version: string): Promise<boolean> {
+    const r = await this.db.prepare("SELECT 1 AS n FROM post_history WHERE slug = ?1 AND version = ?2 LIMIT 1").bind(slug, version).first<{ n: number }>();
+    return r !== null;
+  }
+
+  /** Deletes a stored version's text and its history rows. */
+  async withdraw(slug: string, version: string): Promise<void> {
+    await this.posts.delete(postKey(version));
+    await this.db.prepare("DELETE FROM post_history WHERE slug = ?1 AND version = ?2").bind(slug, version).run();
+  }
+
+  // ------------------------------------------------- the Owner's drafts (FUG-0004)
+
+  /** Stores `body` (the core's canonical text) as `slug`'s draft, replacing any earlier one. */
+  async putDraft(slug: string, body: string, version: string, at: number): Promise<void> {
+    await this.db
+      .prepare(
+        "INSERT INTO post_drafts (slug, body, body_sha256, updated_at) VALUES (?1, ?2, ?3, ?4) " +
+          "ON CONFLICT (slug) DO UPDATE SET body = excluded.body, body_sha256 = excluded.body_sha256, updated_at = excluded.updated_at",
+      )
+      .bind(slug, body, version, at)
+      .run();
+  }
+
+  /** `slug`'s stored draft text, or undefined. The stored hash is never trusted: the core hashes the text again. */
+  async draft(slug: string): Promise<string | undefined> {
+    const r = await this.db.prepare("SELECT body FROM post_drafts WHERE slug = ?1 LIMIT 1").bind(slug).first<{ body: unknown }>();
+    return r !== null && typeof r.body === "string" ? r.body : undefined;
+  }
+
+  /** At most `limit` drafts' slugs, stored versions and times, by slug. */
+  async drafts(limit: number): Promise<{ slug: string; version: string; updated_at: number }[]> {
+    const r = await this.db
+      .prepare("SELECT slug, body_sha256 AS version, updated_at FROM post_drafts ORDER BY slug LIMIT ?1")
+      .bind(limit)
+      .all<{ slug: string; version: string; updated_at: number }>();
+    return r.results;
+  }
+
+  /** Deletes `slug`'s draft. Whether there was one. */
+  async discardDraft(slug: string): Promise<boolean> {
+    const r = await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 RETURNING slug").bind(slug).all<{ slug: string }>();
+    return r.results.length > 0;
+  }
+
+  // ------------------------------------------------- readers' words (FUG-0005)
+
+  /**
+   * Stores a Response and its duplicate key in one transaction. The key's
+   * primary key decides between two identical sends: the second is
+   * `duplicate` and stores nothing. Any other failure throws.
+   */
+  async storeResponse(r: StoredResponse, expired?: number): Promise<"stored" | "duplicate"> {
+    // An expired key is deleted first, only if it is still the one read
+    // (same stored_at), so a racing fresh key is never removed.
+    const clear = expired === undefined ? [] : [this.db.prepare("DELETE FROM duplicate_keys WHERE key = ?1 AND stored_at = ?2").bind(r.duplicate_key, expired)];
+    try {
+      await this.db.batch([
+        ...clear,
+        this.db.prepare("INSERT INTO duplicate_keys (key, stored_at) VALUES (?1, ?2)").bind(r.duplicate_key, r.arrived),
+        this.db
+          .prepare("INSERT INTO responses (id, post, sender_key, ip_key, row, disposition, featured, arrived, handled, queued_at, duplicate_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, NULL, NULL, ?8)")
+          .bind(r.id, r.post, r.sender_key, r.ip_key, r.row, r.disposition, r.arrived, r.duplicate_key),
+      ]);
+      return "stored";
+    } catch (e) {
+      if (isDuplicateKeyClash(e)) return "duplicate";
+      throw e;
+    }
+  }
+
+  /** When the duplicate key `key` was stored, if it is. */
+  async duplicateStoredAt(key: string): Promise<number | undefined> {
+    const r = await this.db.prepare("SELECT stored_at FROM duplicate_keys WHERE key = ?1 LIMIT 1").bind(key).first<{ stored_at: number }>();
+    return r?.stored_at;
+  }
+
+  /**
+   * Reserves one send in the Send log and reads, in the same transaction,
+   * the counts the limits need (this send included): the sender's sends of
+   * `kind` to `post` and to any Post since `hourStart` and `dayStart`, and
+   * everyone's sends of `kind` since `utcDayStart`. Gives the reservation's
+   * row id, to release it if the core refuses.
+   */
+  async reserve(kind: SendKind, senderKey: string, post: string, at: number, since: Windows): Promise<Reserved> {
+    const [inserted, mine, everyone] = await this.db.batch([
+      this.db.prepare("INSERT INTO sends (kind, sender_key, post, at) VALUES (?1, ?2, ?3, ?4) RETURNING rowid AS id").bind(kind, senderKey, post, at),
+      this.db
+        .prepare(
+          "SELECT COALESCE(SUM(post = ?3 AND at >= ?4), 0) AS post_hour, COUNT(post = ?3 OR NULL) AS post_day, COALESCE(SUM(at >= ?4), 0) AS all_hour, COUNT(*) AS all_day FROM sends WHERE kind = ?1 AND sender_key = ?2 AND at >= ?5",
+        )
+        .bind(kind, senderKey, post, since.hour, since.day),
+      this.db.prepare("SELECT COUNT(*) AS n FROM sends WHERE kind = ?1 AND at >= ?2").bind(kind, since.utcDay),
+    ]);
+    const id = rowsOf<{ id: number }>(inserted)[0]?.id;
+    const c = rowsOf<SendCounts>(mine)[0];
+    const n = rowsOf<{ n: number }>(everyone)[0]?.n;
+    if (id === undefined || c === undefined || n === undefined) throw new Error("reservation not read back");
+    return { id, counts: c, everyone: n };
+  }
+
+  /** Releases a reservation the core refused. */
+  async release(id: number): Promise<void> {
+    await this.db.prepare("DELETE FROM sends WHERE rowid = ?1").bind(id).run();
+  }
+
+  /** Records that the Response `id`'s moderation job is on the Queue. */
+  async markQueued(id: string, at: number): Promise<void> {
+    await this.db.prepare("UPDATE responses SET queued_at = ?2 WHERE id = ?1 AND queued_at IS NULL").bind(id, at).run();
+  }
+
+  /** Undoes a stored Response whose Queue send failed: it and its duplicate key, in one transaction. */
+  async unstoreResponse(id: string, duplicateKey: string): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM duplicate_keys WHERE key = ?1").bind(duplicateKey),
+      this.db.prepare("DELETE FROM responses WHERE id = ?1").bind(id),
+    ]);
+  }
+}
+
+/** What a Send log row records. */
+export type SendKind = "response" | "reaction" | "vote";
+/** The window starts the limits count from, in Unix seconds. */
+export type Windows = { readonly hour: number; readonly day: number; readonly utcDay: number };
+/** A sender's sends of one kind, this one included. */
+export type SendCounts = { readonly post_hour: number; readonly post_day: number; readonly all_hour: number; readonly all_day: number };
+/** A reservation: its row id, the sender's counts and everyone's count today, each including it. */
+export type Reserved = { readonly id: number; readonly counts: SendCounts; readonly everyone: number };
+
+/** A Response row as fugue.respond stores it: `row` is the core's Response JSON, `disposition` the core's pending word. */
+export type StoredResponse = {
+  readonly id: string;
+  readonly post: string;
+  readonly sender_key: string;
+  readonly ip_key: string | null;
+  readonly row: string;
+  readonly disposition: string;
+  readonly arrived: number;
+  readonly duplicate_key: string;
+};
+
+/** Whether a D1 failure is the duplicate key's primary key refusing a second row, and nothing else. */
+function isDuplicateKeyClash(e: unknown): boolean {
+  const message = e instanceof Error ? `${e.message} ${e.cause instanceof Error ? e.cause.message : ""}` : "";
+  return message.includes("UNIQUE constraint failed: duplicate_keys.key");
 }
 
 function rowsOf<T>(result: unknown): T[] {

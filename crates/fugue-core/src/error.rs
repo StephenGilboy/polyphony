@@ -164,6 +164,9 @@ pub enum Rule {
     WrongEnvironment,
     /// A Post the Post index doesn't list.
     NotListed,
+    /// A publish or unpublish whose `replaces` is not the current index's
+    /// generation (0 for none): someone else published since the Owner read.
+    ReplacesStale,
     /// A Post version whose SHA-256 is not the one the Post index lists.
     HashMismatch,
     /// A Post version whose slug is not the one the Post index lists.
@@ -252,6 +255,21 @@ pub enum Rule {
     SyncOutOfOrder,
     /// There were more problems than `MAX_PROBLEMS`.
     TooManyProblems,
+    /// A credential shape: a token, a private key block, a JWK private
+    /// member or an AWS access key id (FUG-0004).
+    CredentialShape,
+    /// 32 or more of `A-Za-z0-9_-` in a row, outside a link URL: most bearer
+    /// secrets, and also hashes and long names (FUG-0004).
+    LongOpaqueRun,
+    /// The run's own credential (the index signing key) (FUG-0004).
+    RunCredential,
+    /// A published or updated time later than now plus the configured skew
+    /// (FUG-0004).
+    DateInFuture,
+    /// A `synthetic-` slug in production (FUG-0004).
+    SyntheticSlug,
+    /// Stored bytes that aren't the Post's canonical document (FUG-0004).
+    NotCanonical,
 }
 
 impl Rule {
@@ -303,6 +321,7 @@ impl Rule {
             Self::NoteOneTextBlock => "note_one_text_block",
             Self::WrongEnvironment => "wrong_environment",
             Self::NotListed => "not_listed",
+            Self::ReplacesStale => "replaces_stale",
             Self::HashMismatch => "hash_mismatch",
             Self::SlugMismatch => "slug_mismatch",
             Self::RevisionMismatch => "revision_mismatch",
@@ -346,6 +365,12 @@ impl Rule {
             Self::MissingVersion => "missing_version",
             Self::SyncOutOfOrder => "sync_out_of_order",
             Self::TooManyProblems => "too_many_problems",
+            Self::CredentialShape => "credential_shape",
+            Self::LongOpaqueRun => "long_opaque_run",
+            Self::RunCredential => "run_credential",
+            Self::DateInFuture => "date_in_future",
+            Self::SyntheticSlug => "synthetic_slug",
+            Self::NotCanonical => "not_canonical",
         }
     }
 

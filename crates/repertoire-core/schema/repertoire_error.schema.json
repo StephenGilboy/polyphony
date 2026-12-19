@@ -275,6 +275,11 @@
           "description": "One of the Owner's private terms.",
           "type": "string",
           "const": "private_term"
+        },
+        {
+          "description": "Stored bytes that are not the exact spelling the core writes.",
+          "type": "string",
+          "const": "not_canonical"
         }
       ]
     }

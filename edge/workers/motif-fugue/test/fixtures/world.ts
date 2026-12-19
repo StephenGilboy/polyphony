@@ -23,6 +23,8 @@ export const POSTS = base.POSTS as unknown as {
 
 export const MANIFEST = fugueManifest(CONTRACT_VERSION);
 export const TOOLS = MANIFEST.tools.map((t) => t.name);
+/** The three reading Tools (FUG-0003); the rest are the Owner's (FUG-0004). */
+export const READ_TOOLS = ["fugue.latest", "fugue.search", "fugue.read"];
 
 /** Claims for Fugue with `fugue:read`, issued now. */
 export function fugueClaims(over: Partial<TestClaims> = {}): TestClaims {
@@ -180,7 +182,7 @@ export async function seedNote(id: string, words: string, publishedAt: number, o
 
 // ------------------------------------------------------------- reset
 
-const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys"];
+const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends"];
 
 /** Empties D1 and R2, and puts back the two one-row tables' rows. */
 export async function reset(): Promise<void> {

@@ -137,6 +137,8 @@ pub enum Rule {
     LongOpaqueRun,
     /// One of the Owner's private terms.
     PrivateTerm,
+    /// Stored bytes that are not the exact spelling the core writes.
+    NotCanonical,
 }
 
 impl Rule {
@@ -194,6 +196,7 @@ impl Rule {
             Self::CredentialShape => "credential_shape",
             Self::LongOpaqueRun => "long_opaque_run",
             Self::PrivateTerm => "private_term",
+            Self::NotCanonical => "not_canonical",
         }
     }
 }
