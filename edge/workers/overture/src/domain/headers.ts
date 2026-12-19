@@ -16,6 +16,17 @@ export const CSP = [
   "trusted-types 'none'",
 ].join("; ");
 
+/**
+ * The chat page's CSP (OVT-0006, D-86): the page CSP plus Turnstile's origin
+ * for its script and its frame, and the site itself for the chat's fetches.
+ * Trusted Types stay 'none': Turnstile's script needs no HTML sink (checked
+ * in Chromium, 2026-12-19), and the chat builds answers from DOM nodes.
+ */
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+export const CHAT_CSP = CSP.replace("script-src 'self'", `script-src 'self' ${TURNSTILE_ORIGIN}`)
+  .replace("connect-src 'none'", "connect-src 'self'")
+  .replace("img-src 'none'", `img-src 'none'; frame-src ${TURNSTILE_ORIGIN}`);
+
 export const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=(), clipboard-write=(self)";
 
 /** One year, never includeSubDomains or preload: HSTS is the host's call (D-44, D-262). */
@@ -26,9 +37,9 @@ export const ALLOW = "GET, HEAD";
 /** Pages and assets revalidate every time, so a page's SRI hashes and the assets it names never come from different deploys out of a cache. */
 const REVALIDATE = "public, max-age=0, must-revalidate";
 
-export function securityHeaders(hsts: boolean): Record<string, string> {
+export function securityHeaders(hsts: boolean, csp: string = CSP): Record<string, string> {
   return {
-    "content-security-policy": CSP,
+    "content-security-policy": csp,
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "permissions-policy": PERMISSIONS_POLICY,
@@ -37,9 +48,10 @@ export function securityHeaders(hsts: boolean): Record<string, string> {
   };
 }
 
-export function pageHeaders(format: Format, hsts: boolean): Record<string, string> {
+/** A page's headers; the chat page (only) gets the chat CSP. */
+export function pageHeaders(format: Format, hsts: boolean, page: "chat" | "page" = "page"): Record<string, string> {
   return {
-    ...securityHeaders(hsts),
+    ...securityHeaders(hsts, page === "chat" ? CHAT_CSP : CSP),
     "content-type": format === "html" ? "text/html; charset=utf-8" : "text/markdown; charset=utf-8",
     vary: "Accept",
     "cache-control": REVALIDATE,
