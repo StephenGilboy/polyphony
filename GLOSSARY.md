@@ -286,6 +286,7 @@ Fugue's words (D-110 to D-119).
 | **Evidence** | `Evidence` | Up to five items behind a Lesson: a link to an allowlisted host, or a sentence describing private evidence without identifying it. |
 | **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
 | **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
+| **Record** | `Record`, `read_record` | A stored Lesson, published or withdrawn (a tombstone), as the core wrote it; read back only through `read_record`, without the config (REP-0002). |
 | **Stored Proposal** | `StoredProposal`, `read_stored_proposal` | A Proposal as Repertoire keeps it: with its random reference, the client that proposed it and the day, in the exact bytes the core wrote. Read back without the config; any other spelling is refused (REP-0002). |
 | **Withdrawal** | `Withdrawal`, `WithdrawalReason` | The Owner removing a Lesson's text (privacy, harmful, mistaken, duplicate); its id stays as a tombstone. The only deletion of a Lesson. |
 | **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference (`P-` and ten base32 characters) until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
