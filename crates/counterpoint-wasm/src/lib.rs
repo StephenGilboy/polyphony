@@ -56,9 +56,9 @@ pub use owner_totp::{
     failure_window_start, owner_totp_source, pending_expired,
 };
 pub use policy::{
-    chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
-    normalise_email, owner_subject, public_scopes, split_scope_request, subject_id_from_digest,
-    subject_kind,
+    chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
+    is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,
+    subject_id_from_digest, subject_kind,
 };
 pub use retention::{
     forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,

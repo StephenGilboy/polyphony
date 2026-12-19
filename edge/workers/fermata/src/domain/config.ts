@@ -6,7 +6,7 @@
 // and the Owner check need Web Crypto, so the shell does them
 // (src/shell/startup.ts). Nothing has a default. FER-0004 adds the OAuth
 // issuer and the one resource, both from the deploy (D-104, D-255).
-import { type Lifetimes, parseLifetimes, parseOwnerSubject } from "@polyphony/counterpoint";
+import { type Lifetimes, liveScopes, parseLifetimes, parseOwnerSubject } from "@polyphony/counterpoint";
 import { isTestKey } from "./sign_in/turnstile.ts";
 
 /** The environments Fermata serves: exactly these. */
@@ -25,7 +25,32 @@ export type FermataConfig = {
   readonly issuer: string;
   /** The one resource and token audience: this environment's MCP URL, from the deploy. */
   readonly resource: string;
+  /** The Motifs live in this environment, as Motif ids (D-379): only their Scopes are offered, granted and accepted. */
+  readonly liveMotifs: readonly string[];
 };
+
+/** A live component that is a Motif is named `motif-<id>` (the Worker's folder name, D-379). */
+const MOTIF_PREFIX = "motif-";
+
+/**
+ * The live Motifs from the deploy's live-components list (`{{live-components}}`,
+ * OVT-0009, D-379): a JSON array of component names, none repeated; each
+ * `motif-<id>` entry is Motif `<id>`, which Counterpoint must accept as a
+ * Motif id. Anything else is a problem, never an empty list.
+ */
+export function readLiveMotifs(raw: unknown): readonly string[] | undefined {
+  if (!present(raw)) return undefined;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(v) || !v.every((c) => typeof c === "string" && c !== "") || new Set(v).size !== v.length) return undefined;
+  const motifs = (v as string[]).filter((c) => c.startsWith(MOTIF_PREFIX)).map((c) => c.slice(MOTIF_PREFIX.length));
+  // Counterpoint refuses a malformed Motif id; nothing is skipped.
+  return liveScopes("", motifs).ok ? Object.freeze(motifs) : undefined;
+}
 
 const HTTPS_URL = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?:\/[^?#\s]*)?$/;
 
@@ -76,14 +101,17 @@ export function readConfig(env: Readonly<Record<string, unknown>>): ConfigRead {
   const issuerUrl = httpsUrl(env["FERMATA_ISSUER"]);
   if (issuerUrl === undefined || issuerUrl.pathname !== "/oauth" || (resourceUrl !== undefined && issuerUrl.origin !== resourceUrl.origin)) problems.push("FERMATA_ISSUER");
 
+  const liveMotifs = readLiveMotifs(env["LIVE_COMPONENTS"]);
+  if (liveMotifs === undefined) problems.push("LIVE_COMPONENTS");
+
   // D-267: Cloudflare's public test keys pass anyone's Turnstile, so a production Fermata holding one doesn't start.
   if (environment === "production") for (const k of ["TURNSTILE_SITEKEY", "TURNSTILE_SECRET"]) if (typeof env[k] === "string" && isTestKey(env[k])) problems.push(k);
 
-  if (problems.length > 0 || !served || !present(pepper) || !present(ownerEmail) || owner === undefined || !owner.ok || lifetimes === undefined || !lifetimes.ok || issuerUrl === undefined || resourceUrl === undefined) {
+  if (problems.length > 0 || !served || !present(pepper) || !present(ownerEmail) || owner === undefined || !owner.ok || lifetimes === undefined || !lifetimes.ok || issuerUrl === undefined || resourceUrl === undefined || liveMotifs === undefined) {
     return { ok: false, problems };
   }
   return {
     ok: true,
-    value: { environment, pepper, ownerEmail, ownerSubjectId: owner.value, lifetimes: lifetimes.value, issuer: issuerUrl.href, resource: resourceUrl.href },
+    value: { environment, pepper, ownerEmail, ownerSubjectId: owner.value, lifetimes: lifetimes.value, issuer: issuerUrl.href, resource: resourceUrl.href, liveMotifs },
   };
 }

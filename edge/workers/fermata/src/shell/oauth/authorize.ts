@@ -56,7 +56,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   const preview = async (email: string): Promise<Preview> => {
     const subject = await f.subjectFor(email);
     if (!subject.ok) return Object.freeze({ kind: "Refused" as const, error: "address_refused" as const });
-    const d = decideAuthorization(subject.value, requested, f.ownerSubjectId);
+    const d = decideAuthorization(subject.value, requested, f.ownerSubjectId, f.liveMotifs);
     if (d.kind === "Complete") return Object.freeze({ kind: "Granted" as const, scopes: d.scopes });
     return d;
   };
@@ -76,7 +76,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
     return unavailableNow();
   }
 
-  const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId);
+  const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId, f.liveMotifs);
   if (decision.kind === "Refused") return back(ar, decision.error);
   // The mark comes from this read, the one that found Lockdown off: work begun now never makes a Grant after a later press (D-360).
   const lockdown = await lockdownRead(db);

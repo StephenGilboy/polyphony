@@ -3,7 +3,8 @@
 // kind and writing nothing:
 //   metadata        Cadence's protected resource metadata and Fermata's
 //                   authorization-server metadata are served, name each other
-//                   on this host, and every URL in them is https
+//                   on this host, every URL in them is https, and both offer
+//                   exactly the deployed Motifs' Public scopes (D-379)
 //   mcp-challenge   /mcp without a token answers 401 with a Bearer challenge
 //                   naming the metadata (serverInfo needs a token: not here)
 //   unrouted-paths  /mcpx, /oauthx and /MCP are never served: no 2xx, no
@@ -18,7 +19,7 @@
 // "none deployed". http:// isn't probed: the live checks request https only.
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { workerReason } from "../lib/http.mjs";
-import { fail, guarded, pass } from "../fermata/scenarios.mjs";
+import { fail, guarded, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
 
 const FERMATA_METADATA = "/.well-known/oauth-authorization-server/oauth";
 const metadataPath = async () => (await import("../../../edge/workers/cadence/src/domain/auth/metadata.ts")).METADATA_PATH;
@@ -36,7 +37,7 @@ const report = (bad, good) => (bad.length ? fail(bad.join("; ")) : pass(good.joi
 const scenario = (name, title, boundary, targets, run) => ({ id: `production.${name}`, title, boundary, environments: ["production"], needs: [], targets, run: guarded(run) });
 
 export const scenarios = [
-  scenario("metadata", "Given production, when a client fetches Cadence's and Fermata's metadata, then both are served, the resource is this host's /mcp, the issuer this host's /oauth, and every URL is https", "B1", deployed("cadence", "fermata"), async (ctx) => {
+  scenario("metadata", "Given production, when a client fetches Cadence's and Fermata's metadata, then both are served, the resource is this host's /mcp, the issuer this host's /oauth, every URL is https, and both offer exactly the deployed Motifs' Public scopes", "B1", deployed("cadence", "fermata"), async (ctx) => {
     const bad = [];
     const prm = await ctx.http.request(ctx.url(await metadataPath()));
     const p = parse(prm.body);
@@ -44,6 +45,8 @@ export const scenarios = [
     else {
       if (p.resource !== ctx.url("/mcp")) bad.push("resource is not this host's /mcp");
       if (!Array.isArray(p.authorization_servers) || p.authorization_servers.length !== 1 || p.authorization_servers[0] !== ctx.url("/oauth")) bad.push("authorization_servers is not exactly this host's /oauth");
+      // D-379 (FU-746): only the live Motifs' Public scopes, so a Grant never holds one that would wake later.
+      if (!sameScopes(p.scopes_supported, livePublicScopes(ctx.components.deployed))) bad.push("Cadence's scopes_supported is not exactly the deployed Motifs' Public scopes");
     }
     const as = await ctx.http.request(ctx.url(FERMATA_METADATA));
     const a = parse(as.body);
@@ -52,8 +55,9 @@ export const scenarios = [
       if (a.issuer !== ctx.url("/oauth")) bad.push("issuer is not this host's /oauth");
       const urls = Object.values(a).filter((v) => typeof v === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(v));
       if (urls.some((u) => !u.startsWith("https://"))) bad.push("a URL in Fermata's metadata is not https");
+      if (!sameScopes(a.scopes_supported, [...livePublicScopes(ctx.components.deployed), "offline_access"])) bad.push("Fermata's scopes_supported is not exactly the deployed Motifs' Public scopes and offline_access");
     }
-    return report(bad, ["200 for both; resource, authorization server and issuer on this host; https only"]);
+    return report(bad, ["200 for both; resource, authorization server and issuer on this host; https only; the deployed Motifs' Public scopes only"]);
   }),
   scenario("mcp-challenge", "Given production, when an MCP client sends initialize with no token, then Cadence answers 401 with a Bearer challenge naming this host's metadata", "B2", deployed("cadence"), async (ctx) => {
     const res = await ctx.http.request(ctx.url("/mcp"), { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: INITIALIZE });
