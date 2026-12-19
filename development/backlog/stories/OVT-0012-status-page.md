@@ -48,5 +48,8 @@ tasks:
 ## Intent
 Anyone can tell from a browser whether the parts of the site they can use are up, with the same access rule as the Tool, so nobody wonders "is it me or is it down" (D-385, D-61).
 
+## Notes
+- **From CTR-0009's plan (round 1):** CTR-0009's vocabulary rules refuse `site.status_summary` as D-382 describes it: a `site.*` kind with a Tool or Scope, a Tool whose Motif differs from the kind's prefix, a Scope of the reserved `cadence` (not in `SCOPE_POLICY` until CAD-0008), and liveness from `live`/the registry (which refuse `cadence`). This story amends those rules for a `site` kind that reads a Cadence Tool, with liveness taken from Cadence answering.
+
 ## Out of scope
 The Owner's reasons and history on the web (OVT-0013), alerts (FU-061), uptime history.

@@ -39,6 +39,7 @@ tasks:
 Give Overture one narrow, fast and safe way to read the data a page needs from several Motifs at once, where every rule (Scope, liveness, registry, Lockdown) is Cadence's and a slow Motif costs only its own Panel.
 
 ## Notes
+- **From CTR-0009's plan (round 1):** `plan_page` runs here, not in Overture. The page read takes the Page's Panel Blocks (`PageBlocks`) and a tier, builds the Viewer in Rust (`Viewer::public()`), plans with its live components and registry, reads only the kept Panels and returns the `PagePlan` with each Panel's result as one of Answered, Refused (the Motif answered `not_found` or `invalid_arguments`, or Cadence refused the read), Failed (no answer, deadline, `unavailable`, `internal`, Offline, or an answer `check_panel_answer` refuses), plus Lockdown and the state of every planned Motif (also for Panels Overture serves from a fresh Copy without a read). This replaces "a list of Panel reads" in the first acceptance line; this story's plan rewords it.
 - Don't start before D-379 (#373) is on `main`; it decides which Motifs are live. Add it to `decisions:` then.
 - Reading `cadence.motifs` through the page read is OVT-0012's, after CAD-0008 brings `cadence:read`.
 - OVT-0013 later adds a second Viewer source (the Owner's browser session) to this read; this story keeps the Scope set fixed to the public Viewer.
