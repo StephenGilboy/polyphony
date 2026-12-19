@@ -1,0 +1,28 @@
+[package]
+name = "repertoire-wasm"
+version = "0.1.0"
+description = "Repertoire for Workers: repertoire-core's rules in one WASM build, so no Library rule is written in TypeScript (D-24, D-30)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# An rlib only until its edge package, edge/packages/repertoire, exists (PR
+# 4a of REP-0002): the affected-only gate (PLAT-0010) refuses a cdylib with
+# no [package.metadata.polyphony] edge-package, and an edge-package that
+# names a directory that isn't there yet. PR 4a adds "cdylib" and both lines.
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+repertoire-core = { path = "../repertoire-core" }
+schemars = { workspace = true, features = ["std", "derive"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+wasm-bindgen = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
