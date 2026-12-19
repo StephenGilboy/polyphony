@@ -15,6 +15,9 @@ paths:
   - edge/workers/overture/src/domain/home.ts
   - edge/workers/overture/src/domain/chat/places.ts
   - edge/workers/overture/public/connect/assets/chat.js
+  - edge/workers/overture/public/connect/assets/overture.css
+  - edge/workers/overture/src/domain/chat-page.ts
+  - edge/workers/overture/src/domain/render-html.ts
   - edge/packages/site-shell/asset-manifest.json
   - edge/packages/a11y-testkit/**
   - edge/workers/overture/test/**
