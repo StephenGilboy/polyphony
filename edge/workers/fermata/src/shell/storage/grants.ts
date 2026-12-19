@@ -5,6 +5,7 @@
 // id's keyed hash; whether it is still live is the domain's rule, read here
 // so an expired session is the same as none.
 import { grantsSessionLive } from "../../domain/grants_view/grants_view.ts";
+import { isSubjectId } from "../../domain/subject/subject.ts";
 import { type D1Database, type D1PreparedStatement, type Stored, failed, isTime, once, stored } from "./d1.ts";
 import { type ConsumedLink, type LinkLimit, type LinkStored, type SignInLinkRecord, capFits } from "./sign-in-links.ts";
 
@@ -98,6 +99,17 @@ export function ownerVerifiedSession(db: D1Database, oldHash: string, newHash: s
       .bind(oldHash, newHash),
     db.prepare("DELETE FROM grants_sessions WHERE session_hash = ?1 AND EXISTS (SELECT 1 FROM grants_sessions WHERE session_hash = ?2)").bind(oldHash, newHash),
   ];
+}
+
+/**
+ * Ends every Grants session of subjectId except the one under keepHash
+ * (FU-775): for re-enrolment's confirm batch, so the new authenticator and
+ * the sign-out hold together or not at all. Null for a malformed Subject or
+ * hash.
+ */
+export function endOtherGrantsSessions(db: D1Database, subjectId: string, keepHash: string): D1PreparedStatement | null {
+  if (!isSubjectId(subjectId) || !HASH.test(keepHash)) return null;
+  return db.prepare("DELETE FROM grants_sessions WHERE subject_id = ?1 AND session_hash <> ?2").bind(subjectId, keepHash);
 }
 
 /** Every Subject with its email, oldest first, at most limit (D-326's all-Grants view). */

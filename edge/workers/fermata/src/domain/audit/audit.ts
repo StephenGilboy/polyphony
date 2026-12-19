@@ -7,7 +7,7 @@ import { isSubjectId } from "../subject/subject.ts";
 /**
  * The event names decided so far: D-26's Grant events, D-34's Owner grant
  * events, D-36's backup code, and the Grants page's session start and
- * Owner revoke and code step (D-325, D-326), and a new backup set (FER-0008). Later stories add theirs here (FU-453).
+ * Owner revoke and code step (D-325, D-326), a new backup set (FER-0008), and re-enrolment's authenticator and sign-out of the Owner's other sessions (FER-0012, FU-775). Later stories add theirs here (FU-453).
  */
 export const AUDIT_EVENTS = Object.freeze([
   "granted",
@@ -26,6 +26,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "owner_view_denied",
   "owner_backup_set_made",
   "owner_totp_enrolled",
+  "owner_sessions_ended",
   "lockdown_on",
   "lockdown_off",
   "forgotten",
@@ -56,6 +57,8 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   owner_backup_set_made: { grant: false, client: false },
   // A new authenticator was confirmed on the Grants page and replaced the old one (FER-0012, D-374).
   owner_totp_enrolled: { grant: false, client: false },
+  // That confirm signed out every other Grants session of the Owner's (FU-775).
+  owner_sessions_ended: { grant: false, client: false },
   // The Owner turned Lockdown on or off (FER-0009, D-37).
   lockdown_on: { grant: false, client: false },
   lockdown_off: { grant: false, client: false },
