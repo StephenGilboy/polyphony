@@ -245,6 +245,7 @@ Fugue's words (D-110 to D-119).
 | **Prompt** | `Block::Prompt`, `PromptId` | A question Stephen asks readers inside a Post. A Response may name it. |
 | **Poll** | `Block::Poll`, `PollId` | A question with two to six fixed choices. Each Subject has at most one Vote. |
 | **Post index** | `PostIndex` | The signed list of current Posts and their versions that Fugue serves, signed together with its environment. Unpublishing removes a Post from it. |
+| **Post draft** | `post_drafts`, `fugue.draft_post`, `fugue.show_draft` | A Post the Owner is working on, one per slug, stored by Fugue after `check_post` and the nets accept it, with its per-Block diff against the listed version. Never served through `fugue:read` (FUG-0004, D-376). |
 | **Content source** | | Stephen's private repository where Posts are written, drafts included, and from whose CI they are signed and published (D-112). Not named in this repo. |
 | **Response** | `Response`, `ResponseRef` | What a reader sends about a Post or one of its Prompts: kind, text, optional stated display name and featuring consent. Owned by the sender's Subject; private unless featured (D-113, D-115). |
 | **Featuring consent** | `FeatureConsent` | The sender's yes or no to Stephen showing their Response publicly. Only a yes the person gave (in their client's confirmation form, or on the chat send card) allows featuring (D-115). |

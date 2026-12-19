@@ -85,7 +85,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
-| unplaced | FUG-0004 Publish command for Posts - validated, signed, idempotent; staging then production | FUG-0003, TON-0003 and INFRA-0004 merged |
+| unplaced | FUG-0004 The Owner publishes Posts through Fugue - drafts, diff, signed publish, unpublish | FUG-0003 merged |
 | unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged |
 | unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 merged |
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged |
