@@ -43,6 +43,8 @@ export interface ChatPage {
   readonly connectHref: string;
   /** Null when the chat isn't configured: the page says so. */
   readonly panel: ChatPanel | null;
+  /** Where the page loads Turnstile's script from: Cloudflare's, always, apart from the a11y suite's same-origin stub (it fetches nothing outside). */
+  readonly turnstileScript: string;
 }
 
 /** How long a chat session lasts, in the largest whole unit (D-123). */
@@ -80,7 +82,7 @@ export function chatPage(config: SiteConfig, chat: ChatConfig | null, assets: Pa
           connectHref: href,
           refusals: { failed: say("failed", connectPage), human: say("human", connectPage), model: say("model", connectPage), too_long: say("too_long", connectPage) },
         };
-  return { title: `Ask about ${config.ownerName} - ${config.siteName}`, siteName: config.siteName, ownerName: config.ownerName, accents: ACCENTS, assets, connectHref: href, panel };
+  return { title: `Ask about ${config.ownerName} - ${config.siteName}`, siteName: config.siteName, ownerName: config.ownerName, accents: ACCENTS, assets, connectHref: href, panel, turnstileScript: TURNSTILE_SCRIPT };
 }
 
 /** Turnstile's script, rendered explicitly by chat.js; it must not be proxied or cached, so it carries no SRI. */
@@ -116,6 +118,6 @@ export function chatView(model: ChatPage): PageView {
             { kind: "noscript", inline: [t("The chat needs JavaScript. "), connect(model.connectHref), t(" instead.")] },
           ],
         };
-  const scripts: readonly PageScript[] = model.panel === null ? [] : [{ kind: "module", ref: model.assets.chat }, { kind: "async", href: TURNSTILE_SCRIPT }];
+  const scripts: readonly PageScript[] = model.panel === null ? [] : [{ kind: "module", ref: model.assets.chat }, { kind: "async", href: model.turnstileScript }];
   return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter()], layout: "chat", scripts };
 }

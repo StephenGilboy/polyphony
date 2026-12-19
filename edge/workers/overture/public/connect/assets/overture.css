@@ -196,7 +196,8 @@ body:has(main.chat) .site-name { max-width: 58rem; }
 .chat-panel { margin: 1rem 0; background: var(--raised); border: 1px solid var(--border); }
 .chat-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); }
 .chat-title { margin: 0; }
-.chat-model { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+/* min-width 0 lets the picker shrink inside the bar at phone width, not push the page sideways. */
+.chat-model { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; max-width: 100%; }
 .chat-model label { color: var(--muted); }
 select, textarea { font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--border); }
 select { min-height: 2.75rem; padding: 0 0.5rem; max-width: 100%; }
