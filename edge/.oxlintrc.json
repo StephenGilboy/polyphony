@@ -143,6 +143,14 @@
             "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
           },
           {
+            "property": "parseFromString",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
+            "property": "parseHTMLUnsafe",
+            "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
+          },
+          {
             "object": "document",
             "property": "write",
             "message": "Overture's browser scripts build the page with createElement and textContent only; HTML sinks and string-to-code are refused (OVT-0006, D-86)."
