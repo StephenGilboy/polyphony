@@ -19,7 +19,10 @@
 //! only from [`check_proposal`] and a [`SketchDraft`] only from
 //! [`check_sketch`]; all take bytes, and checked types have no
 //! `Deserialize`. A [`ClientLabel`] comes only from
-//! [`ClientLabel::from_name`].
+//! [`ClientLabel::from_name`]. Stored values come back only through the
+//! config-free readers of the bytes the core wrote: [`read_record`],
+//! [`read_stored_proposal`] (a Proposal with its reference, client and day)
+//! and [`read_sketch`].
 //!
 //! ```compile_fail
 //! let c: repertoire_core::RepertoireConfig = serde_json::from_str("{}").unwrap();

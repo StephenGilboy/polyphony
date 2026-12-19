@@ -121,7 +121,7 @@
       ]
     },
     "ClientLabel": {
-      "description": "Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]\nmakes one.",
+      "description": "Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]\nmakes one; [`read_sketch`](crate::read_sketch) and\n[`read_stored_proposal`](crate::read_stored_proposal) read one back.",
       "$ref": "#/$defs/Label"
     },
     "CodeProse800": {
@@ -231,7 +231,7 @@
       "pattern": "^[0-9]{4}-[0-9]{2}$"
     },
     "Proposal": {
-      "description": "A Lesson waiting for the Owner. Only [`check_proposal`] makes one.",
+      "description": "A Lesson waiting for the Owner. Only [`check_proposal`] makes one;\n[`read_stored_proposal`](crate::read_stored_proposal) reads one back.",
       "type": "object",
       "properties": {
         "from_sketch": {

@@ -19,7 +19,8 @@ pub type ClientName = Line<MAX_CLIENT_NAME_CHARS>;
 const UNKNOWN: &str = "unknown client";
 
 /// Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]
-/// makes one.
+/// makes one; [`read_sketch`](crate::read_sketch) and
+/// [`read_stored_proposal`](crate::read_stored_proposal) read one back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ClientLabel(Label);
