@@ -19,9 +19,9 @@ describe("given the site config", () => {
     expect(places).toEqual([
       { origin: "https://example.com", prefix: null },
       { origin: "https://code.example", prefix: "/someone" },
-      { origin: "https://root.example", prefix: "/" },
+      { origin: "https://root.example", prefix: "/", exact: true },
       { origin: "https://code.example", prefix: "/someone/project" },
-      { origin: "https://contact.example", prefix: "/me/" },
+      { origin: "https://contact.example", prefix: "/me" },
     ]);
   });
 
@@ -46,6 +46,25 @@ describe("given the site config", () => {
     expect(places).toEqual([
       { origin: "https://example.com", prefix: null },
       { origin: "https://code.example", prefix: "/x" },
+    ]);
+  });
+
+  it("security: then a link to a foreign origin's root is that one page, never the whole origin, and a trailing slash is dropped (FU-784)", () => {
+    const places = linkPlaces(
+      sampleConfig({
+        links: [
+          { label: "Root", href: "https://root.example/" },
+          { label: "Slash", href: "https://code.example/someone/" },
+          { label: "Bare", href: "https://code.example/someone" },
+        ],
+        showcase: null,
+        contactHref: "https://example.com/contact",
+      }),
+    );
+    expect(places).toEqual([
+      { origin: "https://example.com", prefix: null },
+      { origin: "https://root.example", prefix: "/", exact: true },
+      { origin: "https://code.example", prefix: "/someone" },
     ]);
   });
 });
