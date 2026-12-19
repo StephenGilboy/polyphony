@@ -1,6 +1,6 @@
-// The Fugue Motif's Worker (FUG-0003, FUG-0004): three reading Tools over
-// the signed Post index and signed Post versions, and the Owner's draft
-// Tools. Reached only over a service binding
+// The Fugue Motif's Worker (FUG-0003, FUG-0004, FUG-0005): three reading
+// Tools over the signed Post index and signed Post versions, the readers'
+// Tools, and the Owner's draft Tools. Reached only over a service binding
 // from Cadence (no routes, no workers.dev); every call carries Scope claims
 // that Counterpoint checks (D-04, D-24).
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -14,6 +14,7 @@ import {
   TOOL_POST_VERSIONS,
   TOOL_PUBLISH_POST,
   TOOL_READ,
+  TOOL_RESPOND,
   TOOL_RESTORE_VERSION,
   TOOL_SEARCH,
   TOOL_SHOW_DRAFT,
@@ -27,6 +28,7 @@ import { discardDraft, draftPost, drafts, showDraft } from "./shell/drafts.ts";
 import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./shell/publishing.ts";
 import { type Env, type MotifDomain, handleCall, manifestJson } from "./shell/motif.ts";
 import { type ToolContext, latest, read, search, storageFailure } from "./shell/reading.ts";
+import { respond } from "./shell/responding.ts";
 
 function owned(a: OwnerAnswer): ToolOutcome {
   return outcome(a.result, a.reason, NO_COUNTS);
@@ -41,6 +43,8 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
         return await search(ctx, args.words);
       case TOOL_READ:
         return await read(ctx, args.slug);
+      case TOOL_RESPOND:
+        return await respond(ctx, args.slug, args.response);
       case TOOL_DRAFT_POST:
         return owned(await draftPost(ctx, args.text));
       case TOOL_DRAFTS:
