@@ -45,8 +45,8 @@ export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
 export type { BindingError, Result } from "./runtime.ts";
 
-/** Why a Lesson was withdrawn (D-344's closed set). */
-export type WithdrawalReason = "privacy" | "harmful" | "mistaken" | "duplicate";
+/** Why a Lesson was withdrawn (D-344's closed set), from the generated withdrawn View so `gen:check` follows the core. */
+export type WithdrawalReason = Extract<LessonsAnswer["found"][number], { state: "withdrawn" }>["reason"];
 
 const rt = new Runtime(raw);
 
@@ -265,7 +265,13 @@ export function proposalView(stored: string, environment: EnvironmentWire): Resu
   );
 }
 
-/** What the Owner confirms at Approval: the text under `audience`, its hash, and whether the form asks for the security tick. */
+/**
+ * What the Owner confirms at Approval: the text under `audience`, its hash,
+ * and whether the form asks for the security tick. An `audience` that isn't
+ * one is `invalid_audience` (off its spelling or over its cap) or
+ * `invalid_id` (`group:` or `person:` with a bad id): both mean "not an
+ * Audience".
+ */
 export function approval(config: string, stored: string, audience: string, records: readonly string[], environment: EnvironmentWire): Result<Approval> {
   return run(
     "approval",
@@ -310,7 +316,12 @@ export function publish(
   );
 }
 
-/** Withdraws a stored published Lesson: the tombstone's bytes to store in its place (D-344). */
+/**
+ * Withdraws a stored published Lesson: the tombstone's bytes to store in its
+ * place (D-344). A tombstone given again is `AlreadyWithdrawn`, checked
+ * before `reason` and `today` are read. `today` is the server's own day: the
+ * core doesn't check it against the Lesson's published day.
+ */
 export function withdraw(storedRecord: string, reason: WithdrawalReason, today: string, environment: EnvironmentWire): Result<WithdrawnRecord> {
   return run(
     "withdraw",
