@@ -5,7 +5,8 @@
 // planted file lives only for this test and is never committed; the real
 // scripts must carry no lint directive, since a directive could switch the
 // rule off from inside the file it guards. String timers (setTimeout("..."))
-// are refused by the page CSP, which allows no 'unsafe-eval'.
+// are refused by the page CSP, which allows no 'unsafe-eval'. The output
+// format is named (unix): oxlint picks GitHub's format by itself in Actions.
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,7 @@ const PLANTED: Record<string, string> = {
 };
 
 function lint(file: string): { status: number | null; out: string } {
-  const r = spawnSync("pnpm", ["exec", "oxlint", "--config", ".oxlintrc.json", "--deny-warnings", "--no-ignore", file], { cwd: EDGE, encoding: "utf8" });
+  const r = spawnSync("pnpm", ["exec", "oxlint", "--format", "unix", "--config", ".oxlintrc.json", "--deny-warnings", "--no-ignore", file], { cwd: EDGE, encoding: "utf8" });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
@@ -42,7 +43,7 @@ describe("security: given a browser script under workers/overture/public (securi
     const { status, out } = lint(`workers/overture/public/connect/assets/${PROBE}`);
     expect(status).not.toBe(0);
     Object.keys(PLANTED).forEach((name, i) => {
-      expect(out, name).toMatch(new RegExp(`${PROBE}:${i + 1}:\\d+: error`, "u"));
+      expect(out, name).toMatch(new RegExp(`${PROBE}:${i + 1}:\\d+: .*\\[Error/`, "u"));
     });
     expect(out).not.toMatch(new RegExp(`${PROBE}:${lines.length + 2}:`, "u"));
   });
