@@ -345,6 +345,40 @@ export class FugueStore {
     const r = await this.db.prepare("SELECT body, body_sha256 FROM notes WHERE id = ?1 LIMIT 1").bind(id).first<{ body: string; body_sha256: string }>();
     return r ?? undefined;
   }
+
+  // ------------------------------------------------- the Owner's drafts (FUG-0004)
+
+  /** Stores `body` (the core's canonical text) as `slug`'s draft, replacing any earlier one. */
+  async putDraft(slug: string, body: string, version: string, at: number): Promise<void> {
+    await this.db
+      .prepare(
+        "INSERT INTO post_drafts (slug, body, body_sha256, updated_at) VALUES (?1, ?2, ?3, ?4) " +
+          "ON CONFLICT (slug) DO UPDATE SET body = excluded.body, body_sha256 = excluded.body_sha256, updated_at = excluded.updated_at",
+      )
+      .bind(slug, body, version, at)
+      .run();
+  }
+
+  /** `slug`'s stored draft text, or undefined. The stored hash is never trusted: the core hashes the text again. */
+  async draft(slug: string): Promise<string | undefined> {
+    const r = await this.db.prepare("SELECT body FROM post_drafts WHERE slug = ?1 LIMIT 1").bind(slug).first<{ body: unknown }>();
+    return r !== null && typeof r.body === "string" ? r.body : undefined;
+  }
+
+  /** At most `limit` drafts' slugs, stored versions and times, by slug. */
+  async drafts(limit: number): Promise<{ slug: string; version: string; updated_at: number }[]> {
+    const r = await this.db
+      .prepare("SELECT slug, body_sha256 AS version, updated_at FROM post_drafts ORDER BY slug LIMIT ?1")
+      .bind(limit)
+      .all<{ slug: string; version: string; updated_at: number }>();
+    return r.results;
+  }
+
+  /** Deletes `slug`'s draft. Whether there was one. */
+  async discardDraft(slug: string): Promise<boolean> {
+    const r = await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 RETURNING slug").bind(slug).all<{ slug: string }>();
+    return r.results.length > 0;
+  }
 }
 
 function rowsOf<T>(result: unknown): T[] {
