@@ -192,6 +192,14 @@ Overture's words (D-31, D-80 to D-89).
 | **Page registry** | `pageRegistry` | The list a Worker exports of every HTML page and view it serves, each marked page or view, with its title and sample page models, so the a11y testkit checks each one; a page left out fails the gate (D-121). |
 | **Announcement** | | Something a screen reader says because a live region changed. The chat makes one per Tool call and per finished paragraph, never per token (D-122). |
 | **Focus indicator** | | The one outline style that shows which control has keyboard focus, from tokens, meeting WCAG 2.4.13 and 1.4.11 (D-124). |
+| **Composed page** | `composePage` | A page made of the Spine, the page's own Blocks and Panels, rendered by Overture for one Viewer (D-381, D-382). |
+| **Spine** | `spine` | What every page shows from Overture's own config, needing no Motif: site name, MCP URL, chat link, status link, footer and legal links (D-384). |
+| **Panel** | `Panel` | One part of a Composed page showing one Motif read, or an Overture part (`site.*`). A Panel the Viewer can't see is absent, not hidden (D-382). |
+| **Panel kind** | `PanelKind` | An entry in Counterpoint's closed list: the Motif, the one read Tool, its argument bounds, item and byte caps (D-382, CTR-0009). |
+| **Viewer** | `Viewer` | Who a page is rendered for, as a Scope set computed inside Cadence and a tier (public, later the Owner); never sent by Overture or the browser (D-386). |
+| **Copy** | `copy_key` | Overture's last good answer for a Panel, keyed by Panel kind, arguments and Viewer tier, public tier only; shown with an "as of" time when stale, never under Lockdown or for a Disabled Motif (D-384). |
+| **Fallback note** | | The one line a Panel shows when it has no answer and no Copy, naming what is missing and linking to the Status page (D-384). |
+| **Status page** | | `/status`: each Motif the Viewer can see and its state, from `cadence.motifs`, plus whether the gateway answered and whether the site is paused (D-385). |
 
 ## Contact
 
@@ -239,6 +247,8 @@ Fugue's words (D-110 to D-119).
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
+| **Page** | `Page` | An Owner-written Fugue document beside Posts: slug, title, an optional Slot and Blocks, including Panel Blocks; written, signed and versioned like a Post (D-383). |
+| **Slot** | `Slot` | A named place Overture claims a Page for, from a closed list (`home` in v1); at most one published Page holds each (D-383). |
 | **Post** | `Post`, `PostSlug` | A long piece of Stephen's writing: title, summary, Tags, dates, revision and Blocks. Written as a Post draft and published through Fugue's own Owner Tools as a signed Post version (D-112, amended by D-376). |
 | **Note** | `Note`, `NoteId` | A short piece of Stephen's writing, one Text block, published from his own client after he confirms it (D-112). |
 | **Block** | `Block` | One part of a Post: Text, Code, Quote, Prompt or Poll. A closed set, checked in `fugue-core` (D-111). |

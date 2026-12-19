@@ -1,0 +1,15 @@
+---
+group: "2026-12-19 Composed views (OVT-0010)"
+---
+
+### D-384 A page fails by parts, never as a whole [PROPOSED 2026-12-19; written by OVT-0010; Stephen's requirement 2026-12-19: "graceful failures if 1 or all Motifs don't answer"]
+- **The spine never waits.** Every page has a spine Overture builds from its own config: site name, MCP URL with its copy button, the chat link, the status link, the footer and the legal links. With every Motif down, any page still connects an agent and opens the chat.
+- **Deadlines.** Panels are read in parallel through Cadence's page read (CAD-0011), each under the page's deadline from config; Cadence answers for an Offline or Disabled Motif at once without contacting it (CTR-0007's `check_call`). The page goes out when every Panel has an outcome, never later than the deadline plus rendering.
+- **Last-good copy.** Overture keeps the last good answer of each Panel, keyed by Panel kind, arguments and Viewer tier, and only for the public tier (D-386). Within the fresh time it is used as is; past it, it is shown with an "as of" time in words and refreshed after the response (one refresh per key per isolate); past the stale limit it is dropped. Times come from config. The home Page's own copy is also kept in KV, written only when its digest changes, so a cold isolate has it.
+- **Fallback note.** A Panel with no usable answer and no copy shows one line in its place, saying what is missing and linking to `/status` ("Latest posts can't load right now. See status."), in words, not colour alone.
+- **The Owner's stop switches win.** Under Lockdown (D-37) a page shows the spine and "Paused by the owner" and no Motif data, copies included. A Disabled Motif's Panels (D-61) show the note, never a copy. A cache must never undo what the Owner switched off.
+- **Status codes.** 200 when the page's own content is fresh or from a copy, even with Panels in fallback. `/` with no home Page and no copy renders the spine-only home with 200. `/pages/<slug>` with no copy and Fugue not answering is 503 with Retry-After; Fugue's "not found" is 404. A degraded page carries a short Cache-Control and never replaces a good copy.
+- **Answers are checked, not trusted.** Each Panel answer is checked against its kind's shape, byte cap and item cap before use; a bad answer counts as a failed read, logged by reason code, never by content.
+*Why:* a personal site with several small services will always have one of them down; the page should say what is missing and keep the parts that work, and the parts that matter most (connect, chat, status) depend on nothing.
+*Accepted risk (proposed):* while Fugue doesn't answer, a Post unpublished just before can still show from a copy until the stale limit; Disabling Fugue or Lockdown stops it at once. FU-800 would let Fugue tell Overture to drop copies.
+*Alternatives:* render nothing until every Motif answers (one slow Motif stalls the site); no copies, notes only (a short Fugue blip blanks the home page); client-side loading of Panels (layout shift, scripts on every page, and a second way for errors to differ by viewer).

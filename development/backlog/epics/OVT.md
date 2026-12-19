@@ -27,10 +27,27 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0006 | Chat page: model picker, streaming, safe rendering | Site | top | OVT-0005 |
 | OVT-0007 | Overture on staging and production, with live checks | Site | top | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 |
 | OVT-0008 | Motif UIs in the chat, as an MCP Apps host | Site | top | OVT-0006 and the MUI epic (FU-085) |
+| OVT-0010 | Composed pages: the spine, Panels for the Viewer, copies, notes and deadlines | Site | top | CTR-0009, CAD-0011, OVT-0006 |
+| OVT-0011 | The home page and /pages/ from Fugue Pages; the site copy leaves the deploy config | Site | top | OVT-0010, FUG-0014, FUG-0011 |
+| OVT-0012 | The status page, from cadence.motifs | Site | top | OVT-0010, CAD-0011, CAD-0008 |
+| OVT-0013 | The Owner's own view on the web (waits on Stephen's pick in D-386) | Site | top | OVT-0012, FER-0007, FER-0009 |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 
 **Design board:** approved by Stephen on 2026-12-07 (D-88 records the look). Home page copy is still his to approve in OVT-0001's PR.
+
+## Composed views (D-381 to D-386, 2026-12-19)
+
+Stephen: Overture owns all the UI; Motifs stay headless and agent-first; Pages are written in Fugue; pages fail gracefully when one or all Motifs don't answer; a status page; pages render for what the viewer may see, with no broken or empty areas.
+
+- **Overture owns every web view** (D-381). Motifs send data, never markup, and own no route.
+- **A page is a spine plus Panels** from a closed list in Counterpoint (D-382, CTR-0009). Panels the viewer can't see, or whose Motif isn't live, are absent: nothing is left behind that says they exist.
+- **Pages are Fugue documents** (D-383, FUG-0014): `/` is the Page in Slot `home`, the rest are under `/pages/`. The site copy leaves the deploy config (FU-781, FU-799).
+- **A page fails by parts** (D-384): deadlines, last-good copies with an "as of" time, one-line notes linking to `/status`, and a spine (MCP URL, chat, status) that needs no Motif. Lockdown and Disable beat every copy.
+- **`/status`** reads `cadence.motifs` with the viewer's access (D-385, OVT-0012).
+- **Who a web viewer is** (D-386): public on the web now; the Owner's own view next (OVT-0013), after Stephen's pick on the design board.
+
+Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then OVT-0011 and OVT-0012, then OVT-0013. FUG-0010 builds on OVT-0010.
 
 ## New trust boundary
 
