@@ -16,6 +16,12 @@ import {
   indexAtLeast,
   verifyPostIndex,
 } from "@polyphony/fugue";
+
+/** The index as the Owner's Tools build on it: verified, with the stored object's etag for the swap. */
+export type OwnerIndexRead =
+  | { readonly kind: "ok"; readonly index: PostIndex; readonly etag: string; readonly floor: number }
+  | { readonly kind: "none"; readonly floor: number }
+  | { readonly kind: "unavailable"; readonly reason: string };
 import { reasonOf } from "../domain/tools.ts";
 
 /** The most rows each of fugue.read's answer reads may hold (the package's `limits().items.public_post`). */
@@ -34,7 +40,10 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
 }
 export interface R2Bucket {
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  get(key: string): Promise<{ text(): Promise<string>; readonly etag: string } | null>;
+  /** With `onlyIf`, null (and nothing stored) when the condition fails. */
+  put(key: string, value: string, options?: { onlyIf?: { etagMatches: string } | Headers }): Promise<unknown>;
+  delete(key: string): Promise<void>;
 }
 
 export const INDEX_KEY = "index/current";
@@ -344,6 +353,80 @@ export class FugueStore {
   async noteBody(id: string): Promise<{ body: string; body_sha256: string } | undefined> {
     const r = await this.db.prepare("SELECT body, body_sha256 FROM notes WHERE id = ?1 LIMIT 1").bind(id).first<{ body: string; body_sha256: string }>();
     return r ?? undefined;
+  }
+
+  // --------------------------------------------- the Owner's publishing (FUG-0004)
+
+  /**
+   * The index a publish builds on: the stored object read once, verified
+   * against the floor with no cache, and its etag kept so the swap writes
+   * only if it is still that object. A missing, unverifiable or gone-back
+   * index is unavailable, never "none".
+   */
+  async ownerIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<OwnerIndexRead> {
+    let o: { text(): Promise<string>; readonly etag: string } | null;
+    let text: string | undefined;
+    try {
+      o = await this.posts.get(INDEX_KEY);
+      text = o === null ? undefined : await o.text();
+    } catch {
+      return { kind: "unavailable", reason: "storage" };
+    }
+    const floor = await this.floor();
+    if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
+    if (o === null || text === undefined) return { kind: "none", floor };
+    const verified = await verifyPostIndex(text, keys, environment, floor);
+    if (!verified.ok) return { kind: "unavailable", reason: `index:${reasonOf(verified.error)}` };
+    return { kind: "ok", index: verified.value, etag: o.etag, floor };
+  }
+
+  /** Stores a Post version's text under its hash; always written, so a racing withdraw can't leave a listed version missing. */
+  async putPost(version: string, text: string): Promise<void> {
+    await this.posts.put(postKey(version), text);
+  }
+
+  /**
+   * Swaps in the signed index `text` only if the stored one is still the
+   * one read (`etag`), or, with none read, only if there still is none
+   * (create-only, `If-None-Match: *`). False when another write won.
+   */
+  async swapIndex(text: string, etag: string | undefined): Promise<boolean> {
+    const onlyIf = etag === undefined ? new Headers({ "If-None-Match": "*" }) : { etagMatches: etag };
+    return (await this.posts.put(INDEX_KEY, text, { onlyIf })) !== null;
+  }
+
+  /** Records that `version` of `slug` was listed by `generation` at `at` (unsigned history, D-232). */
+  async recordListed(slug: string, version: string, at: number, generation: number): Promise<void> {
+    await this.db
+      .prepare("INSERT INTO post_history (slug, version, published_at, generation) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING")
+      .bind(slug, version, at, generation)
+      .run();
+  }
+
+  /** Drops `slug`'s draft only if it is still `version` (a newer draft stays). */
+  async dropDraftIf(slug: string, version: string): Promise<void> {
+    await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 AND body_sha256 = ?2").bind(slug, version).run();
+  }
+
+  /** `slug`'s history rows, newest first, at most `limit`. */
+  async history(slug: string, limit: number): Promise<{ version: string; published_at: number; generation: number }[]> {
+    const r = await this.db
+      .prepare("SELECT version, max(published_at) AS published_at, max(generation) AS generation FROM post_history WHERE slug = ?1 GROUP BY version ORDER BY generation DESC LIMIT ?2")
+      .bind(slug, limit)
+      .all<{ version: string; published_at: number; generation: number }>();
+    return r.results;
+  }
+
+  /** Whether `version` of `slug` was ever listed (a history row). */
+  async wasListed(slug: string, version: string): Promise<boolean> {
+    const r = await this.db.prepare("SELECT 1 AS n FROM post_history WHERE slug = ?1 AND version = ?2 LIMIT 1").bind(slug, version).first<{ n: number }>();
+    return r !== null;
+  }
+
+  /** Deletes a stored version's text and its history rows. */
+  async withdraw(slug: string, version: string): Promise<void> {
+    await this.posts.delete(postKey(version));
+    await this.db.prepare("DELETE FROM post_history WHERE slug = ?1 AND version = ?2").bind(slug, version).run();
   }
 
   // ------------------------------------------------- the Owner's drafts (FUG-0004)

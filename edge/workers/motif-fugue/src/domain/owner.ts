@@ -6,9 +6,20 @@
 // draft is fugue-core's (checkDraft, postDiff, isOwner); the shell only
 // reads and writes D1 and R2.
 import type { ToolResult } from "@polyphony/counterpoint";
-import type { BindingError, CheckedDraft, PostDiff, Result } from "@polyphony/fugue";
+import type { BindingError, CheckedDraft, PostDiff, PushToFeed, Result } from "@polyphony/fugue";
 import { type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "./call.ts";
-import { OWNER_TOOLS, TOOL_DISCARD_DRAFT, TOOL_DRAFTS, TOOL_DRAFT_POST, TOOL_SHOW_DRAFT } from "./manifest.ts";
+import {
+  OWNER_TOOLS,
+  TOOL_DISCARD_DRAFT,
+  TOOL_DRAFTS,
+  TOOL_DRAFT_POST,
+  TOOL_POST_VERSIONS,
+  TOOL_PUBLISH_POST,
+  TOOL_RESTORE_VERSION,
+  TOOL_SHOW_DRAFT,
+  TOOL_UNPUBLISH_POST,
+  TOOL_WITHDRAW_VERSION,
+} from "./manifest.ts";
 import { INTERNAL, UNAVAILABLE, okAnswer, reasonOf } from "./tools.ts";
 
 /**
@@ -41,12 +52,24 @@ export type OwnerArgs =
   /** `text`: the Post document, serialised once for the core (never parsed here). */
   | { readonly tool: typeof TOOL_DRAFT_POST; readonly text: string }
   | { readonly tool: typeof TOOL_DRAFTS }
-  | { readonly tool: typeof TOOL_SHOW_DRAFT | typeof TOOL_DISCARD_DRAFT; readonly slug: string };
+  | { readonly tool: typeof TOOL_SHOW_DRAFT | typeof TOOL_DISCARD_DRAFT | typeof TOOL_POST_VERSIONS; readonly slug: string }
+  | { readonly tool: typeof TOOL_PUBLISH_POST; readonly slug: string; readonly version: string; readonly replaces: number; readonly push: PushToFeed }
+  | { readonly tool: typeof TOOL_UNPUBLISH_POST; readonly slug: string; readonly replaces: number }
+  | { readonly tool: typeof TOOL_RESTORE_VERSION | typeof TOOL_WITHDRAW_VERSION; readonly slug: string; readonly version: string };
 
 function plainObject(v: unknown): v is Readonly<Record<string, unknown>> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const proto: unknown = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
+}
+
+/** A version's shape: 64 lowercase hex characters (the core checks it is the right one). */
+const VERSION_ARG = /^[0-9a-f]{64}$/;
+
+/** Exactly the members `names`, with every one in `optional` allowed to be missing. */
+function within(args: Readonly<Record<string, unknown>>, names: readonly string[], optional: readonly string[] = []): boolean {
+  const keys = Object.keys(args);
+  return keys.every((k) => names.includes(k)) && names.every((n) => optional.includes(n) || Object.hasOwn(args, n));
 }
 
 /** Exactly the members `names`. */
@@ -82,14 +105,43 @@ export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number |
     case TOOL_DRAFTS:
       return only(args, []) ? { ok: true, value: { tool } } : { ok: false };
     case TOOL_SHOW_DRAFT:
-    case TOOL_DISCARD_DRAFT: {
+    case TOOL_DISCARD_DRAFT:
+    case TOOL_POST_VERSIONS: {
       const slug = args["slug"];
-      const fits = typeof slug === "string" && slug.isWellFormed() && slugCap !== undefined && utf8Length(slug) <= slugCap;
-      return only(args, ["slug"]) && fits ? { ok: true, value: { tool, slug } } : { ok: false };
+      return only(args, ["slug"]) && slugFits(slug, slugCap) ? { ok: true, value: { tool, slug } } : { ok: false };
+    }
+    case TOOL_PUBLISH_POST: {
+      const { slug, version, replaces, push_to_feed: push } = args;
+      if (!within(args, ["slug", "version", "replaces", "push_to_feed"], ["push_to_feed"])) return { ok: false };
+      if (!slugFits(slug, slugCap) || !isVersion(version) || !isGeneration(replaces)) return { ok: false };
+      if (push !== undefined && typeof push !== "boolean") return { ok: false };
+      return { ok: true, value: { tool, slug, version, replaces, push: push === undefined ? "use_default" : push ? "push" : "dont_push" } };
+    }
+    case TOOL_UNPUBLISH_POST: {
+      const { slug, replaces } = args;
+      return only(args, ["slug", "replaces"]) && slugFits(slug, slugCap) && isGeneration(replaces) ? { ok: true, value: { tool, slug, replaces } } : { ok: false };
+    }
+    case TOOL_RESTORE_VERSION:
+    case TOOL_WITHDRAW_VERSION: {
+      const { slug, version } = args;
+      return only(args, ["slug", "version"]) && slugFits(slug, slugCap) && isVersion(version) ? { ok: true, value: { tool, slug, version } } : { ok: false };
     }
     default:
       return { ok: false };
   }
+}
+
+function slugFits(slug: unknown, slugCap: number | undefined): slug is string {
+  return typeof slug === "string" && slug.isWellFormed() && slugCap !== undefined && utf8Length(slug) <= slugCap;
+}
+
+function isVersion(v: unknown): v is string {
+  return typeof v === "string" && VERSION_ARG.test(v);
+}
+
+/** The generation the Owner read: a whole number from 0 (none) that JavaScript holds exactly. */
+function isGeneration(n: unknown): n is number {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 }
 
 /**
