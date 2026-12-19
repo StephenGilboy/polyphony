@@ -57,6 +57,7 @@ fn published(v: &Value, audience: Audience) -> Record {
     let flags = FlagInput {
         config: &c,
         published: &[],
+        security_confirmed: true,
     };
     Record::Published(
         publish(

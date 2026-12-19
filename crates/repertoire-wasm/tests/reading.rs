@@ -78,6 +78,7 @@ mod support {
         let flags = FlagInput {
             config: &config,
             published: &[],
+            security_confirmed: true,
         };
         Record::Published(publish(&p, audience, &hash, id(n), date("2026-12-19"), flags).unwrap())
     }

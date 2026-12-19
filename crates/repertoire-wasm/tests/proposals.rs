@@ -126,6 +126,7 @@ mod support {
         let flags = FlagInput {
             config: &config,
             published: &[],
+            security_confirmed: true,
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = publish(
