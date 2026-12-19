@@ -27,12 +27,12 @@
  *   | { kind: "code", text: string }} Block
  */
 
-/** Invisible characters, removed (Unicode TR36/TR39). */
-const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD]/gu;
 /** Bidirectional controls, shown as their code point so they can't reorder text. */
 const BIDI = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/gu;
-/** Either kind, for a yes/no test (no global flag, so no lastIndex state). */
-const HIDDEN = /[\u200B-\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/u;
+/** Every other invisible character (Unicode's Default_Ignorable_Code_Point: zero-width, invisible operators, variation selectors, tag characters), removed (TR36/TR39). Run after BIDI, which takes the bidi controls first. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+/** Either kind, for a yes/no test (no global flag, so no lastIndex state); every bidi control is default-ignorable too. */
+const HIDDEN = /\p{Default_Ignorable_Code_Point}/u;
 
 /**
  * Removes the invisible characters and shows each bidirectional control
@@ -41,7 +41,7 @@ const HIDDEN = /[\u200B-\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069\u200E
  * @returns {string}
  */
 export function cleanText(s) {
-  return s.replace(INVISIBLE, "").replace(BIDI, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+  return s.replace(BIDI, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`).replace(INVISIBLE, "");
 }
 
 /**
@@ -82,6 +82,27 @@ function allowedUrl(raw, places) {
   return linkAllowed(u, places) ? u : null;
 }
 
+/**
+ * Whether a link's label reads as pointing at the link's real host: the
+ * label is a URL whose host, as a reader sees it (everything between
+ * `https://` and the first `/`, `?` or `#`, a backslash and a port
+ * included), is the parsed host. Otherwise the real host shows beside it.
+ * @param {string} label
+ * @param {URL} u
+ * @returns {boolean}
+ */
+function labelShowsHost(label, u) {
+  const m = /^https?:\/\/([^/?#\s]*)/iu.exec(label);
+  return m !== null && (m[1] ?? "").toLowerCase() === u.host.toLowerCase();
+}
+
+/** Longest link label, link target and image title the renderer reads as Markdown; longer runs are text. Bounds keep each parse linear in the answer's length (the page re-parses the answer on every chunk). */
+const LABEL_MAX = 500;
+const URL_MAX = 2048;
+const IMAGE = new RegExp(`^!\\[[^\\]\\n]{0,${LABEL_MAX}}\\]\\([^)\\s]{0,${URL_MAX}}(?:\\s+"[^"\\n]{0,${LABEL_MAX}}")?\\)`, "u");
+const LINK = new RegExp(`^\\[([^\\]\\n]{1,${LABEL_MAX}})\\]\\(([^)\\s]{0,${URL_MAX}})\\)`, "u");
+const BARE = new RegExp(`^https:\\/\\/[^\\s<>()[\\]\`]{1,${URL_MAX}}`, "u");
+
 /** Characters a bare URL in prose usually ends on that aren't part of it. */
 const TRAILING = /[.,;:!?'")\]]+$/u;
 
@@ -104,7 +125,7 @@ function inlines(s, places) {
   while (i < s.length) {
     const rest = s.slice(i);
     // An image is shown as its own characters, link syntax and all.
-    const image = /^!\[[^\]\n]*\]\([^)\s]*\)/u.exec(rest);
+    const image = IMAGE.exec(rest);
     if (image) {
       text += image[0];
       i += image[0].length;
@@ -117,28 +138,27 @@ function inlines(s, places) {
       i += code[0].length;
       continue;
     }
-    const md = /^\[([^\]\n]+)\]\(([^)\s]*)\)/u.exec(rest);
+    const md = LINK.exec(rest);
     if (md) {
       const label = md[1] ?? "";
       const raw = md[2] ?? "";
       const u = allowedUrl(raw, places);
       if (u) {
         flush();
-        const same = label === raw || label === u.href;
-        out.push({ kind: "link", href: u.href, label, host: same ? null : u.host });
+        out.push({ kind: "link", href: u.href, label, host: labelShowsHost(label, u) ? null : u.host });
       } else {
         text += md[0];
       }
       i += md[0].length;
       continue;
     }
-    const bare = /^https:\/\/[^\s<>()[\]`]+/u.exec(rest);
+    const bare = BARE.exec(rest);
     if (bare && (i === 0 || !/[\w/]/u.test(s[i - 1] ?? ""))) {
       const raw = bare[0].replace(TRAILING, "");
       const u = allowedUrl(raw, places);
       if (u) {
         flush();
-        out.push({ kind: "link", href: u.href, label: raw, host: null });
+        out.push({ kind: "link", href: u.href, label: raw, host: labelShowsHost(raw, u) ? null : u.host });
       } else {
         text += raw;
       }
@@ -286,6 +306,7 @@ function parseBlocks(text, places) {
 /**
  * @typedef {{
  *   append(...nodes: (object | string)[]): void,
+ *   replaceChildren(...nodes: (object | string)[]): void,
  *   setAttribute(name: string, value: string): void,
  *   textContent: string | null,
  * }} BuiltElement
@@ -348,4 +369,507 @@ export function build(doc, blocks) {
     }
   }
   return fragment;
+}
+
+// ---------------------------------------------------------------------------
+// The conversation (PR 3): the stream reader, the announcer and the
+// controller. History lives in a variable of `start` only: nothing is
+// written to localStorage, sessionStorage or a cookie by this script (the
+// session cookie is the service's, HttpOnly).
+
+/**
+ * One event of the turn's stream (OVT-0005's sse.ts): a Tool being called,
+ * a chunk of the answer, the end, or a refusal.
+ * @typedef {{ kind: "tool", tool: string }
+ *   | { kind: "text", text: string }
+ *   | { kind: "done" }
+ *   | { kind: "error", code: string, message: string | null }} ChatEvent
+ */
+
+/** The event a malformed stream ends on: the service's own `failed` refusal, its words from the page. */
+const BROKEN = /** @type {ChatEvent} */ ({ kind: "error", code: "failed", message: null });
+
+/**
+ * One event from its kind and its data line, or null for a kind this page
+ * doesn't know (ignored). Data that isn't the JSON the service sends ends the
+ * turn as failed.
+ * @param {string} kind
+ * @param {string} data
+ * @returns {ChatEvent | null}
+ */
+function eventOf(kind, data) {
+  if (!["tool", "text", "done", "error"].includes(kind)) return null;
+  /** @type {unknown} */
+  let v;
+  try {
+    v = JSON.parse(data);
+  } catch {
+    return BROKEN;
+  }
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return BROKEN;
+  const o = /** @type {Record<string, unknown>} */ (v);
+  if (kind === "tool") return typeof o["tool"] === "string" ? { kind: "tool", tool: o["tool"] } : BROKEN;
+  if (kind === "text") return typeof o["text"] === "string" ? { kind: "text", text: o["text"] } : BROKEN;
+  if (kind === "done") return { kind: "done" };
+  return typeof o["error"] === "string" ? { kind: "error", code: o["error"], message: typeof o["message"] === "string" ? o["message"] : null } : BROKEN;
+}
+
+/**
+ * A Server-Sent Events reader over chunks of text: `push` returns the events
+ * each chunk completes, whatever the chunk boundaries; `end` returns what an
+ * unfinished stream leaves (a turn that ends without `done` or `error` is
+ * failed). LF, CRLF and CR all end a line.
+ * @returns {{ push(chunk: string): ChatEvent[], end(): ChatEvent[] }}
+ */
+export function sseReader() {
+  let buffer = "";
+  let kind = "message";
+  /** @type {string[]} */
+  let data = [];
+  let finished = false;
+  /** @param {string} line @param {ChatEvent[]} out */
+  const line = (line, out) => {
+    if (line === "") {
+      if (data.length > 0) {
+        const e = eventOf(kind, data.join("\n"));
+        if (e) {
+          out.push(e);
+          if (e.kind === "done" || e.kind === "error") finished = true;
+        }
+      }
+      kind = "message";
+      data = [];
+      return;
+    }
+    if (line.startsWith(":")) return;
+    const colon = line.indexOf(":");
+    const field = colon === -1 ? line : line.slice(0, colon);
+    const value = colon === -1 ? "" : line.slice(colon + 1).replace(/^ /u, "");
+    if (field === "event") kind = value;
+    else if (field === "data") data.push(value);
+  };
+  return {
+    push(chunk) {
+      /** @type {ChatEvent[]} */
+      const out = [];
+      if (finished) return out;
+      buffer += chunk;
+      // A CR at the very end may be the first half of a CRLF: keep it for the next chunk.
+      const lines = buffer.split(/\r\n|\r(?!$)|\n/u);
+      buffer = lines.pop() ?? "";
+      for (const l of lines) {
+        line(l, out);
+        if (finished) break;
+      }
+      return out;
+    },
+    end() {
+      if (finished) return [];
+      /** @type {ChatEvent[]} */
+      const out = [];
+      if (buffer !== "") line(buffer.replace(/\r$/u, ""), out);
+      buffer = "";
+      if (!finished) line("", out);
+      if (!finished) out.push(BROKEN);
+      finished = true;
+      return out;
+    },
+  };
+}
+
+/**
+ * The events of a response body, as they arrive.
+ * @param {ReadableStream<Uint8Array>} body
+ * @returns {AsyncGenerator<ChatEvent>}
+ */
+export async function* readEvents(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const sse = sseReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    for (const e of sse.push(decoder.decode(value, { stream: true }))) yield e;
+  }
+  for (const e of sse.push(decoder.decode())) yield e;
+  for (const e of sse.end()) yield e;
+}
+
+/**
+ * The clock the announcer waits on; the page passes the window's.
+ * @typedef {{ now(): number, setTimeout(f: () => void, ms: number): unknown }} Clock
+ */
+
+/** The least time between two announcements (D-122). */
+export const ANNOUNCE_MS = 1000;
+
+/**
+ * A polite status region's voice (D-122): never more than one update a
+ * second; what arrives sooner waits, and everything waiting is said together
+ * in the next update, in order.
+ * @param {{ textContent: string | null }} region
+ * @param {Clock} clock
+ * @returns {{ say(text: string): void }}
+ */
+export function announcer(region, clock) {
+  let last = -Infinity;
+  /** @type {string[]} */
+  let queued = [];
+  let waiting = false;
+  const flush = () => {
+    waiting = false;
+    if (queued.length === 0) return;
+    region.textContent = queued.join(" ");
+    queued = [];
+    last = clock.now();
+  };
+  return {
+    say(text) {
+      queued.push(text);
+      if (waiting) return;
+      const wait = last + ANNOUNCE_MS - clock.now();
+      if (wait <= 0) flush();
+      else {
+        waiting = true;
+        clock.setTimeout(flush, wait);
+      }
+    },
+  };
+}
+
+/**
+ * What a block says aloud: its text, without Markdown.
+ * @param {Block} block
+ * @returns {string}
+ */
+function spoken(block) {
+  /** @param {Inline[]} xs */
+  const line = (xs) => xs.map((n) => (n.kind === "link" ? n.label : n.text)).join("");
+  if (block.kind === "para") return line(block.inlines);
+  if (block.kind === "list") return block.items.map(line).join(". ");
+  return block.text;
+}
+
+/**
+ * Which paragraphs of a streaming answer to announce (D-122): each block once,
+ * when the next one starts or the answer ends, never a partial sentence.
+ * @returns {{ update(blocks: readonly Block[]): string[], finish(blocks: readonly Block[]): string[] }}
+ */
+export function paragraphs() {
+  let said = 0;
+  /** @param {readonly Block[]} blocks @param {number} upTo */
+  const take = (blocks, upTo) => {
+    const out = blocks.slice(said, upTo).map(spoken).filter((s) => s.trim() !== "");
+    said = Math.max(said, upTo);
+    return out;
+  };
+  return {
+    update: (blocks) => take(blocks, blocks.length - 1),
+    finish: (blocks) => take(blocks, blocks.length),
+  };
+}
+
+/**
+ * The page's elements as the controller uses them. Overture's tsconfig has
+ * no DOM library (its Workers code must not reach for one), so these are the
+ * few members used, typed by hand; the browser spec (FU-769) checks them
+ * against the real DOM.
+ * @typedef {{
+ *   hidden: boolean,
+ *   textContent: string | null,
+ *   value: string,
+ *   disabled: boolean,
+ *   dataset: Record<string, string | undefined>,
+ *   ownerDocument: unknown,
+ *   getAttribute(name: string): string | null,
+ *   setAttribute(name: string, value: string): void,
+ *   addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void,
+ *   append(...nodes: (object | string)[]): void,
+ *   replaceChildren(...nodes: (object | string)[]): void,
+ *   focus(): void,
+ *   querySelectorAll(selectors: string): Iterable<PageElement>,
+ * }} PageElement
+ */
+
+/**
+ * @typedef {BuildDocument & {
+ *   getElementById(id: string): PageElement | null,
+ *   activeElement: unknown,
+ * }} PageDocument
+ */
+
+/**
+ * Turnstile's explicit-render API, as the page uses it.
+ * @typedef {{
+ *   render(container: PageElement, options: Record<string, unknown>): string,
+ *   execute(widget: string): void,
+ *   reset(widget: string): void,
+ * }} Turnstile
+ */
+
+/**
+ * @typedef {{
+ *   fetch(url: string, init: Record<string, unknown>): Promise<{ ok: boolean, status: number, headers: { get(name: string): string | null }, json(): Promise<unknown>, body: ReadableStream<Uint8Array> | null }>,
+ *   setTimeout(f: () => void, ms: number): unknown,
+ *   AbortController: new () => { signal: unknown, abort(): void },
+ *   turnstile?: Turnstile,
+ * }} PageWindow
+ */
+
+/** How long the first Send waits for Turnstile's script to load. */
+const TURNSTILE_WAIT_MS = 10_000;
+/** The most history entries the service takes (OVT-0005's HISTORY_ENTRIES_MAX). */
+const HISTORY_MAX = 200;
+
+/**
+ * @param {string | null} raw
+ * @param {unknown} fallback
+ * @returns {unknown}
+ */
+function json(raw, fallback) {
+  try {
+    return JSON.parse(raw ?? "");
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Runs the chat on the page: shows the form, and for each question checks
+ * you're human once (Turnstile), then streams the answer into the
+ * conversation. Returns false when the page has no chat panel.
+ * @param {PageDocument} doc
+ * @param {PageWindow} win
+ * @param {Clock} clock
+ * @returns {boolean}
+ */
+export function start(doc, win, clock) {
+  const panel = doc.getElementById("chat-panel");
+  const form = doc.getElementById("chat-form");
+  const question = doc.getElementById("chat-question");
+  const select = doc.getElementById("chat-model");
+  const turns = doc.getElementById("chat-turns");
+  const empty = doc.getElementById("chat-empty");
+  const status = doc.getElementById("chat-status");
+  const alert = doc.getElementById("chat-alert");
+  const stop = doc.getElementById("chat-stop");
+  const box = doc.getElementById("chat-turnstile");
+  const examples = doc.getElementById("chat-examples");
+  if (!panel || !form || !question || !select || !turns || !empty || !status || !alert || !stop || !box || !examples) return false;
+
+  const models = /** @type {{ id: string, label: string }[]} */ (json(panel.getAttribute("data-models"), []));
+  const places = /** @type {LinkPlace[]} */ (json(panel.getAttribute("data-link-places"), []));
+  const phrases = /** @type {Record<string, string>} */ (json(panel.getAttribute("data-tool-phrases"), {}));
+  const refusals = /** @type {Record<"failed" | "human" | "model" | "too_long", string>} */ (json(panel.getAttribute("data-refusals"), {}));
+  const sitekey = panel.getAttribute("data-sitekey") ?? "";
+  const messageChars = Number(panel.getAttribute("data-message-chars"));
+  const phraseOf = (/** @type {string} */ tool) => (Object.hasOwn(phrases, tool) ? (phrases[tool] ?? "Used a tool") : "Used a tool");
+
+  const voice = announcer(status, clock);
+  /** @type {{ role: "user" | "assistant", content: string }[]} */
+  const history = [];
+  let session = false;
+  let busy = false;
+  /** @type {string | null} */
+  let widget = null;
+  /** @type {((token: string | null) => void) | null} */
+  let pending = null;
+  /** @type {{ signal: unknown, abort(): void } | null} */
+  let controller = null;
+
+  /** Says a refusal once, in the alert region. @param {string} message */
+  const refuse = (message) => {
+    alert.textContent = message;
+  };
+
+  form.hidden = false;
+  examples.hidden = false;
+  for (const b of examples.querySelectorAll("button[data-fill]")) {
+    b.addEventListener("click", () => {
+      question.value = b.dataset["fill"] ?? "";
+      question.focus();
+    });
+  }
+  let stopping = false;
+  stop.addEventListener("click", () => {
+    stopping = controller !== null;
+    controller?.abort();
+  });
+
+  /** @returns {Promise<Turnstile | null>} */
+  const turnstileReady = async () => {
+    for (let waited = 0; !win.turnstile && waited < TURNSTILE_WAIT_MS; waited += 100) await new Promise((r) => clock.setTimeout(() => r(undefined), 100));
+    return win.turnstile ?? null;
+  };
+
+  /** A fresh Turnstile token, or null when the check didn't pass. @returns {Promise<string | null>} */
+  const token = async () => {
+    const ts = await turnstileReady();
+    if (!ts) return null;
+    const answer = new Promise((resolve) => {
+      pending = resolve;
+    });
+    const settle = (/** @type {string | null} */ t) => {
+      const p = pending;
+      pending = null;
+      p?.(t);
+    };
+    if (widget === null) {
+      widget = ts.render(box, {
+        sitekey,
+        execution: "execute",
+        appearance: "interaction-only",
+        callback: (/** @type {string} */ t) => settle(t),
+        "error-callback": () => settle(null),
+        "expired-callback": () => settle(null),
+      });
+    }
+    ts.execute(widget);
+    const t = /** @type {string | null} */ (await answer);
+    ts.reset(widget);
+    return t;
+  };
+
+  /** The service's refusal from a response that isn't ok. */
+  const refusalOf = async (/** @type {{ json(): Promise<unknown> }} */ res) => {
+    const body = await res.json().catch(() => null);
+    const o = body !== null && typeof body === "object" ? /** @type {Record<string, unknown>} */ (body) : {};
+    return { code: typeof o["error"] === "string" ? o["error"] : "failed", message: typeof o["message"] === "string" ? o["message"] : refusals.failed };
+  };
+
+  const post = (/** @type {string} */ url, /** @type {unknown} */ body, /** @type {unknown} */ signal) =>
+    win.fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", ...(signal ? { signal } : {}) });
+
+  /** @returns {Promise<boolean>} */
+  const openSession = async () => {
+    const t = await token();
+    if (t === null) {
+      refuse(refusals.human);
+      return false;
+    }
+    const res = await post("/chat/session", { turnstile: t }, null);
+    if (res.ok) return (session = true);
+    refuse((await refusalOf(res)).message);
+    return false;
+  };
+
+  /** @param {string} text @param {"h3"} tag */
+  const heading = (text, tag) => {
+    const h = doc.createElement(tag);
+    h.textContent = text;
+    return h;
+  };
+
+  /** @param {string} model @param {string} label @param {string} message */
+  const turn = async (model, label, message) => {
+    controller = new win.AbortController();
+    stopping = false;
+    const res = await post("/chat/turn", { model, message, history }, controller.signal);
+    if (!res.ok || res.body === null) {
+      const r = res.ok ? { code: "failed", message: refusals.failed } : await refusalOf(res);
+      if (r.code === "session") session = false;
+      refuse(r.message);
+      return;
+    }
+    const li = doc.createElement("li");
+    const asked = doc.createElement("article");
+    const said = doc.createElement("p");
+    said.textContent = message;
+    asked.append(heading("You asked", "h3"), said);
+    const answered = doc.createElement("article");
+    answered.setAttribute("aria-busy", "true");
+    const tools = doc.createElement("p");
+    tools.setAttribute("class", "tools");
+    const answer = doc.createElement("div");
+    answer.setAttribute("class", "answer");
+    answered.append(heading(`Answer from ${label}`, "h3"), tools, answer);
+    li.append(asked, answered);
+    turns.append(li);
+    empty.hidden = true;
+    question.value = "";
+    stop.hidden = false;
+    voice.say("Answering");
+    const paras = paragraphs();
+    /** @type {string[]} */
+    const used = [];
+    let text = "";
+    /** @type {Block[]} */
+    let blocks = [];
+    let ended = false;
+    let complete = false;
+    try {
+      for await (const e of readEvents(res.body)) {
+        if (e.kind === "tool") {
+          const phrase = phraseOf(e.tool);
+          used.push(phrase);
+          tools.textContent = used.join("; ");
+          voice.say(phrase);
+        } else if (e.kind === "text") {
+          text += e.text;
+          blocks = parseAnswer(text, places);
+          answer.replaceChildren(build(doc, blocks));
+          for (const p of paras.update(blocks)) voice.say(p);
+        } else if (e.kind === "done") {
+          for (const p of paras.finish(blocks)) voice.say(p);
+          voice.say("Answer complete");
+          history.push({ role: "user", content: message }, { role: "assistant", content: text });
+          history.splice(0, Math.max(0, history.length - HISTORY_MAX));
+          ended = true;
+          complete = true;
+        } else {
+          if (e.code === "session") session = false;
+          refuse(e.message ?? refusals.failed);
+          ended = true;
+        }
+      }
+    } catch {
+      if (!ended && stopping) {
+        const note = doc.createElement("p");
+        note.textContent = "Stopped.";
+        answered.append(note);
+        voice.say("Stopped");
+      } else if (!ended) refuse(refusals.failed);
+    } finally {
+      answered.setAttribute("aria-busy", "false");
+      if (doc.activeElement === stop) question.focus();
+      stop.hidden = true;
+      controller = null;
+      // A question that wasn't answered stays, so it can be sent again.
+      if (!complete && question.value === "") question.value = message;
+    }
+  };
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    // Sending keeps focus in the question box, even when Send was pressed (acceptance 10).
+    question.focus();
+    if (busy) return;
+    const message = question.value;
+    const model = select.value;
+    const label = models.find((m) => m.id === model)?.label;
+    alert.textContent = "";
+    if (label === undefined) return refuse(refusals.model);
+    const n = Array.from(message).length;
+    if (message.trim() === "") return;
+    if (n > messageChars) return refuse(refusals.too_long);
+    busy = true;
+    void (async () => {
+      try {
+        if (session || (await openSession())) await turn(model, label, message);
+      } catch {
+        refuse(refusals.failed);
+      } finally {
+        busy = false;
+      }
+    })();
+  });
+  return true;
+}
+
+{
+  const g = /** @type {{ document?: PageDocument, window?: PageWindow }} */ (/** @type {unknown} */ (globalThis));
+  if (g.document && g.window) {
+    const w = g.window;
+    start(g.document, w, { now: () => Date.now(), setTimeout: (f, ms) => w.setTimeout(f, ms) });
+  }
 }

@@ -207,15 +207,23 @@ select { min-height: 2.75rem; padding: 0 0.5rem; max-width: 100%; }
 .conversation .empty { color: var(--muted); }
 .turns { list-style: none; margin: 0; padding: 0; }
 .turns > li { margin: 1rem 0 1.5rem; }
-.turns h3 { font-size: 1rem; margin: 0 0 0.25rem; color: var(--muted); font-weight: normal; }
-.turns .tools { color: var(--muted); margin: 0.25rem 0; padding: 0; list-style: none; }
+.turns > li + li { padding-top: 1rem; border-top: 1px solid var(--border); }
+.turns h3 { font-size: 0.875rem; margin: 0 0 0.25rem; color: var(--muted); font-weight: normal; }
+.turns article + article { margin-top: 1rem; }
+/* The question, set apart from the answer by the accent bar. */
+.turns article:first-child > p { margin: 0; padding: 0.5rem 0.75rem; background: var(--page); border-left: 4px solid var(--accent); }
+.turns .tools { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0; padding: 0; list-style: none; }
+.turns .tools:empty { display: none; }
+.turns .answer > :first-child { margin-top: 0.5rem; }
 .turns pre { overflow-x: auto; padding: 0.5rem; background: var(--page); border: 1px solid var(--border); }
 .ask { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border-top: 1px solid var(--border); }
 .ask[hidden], .examples[hidden] { display: none; }
 .ask textarea { width: 100%; box-sizing: border-box; padding: 0.5rem; min-height: 2.75rem; resize: vertical; }
 .ask-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.chat-panel .status, .chat-panel .alert { margin: 0; padding: 0 1rem; }
-.chat-panel .alert:empty, .chat-panel .status:empty { min-height: 0; padding: 0; }
+/* The status region speaks to screen readers (D-122): what it says repeats the answer, so it is kept out of view like .visually-hidden. */
+.chat-panel .status { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.chat-panel .alert { margin: 0; padding: 0 1rem; }
+.chat-panel .alert:empty { min-height: 0; padding: 0; }
 .chat-panel .alert:not(:empty) { margin: 0 1rem 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--accent); border-left-width: 4px; }
 .examples ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .examples p { margin: 0 0 0.5rem; color: var(--muted); }

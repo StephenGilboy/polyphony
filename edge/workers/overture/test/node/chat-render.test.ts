@@ -111,7 +111,7 @@ function oracleAllows(href: string, places: Places): boolean {
   });
 }
 
-describe("given an answer with Markdown (acceptance 5)", () => {
+describe("given an answer with Markdown (acceptance 4)", () => {
   it("then paragraphs, lists, code and emphasis become their blocks and inlines", () => {
     const blocks = parseAnswer("Hello **there** and *you*.\n\n- one\n- `two`\n\n1. first\n2. second\n\n```\nlet x = 1;\n```", PLACES);
     expect(blocks).toEqual([
@@ -207,6 +207,12 @@ describe("security: given model output with bidirectional-override or zero-width
     }
   });
 
+  it("then every other default-ignorable character is removed too (PR 2 review note 2)", () => {
+    const hidden = ["\u2061", "\u2062", "\u2064", "\u180E", "\u3164", "\uFE00", "\uFE0F", "\u{E0041}", "\u{E007F}", "\u034F", "\u115F"];
+    for (const c of hidden) expect(cleanText(`a${c}b`), c.codePointAt(0)?.toString(16)).toBe("ab");
+    for (const c of hidden) expect(rendered(`https://owner.example/a${c}b`).anchors, c.codePointAt(0)?.toString(16)).toEqual([]);
+  });
+
   it("then a label holding a bidi control shows it visibly", () => {
     const r = rendered("[\u202Eevil](https://owner.example/x)");
     expect(r.anchors[0]?.text).toBe("[U+202E]evil");
@@ -214,7 +220,7 @@ describe("security: given model output with bidirectional-override or zero-width
 });
 
 describe("security: given model output with a Markdown image (security 6)", () => {
-  it.each(["![x](https://owner.example/a.png)", "![x](https://evil.example/?q=secret)", "![](https://github.com/someone/a.png)"])(
+  it.each(["![x](https://owner.example/a.png)", "![x](https://evil.example/?q=secret)", "![](https://github.com/someone/a.png)", '![x](https://owner.example/a.png "a title")'])(
     "then nothing is fetched and %s shows as text",
     (text) => {
       const r = rendered(text);
@@ -233,6 +239,15 @@ describe("security: given a live link whose label is a different URL or host (se
 
   it("then a label that is its own URL shows no host", () => {
     expect(rendered("[https://owner.example/x](https://owner.example/x)").visible).toBe("https://owner.example/x");
+    expect(rendered("[HTTPS://Owner.Example/y](https://owner.example/x)").visible).toBe("HTTPS://Owner.Example/y");
+  });
+
+  it("then a URL whose apparent host isn't the real one shows the real host, bare or as a label (PR 2 review note 1)", () => {
+    const bare = rendered("https://owner.example\\.evil.com/");
+    expect(bare.anchors).toHaveLength(1);
+    expect(bare.visible).toBe("https://owner.example\\.evil.com/ (owner.example)");
+    expect(rendered("[https://owner.example\\.evil.com/](https://owner.example\\.evil.com/)").visible).toBe("https://owner.example\\.evil.com/ (owner.example)");
+    expect(rendered("https://owner.example:443/a").visible).toBe("https://owner.example:443/a (owner.example)");
   });
 });
 
@@ -258,6 +273,19 @@ describe("security: given a configured link https://github.com/someone (security
 
   it("then with no places, nothing is live", () => {
     expect(rendered("https://owner.example/ [a](https://owner.example/)", []).anchors).toEqual([]);
+  });
+});
+
+describe("given a long run of unclosed link or image openers (PR 2 review note 4)", () => {
+  it.each(["[", "![", "[a](", "https://"])("then parsing 40,000 characters of %s stays linear", (run) => {
+    const time = (n: number) => {
+      const text = run.repeat(Math.ceil(n / run.length));
+      const t0 = performance.now();
+      parseAnswer(text, PLACES);
+      return performance.now() - t0;
+    };
+    time(1000);
+    expect(time(40_000)).toBeLessThan(250);
   });
 });
 
