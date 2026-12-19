@@ -5,6 +5,7 @@
 // built from Host or X-Forwarded-Host.
 import { logger } from "@polyphony/logging";
 import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
+import { chatPage, chatView } from "../domain/chat-page.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homePage } from "../domain/home.ts";
 import { privacyPage, privacyView } from "../domain/legal/privacy.ts";
@@ -14,7 +15,7 @@ import { renderHtml, renderPage } from "../domain/render-html.ts";
 import { renderMarkdown, renderMarkdownPage } from "../domain/render-markdown.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
-import type { ChatDeps } from "./chat/respond.ts";
+import { type ChatDeps, chatConfigOf } from "./chat/respond.ts";
 import { serveChat } from "./chat/serve.ts";
 import { siteverifyWith } from "./chat/siteverify.ts";
 import { RETENTION } from "./retention.ts";
@@ -85,6 +86,12 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       return asset(env, r.name, request, hsts, head);
     case "chat":
       return serveChat(request, r.name, env, chatDeps, { origin: config.config.origin, hsts, ownerName: config.config.ownerName, siteName: config.config.siteName }, (names) => logFor(env, names));
+    case "chat-page": {
+      // The page is served whether or not the chat is configured; without it the page says the chat isn't available (OVT-0006).
+      const chat = chatConfigOf(env, config.config.origin);
+      const model = chatPage(config.config, chat.ok ? chat.chat : null, PAGE_ASSETS);
+      return answer(200, renderPage(chatView(model)), pageHeaders("html", hsts, "chat"), head);
+    }
     case "home":
     case "home-twin": {
       const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));

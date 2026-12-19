@@ -188,3 +188,36 @@ a, button, [tabindex] { scroll-margin-block: 0.75rem; }
   .action { border-color: LinkText; }
   :focus-visible { outline-color: Highlight; }
 }
+
+/* The chat page (OVT-0006, layout B): one console panel, the conversation as
+   turns, the question line under it. Colours only through the tokens. */
+main.chat, body:has(main.chat) .site-footer { max-width: 60rem; }
+body:has(main.chat) .site-name { max-width: 58rem; }
+.chat-panel { margin: 1rem 0; background: var(--raised); border: 1px solid var(--border); }
+.chat-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); }
+.chat-title { margin: 0; }
+.chat-model { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.chat-model label { color: var(--muted); }
+select, textarea { font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--border); }
+select { min-height: 2.75rem; padding: 0 0.5rem; max-width: 100%; }
+/* The disabled entries' long text would set the closed picker's width. */
+.chat-model select { width: 20rem; }
+.chat-panel .hint { margin: 0; padding: 0.5rem 1rem; color: var(--muted); border-bottom: 1px solid var(--border); }
+.conversation { padding: 0 1rem; min-height: 12rem; }
+.conversation .empty { color: var(--muted); }
+.turns { list-style: none; margin: 0; padding: 0; }
+.turns > li { margin: 1rem 0 1.5rem; }
+.turns h3 { font-size: 1rem; margin: 0 0 0.25rem; color: var(--muted); font-weight: normal; }
+.turns .tools { color: var(--muted); margin: 0.25rem 0; padding: 0; list-style: none; }
+.turns pre { overflow-x: auto; padding: 0.5rem; background: var(--page); border: 1px solid var(--border); }
+.ask { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border-top: 1px solid var(--border); }
+.ask[hidden], .examples[hidden] { display: none; }
+.ask textarea { width: 100%; box-sizing: border-box; padding: 0.5rem; min-height: 2.75rem; resize: vertical; }
+.ask-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chat-panel .status, .chat-panel .alert { margin: 0; padding: 0 1rem; }
+.chat-panel .alert:empty, .chat-panel .status:empty { min-height: 0; padding: 0; }
+.chat-panel .alert:not(:empty) { margin: 0 1rem 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--accent); border-left-width: 4px; }
+.examples ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.examples p { margin: 0 0 0.5rem; color: var(--muted); }
+.example { font: inherit; min-height: 2.75rem; padding: 0.25rem 0.75rem; color: var(--text); background: transparent; border: 1px solid var(--border); cursor: pointer; }
+.note { color: var(--muted); font-size: 0.875rem; }

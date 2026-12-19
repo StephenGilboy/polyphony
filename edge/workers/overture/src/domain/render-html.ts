@@ -4,6 +4,7 @@
 // with SRI (D-261). Without JavaScript nothing is missing but the copy button
 // and the accent picker, which page.js reveals (D-80).
 import { attr, html, safeHref } from "./escape.ts";
+import type { ChatPanel } from "./chat-page.ts";
 import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
 function inline(parts: readonly Inline[]): string {
@@ -60,7 +61,66 @@ function block(b: Block): string {
       return `<ul class="actions">\n${b.items.map((l, i) => `<li>${action(l.label, l.href, i === 0)}</li>`).join("\n")}\n</ul>`;
     case "links":
       return `<nav class="links" aria-label="${attr(b.label)}">\n<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>\n</nav>`;
+    case "chat":
+      return chatPanel(b.panel);
+    case "noscript":
+      return `<noscript><p>${inline(b.inline)}</p></noscript>`;
   }
+}
+
+/** JSON for a double-quoted data attribute: escaped like any attribute, read back with JSON.parse. */
+const data = (value: unknown) => attr(JSON.stringify(value));
+
+/**
+ * The chat panel (OVT-0006): native labelled controls (D-123), the
+ * conversation as a list of turns the page's script fills (D-122), one
+ * polite status and one assertive alert region. The form and the example
+ * questions start hidden; the script shows them, so without JavaScript only
+ * the noscript note and its link are offered.
+ */
+function chatPanel(c: ChatPanel): string {
+  const callable = c.callable.map((m) => `<option value="${attr(m.id)}"${m.id === c.defaultModel ? " selected" : ""}>${html(m.label)}</option>`);
+  const disabled = c.disabled.map((m) => `<option disabled>${html(m.label)} (${html(m.provider)}): connect your own agent to use this model</option>`);
+  const others = c.disabled.map((m) => m.label);
+  const named = others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others[others.length - 1] ?? ""}` : (others[0] ?? "");
+  return [
+    `<div class="chat-panel" id="chat-panel" data-sitekey="${attr(c.sitekey)}" data-models="${data(c.callable)}" data-message-chars="${c.messageChars}" data-link-places="${data(c.places)}" data-tool-phrases="${data(c.phrases)}">`,
+    '<div class="chat-bar">',
+    `<p class="chat-title">${html(c.title)}</p>`,
+    '<div class="chat-model">',
+    '<label for="chat-model">Model</label>',
+    '<select id="chat-model" name="model" aria-describedby="chat-model-note">',
+    `<optgroup label="Runs here">\n${callable.join("\n")}\n</optgroup>`,
+    `<optgroup label="Other providers: connect your own agent to use these">\n${disabled.join("\n")}\n</optgroup>`,
+    "</select>",
+    "</div>",
+    "</div>",
+    `<p class="hint" id="chat-model-note">${html(named)} can't be called here. <a href="${attr(c.connectHref)}">Connect your own agent</a> to use them.</p>`,
+    '<section class="conversation" aria-labelledby="chat-conversation">',
+    '<h2 id="chat-conversation" class="visually-hidden">Conversation</h2>',
+    '<p class="empty" id="chat-empty">No questions yet. Ask one below.</p>',
+    '<ol class="turns" id="chat-turns"></ol>',
+    "</section>",
+    '<form class="ask" id="chat-form" hidden>',
+    '<label for="chat-question">Your question</label>',
+    `<textarea id="chat-question" name="message" rows="2" maxlength="${c.messageChars}" required></textarea>`,
+    '<div class="turnstile" id="chat-turnstile"></div>',
+    '<div class="ask-actions">',
+    '<button class="button" type="submit">Send</button>',
+    '<button class="button" id="chat-stop" type="button" hidden>Stop</button>',
+    "</div>",
+    "</form>",
+    '<p class="status" id="chat-status" role="status"></p>',
+    '<p class="alert" id="chat-alert" role="alert"></p>',
+    "</div>",
+    '<div class="examples" id="chat-examples" hidden>',
+    '<p id="chat-examples-label">Try asking</p>',
+    '<ul aria-labelledby="chat-examples-label">',
+    ...c.examples.map((q) => `<li><button class="example" type="button" data-fill="${attr(q)}">${html(q)}</button></li>`),
+    "</ul>",
+    "</div>",
+    `<p class="note">${html(c.note)}</p>`,
+  ].join("\n");
 }
 
 function section(s: Section): string {
@@ -108,7 +168,7 @@ export function renderPage(model: PageView): string {
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-${home ? "" : `<header class="site-header">\n<p class="site-name">${html(model.siteName)}</p>\n</header>\n`}<main id="main" tabindex="-1"${home ? ' class="home"' : ""}>
+${home ? "" : `<header class="site-header">\n<p class="site-name">${html(model.siteName)}</p>\n</header>\n`}<main id="main" tabindex="-1"${home ? ' class="home"' : model.layout === "chat" ? ' class="chat"' : ""}>
 ${main}
 </main>
 <footer class="site-footer${home ? " home" : ""}">

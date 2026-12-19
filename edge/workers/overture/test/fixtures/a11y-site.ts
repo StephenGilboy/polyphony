@@ -7,6 +7,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { chatPage } from "../../src/domain/chat-page.ts";
+import { parseChatConfig } from "../../src/domain/chat/config.ts";
 import { parseSiteConfig } from "../../src/domain/config.ts";
 import { homePage, type PageAssets } from "../../src/domain/home.ts";
 import { COMPONENTS } from "../../src/domain/legal/facts.ts";
@@ -15,6 +17,7 @@ import { termsPage } from "../../src/domain/legal/terms.ts";
 import { RETENTION } from "../../src/shell/retention.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
+import { chatBindings } from "./chat.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
 
 export const ASSETS_DIR = fileURLToPath(new URL("../../public/connect/assets/", import.meta.url));
@@ -67,10 +70,20 @@ export const termsSamples = [
   ),
 ];
 
+/** The sample chat pages (OVT-0006): configured, and the chat not available (titles must differ). */
+export const chatSamples = (() => {
+  const site = config(siteVars(LOCAL_MCP_URL));
+  const fakeGuard = { getByName: () => undefined };
+  const fakeLimit = { limit: () => undefined };
+  const c = parseChatConfig({ POLYPHONY_ENVIRONMENT: "local", ...chatBindings(), CHAT_GUARD: fakeGuard, CHAT_IP_LIMIT: fakeLimit, CHAT_SESSION_LIMIT: fakeLimit }, site.origin);
+  if (!c.ok) throw new Error(`sample chat config refused: ${c.keys.join(", ")}`);
+  return [chatPage(site, c.chat, TESTKIT_ASSETS), chatPage({ ...site, siteName: "An Example Site With A Rather Long Name" }, null, TESTKIT_ASSETS)];
+})();
+
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": homeSamples, "/privacy": privacySamples, "/terms": termsSamples },
+  samples: { "/": homeSamples, "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,

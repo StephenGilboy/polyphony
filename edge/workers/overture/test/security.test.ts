@@ -5,7 +5,7 @@ import { STAGING_MCP_URL } from "./fixtures/site.ts";
 import { SECURITY_HEADERS, captured, envWith, get } from "./helpers.ts";
 
 describe("security: given a request to a path Overture doesn't own (security 1)", () => {
-  it.each(["/chatter", "/connect", "/connectx", "/chat", "/%2F", "//", "/INDEX.md", "/index.html", "/connect/assets/../wrangler.jsonc", "/connect/assets/x.map", "/connect/assets/tokens.css.map", "/wrangler.jsonc", "/src/index.ts", "/public/connect/assets/tokens.css", "/llms.txt"])(
+  it.each(["/chatter", "/connect", "/connectx", "/chat/", "/chat.md", "/%2F", "//", "/INDEX.md", "/index.html", "/connect/assets/../wrangler.jsonc", "/connect/assets/x.map", "/connect/assets/tokens.css.map", "/wrangler.jsonc", "/src/index.ts", "/public/connect/assets/tokens.css", "/llms.txt"])(
     "then %s answers 404 with no detail",
     async (path) => {
       const r = await get(path);

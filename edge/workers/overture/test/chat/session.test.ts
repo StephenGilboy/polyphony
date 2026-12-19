@@ -262,8 +262,9 @@ describe("security: given any log line (security 17)", () => {
 });
 
 describe("given the chat's paths", () => {
-  it("then /chat itself and other /chat/ paths are still not found", async () => {
-    for (const path of ["/chat", "/chat/", "/chat/sessions", "/chat/session/"]) expect((await post(path, deps(fakeVerify(true).verify), { body: "{}" })).status).toBe(404);
+  it("then other /chat/ paths are still not found, and a POST to /chat itself (the page, OVT-0006) is refused", async () => {
+    for (const path of ["/chat/", "/chat/sessions", "/chat/session/"]) expect((await post(path, deps(fakeVerify(true).verify), { body: "{}" })).status).toBe(404);
+    expect((await post("/chat", deps(fakeVerify(true).verify), { body: "{}" })).status).toBe(405);
   });
 
   it("then a request built as the page sends it works end to end", async () => {

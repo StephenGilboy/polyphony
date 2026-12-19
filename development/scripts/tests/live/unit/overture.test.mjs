@@ -45,3 +45,45 @@ test("given Overture not deployed, the check targets nothing", () => {
   assert.deepEqual(legal.targets(ctxOf(staging(), ["cadence"])), []);
   assert.deepEqual(legal.targets(ctxOf(staging())), ["overture"]);
 });
+
+// OVT-0006: /chat on staging, where the chat isn't wired until OVT-0007.
+const chatPage = scenarios.find((s) => s.id === "overture.chat-page");
+const UNAVAILABLE = "<p>The chat isn&#39;t available right now.</p>";
+const CHAT_CSP = "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
+
+function chatStaging(body, csp = CHAT_CSP, status = 200) {
+  const seen = [];
+  const fetch = async (url, init) => {
+    seen.push({ path: new URL(url).pathname, headers: init.headers });
+    return new Response(body, { status, headers: { "content-security-policy": csp } });
+  };
+  return { fetch, seen };
+}
+
+test("given staging's /chat saying the chat isn't available, with the chat CSP and no question box, the check passes, asking through Access", async () => {
+  assert.deepEqual(chatPage.environments, ["staging"]);
+  assert.deepEqual(chatPage.needs, ["access"]);
+  const w = chatStaging(`<main>${UNAVAILABLE}</main>`);
+  const r = await chatPage.run(ctxOf(w));
+  assert.equal(r.ok, true, r.detail);
+  assert.deepEqual(w.seen.map((s) => s.path), ["/chat"]);
+  assert.ok(Object.keys(w.seen[0].headers ?? {}).some((h) => h.toLowerCase().startsWith("cf-access-client")));
+});
+
+test("given /chat not served, showing a question box, missing the sentence, or without Turnstile in its CSP, the check fails saying which", async () => {
+  const cases = [
+    [chatStaging("Not found.\n", CHAT_CSP, 404), /answered 404/],
+    [chatStaging(`<main>${UNAVAILABLE}<textarea></textarea></main>`), /question box/],
+    [chatStaging("<main><p>Hello</p></main>"), /isn't available/],
+    [chatStaging(`<main>${UNAVAILABLE}</main>`, "default-src 'none'; script-src 'self'"), /CSP/],
+  ];
+  for (const [w, why] of cases) {
+    const r = await chatPage.run(ctxOf(w));
+    assert.equal(r.ok, false);
+    assert.match(r.detail, why);
+  }
+});
+
+test("given Overture not deployed, the chat page check targets nothing", () => {
+  assert.deepEqual(chatPage.targets(ctxOf(staging(), ["cadence"])), []);
+});

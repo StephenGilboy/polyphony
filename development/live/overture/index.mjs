@@ -26,4 +26,23 @@ export const scenarios = [
       return bad.length ? fail(bad.join("; ")) : pass(good.join("; "));
     }),
   },
+  {
+    // OVT-0006: the chat page is served on staging before the chat is wired
+    // there; OVT-0007 changes this to the configured state when it wires it.
+    id: "overture.chat-page",
+    title: "Given staging, where the chat isn't wired yet, when /chat is requested through Access, then it answers 200 saying the chat isn't available, with no question box, under the chat page's CSP",
+    boundary: "B17",
+    environments: ["staging"],
+    needs: ["access"],
+    targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+    run: guarded(async (ctx) => {
+      const res = await ctx.http.request(ctx.url("/chat"), { withAccess: true });
+      if (res.status !== 200) return fail(`/chat answered ${res.status}`);
+      const problems = [];
+      if (!res.body.includes("The chat isn&#39;t available right now.")) problems.push("it doesn't say the chat isn't available");
+      if (/<textarea\b/.test(res.body)) problems.push("it shows a question box");
+      if (!/script-src [^;]*https:\/\/challenges\.cloudflare\.com/.test(res.header("content-security-policy") ?? "")) problems.push("its CSP doesn't allow Turnstile's script");
+      return problems.length ? fail(`/chat: ${problems.join("; ")}`) : pass("/chat answered 200, the chat not available, under the chat page's CSP");
+    }),
+  },
 ];

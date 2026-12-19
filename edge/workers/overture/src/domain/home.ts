@@ -4,6 +4,7 @@
 // Owner's name, the site's name and description, the example questions and
 // the links come from the site config (D-104).
 import { ACCENTS } from "./accents.ts";
+import type { ChatPanel } from "./chat-page.ts";
 import type { Showcase, ShowcaseFact, SiteConfig, SiteLink } from "./config.ts";
 
 /** Whether /connect (OVT-0004) and /chat (OVT-0006) exist yet; each story flips its flag and registers its page (FU-482). */
@@ -78,7 +79,11 @@ export type Block =
   /** Configured links shown as actions, the first the main one (FU-753). */
   | { readonly kind: "actions"; readonly items: readonly SiteLink[] }
   /** Links beside the intro, without a heading of their own. */
-  | { readonly kind: "links"; readonly label: string; readonly items: readonly (readonly Inline[])[] };
+  | { readonly kind: "links"; readonly label: string; readonly items: readonly (readonly Inline[])[] }
+  /** The chat panel (OVT-0006): only the chat page has one. */
+  | { readonly kind: "chat"; readonly panel: ChatPanel }
+  /** Shown only when scripts don't run. */
+  | { readonly kind: "noscript"; readonly inline: readonly Inline[] };
 
 export interface Section {
   readonly id: string;
@@ -97,7 +102,7 @@ export interface PageView {
   readonly assets: PageAssets;
   readonly sections: readonly Section[];
   /** The Home page's h1 is the site's name, so it leaves out the header that repeats it and uses the wide layout. */
-  readonly layout?: "home";
+  readonly layout?: "home" | "chat";
 }
 
 /** The footer every page carries, so the privacy notice and the terms are one step from anywhere (OVT-0009). */
