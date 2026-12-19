@@ -20,6 +20,8 @@ export const TOOL_RESTORE_VERSION = "fugue.restore_version";
 export const TOOL_POST_VERSIONS = "fugue.post_versions";
 export const TOOL_WITHDRAW_VERSION = "fugue.withdraw_version";
 export const TOOL_RESPOND = "fugue.respond";
+export const TOOL_REACT = "fugue.react";
+export const TOOL_VOTE = "fugue.vote";
 
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -92,6 +94,39 @@ export function fugueManifest(contract: string): ToolManifest {
         },
         required_scope: "fugue:respond",
         annotations: SENDS,
+      },
+      {
+        name: TOOL_REACT,
+        description:
+          "Sets your one Reaction to a Post: useful, more_please or disagree. Sending another replaces it. Answers the Post's Reaction counts, verified readers and web visitors apart.",
+        input_schema: {
+          type: "object",
+          properties: {
+            post: { type: "string", description: "The Post's slug, as fugue.read gave it." },
+            reaction: { type: "string", enum: ["useful", "more_please", "disagree"], description: "Your Reaction." },
+          },
+          required: ["post", "reaction"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:respond",
+        annotations: WRITES,
+      },
+      {
+        name: TOOL_VOTE,
+        description:
+          "Sets your one Vote in one of a Post's Polls. Voting again in the same Poll replaces it. Answers that Poll's counts, verified readers and web visitors apart.",
+        input_schema: {
+          type: "object",
+          properties: {
+            post: { type: "string", description: "The Post's slug, as fugue.read gave it." },
+            poll: { type: "string", description: "The Poll's id, as fugue.read gave it." },
+            choice: { type: "string", description: "The choice's id, as fugue.read gave it." },
+          },
+          required: ["post", "poll", "choice"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:respond",
+        annotations: WRITES,
       },
       {
         name: TOOL_DRAFT_POST,

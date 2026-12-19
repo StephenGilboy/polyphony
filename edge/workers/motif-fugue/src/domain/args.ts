@@ -6,7 +6,7 @@
 // core reads one as missing and starts again.
 import { limits } from "@polyphony/fugue";
 import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
-import { TOOL_LATEST, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH } from "./manifest.ts";
+import { TOOL_LATEST, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE } from "./manifest.ts";
 import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 
 export type Args =
@@ -15,7 +15,11 @@ export type Args =
   | { readonly tool: typeof TOOL_SEARCH; readonly words: string }
   | { readonly tool: typeof TOOL_READ; readonly slug: string }
   /** `slug`: the Post it answers; `response`: the Response document for the core, `\r\n` already `\n` (FU-222). */
-  | { readonly tool: typeof TOOL_RESPOND; readonly slug: string; readonly response: string };
+  | { readonly tool: typeof TOOL_RESPOND; readonly slug: string; readonly response: string }
+  /** `text`: the Reaction document for the core, `{"reaction"}`. */
+  | { readonly tool: typeof TOOL_REACT; readonly slug: string; readonly text: string }
+  /** `poll`: the Poll, for the sender's earlier Vote; `text`: the Vote document for the core, `{"poll", "choice"}`. */
+  | { readonly tool: typeof TOOL_VOTE; readonly slug: string; readonly poll: string; readonly text: string };
 
 /** A well-formed string of at most `max` UTF-8 bytes. */
 function fits(v: unknown, max: number | undefined): v is string {
@@ -51,6 +55,19 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
     }
     case TOOL_RESPOND:
       return respondArgs(args, caps.accept_response?.slug, caps.accept_response?.text);
+    case TOOL_REACT: {
+      const { post, reaction } = args;
+      if (!members(args, ["post", "reaction"], ["post", "reaction"]) || !fits(post, caps.vote_change?.slug)) return { ok: false };
+      const text = typeof reaction === "string" ? JSON.stringify({ reaction }) : undefined;
+      return fits(text, caps.reaction_change?.text) ? { ok: true, value: { tool, slug: post, text } } : { ok: false };
+    }
+    case TOOL_VOTE: {
+      const { post, poll, choice } = args;
+      if (!members(args, ["post", "poll", "choice"], ["post", "poll", "choice"]) || !fits(post, caps.vote_change?.slug)) return { ok: false };
+      if (!fits(poll, caps.poll_tallies?.poll) || typeof choice !== "string") return { ok: false };
+      const text = JSON.stringify({ poll, choice });
+      return fits(text, caps.vote_change?.text) ? { ok: true, value: { tool, slug: post, poll, text } } : { ok: false };
+    }
     default:
       return { ok: false };
   }

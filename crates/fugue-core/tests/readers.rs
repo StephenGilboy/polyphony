@@ -2249,6 +2249,34 @@ mod acceptance {
     }
 
     #[test]
+    fn given_votes_for_a_poll_or_choice_a_later_revision_removed_when_the_served_tallies_are_built_then_they_are_left_out()
+     {
+        // FU-366: a revision that drops a Poll or a choice leaves votes
+        // behind; the reader's tallies ignore them instead of refusing.
+        let mixed = BTreeMap::from([("intro".to_owned(), 2), ("outro".to_owned(), 5)]);
+        let t = served_poll_tallies(&post(), "favourite", &mixed, &BTreeMap::new()).unwrap();
+        assert_eq!(t.verified(&ChoiceId::try_from("intro").unwrap()), 2);
+        assert_eq!(
+            serde_json::to_value(&t).unwrap()["verified"],
+            json!({"intro": 2})
+        );
+        assert_eq!(
+            served_poll_tallies(&post(), "gone", &mixed, &BTreeMap::new())
+                .unwrap_err()
+                .rule,
+            Rule::UnknownPoll
+        );
+        let too_many: BTreeMap<String, u64> =
+            (0..=MAX_COUNT_KEYS).map(|i| (format!("c{i}"), 1)).collect();
+        assert_eq!(
+            served_poll_tallies(&post(), "favourite", &too_many, &BTreeMap::new())
+                .unwrap_err()
+                .rule,
+            Rule::TooMany
+        );
+    }
+
+    #[test]
     fn given_a_subjects_earlier_reaction_or_vote_when_they_set_another_then_it_replaces_the_first_by_exactly_one_move()
      {
         assert_eq!(

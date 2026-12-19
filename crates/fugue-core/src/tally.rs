@@ -255,6 +255,22 @@ fn side<T: Ord>(
     Ok(out)
 }
 
+/// One side's counts, keeping only the keys `read` knows: a key it doesn't
+/// is left out, not refused (FU-366). Still `too_many` over the key ceiling.
+fn known_side<T: Ord>(
+    counts: &BTreeMap<String, u64>,
+    read: impl Fn(&str) -> Option<T>,
+) -> Result<BTreeMap<T, u64>, FugueError> {
+    if counts.len() > MAX_COUNT_KEYS {
+        return Err(FugueError::new("$", Rule::TooMany));
+    }
+    Ok(counts
+        .iter()
+        .filter(|(_, n)| **n > 0)
+        .filter_map(|(k, n)| read(k).map(|v| (v, *n)))
+        .collect())
+}
+
 /// Reaction tallies from the shell's grouped counts (`{"useful": 3, …}` for
 /// each side); an unknown Reaction is `unknown_reaction`.
 pub fn reaction_tallies(
@@ -287,5 +303,34 @@ pub fn poll_tallies(
     Ok(Tallies {
         verified: side(verified, Rule::UnknownChoice, read)?,
         web: side(web, Rule::UnknownChoice, read)?,
+    })
+}
+
+/// The tallies a reader sees for the Poll `poll` of the served Post, from
+/// the shell's grouped counts: votes cast on an earlier revision for a
+/// choice this one no longer offers are left out, never refused (FU-366).
+/// A Poll the Post doesn't have is `unknown_poll`, so a caller building a
+/// whole Post leaves that Poll out; over the key ceiling it is `too_many`.
+pub fn served_poll_tallies(
+    post: &Post,
+    poll: &str,
+    verified: &BTreeMap<String, u64>,
+    web: &BTreeMap<String, u64>,
+) -> Result<Tallies<ChoiceId>, FugueError> {
+    if verified.len() > MAX_COUNT_KEYS || web.len() > MAX_COUNT_KEYS {
+        return Err(FugueError::new("$", Rule::TooMany));
+    }
+    let Some((_, choices)) = self::poll(post, poll) else {
+        return Err(FugueError::new("$", Rule::UnknownPoll));
+    };
+    let read = |s: &str| {
+        choices
+            .iter()
+            .find(|c| c.id.as_str() == s)
+            .map(|c| c.id.clone())
+    };
+    Ok(Tallies {
+        verified: known_side(verified, read)?,
+        web: known_side(web, read)?,
     })
 }

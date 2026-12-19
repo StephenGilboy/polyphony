@@ -64,7 +64,7 @@ pub fn reaction_tallies(counts: &str) -> String {
 }
 
 /// A Poll's tallies, for the Post listed under `slug`, from the shell's
-/// counts.
+/// counts; counts for a choice the served revision lacks are left out.
 #[wasm_bindgen]
 pub fn poll_tallies(
     index: &Index,
@@ -79,9 +79,11 @@ pub fn poll_tallies(
         let post = listed_post("poll_tallies", index, slug, post_text, "post_text")?;
         let poll = PollId::try_from(poll).map_err(|_| shape("poll"))?;
         let c: TallyCountsWire = wire(counts, "counts")?;
-        Ok(fugue_core::poll_tallies(
+        // Counts for a choice this revision no longer offers are left out
+        // (FU-366); a Poll it doesn't have is still `unknown_poll`.
+        Ok(fugue_core::served_poll_tallies(
             &post,
-            &poll,
+            poll.as_str(),
             &c.verified.0,
             &c.web.0,
         )?)

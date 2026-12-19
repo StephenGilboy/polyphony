@@ -3,9 +3,9 @@
 
 use fugue_core::{
     Acknowledgement, FeaturedList, FeaturedResponse, NotFound, PollId, PostAnswers, PublicAnswer,
-    PublicNote, PublicPost, acknowledgement as core_acknowledgement, feature as core_feature,
-    featured, not_found as core_not_found, poll_tallies, public_note as core_public_note,
-    public_post as core_public_post, reaction_tallies,
+    PublicNote, PublicPost, Rule, acknowledgement as core_acknowledgement, feature as core_feature,
+    featured, not_found as core_not_found, public_note as core_public_note,
+    public_post as core_public_post, reaction_tallies, served_poll_tallies,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -74,8 +74,15 @@ fn post_answer(
     let mut polls = std::collections::BTreeMap::new();
     for (id, counts) in &a.polls.0 {
         let poll = PollId::try_from(id.as_str()).map_err(|_| shape("answers.polls"))?;
-        let t = poll_tallies(&post, &poll, &counts.verified.0, &counts.web.0)?;
-        polls.insert(poll, t);
+        // Votes for a Poll or choice an earlier revision had are left out
+        // (FU-366); the shell compares totals for its log.
+        match served_poll_tallies(&post, poll.as_str(), &counts.verified.0, &counts.web.0) {
+            Ok(t) => {
+                polls.insert(poll, t);
+            }
+            Err(e) if e.rule == Rule::UnknownPoll => {}
+            Err(e) => return Err(e.into()),
+        }
     }
     let reactions = reaction_tallies(&a.reactions.verified.0, &a.reactions.web.0)?;
     let answers = PostAnswers {

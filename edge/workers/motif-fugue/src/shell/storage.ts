@@ -531,6 +531,94 @@ export class FugueStore {
     await this.db.prepare("DELETE FROM sends WHERE rowid = ?1").bind(id).run();
   }
 
+  /**
+   * Reserves one Reaction or Vote in the Send log and reads, in the same
+   * transaction, the sender's Reactions and Votes together since
+   * `hourStart`, this one included (D-113 counts them as one limit).
+   */
+  async reserveTally(kind: "reaction" | "vote", senderKey: string, post: string, at: number, hourStart: number): Promise<{ id: number; hour: number }> {
+    const [inserted, mine] = await this.db.batch([
+      this.db.prepare("INSERT INTO sends (kind, sender_key, post, at) VALUES (?1, ?2, ?3, ?4) RETURNING rowid AS id").bind(kind, senderKey, post, at),
+      this.db.prepare("SELECT COUNT(*) AS n FROM sends WHERE kind IN ('reaction', 'vote') AND sender_key = ?1 AND at >= ?2").bind(senderKey, hourStart),
+    ]);
+    const id = rowsOf<{ id: number }>(inserted)[0]?.id;
+    const hour = rowsOf<{ n: number }>(mine)[0]?.n;
+    if (id === undefined || hour === undefined) throw new Error("reservation not read back");
+    return { id, hour };
+  }
+
+  /** The sender's stored Reaction word for `post`, if any. */
+  async reaction(post: string, senderKey: string): Promise<string | undefined> {
+    const r = await this.db.prepare("SELECT reaction FROM reactions WHERE post = ?1 AND sender_key = ?2 LIMIT 1").bind(post, senderKey).first<{ reaction: string }>();
+    return r?.reaction;
+  }
+
+  /** The sender's stored choice in `poll` of `post`, if any. */
+  async vote(post: string, poll: string, senderKey: string): Promise<string | undefined> {
+    const r = await this.db
+      .prepare("SELECT choice FROM votes WHERE post = ?1 AND poll = ?2 AND sender_key = ?3 LIMIT 1")
+      .bind(post, poll, senderKey)
+      .first<{ choice: string }>();
+    return r?.choice;
+  }
+
+  /**
+   * Sets the sender's one Reaction to `post`, replacing any earlier one (the
+   * primary key is the Post and the sender), and reads the Post's grouped
+   * Reaction counts back in the same transaction.
+   */
+  async setReaction(post: string, senderKey: string, verified: boolean, reaction: string, at: number, ceiling: number): Promise<TallyCounts> {
+    const [, counts] = await this.db.batch([
+      this.db
+        .prepare(
+          "INSERT INTO reactions (post, sender_key, verified, reaction, at) VALUES (?1, ?2, ?3, ?4, ?5) " +
+            "ON CONFLICT (post, sender_key) DO UPDATE SET verified = excluded.verified, reaction = excluded.reaction, at = excluded.at",
+        )
+        .bind(post, senderKey, verified ? 1 : 0, reaction, at),
+      this.db.prepare("SELECT verified, reaction AS value, COUNT(*) AS n FROM reactions WHERE post = ?1 GROUP BY verified, reaction ORDER BY reaction LIMIT ?2").bind(post, ceiling + 1),
+    ]);
+    return grouped(rowsOf<GroupRow>(counts), ceiling);
+  }
+
+  /** The Post's grouped Reaction counts, without writing. */
+  async reactionCounts(post: string, ceiling: number): Promise<TallyCounts> {
+    const r = await this.db
+      .prepare("SELECT verified, reaction AS value, COUNT(*) AS n FROM reactions WHERE post = ?1 GROUP BY verified, reaction ORDER BY reaction LIMIT ?2")
+      .bind(post, ceiling + 1)
+      .all<GroupRow>();
+    return grouped(r.results, ceiling);
+  }
+
+  /**
+   * Sets the sender's one Vote in `poll` of `post`, replacing any earlier
+   * one (the primary key is the Post, the Poll and the sender, so a burst
+   * moves the Poll by at most one), and reads the Poll's grouped counts
+   * back in the same transaction.
+   */
+  async setVote(post: string, poll: string, senderKey: string, verified: boolean, choice: string, at: number, ceiling: number): Promise<TallyCounts> {
+    const [, counts] = await this.db.batch([
+      this.db
+        .prepare(
+          "INSERT INTO votes (post, poll, sender_key, verified, choice, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) " +
+            "ON CONFLICT (post, poll, sender_key) DO UPDATE SET verified = excluded.verified, choice = excluded.choice, at = excluded.at",
+        )
+        .bind(post, poll, senderKey, verified ? 1 : 0, choice, at),
+      this.db
+        .prepare("SELECT verified, choice AS value, COUNT(*) AS n FROM votes WHERE post = ?1 AND poll = ?2 GROUP BY verified, choice ORDER BY choice LIMIT ?3")
+        .bind(post, poll, ceiling + 1),
+    ]);
+    return grouped(rowsOf<GroupRow>(counts), ceiling);
+  }
+
+  /** A Poll's grouped counts, without writing. */
+  async pollCounts(post: string, poll: string, ceiling: number): Promise<TallyCounts> {
+    const r = await this.db
+      .prepare("SELECT verified, choice AS value, COUNT(*) AS n FROM votes WHERE post = ?1 AND poll = ?2 GROUP BY verified, choice ORDER BY choice LIMIT ?3")
+      .bind(post, poll, ceiling + 1)
+      .all<GroupRow>();
+    return grouped(r.results, ceiling);
+  }
+
   /** Records that the Response `id`'s moderation job is on the Queue. */
   async markQueued(id: string, at: number): Promise<void> {
     await this.db.prepare("UPDATE responses SET queued_at = ?2 WHERE id = ?1 AND queued_at IS NULL").bind(id, at).run();
@@ -565,6 +653,17 @@ export type StoredResponse = {
   readonly arrived: number;
   readonly duplicate_key: string;
 };
+
+/** One grouped count row: verified or web, the value, how many. */
+type GroupRow = { verified: number; value: string; n: number };
+/** Grouped counts, verified and web apart, and whether there were more groups than `ceiling`. */
+export type TallyCounts = { readonly verified: Record<string, number>; readonly web: Record<string, number>; readonly overCeiling: boolean };
+
+function grouped(rows: readonly GroupRow[], ceiling: number): TallyCounts {
+  const out = { verified: {} as Record<string, number>, web: {} as Record<string, number> };
+  for (const r of rows.slice(0, ceiling)) out[r.verified === 1 ? "verified" : "web"][r.value] = r.n;
+  return { ...out, overCeiling: rows.length > ceiling };
+}
 
 /** Whether a D1 failure is the duplicate key's primary key refusing a second row, and nothing else. */
 function isDuplicateKeyClash(e: unknown): boolean {

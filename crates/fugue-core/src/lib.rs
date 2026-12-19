@@ -147,7 +147,7 @@ pub use signed::{
 };
 pub use tally::{
     Change, Reaction, Tallies, Vote, check_reaction, check_vote, poll_tallies, reaction_tallies,
-    set, tally,
+    served_poll_tallies, set, tally,
 };
 pub use text::{
     Attribution, ChoiceLabel, CodeText, FrameText, LicenceName, PlainText, Question, Summary, Title,

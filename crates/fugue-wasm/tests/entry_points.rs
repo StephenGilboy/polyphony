@@ -1701,6 +1701,15 @@ mod acceptance {
             r#"{"verified": {"code": 1}, "web": {}}"#,
         ));
         assert_eq!(p, json!({"verified": {"code": 1}, "web": {}}));
+        // FU-366: a choice an earlier revision had is left out, not refused.
+        let stale = value(&poll_tallies(
+            &i,
+            "first-post",
+            &post_text(),
+            "favourite",
+            r#"{"verified": {"code": 1, "gone": 4}, "web": {"gone": 2}}"#,
+        ));
+        assert_eq!(stale, json!({"verified": {"code": 1}, "web": {}}));
         assert_eq!(
             rules(&poll_tallies(
                 &i,
@@ -1710,6 +1719,32 @@ mod acceptance {
                 r#"{"verified": {}, "web": {}}"#
             )),
             vec!["unknown_poll"]
+        );
+    }
+
+    #[test]
+    fn given_votes_for_a_poll_or_choice_the_served_revision_lacks_when_public_post_is_built_then_it_is_ok_without_them()
+     {
+        // FU-366: leftover votes from an earlier revision never refuse the Post.
+        let answers = json!({
+            "polls": {
+                "favourite": {"verified": {"code": 2, "gone": 1}, "web": {}},
+                "removed": {"verified": {"a": 3}, "web": {"b": 1}}
+            },
+            "reactions": {"verified": {}, "web": {}},
+            "featured": []
+        })
+        .to_string();
+        let p = value(&public_post(
+            &index(),
+            "first-post",
+            &post_text(),
+            &answers,
+            &config(),
+        ));
+        assert_eq!(
+            p["body"]["polls"],
+            json!({"favourite": {"verified": {"code": 2}, "web": {}}})
         );
     }
 
