@@ -305,6 +305,7 @@ Fugue's words (D-110 to D-119).
 | **Injection net** | `injection_net` | `repertoire-core`'s check that refuses text addressed to a model, tool-call shapes, Tool names, stray links, encoded runs and hidden characters. A net, not the boundary. |
 | **Shareable net** | `shareable_net` | `repertoire-core`'s check that refuses personal data, ids, private hosts, credential shapes and the Owner's private terms (D-347). A net, not the boundary. |
 | **Audience** | `Audience` | Who may see a Lesson: `public`, `group` (a Group's members), `person` (one member) or `owner`. Outside it, a Lesson answers as missing (D-352). |
+| **Viewer** | `Viewer`, `ViewerWire` | Who is reading Lessons: the public chat, a Visitor with the Groups and person Audiences they belong to, or the Owner (Agent Grants included). The Worker builds it; the Owner form only from verified Owner claims (REP-0002). |
 | **Group** | `GroupId` | A named set of Subjects the Owner shares Lessons with; members join by Invite. A person Audience is a Group of one. |
 | **Invite** | `Invite` | A single-use, expiring code the Owner makes for a Group; redeeming it with `repertoire.join` adds the caller's SubjectId. Only its hash is stored. |
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |

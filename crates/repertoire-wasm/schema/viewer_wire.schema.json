@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ViewerWire",
+  "description": "Who is asking, as the Worker passes it: `{\"chat\": {}}` for the public\nchat's Subject, `{\"visitor\": {\"groups\": [GroupId, ...]}}` for a Visitor\nwith the Groups and person Audiences their membership rows hold, or\n`{\"owner\": {}}`, built only from `Subject::owner()` on verified claims\n(plan drift 4). One key, once; anything else is `InvalidViewer`.",
+  "oneOf": [
+    {
+      "description": "The public chat's Subject: public Lessons only.",
+      "type": "object",
+      "properties": {
+        "chat": {
+          "$ref": "#/$defs/NoFields"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "chat"
+      ]
+    },
+    {
+      "description": "A Visitor and their memberships.",
+      "type": "object",
+      "properties": {
+        "visitor": {
+          "$ref": "#/$defs/VisitorWire"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "visitor"
+      ]
+    },
+    {
+      "description": "The Owner, Agent Grants included.",
+      "type": "object",
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/NoFields"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "owner"
+      ]
+    }
+  ],
+  "$defs": {
+    "NoFields": {
+      "description": "An empty object, `{}`.",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "VisitorWire": {
+      "description": "A Visitor's memberships.",
+      "type": "object",
+      "properties": {
+        "groups": {
+          "description": "The Group and person Audience ids, each once, at most\n[`MAX_VIEWER_GROUPS`].",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "groups"
+      ]
+    }
+  }
+}
