@@ -29,6 +29,7 @@
 import * as raw from "../wasm/fugue_wasm.js";
 import type { Acknowledgement as GeneratedAcknowledgement, AcknowledgementAnswer } from "./generated/acknowledgement.ts";
 import type { AcceptedResponse } from "./generated/accepted_response.ts";
+import type { CallSender } from "./generated/call_sender.ts";
 import type { AnswersWire } from "./generated/answers_wire.ts";
 import type { AppendWire } from "./generated/append_items.ts";
 import type { CursorKeysWire } from "./generated/cursor_keys_wire.ts";
@@ -76,7 +77,7 @@ import type { UnpublishedEntry } from "./generated/unpublished_entry.ts";
 import type { VoteChange } from "./generated/vote_change.ts";
 import { type BindingError, INTERNAL, type Live, MALFORMED, type Result, Runtime, fail, ok } from "./runtime.ts";
 
-export type { AcceptedResponse, AnswersWire, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
+export type { AcceptedResponse, AnswersWire, CallSender, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
 export type { FeedEntries, FeedEntryWire, FloodStateWire, FloodStep, IndexEntry, LatestAnswer, LimitAnswer, Limits, LoggedWire };
 export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange };
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
@@ -1062,6 +1063,23 @@ export function acceptResponse(
   if (problem) return fail(problem);
   const callText = call.value;
   return rt.call(() => raw.accept_response(i.get(), slug, postText, text, callText, k.get(), c.get()));
+}
+
+/**
+ * Who made a call, as every `fugue:respond` Tool keys its rows: the sender's
+ * key and kind. The chat Subject without a chat session and IP is the core's
+ * `sender_mismatch` refusal (FUG-0005).
+ */
+export function callSender(senderWire: SenderWire, config: FugueConfig): Result<CallSender> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const s = wire(senderWire, "call_sender", "sender_wire");
+  return s.ok ? rt.call(() => raw.call_sender(s.value, c.get())) : s;
+}
+
+/** The `disposition` a Response is stored with until moderation decides one: the core's, never a Disposition. */
+export function pendingDisposition(): Result<string> {
+  return rt.call(() => raw.pending_disposition());
 }
 
 /** Whether the sender may send another Response, from the counts. */

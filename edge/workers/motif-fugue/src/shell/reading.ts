@@ -2,12 +2,14 @@
 // order, and which package call judges it. No rule lives here: every
 // decision is fugue-core's, and every answer is mapped by domain/tools.ts.
 import {
+  type CallSender,
   type FeedEntryWire,
   type FugueConfig,
   type FugueKeys,
   type IndexVerifyingKeys,
   type PostIndex,
   type PostText,
+  type SenderWire,
   feedAppend,
   latestPage,
   latestQuery,
@@ -36,7 +38,7 @@ import {
   searchAnswer,
   wordsRefused,
 } from "../domain/tools.ts";
-import type { D1PreparedStatement, FugueStore } from "./storage.ts";
+import type { D1PreparedStatement, FugueStore, Queue } from "./storage.ts";
 
 /** What every Tool gets: the time read once, the environment, the checked handles and the store. */
 export type ToolContext = {
@@ -50,6 +52,10 @@ export type ToolContext = {
   readonly ownCredential: string;
   /** The index signing key's private JWK text (the Owner's Tools only); publishing imports and checks it. */
   readonly signingKeyText?: string | undefined;
+  /** Who made the call, from the verified claims only (the readers' Tools only, FUG-0005). */
+  readonly sender?: { readonly wire: SenderWire; readonly called: CallSender } | undefined;
+  /** The moderation Queue (FUG-0005). */
+  readonly queue: Queue;
 };
 
 function counts(over: Partial<Counts> = {}): Counts {
@@ -62,7 +68,7 @@ function floorNote(index: { floorUpdateFailed: boolean }): string | null {
 }
 
 /** The listed version of `slug` in `index`, if it lists it (only to know which R2 key to read; Rust re-checks it). */
-function listedVersion(index: PostIndex, slug: string): string | undefined {
+export function listedVersion(index: PostIndex, slug: string): string | undefined {
   return index.index.posts.find((p) => p.slug === slug)?.version;
 }
 

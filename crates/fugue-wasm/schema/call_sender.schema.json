@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallSender",
+  "description": "Who made a call, as every `fugue:respond` Tool keys its rows: the\nsender's key, and which side of a tally it counts on.",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "description": "Verified or chat.",
+      "$ref": "#/$defs/SenderKind"
+    },
+    "sender_key": {
+      "description": "The one key for every stored row about this sender.",
+      "$ref": "#/$defs/SenderKey"
+    }
+  },
+  "required": [
+    "sender_key",
+    "kind"
+  ],
+  "$defs": {
+    "SenderKey": {
+      "type": "string",
+      "pattern": "^v1:(verified|chat):[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "SenderKind": {
+      "description": "The kind of a sender, and the side of a tally it counts on.",
+      "oneOf": [
+        {
+          "description": "A verified Subject.",
+          "type": "string",
+          "const": "verified"
+        },
+        {
+          "description": "A chat or web visitor.",
+          "type": "string",
+          "const": "chat"
+        }
+      ]
+    }
+  }
+}

@@ -12,6 +12,7 @@ accept_response: slug post_text text call
 accept_signed_index: text environment
 acknowledgement:
 assemble_signed_index: signing_input
+call_sender: sender_wire
 check_draft: text environment own_credential
 check_note: text
 check_post: text
@@ -44,6 +45,7 @@ page_texts:
 page_texts_add_note: id body body_sha256
 page_texts_add_post: slug text
 page_texts_without_index:
+pending_disposition:
 poll_tallies: slug post_text poll counts
 post_diff: served_text draft_text environment own_credential
 post_diff_without_index: draft_text environment own_credential
