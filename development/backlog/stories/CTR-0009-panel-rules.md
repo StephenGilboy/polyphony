@@ -21,7 +21,7 @@ paths:
   - edge/packages/counterpoint/**
   - GLOSSARY.md
 depends_on: [CTR-0007]
-decisions: [D-381, D-382, D-384, D-386, D-03, D-24, D-30, D-32, D-35, D-61, D-196]
+decisions: [D-381, D-382, D-384, D-386, D-379, D-03, D-24, D-30, D-32, D-35, D-61, D-196]
 blocked_by_oq: []
 acceptance:
   - "the Panel vocabulary is a closed list in Counterpoint: each Panel kind names its Motif, the one read Tool it calls, that Tool's argument bounds, its item cap and its byte cap, and site.mcp_url and site.chat call nothing"

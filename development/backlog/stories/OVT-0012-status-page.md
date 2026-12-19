@@ -20,7 +20,7 @@ paths:
   - development/live/overture/**
   - infra/**
 depends_on: [OVT-0010, CAD-0011, CAD-0008]
-decisions: [D-385, D-384, D-382, D-61, D-62, D-120, D-121]
+decisions: [D-385, D-384, D-382, D-379, D-61, D-62, D-120, D-121]
 blocked_by_oq: []
 acceptance:
   - "site.status_summary joins Counterpoint's Panel list, reading cadence.motifs under cadence:read, and status_summary builds its line from motif_status_for's answer for the Viewer and the live components only, with a WASM export and a parity test"

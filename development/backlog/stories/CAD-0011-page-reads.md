@@ -12,7 +12,7 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
 depends_on: [CTR-0009, CAD-0007, OVT-0003]
-decisions: [D-381, D-382, D-384, D-385, D-386, D-04, D-37, D-60, D-61, D-82, D-117]
+decisions: [D-381, D-382, D-384, D-385, D-386, D-379, D-04, D-37, D-60, D-61, D-82, D-117]
 blocked_by_oq: []
 acceptance:
   - "PublicChat gains a page read that takes a list of Panel reads, checks each against the Panel vocabulary, and calls only those read Tools, running no model"
