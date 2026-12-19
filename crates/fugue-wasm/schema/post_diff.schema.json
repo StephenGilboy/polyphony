@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PostDiff",
+  "description": "A draft against the served Post.",
+  "type": "object",
+  "properties": {
+    "blocks": {
+      "description": "The Blocks that differ, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BlockChange"
+      }
+    },
+    "fields": {
+      "description": "The fields that differ, in document order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FieldChange"
+      }
+    },
+    "status": {
+      "description": "New, a revision, or the same.",
+      "$ref": "#/$defs/DraftStatus"
+    }
+  },
+  "required": [
+    "status",
+    "fields",
+    "blocks"
+  ],
+  "$defs": {
+    "BlockChange": {
+      "description": "One Block that differs. `at` counts in the draft, `was` in the served\nPost, both from 0.",
+      "oneOf": [
+        {
+          "description": "A Block only the draft has.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "It, printed.",
+              "type": "string"
+            },
+            "at": {
+              "description": "Its place in the draft.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "change": {
+              "type": "string",
+              "const": "added"
+            }
+          },
+          "required": [
+            "change",
+            "at",
+            "after"
+          ]
+        },
+        {
+          "description": "A Block only the served Post has.",
+          "type": "object",
+          "properties": {
+            "before": {
+              "description": "It, printed.",
+              "type": "string"
+            },
+            "change": {
+              "type": "string",
+              "const": "removed"
+            },
+            "was": {
+              "description": "Its place in the served Post.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "change",
+            "was",
+            "before"
+          ]
+        },
+        {
+          "description": "A served Block the draft replaces.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "The draft's Block, printed.",
+              "type": "string"
+            },
+            "at": {
+              "description": "Its place in the draft.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "before": {
+              "description": "The served Block, printed.",
+              "type": "string"
+            },
+            "change": {
+              "type": "string",
+              "const": "changed"
+            },
+            "was": {
+              "description": "Its place in the served Post.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "change",
+            "was",
+            "at",
+            "before",
+            "after"
+          ]
+        }
+      ]
+    },
+    "DraftStatus": {
+      "description": "Whether a draft is a new Post, a revision of the served one, or the same.",
+      "oneOf": [
+        {
+          "description": "No Post is served under its slug.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It differs from the served Post.",
+          "type": "string",
+          "const": "revision"
+        },
+        {
+          "description": "It is the served Post.",
+          "type": "string",
+          "const": "same"
+        }
+      ]
+    },
+    "FieldChange": {
+      "description": "One field that differs: its name, the served value and the draft's.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "The draft's value.",
+          "type": "string"
+        },
+        "before": {
+          "description": "The served value; absent for a new Post.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "field": {
+          "description": "`title`, `summary`, `tags`, `published`, `updated` or `revision`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "after"
+      ]
+    }
+  }
+}

@@ -75,6 +75,15 @@ impl Post {
     pub fn blocks(&self) -> &[Block] {
         &self.blocks
     }
+
+    /// The same Post at `revision`, updated `updated` (FUG-0004's restore).
+    pub(crate) fn restored(&self, revision: Revision, updated: Timestamp) -> Self {
+        Self {
+            revision,
+            updated,
+            ..self.clone()
+        }
+    }
 }
 
 /// A one-line plain text field.

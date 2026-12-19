@@ -5,14 +5,17 @@
 // fugue-core's (D-24, D-30).
 //
 // Order, for each call (`now` read once):
-//   1. the call's shape: three strings, arguments within 64 KiB, else
-//      invalid_arguments (needs no claims, reveals only the bound);
+//   1. the call's shape: three strings, arguments within the Tool's bound
+//      (64 KiB; 256 KiB for fugue.draft_post), else invalid_arguments
+//      (needs no claims, reveals only the bound);
 //   2. the environment (local, staging and production) and the
 //      configuration (issuer, verifying keys, Fugue's config, index keys and
 //      secrets), else refused;
 //   3. Counterpoint verifies the claims for this Motif, else refused;
 //   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
-//      (only ever after valid claims) or refused;
+//      (only ever after valid claims) or refused; an Owner Tool also needs
+//      the core to name the claims' Subject the configured Owner, else
+//      refused (FUG-0004);
 //   5. the Tool's arguments, else invalid_arguments; then the Tool runs.
 // Nothing before step 5 reads D1 or R2.
 import {
@@ -28,14 +31,13 @@ import {
   verifyClaims,
 } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
-import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, createIndexVerifyingKeys, createKeys, loadConfig } from "@polyphony/fugue";
+import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, createIndexVerifyingKeys, createKeys, isOwner, loadConfig } from "@polyphony/fugue";
 import {
   type CallAnswer,
   INVALID,
   type Outcome,
   type ParsedArgs,
   authorizationRefusal,
-  callShapeOk,
   claimsRefusal,
   isListedTool,
   refusedFor,
@@ -50,6 +52,7 @@ import {
   parseIssuer,
   parseKeyConfig,
 } from "../domain/config.ts";
+import { callShapeWithin, isOwnerTool, ownCredentialOf, ownerRefusal } from "../domain/owner.ts";
 import { type Counts, NO_COUNTS, type ToolOutcome } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
 import { type D1Database, FugueStore, type R2Bucket } from "./storage.ts";
@@ -65,6 +68,8 @@ export interface Env {
   readonly FUGUE_INDEX_VERIFYING_KEYS?: string;
   readonly FUGUE_DUPLICATE_KEY_SECRET?: string;
   readonly FUGUE_CURSOR_KEYS?: string;
+  /** The index signing key, a private JWK (FUG-0004). Drafts read only its text; publishing imports it. */
+  readonly FUGUE_INDEX_SIGNING_KEY?: string;
   readonly DB: D1Database;
   readonly POSTS: R2Bucket;
 }
@@ -148,7 +153,7 @@ type Answered = { answer: CallAnswer; counts: Counts };
 
 async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<Answered> {
   const plain = (answer: CallAnswer): Answered => ({ answer, counts: NO_COUNTS });
-  if (!callShapeOk(signed, tool, argsJson)) return plain(INVALID);
+  if (!callShapeWithin(signed, tool, argsJson)) return plain(INVALID);
   const s = signed as string;
   const t = tool as string;
   const environment: Served | undefined = environmentOf(env.POLYPHONY_ENVIRONMENT);
@@ -160,9 +165,21 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
   who.claims = verified.value;
   const allowed = authorizeCall(config.manifest, t, verified.value);
   if (!allowed.ok) return plain(authorizationRefusal(allowed.error));
+  if (isOwnerTool(t)) {
+    const refused = ownerRefusal(isOwner(verified.value.claims.subject, config.config));
+    if (refused !== null) return plain(refused);
+  }
   const args = domain.parseArgs(t, argsJson as string);
   if (!args.ok) return plain(INVALID);
-  const ctx: ToolContext = { now, environment, config: config.config, keys: config.fugueKeys, indexKeys: config.indexKeys, store: config.store };
+  const ctx: ToolContext = {
+    now,
+    environment,
+    config: config.config,
+    keys: config.fugueKeys,
+    indexKeys: config.indexKeys,
+    store: config.store,
+    ownCredential: isOwnerTool(t) ? ownCredentialOf(env.FUGUE_INDEX_SIGNING_KEY) : "",
+  };
   const ran = await domain.runTool(args.value, ctx);
   return { answer: { ...toolAnswer(ran.result), reason: ran.reason }, counts: ran.counts };
 }

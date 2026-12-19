@@ -48,6 +48,7 @@ mod support {
                 "sorter_harassment_drops": true
             },
             "flood": {"flood_on": 31, "flood_off": 20},
+            "owner": {"subject": format!("{}A", "O".repeat(42)), "date_skew_secs": 300},
             "feed": {
                 "page_size": 3, "cursor_lifetime_secs": 3600,
                 "cursor_future_skew_secs": 60, "push_edits_default": false
@@ -1482,6 +1483,20 @@ mod properties {
                 Some(nodes.as_slice()),
                 "printed as {:?}: {:?}", printed, parsed
             );
+        }
+
+        #[test]
+        fn any_checked_post_prints_to_a_document_that_checks_back_to_itself(s in markdownish(), q in markdownish()) {
+            // FUG-0004: the canonical document is what Fugue stores and hashes.
+            let mut v = post_json();
+            v["blocks"][0]["text"] = json!(s);
+            v["blocks"][2]["text"] = json!(q);
+            if let Ok(post) = check_post(&bytes(&v)) {
+                let printed = post_document(&post);
+                let again = check_post(&printed);
+                prop_assert_eq!(again.as_ref().ok(), Some(&post), "{:?}", String::from_utf8_lossy(&printed));
+                prop_assert_eq!(post_document(&check_post(&printed).unwrap()), printed);
+            }
         }
 
         #[test]

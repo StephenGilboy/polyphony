@@ -46,7 +46,10 @@
 mod block;
 mod config;
 mod content;
+mod credentials;
+mod diff;
 mod digest;
+mod document;
 mod error;
 mod featured;
 mod feed;
@@ -61,6 +64,7 @@ mod markdown;
 mod moderation;
 pub mod net;
 mod note;
+mod owner;
 mod post;
 mod public;
 mod rate;
@@ -77,8 +81,10 @@ mod url;
 pub use block::{Block, Choice};
 pub use config::{
     FeedConfig, FloodConfig, FugueConfig, Licence, LimitsConfig, ModerationConfig, NotesConfig,
-    ProtectedName, PublicFrame, ReadersConfig, RetentionConfig, check_config,
+    OwnerConfig, ProtectedName, PublicFrame, ReadersConfig, RetentionConfig, check_config,
 };
+pub use diff::{BlockChange, DraftStatus, FieldChange, PostDiff, block_markdown, post_diff};
+pub use document::post_document;
 pub use error::{FugueError, Rule};
 pub use featured::{
     A_READER, FeaturedName, FeaturedResponse, LINK_REMOVED, READERS_WORDS_LABEL, ReadersWords,
@@ -104,6 +110,10 @@ pub use moderation::{
     SorterSummary, before_models, check_safety, check_sorter, decide, flood_step, moderate,
 };
 pub use note::{Note, check_note};
+pub use owner::{
+    Draft, IndexChange, NextIndex, OwnerRules, SYNTHETIC_SLUG_PREFIX, SignableIndex, check_draft,
+    date_findings, next_post_index, restored_draft, secret_findings,
+};
 pub use post::{Post, check_post};
 pub use public::{
     ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, HOW_TO_ANSWER, LatestItem, LatestPage,
