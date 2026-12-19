@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page, test } from "@playwright/test";
-import { chatView } from "../../src/domain/chat-page.ts";
+import { TURNSTILE_SCRIPT, chatView } from "../../src/domain/chat-page.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { ASSETS_DIR, chatSamples } from "../fixtures/a11y-site.ts";
@@ -19,7 +19,8 @@ import { ASSETS_DIR, chatSamples } from "../fixtures/a11y-site.ts";
 // Trusted Types and this spec's CSP reports are Chromium's; the plan runs it
 // there only, so Overture's playwright.config.ts leaves it out of the other projects.
 
-const HTML = renderPage(chatView(chatSamples[0]!));
+// Turnstile's own URL (the a11y samples load the suite's stub), faked by the route below.
+const HTML = renderPage(chatView({ ...chatSamples[0]!, turnstileScript: TURNSTILE_SCRIPT }));
 const HEADERS = pageHeaders("html", false, "chat");
 const SITE = "https://example.com";
 

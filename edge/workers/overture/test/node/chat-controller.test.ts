@@ -141,7 +141,30 @@ describe("given the polite status region's voice (the announcer, D-122)", () => 
     clock.advance(ANNOUNCE_MS - 11);
     expect(r.said).toEqual(["Answering"]);
     clock.advance(1);
-    expect(r.said).toEqual(["Answering", "Looked up the profile First paragraph."]);
+    expect(r.said).toEqual(["Answering", "Looked up the profile"]);
+    clock.advance(ANNOUNCE_MS - 1);
+    expect(r.said).toEqual(["Answering", "Looked up the profile"]);
+    clock.advance(1);
+    expect(r.said).toEqual(["Answering", "Looked up the profile", "First paragraph."]);
+  });
+
+  it("then things that arrive together are each said on their own, never joined, one a second (FU-198)", () => {
+    const clock = fakeClock();
+    const r = region();
+    const voice = announcer(r, clock);
+    for (const s of ["Answering", "Looked up the profile", "First paragraph.", "Answer complete"]) voice.say(s);
+    clock.advance(ANNOUNCE_MS * 5);
+    expect(r.said).toEqual(["Answering", "Looked up the profile", "First paragraph.", "Answer complete"]);
+  });
+
+  it("then the same text twice in a row is cleared and set again, so it is heard twice", () => {
+    const clock = fakeClock();
+    const r = region();
+    const voice = announcer(r, clock);
+    voice.say("Used a tool");
+    voice.say("Used a tool");
+    clock.advance(ANNOUNCE_MS * 2);
+    expect(r.said).toEqual(["Used a tool", "", "Used a tool"]);
   });
 
   it("then after a quiet second the next thing is said at once", () => {
@@ -418,6 +441,14 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     expect(page.focused).toBe(q);
   });
 
+  it("then the question box, when it gets focus, is scrolled whole into view, so a browser that reveals only its caret (WebKit) never leaves it half off screen (FU-769's a11y run)", () => {
+    const { q } = setup([]);
+    const asked: unknown[] = [];
+    (q as unknown as { scrollIntoView: (o: unknown) => void }).scrollIntoView = (o) => asked.push(o);
+    q.fire("focus");
+    expect(asked).toEqual([{ block: "nearest", inline: "nearest" }]);
+  });
+
   it("then the first Send passes Turnstile once, opens a session, and streams the answer into two articles as it arrives (acceptance 3, D-122)", async () => {
     const s = streamed();
     const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
@@ -455,8 +486,8 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     expect(answered?.text).toContain("I build things.Second paragraph.");
     expect(t.page.el("chat-stop").hidden).toBe(true);
     expect(t.page.focused).toBe(t.q);
-    // Everything after "Answering" arrived within its second, so it is said together, in order.
-    expect(t.said.join(" | ")).toBe("Answering | Looked up the profile Used a tool I build things. Second paragraph. Answer complete");
+    // Everything after "Answering" arrived within its second: each is said on its own, in order, a second apart.
+    expect(t.said.join(" | ")).toBe("Answering | Looked up the profile | Used a tool | I build things. | Second paragraph. | Answer complete");
     expect(t.alert.textContent).toBe("");
   });
 

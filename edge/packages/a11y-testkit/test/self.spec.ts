@@ -11,7 +11,7 @@ import * as inpage from "../src/browser/inpage.ts";
 import { checkSite, engineOf, familyOf, focusStopMeasures, openSample, walkOrder, type CheckFamily } from "../src/browser/run.ts";
 import { renderSamples } from "../src/browser/site.ts";
 import { describeFindings, findingKey } from "../src/findings.ts";
-import { cleanSite, defectSites, fieldSite } from "../fixtures/site.ts";
+import { cleanSite, defectSites, fieldSite, hiddenTextSite } from "../fixtures/site.ts";
 
 const distinct = (names: readonly string[]) => [...new Set(names)].sort();
 
@@ -89,6 +89,22 @@ test.describe("output", () => {
   test("given a run, then nothing is written inside the package (outputs go under target/a11y)", () => {
     expect(existsSync(new URL("../test-results", import.meta.url))).toBe(false);
     expect(existsSync(new URL("../playwright-report", import.meta.url))).toBe(false);
+  });
+});
+
+test.describe("text checks look only at text a reader can see", () => {
+  test("given two visually hidden phrases side by side under text spacing and 200% text, when the text check runs, then no overlap is found", async ({ browser, browserName }) => {
+    const [sample] = renderSamples(hiddenTextSite);
+    if (!sample) throw new Error("the hidden text fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 320, accent: hiddenTextSite.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    const { context, page } = await openSample(browser, hiddenTextSite, sample, mode, () => undefined);
+    try {
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-spacing.css")).toBe(true);
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });
 
