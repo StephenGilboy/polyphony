@@ -2620,14 +2620,23 @@ mod acceptance {
         let owner = format!("{}A", "O".repeat(42));
         let other = format!("{}A", "C".repeat(42));
         let c = config();
-        assert!(c.owner().is_owner(&counterpoint::SubjectId::try_from(owner.as_str()).unwrap()));
-        assert!(!c.owner().is_owner(&counterpoint::SubjectId::try_from(other.as_str()).unwrap()));
+        assert!(
+            c.owner()
+                .is_owner(&counterpoint::SubjectId::try_from(owner.as_str()).unwrap())
+        );
+        assert!(
+            !c.owner()
+                .is_owner(&counterpoint::SubjectId::try_from(other.as_str()).unwrap())
+        );
         assert_eq!(c.owner().date_skew_secs(), 300);
         let ceiling = u64::try_from(MAX_DATE_SKEW_SECS).unwrap();
         let at_ceiling = config_from(&config_with(&["owner", "date_skew_secs"], json!(ceiling)));
         assert_eq!(at_ceiling.owner().date_skew_secs(), ceiling);
         assert_eq!(
-            config_rules(&config_with(&["owner", "date_skew_secs"], json!(ceiling + 1))),
+            config_rules(&config_with(
+                &["owner", "date_skew_secs"],
+                json!(ceiling + 1)
+            )),
             vec![Rule::OutOfRange]
         );
         assert_eq!(
