@@ -6,5 +6,5 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true
   },
-  "include": ["test/a11y", "test/browser", "test/fixtures", "playwright.config.ts"]
+  "include": ["test/a11y", "test/browser", "test/fixtures", "playwright.config.ts", "src/shell/chat/cloudflare-durable-object.d.ts"]
 }
