@@ -35,10 +35,18 @@ function frameOf(r: ToolResult): Record<string, unknown> {
 }
 
 describe("acceptance: the manifest", () => {
-  it("lists exactly fugue.latest, fugue.search and fugue.read, each needing only fugue:read and refusing other members, and Counterpoint parses it", async () => {
-    expect(MANIFEST.tools.map((t) => t.name)).toEqual(["fugue.latest", "fugue.search", "fugue.read"]);
+  it("lists the three reading Tools needing only fugue:read and the Owner's draft Tools needing a Private Scope, each refusing other members, and Counterpoint parses it", async () => {
+    const scopes = Object.fromEntries(MANIFEST.tools.map((t) => [t.name, t.required_scope]));
+    expect(scopes).toEqual({
+      "fugue.latest": "fugue:read",
+      "fugue.search": "fugue:read",
+      "fugue.read": "fugue:read",
+      "fugue.draft_post": "fugue:write",
+      "fugue.drafts": "fugue:read_private",
+      "fugue.show_draft": "fugue:read_private",
+      "fugue.discard_draft": "fugue:write",
+    });
     for (const t of MANIFEST.tools) {
-      expect(t.required_scope).toBe("fugue:read");
       expect((t.input_schema as { additionalProperties?: unknown }).additionalProperties).toBe(false);
     }
     expect(parseManifest(JSON.stringify(MANIFEST)).ok).toBe(true);

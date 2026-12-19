@@ -30,7 +30,7 @@ describe("acceptance: after the migrations", () => {
     const fts = new Set(["search", "search_data", "search_idx", "search_content", "search_docsize", "search_config"]);
     const ordinary = tables.filter((t) => !fts.has(t.name) && !t.name.startsWith("_cf_") && !t.name.startsWith("sqlite_") && t.name !== "d1_migrations");
     expect(ordinary.map((t) => t.name).sort()).toEqual(
-      ["drop_counts", "duplicate_keys", "feed_log", "index_state", "muted_senders", "notes", "reactions", "responses", "search_notes", "search_posts", "search_state", "votes"].sort(),
+      ["drop_counts", "duplicate_keys", "feed_log", "index_state", "muted_senders", "notes", "post_drafts", "post_history", "reactions", "responses", "search_notes", "search_posts", "search_state", "votes"].sort(),
     );
     for (const t of ordinary) expect(t.sql.trimEnd().endsWith("STRICT"), t.name).toBe(true);
     const search = await DB.prepare("SELECT sql FROM sqlite_master WHERE name = 'search'").first<{ sql: string }>();
