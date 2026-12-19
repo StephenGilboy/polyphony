@@ -92,6 +92,11 @@ pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
     + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
     + 32 * ITEM;
 
+/// The most bytes of a stored Record (REP-0002): a Proposal's text, which
+/// [`MAX_PROPOSAL_BYTES`] bounds with every character escaped, plus the
+/// Lesson's id, dates, hash and flags.
+pub const MAX_RECORD_BYTES: usize = MAX_PROPOSAL_BYTES + 16 * ITEM;
+
 /// The most bytes of a Sketch input, derived from the limits.
 pub const MAX_SKETCH_INPUT_BYTES: usize = ESCAPED * (MAX_SKETCH_BYTES + MAX_SKETCH_TITLE_CHARS)
     + MAX_SHELF_NAME_CHARS
@@ -101,6 +106,7 @@ pub const MAX_SKETCH_INPUT_BYTES: usize = ESCAPED * (MAX_SKETCH_BYTES + MAX_SKET
 const _: () = assert!(MAX_DEPTH >= 4);
 const _: () = assert!(MAX_SKETCH_INPUT_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROPOSAL_BYTES < 1 << 20);
+const _: () = assert!(MAX_RECORD_BYTES > MAX_PROPOSAL_BYTES && MAX_RECORD_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MIN_THEMES <= MAX_THEMES);
 const _: () = assert!(MAX_SKETCH_BYTES >= 4 * MAX_SKETCH_TITLE_CHARS);

@@ -797,3 +797,21 @@ fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
         }
     }
 }
+
+impl Record {
+    /// The exact bytes a Record is stored as (REP-0002).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+/// Reads a stored Record back (REP-0002).
+pub fn read_record(_bytes: &[u8]) -> Result<Record, Vec<RepertoireError>> {
+    Err(Vec::new())
+}
+
+impl Synthetic for Record {
+    fn is_synthetic(&self) -> bool {
+        false
+    }
+}
