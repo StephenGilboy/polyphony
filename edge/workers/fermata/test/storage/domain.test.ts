@@ -63,6 +63,7 @@ describe("given the Audit log's event names", () => {
         "owner_view_denied",
         "owner_backup_set_made",
         "owner_totp_enrolled",
+        "owner_sessions_ended",
         "lockdown_on",
         "lockdown_off",
         "forgotten",
@@ -99,7 +100,7 @@ describe("given the Audit log's event names", () => {
   });
 
   it("given a failed code, a used backup code or the Owner's Grants-page step, when made, then only the SubjectId is needed", () => {
-    for (const event of ["owner_totp_failed", "owner_backup_code_used", "owner_view_verified", "owner_view_denied", "owner_backup_set_made", "owner_totp_enrolled"]) {
+    for (const event of ["owner_totp_failed", "owner_backup_code_used", "owner_view_verified", "owner_view_denied", "owner_backup_set_made", "owner_totp_enrolled", "owner_sessions_ended"]) {
       expect(made({ event, subjectId: VISITOR })).toEqual({ event, subjectId: VISITOR, grantId: null, client: null, scopes: null });
     }
   });

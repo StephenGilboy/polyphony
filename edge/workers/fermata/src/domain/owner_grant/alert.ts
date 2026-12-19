@@ -194,7 +194,7 @@ function setMadeMail(to: string, from: string, siteName: string, f: AlertFacts):
 /** A new authenticator was set up (FER-0012, D-374): always mailed at once, with no secret or code. */
 function enrolledMail(to: string, from: string, siteName: string, f: AlertFacts): SignInMail {
   const text = [
-    `A new authenticator was just set up on your connections page on ${siteName}. Codes from the old one no longer work.`,
+    `A new authenticator was just set up on your connections page on ${siteName}. Codes from the old one no longer work. Every other browser signed in to your connections page was signed out.`,
     ...(f.backupReplaced === true ? ["It was started with a backup code, so a new set of backup codes was made too. The old backup codes no longer work."] : []),
     "",
     `When: ${isoUtc(f.at)}`,

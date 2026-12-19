@@ -477,3 +477,63 @@ describe("security: re-enrolment", () => {
     expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: true, replaced: false })]);
   });
 });
+
+// FU-775: re-enrolling is the Owner's first step when a factor may be in someone else's hands, so it signs out every other Grants session of his.
+describe("security: re-enrolment signs out the Owner's other Grants sessions", () => {
+  const sessionHashes = async () => (await rows("grants_sessions")).map((r) => r["session_hash"]);
+
+  it("Given the Owner has other Grants sessions, verified or not, when he confirms a new authenticator, then every other one of his is ended, his own and a Visitor's stay, and owner_sessions_ended is in the Audit", async () => {
+    const f = owner();
+    const mine = await session(f);
+    const otherVerified = await session(f);
+    const otherUnverified = await session(f, OWNER, false);
+    const visitor = await session(f, VISITOR);
+    const { secret } = await started(f, mine.cookie);
+    expect((await confirmed(f, mine.cookie, secret)).status).toBe(200);
+    expect((await sessionHashes()).sort()).toEqual([mine.hash, visitor.hash].sort());
+    expect(await sessionHashes()).not.toContain(otherVerified.hash);
+    expect(await sessionHashes()).not.toContain(otherUnverified.hash);
+    const ended = (await rows("audit_log")).filter((e) => e["event"] === "owner_sessions_ended");
+    expect(ended).toEqual([expect.objectContaining({ subject_id: OWNER, grant_id: null, client_id: null })]);
+    // The session that confirmed still holds the verified Owner's page.
+    expect(await page(f, mine.cookie)).toContain(START);
+  });
+
+  it("then an ended session can't start a re-enrolment, revoke or see the Owner's panels any more", async () => {
+    const f = owner();
+    const mine = await session(f);
+    const other = await session(f);
+    const { secret } = await started(f, mine.cookie);
+    await confirmed(f, mine.cookie, secret);
+    f.clock.now += 30;
+    const r = await start(f, other.cookie, await codeNow(f, secret));
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe("/oauth/grants");
+    expect(await page(f, other.cookie)).not.toContain(START);
+    expect(await enrolments()).toHaveLength(1);
+  });
+
+  it("and the done page and the email say the other sessions were signed out", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const { secret } = await started(f, cookie);
+    const done = await (await confirmed(f, cookie, secret)).text();
+    expect(done).toContain("Every other browser signed in to this page was signed out.");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    expect(m?.text).toContain("Every other browser signed in to your connections page was signed out.");
+  });
+
+  it("Given a wrong confirm code, an expired setup, or only a start, then no session is ended and nothing is written to the Audit about it", async () => {
+    const f = owner(LONG_SESSIONS);
+    const mine = await session(f);
+    const other = await session(f);
+    const { secret } = await started(f, mine.cookie);
+    f.clock.now += 30;
+    const wrong = (await codeNow(f, secret)) === "000000" ? "000001" : "000000";
+    expect((await confirm(f, mine.cookie, wrong)).status).toBe(400);
+    f.clock.now += 600;
+    expect((await confirm(f, mine.cookie, await codeNow(f, secret))).status).toBe(400);
+    expect((await sessionHashes()).sort()).toEqual([mine.hash, other.hash].sort());
+    expect(await events()).not.toContain("owner_sessions_ended");
+  });
+});

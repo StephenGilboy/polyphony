@@ -511,7 +511,7 @@ ${m.codes.map((c) => `<li><code>${html(c)}</code></li>`).join("\n")}
   return page(
     m,
     "Your new authenticator is set up",
-    `<p role="status">Your new authenticator is set up. Codes from the old one no longer work.</p>
+    `<p role="status">Your new authenticator is set up. Codes from the old one no longer work. Every other browser signed in to this page was signed out.</p>
 ${codes}<form method="get" action="${GRANTS_PATH}" aria-label="Back to your connections">
 <button class="button" type="submit">Back to your connections</button>
 </form>`,
