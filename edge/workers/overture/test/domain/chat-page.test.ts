@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { chatPage, chatView, sessionLength } from "../../src/domain/chat-page.ts";
 import type { ChatConfig } from "../../src/domain/chat/config.ts";
+import { refusal } from "../../src/domain/chat/answers.ts";
 import { CHAT_MODELS, DEFAULT_MODEL } from "../../src/domain/chat/models.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
@@ -136,5 +137,28 @@ describe("given the page registry", () => {
   it("then /chat is registered and served as HTML", () => {
     expect(pageRegistry.map((p) => p.path)).toContain("/chat");
     expect(HTML_ROUTES).toContain("/chat");
+  });
+});
+
+describe("given the chat page's scripts (OVT-0006 PR 3)", () => {
+  it("then with the chat configured the page loads chat.js as a module with its SRI and Turnstile's script with explicit rendering, async and without SRI", () => {
+    const html = htmlOf();
+    expect(html).toContain(`<script type="module" src="${FAKE_ASSETS.chat.href}" integrity="${FAKE_ASSETS.chat.integrity}"></script>`);
+    expect(html).toContain('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>');
+    expect(html.match(/<script/g)).toHaveLength(4);
+  });
+
+  it("then without chat config neither script loads", () => {
+    const html = htmlOf({}, null);
+    expect(html).not.toContain("chat.js");
+    expect(html).not.toContain("challenges.cloudflare.com");
+  });
+
+  it("then the page carries the service's own refusal messages for the checks it makes before sending, so both say the same words (D-123)", () => {
+    for (const connectPage of [false, true]) {
+      const r = JSON.parse(attrOf(htmlOf({}, chat(), connectPage), "data-refusals")) as Record<string, string>;
+      expect(Object.keys(r).sort()).toEqual(["failed", "human", "model", "too_long"]);
+      for (const code of ["failed", "human", "model", "too_long"] as const) expect(r[code]).toBe(refusal(code, connectPage).body.message);
+    }
   });
 });
