@@ -1,6 +1,7 @@
 // The fixtures' render functions: pure, page model in, HTML out (D-86). The
 // models are fixture data written in this folder, so the body snippets are
 // trusted text, not visitor input.
+import { createHash } from "node:crypto";
 
 /** Subresource Integrity hashes of the static assets (html-validate's require-sri). */
 export interface AssetIntegrity {
@@ -37,8 +38,8 @@ export const formScript = (assets: AssetIntegrity) => `\n<script src="/assets/fo
 export const chatScript = (assets: AssetIntegrity) => `\n<script src="/assets/chat.js" integrity="${assets.chat}" defer></script>`;
 
 /** The site's stand-in for an outside human-check script (served from /__site/, never fetched from another origin). */
-export const humanStubScript = `\n<script src="/__site/human.js" async></script>`;
 export const HUMAN_STUB = 'window.fixtureHuman = () => "fixture-token";\n';
+export const humanStubScript = `\n<script src="/__site/human.js" integrity="sha384-${createHash("sha384").update(HUMAN_STUB).digest("base64")}" async></script>`;
 
 /** The deferred script of the focus-trap fixture. */
 export const trapScript = (assets: AssetIntegrity) => `\n<script src="/assets/trap.js" integrity="${assets.trap}" defer></script>`;
