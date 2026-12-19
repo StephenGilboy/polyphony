@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Limits",
+  "description": "Every cap, for TypeScript.",
+  "type": "object",
+  "properties": {
+    "bytes": {
+      "description": "The most UTF-8 bytes each string argument may hold, by entry point\nand argument.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      }
+    },
+    "model_output": {
+      "description": "The most UTF-8 bytes of model output the Worker copies into\n`triage`'s model wire; for a longer output it sends\n`{\"too_large\": true}` instead.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "bytes",
+    "model_output"
+  ]
+}

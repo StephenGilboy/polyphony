@@ -127,15 +127,16 @@ export function rewriteHcl(from, to, passes) {
 
 /**
  * The secrets manifest's rows derived from staging's passphrase, as
- * component.NAME: the derived-* kinds, and owner-totp, which is derived on
- * staging (FER-0007 PR 5, D-330). A rotation names them: their source
+ * component.NAME: the derived-* kinds. A rotation names them: their source
  * fingerprint changes, so staging's next deploy puts them again (FU-605,
- * FER-0007 PR 6a/6b).
+ * FER-0007 PR 6a/6b). owner-totp is not one: each environment's comes from
+ * the bootstrap, so a rotation leaves the Owner's authenticator alone
+ * (FER-0012, D-374).
  */
 export function derivedRows(doc) {
   const out = [];
   for (const [component, rows] of Object.entries(doc?.workers ?? {})) {
-    for (const r of Array.isArray(rows) ? rows : []) if (String(r?.kind).startsWith("derived-") || r?.kind === "owner-totp") out.push(`${component}.${r.name}`);
+    for (const r of Array.isArray(rows) ? rows : []) if (String(r?.kind).startsWith("derived-")) out.push(`${component}.${r.name}`);
   }
   return out;
 }

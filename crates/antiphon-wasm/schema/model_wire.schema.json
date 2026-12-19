@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelWire",
+  "description": "The model's answer: `{\"output\": text}`, `{\"not_run\": true}`, or\n`{\"too_large\": true}` for an output over `limits().model_output`, which\nthe Worker doesn't copy in. Exactly one key.",
+  "type": "object",
+  "properties": {
+    "not_run": {
+      "description": "Triage wasn't run (cap reached, model error, refusal).",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "output": {
+      "description": "The model's output, as it gave it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "too_large": {
+      "description": "The output was over `limits().model_output` and wasn't copied in.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

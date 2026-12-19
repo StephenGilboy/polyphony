@@ -18,6 +18,9 @@ export const GRANTS_OWNER_PATH = "/oauth/grants/owner";
 export const GRANTS_BACKUP_PATH = "/oauth/grants/backup-codes";
 /** The panic button and the clear (FER-0009, D-37): the verified Owner's form. */
 export const GRANTS_LOCKDOWN_PATH = "/oauth/grants/lockdown";
+/** Where the verified Owner starts a new authenticator, and confirms it (FER-0012, D-374). */
+export const GRANTS_AUTHENTICATOR_PATH = "/oauth/grants/authenticator";
+export const GRANTS_AUTHENTICATOR_CONFIRM_PATH = "/oauth/grants/authenticator/confirm";
 /** Forget me (FER-0010): a Visitor ends every Grant and deletes their address. */
 export const GRANTS_FORGET_PATH = "/oauth/grants/forget";
 /** The largest Forget me form read: it holds one ticked box. */
@@ -147,6 +150,12 @@ export function ownerStepCodeOf(body: string): string {
   const form = new URLSearchParams(body);
   if ([...form.keys()].some((k) => k !== "code")) return "";
   return only(form, "code") ?? "";
+}
+
+/** A confirm form's code: only its one `code` field is read; anything else in the form, such as an id, is ignored (the row comes from the session). */
+export function confirmCodeOf(body: string): string {
+  if (new TextEncoder().encode(body).length > OWNER_STEP_FORM_MAX) return "";
+  return only(new URLSearchParams(body), "code") ?? "";
 }
 
 /** The Lockdown form's fields: the state asked for and the code; anything else, or a state that is neither on nor off, is no request. */

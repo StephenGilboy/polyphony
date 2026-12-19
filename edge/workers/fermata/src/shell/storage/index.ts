@@ -35,8 +35,9 @@ export {
   readSignInLink,
 } from "./sign-in-links.ts";
 export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, ownerVerifiedSession, readGrantsSession, subjectsWithEmail } from "./grants.ts";
-export { type Guess, type GuessRequest, type Commit, type Spend, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
+export { type Guess, type GuessRequest, type Commit, type Spend, commitOwnerCode, lastUsedStep, reserveOwnerGuess } from "./owner_codes.ts";
 export { type BackupFound, anyBackupHashStored, findBackupCode, replaceBackupSet, unspentBackupCodes } from "./owner_backup.ts";
+export { type LiveEnrolment, type NewEnrolment, type PendingEnrolment, confirmEnrolment, insertPendingEnrolment, readLiveEnrolment, readPendingEnrolment } from "./owner_totp.ts";
 export {
   type EndedPending,
   type Hold,

@@ -47,11 +47,11 @@ describe("given the Owner's live backup set", () => {
   });
 
   it("then the count of unspent codes and whether a set exists are answered", async () => {
-    expect(await value(unspentBackupCodes(db, OWNER))).toEqual({ live: false, unspent: 0 });
+    expect(await value(unspentBackupCodes(db, OWNER))).toEqual({ live: false, unspent: 0, size: 0 });
     await liveSet();
     await reserve(1);
     await value(commitOwnerCode(db, { owner: OWNER, guessId: hex32(1), spend: { backup: hash(3), now: T } }));
-    expect(await value(unspentBackupCodes(db, OWNER))).toEqual({ live: true, unspent: 9 });
+    expect(await value(unspentBackupCodes(db, OWNER))).toEqual({ live: true, unspent: 9, size: 10 });
   });
 
   it("when a code releases, then the commit spends it by this guess, drops the reservation and runs the caller's statements, all together", async () => {

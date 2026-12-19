@@ -17,3 +17,18 @@ export function grantStandingAnswer(s: Standing, request: "McpCall" | "Token"): 
   const alive = grantAlive(s.lockdown, s.grantedAt);
   return alive.ok && alive.value ? "Live" : "Refused";
 }
+
+/** Lockdown's state for a caller with no token (Cadence's PublicChat, OVT-0003). */
+export type LockdownStateAnswer = "on" | "off" | "unknown";
+
+/**
+ * Lockdown's state from its read, decided by Counterpoint for an `McpCall`
+ * (the request that reaches a Motif, as the chat's does): `Allow` is off,
+ * `Locked` is on, and a read Counterpoint can't decide is unknown, which the
+ * chat counts as on.
+ */
+export function lockdownStateAnswer(read: LockdownRead): LockdownStateAnswer {
+  const gate = lockdownAllows(read, "McpCall");
+  if (!gate.ok) return "unknown";
+  return gate.value === "Allow" ? "off" : "on";
+}

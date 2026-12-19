@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FloodStep",
+  "description": "What one flood step decided.",
+  "type": "object",
+  "properties": {
+    "alert": {
+      "description": "The alert to send, at most one per flood.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FloodAlert"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "description": "The new state.",
+      "$ref": "#/$defs/FloodState"
+    }
+  },
+  "required": [
+    "state"
+  ],
+  "$defs": {
+    "FloodAlert": {
+      "description": "The one alert to the Owner that a flood began.",
+      "type": "null"
+    },
+    "FloodState": {
+      "description": "Flood mode's state, kept by the shell between calls.",
+      "type": "object",
+      "properties": {
+        "alert_sent": {
+          "description": "Whether this flood's alert was planned. Stays true until flood mode\nturns off.",
+          "type": "boolean"
+        },
+        "on": {
+          "description": "Whether flood mode is on.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on",
+        "alert_sent"
+      ]
+    }
+  }
+}
