@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Limits",
+  "description": "Every cap, for TypeScript.",
+  "type": "object",
+  "properties": {
+    "bytes": {
+      "description": "The most UTF-8 bytes each string argument may hold, by entry point\nand argument.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "required": [
+    "bytes"
+  ]
+}

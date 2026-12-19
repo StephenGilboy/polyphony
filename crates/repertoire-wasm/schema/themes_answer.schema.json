@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ThemesAnswer",
+  "description": "The configured Theme vocabulary, in the config's order: a list of\nThemes. The security Themes, Source labels, hosts and private terms are\nnot in it.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/Theme"
+  },
+  "$defs": {
+    "Theme": {
+      "description": "A Theme: lowercase letters, digits and `-`, at most\n[`MAX_THEME_CHARS`].",
+      "type": "string"
+    }
+  }
+}

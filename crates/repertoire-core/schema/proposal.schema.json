@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Proposal",
-  "description": "A Lesson waiting for the Owner. Only [`check_proposal`] makes one.",
+  "description": "A Lesson waiting for the Owner. Only [`check_proposal`] makes one;\n[`read_stored_proposal`](crate::read_stored_proposal) reads one back.",
   "type": "object",
   "properties": {
     "from_sketch": {

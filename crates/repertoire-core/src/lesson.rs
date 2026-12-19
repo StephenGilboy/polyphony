@@ -1,6 +1,8 @@
 //! Proposals, Lessons and their lifecycle (D-344, D-345, D-352).
 //!
-//! A [`Proposal`] comes only from [`check_proposal`]. The Owner confirms
+//! A [`Proposal`] comes only from [`check_proposal`], or back from its
+//! stored bytes through [`read_stored_proposal`](crate::read_stored_proposal).
+//! The Owner confirms
 //! the exact [`ApprovedText`] (every published field, Supersede links and
 //! Audience included); [`publish`] recomputes its hash and refuses a
 //! mismatch, so nothing the Owner didn't see is published. A published
@@ -236,7 +238,8 @@ impl ApprovedText {
     }
 }
 
-/// A Lesson waiting for the Owner. Only [`check_proposal`] makes one.
+/// A Lesson waiting for the Owner. Only [`check_proposal`] makes one;
+/// [`read_stored_proposal`](crate::read_stored_proposal) reads one back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Proposal {
     pub(crate) text: ApprovedText,
