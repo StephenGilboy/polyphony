@@ -41,7 +41,7 @@ describe("security: a refused draft names a path and a rule, never the value", (
     expect(errorOf(checkDraft(FIRST_POST, "staging", NOW, "q".repeat(44), config)).type).toBe("TooLarge");
     const cap = limits().bytes.check_draft?.text ?? 0;
     expect(cap).toBeGreaterThan(0);
-    expect(errorOf(checkDraft("x".repeat(cap + 1), "staging", NOW, "", config)).type).toBe("TooLarge");
+    expect(rules(checkDraft("x".repeat(cap + 1), "staging", NOW, "", config))).toEqual(["too_large"]);
   });
 
   it("given a time that isn't a whole number of seconds, or a forged config handle, then malformed", async () => {
