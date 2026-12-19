@@ -112,7 +112,7 @@ pub use moderation::{
 pub use note::{Note, check_note};
 pub use owner::{
     Draft, IndexChange, NextIndex, OwnerRules, SYNTHETIC_SLUG_PREFIX, SignableIndex, check_draft,
-    date_findings, next_post_index, restored_draft, secret_findings,
+    date_findings, next_post_index, restored_draft, secret_findings, stored_version,
 };
 pub use post::{Post, check_post};
 pub use public::{

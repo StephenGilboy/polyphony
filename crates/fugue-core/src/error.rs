@@ -164,6 +164,9 @@ pub enum Rule {
     WrongEnvironment,
     /// A Post the Post index doesn't list.
     NotListed,
+    /// A publish or unpublish whose `replaces` is not the current index's
+    /// generation (0 for none): someone else published since the Owner read.
+    ReplacesStale,
     /// A Post version whose SHA-256 is not the one the Post index lists.
     HashMismatch,
     /// A Post version whose slug is not the one the Post index lists.
@@ -318,6 +321,7 @@ impl Rule {
             Self::NoteOneTextBlock => "note_one_text_block",
             Self::WrongEnvironment => "wrong_environment",
             Self::NotListed => "not_listed",
+            Self::ReplacesStale => "replaces_stale",
             Self::HashMismatch => "hash_mismatch",
             Self::SlugMismatch => "slug_mismatch",
             Self::RevisionMismatch => "revision_mismatch",

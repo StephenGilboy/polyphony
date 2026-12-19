@@ -179,6 +179,7 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
     indexKeys: config.indexKeys,
     store: config.store,
     ownCredential: isOwnerTool(t) ? ownCredentialOf(env.FUGUE_INDEX_SIGNING_KEY) : "",
+    signingKeyText: isOwnerTool(t) ? env.FUGUE_INDEX_SIGNING_KEY : undefined,
   };
   const ran = await domain.runTool(args.value, ctx);
   return { answer: { ...toolAnswer(ran.result), reason: ran.reason }, counts: ran.counts };

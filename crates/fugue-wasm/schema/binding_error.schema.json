@@ -386,6 +386,11 @@
           "const": "not_listed"
         },
         {
+          "description": "A publish or unpublish whose `replaces` is not the current index's\ngeneration (0 for none): someone else published since the Owner read.",
+          "type": "string",
+          "const": "replaces_stale"
+        },
+        {
           "description": "A Post version whose SHA-256 is not the one the Post index lists.",
           "type": "string",
           "const": "hash_mismatch"

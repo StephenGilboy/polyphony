@@ -15,7 +15,7 @@ use crate::config::FeedConfig;
 use crate::credentials;
 use crate::document::post_document;
 use crate::error::{FugueError, Rule, field, index};
-use crate::ids::{ContentHash, Environment, PostSlug, Revision, UnixSeconds};
+use crate::ids::{ContentHash, Environment, Generation, PostSlug, Revision, UnixSeconds};
 use crate::index::{
     IndexEntry, PostIndex, PreviousEntry, PushToFeed, accept_post_index, index_entry,
     next_index_generation, unpublish_entry,
@@ -212,6 +212,25 @@ pub fn check_draft(bytes: &[u8], rules: &OwnerRules<'_>) -> Result<Draft, Vec<Fu
     }
 }
 
+/// A stored Post version read back for a restore: its bytes must hash to
+/// `version` (`hash_mismatch`) and hold a Post under `slug`
+/// (`slug_mismatch`), checked by [`check_post`]. Findings carry no sample.
+pub fn stored_version(
+    slug: &PostSlug,
+    version: &ContentHash,
+    bytes: &[u8],
+) -> Result<Post, Vec<FugueError>> {
+    let one = |e: FugueError| vec![no_sample(e)];
+    if &ContentHash::of(bytes) != version {
+        return Err(one(FugueError::new("$", Rule::HashMismatch)));
+    }
+    let post = check_post(bytes).map_err(|v| v.into_iter().map(no_sample).collect::<Vec<_>>())?;
+    if post.slug() != slug {
+        return Err(one(FugueError::new("$.slug", Rule::SlugMismatch)));
+    }
+    Ok(post)
+}
+
 /// A stored version restored as a new draft: its Blocks, title, summary,
 /// Tags and published time, at the revision after `last` (the slug's last
 /// revision in the index, listed or unpublished, or the version's own when
@@ -290,6 +309,11 @@ pub enum NextIndex {
 /// The whole next Post index after `previous` (none before the first
 /// publish), for `change`. The only place an index is assembled.
 ///
+/// `replaces` is the generation of the index the Owner read (none for no
+/// index): anything but `previous`'s own generation is `replaces_stale`,
+/// checked first, so two publishes racing from the same read can't both
+/// build on it.
+///
 /// A publish runs every draft check again on the stored bytes, which must
 /// be canonical (`not_canonical`), hash to the named version
 /// (`hash_mismatch`) and carry the named slug (`slug_mismatch`); a lower
@@ -300,11 +324,15 @@ pub enum NextIndex {
 /// reads.
 pub fn next_post_index(
     previous: Option<&PostIndex>,
+    replaces: Option<Generation>,
     change: IndexChange<'_>,
     rules: &OwnerRules<'_>,
     feed: &FeedConfig,
 ) -> Result<NextIndex, Vec<FugueError>> {
     let one = |e: FugueError| vec![no_sample(e)];
+    if previous.map(PostIndex::generation) != replaces {
+        return Err(one(FugueError::new("$.replaces", Rule::ReplacesStale)));
+    }
     if let Some(p) = previous
         && p.environment() != rules.environment
     {

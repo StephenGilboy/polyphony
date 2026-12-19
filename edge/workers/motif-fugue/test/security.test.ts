@@ -47,6 +47,11 @@ const ARGS: Record<string, unknown> = {
   "fugue.drafts": {},
   "fugue.show_draft": { slug: "first-post" },
   "fugue.discard_draft": { slug: "first-post" },
+  "fugue.publish_post": { slug: "first-post", version: "a".repeat(64), replaces: 1 },
+  "fugue.unpublish_post": { slug: "first-post", replaces: 1 },
+  "fugue.restore_version": { slug: "first-post", version: "a".repeat(64) },
+  "fugue.post_versions": { slug: "first-post" },
+  "fugue.withdraw_version": { slug: "first-post", version: "a".repeat(64) },
 };
 
 /** A binding wrapped so every method call is counted. */

@@ -11,14 +11,20 @@ import {
   TOOL_DRAFTS,
   TOOL_DRAFT_POST,
   TOOL_LATEST,
+  TOOL_POST_VERSIONS,
+  TOOL_PUBLISH_POST,
   TOOL_READ,
+  TOOL_RESTORE_VERSION,
   TOOL_SEARCH,
   TOOL_SHOW_DRAFT,
+  TOOL_UNPUBLISH_POST,
+  TOOL_WITHDRAW_VERSION,
   fugueManifest,
 } from "./domain/manifest.ts";
 import type { OwnerAnswer } from "./domain/owner.ts";
 import { NO_COUNTS, type ToolOutcome, outcome } from "./domain/tools.ts";
 import { discardDraft, draftPost, drafts, showDraft } from "./shell/drafts.ts";
+import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./shell/publishing.ts";
 import { type Env, type MotifDomain, handleCall, manifestJson } from "./shell/motif.ts";
 import { type ToolContext, latest, read, search, storageFailure } from "./shell/reading.ts";
 
@@ -43,6 +49,16 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
         return owned(await showDraft(ctx, args.slug));
       case TOOL_DISCARD_DRAFT:
         return owned(await discardDraft(ctx, args.slug));
+      case TOOL_PUBLISH_POST:
+        return owned(await publishPost(ctx, args.slug, args.version, args.replaces, args.push));
+      case TOOL_UNPUBLISH_POST:
+        return owned(await unpublishPost(ctx, args.slug, args.replaces));
+      case TOOL_RESTORE_VERSION:
+        return owned(await restoreVersion(ctx, args.slug, args.version));
+      case TOOL_POST_VERSIONS:
+        return owned(await postVersions(ctx, args.slug));
+      case TOOL_WITHDRAW_VERSION:
+        return owned(await withdrawVersion(ctx, args.slug, args.version));
     }
   } catch {
     // D1 or R2 failed mid-Tool.

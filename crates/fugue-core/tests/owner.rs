@@ -136,7 +136,15 @@ mod support {
     }
 
     pub fn next(previous: Option<&PostIndex>, change: IndexChange<'_>) -> PostIndex {
-        match next_post_index(previous, change, &rules(), &feed()).unwrap() {
+        match next_post_index(
+            previous,
+            previous.map(PostIndex::generation),
+            change,
+            &rules(),
+            &feed(),
+        )
+        .unwrap()
+        {
             NextIndex::Next(s) => s.index().clone(),
             NextIndex::Unchanged => panic!("unchanged"),
         }
@@ -147,7 +155,14 @@ mod support {
         change: IndexChange<'_>,
         r: &OwnerRules<'_>,
     ) -> Vec<Rule> {
-        let e = next_post_index(previous, change, r, &feed()).unwrap_err();
+        let e = next_post_index(
+            previous,
+            previous.map(PostIndex::generation),
+            change,
+            r,
+            &feed(),
+        )
+        .unwrap_err();
         assert!(e.iter().all(|e| e.sample.is_none()), "{e:?}");
         e.into_iter().map(|e| e.rule).collect()
     }
@@ -394,6 +409,7 @@ mod security {
         assert!(
             next_post_index(
                 None,
+                None.map(PostIndex::generation),
                 publish(&staged, PushToFeed::UseDefault),
                 &rules(),
                 &feed()
@@ -466,9 +482,14 @@ mod security {
     #[test]
     fn given_an_index_signed_for_staging_when_read_in_production_then_it_is_refused() {
         let d = draft(&post_json("a-post", 1));
-        let NextIndex::Next(s) =
-            next_post_index(None, publish(&d, PushToFeed::UseDefault), &rules(), &feed()).unwrap()
-        else {
+        let NextIndex::Next(s) = next_post_index(
+            None,
+            None.map(PostIndex::generation),
+            publish(&d, PushToFeed::UseDefault),
+            &rules(),
+            &feed(),
+        )
+        .unwrap() else {
             panic!("unchanged");
         };
         let text = sign(&s, 7);
@@ -489,10 +510,69 @@ mod security {
     }
 
     #[test]
+    fn given_a_publish_whose_replaces_is_not_the_current_generation_when_called_then_it_refuses_and_signs_nothing()
+     {
+        let one = draft(&post_json("a-post", 1));
+        let index = next(None, publish(&one, PushToFeed::UseDefault));
+        let two = draft(&post_json("b-post", 1));
+        let stale = |replaces: Option<Generation>, previous: Option<&PostIndex>| {
+            next_post_index(
+                previous,
+                replaces,
+                publish(&two, PushToFeed::UseDefault),
+                &rules(),
+                &feed(),
+            )
+            .unwrap_err()
+            .into_iter()
+            .map(|e| e.rule)
+            .collect::<Vec<_>>()
+        };
+        // An index exists, but the Owner read none (replaces 0).
+        assert_eq!(stale(None, Some(&index)), vec![Rule::ReplacesStale]);
+        // The Owner read a generation that is no longer current.
+        let newer = next(Some(&index), publish(&two, PushToFeed::UseDefault));
+        let three = draft(&post_json("a-post", 2));
+        assert_eq!(
+            next_post_index(
+                Some(&newer),
+                Some(index.generation()),
+                publish(&three, PushToFeed::UseDefault),
+                &rules(),
+                &feed()
+            )
+            .unwrap_err()[0]
+                .rule,
+            Rule::ReplacesStale
+        );
+        // No index yet, but the Owner named one.
+        assert_eq!(
+            stale(Some(Generation::FIRST), None),
+            vec![Rule::ReplacesStale]
+        );
+        // An unpublish is held to the same rule, before anything else.
+        assert_eq!(
+            next_post_index(
+                Some(&newer),
+                Some(index.generation()),
+                IndexChange::Unpublish {
+                    slug: &slug("a-post")
+                },
+                &rules(),
+                &feed()
+            )
+            .unwrap_err()[0]
+                .rule,
+            Rule::ReplacesStale
+        );
+    }
+
+    #[test]
     fn given_an_older_signed_index_put_back_when_read_then_the_floor_refuses_it() {
         let first = draft(&post_json("a-post", 1));
         let NextIndex::Next(one) = next_post_index(
             None,
+            None.map(PostIndex::generation),
             publish(&first, PushToFeed::UseDefault),
             &rules(),
             &feed(),
@@ -503,6 +583,7 @@ mod security {
         let second = draft(&post_json("b-post", 1));
         let NextIndex::Next(two) = next_post_index(
             Some(one.index()),
+            Some(one.index().generation()),
             publish(&second, PushToFeed::UseDefault),
             &rules(),
             &feed(),
@@ -654,6 +735,7 @@ mod acceptance {
         assert_eq!(
             next_post_index(
                 Some(&index),
+                Some(index.generation()),
                 publish(&d, PushToFeed::Push),
                 &rules(),
                 &feed()
@@ -809,9 +891,14 @@ mod acceptance {
     #[test]
     fn given_a_published_index_when_signed_by_the_shell_then_it_verifies_as_the_same_index() {
         let d = draft(&post_json("a-post", 1));
-        let NextIndex::Next(s) =
-            next_post_index(None, publish(&d, PushToFeed::UseDefault), &rules(), &feed()).unwrap()
-        else {
+        let NextIndex::Next(s) = next_post_index(
+            None,
+            None.map(PostIndex::generation),
+            publish(&d, PushToFeed::UseDefault),
+            &rules(),
+            &feed(),
+        )
+        .unwrap() else {
             panic!("unchanged");
         };
         let text = sign(&s, 3);
@@ -852,7 +939,7 @@ mod properties {
                 let rev = rev.max(last);
                 last = rev;
                 let d = draft(&post_json("a-post", rev));
-                if let NextIndex::Next(s) = next_post_index(index.as_ref(), publish(&d, PushToFeed::Push), &rules(), &feed()).unwrap() {
+                if let NextIndex::Next(s) = next_post_index(index.as_ref(), index.as_ref().map(PostIndex::generation), publish(&d, PushToFeed::Push), &rules(), &feed()).unwrap() {
                     let text = sign(&s, seed);
                     let floor = index.as_ref().map(PostIndex::generation);
                     prop_assert_eq!(verify_signed_index(&keys(seed), &text, Environment::Staging, floor).unwrap(), s.index().clone());
