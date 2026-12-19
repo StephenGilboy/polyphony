@@ -104,7 +104,7 @@ describe("given a published Post, when a reader responds", () => {
     for (const id of ids) expect(JSON.stringify(a)).not.toContain(id);
   });
 
-  it("then featuring consent is recorded as unconfirmed, and no consent is recorded as no", async () => {
+  it("then no featuring consent is recorded as no (a yes is recorded unconfirmed, above)", async () => {
     await publishAnswerable();
     const m = readerFugue(new FakeQueue());
     await asReader(m, "fugue.respond", response({ feature_consent: false }));
@@ -248,6 +248,12 @@ describe("security: fugue.respond", () => {
     raws.push((await asReaderLogged(readerFugue(new FakeQueue(true)), "fugue.respond", response({ text: `${TEXT} Again.`, display_name: NAME }))).raw);
     raws.push((await asReaderLogged(readerFugue(queue), "fugue.respond", response({ text: `${TEXT} ${"x".repeat(700)}`, display_name: NAME }))).raw);
     raws.push((await asReaderLogged(readerFugue(queue, { DB: failingBatch() }), "fugue.respond", response({ text: `${TEXT} Third.`, display_name: NAME }))).raw);
+    const unlisted = await asReaderLogged(readerFugue(queue), "fugue.respond", response({ post: "first-post-gone", text: `${TEXT} Fourth.`, display_name: NAME }));
+    expect(unlisted.line).toMatchObject({ outcome: "ok", reason: "not-listed" });
+    raws.push(unlisted.raw);
+    const chat = await asReaderLogged(readerFugue(queue), "fugue.respond", args, { subject: CHAT_SUBJECT });
+    expect(chat.line).toMatchObject({ outcome: "refused", reason: "refused_chat" });
+    raws.push(chat.raw);
     const ids = (await responses()).map((r) => r.id);
     for (const raw of raws) {
       for (const banned of ["rutabaga", "Quillon", "first-post", "what_next", ...ids]) expect(raw).not.toContain(banned);

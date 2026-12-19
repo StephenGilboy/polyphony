@@ -3,7 +3,7 @@
 // `fugue:respond`; and the Owner's draft Tools, needing `fugue:write` or
 // `fugue:read_private` (Private Scopes, granted only on an Owner Grant). Each input schema refuses any other member. The Contract
 // version is a parameter, so the domain needs no WASM value.
-import type { ToolAnnotations, ToolManifest } from "@polyphony/counterpoint";
+import { type ToolAnnotations, type ToolManifest, publicScopes } from "@polyphony/counterpoint";
 
 export const MOTIF = "fugue";
 
@@ -183,16 +183,17 @@ export function fugueManifest(contract: string): ToolManifest {
   };
 }
 
-/** The Scopes only an Owner Grant holds (Private Scopes). */
-const OWNER_SCOPES: readonly string[] = ["fugue:write", "fugue:read_private"];
+/** Counterpoint's Public Scopes (D-24: the policy is Rust's); if they can't be read, none, so every Tool is an Owner Tool (fails closed). */
+const PUBLIC_SCOPES: readonly string[] = ((r) => (r.ok ? r.value : []))(publicScopes());
 
 /**
- * The Owner's Tools: every Tool whose Scope is a Private one. Each one also
- * refuses claims whose Subject isn't the configured Owner. Derived from the
- * manifest, so a new Private Tool can't miss the Owner check.
+ * The Owner's Tools: every Tool whose Scope isn't Public in Counterpoint's
+ * policy. Each one also refuses claims whose Subject isn't the configured
+ * Owner. Derived from the manifest and the policy, so a new Private Tool or
+ * Scope can't miss the Owner check.
  */
 export const OWNER_TOOLS: readonly string[] = fugueManifest("0.0.0")
-  .tools.filter((t) => OWNER_SCOPES.includes(t.required_scope))
+  .tools.filter((t) => !PUBLIC_SCOPES.includes(t.required_scope))
   .map((t) => t.name);
 
 /** The readers' write Tools (FUG-0005): every Tool needing `fugue:respond`. Each one keys its rows by the call's sender, never an argument. */
