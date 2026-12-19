@@ -21,6 +21,7 @@ export interface FugueConfig {
   limits: LimitsConfig;
   moderation: ModerationConfig;
   notes: NotesConfig;
+  owner: OwnerConfig;
   readers: ReadersConfig;
   retention: RetentionConfig;
 }
@@ -176,6 +177,20 @@ export interface NotesConfig {
    * The most characters a Note's text may have.
    */
   note_max_chars: number;
+}
+/**
+ * Who the Owner is, and how far ahead a Post's dates may be (FUG-0004).
+ */
+export interface OwnerConfig {
+  /**
+   * How far past now a published or updated time may be, in seconds.
+   */
+  date_skew_secs: number;
+  /**
+   * The Owner's Subject: the only one the Owner's Tools answer, whatever
+   * Scopes other claims carry.
+   */
+  subject: string;
 }
 /**
  * How readers' words are checked.
