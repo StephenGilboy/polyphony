@@ -36,7 +36,7 @@ security:
 tasks:
   - "composer in src/domain (pure): page model, outcomes to sections, heading numbering"
   - "shell: page read call, deadline, Cache API copies, waitUntil refresh"
-  - "renderers for D-382's first kinds: site.mcp_url, site.chat, site.status_summary, tonic.profile, fugue.latest and fugue.read"
+  - "renderers for D-382's first kinds: site.mcp_url, site.chat, tonic.profile, fugue.latest and fugue.read"
   - "move the current home page onto the composer with the same output"
 ---
 

@@ -4,17 +4,27 @@ context: Site
 epic: OVT
 title: The status page - every Motif the viewer can see, from cadence.motifs
 type: security
-wave: null   # after OVT-0010, CAD-0011 and CAD-0008
+wave: null   # after OVT-0010, CAD-0011 and CAD-0008; not before D-379 (#373) is on main
 branch: story/OVT-0012-status-page
 model_tier: top
 paths:
   - edge/workers/overture/**
+  - edge/workers/cadence/src/**
+  - edge/workers/cadence/test/**
+  - crates/counterpoint/src/panels.rs
+  - crates/counterpoint/src/panels/**
+  - crates/counterpoint/data/panels.json
+  - crates/counterpoint/tests/panels_*.rs
+  - crates/counterpoint-wasm/src/**
+  - edge/packages/counterpoint/**
   - development/live/overture/**
   - infra/**
 depends_on: [OVT-0010, CAD-0011, CAD-0008]
 decisions: [D-385, D-384, D-382, D-61, D-62, D-120, D-121]
 blocked_by_oq: []
 acceptance:
+  - "site.status_summary joins Counterpoint's Panel list, reading cadence.motifs under cadence:read, and status_summary builds its line from motif_status_for's answer for the Viewer and the live components only, with a WASM export and a parity test"
+  - "cadence.motifs is readable through Cadence's page read with the public Viewer's Scope set"
   - "/status and /status.md list each Motif the Viewer can see with its state in words and by shape and when it last changed, from cadence.motifs through the page read"
   - "the page says first whether the gateway answered and whether the site is paused by the owner"
   - "Given Cadence not answering, when /status is asked for, then it says the gateway isn't answering and shows no old states as current"
@@ -25,6 +35,7 @@ acceptance:
   - "the route table gains /status for Overture, and llms.txt lists it"
   - "a staging live scenario reads /status and finds every staging Motif the public Viewer can see"
 security:
+  - "Given any status answer and live components (property test), when a Motif the Viewer can't see or that isn't live is added in any state, then status_summary's answer is unchanged"
   - "Given the public Viewer, when /status is rendered, then it holds no reason, manifest digest or history"
   - "Given a Motif the Viewer can't see or that isn't live, when /status is rendered, then it is absent, the same whether it is Online, Offline or Disabled"
   - "Given a Motif the Viewer can't see or that isn't live, in any state, when site.status_summary is rendered, then it is byte-identical to the summary without that Motif"

@@ -27,7 +27,7 @@ acceptance:
   - "the first home Page holds what SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE say today, written through Fugue's Owner Tools on staging and production by the Owner's agent"
   - "Overture reads SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE no more, and a guard fails while anything still does (FU-799, closes FU-781)"
 security:
-  - "Given a home Page whose every Panel is dropped for the Viewer and that has no Blocks, when / is asked for, then the answer is byte-identical to the spine-only home"
+  - "Given a home Page with Panels dropped for the Viewer, when / is asked for, then the answer is byte-identical to the same Page written without those Panels, and when nothing is left, byte-identical to the spine-only home"
   - "Given a slug outside Fugue's form (dots, slashes, encoded slashes, look-alike characters), when requested, then it is 404 before any read"
   - "Given a Page whose Panel Blocks a compromised Fugue widened, when Overture plans it, then check_page_blocks and the page read refuse the widened Panel and the rest of the Page renders"
   - "Given a Page that tries to take a Slot or path Overture doesn't know, when published, then Overture ignores it"

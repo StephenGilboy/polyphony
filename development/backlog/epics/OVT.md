@@ -47,7 +47,7 @@ Stephen: Overture owns all the UI; Motifs stay headless and agent-first; Pages a
 - **`/status`** reads `cadence.motifs` with the viewer's access (D-385, OVT-0012).
 - **Who a web viewer is** (D-386, decided by Stephen 2026-12-19): public on the web now; the Owner's own view next (OVT-0013).
 
-Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then OVT-0011 and OVT-0012, then OVT-0013. FUG-0010 builds on OVT-0010.
+Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then OVT-0011 and OVT-0012 (OVT-0012 also after CAD-0008), then OVT-0013. FUG-0010 builds on OVT-0010. OVT-0011 waits on FUG-0011 (Fugue on staging and production), which has a long chain behind it (FUG-0008, FUG-0010, OVT-0008); if the site copy should leave the GitHub variable sooner, a narrower story that only deploys Fugue answering `fugue.page` could replace that dependency.
 
 ## New trust boundary
 
