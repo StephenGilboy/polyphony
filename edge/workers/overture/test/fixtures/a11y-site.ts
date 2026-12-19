@@ -1,4 +1,3 @@
-/// <reference path="../../src/shell/chat/cloudflare-durable-object.d.ts" />
 // The site Overture hands the a11y testkit (D-121): its page registry, sample
 // page models, HTML routes, headers module and assets folder. The testkit
 // serves the folder at /assets/, so the samples' asset references point

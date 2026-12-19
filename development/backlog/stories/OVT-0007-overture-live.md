@@ -22,6 +22,7 @@ paths:
   - edge/packages/a11y-testkit/**
   - edge/workers/overture/test/**
   - edge/workers/overture/vitest.config.ts
+  - edge/workers/overture/tsconfig.a11y.json
   - edge/packages/testkit/src/environments.ts
   - edge/packages/testkit/test/environments.test.ts
   - development/scripts/deploy/**
