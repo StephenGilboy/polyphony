@@ -153,8 +153,8 @@ mod security {
     use proptest::prelude::*;
     use repertoire_core::limits::MAX_CONFIG_BYTES;
     use repertoire_wasm::{
-        add_sketch, check_config, lessons, limits, lookup, oversized, sketch_expired, sketches,
-        themes,
+        add_sketch, check_config, lessons, limits, lookup, my_proposal, oversized,
+        proposal_summary, propose, sketch_expired, sketches, themes,
     };
 
     fn cap(entry: &str, argument: &str) -> usize {
@@ -402,6 +402,16 @@ mod security {
                 add_sketch(CONFIG, SKETCH, &s),
                 sketches(&s, "local"),
                 sketches("[]", &s),
+                propose(&s, "{}", "[]", CONTEXT),
+                propose(CONFIG, &s, "[]", CONTEXT),
+                propose(CONFIG, "{}", &s, CONTEXT),
+                propose(CONFIG, "{}", "[]", &s),
+                my_proposal(&s, "local"),
+                my_proposal("{}", &s),
+                proposal_summary(&s, "{}", "[]", "local"),
+                proposal_summary(CONFIG, &s, "[]", "local"),
+                proposal_summary(CONFIG, "{}", &s, "local"),
+                proposal_summary(CONFIG, "{}", "[]", &s),
                 sketch_expired(&s, "2026-12-21", CONFIG, "local"),
                 sketch_expired("2026-12-21", &s, CONFIG, "local"),
                 sketch_expired("2026-12-21", "2026-12-21", &s, "local"),
