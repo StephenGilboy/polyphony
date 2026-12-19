@@ -296,6 +296,11 @@ describe("security: given a configured link https://github.com/someone (security
     expect(linkAllowed(new URL("https://code.example/ab"), old)).toBe(false);
   });
 
+  it("security: then a place whose prefix is empty (only slashes once stripped) allows no link on its origin (FU-784, round 1)", () => {
+    const empty = JSON.parse('[{"origin":"https://root.example","prefix":""}]') as Places;
+    for (const url of ["https://root.example/", "https://root.example/anything", "https://root.example//"]) expect(linkAllowed(new URL(url), empty)).toBe(false);
+  });
+
   it("then with no places, nothing is live", () => {
     expect(rendered("https://owner.example/ [a](https://owner.example/)", []).anchors).toEqual([]);
   });
