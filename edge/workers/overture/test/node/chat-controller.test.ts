@@ -380,7 +380,8 @@ function setup(replies: Reply[], turnstile: "pass" | "fail" | "none" = "pass") {
   const q = page.el("chat-question");
   const send = async (text: string) => {
     q.value = text;
-    q.focus();
+    // Pressing Send moves focus to the button; the page puts it back in the box.
+    page.focused = new El("button", page);
     expect(page.el("chat-form").fire("submit")).toBe(true);
     await settle();
   };
