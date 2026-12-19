@@ -228,6 +228,31 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
 
+  packages/antiphon:
+    dependencies:
+      '@polyphony/wasm-runtime':
+        specifier: workspace:*
+        version: link:../wasm-runtime
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.3
+        version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@polyphony/counterpoint':
+        specifier: workspace:*
+        version: link:../counterpoint
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      json-schema-to-typescript:
+        specifier: 16.0.0
+        version: 16.0.0
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
   packages/counterpoint:
     dependencies:
       '@polyphony/wasm-runtime':
@@ -377,6 +402,9 @@ importers:
       '@polyphony/site-shell':
         specifier: workspace:*
         version: link:../../packages/site-shell
+      uqr:
+        specifier: 0.1.3
+        version: 0.1.3
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
@@ -415,6 +443,33 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
         version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@polyphony/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
+  workers/motif-antiphon:
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.3
+        version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@polyphony/antiphon':
+        specifier: workspace:*
+        version: link:../../packages/antiphon
+      '@polyphony/counterpoint':
+        specifier: workspace:*
+        version: link:../../packages/counterpoint
+      '@polyphony/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
       '@polyphony/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
@@ -2140,6 +2195,9 @@ packages:
   unzipper@0.12.5:
     resolution: {integrity: sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==}
 
+  uqr@0.1.3:
+    resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
+
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
@@ -3604,6 +3662,8 @@ snapshots:
       fs-extra: 11.3.1
       graceful-fs: 4.2.12
       node-int64: 0.4.0
+
+  uqr@0.1.3: {}
 
   util-deprecate@1.0.2: {}
 

@@ -50,8 +50,9 @@ impl StoredMessage {
     }
 }
 
-/// Shows the confirmation and the Message's own redacted `Debug`, never the
-/// sender.
+/// Shows the sender's kind only (`Sender::Verified(..)` or
+/// `Sender::Chat(..)`, never its id), the confirmation and the Message's own
+/// redacted `Debug`.
 impl fmt::Debug for StoredMessage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StoredMessage")

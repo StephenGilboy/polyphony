@@ -10,12 +10,13 @@ import { type SignInMail, address, hasControl } from "../sign_in/mail.ts";
  * held: a Pending owner grant waits; denied: the code that entered the
  * lockout; locked: a code during it; backup_used: a backup code released
  * (FER-0008, D-36); backup_spent_reuse: a spent backup code entered again;
- * backup_set_made: a new backup set replaced the live one.
+ * backup_set_made: a new backup set replaced the live one; totp_enrolled:
+ * a new authenticator replaced the old one (FER-0012, D-374).
  */
-export type AlertKind = "held" | "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made";
+export type AlertKind = "held" | "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled";
 
-/** The kinds that are always mailed at once, even inside an open window (D-36). */
-export const BACKUP_KINDS: readonly AlertKind[] = Object.freeze(["backup_used", "backup_spent_reuse", "backup_set_made"]);
+/** The kinds that are always mailed at once, even inside an open window (D-36, D-374). */
+export const BACKUP_KINDS: readonly AlertKind[] = Object.freeze(["backup_used", "backup_spent_reuse", "backup_set_made", "totp_enrolled"]);
 
 export interface AlertFacts {
   readonly kind: AlertKind;
@@ -33,6 +34,8 @@ export interface AlertFacts {
   readonly place?: AlertPlace;
   /** backup_used only: unspent codes left in the live set, or null when they couldn't be counted. */
   readonly left?: number | null;
+  /** totp_enrolled only: the backup set was replaced in the same commit. */
+  readonly backupReplaced?: boolean;
 }
 
 export type AlertPlace = "hold" | "grants";
@@ -50,6 +53,7 @@ export function digestLine(f: AlertFacts): string {
     scopes: f.scopes,
     ...(f.place === "grants" ? { place: "grants" } : {}),
     ...(f.kind === "backup_used" && typeof f.left === "number" ? { left: f.left } : {}),
+    ...(f.kind === "totp_enrolled" && f.backupReplaced === true ? { backupReplaced: true } : {}),
   });
 }
 
@@ -102,6 +106,7 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   if (!address(m.to) || !address(m.from) || [m.siteName, m.facts.client, m.facts.host, m.facts.scopes, m.facts.browser].some(hasControl)) return null;
   if (kind === "backup_used" || kind === "backup_spent_reuse") return backupMail(m.to, m.from, m.siteName, m.facts, kind);
   if (kind === "backup_set_made") return setMadeMail(m.to, m.from, m.siteName, m.facts);
+  if (kind === "totp_enrolled") return enrolledMail(m.to, m.from, m.siteName, m.facts);
   if (m.facts.place === "grants") {
     // Only a lockout entry comes from the Grants page: it holds nothing for an app.
     if (kind !== "denied") return null;
@@ -140,10 +145,15 @@ function leftLine(left: number | null | undefined): string {
 
 const BACKUP_CLOSINGS: Record<"backup_used" | "backup_spent_reuse", string> = {
   backup_used:
-    "If this was you, keep the rest offline and make a new set before they run out. If it wasn't, someone has one of your backup codes and can read your email: make a new set of backup codes at once, which stops every old one working.",
+    "If this was you, keep the rest offline and make a new set to replace the one you used. If it wasn't, someone has one of your backup codes and can read your email: make a new set of backup codes at once, which stops every old one working.",
   backup_spent_reuse:
     "It was refused and counted as a wrong code; nothing was granted. If this wasn't you, someone has seen one of your used backup codes and can read your email: make a new set of backup codes, which stops every old one working.",
 };
+
+/** Where a new backup set is made (FER-0012 PR 3), in words and a path: Owner alerts carry no link. */
+function newSetWhere(siteName: string): string {
+  return `To make a new set, sign in to your connections page on ${siteName} (/oauth/grants), then use "Make new backup codes" under Backup codes. A new set replaces every old code, used or not.`;
+}
 
 /** A backup code used or reused (FER-0008, D-36): always mailed at once, never naming the code. */
 function backupMail(to: string, from: string, siteName: string, f: AlertFacts, kind: "backup_used" | "backup_spent_reuse"): SignInMail {
@@ -160,6 +170,7 @@ function backupMail(to: string, from: string, siteName: string, f: AlertFacts, k
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
     BACKUP_CLOSINGS[kind],
+    ...(kind === "backup_used" ? ["", newSetWhere(siteName)] : []),
     "",
   ].join("\n");
   const subject = kind === "backup_used" ? `A backup code was used on ${siteName}` : `A used backup code was entered on ${siteName}`;
@@ -180,6 +191,21 @@ function setMadeMail(to: string, from: string, siteName: string, f: AlertFacts):
   return Object.freeze({ to, from, subject: `New backup codes were made on ${siteName}`, text });
 }
 
+/** A new authenticator was set up (FER-0012, D-374): always mailed at once, with no secret or code. */
+function enrolledMail(to: string, from: string, siteName: string, f: AlertFacts): SignInMail {
+  const text = [
+    `A new authenticator was just set up on your connections page on ${siteName}. Codes from the old one no longer work.`,
+    ...(f.backupReplaced === true ? ["It was started with a backup code, so a new set of backup codes was made too. The old backup codes no longer work."] : []),
+    "",
+    `When: ${isoUtc(f.at)}`,
+    `From: ${f.browser}, country ${f.country ?? "unknown"}`,
+    "",
+    "If this was you, nothing else is needed. If it wasn't, someone can read your email and had one of your codes: run the setup script's authenticator reset, which outranks this one, then press Lockdown on your connections page.",
+    "",
+  ].join("\n");
+  return Object.freeze({ to, from, subject: `A new authenticator was set up on ${siteName}`, text });
+}
+
 const GRANTS_CLOSING = "If this wasn't you, someone can read your email and is guessing codes. Nothing was shown and existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.";
 
 const GRANTS_KINDS: Record<AlertKind, string> = {
@@ -189,6 +215,7 @@ const GRANTS_KINDS: Record<AlertKind, string> = {
   backup_used: "A backup code was used on your connections page",
   backup_spent_reuse: "A used backup code was entered again on your connections page",
   backup_set_made: "New backup codes were made on your connections page",
+  totp_enrolled: "A new authenticator was set up on your connections page",
 };
 
 const KINDS: Record<AlertKind, string> = {
@@ -198,12 +225,13 @@ const KINDS: Record<AlertKind, string> = {
   backup_used: "A backup code was used",
   backup_spent_reuse: "A used backup code was entered again",
   backup_set_made: "New backup codes were made",
+  totp_enrolled: "A new authenticator was set up",
 };
 
 /** A digest entry's first line: what happened and when, with codes left for a backup use. */
 function headOf(l: Omit<AlertFacts, "country" | "browser">): string {
   const what = (l.place === "grants" ? GRANTS_KINDS : KINDS)[l.kind];
-  const left = l.kind === "backup_used" && typeof l.left === "number" ? ` (${l.left} left)` : "";
+  const left = l.kind === "backup_used" && typeof l.left === "number" ? ` (${l.left} left)` : l.backupReplaced === true ? " (new backup codes too)" : "";
   return `${what}${left}, ${isoUtc(l.at)}`;
 }
 
@@ -222,6 +250,7 @@ function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
   if (typeof l.client !== "string" || typeof l.host !== "string" || typeof l.scopes !== "string") return null;
   if (l.place !== undefined && l.place !== "grants") return null;
   if (l.left !== undefined && (kind !== "backup_used" || typeof l.left !== "number" || !Number.isSafeInteger(l.left) || l.left < 0)) return null;
+  if (l.backupReplaced !== undefined && (kind !== "totp_enrolled" || l.backupReplaced !== true)) return null;
   return {
     kind: kind as AlertKind,
     at: l.at,
@@ -230,6 +259,7 @@ function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
     scopes: l.scopes,
     ...(l.place === "grants" ? { place: "grants" as const } : {}),
     ...(typeof l.left === "number" ? { left: l.left } : {}),
+    ...(l.backupReplaced === true ? { backupReplaced: true } : {}),
   };
 }
 

@@ -42,8 +42,10 @@ security:
   - "Given a caller other than a stored Message's sender, when my_message reads it, then it is refused, and the sender's own view never holds a SubjectId"
   - "Given a model output that is invalid or over its cap, when its triage record is stored, then the record holds only why it was Untriaged and none of the output"
 tasks:
-  - "PR 1a: Stored Message and Stored triage record in antiphon-core"
-  - "PR 1b: antiphon-wasm, the intake half"
+  - "PR 1a: Stored Message in antiphon-core"
+  - "PR 1a-2: Stored triage record in antiphon-core"
+  - "PR 1b: antiphon-wasm, the Vocabulary, intake and the send"
+  - "PR 1c: antiphon-wasm, after the send (confirm, my_message, retention)"
   - "PR 2: antiphon-wasm, the triage and notification half"
   - "PR 3: @polyphony/antiphon and the gate"
   - "PR 4: the boundary tests"

@@ -1,6 +1,6 @@
 ---
 id: FU-098
-picked_up_by: "ANT-0003"
+picked_up_by: "ANT-0003 (the log half, its PR 2); FU-765 (the nonce half)"
 status: "open"
 ---
 

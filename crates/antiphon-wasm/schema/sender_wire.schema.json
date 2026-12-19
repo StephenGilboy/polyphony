@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SenderWire",
+  "description": "A sender as the Worker passes it: `{\"verified\": SubjectId}` (built only\nfrom `Subject::verified()`, FU-320) or `{\"chat\": chat session}`. One key,\nonce; anything else is `InvalidSender`.",
+  "oneOf": [
+    {
+      "description": "A verified Subject's SubjectId.",
+      "type": "object",
+      "properties": {
+        "verified": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "verified"
+      ]
+    },
+    {
+      "description": "A public chat session's id.",
+      "type": "object",
+      "properties": {
+        "chat": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "chat"
+      ]
+    }
+  ]
+}
