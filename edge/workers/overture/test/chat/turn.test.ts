@@ -1,16 +1,21 @@
 // OVT-0005 PR 2: POST /chat/turn up to the model call. Acceptance 2 (every
 // limit, then the cap, before the model), 6 (the cap refuses and points to
 // connecting an agent), 8 (no-store); security 1, 5, 6, 9, 11, 14, 17, 20,
-// 21, 22. Until PR 4 a turn that passes every check answers unavailable
-// and its reservation is released unused. Siteverify is a fake; ChatGuard
-// and the limits are real unless a test swaps one.
+// 21, 22. Siteverify, PublicChat and Workers AI are fakes (the AI answers
+// at once with 100 tokens); ChatGuard and the limits are real unless a test
+// swaps one. The loop itself is tested in turn-loop.test.ts (PR 4).
 import { describe, expect, it } from "vitest";
 import { refusal } from "../../src/domain/chat/answers.ts";
-import { capDay } from "../../src/domain/chat/cap.ts";
+import { MESSAGE_MARGIN, capDay } from "../../src/domain/chat/cap.ts";
 import { DEFAULT_MODEL } from "../../src/domain/chat/models.ts";
 import { SAMPLE_CAPS, chatVar } from "../fixtures/chat.ts";
-import { captured, envWith } from "../helpers.ts";
+import { answeringAi } from "../fixtures/fake-ai.ts";
+import { fakePublicChat } from "../fixtures/fake-public-chat.ts";
+import { captured, envWith as baseEnv } from "../helpers.ts";
 import { NOW, deps, fakeVerify, post, startWith, uniqueToken } from "./helpers.ts";
+
+/** The Worker's env with a fake PublicChat and Workers AI, `over` applied. */
+const envWith = (over: Record<string, unknown> = {}) => baseEnv({ PUBLIC_CHAT: fakePublicChat(), AI: answeringAi(), ...over });
 
 type Guard = { usedOn(model: string, day: string): Promise<{ requests: number; tokens: number }> };
 const guardOf = (env: Record<string, unknown>) => (env["CHAT_GUARD"] as { getByName(n: string): Guard }).getByName("chat");
@@ -45,13 +50,15 @@ function limiter(allow: (key: string) => boolean = () => true) {
 }
 
 describe("given a turn that passes every check (acceptance 2)", () => {
-  it("then the cap is reserved and released unused, and until the model is wired the turn is unavailable, with no-store", async () => {
+  it("then it streams the answer with no-store, and the cap counts the request and the tokens the model reported", async () => {
     const env = envWith();
     const now = freshDay();
-    const { result, lines } = await captured(() => turn({ env, now }));
-    await refusedAs(result, "unavailable");
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 1, tokens: 0 });
-    expect(JSON.parse(lines.at(-1) ?? "{}")).toMatchObject({ outcome: "chat_turn", reason: "unavailable:glm-flash", status: 503 });
+    const result = await turn({ env, now });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    expect(result.headers.get("cache-control")).toBe("no-store");
+    expect(await result.text()).toBe('event: text\ndata: {"text":"Hello from the fake."}\n\nevent: done\ndata: {}\n\n');
+    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 1, tokens: 100 });
   });
 });
 
@@ -151,12 +158,20 @@ describe("security: given sizes past their limits (security 9, 20)", () => {
 
   it("then history past its limits is trimmed oldest first, so the reservation counts only what is kept", async () => {
     const history = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 === 0 ? "user" : "assistant", content: "x".repeat(300) }));
-    // Six entries of 300 kept (history_turns 6) and 14 dropped: the bound is exactly the kept text, the message and the margins, plus output_tokens.
-    const cap = { "glm-flash": { requests: 10, tokens: 1024 + 32 * 7 + 17 + 6 * 300 + 256 } };
-    const tight = envWith({ CHAT: chatVar(undefined, { caps: { ...SAMPLE_CAPS, ...cap } }) });
-    await refusedAs(await turn({ env: tight, now: freshDay(), body: turnBody({ history }) }), "unavailable");
-    const short = { "glm-flash": { requests: 10, tokens: cap["glm-flash"].tokens - 1 } };
-    await refusedAs(await turn({ env: envWith({ CHAT: chatVar(undefined, { caps: { ...SAMPLE_CAPS, ...short } }) }), now: freshDay(), body: turnBody({ history }) }), "cap");
+    // A model that reports no usage keeps each reservation whole, so the count is the bound.
+    const reserved = async (h: unknown[], caps: Record<string, unknown> = SAMPLE_CAPS) => {
+      const env = envWith({ AI: answeringAi("ok", null), CHAT: chatVar(undefined, { caps }) });
+      const now = freshDay();
+      const r = await turn({ env, now, body: turnBody({ history: h }) });
+      await r.text();
+      return { status: r.status, tokens: (await guardOf(env).usedOn("glm-flash", capDay(now))).tokens };
+    };
+    const all = await reserved(history);
+    expect(all).toEqual(await reserved(history.slice(-6)));
+    // One entry more than five: its 300 characters and its message margin.
+    expect(all.tokens - (await reserved(history.slice(-5))).tokens).toBe(300 + MESSAGE_MARGIN);
+    const short = { ...SAMPLE_CAPS, "glm-flash": { requests: 10, tokens: all.tokens - 1 } };
+    expect((await reserved(history, short)).status).toBe(429);
   });
 });
 
@@ -174,12 +189,12 @@ describe("given the daily cap (acceptance 6, security 14, 22)", () => {
     const caps = { ...SAMPLE_CAPS, "glm-flash": { requests: 1, tokens: 50_000_000 } };
     const env = envWith({ CHAT: chatVar(undefined, { caps }) });
     const now = freshDay();
-    await refusedAs(await turn({ env, now }), "unavailable");
+    expect((await turn({ env, now })).status).toBe(200);
     const { result, lines } = await captured(() => turn({ env, now }));
     await refusedAs(result, "cap");
     expect(refusal("cap").body.message).toContain("connect your own agent");
     expect(JSON.parse(lines.at(-1) ?? "{}")).toMatchObject({ outcome: "chat_turn", reason: "cap:glm-flash", status: 429 });
-    await refusedAs(await turn({ env, now, body: turnBody({ model: "@cf/qwen/qwen3.8-27b" }) }), "unavailable");
+    expect((await turn({ env, now, body: turnBody({ model: "@cf/qwen/qwen3.8-27b" }) })).status).toBe(200);
   });
 
   it("then a reservation that doesn't fit the token cap is refused", async () => {
@@ -194,7 +209,8 @@ describe("given the daily cap (acceptance 6, security 14, 22)", () => {
     const cookie = await session(env, now);
     const answers = await Promise.all(Array.from({ length: 12 }, () => turn({ env, now, cookie })));
     expect(answers.filter((r) => r.status === 429)).toHaveLength(8);
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 4, tokens: 0 });
+    await Promise.all(answers.map((r) => r.text()));
+    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 4, tokens: 400 });
   });
 
   it("security: then an unreachable ChatGuard makes the turn unavailable, never uncounted (security 14)", async () => {

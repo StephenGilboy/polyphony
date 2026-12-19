@@ -5,15 +5,15 @@
 // response carries the one headers module's headers. An exception is a
 // fixed 500 and a log line with only its class (OPS-0004).
 import { errorHeaders } from "./domain/headers.ts";
-import { handle, logFor, type Env } from "./shell/handler.ts";
+import { LIVE_CHAT_DEPS, handle, logFor, type Env } from "./shell/handler.ts";
 
 /** The chat's Durable Object (OVT-0005): redeemed Turnstile tokens, then the limits and the daily cap. */
 export { ChatGuard } from "./shell/chat/guard.ts";
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     try {
-      return await handle(request, env);
+      return await handle(request, env, { ...LIVE_CHAT_DEPS, waitUntil: (p) => ctx.waitUntil(p) });
     } catch (e) {
       logFor(env).error(e, { request_id: crypto.randomUUID() });
       return new Response("Something went wrong.\n", { status: 500, headers: errorHeaders(false) });

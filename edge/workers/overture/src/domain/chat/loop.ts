@@ -76,7 +76,7 @@ export function usageOf(usage: unknown): number | null {
   return total === null ? sum : sum === null ? total : Math.max(total, sum);
 }
 
-function callOf(v: unknown, i: number): ToolCall | null {
+function callOf(v: unknown): (Omit<ToolCall, "id"> & { readonly id: string | null }) | null {
   if (v === null || typeof v !== "object") return null;
   const c = v as Record<string, unknown>;
   // Two shapes: OpenAI's {id, function: {name, arguments}} and Workers AI's older {name, arguments}.
@@ -85,7 +85,7 @@ function callOf(v: unknown, i: number): ToolCall | null {
   const args = f["arguments"];
   if (typeof name !== "string") return null;
   const argText = typeof args === "string" ? args : args === undefined ? "{}" : JSON.stringify(args);
-  const id = typeof c["id"] === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(c["id"]) ? c["id"] : `call_${i}`;
+  const id = typeof c["id"] === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(c["id"]) ? c["id"] : null;
   return { id, name, arguments: argText };
 }
 
@@ -96,16 +96,17 @@ export function answerOf(raw: unknown): ModelAnswer {
   const message = (choice?.["message"] ?? {}) as Record<string, unknown>;
   const text = typeof message["content"] === "string" ? message["content"] : typeof o["response"] === "string" ? o["response"] : "";
   const rawCalls = Array.isArray(message["tool_calls"]) ? message["tool_calls"] : Array.isArray(o["tool_calls"]) ? o["tool_calls"] : [];
-  // A repeated id would pair two results with one call: each id after the first use is replaced.
+  // Each result pairs with one call: an id that isn't a plain word, or is already taken, becomes the next unused call_<n>.
   const seen = new Set<string>();
-  const toolCalls = rawCalls
-    .map(callOf)
-    .filter((c): c is ToolCall => c !== null)
-    .map((c, i) => {
-      const id = seen.has(c.id) ? `call_${i}` : c.id;
-      seen.add(id);
-      return id === c.id ? c : { ...c, id };
-    });
+  let n = 0;
+  const toolCalls: ToolCall[] = [];
+  for (const c of rawCalls.map(callOf)) {
+    if (c === null) continue;
+    let id = c.id;
+    while (id === null || seen.has(id)) id = `call_${n++}`;
+    seen.add(id);
+    toolCalls.push({ ...c, id });
+  }
   return { text, toolCalls, usage: usageOf(o["usage"]) };
 }
 
@@ -204,7 +205,7 @@ function argsBound(args: string): string {
   }
 }
 
-/** `v` as indented JSON with every non-ASCII character escaped: never shorter than any JSON rendering a template makes with an indent of up to 4. */
+/** `v` as indented JSON with every non-ASCII character escaped, and `<`, `>`, `&` and `'` too (as Jinja's own tojson does): never shorter than any JSON rendering a template makes with an indent of up to 4. */
 export function asciiJson(v: unknown): string {
-  return JSON.stringify(v, null, 4).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return JSON.stringify(v, null, 4).replace(/[\u0080-\uffff<>&']/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }

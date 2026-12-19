@@ -32,7 +32,13 @@ export function gate(input: GateInput, siteOrigin: string, maxBytes: number): Ga
 /** The bytes a session request may carry: one Turnstile token and its JSON. */
 export const SESSION_BODY_MAX = 4096;
 
-/** The bytes a turn request may carry before its own limits apply: room for the largest sound limits (limits.ts) with every character escaped. */
+/**
+ * The bytes a turn request may carry before its own limits apply: room for
+ * the largest sound message and history (limits.ts, 72,000 code points) as
+ * the page sends them, UTF-8 at up to 4 bytes a code point, with the JSON
+ * around them. A body that escapes every character can be longer, and is
+ * refused as too long.
+ */
 export const TURN_BODY_MAX = 512 * 1024;
 
 /** A JSON body as text, or null when it isn't valid UTF-8 or valid JSON. */

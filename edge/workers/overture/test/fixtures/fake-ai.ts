@@ -33,3 +33,15 @@ export function scriptedAi(steps: readonly Step[]): { readonly calls: AiCall[]; 
     },
   };
 }
+
+/** A fake Workers AI that answers every call with `text` and `usage` tokens. */
+export function answeringAi(text = "Hello from the fake.", usage: number | null = 100): { readonly calls: AiCall[]; run(model: string, input: Record<string, unknown>): Promise<unknown> } {
+  const calls: AiCall[] = [];
+  return {
+    calls,
+    async run(model, input) {
+      calls.push({ model, input: structuredClone(input) });
+      return { choices: [{ message: { role: "assistant", content: text } }], ...(usage === null ? {} : { usage: { total_tokens: usage } }) };
+    },
+  };
+}

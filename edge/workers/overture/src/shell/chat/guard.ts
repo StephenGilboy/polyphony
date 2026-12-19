@@ -22,7 +22,8 @@ export const GUARD_OBJECT = "chat";
 const HASH = /^[0-9a-f]{64}$/;
 
 export type Redeemed = { readonly ok: boolean };
-export type Reserved = { readonly ok: true; readonly id: string } | { readonly ok: false };
+/** `full`: the cap has no room for it; without it, the call itself was malformed (a bug, not a visitor's doing). */
+export type Reserved = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly full: boolean };
 export type Settled = { readonly ok: boolean; readonly over?: boolean };
 
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
@@ -67,17 +68,17 @@ export class ChatGuard extends DurableObject<Record<string, unknown>> {
 
   /**
    * Reserves `tokens` of `model`'s cap for `day` (UTC, YYYY-MM-DD) and counts
-   * one request, or refuses when either would pass `cap`. The check and the
-   * count are one step. Anything malformed is refused and counts nothing.
+   * one request, or refuses (`full`) when either would pass `cap`. The check and the
+   * count are one step. Anything malformed is refused, not `full`, and counts nothing.
    */
   async reserve(model: unknown, day: unknown, tokens: unknown, cap: unknown): Promise<Reserved> {
     const c = capOf(cap);
-    if (typeof model !== "string" || !CODE.test(model) || typeof day !== "string" || !DAY.test(day) || !count(tokens, 1e9) || c === null) return { ok: false };
+    if (typeof model !== "string" || !CODE.test(model) || typeof day !== "string" || !DAY.test(day) || !count(tokens, 1e9) || c === null) return { ok: false, full: false };
     this.#schema();
     const sql = this.ctx.storage.sql;
     const row = sql.exec("SELECT requests, tokens FROM used WHERE day = ? AND model = ?", day, model).toArray()[0];
     const used = { requests: Number(row?.["requests"] ?? 0), tokens: Number(row?.["tokens"] ?? 0) };
-    if (!fits(used, c, tokens)) return { ok: false };
+    if (!fits(used, c, tokens)) return { ok: false, full: true };
     const id = crypto.randomUUID();
     sql.exec("INSERT INTO used (day, model, requests, tokens) VALUES (?, ?, 1, ?) ON CONFLICT (day, model) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens", day, model, tokens);
     sql.exec("INSERT INTO reservations (id, day, model, tokens) VALUES (?, ?, ?, ?)", id, day, model, tokens);

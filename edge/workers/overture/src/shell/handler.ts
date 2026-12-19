@@ -27,7 +27,7 @@ export interface Env {
 const configs = new WeakMap<object, ConfigResult>();
 
 /** Overture's lines through the shared logger (OPS-0004): a config problem names its keys, never their values. */
-export const logFor = (env: Env) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_unavailable"] as const });
+export const logFor = (env: Env, names: readonly string[] = []) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_model", "chat_tool", "chat_unavailable"] as const, names });
 
 /** The chat's outside world in a deploy: Cloudflare's siteverify and the clock. */
 export const LIVE_CHAT_DEPS: ChatDeps = { verify: siteverifyWith((r) => fetch(r)), now: () => Math.floor(Date.now() / 1000) };
@@ -84,7 +84,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "asset":
       return asset(env, r.name, request, hsts, head);
     case "chat":
-      return serveChat(request, r.name, env, chatDeps, { origin: config.config.origin, hsts }, logFor(env));
+      return serveChat(request, r.name, env, chatDeps, { origin: config.config.origin, hsts, ownerName: config.config.ownerName, siteName: config.config.siteName }, (names) => logFor(env, names));
     case "home":
     case "home-twin": {
       const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
