@@ -92,15 +92,33 @@ pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
     + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
     + 32 * ITEM;
 
+/// The most bytes of a stored Record (REP-0002): a Proposal's text, which
+/// [`MAX_PROPOSAL_BYTES`] bounds with every character escaped, plus the
+/// Lesson's id, dates, hash and flags.
+pub const MAX_RECORD_BYTES: usize = MAX_PROPOSAL_BYTES + 16 * ITEM;
+
+/// The most bytes of a stored Proposal (REP-0002): the Proposal input's
+/// bound plus its reference, date and client label.
+pub const MAX_STORED_PROPOSAL_BYTES: usize =
+    MAX_PROPOSAL_BYTES + MAX_CLIENT_NAME_CHARS * ESCAPED + 8 * ITEM;
+
 /// The most bytes of a Sketch input, derived from the limits.
 pub const MAX_SKETCH_INPUT_BYTES: usize = ESCAPED * (MAX_SKETCH_BYTES + MAX_SKETCH_TITLE_CHARS)
     + MAX_SHELF_NAME_CHARS
     + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
     + 8 * ITEM;
 
+/// The most bytes of a stored Sketch (REP-0002): the Sketch input's bound
+/// plus its id, date and client label.
+pub const MAX_STORED_SKETCH_BYTES: usize =
+    MAX_SKETCH_INPUT_BYTES + MAX_CLIENT_NAME_CHARS * ESCAPED + 8 * ITEM;
+
 const _: () = assert!(MAX_DEPTH >= 4);
+const _: () = assert!(MAX_STORED_PROPOSAL_BYTES > MAX_PROPOSAL_BYTES);
+const _: () = assert!(MAX_STORED_SKETCH_BYTES > MAX_SKETCH_INPUT_BYTES);
 const _: () = assert!(MAX_SKETCH_INPUT_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROPOSAL_BYTES < 1 << 20);
+const _: () = assert!(MAX_RECORD_BYTES > MAX_PROPOSAL_BYTES && MAX_RECORD_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MIN_THEMES <= MAX_THEMES);
 const _: () = assert!(MAX_SKETCH_BYTES >= 4 * MAX_SKETCH_TITLE_CHARS);
