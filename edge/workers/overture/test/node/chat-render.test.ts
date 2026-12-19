@@ -284,8 +284,12 @@ describe("given a long run of unclosed link or image openers (PR 2 review note 4
       parseAnswer(text, PLACES);
       return performance.now() - t0;
     };
+    // Linear means four times the text takes about four times as long; a
+    // quadratic regex takes sixteen. A ratio, best of three, holds on a slow
+    // runner, where a fixed 250 ms bound did not (FU-801).
+    const best = (n: number) => Math.min(time(n), time(n), time(n));
     time(1000);
-    expect(time(40_000)).toBeLessThan(250);
+    expect(best(40_000) / best(10_000)).toBeLessThan(8);
   });
 });
 
