@@ -87,6 +87,7 @@ export const FAKE_ASSETS: PageAssets = {
   site: { href: "/connect/assets/overture.css", integrity: "sha384-site" },
   accent: { href: "/connect/assets/accent.js", integrity: "sha384-accent" },
   page: { href: "/connect/assets/page.js", integrity: "sha384-page" },
+  chat: { href: "/connect/assets/chat.js", integrity: "sha384-chat" },
 };
 
 /** Strings an attacker might put in config, for the escaping tests. */
