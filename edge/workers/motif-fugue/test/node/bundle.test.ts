@@ -54,7 +54,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
     expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local" });
-    // Exactly D1 `DB` and R2 `POSTS`, named polyphony-fugue-<env>; nothing else.
+    // Exactly D1 `DB`, R2 `POSTS` and the Queue producer `MODERATION` (FUG-0005), named for <env>; nothing else.
     const level = env ?? "local";
     expect(config.d1_databases.map((d) => [d.binding, d.database_name, d.migrations_dir])).toEqual([["DB", `polyphony-fugue-${level}`, "migrations"]]);
     expect(config.r2_buckets.map((b) => [b.binding, b.bucket_name])).toEqual([["POSTS", `polyphony-fugue-${level}`]]);
@@ -62,6 +62,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.kv_namespaces).toEqual([]);
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);
-    expect(config.queues.producers ?? []).toEqual([]);
+    expect((config.queues.producers ?? []).map((q) => [q.binding, q.queue])).toEqual([["MODERATION", `polyphony-fugue-moderation-${level}`]]);
+    expect(config.queues.consumers ?? []).toEqual([]);
   });
 });
