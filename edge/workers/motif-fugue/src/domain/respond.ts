@@ -42,3 +42,30 @@ export function refusedResponse(error: BindingError): { result: ToolResult; reas
 export function acknowledged(ack: unknown): ToolResult {
   return okAnswer(ack);
 }
+
+const HOUR = 3600;
+const DAY = 86400;
+
+/**
+ * Where the limits' windows start at `now` (Unix seconds): the last hour
+ * and the last day, sliding, and the current UTC day for the global cap
+ * (D-113's "per hour", "per day", "per day across everyone"). The limits'
+ * numbers are config the core reads; only these window lengths are here.
+ */
+export function windowsAt(now: number): { hour: number; day: number; utcDay: number } {
+  return { hour: now - HOUR + 1, day: now - DAY + 1, utcDay: now - (now % DAY) };
+}
+
+/** Counts that include this send, as the core reads them: before this one. */
+export function before<T extends Record<string, number>>(counts: T): T {
+  return Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, Math.max(0, n - 1)])) as T;
+}
+
+/**
+ * A limit reached: the core's fixed wording, the same whichever limit, as
+ * `unavailable`; which one is never said, not even in the log.
+ */
+export function limitRefusal(message: string | null): { result: ToolResult; reason: string } {
+  if (message === null) return { result: INTERNAL, reason: "limit-without-message" };
+  return { result: { kind: "err", code: "unavailable", message }, reason: "limit" };
+}
