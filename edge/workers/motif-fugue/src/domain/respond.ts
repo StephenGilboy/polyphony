@@ -27,14 +27,14 @@ export function isPostRefusal(error: BindingError): boolean {
 }
 
 /**
- * A Response the core refused: `invalid_arguments`, each problem by its
+ * A Response, Reaction or Vote the core refused: `invalid_arguments`, each problem by its
  * path and the core's fixed hint. The core gives a reader no samples, so
  * nothing the sender wrote comes back. Anything but a refusal is internal.
  */
-export function refusedResponse(error: BindingError): { result: ToolResult; reason: string } {
+export function refusedResponse(error: BindingError, what: "Response" | "Reaction" | "Vote" = "Response"): { result: ToolResult; reason: string } {
   if (error.type !== "Refused") return { result: INTERNAL, reason: reasonOf(error) };
   const lines = error.detail.problems.map((p) => `${p.path}: ${p.hint ?? p.rule}`);
-  const message = ["The Response was not accepted. Nothing was stored.", ...lines].join("\n");
+  const message = [`The ${what} was not accepted. Nothing was stored.`, ...lines].join("\n");
   return { result: { kind: "err", code: "invalid_arguments", message }, reason: reasonOf(error) };
 }
 

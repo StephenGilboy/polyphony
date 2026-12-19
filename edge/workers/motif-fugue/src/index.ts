@@ -13,12 +13,14 @@ import {
   TOOL_LATEST,
   TOOL_POST_VERSIONS,
   TOOL_PUBLISH_POST,
+  TOOL_REACT,
   TOOL_READ,
   TOOL_RESPOND,
   TOOL_RESTORE_VERSION,
   TOOL_SEARCH,
   TOOL_SHOW_DRAFT,
   TOOL_UNPUBLISH_POST,
+  TOOL_VOTE,
   TOOL_WITHDRAW_VERSION,
   fugueManifest,
 } from "./domain/manifest.ts";
@@ -29,6 +31,7 @@ import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersi
 import { type Env, type MotifDomain, handleCall, manifestJson } from "./shell/motif.ts";
 import { type ToolContext, latest, read, search, storageFailure } from "./shell/reading.ts";
 import { respond } from "./shell/responding.ts";
+import { react, vote } from "./shell/tallying.ts";
 
 function owned(a: OwnerAnswer): ToolOutcome {
   return outcome(a.result, a.reason, NO_COUNTS);
@@ -45,6 +48,10 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
         return await read(ctx, args.slug);
       case TOOL_RESPOND:
         return await respond(ctx, args.slug, args.response);
+      case TOOL_REACT:
+        return await react(ctx, args.slug, args.text);
+      case TOOL_VOTE:
+        return await vote(ctx, args.slug, args.poll, args.text);
       case TOOL_DRAFT_POST:
         return owned(await draftPost(ctx, args.text));
       case TOOL_DRAFTS:

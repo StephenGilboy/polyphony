@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PublicAnswer",
+  "description": "A public answer: its `body` and the frame's `licence`, `about` and\n`source`, as fixed fields (D-103, D-104, D-119). Only\n[`PublicAnswer::new`] makes one, and it needs a [`PublicFrame`], which only\n[`check_config`](crate::check_config) makes.",
+  "type": "object",
+  "properties": {
+    "about": {
+      "description": "The `about` sentence.",
+      "type": "string",
+      "maxLength": 400,
+      "minLength": 1
+    },
+    "body": {
+      "description": "The answer's body.",
+      "$ref": "#/$defs/PollCounts"
+    },
+    "licence": {
+      "description": "The content licence.",
+      "$ref": "#/$defs/Licence"
+    },
+    "source": {
+      "description": "Where the code that serves this is.",
+      "$ref": "#/$defs/HttpsUrl"
+    }
+  },
+  "required": [
+    "body",
+    "licence",
+    "about",
+    "source"
+  ],
+  "$defs": {
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%\\[\\]-]*)?$"
+    },
+    "Licence": {
+      "description": "The content licence, as the Owner's config names it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The licence's name.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "notice": {
+          "description": "The notice a reader sees, for example what needs permission.",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "requests": {
+          "description": "The licence-request pointer: how to ask for other terms, through\nAntiphon; never an email address (D-103).",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "url": {
+          "description": "Where its text is.",
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "notice",
+        "requests"
+      ]
+    },
+    "PollCounts": {
+      "description": "A Poll's counts, as `fugue.vote` answers them.",
+      "type": "object",
+      "properties": {
+        "poll": {
+          "description": "The Poll.",
+          "$ref": "#/$defs/PollId"
+        },
+        "post": {
+          "description": "The Post.",
+          "$ref": "#/$defs/PostSlug"
+        },
+        "tallies": {
+          "description": "Its tallies, verified and web apart.",
+          "$ref": "#/$defs/Tallies"
+        }
+      },
+      "required": [
+        "post",
+        "poll",
+        "tallies"
+      ]
+    },
+    "PollId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Tallies": {
+      "description": "Counts by value, for verified senders and for web (chat) senders apart.",
+      "type": "object",
+      "properties": {
+        "verified": {
+          "description": "From verified Subjects.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          }
+        },
+        "web": {
+          "description": "From chat and web visitors.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "required": [
+        "verified",
+        "web"
+      ]
+    }
+  }
+}
