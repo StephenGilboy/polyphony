@@ -21,7 +21,10 @@
 mod parity {
     use std::path::PathBuf;
 
-    use repertoire_wasm::{check_config, limits, oversized, themes};
+    use repertoire_core::{
+        Audience, Date, FlagInput, GroupId, LessonId, NetInput, Record, check_proposal, publish,
+    };
+    use repertoire_wasm::{check_config, lessons, limits, lookup, oversized, themes};
     use serde_json::{Value, json};
 
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
@@ -37,6 +40,62 @@ mod parity {
         v["themes"] = json!(["Not-A-Theme"]);
         v["shelf_expiry_days"] = json!(-1);
         v.to_string()
+    }
+
+    const TODAY: &str = "2026-12-21";
+    const CHAT: &str = r#"{"chat":{}}"#;
+    const OWNER: &str = r#"{"owner":{}}"#;
+
+    /// A stored Lesson `n` for `audience`, made by the core.
+    fn stored(n: u64, title: &str, audience: Audience, synthetic: bool) -> String {
+        let config = repertoire_core::check_config(CONFIG.as_bytes()).unwrap();
+        let mut v = json!({
+            "title": title,
+            "what_happened": "The local gate took 40 minutes.",
+            "what_we_learned": "Record a baseline first.",
+            "applies_when": "when a check is about to be removed",
+            "themes": ["ci"],
+            "basis": "measured",
+            "evidence": [{"described": "A private run log."}],
+            "source_label": "Example project",
+            "happened": "2026-12",
+            "supersedes": [],
+        });
+        if synthetic {
+            v["synthetic"] = json!(true);
+        }
+        let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default()).unwrap();
+        let (_, hash) = p.approval(audience);
+        let flags = FlagInput {
+            config: &config,
+            published: &[],
+        };
+        let day = Date::parse("2026-12-19").unwrap();
+        let l = publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
+        String::from_utf8(Record::Published(l).to_bytes()).unwrap()
+    }
+
+    fn lesson_id(n: u64) -> String {
+        LessonId::from_random(n).to_string()
+    }
+
+    /// A public Lesson 1, an Owner-only Lesson 2 and a Group 7 Lesson 3.
+    fn library() -> String {
+        json!([
+            stored(1, "Public lesson", Audience::Public, false),
+            stored(2, "Owner lesson", Audience::Owner, false),
+            stored(
+                3,
+                "Group lesson",
+                Audience::Group(GroupId::from_random(7)),
+                false
+            ),
+        ])
+        .to_string()
+    }
+
+    fn visitor(g: u64) -> String {
+        json!({"visitor": {"groups": [GroupId::from_random(g).to_string()]}}).to_string()
     }
 
     enum Arg {
@@ -141,6 +200,125 @@ mod parity {
                 vec![t(CONFIG), Arg::OverCap("themes.environment", String::new())],
             ),
             (
+                "lessons for the chat",
+                "lessons",
+                vec![
+                    t(CHAT),
+                    t(json!([lesson_id(3), lesson_id(2), lesson_id(1)]).to_string()),
+                    t(library()),
+                    t(TODAY),
+                    t("local"),
+                ],
+            ),
+            (
+                "lessons for a Group member",
+                "lessons",
+                vec![
+                    t(visitor(7)),
+                    t(json!([lesson_id(3), lesson_id(1)]).to_string()),
+                    t(library()),
+                    t(TODAY),
+                    t("staging"),
+                ],
+            ),
+            (
+                "lessons for the Owner",
+                "lessons",
+                vec![
+                    t(OWNER),
+                    t(json!([lesson_id(2)]).to_string()),
+                    t(library()),
+                    t(TODAY),
+                    t("production"),
+                ],
+            ),
+            (
+                "no lessons",
+                "lessons",
+                vec![t(CHAT), t("[]"), t("[]"), t(TODAY), t("local")],
+            ),
+            (
+                "a synthetic lesson in production",
+                "lessons",
+                vec![
+                    t(CHAT),
+                    t("[]"),
+                    t(json!([stored(4, "Synthetic", Audience::Public, true)]).to_string()),
+                    t(TODAY),
+                    t("production"),
+                ],
+            ),
+            (
+                "a lesson edited after publishing",
+                "lessons",
+                vec![
+                    t(OWNER),
+                    t("[]"),
+                    t(json!([stored(1, "Public lesson", Audience::Public, false)
+                        .replace("Public lesson", "Edited")])
+                    .to_string()),
+                    t(TODAY),
+                    t("local"),
+                ],
+            ),
+            (
+                "lessons with a bad viewer",
+                "lessons",
+                vec![
+                    t(r#"{"owner":{},"chat":{}}"#),
+                    t("[]"),
+                    t("[]"),
+                    t(TODAY),
+                    t("local"),
+                ],
+            ),
+            (
+                "lessons on a day that doesn't exist",
+                "lessons",
+                vec![t(CHAT), t("[]"), t("[]"), t("2026-02-30"), t("local")],
+            ),
+            (
+                "lessons with records over their cap",
+                "lessons",
+                vec![
+                    t(CHAT),
+                    t("[]"),
+                    Arg::OverCap("lessons.records", String::new()),
+                    t(TODAY),
+                    t("local"),
+                ],
+            ),
+            (
+                "a public lesson looked up by the chat",
+                "lookup",
+                vec![t(CHAT), t(lesson_id(1)), t(library()), t("local")],
+            ),
+            (
+                "a hidden lesson looked up by the chat",
+                "lookup",
+                vec![t(CHAT), t(lesson_id(2)), t(library()), t("local")],
+            ),
+            (
+                "a missing lesson looked up by the chat",
+                "lookup",
+                vec![t(CHAT), t(lesson_id(9)), t(library()), t("local")],
+            ),
+            (
+                "a lookup with an id the core couldn't make",
+                "lookup",
+                vec![t(CHAT), t("L-000000000I"), t("[]"), t("local")],
+            ),
+            (
+                "a lookup with an id over its cap",
+                "lookup",
+                vec![
+                    t(OWNER),
+                    Arg::OverCap("lookup.id", "L-".to_owned()),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
                 "oversized config",
                 "oversized",
                 vec![t("check_config"), t("config")],
@@ -185,6 +363,8 @@ mod parity {
         match (entry, a) {
             ("check_config", [c, e]) => check_config(s(c), s(e)),
             ("themes", [c, e]) => themes(s(c), s(e)),
+            ("lessons", [v, i, r, d, e]) => lessons(s(v), s(i), s(r), s(d), s(e)),
+            ("lookup", [v, i, r, e]) => lookup(s(v), s(i), s(r), s(e)),
             ("limits", []) => limits(),
             ("oversized", [e, arg]) => oversized(s(e), s(arg)),
             _ => panic!("no export {entry} with {} arguments", a.len()),

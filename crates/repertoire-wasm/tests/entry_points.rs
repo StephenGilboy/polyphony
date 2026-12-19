@@ -152,7 +152,7 @@ mod security {
     use super::support::*;
     use proptest::prelude::*;
     use repertoire_core::limits::MAX_CONFIG_BYTES;
-    use repertoire_wasm::{check_config, limits, oversized, themes};
+    use repertoire_wasm::{check_config, lessons, limits, lookup, oversized, themes};
 
     fn cap(entry: &str, argument: &str) -> usize {
         usize::try_from(parse(&limits())["bytes"][entry][argument].as_u64().unwrap()).unwrap()
@@ -378,6 +378,15 @@ mod security {
                 check_config(&s, "local"), check_config(CONFIG, &s),
                 themes(&s, "staging"), themes(CONFIG, &s),
                 oversized(&s, "config"), oversized("themes", &s),
+                lessons(&s, "[]", "[]", "2026-12-21", "local"),
+                lessons(r#"{"chat":{}}"#, &s, "[]", "2026-12-21", "local"),
+                lessons(r#"{"chat":{}}"#, "[]", &s, "2026-12-21", "local"),
+                lessons(r#"{"chat":{}}"#, "[]", "[]", &s, "local"),
+                lessons(r#"{"chat":{}}"#, "[]", "[]", "2026-12-21", &s),
+                lookup(&s, "L-0000000001", "[]", "local"),
+                lookup(r#"{"owner":{}}"#, &s, "[]", "local"),
+                lookup(r#"{"owner":{}}"#, "L-0000000001", &s, "local"),
+                lookup(r#"{"owner":{}}"#, "L-0000000001", "[]", &s),
             ] {
                 prop_assert!(envelope(&out), "{}", out);
             }

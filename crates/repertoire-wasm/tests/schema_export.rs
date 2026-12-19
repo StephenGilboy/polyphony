@@ -19,7 +19,9 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use repertoire_wasm::{BindingError, EnvironmentWire, Limits, ThemesAnswer};
+    use repertoire_wasm::{
+        BindingError, EnvironmentWire, LessonsAnswer, Limits, ThemesAnswer, ViewerWire,
+    };
     use schemars::{JsonSchema, schema_for};
 
     fn render<T: JsonSchema>() -> String {
@@ -34,8 +36,10 @@ mod schema_export {
         let files = [
             ("binding_error.schema.json", render::<BindingError>()),
             ("environment_wire.schema.json", render::<EnvironmentWire>()),
+            ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
+            ("viewer_wire.schema.json", render::<ViewerWire>()),
         ];
         let write = std::env::var("REPERTOIRE_WASM_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());
         let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());

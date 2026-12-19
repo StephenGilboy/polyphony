@@ -4,6 +4,8 @@
 # a cap in limits(). Nothing else is exported: no handle, no allocator, no
 # test hook.
 check_config: config environment
+lessons: viewer ids records today environment
 limits:
+lookup: viewer id records environment
 oversized: entry argument
 themes: config environment
