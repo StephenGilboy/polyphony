@@ -24,9 +24,9 @@ mod schema_export {
     use fugue_wasm::{
         AcceptedResponse, AnswersWire, AppendWire, BindingError, CallWire, CheckedDraft,
         CountsWire, CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire, GateAnswer,
-        IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire, NoteStateWire,
-        PageQueryWire, PageWire, RetentionFactsWire, SearchHitWire, SenderWire, SplitIndex,
-        StoredPostWire, TailWire, TallyCountsWire, TextMarkdown,
+        IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire, NextIndexStatus,
+        NoteStateWire, PageQueryWire, PageWire, RetentionFactsWire, SearchHitWire, SenderWire,
+        SplitIndex, StoredPostWire, TailWire, TallyCountsWire, TextMarkdown,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -66,6 +66,7 @@ mod schema_export {
                 "indexed_notes.schema.json",
                 render::<Vec<IndexedNoteWire>>(),
             ),
+            ("next_index_status.schema.json", render::<NextIndexStatus>()),
             ("note_states.schema.json", render::<Vec<NoteStateWire>>()),
             ("search_hits.schema.json", render::<Vec<SearchHitWire>>()),
             ("search_sync.schema.json", render::<SearchSync>()),

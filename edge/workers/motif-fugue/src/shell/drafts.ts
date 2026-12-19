@@ -28,7 +28,7 @@ export const MAX_DRAFTS_LISTED = 100;
  * said so (`served_unavailable`), since a diff against the wrong thing is
  * worse than none.
  */
-async function diffOf(ctx: ToolContext, draft: CheckedDraft): Promise<{ diff: PostDiff | null; reason: string | null }> {
+export async function diffOf(ctx: ToolContext, draft: CheckedDraft): Promise<{ diff: PostDiff | null; reason: string | null }> {
   const index = await ctx.store.currentIndex(ctx.indexKeys, ctx.environment);
   if (index.kind === "unavailable" || index.kind === "refused") return { diff: null, reason: index.reason };
   const args = [draft.text, ctx.environment, ctx.now, ctx.ownCredential, ctx.config] as const;
