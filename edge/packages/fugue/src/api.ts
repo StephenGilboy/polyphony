@@ -48,11 +48,13 @@ import type { LoggedWire } from "./generated/logged_pairs.ts";
 import type { NotFoundAnswer } from "./generated/not_found.ts";
 import type { Note } from "./generated/note.ts";
 import type { NoteStateWire } from "./generated/note_states.ts";
+import type { CheckedDraft } from "./generated/checked_draft.ts";
 import type { CountsWire } from "./generated/counts_wire.ts";
 import type { FeedEntryWire } from "./generated/page_wire.ts";
 import type { PageQuery } from "./generated/page_query.ts";
 import type { PollTallies } from "./generated/poll_tallies.ts";
 import type { Post } from "./generated/post.ts";
+import type { PostDiff } from "./generated/post_diff.ts";
 import type { PostIndex as PostIndexJson } from "./generated/post_index.ts";
 import type { PublicNoteAnswer } from "./generated/public_note.ts";
 import type { PublicPostAnswer } from "./generated/public_post.ts";
@@ -79,6 +81,7 @@ export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson,
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
+export type { CheckedDraft, PostDiff };
 export type { BindingError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -414,6 +417,71 @@ export function noteMarkdown(text: string, config: FugueConfig): Result<string> 
   if (c === undefined) return fail(MALFORMED);
   const problem = rt.check(text, "note_markdown", "text");
   return problem ? fail(problem) : rt.call(() => raw.note_markdown(text, c.get()));
+}
+
+// -------------------------------------------------------- the Owner's drafts
+
+/**
+ * Checks the Post document `text` as the Owner's draft (FUG-0004): the
+ * core's `check_draft` in `environment` at `now` (Unix seconds), with the
+ * date skew from `config` and `ownCredential` (the index signing key's
+ * private part, or "" for none) refused wherever it appears. The slug,
+ * version and canonical text to store, or a refusal by path and rule with
+ * no sample.
+ */
+export function checkDraft(text: string, environment: Environment, now: number, ownCredential: string, config: FugueConfig): Result<CheckedDraft> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  const problem = firstProblem(
+    rt.check(text, "check_draft", "text"),
+    rt.check(environment, "check_draft", "environment"),
+    rt.check(ownCredential, "check_draft", "own_credential"),
+  );
+  return problem ? fail(problem) : rt.call(() => raw.check_draft(text, environment, now, ownCredential, c.get()));
+}
+
+/**
+ * The draft `draftText` (checked again, as `checkDraft` does) against the
+ * Post `index` lists under its slug, whose stored text is `servedText`.
+ * Without an index, or for a slug the index doesn't list, it is new and
+ * `servedText` isn't read.
+ */
+export function postDiff(
+  index: PostIndex | undefined,
+  servedText: string,
+  draftText: string,
+  environment: Environment,
+  now: number,
+  ownCredential: string,
+  config: FugueConfig,
+): Result<PostDiff> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  if (index === undefined) {
+    const problem = firstProblem(
+      rt.check(draftText, "post_diff_without_index", "draft_text"),
+      rt.check(environment, "post_diff_without_index", "environment"),
+      rt.check(ownCredential, "post_diff_without_index", "own_credential"),
+    );
+    return problem ? fail(problem) : rt.call(() => raw.post_diff_without_index(draftText, environment, now, ownCredential, c.get()));
+  }
+  const i = stateOf(indexes, index);
+  if (i === undefined) return fail(MALFORMED);
+  const problem = firstProblem(
+    rt.check(servedText, "post_diff", "served_text"),
+    rt.check(draftText, "post_diff", "draft_text"),
+    rt.check(environment, "post_diff", "environment"),
+    rt.check(ownCredential, "post_diff", "own_credential"),
+  );
+  return problem ? fail(problem) : rt.call(() => raw.post_diff(i.get(), servedText, draftText, environment, now, ownCredential, c.get()));
+}
+
+/** Whether `subject`, a verified claims' Subject, is the Owner `config` names. */
+export function isOwner(subject: string, config: FugueConfig): Result<boolean> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const problem = rt.check(subject, "is_owner", "subject");
+  return problem ? fail(problem) : rt.call(() => raw.is_owner(subject, c.get()));
 }
 
 // --------------------------------------------------------- public answers

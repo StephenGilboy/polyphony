@@ -46,6 +46,8 @@ export type ToolContext = {
   readonly keys: FugueKeys;
   readonly indexKeys: IndexVerifyingKeys;
   readonly store: FugueStore;
+  /** The run's own credential the draft check refuses (the Owner's Tools only; "" otherwise). */
+  readonly ownCredential: string;
 };
 
 function counts(over: Partial<Counts> = {}): Counts {

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CheckedDraft",
+  "description": "A draft the core checked: its slug, its version (the SHA-256 of `text`)\nand its canonical text, which is what the shell stores.",
+  "type": "object",
+  "properties": {
+    "slug": {
+      "description": "The Post's slug.",
+      "type": "string"
+    },
+    "text": {
+      "description": "The canonical Post document.",
+      "type": "string"
+    },
+    "version": {
+      "description": "The SHA-256 of `text`, lowercase hex.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "slug",
+    "version",
+    "text"
+  ]
+}

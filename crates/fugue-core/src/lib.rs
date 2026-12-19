@@ -81,7 +81,7 @@ mod url;
 pub use block::{Block, Choice};
 pub use config::{
     FeedConfig, FloodConfig, FugueConfig, Licence, LimitsConfig, ModerationConfig, NotesConfig,
-    ProtectedName, PublicFrame, ReadersConfig, RetentionConfig, check_config,
+    OwnerConfig, ProtectedName, PublicFrame, ReadersConfig, RetentionConfig, check_config,
 };
 pub use diff::{BlockChange, DraftStatus, FieldChange, PostDiff, block_markdown, post_diff};
 pub use document::post_document;
