@@ -40,11 +40,15 @@ import {
   toolAnswer,
 } from "../domain/call.ts";
 import { parseIssuer, parseKeyConfig, serves } from "../domain/config.ts";
-import type { ToolOutcome } from "../domain/tools.ts";
+import { type ToolOutcome, callerOf } from "../domain/tools.ts";
+import { type SendLimits, parseSendLimits } from "../domain/limits.ts";
 import { AntiphonStore, type D1Database, type Queue } from "./storage.ts";
 import type { ToolContext } from "./tools.ts";
 
-const OUTCOMES: readonly Outcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
+// The template's outcomes, plus refused_chat (drift 2): the chat Subject
+// turned away by send or my_messages, logged apart so it shows up.
+type LogOutcome = Outcome | "refused_chat";
+const OUTCOMES: readonly LogOutcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal", "refused_chat"];
 
 /** What Antiphon reads from its environment. The issuer and keys are deploy config (D-104), never committed. */
 export interface Env {
@@ -53,6 +57,15 @@ export interface Env {
   readonly CADENCE_VERIFYING_KEYS?: string;
   readonly DB: D1Database;
   readonly TRIAGE: Queue;
+  /** The send limits (D-97), filled at deploy by ANT-0008; until then only the tests supply it, and every send is refused. */
+  readonly ANTIPHON_SEND_LIMITS?: string;
+  /** The burst guard (a Rate Limiting binding), added at every level by ANT-0008; the tests fake it. */
+  readonly SEND_BURST_LIMIT?: BurstLimiter;
+}
+
+/** The part of a Rate Limiting binding Antiphon uses: the port the tests fake. */
+export interface BurstLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 /** A Motif's own domain: its id, its manifest, its argument check and its Tools. */
@@ -63,7 +76,14 @@ export interface MotifDomain<A> {
   runTool(args: A, ctx: ToolContext): Promise<ToolOutcome>;
 }
 
-type Ready = { readonly ok: true; readonly manifest: ParsedManifest; readonly keys: VerifyingKeys; readonly store: AntiphonStore };
+type Ready = {
+  readonly ok: true;
+  readonly manifest: ParsedManifest;
+  readonly keys: VerifyingKeys;
+  readonly store: AntiphonStore;
+  /** Null when not configured or invalid: every send is refused (limits_unset). */
+  readonly limits: SendLimits | null;
+};
 type Config = Ready | { readonly ok: false; readonly reason: string };
 
 // Built once per isolate for each env object; a failure is kept too, since
@@ -79,7 +99,7 @@ async function buildConfig<A>(domain: MotifDomain<A>, env: Env): Promise<Config>
   if (!entries.ok) return { ok: false, reason: `config:${entries.problem}` };
   const keys = await createVerifyingKeys(issuer.value, entries.value);
   if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}` };
-  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB) };
+  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB), limits: parseSendLimits(env.ANTIPHON_SEND_LIMITS) };
 }
 
 function configFor<A>(domain: MotifDomain<A>, env: Env): Promise<Config> {
@@ -97,8 +117,10 @@ export function manifestJson<A>(domain: MotifDomain<A>): string {
 }
 
 type Who = { claims: VerifiedClaims | null };
+/** A call's answer, with what only the log line carries. */
+type Answered = CallAnswer & { readonly count?: number | undefined; readonly refusedChat?: true | undefined };
 
-async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
+async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<Answered> {
   if (!callShapeOk(signed, tool, argsJson)) return INVALID;
   const s = signed as string;
   const t = tool as string;
@@ -112,15 +134,25 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
   if (!allowed.ok) return authorizationRefusal(allowed.error);
   const args = domain.parseArgs(t, argsJson as string);
   if (!args.ok) return INVALID;
-  const ran = await domain.runTool(args.value, { now, store: config.store });
-  return { ...toolAnswer(ran.result), reason: ran.reason };
+  const ran = await domain.runTool(args.value, {
+    now,
+    caller: callerOf(verified.value.claims.subject),
+    store: config.store,
+    limits: config.limits,
+    burst: env.SEND_BURST_LIMIT ?? null,
+    queue: env.TRIAGE,
+  });
+  return { ...toolAnswer(ran.result), reason: ran.reason, count: ran.count, refusedChat: ran.refusedChat };
 }
 
 /**
  * Answers one call with a ToolResult as JSON text, and logs exactly one JSON
  * line through the shared logger (OPS-0004): request_id, worker,
- * environment, outcome, subject, grant_id, motif, tool, reason, kid and
- * duration_ms. Never the claims, the arguments or a key. An exception is
+ * environment, outcome (refused_chat for the chat Subject turned away),
+ * subject, grant_id, motif, tool, reason, kid, duration_ms and count: for
+ * intake and send, how many keys the caller sent; for my_messages, how
+ * many Messages it answered. Never the claims,
+ * the arguments, a key, or an antiphon-core sample (FU-098). An exception is
  * a refusal to the caller and an "error" line with only its class.
  */
 export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown): Promise<string> {
@@ -129,7 +161,7 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   const manifest = domain.manifest(CONTRACT_VERSION);
   const log = logger({ worker: `motif-${domain.motif}`, environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [domain.motif, ...manifest.tools.map((t) => t.name)], verified: isVerifiedClaims });
   const who: Who = { claims: null };
-  let a: CallAnswer;
+  let a: Answered;
   let thrown: { readonly e: unknown } | undefined;
   try {
     a = await answer(domain, env, signed, tool, argsJson, now, who);
@@ -144,8 +176,9 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
     reason: a.reason,
     kid: a.kid,
     duration_ms: Date.now() - started,
+    ...(a.count === undefined ? {} : { count: a.count }),
   };
-  if (thrown === undefined) log.event(a.outcome, fields);
+  if (thrown === undefined) log.event(a.refusedChat === true ? "refused_chat" : a.outcome, fields);
   else log.error(thrown.e, fields);
   return JSON.stringify(a.result);
 }

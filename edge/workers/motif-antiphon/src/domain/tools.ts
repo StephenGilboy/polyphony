@@ -8,13 +8,31 @@
 //     label (D-123);
 //   - anything else is `internal`, with a fixed message.
 import type { ToolResult } from "@polyphony/counterpoint";
-import { type Form, NOT_TAKING_MESSAGES, type Problem, explainProblems } from "./words.ts";
+import { REFUSAL } from "./call.ts";
+import { type Form, LIMIT_REFUSAL, NOT_TAKING_MESSAGES, type Problem, explainProblems } from "./words.ts";
 
-/** A Tool's answer, and why it isn't ok (a fixed word, for the log only). */
-export type ToolOutcome = { readonly result: ToolResult; readonly reason: string | null };
+/**
+ * A Tool's answer, and for the log only: why it isn't ok (a fixed word),
+ * how many keys the caller sent (never their values), and `refused_chat`
+ * when the chat Subject was turned away (drift 2), so an unexpected one
+ * shows up although the caller sees the ordinary refusal.
+ */
+export type ToolOutcome = {
+  readonly result: ToolResult;
+  readonly reason: string | null;
+  readonly count?: number;
+  readonly refusedChat?: true;
+};
+
+/** Who the verified claims say is calling: a verified Subject, or the reserved chat Subject (FU-320). */
+export type Caller = { readonly kind: "verified"; readonly subject: string } | { readonly kind: "chat" };
+
+/** The caller from the claims' Subject: only a Subject other than the reserved chat Subject is verified (FU-320). */
+export function callerOf(subject: string): Caller {
+  return subject === "chat" ? { kind: "chat" } : { kind: "verified", subject };
+}
 
 export const INTERNAL: ToolResult = Object.freeze({ kind: "err", code: "internal", message: "internal" });
-const UNAVAILABLE: ToolResult = Object.freeze({ kind: "err", code: "unavailable", message: "unavailable" });
 
 /** An ok answer: antiphon-core's public answer as JSON text. */
 export function okAnswer(value: unknown): ToolOutcome {
@@ -39,7 +57,29 @@ export function internal(reason: string): ToolOutcome {
   return { result: INTERNAL, reason };
 }
 
-/** A Tool listed in the manifest whose PR in the chain hasn't landed (send: PR 3; my_messages: PR 4). */
-export function notBuilt(): ToolOutcome {
-  return { result: UNAVAILABLE, reason: "not_built" };
+/** A send limit reached, or no limits configured: one refusal for all (D-97); which one only in the log. */
+export function limitRefusal(reason: "limits_unset" | "limit:burst" | "limit:reached"): ToolOutcome {
+  return { result: { kind: "err", code: "unavailable", message: LIMIT_REFUSAL }, reason };
+}
+
+/**
+ * The chat Subject calling send or my_messages: refused until chat sends
+ * have a carrier (FU-764). The same fixed refusal as any other, so it is
+ * no oracle; the log says refused_chat.
+ */
+export function refusedChat(): ToolOutcome {
+  return { result: REFUSAL, reason: "chat", refusedChat: true };
+}
+
+
+/** One of a sender's own Messages as antiphon.my_messages answers it: never its text, a Tag, a Priority or a summary. */
+export type MineEntry = { readonly reference: string; readonly sent: string; readonly state: "received" | "read" | "handled" };
+
+const STATES = new Set(["received", "read", "handled"]);
+
+/** The entry for a row antiphon-core accepted as the caller's, or null when a column isn't what the schema holds. */
+export function mineEntry(reference: unknown, state: unknown, arrivedMinute: unknown): MineEntry | null {
+  if (typeof reference !== "string" || typeof state !== "string" || !STATES.has(state)) return null;
+  if (!Number.isSafeInteger(arrivedMinute) || (arrivedMinute as number) < 0) return null;
+  return { reference, sent: new Date((arrivedMinute as number) * 60_000).toISOString(), state: state as MineEntry["state"] };
 }
