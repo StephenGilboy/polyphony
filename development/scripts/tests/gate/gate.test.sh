@@ -44,11 +44,12 @@ repo_copy() {
     if ((${#pkg_modules[@]} > 0)); then
         (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
     fi
-    # Counterpoint's, Fugue's and Antiphon's WASM builds (edge-wasm's
-    # git-ignored output), so edge-lint's domain-import check can bundle a
-    # Worker in the copy (MOT-0001, FUG-0002, ANT-0002).
+    # Counterpoint's, Fugue's, Antiphon's and Repertoire's WASM builds
+    # (edge-wasm's git-ignored output), so edge-lint's domain-import check
+    # can bundle a Worker in the copy (MOT-0001, FUG-0002, ANT-0002,
+    # REP-0002).
     local pkg
-    for pkg in counterpoint fugue antiphon; do
+    for pkg in counterpoint fugue antiphon repertoire; do
         if [[ -d "$ROOT/edge/packages/$pkg/wasm" ]]; then
             (cd "$ROOT/edge/packages/$pkg" && tar -cf - wasm) | (cd "$dest/edge/packages/$pkg" && tar --no-same-owner -xf -)
         fi
@@ -778,8 +779,8 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
     dom="$ws/edge/workers/fx/src/domain"
     mkdir -p "$dom/a/b" "$ws/edge/workers/fx/src/shell"
     printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
-    given "domain code importing only domain code, @polyphony/counterpoint, @polyphony/fugue and @polyphony/antiphon"
-    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nimport type { FugueConfig } from "@polyphony/fugue";\nimport type { Accepted } from "@polyphony/antiphon";\nexport const z: Scope | number = y;\nexport type C = FugueConfig;\nexport type A = Accepted;\n' >"$dom/ok.ts"
+    given "domain code importing only domain code, @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon and @polyphony/repertoire"
+    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nimport type { FugueConfig } from "@polyphony/fugue";\nimport type { Accepted } from "@polyphony/antiphon";\nimport type { Proposed } from "@polyphony/repertoire";\nexport const z: Scope | number = y;\nexport type C = FugueConfig;\nexport type A = Accepted;\nexport type P = Proposed;\n' >"$dom/ok.ts"
     printf 'export const y = 1;\n' >"$dom/a/b/y.ts"
     then_ "the boundary lint passes"
     out="$(gate_in "$ws" --only edge-lint)" || fail "clean domain code refused: $out"
@@ -1302,7 +1303,8 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         'import { testClaims } from "@polyphony/testkit/claims";' \
         'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";' \
         'import { limits } from "../../../../packages/fugue/wasm/fugue_wasm.js";' \
-        'import { triage } from "../../../../packages/antiphon/wasm/antiphon_wasm.js";'; do
+        'import { triage } from "../../../../packages/antiphon/wasm/antiphon_wasm.js";' \
+        'import { publish } from "../../../../packages/repertoire/wasm/repertoire_wasm.js";'; do
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts

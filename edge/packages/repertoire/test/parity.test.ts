@@ -1,0 +1,159 @@
+// REP-0002 PR 4a: parity with repertoire-wasm's own tests. The shared
+// fixture (crates/repertoire-wasm/tests/fixtures/repertoire_parity.json,
+// written by repertoire-wasm's parity test) is read in place: every case's
+// raw envelope is the same text here, inside workerd, and the package's
+// function for that export answers the same value or error.
+//
+// The package takes the Worker's wires (viewer, ids, records, context) as
+// values and the tick as a boolean, and stringifies them once. A case whose
+// wire text isn't what JSON.stringify writes for its own value (a malformed
+// list, a padded over-cap wire, a tick word other than `true`/`false`) can't
+// be passed through the package unchanged; it is checked against the raw
+// build only, and every export still has package cases.
+import * as repertoire from "@polyphony/repertoire";
+import { describe, expect, it } from "vitest";
+import fixture from "../../../../crates/repertoire-wasm/tests/fixtures/repertoire_parity.json";
+import * as raw from "../wasm/repertoire_wasm.js";
+
+type OverCap = { over_cap: string; prefix: string };
+type Arg = string | OverCap;
+type Case = { name: string; entry: string; args: Arg[]; envelope: string };
+
+const cases = fixture.cases as Case[];
+
+/** The text an argument stands for: an over-cap one is padded to one byte over its cap. */
+function resolve(arg: Arg): string {
+  if (typeof arg === "string") return arg;
+  const [entry, argument] = arg.over_cap.split(".") as [string, string];
+  const cap = repertoire.limits().bytes[entry]?.[argument];
+  if (cap === undefined) throw new Error(`no cap for ${arg.over_cap}`);
+  return arg.prefix + " ".repeat(cap + 1 - arg.prefix.length);
+}
+
+/** Thrown when a case's wire text can't come from the package's own stringify. */
+class NotAValue extends Error {}
+
+const str = (v: unknown): string => v as string;
+const env = (v: unknown): repertoire.EnvironmentWire => v as repertoire.EnvironmentWire;
+/** A wire argument as the package takes it: the value whose JSON text is exactly the fixture's. */
+function obj<T>(v: unknown): T {
+  let value: unknown;
+  try {
+    value = JSON.parse(str(v));
+  } catch {
+    throw new NotAValue();
+  }
+  if (value === null || typeof value !== "object" || JSON.stringify(value) !== v) throw new NotAValue();
+  return value as T;
+}
+/** The tick as the package takes it. */
+function flag(v: unknown): boolean {
+  if (v === "true") return true;
+  if (v === "false") return false;
+  throw new NotAValue();
+}
+
+/** The raw export's envelope (or limits()'s plain JSON). */
+function rawCall(entry: string, a: string[]): string {
+  const f = (raw as unknown as Record<string, (...args: string[]) => string>)[entry];
+  if (f === undefined) throw new Error(`no raw export ${entry}`);
+  return f(...a);
+}
+
+/** The package's answer for the same case. */
+function packageCall(entry: string, a: string[]): unknown {
+  switch (entry) {
+    case "check_config":
+      return repertoire.checkConfig(str(a[0]), env(a[1]));
+    case "themes":
+      return repertoire.themes(str(a[0]), env(a[1]));
+    case "lessons":
+      return repertoire.lessons(obj(a[0]), obj(a[1]), obj(a[2]), str(a[3]), env(a[4]));
+    case "lookup":
+      return repertoire.lookup(obj(a[0]), str(a[1]), obj(a[2]), env(a[3]));
+    case "add_sketch":
+      return repertoire.addSketch(str(a[0]), str(a[1]), obj(a[2]));
+    case "sketches":
+      return repertoire.sketches(obj(a[0]), env(a[1]));
+    case "sketch_expired":
+      return repertoire.sketchExpired(str(a[0]), str(a[1]), str(a[2]), env(a[3]));
+    case "propose":
+      return repertoire.propose(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]));
+    case "my_proposal":
+      return repertoire.myProposal(str(a[0]), env(a[1]));
+    case "proposal_summary":
+      return repertoire.proposalSummary(str(a[0]), str(a[1]), obj(a[2]), env(a[3]));
+    case "proposal_view":
+      return repertoire.proposalView(str(a[0]), env(a[1]));
+    case "approval":
+      return repertoire.approval(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), env(a[4]));
+    case "publish":
+      return repertoire.publish(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), flag(a[5]), obj(a[6]));
+    case "withdraw":
+      return repertoire.withdraw(str(a[0]), str(a[1]) as repertoire.WithdrawalReason, str(a[2]), env(a[3]));
+    default:
+      throw new Error(`no package function for ${entry}`);
+  }
+}
+
+describe("parity with repertoire-wasm's shared fixture", () => {
+  it("has every case it says it has", () => {
+    expect(fixture.count).toBeGreaterThan(0);
+    expect(cases.length).toBe(fixture.count);
+  });
+
+  it("answers every case's envelope as the same text from the raw build", () => {
+    for (const c of cases) {
+      expect(rawCall(c.entry, c.args.map(resolve)), c.name).toBe(c.envelope);
+    }
+  });
+
+  it("answers every case's value or error from the package's function", () => {
+    const compared = new Map<string, number>();
+    let skipped = 0;
+    for (const c of cases) {
+      const want = JSON.parse(c.envelope) as unknown;
+      if (c.entry === "limits") {
+        expect(repertoire.limits(), c.name).toEqual(want);
+      } else if (c.entry !== "oversized") {
+        let got: unknown;
+        try {
+          got = packageCall(c.entry, c.args.map(resolve));
+        } catch (e) {
+          if (!(e instanceof NotAValue)) throw e;
+          skipped += 1;
+          continue;
+        }
+        expect(got, c.name).toEqual(want);
+      }
+      compared.set(c.entry, (compared.get(c.entry) ?? 0) + 1);
+    }
+    // Every export but oversized (raw only) is compared through the package.
+    const entries = new Set(cases.map((c) => c.entry));
+    for (const entry of entries) expect(compared.get(entry) ?? 0, entry).toBeGreaterThan(0);
+    expect(skipped).toBeLessThan(cases.length / 4);
+  });
+});
+
+describe("the security tick crosses as the Owner's own boolean", () => {
+  it("refuses a flagged Lesson published with false, and publishes it with true", () => {
+    const withTick = cases.find((c) => c.name === "a flagged publish with the tick");
+    if (withTick === undefined) throw new Error("no fixture case");
+    const a = withTick.args.map(resolve);
+    const call = (tick: boolean) => repertoire.publish(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), tick, obj(a[6]));
+    const refused = call(false);
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).toContain("security_unconfirmed");
+    expect(call(true).ok).toBe(true);
+  });
+
+  it("refuses a tick that isn't a boolean before anything is copied in", () => {
+    const withTick = cases.find((c) => c.name === "a flagged publish with the tick");
+    if (withTick === undefined) throw new Error("no fixture case");
+    const a = withTick.args.map(resolve);
+    for (const tick of ["true", 1, null, undefined]) {
+      const r = repertoire.publish(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), tick as unknown as boolean, obj(a[6]));
+      expect(r).toEqual({ ok: false, error: { type: "MalformedInput" } });
+    }
+  });
+});
