@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Proposed",
+  "description": "A new Proposal: the exact bytes to store, its reference and whether it\ntouches a security control today.",
+  "type": "object",
+  "properties": {
+    "reference": {
+      "description": "The Proposal's reference, `P-` and ten base32 characters.",
+      "$ref": "#/$defs/ProposalRef"
+    },
+    "security_change": {
+      "description": "The core's `security_change` over this call's config and Records.",
+      "type": "boolean"
+    },
+    "stored": {
+      "description": "The bytes `StoredProposal::to_bytes` wrote, as text; store exactly\nthese.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stored",
+    "reference",
+    "security_change"
+  ],
+  "$defs": {
+    "ProposalRef": {
+      "type": "string",
+      "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    }
+  }
+}

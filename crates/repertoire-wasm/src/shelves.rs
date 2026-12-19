@@ -60,9 +60,6 @@ pub(crate) fn add_sketch(
     let client = ClientLabel::from_name(ctx.client_name.as_deref(), &ctx.client_id, &nets);
     let sketch = Sketch::new(draft, SketchRef::from_random(ctx.random), ctx.today, client);
     let stored = String::from_utf8(sketch.to_bytes()).map_err(|_| BindingError::Internal)?;
-    if stored.is_empty() {
-        return Err(BindingError::Internal);
-    }
     Ok(AddedSketch {
         stored,
         id: sketch.id(),

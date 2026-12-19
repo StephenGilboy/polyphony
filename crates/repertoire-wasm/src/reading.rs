@@ -38,7 +38,7 @@ pub struct LessonsAnswer {
 /// element's own bytes without `raw_value`, so each crosses as a string).
 /// At most [`MAX_RECORDS_PER_CALL`]; each read by `read_record`, one id
 /// once, and none synthetic in production (D-349).
-fn records(text: &str, env: Environment) -> Result<Vec<Record>, BindingError> {
+pub(crate) fn records(text: &str, env: Environment) -> Result<Vec<Record>, BindingError> {
     stored_list(text, "records", MAX_RECORD_BYTES, env, |b| {
         read_record(b).ok().map(|r| (r.id(), r))
     })
