@@ -720,6 +720,14 @@ fn flatten(content: &[Inline], out: &mut String) {
 /// Every string a TextBlock shows a reader, for the email and phone net:
 /// each block's text read across its nodes with Code included, and every URL.
 pub(crate) fn net_strings(block: &TextBlock) -> Vec<String> {
+    let (mut out, urls) = shown_strings(block);
+    out.extend(urls);
+    out
+}
+
+/// What a TextBlock shows a reader, as two lists: each block's text read
+/// across its nodes with Code included, and every link URL.
+pub(crate) fn shown_strings(block: &TextBlock) -> (Vec<String>, Vec<String>) {
     fn walk(content: &[Inline], flat: &mut String, urls: &mut Vec<String>) {
         for node in content {
             match node {
@@ -748,8 +756,7 @@ pub(crate) fn net_strings(block: &TextBlock) -> Vec<String> {
             out.push(flat);
         }
     }
-    out.extend(urls);
-    out
+    (out, urls)
 }
 
 // --------------------------------------------------------------- printer

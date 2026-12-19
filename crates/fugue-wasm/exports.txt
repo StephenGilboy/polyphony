@@ -10,6 +10,7 @@ accept_post: slug text
 accept_response: slug post_text text call
 accept_signed_index: text environment
 acknowledgement:
+check_draft: text environment own_credential
 check_note: text
 check_post: text
 drop_count_expired:
@@ -23,6 +24,7 @@ first_index_generation:
 flood_step: state
 index_at_least:
 index_entry: slug version post_text push
+is_owner: subject
 latest_page: cursor environment page
 latest_query: cursor environment
 limits:
@@ -39,6 +41,8 @@ page_texts_add_note: id body body_sha256
 page_texts_add_post: slug text
 page_texts_without_index:
 poll_tallies: slug post_text poll counts
+post_diff: served_text draft_text environment own_credential
+post_diff_without_index: draft_text environment own_credential
 post_search_text: slug text
 public_note: text
 public_post: slug post_text answers

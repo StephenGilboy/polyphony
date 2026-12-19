@@ -13,9 +13,9 @@ use crate::error::{FugueError, Problems, Rule, field, index};
 use crate::json::{self, J, Obj};
 use crate::limits::{
     MAX_CONFIG_BYTES, MAX_CONFIG_COUNT, MAX_CURSOR_FUTURE_SKEW_SECS, MAX_CURSOR_LIFETIME_SECS,
-    MAX_DISPLAY_NAME_CHARS, MAX_DUPLICATE_KEY_HOURS, MAX_FEATURED_CHARS, MAX_NOTE_CHARS,
-    MAX_PAGE_SIZE, MAX_PROTECTED_NAME_CHARS, MAX_PROTECTED_NAMES, MAX_RESPONSE_CHARS,
-    MAX_RETENTION_DAYS, MIN_PROTECTED_SKELETON,
+    MAX_DATE_SKEW_SECS, MAX_DISPLAY_NAME_CHARS, MAX_DUPLICATE_KEY_HOURS, MAX_FEATURED_CHARS,
+    MAX_NOTE_CHARS, MAX_PAGE_SIZE, MAX_PROTECTED_NAME_CHARS, MAX_PROTECTED_NAMES,
+    MAX_RESPONSE_CHARS, MAX_RETENTION_DAYS, MIN_PROTECTED_SKELETON,
 };
 use crate::moderation::{DropSet, SafetyCode};
 use crate::post::plain;
@@ -42,6 +42,8 @@ pub struct FugueConfig {
     feed: FeedConfig,
     /// How long each kind of reader data is kept.
     retention: RetentionConfig,
+    /// Who the Owner is, and how far ahead a Post's dates may be (FUG-0004).
+    owner: OwnerConfig,
 }
 
 impl FugueConfig {
@@ -76,6 +78,38 @@ impl FugueConfig {
     /// The retention section.
     pub fn retention(&self) -> &RetentionConfig {
         &self.retention
+    }
+    /// The Owner section.
+    pub fn owner(&self) -> &OwnerConfig {
+        &self.owner
+    }
+}
+
+/// The Owner (FUG-0004, D-376): the one Subject the Owner's Tools answer,
+/// and how far past now a draft's published or updated time may be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct OwnerConfig {
+    /// The Owner's Subject: the only one the Owner's Tools answer, whatever
+    /// Scopes other claims carry.
+    pub(crate) subject: SubjectId,
+    /// How far past now a published or updated time may be, in seconds.
+    #[schemars(range(min = 0, max = MAX_DATE_SKEW_SECS))]
+    pub(crate) date_skew_secs: u64,
+}
+
+impl OwnerConfig {
+    /// The Owner's Subject.
+    pub fn subject(&self) -> &SubjectId {
+        &self.subject
+    }
+    /// How far past now a draft's dates may be, in seconds.
+    pub fn date_skew_secs(&self) -> u64 {
+        self.date_skew_secs
+    }
+    /// Whether `subject` is the Owner: the one check every Owner Tool makes
+    /// besides its Scope.
+    pub fn is_owner(&self, subject: &SubjectId) -> bool {
+        &self.subject == subject
     }
 }
 
@@ -350,6 +384,7 @@ fn config_fields(p: &mut Problems, root: &J) -> Option<FugueConfig> {
             "flood",
             "feed",
             "retention",
+            "owner",
         ],
         &[],
     )?;
@@ -374,6 +409,7 @@ fn config_fields(p: &mut Problems, root: &J) -> Option<FugueConfig> {
     let flood = o.get("flood").and_then(|v| flood(p, v));
     let feed = o.get("feed").and_then(|v| feed(p, v));
     let retention = o.get("retention").and_then(|v| retention(p, v));
+    let owner = o.get("owner").and_then(|v| owner(p, v));
     Some(FugueConfig {
         notes: notes?,
         frame: frame?,
@@ -383,6 +419,31 @@ fn config_fields(p: &mut Problems, root: &J) -> Option<FugueConfig> {
         flood: flood?,
         feed: feed?,
         retention: retention?,
+        owner: owner?,
+    })
+}
+
+/// A required Subject id.
+fn subject(p: &mut Problems, o: &Obj<'_>, at: &str, name: &str) -> Option<SubjectId> {
+    let path = field(at, name);
+    let s = json::string(p, o.get(name)?, &path)?;
+    match SubjectId::try_from(s) {
+        Ok(id) => Some(id),
+        Err(_) => {
+            p.push(FugueError::new(path, Rule::InvalidId));
+            None
+        }
+    }
+}
+
+fn owner(p: &mut Problems, v: &J) -> Option<OwnerConfig> {
+    let at = "$.owner";
+    let o = json::object(p, v, at, &["subject", "date_skew_secs"], &[])?;
+    let subject = subject(p, &o, at, "subject");
+    let skew = count(p, &o, at, "date_skew_secs", 0, MAX_DATE_SKEW_SECS);
+    Some(OwnerConfig {
+        subject: subject?,
+        date_skew_secs: skew?,
     })
 }
 
@@ -451,17 +512,7 @@ fn readers(p: &mut Problems, v: &J) -> Option<ReadersConfig> {
         1,
         ceiling(MAX_FEATURED_CHARS),
     );
-    let chat_subject = o.get("chat_subject").and_then(|v| {
-        let path = field(at, "chat_subject");
-        let s = json::string(p, v, &path)?;
-        match SubjectId::try_from(s) {
-            Ok(id) => Some(id),
-            Err(_) => {
-                p.push(FugueError::new(path, Rule::InvalidId));
-                None
-            }
-        }
-    });
+    let chat_subject = subject(p, &o, at, "chat_subject");
     let names = o.get("protected_names").and_then(|v| {
         let path = field(at, "protected_names");
         let items = json::array(p, v, &path, MAX_PROTECTED_NAMES)?;

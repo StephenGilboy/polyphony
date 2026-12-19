@@ -108,6 +108,22 @@ pub enum PushToFeed {
 }
 
 impl PostIndex {
+    /// An index from its parts, for [`next_post_index`](crate::next_post_index),
+    /// which reads it back with [`accept_post_index`] before anyone signs it.
+    pub(crate) fn assembled(
+        environment: Environment,
+        generation: Generation,
+        posts: Vec<IndexEntry>,
+        unpublished: Vec<UnpublishedEntry>,
+    ) -> Self {
+        Self {
+            environment,
+            generation,
+            posts,
+            unpublished,
+        }
+    }
+
     /// The environment it was signed for.
     pub fn environment(&self) -> Environment {
         self.environment
