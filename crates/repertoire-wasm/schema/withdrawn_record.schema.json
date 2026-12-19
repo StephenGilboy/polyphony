@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WithdrawnRecord",
+  "description": "A withdrawn Lesson: the tombstone's exact bytes to store in the\nLesson's place.",
+  "type": "object",
+  "properties": {
+    "stored_record": {
+      "description": "The bytes `Record::to_bytes` wrote, as text; store exactly these.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stored_record"
+  ]
+}

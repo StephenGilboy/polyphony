@@ -33,6 +33,7 @@
 
 mod caps;
 mod config;
+mod curation;
 mod envelope;
 mod proposals;
 mod reading;
@@ -41,6 +42,7 @@ mod wire;
 
 pub use caps::{Limits, limits, oversized};
 pub use config::ThemesAnswer;
+pub use curation::{Approval, Published, WithdrawnRecord};
 pub use envelope::BindingError;
 pub use proposals::{MyProposal, ProposalSummary, Proposed};
 pub use reading::{LessonsAnswer, MAX_RECORDS_PER_CALL};
@@ -143,6 +145,76 @@ pub fn proposal_summary(config: &str, stored: &str, records: &str, environment: 
         config,
         stored,
         records,
+        environment,
+    ))
+}
+
+/// A stored Proposal in full, for the Owner's app-only view
+/// (`StoredProposal`): reference, client, day and every field the agent
+/// wrote, review note included. Never for a model's context.
+#[wasm_bindgen]
+pub fn proposal_view(stored: &str, environment: &str) -> String {
+    answer(curation::proposal_view(stored, environment))
+}
+
+/// What the Owner confirms at Approval ([`Approval`]): the stored
+/// Proposal's text under `audience` (`public`, `owner`, `group:G-…`,
+/// `person:G-…`), its hash, and the core's security-change flag over
+/// `config` and `records` at this call.
+#[wasm_bindgen]
+pub fn approval(
+    config: &str,
+    stored: &str,
+    audience: &str,
+    records: &str,
+    environment: &str,
+) -> String {
+    answer(curation::approval(
+        config,
+        stored,
+        audience,
+        records,
+        environment,
+    ))
+}
+
+/// Publishes a stored Proposal under `audience` if `confirmed` is the hash
+/// of exactly that text ([`Published`]): the Record's bytes to store and
+/// its id, from `context`'s random bits, dated `context`'s day. The core
+/// recomputes the security-change flag over `config` and `records`; when
+/// it is set and `security_confirmed` isn't `true`, nothing is published
+/// (`security_unconfirmed`). `security_confirmed` is `true` or `false`.
+#[wasm_bindgen]
+pub fn publish(
+    config: &str,
+    stored: &str,
+    audience: &str,
+    confirmed: &str,
+    records: &str,
+    security_confirmed: &str,
+    context: &str,
+) -> String {
+    answer(curation::publish(
+        config,
+        stored,
+        audience,
+        confirmed,
+        records,
+        security_confirmed,
+        context,
+    ))
+}
+
+/// Withdraws a stored published Lesson ([`WithdrawnRecord`]): the
+/// tombstone's bytes to store in its place, the text gone (D-344).
+/// `reason` is `privacy`, `harmful`, `mistaken` or `duplicate`; `today`
+/// is `YYYY-MM-DD`. An already withdrawn Lesson is `AlreadyWithdrawn`.
+#[wasm_bindgen]
+pub fn withdraw(stored_record: &str, reason: &str, today: &str, environment: &str) -> String {
+    answer(curation::withdraw(
+        stored_record,
+        reason,
+        today,
         environment,
     ))
 }

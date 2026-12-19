@@ -7,7 +7,6 @@
 //! can change between calls; `publish` is the one that enforces it
 //! (REP-0002 plan, PR 3b and 3c).
 
-use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
     Basis, ClientLabel, Date, Environment, ProposalRef, Record, SourceLabel, StoredProposal, Theme,
     Title, check_proposal, deployable, read_stored_proposal, security_change,
@@ -53,11 +52,11 @@ pub struct MyProposal {
 pub struct ProposalSummary {
     /// The reference.
     pub reference: ProposalRef,
-    /// Its Themes, from the vocabulary.
+    /// Its Themes, as checked when proposed.
     pub themes: Vec<Theme>,
     /// Its Basis.
     pub basis: Basis,
-    /// Its Source label, from the config.
+    /// Its Source label, as checked when proposed.
     pub source_label: SourceLabel,
     /// The client that proposed it.
     pub client: ClientLabel,
@@ -68,16 +67,17 @@ pub struct ProposalSummary {
 }
 
 /// One stored Proposal, the exact bytes the core wrote as the argument
-/// itself: over its cap or failing the reader `StoredInvalid` with no
-/// index and nothing from it; synthetic in production the core's rule.
-fn stored_proposal(text: &str, env: Environment) -> Result<StoredProposal, BindingError> {
+/// itself: failing the reader `StoredInvalid` with no index and nothing
+/// from it; synthetic in production the core's rule. Callers hold it to
+/// its cap first (`fit`), which gives the same answer.
+pub(crate) fn stored_proposal(
+    text: &str,
+    env: Environment,
+) -> Result<StoredProposal, BindingError> {
     let invalid = || BindingError::StoredInvalid {
         argument: "stored".to_owned(),
         index: None,
     };
-    if text.len() > MAX_STORED_PROPOSAL_BYTES {
-        return Err(invalid());
-    }
     let stored = read_stored_proposal(text.as_bytes()).map_err(|_| invalid())?;
     deployable(&stored, env).map_err(|rule| BindingError::rule("stored", rule))?;
     Ok(stored)
