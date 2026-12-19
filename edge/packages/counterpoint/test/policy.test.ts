@@ -7,9 +7,11 @@ import {
   authorizeCall,
   chatModelScopes,
   checkHeldScopes,
+  checkLiveScopes,
   grantScopes,
   grantableScopes,
   isOwner,
+  liveScopes,
   normaliseEmail,
   parseManifest,
   publicScopes,
@@ -63,6 +65,31 @@ describe("security: scope escalation", () => {
   it("refuses held Scopes beyond what the Subject may hold, naming the Scope", () => {
     expect(errorOf(checkHeldScopes("fugue:read fugue:write", VISITOR, OWNER))).toEqual({ type: "ScopesNotGrantable", detail: "fugue:write" });
     expect(value(checkHeldScopes("fugue:read fugue:write", OWNER, OWNER))).toBeNull();
+  });
+});
+
+describe("live Motifs' Scopes (D-379, FU-746)", () => {
+  it("narrows the Public scope set to the live Motifs: Tonic alone on production, Echo and Tonic on staging", () => {
+    expect(value(liveScopes(PUBLIC.join(" "), ["tonic"]))).toEqual(["tonic:read"]);
+    expect(value(liveScopes(PUBLIC.join(" "), ["echo", "tonic"]))).toEqual(["echo:read", "tonic:read"]);
+    expect(value(liveScopes(PUBLIC.join(" "), []))).toEqual([]);
+    expect(value(liveScopes("", ["tonic"]))).toEqual([]);
+  });
+
+  it("refuses held Scopes of a Motif that isn't live, naming the first, and accepts live ones", () => {
+    expect(errorOf(checkLiveScopes(PUBLIC.join(" "), ["tonic"]))).toEqual({ type: "ScopesNotGrantable", detail: "antiphon:send" });
+    expect(errorOf(checkLiveScopes("tonic:read fugue:respond", ["tonic"]))).toEqual({ type: "ScopesNotGrantable", detail: "fugue:respond" });
+    expect(value(checkLiveScopes("tonic:read tonic:write", ["tonic"]))).toBeNull();
+  });
+
+  it("refuses a malformed Motif id or list rather than skipping it", () => {
+    expect(errorOf(liveScopes("tonic:read", ["Tonic"])).type).toBe("InvalidName");
+    expect(errorOf(checkLiveScopes("tonic:read", ["motif-tonic"])).type).toBe("InvalidName");
+    for (const b of [1, null, {}, "\ud800"] as unknown as string[]) {
+      expect(errorOf(liveScopes("tonic:read", [b])).type).toBe("MalformedInput");
+      expect(errorOf(checkLiveScopes("tonic:read", [b])).type).toBe("MalformedInput");
+    }
+    expect(errorOf(liveScopes("tonic:read", "tonic" as unknown as string[])).type).toBe("MalformedInput");
   });
 });
 

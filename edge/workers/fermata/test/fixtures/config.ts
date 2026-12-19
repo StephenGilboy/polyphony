@@ -22,6 +22,22 @@ const BY_ENV: Record<Env, Accepted> = {
   local: vector("an all-zero pepper"),
 };
 
+/**
+ * Each environment's live components as the deploy would list them (D-379,
+ * OVT-0009). Production's is the real one today (Tonic alone) and local's is
+ * what Cadence binds locally. The staging project names every Motif with a
+ * Scope, so the flows that ask for Fugue's Scopes keep testing what they
+ * test; the D-379 tests pass their own list (LIVE_TONIC_ONLY).
+ */
+export const LIVE_COMPONENTS: Record<Env, readonly string[]> = {
+  local: ["fermata", "cadence", "motif-echo", "motif-tonic"],
+  staging: ["fermata", "cadence", "overture", "motif-antiphon", "motif-arpeggio", "motif-echo", "motif-fugue", "motif-tonic"],
+  production: ["fermata", "cadence", "overture", "motif-tonic"],
+};
+
+/** Production's live components today, as the LIVE_COMPONENTS binding (D-379). */
+export const LIVE_TONIC_ONLY = JSON.stringify(LIVE_COMPONENTS.production);
+
 /** Made-up lifetimes, inside D-240's bounds. */
 export const LIFETIMES = { sign_in_link: 420, access_token: 1800, grant_visitor: 864_000, grant_owner: 432_000 } as const;
 
@@ -83,5 +99,7 @@ export function fermataBindings(env: Env): Record<string, string> {
     // FER-0003 PR 4 (D-269, D-46): the sender everywhere; on staging the capture address, which with OWNER_EMAIL is the allowlist.
     SIGN_IN_SENDER: TEST_SENDER,
     ...(env === "staging" ? { MAIL_CAPTURE_ADDRESS: TEST_CAPTURE_ADDRESS } : {}),
+    // D-379: the live components, as the deploy lists them; only these Motifs' Scopes are offered, granted and accepted.
+    LIVE_COMPONENTS: JSON.stringify(LIVE_COMPONENTS[env]),
   };
 }

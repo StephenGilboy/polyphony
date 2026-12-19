@@ -21,8 +21,8 @@ function production(wrong = null) {
     const u = new URL(url);
     seen.push({ path: u.pathname, headers: init.headers });
     const p = u.pathname;
-    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")] }, { "x-content-type-options": "nosniff" });
-    if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token") });
+    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", "tonic:read"] : ["tonic:read"] }, { "x-content-type-options": "nosniff" });
+    if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["fugue:respond", "tonic:read", "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : ["tonic:read", "offline_access"] });
     if (p === "/mcp") return wrong === "no-challenge" ? json(200, { jsonrpc: "2.0", id: 1, result: {} }) : json(401, { error: "no_token" }, { "www-authenticate": `Bearer resource_metadata="${U(METADATA_PATH)}"` });
     if (p.startsWith("/mcp")) return wrong === "mcpx-served" ? json(200, {}) : json(404, { error: "not_found" });
     if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(404, { error: "not_found" });
@@ -65,6 +65,9 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["resource", "production.metadata", /resource is not this host's \/mcp/],
     ["issuer", "production.metadata", /issuer is not this host's \/oauth/],
     ["http-url", "production.metadata", /not https/],
+    ["cadence-dormant-scope", "production.metadata", /Cadence's scopes_supported is not exactly/],
+    ["fermata-dormant-scope", "production.metadata", /Fermata's scopes_supported is not exactly/],
+    ["fermata-no-tonic", "production.metadata", /Fermata's scopes_supported is not exactly/],
     ["no-challenge", "production.mcp-challenge", /answered 200, no Bearer challenge/],
     ["mcpx-served", "production.unrouted-paths", /\/mcpx answered 200/],
     ["oauthx-redirect", "production.unrouted-paths", /\/oauthx answered 302/],

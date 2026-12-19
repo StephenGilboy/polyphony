@@ -2,20 +2,23 @@
 // staging project (behind the Access gate): the protected resource metadata
 // a client finds from the MCP URL alone, the 401 that points at it, one
 // refusal for every bad token, and the security headers on every answer.
-import { publicScopes } from "@polyphony/counterpoint";
+import { liveScopes, publicScopes } from "@polyphony/counterpoint";
 import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import { MAX_BEARER_CHARS } from "../../src/domain/auth/bearer.ts";
-import { assertion, harness, logsOf, modernCall, post } from "../helpers.ts";
+import { assertion, freshEnv, harness, logsOf, modernCall, post } from "../helpers.ts";
 
 const META_PATH = "/.well-known/oauth-protected-resource/mcp";
 const META_URL = `https://cadence.example.test${META_PATH}`;
 const TOOLS_LIST = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
-function scopes(): string[] {
+/** The Public Scopes of the Motifs the staging project binds (Echo and Tonic, as staging does): all Cadence offers (D-379). */
+function scopes(motifs: readonly string[] = ["echo", "tonic"]): string[] {
   const p = publicScopes();
   if (!p.ok) throw new Error("no Public scopes");
-  return p.value;
+  const live = liveScopes(p.value.join(" "), motifs);
+  if (!live.ok) throw new Error("live scopes refused");
+  return live.value;
 }
 
 /** A POST to /mcp with the Access assertion and no Authorization header at all. */
@@ -59,6 +62,20 @@ describe("given an MCP client with nothing but the MCP URL", () => {
     const doc = (await (await getMetadata()).json()) as { scopes_supported: string[] };
     expect(doc.scopes_supported).not.toContain("offline_access");
     expect(doc.scopes_supported.every((s) => scopes().includes(s))).toBe(true);
+  });
+
+  it("security: given Tonic alone bound, as on production, then the metadata and the 401 offer tonic:read only, never antiphon:send or fugue:respond (D-379)", async () => {
+    const h = await harness(freshEnv({}, { MOTIF_ECHO: undefined }));
+    const doc = (await (await h.fetch(new Request(`https://polyphony.test${META_PATH}`, { headers: { "cf-access-jwt-assertion": await assertion() } }))).json()) as { scopes_supported: string[] };
+    expect(doc.scopes_supported).toEqual(["tonic:read"]);
+    expect((await postNoToken(h)).headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${META_URL}", scope="tonic:read"`);
+  });
+
+  it("given a Motif newly bound, then its Public Scopes are offered, and a binding Counterpoint can't name adds none (D-379)", async () => {
+    const h = await harness(freshEnv({ MOTIF_FUGUE: "TEST_RECORDING_ECHO", MOTIF_Bad: "TEST_RECORDING_ECHO" }));
+    const doc = (await (await h.fetch(new Request(`https://polyphony.test${META_PATH}`, { headers: { "cf-access-jwt-assertion": await assertion() } }))).json()) as { scopes_supported: string[] };
+    expect(doc.scopes_supported).toEqual(scopes(["echo", "fugue", "tonic"]));
+    expect(doc.scopes_supported).toEqual(["echo:read", "fugue:read", "fugue:respond", "tonic:read"]);
   });
 
   it("HEAD gets the metadata's headers with no body; any other method but OPTIONS gets 405", async () => {

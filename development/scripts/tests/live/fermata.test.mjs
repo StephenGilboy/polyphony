@@ -91,7 +91,8 @@ function ctxOver(fetch, { access = PAIR } = {}) {
     hosts: { staging: HOST, production: null },
     url: (path) => `https://${HOST}${path}`,
     http: createHttp({ fetch, stagingHost: HOST, access }),
-    components: { deployed: ["fermata", "mail-capture"], stagingOnly: [], held: [] },
+    // Staging as it runs: Echo and Tonic are its deployed Motifs (D-379).
+    components: { deployed: ["fermata", "mail-capture", "motif-echo", "motif-tonic"], stagingOnly: [], held: [] },
     signInMail: true,
     secrets,
     addSecret: (v) => secrets.push(v),
@@ -129,6 +130,7 @@ for (const [bad, id] of [
   ["http-url", "fermata.metadata"],
   ["plain", "fermata.metadata"],
   ["private-scope", "fermata.metadata"],
+  ["dormant-scope", "fermata.metadata"],
   ["oidc-path", "fermata.unserved-paths"],
   ["case-token", "fermata.unserved-paths"],
   ["authorize-location", "fermata.authorize-refused"],
@@ -151,7 +153,7 @@ for (const [bad, id] of [
 }
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "grants-no-form", "grants-list", "grants-revoke-get", "replay-reusable", "replay-code-refused", "token-accepted"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "grants-no-form", "grants-list", "grants-revoke-get", "replay-reusable", "replay-code-refused", "token-accepted", "dormant-scope"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);

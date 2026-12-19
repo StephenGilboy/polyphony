@@ -5,7 +5,6 @@
 // fermata.test.mjs lists them); FER-0006 adds what the attack chain
 // (development/live/attack/) expects of an honest one. Every body and header carries `mark`, so a
 // test can show no scenario's detail repeats one.
-import { PUBLIC_SCOPES } from "../../../live/fermata/scenarios.mjs";
 
 const FORM = '<form method="post"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k"></div></form>';
 
@@ -70,7 +69,8 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
         client_id_metadata_document_supported: true,
         authorization_response_iss_parameter_supported: true,
-        scopes_supported: bad === "private-scope" ? [...PUBLIC_SCOPES, "fugue:write", "offline_access"] : [...PUBLIC_SCOPES, "offline_access"],
+        // Staging offers its deployed Motifs' Public scopes, Echo's and Tonic's (D-379); "dormant-scope" offers one of a Motif not deployed.
+        scopes_supported: bad === "private-scope" ? ["echo:read", "tonic:read", "fugue:write", "offline_access"] : bad === "dormant-scope" ? ["antiphon:send", "echo:read", "tonic:read", "offline_access"] : ["echo:read", "tonic:read", "offline_access"],
       };
       return json(200, doc);
     }

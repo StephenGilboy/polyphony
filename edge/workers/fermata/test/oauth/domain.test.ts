@@ -14,13 +14,22 @@ import {
   endEntry,
   grantNamed,
   grantProps,
+  livePublicScopes,
   readTokenProps,
+  releasableScopes,
   refresh,
   retiredByRefresh,
   tokenAnswer,
 } from "../../src/domain/oauth/index.ts";
 import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
+
+/** Every Motif with a Scope, for the rules D-379 leaves alone: nothing is narrowed. */
+const ALL_LIVE = ["antiphon", "arpeggio", "echo", "fugue", "tonic"] as const;
+/** Production today (D-379): Tonic alone. */
+const TONIC_ONLY = ["tonic"] as const;
+/** Staging today: Echo and Tonic. */
+const ECHO_TONIC = ["echo", "tonic"] as const;
 
 const owner = identityOf("staging").ownerSubjectId;
 const visitor = { subjectId: "FixtureVisitor".padEnd(43, "A"), kind: "Visitor" as const };
@@ -36,7 +45,7 @@ const NOW = 1_800_000_000;
 describe("authorizationServerOptions", () => {
   it("names the issuer, the one resource, the three endpoints under /oauth, CIMD on and the Public scope set plus offline_access", () => {
     const { issuer, resource } = oauthOf("staging");
-    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES });
+    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES, liveMotifs: ALL_LIVE });
     if (!r.ok) throw new Error("options refused");
     const o = r.value;
     expect(o.issuer).toBe(issuer);
@@ -65,25 +74,77 @@ describe("the record grace", () => {
 
 describe("decideAuthorization", () => {
   it("gives a Visitor asking for nothing the Public scope set", () => {
-    expect(decideAuthorization(visitor, undefined, owner)).toEqual({ kind: "Complete", scopes: PUBLIC });
+    expect(decideAuthorization(visitor, undefined, owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: PUBLIC });
   });
 
   it("gives a Visitor asking for a Private scope only what grant_scopes allows", () => {
-    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 
   it("accepts offline_access without granting it as a Scope", () => {
-    expect(decideAuthorization(visitor, "echo:read offline_access", owner)).toEqual({ kind: "Complete", scopes: ["echo:read"] });
+    expect(decideAuthorization(visitor, "echo:read offline_access", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["echo:read"] });
   });
 
   it("holds an Owner request that would grant a Private scope (FER-0007), and completes a Public one", () => {
-    expect(decideAuthorization(ownerSubject, "fugue:write", owner)).toEqual({ kind: "Held", scopes: ["fugue:write"] });
-    expect(decideAuthorization(ownerSubject, "fugue:read", owner)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner, ALL_LIVE)).toEqual({ kind: "Held", scopes: ["fugue:write"] });
+    expect(decideAuthorization(ownerSubject, "fugue:read", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 
   it("refuses a malformed scope request, and one that would grant nothing, with invalid_scope", () => {
-    expect(decideAuthorization(visitor, "fugue:*", owner)).toEqual({ kind: "Refused", error: "invalid_scope" });
-    expect(decideAuthorization(visitor, "nosuch:thing", owner)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "fugue:*", owner, ALL_LIVE)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "nosuch:thing", owner, ALL_LIVE)).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+});
+
+describe("only live Motifs' Scopes (D-379, FU-746)", () => {
+  const { issuer, resource } = oauthOf("production");
+  const optionsFor = (liveMotifs: readonly string[]) => {
+    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES, liveMotifs });
+    if (!r.ok) throw new Error("options refused");
+    return r.value.scopesSupported;
+  };
+
+  it("Given production with Tonic alone live, when the metadata is built, then it offers tonic:read and offline_access only", () => {
+    expect(optionsFor(TONIC_ONLY)).toEqual(["tonic:read", "offline_access"]);
+    expect(livePublicScopes(TONIC_ONLY)).toEqual({ ok: true, value: ["tonic:read"] });
+  });
+
+  it("Given staging with Echo and Tonic live, when the metadata is built, then it offers their Public Scopes", () => {
+    expect(optionsFor(ECHO_TONIC)).toEqual(["echo:read", "tonic:read", "offline_access"]);
+  });
+
+  it("Given a Visitor asking for no Scope on production, when authorized, then the Grant holds tonic:read only, never antiphon:send or fugue:respond", () => {
+    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY)).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+  });
+
+  it("Given a Visitor naming a Scope of a Motif that isn't live, when authorized, then it is left out, and a request naming only such Scopes is refused invalid_scope", () => {
+    expect(decideAuthorization(visitor, "tonic:read antiphon:send", owner, TONIC_ONLY)).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+    expect(decideAuthorization(visitor, "fugue:read fugue:respond", owner, TONIC_ONLY)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, undefined, owner, [])).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+
+  it("Given the Owner asking for Private Scopes, when authorized, then only the live Motif's are held for the TOTP step", () => {
+    expect(decideAuthorization(ownerSubject, "tonic:write fugue:write antiphon:write", owner, TONIC_ONLY)).toEqual({ kind: "Held", scopes: ["tonic:write"] });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner, TONIC_ONLY)).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+
+  it("Given a Grant made when every Public Scope was granted, when its token is checked, then it is refused, and one holding only live Scopes is answered", () => {
+    const pub = PUBLIC.join(" ");
+    const ex = codeExchange(grantProps(visitor, PUBLIC, CLIENT, 0), "grantFixture2", NOW, LIFETIMES);
+    if (!ex.ok) throw new Error("refused");
+    const named = { subjectId: visitor.subjectId, grantId: "grantFixture2" };
+    const validated = { userId: visitor.subjectId, props: ex.value.newProps, scope: [...PUBLIC], expiresAt: NOW + 1800 };
+    expect(tokenAnswer(validated, named, false, owner, TONIC_ONLY)).toEqual({ ok: false });
+    expect(tokenAnswer(validated, named, false, owner, ECHO_TONIC)).toEqual({ ok: false });
+    expect(tokenAnswer(validated, named, false, owner, ALL_LIVE)).toEqual({ ok: true, subjectId: visitor.subjectId, grantId: "grantFixture2", scopes: pub, expiresAt: NOW + 1800 });
+    const narrow = { ...validated, scope: ["tonic:read"] };
+    expect(tokenAnswer(narrow, named, false, owner, TONIC_ONLY)).toEqual({ ok: true, subjectId: visitor.subjectId, grantId: "grantFixture2", scopes: "tonic:read", expiresAt: NOW + 1800 });
+  });
+
+  it("Given a held Owner Grant holding a Scope of a Motif that isn't live, when it would be released, then nothing is released", () => {
+    expect(releasableScopes(owner, "tonic:write", owner, TONIC_ONLY)).toEqual(["tonic:write"]);
+    expect(releasableScopes(owner, "tonic:write fugue:write", owner, TONIC_ONLY)).toBeNull();
+    expect(releasableScopes(owner, "tonic:write fugue:write", owner, ALL_LIVE)).toEqual(["tonic:write", "fugue:write"]);
   });
 });
 
@@ -144,20 +205,20 @@ describe("tokenAnswer", () => {
   const named = { subjectId: visitor.subjectId, grantId: "grantFixture1" };
 
   it("answers the SubjectId, Grant id, Scopes and expiry of a good token", () => {
-    expect(tokenAnswer(validated, named, false, owner)).toEqual({ ok: true, subjectId: visitor.subjectId, grantId: "grantFixture1", scopes: "echo:read", expiresAt: NOW + 1800 });
+    expect(tokenAnswer(validated, named, false, owner, ALL_LIVE)).toEqual({ ok: true, subjectId: visitor.subjectId, grantId: "grantFixture1", scopes: "echo:read", expiresAt: NOW + 1800 });
   });
 
   it("gives one refusal for an ended Grant, a mismatched prefix or Subject, bad props, no token, or Scopes the Subject may not hold", () => {
     const refusals = [
-      tokenAnswer(validated, named, true, owner),
-      tokenAnswer(null, named, false, owner),
-      tokenAnswer(validated, null, false, owner),
-      tokenAnswer(validated, { ...named, grantId: "other" }, false, owner),
-      tokenAnswer(validated, { ...named, subjectId: "Other".padEnd(43, "A") }, false, owner),
-      tokenAnswer({ ...validated, userId: "Other".padEnd(43, "A") }, named, false, owner),
-      tokenAnswer({ ...validated, props: { ...props, grantId: "other" } }, named, false, owner),
-      tokenAnswer({ ...validated, props: {} }, named, false, owner),
-      tokenAnswer({ ...validated, scope: ["fugue:write"] }, named, false, owner),
+      tokenAnswer(validated, named, true, owner, ALL_LIVE),
+      tokenAnswer(null, named, false, owner, ALL_LIVE),
+      tokenAnswer(validated, null, false, owner, ALL_LIVE),
+      tokenAnswer(validated, { ...named, grantId: "other" }, false, owner, ALL_LIVE),
+      tokenAnswer(validated, { ...named, subjectId: "Other".padEnd(43, "A") }, false, owner, ALL_LIVE),
+      tokenAnswer({ ...validated, userId: "Other".padEnd(43, "A") }, named, false, owner, ALL_LIVE),
+      tokenAnswer({ ...validated, props: { ...props, grantId: "other" } }, named, false, owner, ALL_LIVE),
+      tokenAnswer({ ...validated, props: {} }, named, false, owner, ALL_LIVE),
+      tokenAnswer({ ...validated, scope: ["fugue:write"] }, named, false, owner, ALL_LIVE),
     ];
     for (const r of refusals) expect(r).toEqual({ ok: false });
   });

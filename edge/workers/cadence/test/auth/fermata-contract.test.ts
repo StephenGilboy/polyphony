@@ -17,25 +17,29 @@ const EXPIRES = 1_900_000_000;
 const props = (subjectId: string, scopes: string) => ({ subjectId, kind: subjectId === OWNER ? "Owner" : "Visitor", scopes, client: { id: "https://client.example.test/meta.json", label: "Example client" }, grantId: GRANT, expiresAt: EXPIRES });
 const validated = (subjectId: string, scopes: string) => ({ userId: subjectId, props: props(subjectId, scopes), scope: scopes.split(" "), expiresAt: EXPIRES });
 const named = (subjectId: string) => ({ subjectId, grantId: GRANT });
+/** Every Motif with a Scope is live here: D-379's narrowing is Fermata's own test; this one is about the answer's shape. */
+const LIVE = ["antiphon", "arpeggio", "echo", "fugue", "tonic"];
 
 describe("Fermata's tokenAnswer, read by Cadence's readAnswer", () => {
   it("a granted answer reads as granted, field for field", () => {
-    const answer = tokenAnswer(validated(VISITOR, "echo:read"), named(VISITOR), false, OWNER);
+    const answer = tokenAnswer(validated(VISITOR, "echo:read"), named(VISITOR), false, OWNER, LIVE);
     expect(answer.ok).toBe(true);
     expect(readAnswer(answer)).toEqual({ kind: "granted", subjectId: VISITOR, grantId: GRANT, scopes: "echo:read", expiresAt: EXPIRES });
   });
 
   it("the Owner's answer with a Private Scope reads as granted", () => {
-    const answer = tokenAnswer(validated(OWNER, "echo:read arpeggio:read_private"), named(OWNER), false, OWNER);
+    const answer = tokenAnswer(validated(OWNER, "echo:read arpeggio:read_private"), named(OWNER), false, OWNER, LIVE);
     expect(readAnswer(answer)).toMatchObject({ kind: "granted", subjectId: OWNER, scopes: "echo:read arpeggio:read_private" });
   });
 
   it("each of Fermata's refusals reads as refused, never ill-shaped (which Cadence would answer 503)", () => {
     for (const answer of [
-      tokenAnswer(null, named(VISITOR), false, OWNER),
-      tokenAnswer(validated(VISITOR, "echo:read"), null, false, OWNER),
-      tokenAnswer(validated(VISITOR, "echo:read"), named(VISITOR), true, OWNER),
-      tokenAnswer(validated(VISITOR, "echo:read arpeggio:read_private"), named(VISITOR), false, OWNER),
+      tokenAnswer(null, named(VISITOR), false, OWNER, LIVE),
+      tokenAnswer(validated(VISITOR, "echo:read"), null, false, OWNER, LIVE),
+      tokenAnswer(validated(VISITOR, "echo:read"), named(VISITOR), true, OWNER, LIVE),
+      tokenAnswer(validated(VISITOR, "echo:read arpeggio:read_private"), named(VISITOR), false, OWNER, LIVE),
+      // D-379: a Grant holding a Scope of a Motif that isn't live is refused the same way.
+      tokenAnswer(validated(VISITOR, "echo:read fugue:respond"), named(VISITOR), false, OWNER, ["echo", "tonic"]),
     ]) {
       expect(answer).toEqual({ ok: false });
       expect(readAnswer(answer)).toEqual({ kind: "refused" });
