@@ -841,6 +841,8 @@ export function start(doc, win, clock) {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    // Sending keeps focus in the question box, even when Send was pressed (acceptance 10).
+    question.focus();
     if (busy) return;
     const message = question.value;
     const model = select.value;
