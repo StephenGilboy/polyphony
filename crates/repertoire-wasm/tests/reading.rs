@@ -415,6 +415,12 @@ mod security {
                 "{bad}"
             );
         }
+        // The same id twice would show the Lesson twice; refused like a
+        // repeated Record.
+        assert_eq!(
+            error(&lessons(CHAT, &ids(&[1, 1]), "[]", TODAY, "local")),
+            json!({"type": "InvalidWire", "detail": {"argument": "ids"}})
+        );
     }
 
     /// The viewer is exactly one of the three forms, or `InvalidViewer`,
@@ -437,6 +443,12 @@ mod security {
             json!({"visitor": {"groups": [g], "groups2": []}}).to_string(),
             json!({"visitor": {"groups": ["L-0000000001"]}}).to_string(),
             visitor(&(0..=MAX_VIEWER_GROUPS as u64).collect::<Vec<_>>()),
+            // serde reads a struct from an array too; these are not forms.
+            r#"{"chat":[]}"#.to_owned(),
+            r#"{"owner":[]}"#.to_owned(),
+            r#"{"visitor":[[]]}"#.to_owned(),
+            json!({"visitor": [[g]]}).to_string(),
+            json!([{"chat": {}}]).to_string(),
         ] {
             for out in [
                 lessons(&bad, "[]", "[]", TODAY, "local"),
