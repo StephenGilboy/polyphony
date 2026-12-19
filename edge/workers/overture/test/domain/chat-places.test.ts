@@ -67,4 +67,14 @@ describe("given the site config", () => {
       { origin: "https://code.example", prefix: "/someone" },
     ]);
   });
+
+  it("security: then a foreign link whose path is only slashes is that origin's root page, never the whole origin (FU-784)", () => {
+    for (const href of ["https://root.example//", "https://root.example///"]) {
+      const places = linkPlaces(sampleConfig({ links: [{ label: "Root", href }], showcase: null, contactHref: "https://example.com/contact" }));
+      expect(places).toEqual([
+        { origin: "https://example.com", prefix: null },
+        { origin: "https://root.example", prefix: "/", exact: true },
+      ]);
+    }
+  });
 });
