@@ -31,7 +31,7 @@ describe("given a request on https", () => {
   });
 
   it("then each manifest asset is served by name", () => {
-    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js"]);
+    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js", "chat.js"]);
     for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
   });
 

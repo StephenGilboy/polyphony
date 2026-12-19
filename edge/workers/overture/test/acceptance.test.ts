@@ -125,6 +125,17 @@ describe("given a visitor or an agent on /terms (OVT-0009)", () => {
   });
 });
 
+describe("given the chat's script (OVT-0006)", () => {
+  it("then /connect/assets/chat.js is served as JavaScript, the bytes its manifest hash names", async () => {
+    const r = await get("/connect/assets/chat.js");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-384", bytes))));
+    expect(`sha384-${hash}`).toBe(ASSET_MANIFEST.files["chat.js"]);
+  });
+});
+
 describe("given every response kind (acceptance 6; D-262)", () => {
   const kinds: [string, () => Promise<Response>, number][] = [
     ["page", () => get("/"), 200],
