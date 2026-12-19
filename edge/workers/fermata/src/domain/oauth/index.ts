@@ -255,7 +255,8 @@ export function tokenAnswer(validated: Validated | null, named: Named | null, en
 
 /** What the request in hand proved about a Grant's end (drift 8). Absence of a record proves nothing. */
 /** What the request in hand proves. `refresh_reused`: a refresh token retired by a rotation came back (FU-725, D-357). `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
-export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "refresh_reused" | "expired" | "subject_revoked" | "owner_revoked";
+/** `scope_not_live`: a refresh of a Grant holding a Scope of a Motif that isn't live (D-379); it ends as `revoked`. */
+export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "refresh_reused" | "expired" | "subject_revoked" | "owner_revoked" | "scope_not_live";
 
 /** The end entry a proof allows: only for a Grant with a `granted` entry and no end entry yet. */
 export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): EndEvent | null {

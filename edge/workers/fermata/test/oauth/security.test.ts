@@ -374,6 +374,22 @@ describe("security: only live Motifs' Scopes (D-379, FU-746)", () => {
     const after = fermataFor({ over: tonicOnly });
     expect(await after.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
   });
+
+  it("given that Grant, when its client refreshes with Tonic alone live, then the refresh is refused invalid_grant, no refreshed entry is written, the Grant ends as revoked and its refresh token is dead (D-379)", async () => {
+    const before = fermataFor();
+    const clientId = await registered(before);
+    const { tokens } = await before.client.signInAndRedeem(clientId);
+    const grant = grantOf(tokens.access_token);
+    const after = fermataFor({ over: tonicOnly });
+    const r = await after.client.refresh(clientId, tokens.refresh_token ?? "");
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as { error: string }).error).toBe("invalid_grant");
+    const events = (await auditFor(grant)).map((e) => e["event"]);
+    expect(events).not.toContain("refreshed");
+    expect(events).toEqual(["granted", "revoked"]);
+    // The library revoked the Grant: the refresh token fails even where every Motif is live.
+    expect((await before.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(400);
+  });
 });
 
 describe("security: the TokenAuthority has no route", () => {

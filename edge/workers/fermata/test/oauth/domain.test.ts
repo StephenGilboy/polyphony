@@ -235,6 +235,7 @@ describe("endEntry: an end entry only on proof, once", () => {
     ["expired", "expired"],
     ["subject_revoked", "revoked"],
     ["owner_revoked", "revoked_by_owner"],
+    ["scope_not_live", "revoked"],
   ] as const)("%s on a live Grant writes %s", (proof, want) => {
     expect(endEntry(proof, live)).toBe(want);
   });
