@@ -239,13 +239,13 @@ impl ApprovedText {
 /// A Lesson waiting for the Owner. Only [`check_proposal`] makes one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Proposal {
-    text: ApprovedText,
+    pub(crate) text: ApprovedText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    review_note: Option<ReviewNote>,
+    pub(crate) review_note: Option<ReviewNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    from_sketch: Option<SketchRef>,
+    pub(crate) from_sketch: Option<SketchRef>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    synthetic: bool,
+    pub(crate) synthetic: bool,
 }
 
 impl Proposal {
@@ -546,7 +546,7 @@ pub fn check_proposal(
     }
 }
 
-fn text<T>(
+pub(crate) fn text<T>(
     p: &mut Problems,
     v: Option<&J>,
     path: &str,
@@ -595,7 +595,7 @@ pub(crate) fn themes(
 /// Reads `min` to [`MAX_THEMES`] distinct Themes at `path`; with a config,
 /// each must be in its vocabulary, without one only its spelling is checked
 /// (a stored value, read back after the vocabulary may have changed).
-fn themes_at(
+pub(crate) fn themes_at(
     p: &mut Problems,
     v: &J,
     path: &str,
@@ -779,7 +779,7 @@ fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
 /// missing Supersede list is empty and a missing Audience is `owner`
 /// (D-352); the stored shape requires both, so the defaults only reach a
 /// Proposal.
-fn approved_text(
+pub(crate) fn approved_text(
     p: &mut Problems,
     o: &Obj<'_>,
     at: &str,
@@ -854,7 +854,7 @@ fn approved_text(
 
 // ------------------------------------------------------- stored Records
 
-const TEXT_FIELDS: &[&str] = &[
+pub(crate) const TEXT_FIELDS: &[&str] = &[
     "title",
     "what_happened",
     "what_we_learned",
@@ -966,7 +966,7 @@ fn record(p: &mut Problems, v: &J) -> Option<Record> {
             Sha256Digest::try_from(s).map_err(|_| Rule::InvalidId)
         });
         let security_change = flag(p, o.get("security_change"), "$.security_change");
-        let synthetic = optional_flag(p, o.get("synthetic"));
+        let synthetic = optional_flag(p, o.get("synthetic"), "$.synthetic");
         Some(Record::Published(Lesson {
             id: id?,
             text: approved?,
@@ -999,7 +999,7 @@ fn record(p: &mut Problems, v: &J) -> Option<Record> {
             })
         });
         let security_change = flag(p, o.get("security_change"), "$.security_change");
-        let synthetic = optional_flag(p, o.get("synthetic"));
+        let synthetic = optional_flag(p, o.get("synthetic"), "$.synthetic");
         Some(Record::Withdrawn(Withdrawn {
             id: id?,
             audience: audience?,
@@ -1014,7 +1014,7 @@ fn record(p: &mut Problems, v: &J) -> Option<Record> {
 }
 
 /// A required JSON `true` or `false`.
-fn flag(p: &mut Problems, v: Option<&J>, path: &str) -> Option<bool> {
+pub(crate) fn flag(p: &mut Problems, v: Option<&J>, path: &str) -> Option<bool> {
     match v? {
         J::Bool(b) => Some(*b),
         _ => {
@@ -1025,9 +1025,9 @@ fn flag(p: &mut Problems, v: Option<&J>, path: &str) -> Option<bool> {
 }
 
 /// The optional `synthetic` flag: absent is `false`.
-fn optional_flag(p: &mut Problems, v: Option<&J>) -> Option<bool> {
+pub(crate) fn optional_flag(p: &mut Problems, v: Option<&J>, path: &str) -> Option<bool> {
     match v {
         None => Some(false),
-        Some(v) => flag(p, Some(v), "$.synthetic"),
+        Some(v) => flag(p, Some(v), path),
     }
 }

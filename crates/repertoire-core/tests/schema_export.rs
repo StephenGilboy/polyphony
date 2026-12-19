@@ -20,7 +20,9 @@ mod schema_export {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use repertoire_core::{Lookup, Proposal, Record, RepertoireConfig, RepertoireError, Sketch};
+    use repertoire_core::{
+        Lookup, Proposal, Record, RepertoireConfig, RepertoireError, Sketch, StoredProposal,
+    };
     use schemars::{JsonSchema, schema_for};
 
     const REFRESH: &str =
@@ -44,6 +46,7 @@ mod schema_export {
             ),
             ("repertoire_error.schema.json", render::<RepertoireError>()),
             ("sketch.schema.json", render::<Sketch>()),
+            ("stored_proposal.schema.json", render::<StoredProposal>()),
         ]
     }
 
@@ -119,7 +122,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 6 }),
+            Ok(Outcome { checked: 7 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -156,8 +159,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 6 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 6 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 7 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 7 }));
     }
 
     #[test]
@@ -217,13 +220,13 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 6 schema files; review and commit them"),
+            error.contains("rewrote 7 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("record.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 6 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 6 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 7 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 7 }));
     }
 }

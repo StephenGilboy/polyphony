@@ -56,6 +56,7 @@ pub mod limits;
 mod pii;
 mod shareable;
 mod sketch;
+mod stored;
 mod synthetic;
 mod text;
 mod url;
@@ -78,6 +79,7 @@ pub use lesson::{
 };
 pub use shareable::{shareable_link, shareable_net};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
+pub use stored::{StoredProposal, read_sketch, read_stored_proposal};
 pub use synthetic::{Environment, Synthetic, deployable};
 pub use text::{
     AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,

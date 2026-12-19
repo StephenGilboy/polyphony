@@ -42,16 +42,16 @@ pub struct SketchDraft {
 /// One note on a Shelf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Sketch {
-    id: SketchRef,
-    shelf: ShelfName,
-    title: SketchTitle,
+    pub(crate) id: SketchRef,
+    pub(crate) shelf: ShelfName,
+    pub(crate) title: SketchTitle,
     #[schemars(description = "At most 4,096 bytes of UTF-8 (the character cap is looser).")]
-    text: SketchText,
-    themes: Vec<Theme>,
-    written: Date,
-    client: ClientLabel,
+    pub(crate) text: SketchText,
+    pub(crate) themes: Vec<Theme>,
+    pub(crate) written: Date,
+    pub(crate) client: ClientLabel,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    synthetic: bool,
+    pub(crate) synthetic: bool,
 }
 
 impl Sketch {

@@ -286,6 +286,7 @@ Fugue's words (D-110 to D-119).
 | **Evidence** | `Evidence` | Up to five items behind a Lesson: a link to an allowlisted host, or a sentence describing private evidence without identifying it. |
 | **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
 | **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
+| **Stored Proposal** | `StoredProposal`, `read_stored_proposal` | A Proposal as Repertoire keeps it: with its random reference, the client that proposed it and the day, in the exact bytes the core wrote. Read back without the config; any other spelling is refused (REP-0002). |
 | **Withdrawal** | `Withdrawal`, `WithdrawalReason` | The Owner removing a Lesson's text (privacy, harmful, mistaken, duplicate); its id stays as a tombstone. The only deletion of a Lesson. |
 | **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference (`P-` and ten base32 characters) until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
 | **Approval** | `approve` | The Owner confirming a Proposal's exact text in the Owner's own client (elicitation); the only way a Proposal becomes a Lesson. The text's hash is kept. A Proposal flagged as a security change also needs the Owner's separate tick in the same form (D-345). |
