@@ -35,6 +35,7 @@ import {
   refusalAnswer,
   staleAnswer,
   unpublishedAnswer,
+  type VersionRow,
   versionsAnswer,
   withdrawnAnswer,
 } from "../domain/publishing.ts";
@@ -136,15 +137,18 @@ export async function restoreVersion(ctx: ToolContext, slug: string, version: st
   return draftAnswer(draft.value, diff, reason);
 }
 
-/** fugue.post_versions: history newest first, the listed version marked from the verified index (and its row put back if a crash lost it). */
+/**
+ * fugue.post_versions: history newest first, the listed version marked from
+ * the verified index. Read-only: if a crash lost the listed version's history
+ * row, the answer shows it from the index (no published_at) and writes nothing.
+ */
 export async function postVersions(ctx: ToolContext, slug: string): Promise<OwnerAnswer> {
   const v = await verified(ctx);
   if ("result" in v) return v;
   const listed = listedVersion(v.index, slug);
-  let rows = await ctx.store.history(slug, MAX_VERSIONS_LISTED);
+  const rows: VersionRow[] = await ctx.store.history(slug, MAX_VERSIONS_LISTED);
   if (listed !== undefined && v.index !== undefined && !rows.some((row) => row.version === listed)) {
-    await ctx.store.recordListed(slug, listed, ctx.now, v.index.index.generation);
-    rows = await ctx.store.history(slug, MAX_VERSIONS_LISTED);
+    rows.unshift({ version: listed, published_at: null, generation: v.index.index.generation });
   }
   return versionsAnswer(rows, listed);
 }
@@ -153,7 +157,8 @@ export async function postVersions(ctx: ToolContext, slug: string): Promise<Owne
 export async function withdrawVersion(ctx: ToolContext, slug: string, version: string): Promise<OwnerAnswer> {
   const v = await verified(ctx);
   if ("result" in v) return v;
-  if (listedVersion(v.index, slug) === version) return refusalAnswer("listed");
+  // Listed under any slug: history is unsigned, so its slug-version pair isn't trusted here.
+  if (v.index?.index.posts.some((p) => p.version === version) === true) return refusalAnswer("listed");
   if (!(await ctx.store.wasListed(slug, version))) return refusalAnswer("not_found");
   await ctx.store.withdraw(slug, version);
   return withdrawnAnswer();

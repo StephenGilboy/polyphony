@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONFIG, INDEX_KEY } from "./fixtures/config.ts";
 import { DB, POSTS, type ToolResult, body, count, floor, fugueClaims, fugueWith, postText, publish, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
+import { OWNER_TOOLS } from "../src/domain/manifest.ts";
 import { REFUSED, logsOf, sign } from "./helpers.ts";
 
 beforeEach(reset);
@@ -68,7 +69,12 @@ async function plant(slug: string, text: string, version = "0".repeat(64)): Prom
     .run();
 }
 
+/** Every Owner Tool with good arguments; a test below pins it to the manifest's OWNER_TOOLS. */
 const NEW_TOOLS: [string, unknown][] = [
+  ["fugue.draft_post", { post: doc("first-post", 1) }],
+  ["fugue.drafts", {}],
+  ["fugue.show_draft", { slug: "first-post" }],
+  ["fugue.discard_draft", { slug: "first-post" }],
   ["fugue.publish_post", { slug: "first-post", version: "a".repeat(64), replaces: 0 }],
   ["fugue.unpublish_post", { slug: "first-post", replaces: 0 }],
   ["fugue.restore_version", { slug: "first-post", version: "a".repeat(64) }],
@@ -79,6 +85,10 @@ const NEW_TOOLS: [string, unknown][] = [
 // ------------------------------------------------------------ security
 
 describe("security: only the Owner, with the Tool's Scope, reaches a publishing Tool", () => {
+  it("the refusal cases below call every Owner Tool the manifest has", () => {
+    expect(NEW_TOOLS.map(([tool]) => tool).sort()).toEqual([...OWNER_TOOLS].sort());
+  });
+
   it("given Public claims (fugue:read only), when each new Tool is called, then not_found and nothing is written", async () => {
     const m = fugue();
     await draft(m, "first-post", 1);
@@ -342,14 +352,39 @@ describe("acceptance: fugue.post_versions and fugue.withdraw_version", () => {
     ]);
   });
 
-  it("given the listed version's history row lost after a swap, then post_versions puts it back from the index", async () => {
+  it("given the listed version's history row lost after a swap, then post_versions shows it from the index and writes nothing (read-only)", async () => {
     const m = fugue();
     const one = await draft(m, "first-post", 1);
     await asOwner(m, "fugue.publish_post", { slug: "first-post", version: one, replaces: 0 });
     await DB.prepare("DELETE FROM post_history").run();
-    const r = body<{ versions: { version: string; listed: boolean }[] }>(await asOwner(m, "fugue.post_versions", { slug: "first-post" }));
-    expect(r.versions.map((v) => [v.version, v.listed])).toEqual([[one, true]]);
-    expect(await count("post_history")).toBe(1);
+    const r = body<{ versions: { version: string; generation: number; published_at: number | null; listed: boolean }[] }>(await asOwner(m, "fugue.post_versions", { slug: "first-post" }));
+    expect(r.versions.map((v) => [v.version, v.generation, v.published_at, v.listed])).toEqual([[one, 1, null, true]]);
+    expect(await count("post_history")).toBe(0);
+  });
+
+  it("given a history row that pairs this slug with a version listed under another slug, then withdraw refuses it as listed", async () => {
+    const m = fugue();
+    const other = await draft(m, "second-post", 1);
+    await asOwner(m, "fugue.publish_post", { slug: "second-post", version: other, replaces: 0 });
+    await DB.prepare("INSERT INTO post_history (slug, version, published_at, generation) VALUES ('first-post', ?1, 1, 1)").bind(other).run();
+    expect(body(await asOwner(m, "fugue.withdraw_version", { slug: "first-post", version: other }))).toEqual({ done: false, refusal: "listed" });
+    expect(await r2Keys()).toContain(`posts/${other}`);
+  });
+
+  it("given the index deleted after a publish (floor above 0), then no Owner Tool acts on it as if nothing were published", async () => {
+    const m = fugue();
+    const one = await draft(m, "first-post", 1);
+    await asOwner(m, "fugue.publish_post", { slug: "first-post", version: one, replaces: 0 });
+    await POSTS.delete("index/current");
+    for (const [tool, args] of [
+      ["fugue.publish_post", { slug: "first-post", version: one, replaces: 0 }],
+      ["fugue.restore_version", { slug: "first-post", version: one }],
+      ["fugue.post_versions", { slug: "first-post" }],
+      ["fugue.withdraw_version", { slug: "first-post", version: one }],
+    ] as const) {
+      expect(await asOwner(m, tool, args), tool).toEqual(UNAVAILABLE);
+    }
+    expect(await r2Keys()).toEqual([`posts/${one}`]);
   });
 
   it("given a stored version that isn't listed, then withdraw deletes it; the listed one is refused; an unknown one is not_found", async () => {

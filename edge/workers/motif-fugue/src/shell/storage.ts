@@ -360,8 +360,10 @@ export class FugueStore {
   /**
    * The index a publish builds on: the stored object read once, verified
    * against the floor with no cache, and its etag kept so the swap writes
-   * only if it is still that object. A missing, unverifiable or gone-back
-   * index is unavailable, never "none".
+   * only if it is still that object. "none" only while the floor is 0 (no
+   * index was ever swapped in); a missing index above floor 0 was lost or
+   * deleted, so it is unavailable like an unverifiable or gone-back one, and
+   * no Owner Tool acts on it.
    */
   async ownerIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<OwnerIndexRead> {
     let o: { text(): Promise<string>; readonly etag: string } | null;
@@ -374,7 +376,7 @@ export class FugueStore {
     }
     const floor = await this.floor();
     if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
-    if (o === null || text === undefined) return { kind: "none", floor };
+    if (o === null || text === undefined) return floor === 0 ? { kind: "none", floor } : { kind: "unavailable", reason: "index-missing" };
     const verified = await verifyPostIndex(text, keys, environment, floor);
     if (!verified.ok) return { kind: "unavailable", reason: `index:${reasonOf(verified.error)}` };
     return { kind: "ok", index: verified.value, etag: o.etag, floor };

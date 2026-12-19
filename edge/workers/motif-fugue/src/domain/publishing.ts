@@ -49,7 +49,8 @@ export function cannotPublish(reason: string): OwnerAnswer {
   return { result: UNAVAILABLE, reason };
 }
 
-export type VersionRow = { readonly version: string; readonly published_at: number; readonly generation: number };
+/** A history row; published_at is null only for a listed version shown from the index after its row was lost. */
+export type VersionRow = { readonly version: string; readonly published_at: number | null; readonly generation: number };
 
 const VERSION_SHAPE = /^[0-9a-f]{64}$/;
 
@@ -61,7 +62,7 @@ const VERSION_SHAPE = /^[0-9a-f]{64}$/;
  */
 export function versionsAnswer(rows: readonly VersionRow[], listed: string | undefined): OwnerAnswer {
   const versions = rows
-    .filter((r) => VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.generation) && Number.isSafeInteger(r.published_at))
+    .filter((r) => VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.generation) && (r.published_at === null || Number.isSafeInteger(r.published_at)))
     .map((r) => ({ version: r.version, generation: r.generation, published_at: r.published_at, listed: r.version === listed, unsigned: true }));
   return { result: okAnswer({ versions }), reason: null };
 }
