@@ -280,11 +280,11 @@ describe("security: given a visitor who leaves mid-answer (security: disconnect)
 
 describe("security: given any streamed turn's log lines (security 17)", () => {
   it("then they hold no message, Tool argument, Tool answer or model text", async () => {
-    const env = envWith({ PUBLIC_CHAT: fakePublicChat({ answer: () => "secret tool answer" }), AI: scriptedAi([call("tonic_work", { year: 1999 }), { text: "secret model text" }]) });
+    const env = envWith({ PUBLIC_CHAT: fakePublicChat({ answer: () => "secret tool answer" }), AI: scriptedAi([call("tonic_work", { topic: "secret tool argument" }), { text: "secret model text" }]) });
     const { lines } = await captured(async () => {
       await events(await turn(env, freshDay(), { message: "my secret question" }));
       await settled();
     });
-    for (const s of ["my secret question", "1999", "secret tool answer", "secret model text"]) expect(lines.join("\n")).not.toContain(s);
+    for (const s of ["my secret question", "secret tool argument", "secret tool answer", "secret model text"]) expect(lines.join("\n")).not.toContain(s);
   });
 });
