@@ -3,7 +3,7 @@
 // bound as the deploy would fill it.
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
-import { CSP } from "../src/domain/headers.ts";
+import { CHAT_CSP, CSP } from "../src/domain/headers.ts";
 import { ASSET_NAMES } from "../src/domain/routes.ts";
 import { LOCAL_MCP_URL, STAGING_MCP_URL } from "./fixtures/site.ts";
 import { SECURITY_HEADERS, envWith, get } from "./helpers.ts";
@@ -184,5 +184,16 @@ describe("given methods (D-44)", () => {
     }
     const post = await get("/", { method: "POST", body: "x", base: "http://crafted-host.example" });
     expect(post.status).toBe(405);
+  });
+});
+
+describe("given staging, where the chat isn't wired until OVT-0007 (OVT-0006)", () => {
+  it("then /chat answers 200 saying the chat isn't available, with the chat page's CSP and no question box", async () => {
+    const r = await get("/chat");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-security-policy")).toBe(CHAT_CSP);
+    const body = await r.text();
+    expect(body).toContain("The chat isn&#39;t available right now.");
+    expect(body).not.toContain("<textarea");
   });
 });

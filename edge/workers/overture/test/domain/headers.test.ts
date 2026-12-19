@@ -1,6 +1,6 @@
 // The one security-headers module (acceptance 6, security 4; D-86, D-262).
 import { describe, expect, it } from "vitest";
-import { ALLOW, CSP, HSTS_VALUE, assetHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
+import { ALLOW, CHAT_CSP, CSP, HSTS_VALUE, assetHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
 
 const directives = (csp: string) => new Map(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k ?? "", v.join(" ")]));
 
@@ -56,5 +56,21 @@ describe("given the security headers", () => {
 
   it("then no header sets a cookie (security 6)", () => {
     for (const h of [pageHeaders("html", true), assetHeaders("text/css", true), errorHeaders(true)]) expect(Object.keys(h)).not.toContain("set-cookie");
+  });
+});
+
+describe("given the chat page's headers (OVT-0006)", () => {
+  it("security: then its CSP adds only Turnstile's origin for scripts and frames and the site itself for fetches; Trusted Types still refuse every HTML sink", () => {
+    const d = directives(CHAT_CSP);
+    expect(d.get("script-src")).toBe("'self' https://challenges.cloudflare.com");
+    expect(d.get("frame-src")).toBe("https://challenges.cloudflare.com");
+    expect(d.get("connect-src")).toBe("'self'");
+    for (const k of ["default-src", "style-src", "img-src", "base-uri", "form-action", "frame-ancestors", "require-trusted-types-for", "trusted-types"]) expect(d.get(k), k).toBe(directives(CSP).get(k));
+    expect(CHAT_CSP).not.toMatch(/unsafe-|data:|blob:|\*|http:/);
+  });
+
+  it("then only the chat page gets it; every other page keeps the strict one", () => {
+    expect(pageHeaders("html", true, "chat")["content-security-policy"]).toBe(CHAT_CSP);
+    expect(pageHeaders("html", true)["content-security-policy"]).toBe(CSP);
   });
 });

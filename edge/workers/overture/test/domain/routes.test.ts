@@ -48,7 +48,6 @@ describe("given a request on https", () => {
 describe("security: given a path Overture doesn't own", () => {
   it.each([
     "/chatter",
-    "/chat",
     "/connect",
     "/connectx",
     "/connect/",
@@ -123,7 +122,19 @@ describe("given a chat path (OVT-0005)", () => {
     for (const m of ["POST", "GET", "PUT"]) for (const scheme of ["https:", "http:"]) expect(at("/chat/session", m, scheme)).toEqual({ kind: "chat", name: "session" });
   });
 
-  it.each(["/chat", "/chat/", "/chat/session/", "/chat/Session", "/chat/sessions", "/chat/turn/", "/chat/Turn", "/chat/toString", "/chat/__proto__"])("security: then %s isn't a chat route", (path) => {
+  it.each(["/chat/", "/chat/session/", "/chat/Session", "/chat/sessions", "/chat/turn/", "/chat/Turn", "/chat/toString", "/chat/__proto__"])("security: then %s isn't a chat route (POST /chat is the page's, which refuses it: OVT-0006)", (path) => {
     expect(at(path, "POST")).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("given the chat page (OVT-0006)", () => {
+  it("then GET and HEAD /chat are the chat page, with no Markdown twin, and anything else on it is refused", () => {
+    expect(at("/chat")).toEqual({ kind: "chat-page" });
+    expect(at("/chat", "HEAD")).toEqual({ kind: "chat-page" });
+    expect(at("/chat?x=1")).toEqual({ kind: "chat-page" });
+    expect(at("/chat", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(at("/chat", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/chat" });
+    for (const p of ["/chat.md", "/chat/", "/Chat", "/chat/page"]) expect(at(p), p).toEqual({ kind: "not-found" });
+    expect(at("/chat/turn", "POST")).toEqual({ kind: "chat", name: "turn" });
   });
 });

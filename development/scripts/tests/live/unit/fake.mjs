@@ -181,6 +181,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // and answers its own 404 on its unbuilt staging routes; it sets X-Content-Type-Options (PLAT-0020).
     const overture = { "x-content-type-options": "nosniff" };
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
+    // OVT-0006: staging serves /chat saying the chat isn't available until OVT-0007 wires it.
+    if (url.pathname === "/chat") return m("overture-unconfigured") ? html(503) : new Response("<main><p>The chat isn&#39;t available right now.</p></main>", { status: 200, headers: { "content-type": "text/html", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com", ...overture } });
     if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
