@@ -1,0 +1,325 @@
+// @polyphony/repertoire (REP-0002): the Library's rules for the Repertoire
+// Worker. Every decision is made in WASM by repertoire-core's own Rust
+// (D-24, D-30); this file only checks what it copies in, calls, and wraps
+// what comes back. The raw bindings are never exported: the package's
+// `exports` lists only `.`, whose entry (src/worker.ts) loads the WASM and
+// re-exports this file.
+//
+// - Config, Proposal and Sketch text goes into Rust unchanged: never
+//   JSON.parse'd and re-stringified (FU-075).
+// - Stored values (a Record, a Stored Proposal, a Sketch) are the exact text
+//   an earlier call answered, kept by the Worker and handed back as given;
+//   Rust reads them with the core's strict readers. A list of them is a
+//   string[] and crosses as one JSON array of those strings.
+// - Wires the Worker builds (the viewer, the context, a list of ids) are
+//   stringified once. The environment is a word from the Worker's own deploy
+//   variable, never a caller's value (D-349).
+// - Every string is checked before it is copied in: type, lone surrogates,
+//   and its UTF-8 length against the cap Rust gives. Over a cap, the answer
+//   is Rust's own (`oversized`), and the raw export is never called.
+// - The Owner's security tick is a JS boolean, sent as the word `true` or
+//   `false`; the core's `publish` decides whether it was needed.
+// - Values come back deep-frozen; nothing here logs.
+import * as raw from "../wasm/repertoire_wasm.js";
+import type { AddedSketch } from "./generated/added_sketch.ts";
+import type { Approval } from "./generated/approval.ts";
+import type { ContextWire } from "./generated/context_wire.ts";
+import type { EnvironmentWire } from "./generated/environment_wire.ts";
+import type { LessonsAnswer } from "./generated/lessons_answer.ts";
+import type { Limits } from "./generated/limits.ts";
+import type { Lookup } from "./generated/lookup.ts";
+import type { MyProposal } from "./generated/my_proposal.ts";
+import type { ProposalSummary } from "./generated/proposal_summary.ts";
+import type { Proposed } from "./generated/proposed.ts";
+import type { Published } from "./generated/published.ts";
+import type { RepertoireConfig } from "./generated/repertoire_config.ts";
+import type { RepertoireError } from "./generated/repertoire_error.ts";
+import type { StoredProposal } from "./generated/stored_proposal.ts";
+import type { SketchesAnswer } from "./generated/sketches_answer.ts";
+import type { ThemesAnswer } from "./generated/themes_answer.ts";
+import type { ViewerWire } from "./generated/viewer_wire.ts";
+import type { WithdrawnRecord } from "./generated/withdrawn_record.ts";
+import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
+
+export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
+export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
+export type { BindingError, Result } from "./runtime.ts";
+
+/** Why a Lesson was withdrawn (D-344's closed set). */
+export type WithdrawalReason = "privacy" | "harmful" | "mistaken" | "duplicate";
+
+const rt = new Runtime(raw);
+
+/** JSON text of a plain value whose strings are all well-formed, or undefined. */
+function json(value: unknown): string | undefined {
+  let bad = false;
+  let text: string | undefined;
+  try {
+    text = JSON.stringify(value, (_k, v: unknown) => {
+      if (typeof v === "string" && !v.isWellFormed()) bad = true;
+      return v;
+    });
+  } catch {
+    return undefined;
+  }
+  return bad || typeof text !== "string" ? undefined : text;
+}
+
+/** An argument as it is copied in: text, a wire value, or a flag sent as a word. */
+type Arg = { text: unknown } | { wire: unknown } | { flag: unknown };
+
+/**
+ * Checks `args` (named as `exports.txt` names them) in order and runs
+ * `call` with the text to copy in; the first problem is the answer and the
+ * raw export is never called.
+ */
+function run<T>(entry: string, args: readonly (readonly [string, Arg])[], call: (values: readonly string[]) => string): Result<T> {
+  const values: string[] = [];
+  for (const [argument, a] of args) {
+    let text: unknown;
+    if ("text" in a) {
+      text = a.text;
+    } else if ("wire" in a) {
+      if (a.wire === null || typeof a.wire !== "object") return fail(MALFORMED);
+      text = json(a.wire);
+      if (text === undefined) return fail(MALFORMED);
+    } else {
+      if (typeof a.flag !== "boolean") return fail(MALFORMED);
+      text = a.flag ? "true" : "false";
+    }
+    const problem = rt.check(text, entry, argument);
+    if (problem) return fail(problem);
+    values.push(text as string);
+  }
+  return rt.call<T>(() => call(values));
+}
+
+const s = (v: string | undefined): string => v as string;
+
+/** Every cap, by raw entry point and argument (plain data). */
+export function limits(): Limits {
+  return rt.limits;
+}
+
+// ------------------------------------------------------------- the config
+
+/** Checks the Owner's Library config for `environment`: the checked config, or every problem. */
+export function checkConfig(config: string, environment: EnvironmentWire): Result<RepertoireConfig> {
+  return run(
+    "check_config",
+    [
+      ["config", { text: config }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.check_config(s(v[0]), s(v[1])),
+  );
+}
+
+/** The configured Theme vocabulary, in the config's order, for `repertoire.themes`. */
+export function themes(config: string, environment: EnvironmentWire): Result<ThemesAnswer> {
+  return run(
+    "themes",
+    [
+      ["config", { text: config }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.themes(s(v[0]), s(v[1])),
+  );
+}
+
+// ------------------------------------------------------------- reading
+
+/**
+ * The Lessons `ids` as `viewer` may see them, in that order, and their
+ * framed text. `records` are stored Records exactly as an earlier call
+ * answered them: the Lessons asked for and those linked to or from them.
+ * A hidden or missing id is left out of both. The `owner` viewer only from
+ * Counterpoint's `Subject::owner()` on verified claims.
+ */
+export function lessons(viewer: ViewerWire, ids: readonly string[], records: readonly string[], today: string, environment: EnvironmentWire): Result<LessonsAnswer> {
+  return run(
+    "lessons",
+    [
+      ["viewer", { wire: viewer }],
+      ["ids", { wire: ids }],
+      ["records", { wire: records }],
+      ["today", { text: today }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.lessons(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
+  );
+}
+
+/** Lesson `id` as `viewer` may see it: `not_found` for a hidden Lesson exactly as for a missing one. */
+export function lookup(viewer: ViewerWire, id: string, records: readonly string[], environment: EnvironmentWire): Result<Lookup> {
+  return run(
+    "lookup",
+    [
+      ["viewer", { wire: viewer }],
+      ["id", { text: id }],
+      ["records", { wire: records }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.lookup(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+// ------------------------------------------------------------- the Reading room
+
+/** Checks an agent's Sketch `draft` (both nets) and makes it: the bytes to store exactly, and its reference. */
+export function addSketch(config: string, draft: string, context: ContextWire): Result<AddedSketch> {
+  return run(
+    "add_sketch",
+    [
+      ["config", { text: config }],
+      ["draft", { text: draft }],
+      ["context", { wire: context }],
+    ],
+    (v) => raw.add_sketch(s(v[0]), s(v[1]), s(v[2])),
+  );
+}
+
+/** Stored Sketches as readers see them, and their framed text (the framing first). */
+export function sketches(stored: readonly string[], environment: EnvironmentWire): Result<SketchesAnswer> {
+  return run(
+    "sketches",
+    [
+      ["sketches", { wire: stored }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.sketches(s(v[0]), s(v[1])),
+  );
+}
+
+/** Whether a Sketch last read on `lastRead` has expired by `today` (`YYYY-MM-DD` each, D-348). */
+export function sketchExpired(lastRead: string, today: string, config: string, environment: EnvironmentWire): Result<boolean> {
+  return run(
+    "sketch_expired",
+    [
+      ["last_read", { text: lastRead }],
+      ["today", { text: today }],
+      ["config", { text: config }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.sketch_expired(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+// ------------------------------------------------------------- proposing
+
+/**
+ * Checks an agent's `proposal` (both nets) and stores it: the bytes to
+ * store exactly, its reference and the core's security-change flag over
+ * `records`.
+ */
+export function propose(config: string, proposal: string, records: readonly string[], context: ContextWire): Result<Proposed> {
+  return run(
+    "propose",
+    [
+      ["config", { text: config }],
+      ["proposal", { text: proposal }],
+      ["records", { wire: records }],
+      ["context", { wire: context }],
+    ],
+    (v) => raw.propose(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+/** A stored Proposal as the proposer's own list shows it: reference, title and day. */
+export function myProposal(stored: string, environment: EnvironmentWire): Result<MyProposal> {
+  return run(
+    "my_proposal",
+    [
+      ["stored", { text: stored }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.my_proposal(s(v[0]), s(v[1])),
+  );
+}
+
+/** A stored Proposal as the Owner's list shows it: no title, text or review note. */
+export function proposalSummary(config: string, stored: string, records: readonly string[], environment: EnvironmentWire): Result<ProposalSummary> {
+  return run(
+    "proposal_summary",
+    [
+      ["config", { text: config }],
+      ["stored", { text: stored }],
+      ["records", { wire: records }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.proposal_summary(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+// ------------------------------------------------------------- curation
+
+/** A stored Proposal in full, for the Owner's app-only view. Never for a model's context. */
+export function proposalView(stored: string, environment: EnvironmentWire): Result<StoredProposal> {
+  return run(
+    "proposal_view",
+    [
+      ["stored", { text: stored }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.proposal_view(s(v[0]), s(v[1])),
+  );
+}
+
+/** What the Owner confirms at Approval: the text under `audience`, its hash, and whether the form asks for the security tick. */
+export function approval(config: string, stored: string, audience: string, records: readonly string[], environment: EnvironmentWire): Result<Approval> {
+  return run(
+    "approval",
+    [
+      ["config", { text: config }],
+      ["stored", { text: stored }],
+      ["audience", { text: audience }],
+      ["records", { wire: records }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.approval(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
+  );
+}
+
+/**
+ * Publishes a stored Proposal under `audience` if `confirmed` is the hash
+ * the Owner saw: the Record's bytes to store exactly and its id. Pass the
+ * Owner's own tick from the form as `securityConfirmed`, never a constant:
+ * the core refuses a flagged Lesson without it (`security_unconfirmed`).
+ */
+export function publish(
+  config: string,
+  stored: string,
+  audience: string,
+  confirmed: string,
+  records: readonly string[],
+  securityConfirmed: boolean,
+  context: ContextWire,
+): Result<Published> {
+  return run(
+    "publish",
+    [
+      ["config", { text: config }],
+      ["stored", { text: stored }],
+      ["audience", { text: audience }],
+      ["confirmed", { text: confirmed }],
+      ["records", { wire: records }],
+      ["security_confirmed", { flag: securityConfirmed }],
+      ["context", { wire: context }],
+    ],
+    (v) => raw.publish(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5]), s(v[6])),
+  );
+}
+
+/** Withdraws a stored published Lesson: the tombstone's bytes to store in its place (D-344). */
+export function withdraw(storedRecord: string, reason: WithdrawalReason, today: string, environment: EnvironmentWire): Result<WithdrawnRecord> {
+  return run(
+    "withdraw",
+    [
+      ["stored_record", { text: storedRecord }],
+      ["reason", { text: reason }],
+      ["today", { text: today }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.withdraw(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}

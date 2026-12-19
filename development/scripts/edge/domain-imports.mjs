@@ -2,7 +2,7 @@
 // The resolving domain-import check (MOT-0001, FU-006): a Worker's
 // src/domain may import, at runtime and as types, only files in that same
 // src/domain and the src/ of @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon
-// (ANT-0002) and
+// (ANT-0002), @polyphony/repertoire (REP-0002) and
 // @polyphony/tonic (TON-0002; pure TypeScript, no WASM), as they really
 // resolve. edge-lint runs it for every edge/workers/* with a wrangler.jsonc,
 // after edge-wasm (the bundle needs the WASM builds).
@@ -10,7 +10,7 @@
 //   node development/scripts/edge/domain-imports.mjs <edge dir> <worker dir>...
 //
 // For each Worker:
-//   - package.json: @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon and
+//   - package.json: @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon, @polyphony/repertoire and
 //     @polyphony/tonic are `workspace:*`; no `link:` or
 //     `file:` dependency and no `imports` map (package-name redirects);
 //   - tsconfig.json and every file it extends: no `paths`, `baseUrl` or
@@ -40,6 +40,7 @@ const packages = [
   { name: "@polyphony/counterpoint", label: "Counterpoint", dir: "counterpoint", wasm: "counterpoint_wasm_bg.wasm" },
   { name: "@polyphony/fugue", label: "Fugue", dir: "fugue", wasm: "fugue_wasm_bg.wasm" },
   { name: "@polyphony/antiphon", label: "Antiphon", dir: "antiphon", wasm: "antiphon_wasm_bg.wasm" },
+  { name: "@polyphony/repertoire", label: "Repertoire", dir: "repertoire", wasm: "repertoire_wasm_bg.wasm" },
   // Tonic's domain is plain TypeScript: no WASM build to require.
   { name: "@polyphony/tonic", label: "Tonic", dir: "tonic", wasm: null },
 ];
@@ -50,7 +51,7 @@ for (const p of packages) {
     process.exit(1);
   }
 }
-const allowedNames = "src/domain, @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon and @polyphony/tonic";
+const allowedNames = "src/domain, @polyphony/counterpoint, @polyphony/fugue, @polyphony/antiphon, @polyphony/repertoire and @polyphony/tonic";
 
 function inside(file, root) {
   return file === root || file.startsWith(root + sep);

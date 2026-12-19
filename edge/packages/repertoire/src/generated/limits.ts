@@ -1,0 +1,16 @@
+// Generated from crates/repertoire-wasm/schema/limits.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
+
+/**
+ * Every cap, for TypeScript.
+ */
+export interface Limits {
+  /**
+   * The most UTF-8 bytes each string argument may hold, by entry point
+   * and argument.
+   */
+  bytes: {
+    [k: string]: {
+      [k: string]: number;
+    };
+  };
+}
