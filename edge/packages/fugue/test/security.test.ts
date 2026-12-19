@@ -75,6 +75,14 @@ describe("security: who a fugue:respond call is from (FUG-0005)", () => {
     expect(JSON.stringify(r)).not.toContain(CHAT_SENDER.subject);
   });
 
+  it("gives one fixed wording per limit answer, never naming the limit, and none for allowed", () => {
+    expect(value(fugue.limitMessage("allowed"))).toBeNull();
+    const slow = value(fugue.limitMessage("slow_down"));
+    expect(typeof slow).toBe("string");
+    expect(value(fugue.limitMessage("full"))).not.toBe(slow);
+    expect(slow).not.toMatch(/hour|day|post|limit/i);
+  });
+
   it("stores a Response as the core's pending word, which is no Disposition", () => {
     const pending = value(fugue.pendingDisposition());
     expect(pending).toBe("pending");

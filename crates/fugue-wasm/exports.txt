@@ -31,6 +31,7 @@ index_signing_input: kid
 is_owner: subject
 latest_page: cursor environment page
 latest_query: cursor environment
+limit_message: answer_word
 limits:
 moderate: facts gate_sender_key sender_key safety sorter
 moderation_gate: facts sender_key

@@ -112,6 +112,8 @@ pub const WIRE_APPEND_ITEMS: usize = PAGE;
 /// The most entries `latest_page` takes: a page and one more.
 pub const WIRE_FETCHED_ITEMS: usize = PAGE + 1;
 
+/// A limit answer's word: `allowed`, `slow_down` or `full`.
+pub const WIRE_LIMIT_WORD_BYTES: usize = "slow_down".len();
 /// `{"subject", "session", "ip"}`.
 pub const WIRE_SENDER_BYTES: usize = object(
     field("subject", string(KEYED_HASH))
@@ -422,6 +424,7 @@ pub(crate) fn caps() -> Vec<Cap> {
         reader("accept_response", "text", MAX_RESPONSE_BYTES),
         wire("accept_response", "call", wire_call_bytes()),
         wire("call_sender", "sender_wire", WIRE_SENDER_BYTES),
+        wire("limit_message", "answer_word", WIRE_LIMIT_WORD_BYTES),
         wire("response_limits", "sender_wire", WIRE_SENDER_BYTES),
         wire("response_limits", "counts", WIRE_COUNTS_BYTES),
         wire("tally_limits", "sender_wire", WIRE_SENDER_BYTES),

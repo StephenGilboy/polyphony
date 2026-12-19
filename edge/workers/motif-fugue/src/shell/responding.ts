@@ -3,10 +3,11 @@
 // every decision is fugue-core's, and every answer is mapped by
 // domain/respond.ts and domain/tools.ts. The sender comes from the verified
 // claims (motif.ts), never from an argument.
-import { acceptResponse, acknowledgement, notFound, pendingDisposition } from "@polyphony/fugue";
-import { acknowledged, isPostRefusal, refusedResponse } from "../domain/respond.ts";
+import { acceptResponse, acknowledgement, duplicateKeyExpired, limitMessage, notFound, pendingDisposition, responseLimits } from "@polyphony/fugue";
+import { acknowledged, before, isPostRefusal, limitRefusal, refusedResponse, windowsAt } from "../domain/respond.ts";
 import { type Counts, INTERNAL, type ToolOutcome, UNAVAILABLE, notFoundAnswer, outcome, reasonOf } from "../domain/tools.ts";
 import { type ToolContext, listedVersion } from "./reading.ts";
+import type { Reserved } from "./storage.ts";
 
 function counts(items = 0): Counts {
   return { items, hits: 0, appended: 0, synced: 0 };
@@ -20,7 +21,8 @@ function missing(ctx: ToolContext, reason: string): ToolOutcome {
 
 /**
  * fugue.respond: the Post as fugue.read serves it, the core's check of the
- * Response (stored unconfirmed until FU-090 lands, FU-771), then one
+ * Response (stored unconfirmed until FU-090 lands, FU-771), the limits
+ * (a reservation in the Send log, released on a refusal), then one
  * transaction for the Response and its duplicate key, then the moderation
  * job with the reference only (D-118), then the fixed acknowledgement. A
  * duplicate gets the same acknowledgement with nothing stored or queued.
@@ -51,6 +53,37 @@ export async function respond(ctx: ToolContext, slug: string, response: string):
     return outcome(a.result, a.reason, counts());
   }
 
+  // Every limit before any Response or Queue message (D-113): reserve this
+  // send in the Send log, let the core decide on the counts before it, and
+  // release the reservation if it refuses (plan drift 3).
+  let reserved: Reserved;
+  try {
+    reserved = await ctx.store.reserve("response", accepted.value.sender_key, slug, ctx.now, windowsAt(ctx.now));
+  } catch {
+    // One transaction: nothing reserved, stored or queued.
+    return outcome(INTERNAL, "storage", counts());
+  }
+  const limit = responseLimits(sender.wire, before(reserved.counts), Math.max(0, reserved.everyone - 1), ctx.config);
+  if (!limit.ok || limit.value !== "allowed") {
+    await ctx.store.release(reserved.id);
+    if (!limit.ok) return outcome(INTERNAL, reasonOf(limit.error), counts());
+    const message = limitMessage(limit.value);
+    const a = limitRefusal(message.ok ? message.value : null);
+    return outcome(a.result, a.reason, counts());
+  }
+
+  // The same Response inside the duplicate window: the acknowledgement,
+  // nothing stored or queued. Past the window, the old key goes in the same
+  // transaction as the new Response; the core decides the window.
+  const storedAt = await ctx.store.duplicateStoredAt(accepted.value.duplicate_key);
+  let expired: number | undefined;
+  if (storedAt !== undefined) {
+    const past = duplicateKeyExpired(storedAt, ctx.now, ctx.config);
+    if (!past.ok) return outcome(INTERNAL, reasonOf(past.error), counts());
+    if (!past.value) return outcome(acknowledged(ack.value), "duplicate", counts());
+    expired = storedAt;
+  }
+
   const id = crypto.randomUUID();
   let stored: "stored" | "duplicate";
   try {
@@ -63,7 +96,7 @@ export async function respond(ctx: ToolContext, slug: string, response: string):
     disposition: pending.value,
     arrived: ctx.now,
     duplicate_key: accepted.value.duplicate_key,
-    });
+    }, expired);
   } catch {
     // Nothing was stored (one transaction), and nothing is queued.
     return outcome(INTERNAL, "storage", counts());
