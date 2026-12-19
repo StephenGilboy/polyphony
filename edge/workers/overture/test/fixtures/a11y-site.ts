@@ -29,6 +29,7 @@ export const TESTKIT_ASSETS: PageAssets = {
   site: { href: "/assets/overture.css", integrity: sri("overture.css") },
   accent: { href: "/assets/accent.js", integrity: sri("accent.js") },
   page: { href: "/assets/page.js", integrity: sri("page.js") },
+  chat: { href: "/assets/chat.js", integrity: sri("chat.js") },
 };
 
 function config(vars: Record<string, string>) {
