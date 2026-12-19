@@ -45,9 +45,9 @@ security:
   - "Given a published or updated date later than now plus the configured skew, when drafted, then it is refused"
   - "Given a slug starting synthetic-, when published in production, then it is refused"
 tasks:
-  - "PR 1: the rules in fugue-core (next index, restored draft, diff, credential net, date rule), signing_input and assemble exposed; D-376"
-  - "PR 2: drafts (migration 0002, draft_post, drafts, show_draft, discard_draft)"
-  - "PR 3: publishing (publish_post, unpublish_post, restore_version, post_versions, withdraw_version); FU-360's keys item rewritten"
+  - "PR 1: the rules in fugue-core (next index, restored draft, diff, credential net, date rule); D-376. Their wasm and TS bindings land in the PR that first calls them (PR 2, PR 3)"
+  - "PR 2: drafts (Fugue config's owner section, checkDraft, postDiff and isOwner bindings, migration 0002, draft_post, drafts, show_draft, discard_draft)"
+  - "PR 3: publishing (next index, signing_input and assemble bindings, publish_post, unpublish_post, restore_version, post_versions, withdraw_version); FU-360's keys item rewritten"
 ---
 
 ## Intent
