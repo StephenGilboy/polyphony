@@ -4,7 +4,7 @@
 // HEAD on an owned path, to the configured origin, never the request's host.
 
 /** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
-export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js"] as const;
+export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js"] as const;
 export type AssetName = (typeof ASSET_NAMES)[number];
 
 export const ASSETS_PREFIX = "/connect/assets/";

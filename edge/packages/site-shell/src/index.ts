@@ -5,7 +5,7 @@
 // No code from either Worker lives here.
 import manifest from "../asset-manifest.json" with { type: "json" };
 
-export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js"] as const;
+export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js"] as const;
 export type AssetName = (typeof ASSET_NAMES)[number];
 
 export interface AssetManifest {
