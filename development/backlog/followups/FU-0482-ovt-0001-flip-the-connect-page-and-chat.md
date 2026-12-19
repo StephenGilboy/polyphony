@@ -5,3 +5,5 @@ status: "open"
 ---
 
 OVT-0001: flip the `CONNECT_PAGE` and `CHAT` availability flags in `edge/workers/overture/src/domain/home.ts`, register the page, and link it from `/` (the chat offer becomes a link).
+
+OVT-0007's release PR flips `CHAT` (the chat half). OVT-0010 (composed views, D-384) rebuilds the home page with the chat in its spine: its survey should retire the `CHAT` flag there.
