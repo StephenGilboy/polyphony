@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use repertoire_core::{Date, Environment, GroupId, LessonId, Viewer};
+use counterpoint::ToolName;
+use repertoire_core::{Date, Environment, GroupId, LessonId, NetInput, Viewer};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -133,4 +134,113 @@ pub(crate) fn lesson_ids(text: &str, argument: &str) -> Result<Vec<LessonId>, Bi
         return Err(invalid_wire(argument));
     }
     Ok(ids)
+}
+
+/// The most Tool names one context holds. A code constant, not a limit
+/// setting: Cadence serves a few dozen.
+pub const MAX_TOOL_NAMES: usize = 256;
+
+/// The longest client name the context carries: past Fermata's own cap on
+/// a registered name (200 characters). A longer name is refused with the
+/// context rather than cut; Repertoire shows at most
+/// `MAX_CLIENT_NAME_CHARS` of one and falls back to the client id past it.
+pub const MAX_CONTEXT_CLIENT_NAME_CHARS: usize = 256;
+
+/// The longest client id the context carries, the core's plain-id cap.
+pub const MAX_CONTEXT_CLIENT_ID_CHARS: usize = 128;
+
+/// Random bits, as the Worker passes them: 16 lower-case hex digits from
+/// `crypto.getRandomValues`.
+pub(crate) const RANDOM_CHARS: usize = 16;
+
+/// Everything a writing export needs beyond its own input, as one JSON
+/// object, so no export goes past seven arguments (plan, shared shapes).
+/// Every key once; anything else is `InvalidWire` naming `context`.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ContextWire {
+    /// Every Tool name Cadence serves (`motif.tool`), for the injection
+    /// net; at most [`MAX_TOOL_NAMES`].
+    pub tool_names: Vec<String>,
+    /// The calling client's registered name, if it has one.
+    #[serde(default)]
+    pub client_name: Option<String>,
+    /// The calling client's OAuth client id.
+    pub client_id: String,
+    /// 16 lower-case hex digits from `crypto.getRandomValues`, for the new
+    /// id.
+    pub random: String,
+    /// Today, `YYYY-MM-DD`.
+    pub today: String,
+    /// The Worker's own environment word (D-349).
+    pub environment: String,
+}
+
+/// A context read and checked.
+pub(crate) struct Context {
+    pub(crate) tool_names: Vec<ToolName>,
+    pub(crate) client_name: Option<String>,
+    pub(crate) client_id: String,
+    pub(crate) random: u64,
+    pub(crate) today: Date,
+    pub(crate) environment: Environment,
+}
+
+impl Context {
+    /// What the nets need.
+    pub(crate) fn nets(&self) -> NetInput<'_> {
+        NetInput {
+            tool_names: &self.tool_names,
+        }
+    }
+}
+
+/// Random bits, exactly 16 lower-case hex digits, or `InvalidRandom`.
+pub(crate) fn random(text: &str) -> Result<u64, BindingError> {
+    let hex = text.len() == RANDOM_CHARS
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if !hex {
+        return Err(BindingError::InvalidRandom);
+    }
+    u64::from_str_radix(text, 16).map_err(|_| BindingError::InvalidRandom)
+}
+
+/// The context, checked in order: its shape (an object), the environment, the day,
+/// the random bits, then the Tool names (over [`MAX_TOOL_NAMES`]
+/// `TooLarge`, one that isn't a Tool name `InvalidWire`). Nothing from the
+/// input is in any answer.
+pub(crate) fn context(text: &str) -> Result<Context, BindingError> {
+    let wire: ContextWire = serde_json::from_str(text).map_err(|_| invalid_wire("context"))?;
+    // serde also reads a struct from an array; the context is an object.
+    if !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.is_object()) {
+        return Err(invalid_wire("context"));
+    }
+    let environment = environment(&wire.environment)?;
+    let today = day(&wire.today)?;
+    let random = random(&wire.random)?;
+    if wire.tool_names.len() > MAX_TOOL_NAMES {
+        return Err(too_large("context"));
+    }
+    let tool_names = wire
+        .tool_names
+        .iter()
+        .map(|t| ToolName::try_from(t.as_str()).map_err(|_| invalid_wire("context")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let name_ok = wire
+        .client_name
+        .as_ref()
+        .is_none_or(|n| n.chars().count() <= MAX_CONTEXT_CLIENT_NAME_CHARS);
+    if !name_ok || wire.client_id.chars().count() > MAX_CONTEXT_CLIENT_ID_CHARS {
+        return Err(invalid_wire("context"));
+    }
+    Ok(Context {
+        tool_names,
+        client_name: wire.client_name,
+        client_id: wire.client_id,
+        random,
+        today,
+        environment,
+    })
 }

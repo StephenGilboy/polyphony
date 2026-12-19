@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 
 use repertoire_core::limits::MAX_RECORD_BYTES;
 use repertoire_core::{
-    Environment, Lookup, Record, RepertoireError, Rule, View, deployable, lookup as core_lookup,
-    read_record, render_lessons,
+    Environment, Lookup, Record, RepertoireError, Rule, Synthetic, View, deployable,
+    lookup as core_lookup, read_record, render_lessons,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -39,22 +39,40 @@ pub struct LessonsAnswer {
 /// At most [`MAX_RECORDS_PER_CALL`]; each read by `read_record`, one id
 /// once, and none synthetic in production (D-349).
 fn records(text: &str, env: Environment) -> Result<Vec<Record>, BindingError> {
-    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire("records"))?;
+    stored_list(text, "records", MAX_RECORD_BYTES, env, |b| {
+        read_record(b).ok().map(|r| (r.id(), r))
+    })
+}
+
+/// A stored list for `argument`: a JSON array of strings, at most
+/// [`MAX_RECORDS_PER_CALL`] (over it `TooLarge`, any other shape
+/// `InvalidWire`). Each element is held to `cap` bytes and read by `read`,
+/// which gives its id and value; one id once. An element that fails any of
+/// that is `StoredInvalid` with its index and nothing from it; a synthetic
+/// one in production is the core's rule at its index.
+pub(crate) fn stored_list<K: Ord, T: Synthetic>(
+    text: &str,
+    argument: &str,
+    cap: usize,
+    env: Environment,
+    read: impl Fn(&[u8]) -> Option<(K, T)>,
+) -> Result<Vec<T>, BindingError> {
+    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
     if list.len() > MAX_RECORDS_PER_CALL {
-        return Err(too_large("records"));
+        return Err(too_large(argument));
     }
     let mut ids = BTreeSet::new();
     let mut out = Vec::with_capacity(list.len());
     for (i, stored) in list.iter().enumerate() {
-        if stored.len() > MAX_RECORD_BYTES {
-            return Err(stored_invalid("records", i));
+        if stored.len() > cap {
+            return Err(stored_invalid(argument, i));
         }
-        let record = read_record(stored.as_bytes()).map_err(|_| stored_invalid("records", i))?;
-        if !ids.insert(record.id()) {
-            return Err(stored_invalid("records", i));
+        let (id, value) = read(stored.as_bytes()).ok_or_else(|| stored_invalid(argument, i))?;
+        if !ids.insert(id) {
+            return Err(stored_invalid(argument, i));
         }
-        deployable(&record, env).map_err(|rule| synthetic("records", i, rule))?;
-        out.push(record);
+        deployable(&value, env).map_err(|rule| synthetic(argument, i, rule))?;
+        out.push(value);
     }
     Ok(out)
 }

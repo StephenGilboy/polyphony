@@ -441,6 +441,7 @@ dependencies = [
 name = "repertoire-wasm"
 version = "0.1.0"
 dependencies = [
+ "counterpoint",
  "proptest",
  "repertoire-core",
  "schemars",

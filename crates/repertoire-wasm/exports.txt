@@ -3,9 +3,12 @@
 # equals the #[wasm_bindgen] items in src/ and that every string argument has
 # a cap in limits(). Nothing else is exported: no handle, no allocator, no
 # test hook.
+add_sketch: config draft context
 check_config: config environment
 lessons: viewer ids records today environment
 limits:
 lookup: viewer id records environment
 oversized: entry argument
+sketch_expired: last_read today config environment
+sketches: sketches environment
 themes: config environment

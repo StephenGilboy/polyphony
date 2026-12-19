@@ -14,14 +14,19 @@
 use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
-use repertoire_core::limits::{MAX_CONFIG_BYTES, MAX_RECORD_BYTES};
+use repertoire_core::limits::{
+    MAX_CONFIG_BYTES, MAX_RECORD_BYTES, MAX_SKETCH_INPUT_BYTES, MAX_STORED_SKETCH_BYTES,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::envelope::{BindingError, answer, invalid_wire, plain, too_large};
 use crate::reading::MAX_RECORDS_PER_CALL;
-use crate::wire::{ID_CHARS, MAX_VIEWER_GROUPS};
+use crate::wire::{
+    ID_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES,
+    MAX_VIEWER_GROUPS, RANDOM_CHARS,
+};
 
 /// The longest environment word, `production`.
 const ENVIRONMENT_BYTES: usize = "production".len();
@@ -42,6 +47,30 @@ const RECORDS_BYTES: usize = 2 + MAX_RECORDS_PER_CALL * (2 * MAX_RECORD_BYTES + 
 
 /// A day, `YYYY-MM-DD`.
 const DAY_BYTES: usize = "YYYY-MM-DD".len();
+
+/// A list of stored Sketches, as [`RECORDS_BYTES`] for Records.
+const SKETCHES_BYTES: usize = 2 + MAX_RECORDS_PER_CALL * (2 * MAX_STORED_SKETCH_BYTES + 4);
+
+/// The longest Tool name, `<motif>.<tool>` (Counterpoint's `ToolName`).
+const TOOL_NAME_CHARS: usize = 65;
+
+/// A JSON string escape can take a character to 12 bytes (a `\u` pair for
+/// a character outside the BMP), the core's own bound.
+const ESCAPED: usize = 12;
+
+/// The longest context: the keys, every Tool name quoted with a comma,
+/// the client name and id with every character escaped, the random bits,
+/// the day and the longest environment word. Tool names are ASCII and
+/// `JSON.stringify` writes them as they are.
+const CONTEXT_BYTES: usize =
+    r#"{"tool_names":[],"client_name":"","client_id":"","random":"","today":"","environment":""}"#
+        .len()
+        + MAX_TOOL_NAMES * (TOOL_NAME_CHARS + 3)
+        + MAX_CONTEXT_CLIENT_NAME_CHARS * ESCAPED
+        + MAX_CONTEXT_CLIENT_ID_CHARS * ESCAPED
+        + RANDOM_CHARS
+        + DAY_BYTES
+        + ENVIRONMENT_BYTES;
 
 /// What an argument over its cap answers.
 #[derive(Clone, Copy)]
@@ -64,7 +93,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 15] = [
+const CAPS: [Cap; 24] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -98,12 +127,31 @@ const CAPS: [Cap; 15] = [
         ENVIRONMENT_BYTES,
         Over::Environment,
     ),
+    ("add_sketch", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("add_sketch", "draft", MAX_SKETCH_INPUT_BYTES, Over::Core),
+    ("add_sketch", "context", CONTEXT_BYTES, Over::Wire),
+    ("sketches", "sketches", SKETCHES_BYTES, Over::List),
+    (
+        "sketches",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("sketch_expired", "last_read", DAY_BYTES, Over::Date),
+    ("sketch_expired", "today", DAY_BYTES, Over::Date),
+    ("sketch_expired", "config", MAX_CONFIG_BYTES, Over::Core),
+    (
+        "sketch_expired",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
     ("oversized", "entry", NAME_BYTES, Over::Entry),
     ("oversized", "argument", NAME_BYTES, Over::Entry),
 ];
 
 /// The longest entry point or argument name, `oversized`'s own cap.
-const NAME_BYTES: usize = "check_config".len();
+const NAME_BYTES: usize = "sketch_expired".len();
 
 const _: () = {
     let mut i = 0;

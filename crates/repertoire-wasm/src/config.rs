@@ -1,7 +1,7 @@
 //! The Owner's Library config: checked by the core, held to the
 //! environment (D-349).
 
-use repertoire_core::{RepertoireConfig, Theme, deployable};
+use repertoire_core::{Environment, RepertoireConfig, Theme, deployable};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -20,7 +20,12 @@ pub struct ThemesAnswer(Vec<Theme>);
 /// core's reader, then the synthetic marker against the environment.
 fn checked(entry: &str, config: &str, env: &str) -> Result<RepertoireConfig, BindingError> {
     fit(entry, &[("config", config), ("environment", env)])?;
-    let env = environment(env)?;
+    read(config, environment(env)?)
+}
+
+/// The core's reader, then the synthetic marker against `env`; the caps
+/// are the caller's.
+pub(crate) fn read(config: &str, env: Environment) -> Result<RepertoireConfig, BindingError> {
     let checked = repertoire_core::check_config(config.as_bytes())
         .map_err(|problems| BindingError::refused("config", problems))?;
     deployable(&checked, env).map_err(|rule| BindingError::rule("config", rule))?;

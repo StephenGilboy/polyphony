@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AddedSketch",
+  "description": "A new Sketch: the exact bytes to store, and its reference.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The Sketch's reference, `S-` and ten base32 characters.",
+      "$ref": "#/$defs/SketchRef"
+    },
+    "stored": {
+      "description": "The bytes `Sketch::to_bytes` wrote, as text; store exactly these.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stored",
+    "id"
+  ],
+  "$defs": {
+    "SketchRef": {
+      "type": "string",
+      "pattern": "^S-[0-9a-hjkmnp-tv-z]{10}$"
+    }
+  }
+}

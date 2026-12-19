@@ -35,13 +35,18 @@ mod caps;
 mod config;
 mod envelope;
 mod reading;
+mod shelves;
 mod wire;
 
 pub use caps::{Limits, limits, oversized};
 pub use config::ThemesAnswer;
 pub use envelope::BindingError;
 pub use reading::{LessonsAnswer, MAX_RECORDS_PER_CALL};
-pub use wire::{EnvironmentWire, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire};
+pub use shelves::{AddedSketch, SketchesAnswer};
+pub use wire::{
+    ContextWire, EnvironmentWire, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
+    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire,
+};
 
 use envelope::answer;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -75,4 +80,35 @@ pub fn lessons(viewer: &str, ids: &str, records: &str, today: &str, environment:
 #[wasm_bindgen]
 pub fn lookup(viewer: &str, id: &str, records: &str, environment: &str) -> String {
     answer(reading::lookup(viewer, id, records, environment))
+}
+
+/// Checks an agent's Sketch `draft` against `config` (both nets, D-346,
+/// D-347) and makes it with the id from `context`'s random bits, today's
+/// date and the label of the client that wrote it ([`AddedSketch`]): the
+/// bytes to store, exactly, and its reference. `context` is a
+/// [`ContextWire`]. A synthetic config or draft is refused in production.
+#[wasm_bindgen]
+pub fn add_sketch(config: &str, draft: &str, context: &str) -> String {
+    answer(shelves::add_sketch(config, draft, context))
+}
+
+/// Stored Sketches as readers see them, and their framed text
+/// ([`SketchesAnswer`]): `SKETCH_FRAMING` first, each naming the client
+/// that wrote it. No Sketches: the framing alone.
+#[wasm_bindgen]
+pub fn sketches(sketches: &str, environment: &str) -> String {
+    answer(shelves::sketches(sketches, environment))
+}
+
+/// Whether a Sketch last read on `last_read` has expired by `today`
+/// (`YYYY-MM-DD` each): unread for more than the config's
+/// `shelf_expiry_days` (D-348).
+#[wasm_bindgen]
+pub fn sketch_expired(last_read: &str, today: &str, config: &str, environment: &str) -> String {
+    answer(shelves::sketch_expired(
+        last_read,
+        today,
+        config,
+        environment,
+    ))
 }
