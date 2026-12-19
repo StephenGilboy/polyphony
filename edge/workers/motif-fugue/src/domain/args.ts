@@ -7,8 +7,10 @@
 import { limits } from "@polyphony/fugue";
 import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
 import { TOOL_LATEST, TOOL_READ, TOOL_SEARCH } from "./manifest.ts";
+import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 
 export type Args =
+  | OwnerArgs
   | { readonly tool: typeof TOOL_LATEST; readonly cursor: string | undefined }
   | { readonly tool: typeof TOOL_SEARCH; readonly words: string }
   | { readonly tool: typeof TOOL_READ; readonly slug: string };
@@ -26,6 +28,7 @@ function members(args: Readonly<Record<string, unknown>>, allowed: readonly stri
 
 /** The arguments of `tool`, or invalid_arguments: unknown keys, wrong types and over-cap values are refused. */
 export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
+  if (isOwnerTool(tool)) return parseOwnerArgs(tool, argsJson, limits().bytes.public_post?.slug);
   const args = argsObject(argsJson);
   if (args === undefined) return { ok: false };
   const caps = limits().bytes;

@@ -76,6 +76,10 @@ const PAGE: usize = MAX_PAGE_SIZE as usize;
 
 // --------------------------------------------------------- the wire caps
 
+/// The run's own credential a draft check refuses: the index signing key's
+/// private part, an Ed25519 JWK's `d` (43 base64url characters), or empty.
+pub const WIRE_OWN_CREDENTIAL_BYTES: usize = 43;
+
 /// A Post slug passed as a plain string.
 pub const WIRE_SLUG_BYTES: usize = MAX_SLUG_CHARS;
 /// A Poll id passed as a plain string.
@@ -443,6 +447,48 @@ pub(crate) fn caps() -> Vec<Cap> {
         wire("text_markdown", "slug", WIRE_SLUG_BYTES),
         core("text_markdown", "post_text", MAX_POST_BYTES),
         core("note_markdown", "text", MAX_NOTE_BYTES),
+        core("check_draft", "text", MAX_POST_BYTES),
+        wire("check_draft", "environment", env),
+        wire("check_draft", "own_credential", WIRE_OWN_CREDENTIAL_BYTES),
+        core("post_diff", "served_text", MAX_POST_BYTES),
+        core("post_diff", "draft_text", MAX_POST_BYTES),
+        wire("post_diff", "environment", env),
+        wire("post_diff", "own_credential", WIRE_OWN_CREDENTIAL_BYTES),
+        core("post_diff_without_index", "draft_text", MAX_POST_BYTES),
+        wire("post_diff_without_index", "environment", env),
+        wire(
+            "post_diff_without_index",
+            "own_credential",
+            WIRE_OWN_CREDENTIAL_BYTES,
+        ),
+        wire("is_owner", "subject", KEYED_HASH),
+        wire("OwnerRun", "environment", env),
+        wire("OwnerRun", "own_credential", WIRE_OWN_CREDENTIAL_BYTES),
+        wire("publish_index", "slug", WIRE_SLUG_BYTES),
+        wire("publish_index", "version", wire_version_bytes()),
+        core("publish_index", "draft_text", MAX_POST_BYTES),
+        wire("publish_index", "push", wire_push_bytes()),
+        wire("publish_first_index", "slug", WIRE_SLUG_BYTES),
+        wire("publish_first_index", "version", wire_version_bytes()),
+        core("publish_first_index", "draft_text", MAX_POST_BYTES),
+        wire("publish_first_index", "push", wire_push_bytes()),
+        wire("unpublish_index", "slug", WIRE_SLUG_BYTES),
+        wire("index_signing_input", "kid", MAX_KEY_ID_BYTES),
+        core(
+            "assemble_signed_index",
+            "signing_input",
+            MAX_SIGNED_INDEX_BYTES,
+        ),
+        wire("restore_draft", "slug", WIRE_SLUG_BYTES),
+        wire("restore_draft", "version", wire_version_bytes()),
+        core("restore_draft", "stored_text", MAX_POST_BYTES),
+        wire("restore_draft_without_index", "slug", WIRE_SLUG_BYTES),
+        wire(
+            "restore_draft_without_index",
+            "version",
+            wire_version_bytes(),
+        ),
+        core("restore_draft_without_index", "stored_text", MAX_POST_BYTES),
         wire("IndexKeys", "keys", WIRE_INDEX_KEYS_BYTES),
         core("split_signed_index", "text", MAX_SIGNED_INDEX_BYTES),
         core("accept_signed_index", "text", MAX_SIGNED_INDEX_BYTES),

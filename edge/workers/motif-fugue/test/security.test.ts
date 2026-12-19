@@ -10,6 +10,7 @@ import {
   DB,
   POSTS,
   STRANGER,
+  READ_TOOLS,
   TOOLS,
   type ToolResult,
   body,
@@ -38,7 +39,20 @@ const NOT_FOUND = { kind: "err", code: "not_found", message: "not found" };
 const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
 
 const FIRST = postText("first-post", 1, "Kohlrabi words.");
-const ARGS: Record<string, unknown> = { "fugue.latest": {}, "fugue.search": { words: "kohlrabi" }, "fugue.read": { slug: "first-post" } };
+const ARGS: Record<string, unknown> = {
+  "fugue.latest": {},
+  "fugue.search": { words: "kohlrabi" },
+  "fugue.read": { slug: "first-post" },
+  "fugue.draft_post": { post: JSON.parse(FIRST) as unknown },
+  "fugue.drafts": {},
+  "fugue.show_draft": { slug: "first-post" },
+  "fugue.discard_draft": { slug: "first-post" },
+  "fugue.publish_post": { slug: "first-post", version: "a".repeat(64), replaces: 1 },
+  "fugue.unpublish_post": { slug: "first-post", replaces: 1 },
+  "fugue.restore_version": { slug: "first-post", version: "a".repeat(64) },
+  "fugue.post_versions": { slug: "first-post" },
+  "fugue.withdraw_version": { slug: "first-post", version: "a".repeat(64) },
+};
 
 /** A binding wrapped so every method call is counted. */
 function counting<T extends object>(target: T, counter: { n: number }): T {
@@ -189,7 +203,7 @@ describe("security: the generation floor", () => {
   it("given the index_state row deleted, then every Tool answers unavailable", async () => {
     await publish(1, [{ text: FIRST, slug: "first-post", revision: 1 }]);
     await DB.prepare("DELETE FROM index_state").run();
-    for (const tool of TOOLS) expect(await call(motif, tool, ARGS[tool])).toEqual(UNAVAILABLE);
+    for (const tool of READ_TOOLS) expect(await call(motif, tool, ARGS[tool])).toEqual(UNAVAILABLE);
   });
 
   it("given the floor read failing, then every Tool answers unavailable", async () => {
@@ -205,7 +219,7 @@ describe("security: the generation floor", () => {
       },
     });
     const m = fugueWith({ DB: failing });
-    for (const tool of TOOLS) expect(await call(m, tool, ARGS[tool])).toEqual(UNAVAILABLE);
+    for (const tool of READ_TOOLS) expect(await call(m, tool, ARGS[tool])).toEqual(UNAVAILABLE);
   });
 
   it("given two isolates, one with generation 2 cached and one that accepted 3, then the cached 2 put back serves nothing, and 3 put back is served", async () => {
