@@ -15,14 +15,21 @@ const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid argu
 
 describe("repertoire.search", () => {
   it("given words, then published Lessons the caller may see are ranked by full-text search and returned with id, title, Applies when, Basis, age and state", async () => {
-    const strong = await lesson({ n: 1, audience: "public", title: "Baseline baseline baseline", learned: "Record a baseline first." });
-    const weak = await lesson({ n: 2, audience: "public", title: "Unrelated title words", learned: "Record a baseline first." });
+    // The weaker match has the lower id, so only the rank puts the stronger first.
+    const weak = await lesson({ n: 1, audience: "public", title: "Unrelated title words", learned: "Record a baseline first." });
+    const strong = await lesson({ n: 2, audience: "public", title: "Baseline baseline baseline", learned: "Record a baseline first." });
     await lesson({ n: 3, audience: "public", title: "Nothing in common", learned: "Other words entirely." });
     const page = body<Page>(await call(TOOL_SEARCH, { words: "baseline" }));
     expect(ids(page)).toEqual([strong.id, weak.id]);
     expect(page.found[0]).toMatchObject({ state: "published", id: strong.id, text: { title: "Baseline baseline baseline", applies_when: "when a check is about to be removed", basis: "measured" } });
     expect(page.text).toContain("Baseline baseline baseline");
     expect(page.text).toContain("Example licence 1.0");
+  });
+
+  it("given Lessons that rank the same, then the lower id comes first, whatever order they were stored in", async () => {
+    const later = await lesson({ n: 2, audience: "public", title: "Tied probe words" });
+    const earlier = await lesson({ n: 1, audience: "public", title: "Tied probe words" });
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words: "tied" })))).toEqual([earlier.id, later.id].sort());
   });
 
   it("given several words, then a Lesson must match every word", async () => {
@@ -58,6 +65,19 @@ describe("repertoire.search", () => {
     const page = body<Page>(await call(TOOL_SEARCH, { words: "pointer" }));
     expect(ids(page).sort()).toEqual([old.id, now.id].sort());
     expect(JSON.stringify(page.found.find((f) => f.id === old.id))).toContain(now.id);
+  });
+
+  it("given a hit superseded by more Lessons than the per-hit cap, then the two lowest-id linkers are shown and the rest are not loaded", async () => {
+    const target = await lesson({ n: 900, audience: "public", title: "Capped target" });
+    const linkers = [];
+    for (let n = 1; n <= 3; n++) linkers.push(await lesson({ n, audience: "public", title: `Linker ${n}`, supersedes: [target] }));
+    const { r, lines } = await callLogged(TOOL_SEARCH, { words: "capped" });
+    const hit = JSON.stringify(body<Page>(r).found[0]);
+    const sorted = linkers.map((l) => l.id).sort();
+    expect(hit).toContain(sorted[0]);
+    expect(hit).toContain(sorted[1]);
+    expect(hit).not.toContain(sorted[2]);
+    expect(JSON.parse(lines[0] ?? "{}").counts).toMatchObject({ items: 1, hits: 3 });
   });
 
   it("given a Library with nothing published, then the answer is exactly the Library framing line and the licence line with no Lessons", async () => {

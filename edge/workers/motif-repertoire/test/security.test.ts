@@ -197,6 +197,37 @@ describe("security: search Audiences and oracles (B24, drift 3)", () => {
     expect(page).not.toContain(hidden.id);
   });
 
+  it("given a hit superseding a hidden Lesson, then the hidden Record is never loaded (the log counts only the hit)", async () => {
+    const hidden = await lesson({ n: 1, audience: "owner", title: "Secret earlier" });
+    await lesson({ n: 2, audience: "public", title: "Loadcount probe", supersedes: [hidden] });
+    await lesson({ n: 3, audience: "group:G-0000000007", title: "Group later", supersedes: [hidden] });
+    const lines = await logsOf(async () => {
+      await call(TOOL_SEARCH, { words: "loadcount" });
+    });
+    expect(JSON.parse(lines[0] ?? "{}").counts).toEqual({ items: 1, hits: 1, appended: 0, synced: 0 });
+  });
+
+  it("given hidden Lessons that change the whole table's word statistics, when the chat searches, then the public ranking is computed from public rows only", async () => {
+    // Two public Lessons that tie on "alpha beta" until hidden rows make "alpha" common.
+    const a = await lesson({ n: 1, audience: "public", title: "Alpha alpha alpha beta", learned: "Same." });
+    const b = await lesson({ n: 2, audience: "public", title: "Alpha beta beta beta", learned: "Same." });
+    const before = await search("alpha beta", CHAT);
+    expect(foundIds(before)).toEqual([a.id, b.id]);
+    for (let n = 10; n < 40; n++) await lesson({ n, audience: "owner", title: "Alpha alpha", learned: "Same." });
+    expect(await search("alpha beta", CHAT)).toBe(before);
+    expect(await search("alpha beta", VISITOR)).toBe(await search("alpha beta", CHAT));
+  });
+
+  it("given a stale public full-text row for an owner Lesson (a narrowing missed), then it never takes a slot, so the page stays full and the same", async () => {
+    for (let n = 100; n < 110; n++) await lesson({ n, audience: "public", title: `Stale probe ${n}` });
+    const before = await search("stale", CHAT);
+    expect(foundIds(before)).toHaveLength(8);
+    const o = await lesson({ n: 1, audience: "owner", title: "Stale stale stale stale" });
+    const row = await DB.prepare("SELECT rowid AS r FROM lessons WHERE id = ?").bind(o.id).first<{ r: number }>();
+    await DB.prepare("INSERT INTO lesson_search_public (rowid, id, text) VALUES (?, ?, 'Stale stale stale stale')").bind(row?.r, o.id).run();
+    expect(await search("stale", CHAT)).toBe(before);
+  });
+
   it("given a lessons.audience column widened to public while the Record says owner, then search never shows it (the core re-checks the Record)", async () => {
     const l = await lesson({ n: 1, audience: "owner", title: "Widened probe" });
     await DB.prepare("UPDATE lessons SET audience = 'public' WHERE id = ?").bind(l.id).run();
@@ -227,6 +258,12 @@ describe("security: search words are words, never query syntax", () => {
     const r = await call(TOOL_SEARCH, { words });
     expect(r.kind, words).toBe("ok");
     expect(foundIds(textOf(r))).toEqual([]);
+  });
+
+  it.each(["gate !!!", "!!! gate", 'gate " *', "gate - deploy"])("given punctuation-only words beside real ones (%s), then the real D1 full-text search answers a page, not an error", async (words) => {
+    await lesson({ n: 1, audience: "public", title: "Some gate deploy lesson" });
+    const r = await call(TOOL_SEARCH, { words });
+    expect(r.kind, words).toBe("ok");
   });
 
   it("given a control character, then invalid_arguments", async () => {
