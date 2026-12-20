@@ -29,6 +29,8 @@ import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
 import type { PageBlocks } from "./generated/panel_page_blocks.ts";
+import type { PagePlan, PanelArgs } from "./generated/panel_page_plan.ts";
+import type { ViewerTier } from "./generated/panel_viewer_tier.ts";
 import type { BackupDecision } from "./generated/owner_backup_decision.ts";
 import type { BackupFound } from "./generated/owner_backup_found.ts";
 import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -82,6 +84,8 @@ export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
 export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
 export type { PageBlock, PageBlocks } from "./generated/panel_page_blocks.ts";
+export type { ArgValue, PagePlan, PanelArgs, PanelRead, PlanItem } from "./generated/panel_page_plan.ts";
+export type { ViewerTier } from "./generated/panel_viewer_tier.ts";
 
 raw.initSync({ module: wasmModule });
 const rt = new Runtime(raw);
@@ -96,7 +100,7 @@ export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
 export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 /** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
 export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
-/** The most bytes of Page Blocks' JSON checkPageBlocks reads (CTR-0009). */
+/** The most bytes of Page Blocks' JSON checkPageBlocks, checkPageBlocksText and planPage read, and of a Panel's arguments copyKey reads (CTR-0009). */
 export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 
 const encoder = new TextEncoder();
@@ -1163,4 +1167,50 @@ export function checkPageBlocks(blocks: PageBlocks): Result<null> {
   if (text === undefined) return fail(MALFORMED);
   const problem = rt.check(text, "pageBlocks");
   return problem ? fail(problem) : rt.call(() => raw.check_page_blocks(text));
+}
+
+/**
+ * checkPageBlocks for a Page's Blocks as their JSON text, exactly as stored:
+ * use this when you hold the text, so a repeated key is refused by Rust
+ * rather than collapsed by a JSON.parse here. Text over
+ * MAX_PAGE_BLOCKS_BYTES is refused before it is copied into WASM.
+ */
+export function checkPageBlocksText(text: string): Result<null> {
+  const problem = rt.check(text, "pageBlocks");
+  return problem ? fail(problem) : rt.call(() => raw.check_page_blocks(text));
+}
+
+/**
+ * Plans a Page for a Viewer (CTR-0009, D-382), inside Cadence's page read:
+ * `blocks` is the Page Blocks' JSON text, exactly as stored (never
+ * re-parsed here), `live` the live Motifs (D-379) and `registry` the
+ * snapshot. The Viewer is named by its tier only and its Scope set is built
+ * in Rust: v1 builds the public Viewer, and any other tier is
+ * InvalidViewerTier. A Panel the Viewer can't see, whose Motif isn't live
+ * or isn't in the registry, or that isn't a listed kind with arguments in
+ * bounds is left out exactly as if it weren't written. Text over
+ * MAX_PAGE_BLOCKS_BYTES is refused before it is copied into WASM.
+ */
+export function planPage(tier: ViewerTier, blocks: string, live: readonly string[], registry: Registry): Result<PagePlan> {
+  const list = liveList(live);
+  if (!list.ok) return list;
+  const r = objectText(registry);
+  if (r === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(tier), rt.check(blocks, "pageBlocks"));
+  return problem ? fail(problem) : rt.call(() => raw.plan_page(tier, blocks, list.value, r));
+}
+
+/**
+ * The key of the Copy for a Panel of kind `kind` with the checked arguments
+ * `args` (a planned Panel's), seen by `tier` (D-384): made from the kind,
+ * the arguments and the tier only. null for a kind that reads nothing and
+ * for every tier but public. A kind or arguments outside the list are
+ * InvalidPanel; arguments over MAX_PAGE_BLOCKS_BYTES as JSON are refused
+ * before they are copied into WASM.
+ */
+export function copyKey(kind: string, args: PanelArgs, tier: ViewerTier): Result<string | null> {
+  const text = objectText(args);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(kind), rt.check(tier), rt.check(text, "pageBlocks"));
+  return problem ? fail(problem) : rt.call(() => raw.copy_key(kind, text, tier));
 }
