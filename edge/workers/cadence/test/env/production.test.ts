@@ -75,17 +75,19 @@ describe("given a reader's Grant with Fugue's Public Scopes in production (FUG-0
 });
 
 describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
-  it("probes production's one Motif, Tonic, and stores it in the environment's one registry, with no Echo", async () => {
+  it("probes production's Motifs, Fugue and Tonic (FUG-0011 PR 4), and stores them in the environment's one registry, with no Echo", async () => {
     const env = workerEnv as Record<string, unknown>;
-    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_TONIC"]);
+    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_FUGUE", "MOTIF_TONIC"]);
     const one = (env.REGISTRY as { getByName(n: string): { snapshot(): Promise<{ registry: Registry }> } }).getByName(REGISTRY_OBJECT);
     const before = (await one.snapshot()).registry.version;
     const { errors } = await logsOf(() => cadence.scheduled(createScheduledController({ cron: "* * * * *" }), env, createExecutionContext()));
     expect(errors).toEqual([]);
     const after = (await one.snapshot()).registry;
     expect(after.version).toBeGreaterThan(before);
-    expect(Object.keys(after.motifs)).toEqual(["tonic"]);
-    expect(after.motifs.tonic).toMatchObject({ state: "Degraded", reason: "ProbeRecovered" });
-    expect(typeof after.motifs.tonic?.digest).toBe("string");
+    expect(Object.keys(after.motifs).sort()).toEqual(["fugue", "tonic"]);
+    for (const m of ["fugue", "tonic"]) {
+      expect(after.motifs[m], m).toMatchObject({ state: "Degraded", reason: "ProbeRecovered" });
+      expect(typeof after.motifs[m]?.digest, m).toBe("string");
+    }
   });
 });
