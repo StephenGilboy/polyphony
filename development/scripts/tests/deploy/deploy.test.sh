@@ -1252,8 +1252,10 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q 'mail-capture: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "mail capture's skip line missing"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env production --remote --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's production migrations weren't applied (FUG-0011 PR 4)"; }
     grep -q "argv=exec wrangler d1 execute DB --env production --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's production storage check didn't run"; }
+    local fugue_line
+    fugue_line="$(grep "motif-fugue: deployed ${SHA_NEW:0:12}; generated " <<<"$out" || true)"
     for name in CADENCE_VERIFYING_KEYS FUGUE_DUPLICATE_KEY_SECRET FUGUE_CURSOR_KEYS FUGUE_INDEX_SIGNING_KEY FUGUE_INDEX_VERIFYING_KEYS; do
-        grep "motif-fugue: deployed ${SHA_NEW:0:12}; generated " <<<"$out" | grep -q "$name" || { show "$out"; fail "Fugue's production line missing, or without $name"; }
+        grep -q "$name" <<<"$fugue_line" || { show "$out"; fail "Fugue's production line missing, or without $name"; }
     done
     if grep -q 'motif-fugue: held' <<<"$out"; then show "$out"; fail "Fugue is still held"; fi
     if grep -q 'workers/motif-echo/\|workers/mail-capture/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only Worker was touched"; fi
