@@ -511,3 +511,241 @@ mod security {
         assert_eq!(cap("lessons", "today"), TODAY.len());
     }
 }
+
+/// REP-0003 PR 2: the Worker's reading path. The caller wire carries the
+/// verified Subject, the Worker's own Owner value and the Groups; the
+/// Viewer is worked out only in Rust.
+#[cfg(test)]
+mod library {
+    use super::support::*;
+    use repertoire_wasm::{
+        framed_lessons, framed_lookup, index_row, limits, oversized, search_scope, search_words,
+    };
+
+    const OWNER_ID: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const OTHER_ID: &str = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
+    const LICENCE: &str = "Content licence: Example licence 1.0";
+
+    fn caller(subject: &str, groups: &[u64]) -> String {
+        json!({
+            "subject": subject,
+            "owner": OWNER_ID,
+            "groups": groups.iter().map(|g| group(*g).to_string()).collect::<Vec<_>>(),
+        })
+        .to_string()
+    }
+
+    fn chat() -> String {
+        caller("chat", &[])
+    }
+
+    fn found_ids(v: &Value) -> Vec<String> {
+        v["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn given_each_caller_when_lessons_are_framed_then_the_viewer_comes_from_subject_and_owner() {
+        let lib = library();
+        let rs = all(&lib);
+        let every = ids(&[1, 2, 3, 4, 5]);
+        let read = |c: &str| value(&framed_lessons(CONFIG, c, &every, &rs, TODAY, "local"));
+        let chat = read(&chat());
+        assert_eq!(found_ids(&chat), vec![id(1).to_string(), id(5).to_string()]);
+        let visitor = read(&caller(OTHER_ID, &[7]));
+        assert_eq!(
+            found_ids(&visitor),
+            vec![id(1).to_string(), id(3).to_string(), id(5).to_string()]
+        );
+        let owner = read(&caller(OWNER_ID, &[]));
+        assert_eq!(found_ids(&owner).len(), 5);
+    }
+
+    #[test]
+    fn given_framed_lessons_then_the_licence_line_follows_the_framing() {
+        let lib = library();
+        let v = value(&framed_lessons(CONFIG, &chat(), &ids(&[1]), &all(&lib), TODAY, "local"));
+        let text = v["text"].as_str().unwrap();
+        assert!(text.starts_with(&format!("{LIBRARY_FRAMING}\n{LICENCE}\n\nLesson ")));
+        assert!(text.contains("\nSource: Example project"));
+    }
+
+    #[test]
+    fn given_nothing_published_then_the_answer_is_the_framing_and_licence_lines() {
+        let v = value(&framed_lessons(CONFIG, &chat(), &ids(&[1, 2]), "[]", TODAY, "local"));
+        assert_eq!(v["text"], json!(format!("{LIBRARY_FRAMING}\n{LICENCE}")));
+        assert_eq!(v["found"], json!([]));
+    }
+
+    #[test]
+    fn given_a_hidden_or_missing_id_when_framed_lookup_runs_then_both_are_not_found() {
+        let lib = library();
+        let rs = all(&lib);
+        let hidden = framed_lookup(CONFIG, &chat(), &id(2).to_string(), &rs, TODAY, "local");
+        let missing = framed_lookup(CONFIG, &chat(), &id(99).to_string(), &rs, TODAY, "local");
+        let empty = framed_lookup(CONFIG, &chat(), &id(2).to_string(), "[]", TODAY, "local");
+        assert_eq!(hidden, missing);
+        assert_eq!(hidden, empty);
+        assert_eq!(value(&hidden), json!({"result": "not_found"}));
+    }
+
+    #[test]
+    fn given_a_visible_id_when_framed_lookup_runs_then_the_view_and_framed_text_come_back() {
+        let lib = library();
+        let v = value(&framed_lookup(CONFIG, &chat(), &id(1).to_string(), &all(&lib), TODAY, "local"));
+        assert_eq!(v["result"], "found");
+        assert_eq!(v["view"]["id"], json!(id(1).to_string()));
+        let text = v["text"].as_str().unwrap();
+        assert!(text.starts_with(&format!("{LIBRARY_FRAMING}\n{LICENCE}\n\nLesson ")));
+        assert!(!text.contains(&id(2).to_string()), "no hidden superseding id");
+        assert!(!text.contains("zq secret"));
+    }
+
+    #[test]
+    fn given_index_row_then_the_worker_gets_text_audience_words_and_the_public_flag() {
+        let lib = library();
+        let row = value(&index_row(&stored(&lib[0]), "local"));
+        assert_eq!(row["audience"], "public");
+        assert_eq!(row["public"], true);
+        assert_eq!(row["state"], "published");
+        assert_eq!(row["themes"], json!(["ci"]));
+        assert!(row["search_text"].as_str().unwrap().contains("Public lesson"));
+        let owner = value(&index_row(&stored(&lib[1]), "local"));
+        assert_eq!(owner["public"], false);
+        assert_eq!(owner["supersedes"], json!([id(1).to_string()]));
+        let gone = value(&index_row(&stored(&lib[4]), "local"));
+        assert_eq!(gone["state"], "withdrawn");
+        assert_eq!(gone["search_text"], Value::Null);
+    }
+
+    #[test]
+    fn given_search_words_then_they_come_back_quoted() {
+        assert_eq!(
+            value(&search_words("gate NEAR(")),
+            json!({"match": "\"gate\" \"NEAR(\""})
+        );
+        let e = error(&search_words("  "));
+        assert_eq!(e["type"], "Refused");
+        assert_eq!(e["detail"]["argument"], "words");
+        assert_eq!(e["detail"]["problems"], json!([{"path": "$", "rule": "empty"}]));
+    }
+
+    #[test]
+    fn given_each_caller_then_search_scope_names_the_table_and_audiences() {
+        assert_eq!(
+            value(&search_scope(&chat())),
+            json!({"table": "public", "audiences": ["public"]})
+        );
+        assert_eq!(
+            value(&search_scope(&caller(OTHER_ID, &[]))),
+            json!({"table": "public", "audiences": ["public"]})
+        );
+        assert_eq!(
+            value(&search_scope(&caller(OWNER_ID, &[]))),
+            json!({"table": "all", "audiences": "all"})
+        );
+        let g = group(7).to_string();
+        assert_eq!(
+            value(&search_scope(&caller(OTHER_ID, &[7]))),
+            json!({"table": "all", "audiences": ["public", format!("group:{g}"), format!("person:{g}")]})
+        );
+    }
+
+    mod security {
+        use super::*;
+
+        #[test]
+        fn given_an_unfilled_or_malformed_owner_value_then_invalid_owner() {
+            for owner in ["{{owner-subject-id}}", "", "chat", "AAAA", OTHER_ID.trim_end_matches('A')] {
+                let c = json!({"subject": "chat", "owner": owner, "groups": []}).to_string();
+                assert_eq!(error(&search_scope(&c)), json!({"type": "InvalidOwner"}), "{owner}");
+                let lib = library();
+                let out = framed_lookup(CONFIG, &c, &id(1).to_string(), &all(&lib), TODAY, "local");
+                assert_eq!(error(&out), json!({"type": "InvalidOwner"}));
+            }
+        }
+
+        #[test]
+        fn given_a_subject_that_isnt_a_subject_id_or_chat_then_invalid_subject() {
+            for subject in ["", "owner", "Chat", "AAAA"] {
+                let c = json!({"subject": subject, "owner": OWNER_ID, "groups": []}).to_string();
+                assert_eq!(error(&search_scope(&c)), json!({"type": "InvalidSubject"}), "{subject}");
+            }
+        }
+
+        #[test]
+        fn given_a_caller_in_any_other_shape_then_invalid_viewer() {
+            let g = group(1).to_string();
+            for c in [
+                json!({"subject": "chat", "owner": OWNER_ID}),
+                json!({"subject": "chat", "owner": OWNER_ID, "groups": [], "viewer": "owner"}),
+                json!({"subject": "chat", "owner": OWNER_ID, "groups": [g, g]}),
+                json!({"subject": "chat", "owner": OWNER_ID, "groups": ["G-1"]}),
+                json!(["chat", OWNER_ID, []]),
+                json!({"owner": {}}),
+            ] {
+                assert_eq!(
+                    error(&search_scope(&c.to_string())),
+                    json!({"type": "InvalidViewer"}),
+                    "{c}"
+                );
+            }
+        }
+
+        #[test]
+        fn given_the_owner_subject_as_a_caller_supplied_value_then_it_is_still_only_equality() {
+            // The owner value is the Worker's own; a Subject that merely
+            // looks like an owner word is never the Owner.
+            let c = json!({"subject": OTHER_ID, "owner": OWNER_ID, "groups": []}).to_string();
+            assert_eq!(
+                value(&search_scope(&c)),
+                json!({"table": "public", "audiences": ["public"]})
+            );
+        }
+
+        #[test]
+        fn given_a_synthetic_record_in_production_then_index_row_refuses_it() {
+            let r = lesson(8, "Synthetic lesson", Audience::Public, None, true);
+            let e = error(&index_row(&stored(&r), "production"));
+            assert_eq!(e["type"], "Refused");
+            assert_eq!(e["detail"]["argument"], "record");
+            let e = error(&index_row("{\"state\":\"published\"}", "local"));
+            assert_eq!(e, json!({"type": "StoredInvalid", "detail": {"argument": "record"}}));
+        }
+
+        #[test]
+        fn given_each_argument_one_byte_over_its_cap_then_the_answer_is_oversizeds() {
+            let caps = parse(&limits());
+            let cap = |e: &str, a: &str| caps["bytes"][e][a].as_u64().unwrap() as usize;
+            let over = |e: &str, a: &str| " ".repeat(cap(e, a) + 1);
+            assert_eq!(search_words(&over("search_words", "words")), oversized("search_words", "words"));
+            assert_eq!(search_scope(&over("search_scope", "caller")), oversized("search_scope", "caller"));
+            assert_eq!(
+                index_row(&over("index_row", "record"), "local"),
+                oversized("index_row", "record")
+            );
+            let c = chat();
+            let base = [CONFIG, c.as_str(), "[]", "[]", TODAY, "local"];
+            let names = ["config", "caller", "ids", "records", "today", "environment"];
+            for (i, name) in names.iter().enumerate() {
+                let mut args = base.map(str::to_owned);
+                args[i] = over("framed_lessons", name);
+                let out = framed_lessons(&args[0], &args[1], &args[2], &args[3], &args[4], &args[5]);
+                assert_eq!(out, oversized("framed_lessons", name), "{name}");
+            }
+            let one = id(1).to_string();
+            let base = [CONFIG, c.as_str(), one.as_str(), "[]", TODAY, "local"];
+            let names = ["config", "caller", "id", "records", "today", "environment"];
+            for (i, name) in names.iter().enumerate() {
+                let mut args = base.map(str::to_owned);
+                args[i] = over("framed_lookup", name);
+                let out = framed_lookup(&args[0], &args[1], &args[2], &args[3], &args[4], &args[5]);
+                assert_eq!(out, oversized("framed_lookup", name), "{name}");
+            }
+        }
+    }
+}
