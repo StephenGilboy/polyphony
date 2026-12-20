@@ -354,19 +354,27 @@ export function fold(health: MotifHealth, event: HealthEvent, now: number, polic
 // well-formed text over the manifest limit is replaced, before any encoding,
 // by a stand-in exactly one byte over that limit: Rust still decides in its
 // own order (timeout, reserved binding, then ManifestTooLarge), on a bounded
-// copy. Text that isn't well-formed is left for the usual refusal.
+// copy. Text that isn't well-formed UTF-16 can't be encoded for Rust at all,
+// so it gets a short fixed stand-in that isn't JSON: Rust refuses it as
+// ManifestMalformed after the same timeout and reserved-binding checks, and
+// the probe counts as failed rather than as input nobody judged (PR 1 review
+// note 1).
 let standIn: string | undefined;
+const MALFORMED_STAND_IN = "\u{FFFD}";
 
-/** `answer` with an oversized text replaced by the fixed stand-in; otherwise `answer` itself. */
+/** `answer` with an oversized or ill-formed text replaced by its fixed stand-in; otherwise `answer` itself. */
 export function boundProbeAnswer(answer: ProbeAnswer): ProbeAnswer {
   if (answer === null || typeof answer !== "object" || !("Answered" in answer)) return answer;
   const a = answer.Answered as { text?: unknown; latency_ms?: unknown } | null;
-  if (a === null || typeof a !== "object") return answer;
+  if (a === null || typeof a !== "object" || typeof a.text !== "string") return answer;
   const problem = rt.check(a.text, "manifest");
-  if (problem === undefined || problem.type !== "ManifestTooLarge") return answer;
-  standIn ??= "x".repeat(rt.limits.max_manifest_bytes + 1);
+  if (problem === undefined) return answer;
+  let text: string;
+  if (problem.type === "ManifestTooLarge") text = standIn ??= "x".repeat(rt.limits.max_manifest_bytes + 1);
+  else if (problem.type === "MalformedInput") text = MALFORMED_STAND_IN;
+  else return answer;
   // Every other field is kept, so Rust refuses or accepts the shape as before.
-  return { ...answer, Answered: { ...a, text: standIn } } as ProbeAnswer;
+  return { ...answer, Answered: { ...a, text } } as ProbeAnswer;
 }
 
 /** Judges a probe's raw answer from the Motif bound as `binding` (a Motif id): accepted with its digest, or a reason code. */
