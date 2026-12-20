@@ -982,6 +982,7 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
         edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
         edge/workers/demo/package.json edge/workers/demo/tsconfig.json edge/workers/demo/vitest.config.ts \
         edge/workers/demo/playwright.config.ts edge/packages/a11y-testkit/src/judge.ts edge/packages/testkit/test/x.test.ts \
+        edge/packages/tonic/src/domain/frame.ts edge/workers/cadence/src/domain/limits.ts edge/workers/overture/src/domain/config.ts \
         development/runbooks/x.md README.md development/backlog/pr-notes/FU-900.md development/backlog/followups.md; do
         n=$((n + 1))
         fix_changes "fix-outside-$n" "$path"
@@ -1007,6 +1008,59 @@ given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_me
     fix_dry
     then_ "it passes"
     expect_rc 0
+}
+
+security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run() {
+    given "the deploy, infra, environment, bootstrap, Lockdown, repo-settings scripts and the live checks of this repository"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$ROOT"
+    then_ "every edge/ or crates/ file they import is closed to fix PRs, and every import can be followed"
+    expect_rc 0
+}
+
+security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named() {
+    local T="$SCRATCH/reach"
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/deploy/lib/cli.mjs 'import { a } from "../../../../edge/workers/demo/src/domain/a.ts";
+import data from "../../../../edge/workers/demo/src/data.json" with { type: "json" };
+// import "../../../../edge/workers/demo/src/commented.ts";
+import { t } from "../../../../edge/packages/testkit/src/t.ts";'
+    put edge/workers/demo/src/domain/a.ts 'export { b as a } from "./b.ts";'
+    put edge/workers/demo/src/domain/b.ts 'export const b = 1;'
+    put edge/workers/demo/src/data.json '{}'
+    put edge/workers/demo/src/commented.ts 'export {};'
+    put edge/packages/testkit/src/t.ts 'export const t = 1;'
+    put development/live/x/index.mjs 'const m = await import(process.env.WHERE);
+import _ from "lodash";
+import { gone } from "./gone.mjs";
+import { readFileSync } from "node:fs";'
+    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both allowed code files are named, and nothing else under edge/"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job'
+    expect_not_out 'data.json' 'commented.ts' 'testkit/src/t.ts'
+    then_ "a non-literal import, a bare import and a missing file are each refused"
+    expect_out 'development/live/x/index.mjs: an import whose specifier is not a string literal' \
+        "bare import 'lodash'" "import './gone.mjs' resolves to no file"
+    expect_not_out 'node:fs'
+}
+
+security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-two-files
+    put development/backlog/followups/FU-0801-another.md "---
+id: FU-801
+picked_up_by: \"x\"
+status: \"done: x\"
+---
+
+Another."
+    commit_all "docs(FU-801): a second file"
+    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    commit_all "docs(FU-801): round 2"
+    given "two follow-up files with FU-801's number"
+    fix_dry
+    expect_refused 'more than one follow-up file for FU-801'
 }
 
 security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused() {
@@ -1192,6 +1246,9 @@ scenarios=(
     security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused
     given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
+    security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run
+    security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
+    security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused

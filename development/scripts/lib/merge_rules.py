@@ -76,8 +76,23 @@ FIX_ALLOWED = (
     "development/backlog/followups/FU-*.md",  # follow-ups it files or closes
 )
 # Under FIX_ALLOWED but still closed: the testkits are the checks' own code
-# (the a11y testkit judges every page, testkit's environments feed the deploys).
-FIX_ALLOWED_EXCEPT = ("edge/packages/*testkit/*",)
+# (the a11y testkit judges every page, testkit's environments feed the deploys),
+# and the files that jobs holding secrets import and run (the deploy job's
+# environment rules, the live checks): merge_reach.py finds them, and its
+# check fails while any of them is open to a fix PR.
+FIX_ALLOWED_EXCEPT = (
+    "edge/packages/*testkit/*",
+    "edge/packages/tonic/src/domain/fold.ts",
+    "edge/packages/tonic/src/domain/frame.ts",
+    "edge/packages/tonic/src/domain/link.ts",
+    "edge/packages/tonic/src/domain/net.ts",
+    "edge/packages/tonic/src/domain/profile.ts",
+    "edge/packages/tonic/src/domain/text.ts",
+    "edge/workers/cadence/src/domain/auth/metadata.ts",
+    "edge/workers/cadence/src/domain/limits.ts",
+    "edge/workers/overture/src/domain/config.ts",
+    "edge/workers/overture/src/domain/legal/facts.ts",
+)
 
 
 class AmbiguousVerdict(ValueError):
