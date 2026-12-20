@@ -7,6 +7,7 @@ import { join, resolve, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import { dryRunBundle } from "../../../../../development/scripts/edge/bundle.mjs";
+import { TEST_SECRET } from "../fixtures/chat.ts";
 
 const COMPONENT = "overture";
 const worker = resolve(import.meta.dirname, "..", "..");
@@ -73,7 +74,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     const patterns = (config.routes ?? []).map((r) => (typeof r === "string" ? r : r.pattern));
     expect(patterns).toEqual(env === undefined ? [] : ROUTES[env].map((p) => `{{host}}${p}`));
     if (env !== undefined) {
-      // Staging and production hold only placeholders the deploy fills (OVT-0009 PR 4; the site config, FU-480).
+      // Staging and production hold only placeholders the deploy fills (OVT-0009 PR 4; the site config, FU-480; the chat's, OVT-0007),
+      // apart from staging's committed Turnstile test secret (D-267).
       expect(config.vars).toEqual({
         POLYPHONY_ENVIRONMENT: env,
         MCP_URL: "{{mcp-url}}",
@@ -90,6 +92,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
         CONTENT_LICENCE: "{{content-licence}}",
         LICENCE_HOLDER: "{{licence-holder}}",
         SHOWCASE: "{{showcase}}",
+        CHAT: "{{overture-chat}}",
+        ...(env === "staging" ? { CHAT_TURNSTILE_SECRET: TEST_SECRET } : {}),
       });
     }
   });

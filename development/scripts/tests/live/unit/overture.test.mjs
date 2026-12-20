@@ -1,10 +1,13 @@
-// FU-480: staging's Overture check (development/live/overture/) against an
+// FU-480, OVT-0007: staging's Overture checks (development/live/overture/) against an
 // in-process staging: the legal pages and a shell asset answer 200 through
 // Access, and any one that doesn't fails the check, naming the path.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/overture/index.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
+import { eventKinds } from "../../../../live/overture/chat.mjs";
+import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
+import { CI_ID, CI_SECRET, STAGING, fakeWorld } from "./fake.mjs";
 
 const HOST = "staging.example.test";
 const U = (p) => `https://${HOST}${p}`;
@@ -46,44 +49,56 @@ test("given Overture not deployed, the check targets nothing", () => {
   assert.deepEqual(legal.targets(ctxOf(staging())), ["overture"]);
 });
 
-// OVT-0006: /chat on staging, where the chat isn't wired until OVT-0007.
-const chatPage = scenarios.find((s) => s.id === "overture.chat-page");
-const UNAVAILABLE = "<p>The chat isn&#39;t available right now.</p>";
-const CHAT_CSP = "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
+// OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.
+const chat = (id) => scenarios.find((s) => s.id === id);
+const worldCtx = (world) => ({ env: "staging", host: STAGING, url: (p) => `https://${STAGING}${p}`, http: createHttp({ fetch: world.fetch, stagingHost: STAGING, access: { clientId: CI_ID, clientSecret: CI_SECRET } }), components: { deployed: ["overture"], stagingOnly: [], held: [] } });
+const CHAT_IDS = ["overture.chat-page", "overture.chat-session", "overture.chat-tool-question", "overture.chat-refusals"];
 
-function chatStaging(body, csp = CHAT_CSP, status = 200) {
-  const seen = [];
-  const fetch = async (url, init) => {
-    seen.push({ path: new URL(url).pathname, headers: init.headers });
-    return new Response(body, { status, headers: { "content-security-policy": csp } });
-  };
-  return { fetch, seen };
-}
-
-test("given staging's /chat saying the chat isn't available, with the chat CSP and no question box, the check passes, asking through Access", async () => {
-  assert.deepEqual(chatPage.environments, ["staging"]);
-  assert.deepEqual(chatPage.needs, ["access"]);
-  const w = chatStaging(`<main>${UNAVAILABLE}</main>`);
-  const r = await chatPage.run(ctxOf(w));
-  assert.equal(r.ok, true, r.detail);
-  assert.deepEqual(w.seen.map((s) => s.path), ["/chat"]);
-  assert.ok(Object.keys(w.seen[0].headers ?? {}).some((h) => h.toLowerCase().startsWith("cf-access-client")));
+test("given staging with the chat wired, every chat check passes on one shared session, through Access", async () => {
+  const w = fakeWorld();
+  const ctx = worldCtx(w);
+  for (const id of CHAT_IDS) {
+    const s = chat(id);
+    assert.deepEqual([s.environments, s.needs], [["staging"], ["access"]], id);
+    const r = await s.run(ctx);
+    assert.equal(r.ok, true, `${id}: ${r.detail}`);
+    assert.doesNotMatch(r.detail, /WARNING/, id);
+  }
+  const sessions = w.seen.filter((x) => new URL(x.url).pathname === "/chat/session");
+  assert.equal(sessions.length, 2, "one session and one replay a run");
+  assert.equal(w.seen.filter((x) => new URL(x.url).pathname === "/chat/turn" && /__Host-overture-chat=v1\.[A-Za-z0-9]{22}\.4102444800\.S{43}/.test(x.headers?.cookie ?? "")).length, CALLABLE_CODES.length + 2, "one turn per model plus the not-callable and system-history refusals carry the session (the tampered one differs)");
 });
 
-test("given /chat not served, showing a question box, missing the sentence, or without Turnstile in its CSP, the check fails saying which", async () => {
+test("given a run within five minutes of another (the test token already redeemed), the session checks pass with a WARNING, and the turns that need it don't run", async () => {
+  const w = fakeWorld();
+  await w.fetch(`https://${STAGING}/chat/session`, { method: "POST", headers: { origin: `https://${STAGING}`, "content-type": "application/json", "cf-access-client-id": CI_ID, "cf-access-client-secret": CI_SECRET }, body: JSON.stringify({ turnstile: "XXXX.DUMMY.TOKEN.XXXX" }) });
+  const ctx = worldCtx(w);
+  for (const id of ["overture.chat-session", "overture.chat-tool-question", "overture.chat-refusals"]) {
+    const r = await chat(id).run(ctx);
+    assert.equal(r.ok, true, `${id}: ${r.detail}`);
+    assert.match(r.detail, /WARNING/, id);
+  }
+  assert.equal(w.seen.filter((x) => new URL(x.url).pathname === "/chat/turn" && (x.headers?.cookie ?? "") !== "").length, 1, "only the forged cookie, no session turn");
+});
+
+test("given staging misbehaving one way, the chat check that covers it fails saying so", async () => {
   const cases = [
-    [chatStaging("Not found.\n", CHAT_CSP, 404), /answered 404/],
-    [chatStaging(`<main>${UNAVAILABLE}<textarea></textarea></main>`), /question box/],
-    [chatStaging("<main><p>Hello</p></main>"), /isn't available/],
-    [chatStaging(`<main>${UNAVAILABLE}</main>`, "default-src 'none'; script-src 'self'"), /CSP/],
+    ["chat-token-replays", "overture.chat-session", /replayed token answered 200/],
+    ["chat-no-tool", "overture.chat-tool-question", /no tool event/],
+    ["chat-any-cookie", "overture.chat-refusals", /forged cookie: 400|forged cookie: 200/],
+    ["overture-unconfigured", "overture.chat-page", /answered 503/],
   ];
-  for (const [w, why] of cases) {
-    const r = await chatPage.run(ctxOf(w));
-    assert.equal(r.ok, false);
-    assert.match(r.detail, why);
+  for (const [misbehave, id, why] of cases) {
+    const r = await chat(id).run(worldCtx(fakeWorld({ misbehave })));
+    assert.equal(r.ok, false, `${misbehave}: ${r.detail}`);
+    assert.match(r.detail, why, misbehave);
   }
 });
 
-test("given Overture not deployed, the chat page check targets nothing", () => {
-  assert.deepEqual(chatPage.targets(ctxOf(staging(), ["cadence"])), []);
+test("given Overture not deployed, the chat checks target nothing", () => {
+  for (const id of CHAT_IDS) assert.deepEqual(chat(id).targets(ctxOf(staging(), ["cadence"])), [], id);
+});
+
+test("given the SSE body, eventKinds reads its events in order", () => {
+  assert.deepEqual(eventKinds("event: tool\ndata: {}\n\nevent: text\ndata: {}\n\nevent: done\ndata: {}\n\n"), ["tool", "text", "done"]);
 });
