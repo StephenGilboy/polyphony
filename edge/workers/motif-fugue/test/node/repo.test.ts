@@ -49,6 +49,29 @@ describe("the environments conventions and the deploy guard", () => {
     expect(rules.deployConfigFor("motif-fugue", env, raw, hosts)).toEqual({ ok: false, reason: "a placeholder is left in the generated config" });
   });
 
+  type Level = { vars: Record<string, string>; queues: { producers: { binding: string; queue: string }[] } };
+  const level = (env?: string): Level => {
+    const top = raw as Level & { env: Record<string, Level> };
+    return env === undefined ? top : (top.env[env] as Level);
+  };
+
+  it("opens readers' Responses in local and staging and closes them in production (FUG-0011, D-389)", () => {
+    const vars = (env?: string) => level(env).vars;
+    expect(vars()["FUGUE_RESPONSES"]).toBe("open");
+    expect(vars("staging")["FUGUE_RESPONSES"]).toBe("open");
+    expect(vars("production")["FUGUE_RESPONSES"]).toBe("closed");
+  });
+
+  it.each(["staging", "production"])("takes %s's issuer and Owner SubjectId from the deploy's placeholders, as Fermata does", (env) => {
+    const vars = level(env).vars;
+    expect(vars["CADENCE_ISSUER"]).toBe("{{mcp-url}}");
+    expect(vars["OWNER_SUBJECT_ID"]).toBe("{{owner-subject-id}}");
+  });
+
+  it.each([["local", undefined], ["staging", "staging"], ["production", "production"]] as const)("binds %s's moderation Queue by the storage module's name", (name, env) => {
+    expect(level(env).queues.producers).toEqual([{ binding: "MODERATION", queue: `polyphony-fugue-${name}` }]);
+  });
+
   it("reads the same through Wrangler", () => {
     const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), env: "staging" }, { hideWarnings: true });
     expect(config.d1_databases[0]?.database_id).toBe("{{fugue-d1-id-staging}}");
