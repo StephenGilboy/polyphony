@@ -7,6 +7,7 @@
 // production's real values: each Worker filled, bundled and its generated
 // secrets planned, writing nothing.
 import { CLAIMS_SEED, manifestProblems, planGenerated, rowIn } from "./generated.mjs";
+import { CLAIMS_SEED_STAND_IN } from "./config.mjs";
 import { storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 
@@ -32,7 +33,7 @@ export const SECRET_STAND_INS = Object.freeze({
   POLYPHONY_OWNER_EMAIL: "stand-in.owner@dry-run.invalid",
   POLYPHONY_ACCESS_OWNER_IDENTITY: "stand-in.access@dry-run.invalid",
   // D-388: production's claims seed, 32 fixed bytes, so the claims pair is planned by name only.
-  [CLAIMS_SEED]: Buffer.alloc(32, 0x3c).toString("base64url"),
+  [CLAIMS_SEED]: CLAIMS_SEED_STAND_IN,
 });
 
 /**
