@@ -1,0 +1,10 @@
+---
+group: "2026-12-20 The Motif registry in staging and production"
+---
+
+### D-391 Cadence's Health policy is deploy config [PROPOSED 2026-12-20; written by CAD-0006; applies D-06, D-60 and D-240's pattern]
+- **The thresholds stay out of the repo.** Cadence reads its Health policy (Counterpoint's eight `HealthPolicy` fields: failures to open, successes to close, probe timeout, slow probe, isolate breaker count and cool-down, snapshot fresh and maximum age) from `CADENCE_HEALTH_POLICY`, which staging and production hold only as the placeholder `{{cadence-health-policy}}`. The deploy fills it from the environment's variable `POLYPHONY_CADENCE_HEALTH_POLICY`, set in the bootstrap config's `variables.staging` and `variables.production`. Local and tests use a synthetic policy from test config.
+- **A deploy without it refuses before anything deploys.** `checkJob` requires the variable in the staging job, the production job and the `production-plan` dry run (D-373) whenever a Worker the run deploys holds the placeholder. It refuses a missing value, a JSON object without exactly the eight keys, a value that isn't a positive whole number, or a probe timeout over 30,000 ms (D-390), naming the variable and never printing the value. Counterpoint judges the rest (slow below the timeout, maximum age at least fresh) when the probe runs; with no usable policy the probe stores nothing and logs `registry_policy_unusable`.
+- **The schedule is committed.** The one-minute cron is a declaration, not a limit (D-47), so it stays in `wrangler.jsonc`.
+*Why:* D-06 keeps tunable limits out of a public repo; the policy's numbers are the Owner's to choose, as Fermata's lifetimes and the rate limits are. The pre-flight in `checkJob` turns a missing value into one refusal at the start of a run rather than a probe that silently stores nothing.
+*Alternatives:* committed threshold vars (simpler, but puts tunable limits in the repo against D-06); a policy only in staging until a later story (production has been live since 2026-12-17, so the probe would run with no policy there).
