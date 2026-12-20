@@ -56,32 +56,28 @@ TITLE = re.compile(r"^(?P<type>[a-z]+)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
 # ledger and the PR notes write it (no leading zeros).
 FIX_TITLE = re.compile(r"^fix\((?P<id>FU-[1-9][0-9]*)\): ")
 FIX_ID = re.compile(r"FU-[1-9][0-9]*")
-# Paths a fix PR may not change (FU-804). A story PR reaches a path only
-# when its plan, which the Owner merges, names it; a fix PR has no such scope,
-# so it may not touch what defines or runs the checks that judge it (CI runs
-# the gate's helpers from the PR head):
-FIX_FORBIDDEN = (
-    # plans, stories and the backlog's own tables: changed by plan or backlog PRs
-    "development/backlog/plans/*",
-    "development/backlog/stories/*",
-    "development/backlog/epics/*",
-    "development/backlog/readiness.md",
-    # the review rules
-    "AGENTS.md",
-    "development/review/*",
-    "development/scripts/review-map.py",
-    # the helpers check.sh runs, and the lanes that pick CI's suites
-    "development/scripts/lib/*",
-    "development/scripts/advisories/*",
-    "development/scripts/owner-name-*",
-    "development/scripts/backlog-lint.py",
-    "development/scripts/runbook-check.py",
-    "development/scripts/affected.py",
-    "development/scripts/local-gate.sh",
-    "development/scripts/edge/*",
-    # the merge and lane tests
-    "development/scripts/tests/merge*/*",
+# The only paths a fix PR may change (FU-804), besides its own PR notes. A
+# story PR reaches a path only when its plan, which the Owner merges, names
+# it; a fix PR has no such scope and one agent review, so it is held to
+# shipped code, its tests and paperwork. Everything else (the gate's helpers
+# and configuration, manifests, lint and toolchain settings, review rules,
+# backlog tables, docs) fails closed: a story PR, a plan or backlog PR, or the
+# Owner. Owner paths are refused first, even under these globs. `*` crosses
+# `/` (fnmatchcase).
+FIX_ALLOWED = (
+    "crates/*/src/*",
+    "crates/*/tests/*",
+    "edge/workers/*/src/*",
+    "edge/workers/*/test/*",
+    "edge/workers/*/public/*",  # the static assets a Worker serves
+    "edge/packages/*/src/*",
+    "edge/packages/*/test/*",
+    "edge/packages/site-shell/asset-manifest.json",  # the assets' hashes, regenerated with them
+    "development/backlog/followups/FU-*.md",  # follow-ups it files or closes
 )
+# Under FIX_ALLOWED but still closed: the testkits are the checks' own code
+# (the a11y testkit judges every page, testkit's environments feed the deploys).
+FIX_ALLOWED_EXCEPT = ("edge/packages/*testkit/*",)
 
 
 class AmbiguousVerdict(ValueError):
@@ -419,10 +415,14 @@ def _owner_paths() -> tuple[str, ...]:
     return tuple(mod.OWNER_PATHS)
 
 
-def check_fix_paths(changed: list[str], owner_paths: tuple[str, ...]) -> list[str]:
+def _fix_allowed(f: str) -> bool:
+    return any(fnmatch.fnmatchcase(f, p) for p in FIX_ALLOWED) and not any(fnmatch.fnmatchcase(f, p) for p in FIX_ALLOWED_EXCEPT)
+
+
+def check_fix_paths(changed: list[str], owner_paths: tuple[str, ...], notes_rel: str) -> list[str]:
     """A fix PR merges without the Owner only when it changes no owner path
     (requirements/, workflows, deploy paths, the merge tooling: D-313) and
-    nothing in FIX_FORBIDDEN."""
+    nothing outside FIX_ALLOWED and its own PR notes."""
     problems = []
     owned = [f for f in changed if any(fnmatch.fnmatchcase(f, p) for p in owner_paths)]
     if owned:
@@ -430,11 +430,11 @@ def check_fix_paths(changed: list[str], owner_paths: tuple[str, ...]) -> list[st
             f"a fix PR that changes an owner path ({', '.join(owned[:3])}{'...' if len(owned) > 3 else ''}) needs the Owner; "
             "he merges it in the GitHub UI"
         )
-    planned = [f for f in changed if any(fnmatch.fnmatchcase(f, p) for p in FIX_FORBIDDEN)]
-    if planned:
+    outside = [f for f in changed if f not in owned and f != notes_rel and not _fix_allowed(f)]
+    if outside:
         problems.append(
-            f"a fix PR may not change a plan, a story or a file that defines or runs the checks "
-            f"({', '.join(planned[:3])}{'...' if len(planned) > 3 else ''}); that needs a story PR, a plan or backlog PR, or the Owner"
+            f"a fix PR may change only source, tests, static assets and its paperwork (merge_rules.FIX_ALLOWED), not "
+            f"{', '.join(outside[:3])}{'...' if len(outside) > 3 else ''}; that needs a story PR, a plan or backlog PR, or the Owner"
         )
     return problems
 
@@ -599,7 +599,7 @@ def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[st
     rel = None if fu_rel == "-" else fu_rel
     problems = check_pr_state(pr, repo)
     problems += check_followup(_read(d / "followup.md"), fu_id, rel)
-    problems += check_fix_paths(_paths(d / "changed"), _owner_paths())
+    problems += check_fix_paths(_paths(d / "changed"), _owner_paths(), notes_rel)
     problems += check_fix_order(_commits(d), rel, notes_rel)
     problems += check_ci(load_pages((d / "checks.json").read_text(encoding="utf-8")))
     return problems

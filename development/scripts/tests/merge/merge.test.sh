@@ -843,6 +843,8 @@ security_given_a_chain_pr_that_changes_neither_plan_nor_notes_when_it_is_merged_
 FU_REL=development/backlog/followups/FU-0801-a-flaky-test.md
 FU_NOTES_REL=development/backlog/pr-notes/FU-801.md
 FIX_TITLE='fix(FU-801): whatever the author typed'
+FIX_CODE=edge/workers/demo/src/b.ts
+FIX_CODE2=edge/workers/demo/test/c.test.ts
 
 # put_followup <status>: FU-801's own file.
 put_followup() {
@@ -862,7 +864,7 @@ put_fix_notes() {
 A \`fix(FU-nnn)\` PR.
 
 ## What was built
-- src/b.txt compares two sizes instead of a fixed time.
+- the parse test compares two sizes instead of a fixed time.
 
 ## Why
 A fixed bound measures the machine, not the parse.
@@ -894,7 +896,7 @@ fix_world() {
     commit_all "backlog: file FU-801"
     g push -q origin main 2>/dev/null
     start_branch
-    put src/b.txt "b"
+    put "$FIX_CODE" "b"
     commit_all "fix(FU-801): the fix"
     put_followup "done: this PR"
     commit_all "docs(FU-801): mark FU-801 done"
@@ -929,7 +931,7 @@ given_a_reviewed_fix_pr_when_it_is_merged_then_the_pr_is_updated_and_squash_merg
 given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_passes() {
     new_world fix-self
     start_branch
-    put src/b.txt "b"
+    put "$FIX_CODE" "b"
     commit_all "fix(FU-801): the fix"
     put_followup "done: this PR"
     put_fix_notes
@@ -945,33 +947,66 @@ given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_p
     expect_refused 'FU-801 was claimed for TST-0001, not for FU-801'
 }
 
+# fix_changes <name> <path>: a reviewed fix PR that also changes <path>,
+# with its round 2 APPROVE after the change.
+fix_changes() {
+    fix_world "$1"
+    put "$2" "changed"
+    commit_all "docs(FU-801): $2"
+    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    commit_all "docs(FU-801): round 2"
+}
+
 security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused() {
-    local path
-    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf; do
-        fix_world "fix-owner-${path//\//-}"
-        put "$path" "changed"
-        commit_all "docs(FU-801): $path"
-        put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
-        commit_all "docs(FU-801): round 2"
+    local path n=0
+    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
+        edge/workers/demo/wrangler.jsonc edge/packages/testkit/src/environments.ts; do
+        n=$((n + 1))
+        fix_changes "fix-owner-$n" "$path"
         given "a reviewed fix PR that changes $path"
         fix_dry
         then_ "it is refused for the Owner"
         expect_refused 'owner path' "$path"
     done
+    # Everything outside the allowlist fails closed: the backlog tables, the
+    # review rules, the gate's helpers and settings, manifests and toolchains,
+    # the merge tests, docs, another PR's notes, the testkits.
     for path in "$PLAN_REL" "$STORY_REL" development/backlog/readiness.md development/backlog/epics/TST.md \
         AGENTS.md development/review/checklist.md development/scripts/review-map.py development/scripts/lib/review_map/x.py \
         development/scripts/lib/lanes.sh development/scripts/lib/gitleaks-rules.py development/scripts/advisories/ignores.toml \
         development/scripts/owner-name-allowlist.txt development/scripts/affected.py development/scripts/edge/x.sh \
-        development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh; do
-        fix_world "fix-plan-${path//\//-}"
-        put "$path" "changed"
-        commit_all "docs(FU-801): $path"
-        put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
-        commit_all "docs(FU-801): round 2"
+        development/scripts/local-gate.sh development/scripts/runbook-check.py development/scripts/backlog-lint.py \
+        development/scripts/numbers.sh development/scripts/lockdown/lockdown.sh \
+        development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh \
+        Cargo.toml Cargo.lock clippy.toml rustfmt.toml rust-toolchain.toml .node-version crates/demo/Cargo.toml crates/demo/build.rs \
+        edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
+        edge/workers/demo/package.json edge/workers/demo/tsconfig.json edge/workers/demo/vitest.config.ts \
+        edge/workers/demo/playwright.config.ts edge/packages/a11y-testkit/src/judge.ts edge/packages/testkit/test/x.test.ts \
+        development/runbooks/x.md README.md development/backlog/pr-notes/FU-900.md development/backlog/followups.md; do
+        n=$((n + 1))
+        fix_changes "fix-outside-$n" "$path"
         given "a reviewed fix PR that changes $path"
         fix_dry
-        expect_refused 'may not change a plan, a story or a file that defines or runs the checks'
+        then_ "it is refused: outside what a fix PR may change"
+        expect_refused 'may change only source, tests, static assets and its paperwork' "$path"
     done
+}
+
+given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes() {
+    fix_world fix-allowed
+    local path
+    for path in crates/demo/src/lib.rs crates/demo/tests/t.rs edge/workers/demo/src/x/y.ts edge/workers/demo/test/a11y/__aria__/p.aria.yml \
+        edge/workers/demo/public/connect/assets/a.css edge/packages/demo/src/i.ts edge/packages/demo/test/i.test.ts \
+        edge/packages/site-shell/asset-manifest.json; do
+        put "$path" "changed"
+    done
+    commit_all "fix(FU-801): source, tests and assets"
+    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    commit_all "docs(FU-801): round 2"
+    given "a reviewed fix PR changing only allowed paths, its follow-up and its notes"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
 }
 
 security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused() {
@@ -1025,7 +1060,7 @@ security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merge
 security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused() {
     new_world fix-no-fu
     start_branch
-    put src/b.txt "b"
+    put "$FIX_CODE" "b"
     commit_all "fix(FU-801): the fix"
     put_fix_notes
     commit_all "docs(FU-801): notes"
@@ -1050,11 +1085,11 @@ security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged
 
 security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused() {
     fix_world fix-late-code
-    put src/c.txt "c"
+    put "$FIX_CODE2" "c"
     commit_all "fix(FU-801): one more thing"
     given "code pushed after the Code review APPROVE"
     fix_dry
-    expect_refused 'changes src/c.txt after the Code review APPROVE'
+    expect_refused "changes $FIX_CODE2 after the Code review APPROVE"
 }
 
 security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused() {
@@ -1081,7 +1116,7 @@ security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it
     commit_all "an earlier fix PR for FU-801"
     g push -q origin main 2>/dev/null
     start_branch
-    put src/b.txt "b"
+    put "$FIX_CODE" "b"
     commit_all "fix(FU-801): more"
     given "main already holds FU-801's approved notes, and the branch changes only code"
     fix_dry
@@ -1156,6 +1191,7 @@ scenarios=(
     security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused
+    given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused
