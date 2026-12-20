@@ -474,7 +474,7 @@ function callsWith(w: World, kind: "config" | "index" | "keys", h: unknown): (()
     () => latestQuery(undefined, NOW, "staging", keys, config),
     () => acceptResponse(index, "first-post", FIRST_POST, responseText("Hi."), CHAT_SENDER, "chat_send_card", keys, config),
   ];
-  if (kind === "config") return [() => checkNote(NOTE_TEXT, config), () => fugue.notFound(config), ...both];
+  if (kind === "config") return [() => checkNote(NOTE_TEXT, config), () => fugue.notFound(config), () => fugue.latestEmpty(config), ...both];
   if (kind === "index") return [() => acceptPost(index, "first-post", FIRST_POST), () => fugue.nextIndexGeneration(index), both[1]!];
   return both;
 }

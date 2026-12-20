@@ -5,7 +5,7 @@
 import { createIndexVerifyingKeys, createKeys, latestPage, latestQuery, loadConfig, verifyPostIndex } from "@polyphony/fugue";
 import { OTHER_TEST_KEY, TEST_KEY, bytesOfHex } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG, CONFIG_TEXT, CURSOR_KEYS, DUPLICATE_KEY_SECRET, INDEX_KEY, jwks, secret } from "./fixtures/config.ts";
+import { CONFIG, LOADED_CONFIG_TEXT, CURSOR_KEYS, DUPLICATE_KEY_SECRET, INDEX_KEY, jwks, secret } from "./fixtures/config.ts";
 import {
   DB,
   POSTS,
@@ -296,7 +296,7 @@ describe("security: index verifying keys that fugue-core or the parser refuses",
 describe("security: given a cursor that doesn't check, when fugue.latest is called", () => {
   /** A cursor minted by the package at `at`, for `environment`, with `keys` (the Worker's own unless given). */
   async function mint(at: number, environment: "staging" | "production", other = false): Promise<string> {
-    const config = loadConfig(CONFIG_TEXT);
+    const config = loadConfig(LOADED_CONFIG_TEXT);
     const keys = other
       ? createKeys(DUPLICATE_KEY_SECRET, { current: { kid: "k9", secret: secret("synthetic-fugue-worker-other-k9a") }, accepted: [] })
       : createKeys(DUPLICATE_KEY_SECRET, CURSOR_KEYS);

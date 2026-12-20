@@ -5,7 +5,7 @@
 // reference named. The sender is the claims' Subject, never an argument.
 import { withdrawn as coreWithdrawn, loadConfig } from "@polyphony/fugue";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG, CONFIG_TEXT } from "./fixtures/config.ts";
+import { CONFIG, LOADED_CONFIG_TEXT } from "./fixtures/config.ts";
 import { CHAT_SUBJECT, FakeQueue, SENDER_KEY, asReader, asReaderLogged, publishAnswerable, readerFugue, response } from "./fixtures/respond.ts";
 import { DB, MANIFEST, body, count, now, reset } from "./fixtures/world.ts";
 import { REFUSED } from "./helpers.ts";
@@ -43,7 +43,7 @@ async function feature(id: string): Promise<void> {
 }
 
 async function withdrawnText(): Promise<string> {
-  const c = loadConfig(CONFIG_TEXT);
+  const c = loadConfig(LOADED_CONFIG_TEXT);
   if (!c.ok) throw new Error("config");
   const a = coreWithdrawn(c.value);
   if (!a.ok) throw new Error("withdrawn");
