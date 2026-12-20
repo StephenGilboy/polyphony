@@ -485,6 +485,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
     if (kind === "services" && component !== "cadence" && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
       f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
     }
+    // CAD-0006 (security 3): no Worker reaches another Worker's Durable Object, so nothing but Cadence's own code reaches its registry.
+    if (kind === "durable_objects" && has(b, "script_name")) {
+      f.add(`${at}.script_name`, "do-script-name", `${JSON.stringify(b.script_name)}: a Durable Object binding never names another Worker; a Worker binds only its own classes`);
+    }
     // D-18 (CAD-0005): Echo is staging's test Motif and never serves production, so no production Worker may bind it.
     if (kind === "services" && env === "production" && b.service === "polyphony-motif-echo-production") {
       f.add(`${at}.service`, "no-echo-in-production", `${component} binds ${b.service}: Echo serves local and staging only (D-18), so env.production binds no Echo`);
@@ -957,9 +961,10 @@ export function checkWorker(component, config) {
     }
   }
 
-  if (isObject(env)) {
+  // With no env block (itself a finding) the top level's exports are still checked (CAD-0006 PR 1 review note 3).
+  if (env === undefined || isObject(env)) {
     const levels = { local: config };
-    for (const e of DEPLOYED_ENVIRONMENTS) if (isObject(env[e])) levels[e] = env[e];
+    for (const e of DEPLOYED_ENVIRONMENTS) if (isObject(env?.[e])) levels[e] = env[e];
     checkExportsAcrossLevels(levels, f);
   }
 

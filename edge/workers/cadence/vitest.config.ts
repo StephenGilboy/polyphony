@@ -9,7 +9,11 @@
 // with good claims answers Unavailable; test/fixtures/motifs.js holds the misbehaving
 // Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
 // Motif registry's tests (CAD-0006) get a synthetic Health policy from
-// test/registry/fixtures.ts, never from wrangler.jsonc. Fermata's
+// test/registry/fixtures.ts, never from wrangler.jsonc. The registry
+// project runs the probe run's tests (CAD-0006 PR 2) under staging's config
+// with test/registry/probe/motifs.js bound as MOTIF_* beside the real Echo
+// and Tonic, so Cadence's own env (and its registry's) holds them, and a
+// short probe timeout; the other projects' Motif set is unchanged. Fermata's
 // TokenAuthority is test/fixtures/fermata.js, a stand-in answering by token
 // name (CAD-0003 PR 2; the plan's named fallback), under each environment's
 // polyphony-fermata-<env>. A Node
@@ -23,7 +27,7 @@ import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM, accessCertsOutbound } from "@polypho
 import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
-import { TEST_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
+import { TEST_HEALTH_POLICY_TEXT, TEST_PROBE_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
 
 /** The Owner's SubjectId in tests: a well-formed one that isn't the testkit's Subject, so the fake Fermata's grants are a visitor's. */
 const TEST_OWNER_SUBJECT_ID = `${"B".repeat(42)}E`;
@@ -85,6 +89,13 @@ function auxiliaries(env: "local" | "staging" | "production") {
       compatibilityDate: "2026-12-01",
     },
     {
+      name: "probe-motifs",
+      modules: true,
+      scriptPath: join(cadence, "test", "registry", "probe", "motifs.js"),
+      compatibilityDate: "2026-12-01",
+      bindings: { CONTRACT: contract },
+    },
+    {
       name: "test-motifs",
       modules: true,
       scriptPath: join(cadence, "test", "fixtures", "motifs.js"),
@@ -94,7 +105,18 @@ function auxiliaries(env: "local" | "staging" | "production") {
   ];
 }
 
-function workers(name: string, environment: "staging" | "production" | undefined, include: string[]) {
+/** The probe tests' Motifs, each bound as the Motif it plays (CAD-0006 PR 2). */
+const PROBE_MOTIFS = {
+  MOTIF_HANGING: { name: "probe-motifs", entrypoint: "HangingManifestMotif" },
+  MOTIF_THROWING: { name: "probe-motifs", entrypoint: "ThrowingManifestMotif" },
+  MOTIF_HUGE: { name: "probe-motifs", entrypoint: "HugeManifestMotif" },
+  MOTIF_DEEP: { name: "probe-motifs", entrypoint: "DeepManifestMotif" },
+  MOTIF_BROKEN: { name: "probe-motifs", entrypoint: "IllFormedManifestMotif" },
+  MOTIF_NOTTEXT: { name: "probe-motifs", entrypoint: "NotTextManifestMotif" },
+  MOTIF_CADENCE: { name: "probe-motifs", entrypoint: "CadenceNamedMotif" },
+};
+
+function workers(name: string, environment: "staging" | "production" | undefined, include: string[], probe = false) {
   const env = environment ?? "local";
   const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
   const bindings = {
@@ -102,7 +124,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
     CADENCE_AUTHORIZATION_SERVER: TEST_AUTHORIZATION_SERVER,
     CADENCE_VERIFYING_KEYS: keys,
     CADENCE_SIGNING_KEY: signingKey,
-    CADENCE_HEALTH_POLICY: TEST_HEALTH_POLICY_TEXT,
+    CADENCE_HEALTH_POLICY: probe ? TEST_PROBE_HEALTH_POLICY_TEXT : TEST_HEALTH_POLICY_TEXT,
     CADENCE_OWNER_SUBJECT_ID: TEST_OWNER_SUBJECT_ID,
     ...(env === "local" ? {} : { CADENCE_SERVER_NAME: TEST_SERVER_NAME }),
     ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
@@ -119,6 +141,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
     TEST_INSPECTING: { name: "test-motifs", entrypoint: "InspectingMotif" },
     TEST_INSPECTING_ECHO: { name: "test-motifs", entrypoint: "InspectingEchoMotif" },
     TEST_THROWING_ECHO: { name: "test-motifs", entrypoint: "ThrowingEchoMotif" },
+    ...(probe ? PROBE_MOTIFS : {}),
   };
   return {
     plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env), outboundService: accessCertsOutbound } })],
@@ -136,6 +159,7 @@ export default defineConfig({
   test: {
     projects: [
       workers("staging", "staging", ["test/*.test.ts", "test/auth/*.test.ts", "test/registry/*.test.ts"]),
+      workers("registry", "staging", ["test/registry/probe/*.test.ts"], true),
       workers("local", undefined, ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
       // The bundle check builds with wrangler in beforeAll, which took over the

@@ -13,3 +13,9 @@ export const TEST_HEALTH_POLICY = {
 } as const;
 
 export const TEST_HEALTH_POLICY_TEXT = JSON.stringify(TEST_HEALTH_POLICY);
+
+// The probe tests' policy (CAD-0006 PR 2): the same thresholds, but a probe
+// timeout short enough that a hanging Motif costs a test about a second.
+export const TEST_PROBE_HEALTH_POLICY = { ...TEST_HEALTH_POLICY, probe_timeout_ms: 1500, slow_probe_ms: 1000 } as const;
+
+export const TEST_PROBE_HEALTH_POLICY_TEXT = JSON.stringify(TEST_PROBE_HEALTH_POLICY);
