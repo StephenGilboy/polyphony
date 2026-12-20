@@ -6,10 +6,13 @@
 # as check.yml's gate job (gate.test.sh pins both). No cache (D-205).
 # D-378: POLYPHONY_A11Y=1 lifts D-354's pause for this job only, so the
 # nightly runs for real while the local gate and pull requests stay paused.
+# OVT-0007: workflow_dispatch runs the same job on demand (main, or the ref
+# picked), so a fix can be proved without waiting for the night.
 name: a11y-nightly
 on:
   schedule:
     - cron: '7 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
