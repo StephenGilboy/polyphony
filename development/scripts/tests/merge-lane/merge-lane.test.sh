@@ -86,7 +86,7 @@ add_pr() {
     git rev-parse -q --verify "$base" >/dev/null && from="$base"
     g checkout -q -b "pr$n" "$from"
     for f in "$@"; do mkdir -p "$(dirname "$f")"; echo "pr$n" >"$f"; done
-    g add -A && g commit -q -m "feat($id): pr $n"
+    g add -A && g commit -q -m "${SUBJECT:-feat($id)}: pr $n"
     g push -q origin "HEAD:refs/pull/$n/head" 2>/dev/null
     g checkout -q main
     local labels="[]"
@@ -345,6 +345,23 @@ scenario_a_pr_that_is_not_a_story_is_left_for_the_steward() {
     grep -q 'by hand #3' <<<"$OUT" || { show "$OUT"; fail "#3 not listed as by hand"; }
     [[ -z "$(merged_list)" ]] || fail "a non-story PR went to the merge script"
     log_lacks 'issues/3/'
+}
+
+scenario_a_follow_ups_fix_pr_goes_to_the_merge_script() {
+    new_world
+    SUBJECT='fix(FU-801)' TITLE='fix(FU-801): a follow-up fixed' add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    SUBJECT='fix(FU-802)' TITLE='chore(FU-802): not a fix' add_pr 4 2026-12-10T11:30:00Z main false merge-ready src/four.txt
+    SUBJECT='fix(FU-804)' TITLE='fix(FU-804): touches an owner path' add_pr 6 2026-12-10T12:30:00Z main false merge-ready requirements/x.md
+    # A fix PR still carrying another PR's commits (its base squash-merged).
+    SUBJECT='feat(TST-0007)' TITLE='fix(FU-805): never caught up' add_pr 7 2026-12-10T13:00:00Z main false merge-ready src/seven.txt
+    lane --dry-run
+    expect_rc 0
+    for want in 'merge 3' 'by-hand 4' 'owner 6' 'rebase 7'; do
+        grep -q "$want" <<<"$OUT" || { show "$OUT"; fail "expected $want"; }
+    done
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected only #3 merged by the script, got: $(merged_list)"
 }
 
 scenario_the_lane_refuses_to_run_in_ci() {

@@ -837,6 +837,230 @@ security_given_a_chain_pr_that_changes_neither_plan_nor_notes_when_it_is_merged_
     expect_refused 'changes neither its plan'
 }
 
+
+# ------------------------------------------------------- fix(FU-n) PRs (FU-804)
+
+FU_REL=development/backlog/followups/FU-0801-a-flaky-test.md
+FU_NOTES_REL=development/backlog/pr-notes/FU-801.md
+FIX_TITLE='fix(FU-801): whatever the author typed'
+
+# put_followup <status>: FU-801's own file.
+put_followup() {
+    put "$FU_REL" "---
+id: FU-801
+picked_up_by: \"Its own fix PR\"
+status: \"$1\"
+---
+
+A test holds the parse to a fixed time, so slow runners fail it."
+}
+
+# put_fix_notes [verdict line] [not checked line]: FU-801's PR notes.
+put_fix_notes() {
+    put "$FU_NOTES_REL" "# PR notes: FU-801 The parse test without a fixed time
+
+A \`fix(FU-nnn)\` PR.
+
+## What was built
+- src/b.txt compares two sizes instead of a fixed time.
+
+## Why
+A fixed bound measures the machine, not the parse.
+
+## How it's tested
+Twenty runs under load, and a mutation that makes the parse quadratic fails it.
+
+## Deviations from the approved plan
+None (no plan: a \`fix(FU-nnn)\` PR).
+
+## Follow-ups
+None.
+
+## Surprises
+none
+
+## Code review
+${1:-### Round 1: APPROVE (2026-12-19, head abc1234)}
+${2:-#### Not checked
+- the runner load}"
+}
+
+# fix_world <name>: main holds FU-801 (open); the branch fixes it, marks it
+# done and adds its notes with a Code review APPROVE.
+fix_world() {
+    new_world "$1"
+    shift
+    put_followup open
+    commit_all "backlog: file FU-801"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put src/b.txt "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    commit_all "docs(FU-801): mark FU-801 done"
+    put_fix_notes "$@"
+    commit_all "docs(FU-801): notes and code review"
+}
+
+fix_dry() { PR_TITLE="${PR_TITLE:-$FIX_TITLE}" dry "$@"; }
+
+given_a_reviewed_fix_pr_when_it_is_dry_run_then_it_passes_with_a_follow_up_message() {
+    fix_world fix-ok
+    given "a fix(FU-801) PR: FU-801 marked done, notes with a dated Code review APPROVE and its Not checked list, CI green"
+    fix_dry
+    then_ "it passes, and the message comes from the follow-up and the notes"
+    expect_rc 0
+    expect_no_writes
+    expect_out '^fix\(FU-801\): The parse test without a fixed time \(#7\)$' '^Follow-up$' 'A test holds the parse' \
+        '^Code review: APPROVE in round 1$' '^Not checked: the runner load$' \
+        "^Follow-up: $FU_REL\$" "^Notes: $FU_NOTES_REL\$"
+    expect_not_out '^Story:' '^Plan review'
+}
+
+given_a_reviewed_fix_pr_when_it_is_merged_then_the_pr_is_updated_and_squash_merged() {
+    fix_world fix-merge
+    PR_TITLE="$FIX_TITLE" publish 7
+    run_merge 7
+    expect_rc 0
+    [[ "$(writes_logged | wc -l)" -eq 2 ]] || { show "$(writes_logged)"; fail "expected one PATCH and one PUT"; }
+    [[ "$(json_get "$(payload_of PUT)" sha)" == "$(head_sha)" ]] || fail "the merge was not pinned to the head"
+}
+
+given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_passes() {
+    new_world fix-self
+    start_branch
+    put src/b.txt "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): file FU-801, notes and code review"
+    ledger_fixtures "floor D-340 FU-800" "claim FU-801 for FU-801"
+    given "a fix PR that files FU-801 itself, claimed with --for self"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
+    ledger_fixtures "floor D-340 FU-800" "claim FU-801 for TST-0001"
+    given "FU-801 claimed for another ID"
+    fix_dry
+    expect_refused 'FU-801 was claimed for TST-0001, not for FU-801'
+}
+
+security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused() {
+    local path
+    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf; do
+        fix_world "fix-owner-${path//\//-}"
+        put "$path" "changed"
+        commit_all "docs(FU-801): $path"
+        put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+        commit_all "docs(FU-801): round 2"
+        given "a reviewed fix PR that changes $path"
+        fix_dry
+        then_ "it is refused for the Owner"
+        expect_refused 'owner path' "$path"
+    done
+    for path in "$PLAN_REL" "$STORY_REL"; do
+        fix_world "fix-plan-${path//\//-}"
+        put "$path" "changed"
+        commit_all "docs(FU-801): $path"
+        put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+        commit_all "docs(FU-801): round 2"
+        given "a reviewed fix PR that changes $path"
+        fix_dry
+        expect_refused 'may not change a plan or a story'
+    done
+}
+
+security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused() {
+    new_world fix-no-fu
+    start_branch
+    put src/b.txt "b"
+    commit_all "fix(FU-801): the fix"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "no file for FU-801 anywhere"
+    fix_dry
+    expect_refused 'no follow-up file for FU-801' 'FU-0801-<slug>.md'
+
+    fix_world fix-open
+    put_followup open
+    commit_all "docs(FU-801): reopen"
+    given "FU-801 still open at the head"
+    fix_dry
+    expect_refused 'is not marked done'
+
+    fix_world fix-wrong-id
+    replace_in "$FU_REL" "id: FU-801" "id: FU-802"
+    commit_all "docs(FU-801): wrong id"
+    given "the file's id names another follow-up"
+    fix_dry
+    expect_refused "has id 'FU-802', not 'FU-801'"
+}
+
+security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-late-code
+    put src/c.txt "c"
+    commit_all "fix(FU-801): one more thing"
+    given "code pushed after the Code review APPROVE"
+    fix_dry
+    expect_refused 'changes src/c.txt after the Code review APPROVE'
+}
+
+security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-changes "### Round 1: CHANGES (2026-12-19, head abc1234)"
+    given "the last Code review is CHANGES"
+    fix_dry
+    expect_refused 'the last verdict is CHANGES, not APPROVE'
+
+    fix_world fix-no-review "<!-- none yet -->" " "
+    given "no Code review verdict"
+    fix_dry
+    expect_refused '"Code review" has no verdict line'
+
+    fix_world fix-no-gaps "### Round 1: APPROVE (2026-12-19, head abc1234)" " "
+    given "an APPROVE dated after D-324 with no Not checked list"
+    fix_dry
+    expect_refused '"Not checked" is missing'
+}
+
+security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused() {
+    new_world fix-old-notes
+    put_followup "done: an earlier PR"
+    put_fix_notes
+    commit_all "an earlier fix PR for FU-801"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put src/b.txt "b"
+    commit_all "fix(FU-801): more"
+    given "main already holds FU-801's approved notes, and the branch changes only code"
+    fix_dry
+    then_ "it is refused: an APPROVE from main is not a review of this branch"
+    expect_refused 'does not change its PR notes' 'after the Code review APPROVE'
+}
+
+security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-red
+    given "the check failed"
+    CHECKS_JSON="$(checks_json failure github-actions check)" fix_dry
+    expect_refused "check run 'check' ended failure"
+
+    fix_world fix-title
+    replace_in "$FU_NOTES_REL" "# PR notes: FU-801 The parse" "# FU-801 PR notes: The parse"
+    commit_all "docs(FU-801): other heading"
+    given "notes whose first line is not '# PR notes: FU-801 <title>'"
+    fix_dry
+    expect_refused "first line must be \`# PR notes: FU-801 <title>\`"
+}
+
+given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-types
+    given "chore(FU-801)"
+    PR_TITLE='chore(FU-801): x' dry
+    expect_refused 'not a story PR'
+    given "fix(FU-0801), a padded number read as a story id"
+    PR_TITLE='fix(FU-0801): x' dry
+    expect_refused 'no story file for FU-0801'
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -874,6 +1098,16 @@ scenarios=(
     security_given_a_new_number_main_already_has_when_it_is_merged_then_it_is_refused
     given_new_numbers_claimed_for_the_title_when_it_is_merged_then_the_check_passes
     given_a_decision_in_an_added_file_and_moved_decisions_when_it_is_dry_run_then_only_the_new_one_is_new
+    given_a_reviewed_fix_pr_when_it_is_dry_run_then_it_passes_with_a_follow_up_message
+    given_a_reviewed_fix_pr_when_it_is_merged_then_the_pr_is_updated_and_squash_merged
+    given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_passes
+    security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused
+    security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused
+    given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"
