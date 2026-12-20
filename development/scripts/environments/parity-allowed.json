@@ -21,12 +21,6 @@
     },
     {
       "kind": "route",
-      "subject": "overture /chat (prefix): staging only",
-      "why": "The public chat waits for OVT-0007 and its own production approval.",
-      "ref": "D-369"
-    },
-    {
-      "kind": "route",
       "subject": "overture /llms.txt (exact): staging only",
       "why": "The discovery files stay on staging until their stories.",
       "ref": "D-369"

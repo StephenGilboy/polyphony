@@ -45,6 +45,7 @@ paths:
   - development/backlog/followups/FU-0482-*
   - development/backlog/followups/FU-0769-*
   - development/backlog/followups/FU-0784-*
+  - requirements/decisions/D-0369-*
 depends_on: [OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005, OVT-0009]
 decisions: [D-06, D-13, D-20, D-46, D-47, D-80, D-83, D-85, D-121, D-125, D-267, D-268, D-369, D-372, D-375, D-378, D-380, D-387]
 blocked_by_oq: []

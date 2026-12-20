@@ -224,14 +224,14 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/.well-known/oauth-authorization-server", match: "prefix" },
     { path: "/.well-known/openid-configuration", match: "prefix" },
   ],
-  // Production serves the home page and its twin (D-369), the legal pages
-  // and the page shell's assets that Fermata's pages load (D-261); the
-  // chat, the connect page and the discovery files stay on staging until
-  // their stories (CAD-0005, OVT-0007).
+  // Production serves the home page and its twin (D-369), the legal pages,
+  // the page shell's assets that Fermata's pages load (D-261) and the chat
+  // (OVT-0007); the connect page and the discovery files stay on staging
+  // until their stories (OVT-0004).
   overture: [
     { path: "/connect", match: "prefix", environments: ["staging"] },
     { path: "/connect/assets", match: "prefix", environments: ["production"] },
-    { path: "/chat", match: "prefix", environments: ["staging"] },
+    { path: "/chat", match: "prefix" },
     { path: "/", match: "exact" },
     // D-260: every exact page route has an exact .md twin route; / maps to /index.md.
     { path: "/index.md", match: "exact" },
