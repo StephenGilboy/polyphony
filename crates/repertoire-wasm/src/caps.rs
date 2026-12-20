@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SKETCH_INPUT_BYTES,
+    MAX_CONFIG_BYTES, MAX_SEARCH_CHARS, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SKETCH_INPUT_BYTES,
     MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES,
 };
 use schemars::JsonSchema;
@@ -25,7 +25,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use crate::envelope::{BindingError, answer, invalid_wire, plain, too_large};
 use crate::reading::MAX_RECORDS_PER_CALL;
 use crate::wire::{
-    ID_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES,
+    ID_CHARS, MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES,
     MAX_VIEWER_GROUPS, RANDOM_CHARS,
 };
 
@@ -36,6 +36,16 @@ const ENVIRONMENT_BYTES: usize = "production".len();
 /// and a comma.
 const VIEWER_BYTES: usize =
     r#"{"visitor":{"groups":[]}}"#.len() + MAX_VIEWER_GROUPS * (ID_CHARS + 3);
+
+/// The longest caller wire: a SubjectId (43 characters, none escaped),
+/// the Owner value with every character escaped, and every Group.
+const CALLER_BYTES: usize = r#"{"subject":"","owner":"","groups":[]}"#.len()
+    + 43
+    + MAX_CALLER_OWNER_CHARS * ESCAPED
+    + MAX_VIEWER_GROUPS * (ID_CHARS + 3);
+
+/// The longest search, in UTF-8 bytes: four per character.
+const SEARCH_BYTES: usize = 4 * MAX_SEARCH_CHARS;
 
 /// A list of Lesson ids: each quoted, with a comma and a space.
 const IDS_BYTES: usize = 2 + MAX_RECORDS_PER_CALL * (ID_CHARS + 4);
@@ -110,7 +120,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 52] = [
+const CAPS: [Cap; 68] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -232,6 +242,37 @@ const CAPS: [Cap; 52] = [
     ("withdraw", "today", DAY_BYTES, Over::Date),
     (
         "withdraw",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("search_words", "words", SEARCH_BYTES, Over::Core),
+    ("index_row", "record", MAX_RECORD_BYTES, Over::Stored),
+    (
+        "index_row",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("search_scope", "caller", CALLER_BYTES, Over::Viewer),
+    ("framed_lessons", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("framed_lessons", "caller", CALLER_BYTES, Over::Viewer),
+    ("framed_lessons", "ids", IDS_BYTES, Over::List),
+    ("framed_lessons", "records", RECORDS_BYTES, Over::List),
+    ("framed_lessons", "today", DAY_BYTES, Over::Date),
+    (
+        "framed_lessons",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("framed_lookup", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("framed_lookup", "caller", CALLER_BYTES, Over::Viewer),
+    ("framed_lookup", "id", ID_CHARS, Over::Wire),
+    ("framed_lookup", "records", RECORDS_BYTES, Over::List),
+    ("framed_lookup", "today", DAY_BYTES, Over::Date),
+    (
+        "framed_lookup",
         "environment",
         ENVIRONMENT_BYTES,
         Over::Environment,

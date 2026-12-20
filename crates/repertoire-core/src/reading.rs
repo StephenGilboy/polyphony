@@ -162,13 +162,28 @@ pub enum SearchTable {
 }
 
 /// Which Audiences a search may return before its page is cut.
-#[derive(Debug, Clone, PartialEq, Eq, JsonSchema)]
-#[schemars(untagged)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchAudiences {
     /// Every Audience (the Owner): the word `"all"`.
     All,
     /// Only these Audience words.
     Only(Vec<Audience>),
+}
+
+impl JsonSchema for SearchAudiences {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "SearchAudiences".into()
+    }
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let list = generator.subschema_for::<Vec<Audience>>();
+        schemars::json_schema!({
+            "description": "`\"all\"` for every Audience (the Owner), or only these Audience words.",
+            "anyOf": [
+                { "type": "string", "const": "all" },
+                list
+            ]
+        })
+    }
 }
 
 impl Serialize for SearchAudiences {

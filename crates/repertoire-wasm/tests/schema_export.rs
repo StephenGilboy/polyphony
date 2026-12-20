@@ -20,10 +20,11 @@ mod schema_export {
     use std::path::Path;
 
     use repertoire_wasm::{
-        AddedSketch, Approval, BindingError, ContextWire, EnvironmentWire, LessonsAnswer, Limits,
-        MyProposal, ProposalSummary, Proposed, Published, SketchesAnswer, ThemesAnswer, ViewerWire,
+        AddedSketch, Approval, BindingError, CallerWire, ContextWire, FramedLookup, EnvironmentWire, LessonsAnswer, Limits,
+        MyProposal, ProposalSummary, Proposed, Published, SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire,
         WithdrawnRecord,
     };
+    use repertoire_core::{IndexRow, SearchScope};
     use schemars::{JsonSchema, schema_for};
 
     fn render<T: JsonSchema>() -> String {
@@ -39,14 +40,19 @@ mod schema_export {
             ("added_sketch.schema.json", render::<AddedSketch>()),
             ("approval.schema.json", render::<Approval>()),
             ("binding_error.schema.json", render::<BindingError>()),
+            ("caller_wire.schema.json", render::<CallerWire>()),
             ("context_wire.schema.json", render::<ContextWire>()),
             ("environment_wire.schema.json", render::<EnvironmentWire>()),
+            ("framed_lookup.schema.json", render::<FramedLookup>()),
+            ("index_row.schema.json", render::<IndexRow>()),
             ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
             ("my_proposal.schema.json", render::<MyProposal>()),
             ("proposal_summary.schema.json", render::<ProposalSummary>()),
             ("proposed.schema.json", render::<Proposed>()),
             ("published.schema.json", render::<Published>()),
+            ("search_scope.schema.json", render::<SearchScope>()),
+            ("search_words_answer.schema.json", render::<SearchWordsAnswer>()),
             ("sketches_answer.schema.json", render::<SketchesAnswer>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
             ("viewer_wire.schema.json", render::<ViewerWire>()),

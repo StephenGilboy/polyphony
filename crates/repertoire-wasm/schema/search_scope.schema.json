@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SearchScope",
+  "description": "Where a search looks: a table and the Audiences it may return.",
+  "type": "object",
+  "properties": {
+    "audiences": {
+      "description": "The Audiences.",
+      "$ref": "#/$defs/SearchAudiences"
+    },
+    "table": {
+      "description": "The full-text table.",
+      "$ref": "#/$defs/SearchTable"
+    }
+  },
+  "required": [
+    "table",
+    "audiences"
+  ],
+  "$defs": {
+    "Audience": {
+      "type": "string",
+      "pattern": "^(public|owner|(group|person):G-[0-9a-hjkmnp-tv-z]{10})$"
+    },
+    "SearchAudiences": {
+      "description": "`\"all\"` for every Audience (the Owner), or only these Audience words.",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "all"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Audience"
+          }
+        }
+      ]
+    },
+    "SearchTable": {
+      "description": "Which full-text table a search reads.",
+      "oneOf": [
+        {
+          "description": "`lesson_search_public`: public Lessons only, so its ranking\nstatistics hold nothing hidden.",
+          "type": "string",
+          "const": "public"
+        },
+        {
+          "description": "`lesson_search`: every published Lesson.",
+          "type": "string",
+          "const": "all"
+        }
+      ]
+    }
+  }
+}
