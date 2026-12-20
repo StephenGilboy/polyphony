@@ -72,6 +72,13 @@ describe("form and chat cases", () => {
     expect(() => checkSuiteOptions({ ...cleanSite, forms: [{ ...form, path: "/nowhere" }] })).toThrow(/form .*\/nowhere.*not in the registry/);
   });
 
+  it("given a form case whose action isn't a path, or two form cases posting to one path, then the suite refuses it", () => {
+    const f0 = cleanSite.forms[0] as (typeof cleanSite.forms)[number];
+    expect(() => checkSuiteOptions({ ...cleanSite, forms: [{ ...f0, action: "https://elsewhere.example/post" }] })).toThrow(/action .* not a path/);
+    expect(() => checkSuiteOptions({ ...cleanSite, forms: [f0, { ...f0, form: "form + form", action: f0.path }] })).toThrow(/two form cases post to/);
+    expect(() => checkSuiteOptions({ ...cleanSite, forms: [f0, { ...f0, form: "form + form", action: "/elsewhere" }] })).not.toThrow();
+  });
+
   it("given a form case with no invalid values, then the suite refuses it", () => {
     if (!form) throw new Error("no form case");
     expect(() => checkSuiteOptions({ ...cleanSite, forms: [{ ...form, invalid: {} }] })).toThrow(/no invalid values/);

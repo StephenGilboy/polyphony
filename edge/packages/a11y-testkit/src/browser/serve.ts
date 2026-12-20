@@ -64,7 +64,7 @@ export async function serveSite(context: BrowserContext, site: Site, current: Se
   const byPath = new Map(site.registry.map((e) => [e.path, e]));
   const htmlHeaders = { ...site.headers, "content-type": "text/html; charset=utf-8" };
   const assetHeaders = { "x-content-type-options": "nosniff" };
-  const forms = new Map(site.forms.map((f) => [f.path, f]));
+  const forms = new Map(site.forms.map((f) => [f.action ?? f.path, f]));
   const endpoints = new Map(site.chats.flatMap((c) => (c.endpoint ? [[c.endpoint.path, c.endpoint] as const] : [])));
   await context.route("**/*", async (route) => {
     const request = route.request();
