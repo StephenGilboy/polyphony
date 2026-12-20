@@ -5,6 +5,8 @@
 // which checks it again. Audience filters are the core's search_scope,
 // bound as one JSON parameter (json_each), never compared here.
 
+import type { IndexRow, SearchScope } from "@polyphony/repertoire";
+
 // The parts of workerd's D1 binding Repertoire uses, declared here rather
 // than pulling in @cloudflare/workers-types.
 export interface D1PreparedStatement {
@@ -19,22 +21,15 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
 }
 
-/** What index_row gave for one stored Record (the core's IndexRow). */
-export type Indexed = {
-  readonly id: string;
-  readonly audience: string;
-  readonly state: "published" | "withdrawn";
-  readonly public: boolean;
-  readonly search_text?: string | null | undefined;
-  readonly supersedes: readonly string[];
-  readonly themes: readonly string[];
-};
+/** What index_row gave for one stored Record: the binding's generated IndexRow. */
+export type Indexed = IndexRow;
 
 /**
  * The Audiences a load may return, from the core's search_scope: `"all"`
  * (the Owner: no filter) or the Audience words, bound as one JSON array.
+ * The binding's generated type, never a copy.
  */
-export type Audiences = "all" | readonly string[];
+export type Audiences = SearchScope["audiences"];
 
 /** The most incoming-link Records repertoire.read loads: 1 + 5 + 58 = MAX_RECORDS_PER_CALL (64). */
 export const READ_INCOMING_CAP = 58;
