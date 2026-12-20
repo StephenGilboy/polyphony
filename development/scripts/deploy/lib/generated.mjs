@@ -47,7 +47,7 @@ export const LABELS = { claims: "polyphony/staging/claims/v1" };
 /** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
 export const DERIVED_STAGING_PAIR = "claims";
 export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
-// turnstile-secret (CAD-0005, FU-497): production's widget secret from production's state; staging uses the committed test pair (D-267), so the row is production's only.
+// turnstile-secret (CAD-0005, FU-497; per Worker since OVT-0007): the row's own Worker's production widget secret, from production's state; staging uses the committed test pair (D-267), so the row is production's only.
 const SOURCED = new Set(["owner-totp", "turnstile-secret"]);
 const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
 /** Whether a manifest row is made in env at all (turnstile-secret: production only). */
@@ -243,7 +243,7 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = manifestProblems({ manifest, env, deployed });
@@ -266,7 +266,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
       // PLAT-0021: a Worker this run doesn't deploy gets nothing planned (its rows wait for the run that deploys it).
       if (!deployed.includes(c)) continue;
       if (SOURCED.has(r.kind)) {
-        const v = sourcedValue(r, at, { ownerTotpSecret, turnstileSecret }, problems);
+        const v = sourcedValue(r, c, at, { ownerTotpSecret, turnstileSecrets }, problems);
         if (v !== null) source(c, r.name, v);
         continue;
       }
@@ -336,10 +336,12 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
 }
 
 // A sourced row's value, or null with a problem.
-function sourcedValue(r, at, { ownerTotpSecret, turnstileSecret }, problems) {
+function sourcedValue(r, c, at, { ownerTotpSecret, turnstileSecrets }, problems) {
   if (r.kind === "turnstile-secret") {
-    const problem = turnstileKeyProblem(turnstileSecret, "production's Turnstile secret (the fermata_turnstile_secret output)");
-    if (problem === null) return turnstileSecret;
+    // The Worker's own widget's secret (D-46): never another Worker's.
+    const secret = Object.hasOwn(turnstileSecrets ?? {}, c) ? turnstileSecrets[c] : undefined;
+    const problem = turnstileKeyProblem(secret, `production's ${c} Turnstile secret (the ${c}_turnstile_secret output)`);
+    if (problem === null) return secret;
     problems.push(`${at}: ${problem}`);
     return null;
   }

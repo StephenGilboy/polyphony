@@ -352,11 +352,12 @@ access_outputs() {
     printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}},"mail_capture_address":{"sensitive":true,"value":"%s"},"storage":%s}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$MAIL_CAPTURE" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
 }
 # Production's facts as `tofu output -json` gives them (CAD-0005): Fermata's
-# Turnstile pair (the secret a sentinel: it must never be printed) and
-# production's storage ids.
+# and Overture's Turnstile pairs (OVT-0007; each secret a sentinel: it must
+# never be printed) and production's storage ids.
 TURNSTILE_SITEKEY="0x4AAAAAAAfixturesitekey$RUN_ID"
+CHAT_TURNSTILE_SITEKEY="0x4AAAAAAAfixturechatkey$RUN_ID"
 production_outputs() {
-    printf '{"fermata_turnstile_sitekey":{"sensitive":false,"value":"%s"},"fermata_turnstile_secret":{"sensitive":true,"value":"%s-turnstile-secret"},"storage":%s}' "$TURNSTILE_SITEKEY" "$SENTINEL" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
+    printf '{"fermata_turnstile_sitekey":{"sensitive":false,"value":"%s"},"fermata_turnstile_secret":{"sensitive":true,"value":"%s-turnstile-secret"},"overture_turnstile_sitekey":{"sensitive":false,"value":"%s"},"overture_turnstile_secret":{"sensitive":true,"value":"%s-chat-turnstile"},"storage":%s}' "$TURNSTILE_SITEKEY" "$SENTINEL" "$CHAT_TURNSTILE_SITEKEY" "$SENTINEL" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
 }
 # Fermata's lifetimes as the staging environment's variable holds them (OQ-03's defaults; FER-0004).
 FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}'
@@ -994,15 +995,16 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
     grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
+    grep -q "overture: deployed ${SHA_NEW:0:12}; generated OVERTURE_CHAT_SESSION_KEY$" <<<"$out" || { show "$out"; fail "Overture's line missing, or staging put a Turnstile secret (staging keeps the test pair, D-267)"; }
     then_ "Cadence holds the claims pair's private key, and Cadence, Echo and Tonic get its key set under the same kid (FU-331, TON-0005)"
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
       const files = lines.map((l) => JSON.parse(l));
       const motifs = files.filter((f) => f.CADENCE_VERIFYING_KEYS && !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
       const fail = (m) => { console.log("    " + m); process.exit(1); };
-      // Fermata (FER-0003 PR 6) has a bulk file of its own, holding neither key.
+      // Fermata (FER-0003 PR 6) and Overture (its chat session key, OVT-0007) have bulk files of their own, holding neither key.
       const others = files.filter((f) => !motifs.includes(f) && f !== cadence);
-      if (files.length !== 4 || motifs.length !== 2 || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
+      if (files.length !== 5 || motifs.length !== 2 || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
       const priv = JSON.parse(cadence.CADENCE_SIGNING_KEY);
       const set = JSON.parse(cadence.CADENCE_VERIFYING_KEYS);
       if (JSON.stringify(Object.keys(priv).sort()) !== JSON.stringify(["crv", "d", "kid", "kty", "x"])) fail("private key shape");
@@ -1060,7 +1062,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     given "a staging plan with no changes, and Echo, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
@@ -1081,7 +1083,7 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_cl
     given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"}]'
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
     : >"$FAKE_PNPM_BULK"
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
@@ -1163,6 +1165,8 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     use_fake_pnpm
     export FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
     : >"$FAKE_PNPM_CONFIGS"
+    export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-production.log"
+    : >"$FAKE_PNPM_BULK"
     # The bootstrap's TOTP secret, base32 as Fermata needs it (made up; built in two halves for gitleaks).
     local totp="GEZDGNBVGY3TQOJQ""MFRGGZDFMZTWQ2LK"
     export POLYPHONY_OWNER_TOTP_SECRET="$totp"
@@ -1182,6 +1186,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q '^## Production dry run' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "no dry-run block in the summary"; }
     grep -q '^dry-run: fermata: config resolved; would write .*SIGN_IN_LINK_KEY' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Fermata's line isn't in the summary"; }
     grep -q '^dry-run: cadence: config resolved; would write CADENCE_SIGNING_KEY' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Cadence's line isn't in the summary"; }
+    grep -q '^dry-run: overture: config resolved; would write .*CHAT_TURNSTILE_SECRET' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Overture's line (its chat secrets, OVT-0007) isn't in the summary"; }
     no_sentinel "$(cat "$GITHUB_STEP_SUMMARY")"
     if grep -qF "$totp" "$GITHUB_STEP_SUMMARY" || grep -q '::add-mask::' "$GITHUB_STEP_SUMMARY"; then fail "a value or a mask line reached the summary"; fi
     for c in "${PRODUCTION_WORKERS[@]}"; do
@@ -1195,6 +1200,14 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
     grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
     grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"
+    then_ "each Worker gets its own widget's secret: Fermata's TURNSTILE_SECRET and Overture's CHAT_TURNSTILE_SECRET (OVT-0007, D-46)"
+    node -e '
+      const files = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+      const fermata = files.find((f) => "TURNSTILE_SECRET" in f), overture = files.find((f) => "CHAT_TURNSTILE_SECRET" in f);
+      if (!fermata || !overture || fermata === overture) { console.log("    expected a Turnstile secret in Fermata'"'"'s and in Overture'"'"'s bulk file"); process.exit(1); }
+      if (fermata.TURNSTILE_SECRET !== process.argv[2] + "-turnstile-secret" || overture.CHAT_TURNSTILE_SECRET !== process.argv[2] + "-chat-turnstile") { console.log("    a Worker got another widget'"'"'s secret"); process.exit(1); }
+    ' "$FAKE_PNPM_BULK" "$SENTINEL" || fail "the Turnstile secrets went to the wrong Workers"
+    unset FAKE_PNPM_BULK
     grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's D1 id wasn't filled from production's storage output"
     if grep -q 'polyphony-motif-echo-production' "$FAKE_PNPM_CONFIGS"; then fail "a production config binds Echo"; fi
     then_ "the live checks' unauthenticated subset runs: the smoke checks and production-routes pass, and no access scenario runs"
