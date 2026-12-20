@@ -118,6 +118,32 @@ mod elicitation_form {
     }
 
     #[test]
+    fn a_tool_result_of_any_kind_is_read_and_its_form_checked() {
+        let ok = r#"{"kind":"ok","content":[{"type":"text","text":"hi"}]}"#;
+        assert!(matches!(
+            ToolResult::from_json(ok),
+            Ok(ToolResult::Ok { .. })
+        ));
+        let form = every_kind().to_string();
+        assert!(matches!(
+            ToolResult::from_json(&form),
+            Ok(ToolResult::InputRequired(_))
+        ));
+        let linked = result_with(
+            json!({"f": {"type": "boolean", "title": "see https://x.example"}}),
+            json!([]),
+        );
+        assert_eq!(
+            ToolResult::from_json(&linked.to_string()),
+            Err(CounterpointError::InvalidForm { why: F::Link })
+        );
+        assert!(matches!(
+            ToolResult::from_json(r#"{"kind":"maybe"}"#),
+            Err(CounterpointError::MalformedToolResult { .. })
+        ));
+    }
+
+    #[test]
     fn reading_another_kind_as_input_required_is_not_input_required() {
         let ok = json!({"kind": "ok", "content": []});
         assert_eq!(read(&ok), Err(CounterpointError::NotInputRequired));
@@ -195,7 +221,14 @@ mod elicitation_form {
 
     #[test]
     fn control_and_bidi_characters_are_refused() {
-        for bad in ["a\u{0}b", "a\u{1b}[31m", "a\u{7f}", "a\u{202E}b", "a\u{2066}b", "a\u{85}b"] {
+        for bad in [
+            "a\u{0}b",
+            "a\u{1b}[31m",
+            "a\u{7f}",
+            "a\u{202E}b",
+            "a\u{2066}b",
+            "a\u{85}b",
+        ] {
             assert_eq!(check_form_text(bad), Err(F::ControlCharacter), "{bad:?}");
         }
     }
@@ -210,7 +243,11 @@ mod elicitation_form {
             json!({"f": {"type": "string", "title": "T", "max_length": 50, "default": link}}),
         ];
         for fields in cases {
-            assert_eq!(refusal(&result_with(fields.clone(), json!([]))), F::Link, "{fields}");
+            assert_eq!(
+                refusal(&result_with(fields.clone(), json!([]))),
+                F::Link,
+                "{fields}"
+            );
         }
     }
 
@@ -224,7 +261,9 @@ mod elicitation_form {
         // text is long enough; the message rule is checked on the form.
         assert!(matches!(
             read(&with_message(&over)),
-            Err(CounterpointError::InvalidForm { why: F::MessageTooLong })
+            Err(CounterpointError::InvalidForm {
+                why: F::MessageTooLong
+            })
         ));
     }
 
@@ -234,15 +273,25 @@ mod elicitation_form {
         let many = (0..=MAX_FORM_FIELDS)
             .map(|i| (format!("f{i}"), json!({"type": "boolean", "title": "T"})))
             .collect::<serde_json::Map<_, _>>();
-        assert_eq!(refusal(&result_with(Value::Object(many), json!([]))), F::FieldCount);
-        for title in [String::new(), " ".into(), "t".repeat(MAX_FORM_TITLE_CHARS + 1)] {
+        assert_eq!(
+            refusal(&result_with(Value::Object(many), json!([]))),
+            F::FieldCount
+        );
+        for title in [
+            String::new(),
+            " ".into(),
+            "t".repeat(MAX_FORM_TITLE_CHARS + 1),
+        ] {
             let f = json!({"f": {"type": "boolean", "title": title}});
             assert_eq!(refusal(&result_with(f, json!([]))), F::BadTitle);
         }
         let ok = json!({"f": {"type": "boolean", "title": "t".repeat(MAX_FORM_TITLE_CHARS)}});
         assert!(read(&result_with(ok, json!([]))).is_ok());
         let long = json!({"f": {"type": "boolean", "title": "T", "description": "d".repeat(MAX_FORM_DESCRIPTION_CHARS + 1)}});
-        assert_eq!(refusal(&result_with(long, json!([]))), F::DescriptionTooLong);
+        assert_eq!(
+            refusal(&result_with(long, json!([]))),
+            F::DescriptionTooLong
+        );
     }
 
     #[test]
@@ -264,36 +313,54 @@ mod elicitation_form {
             json!({"type": "string", "title": "T", "max_length": MAX_FORM_STRING_CHARS + 1}),
             json!({"type": "string", "title": "T", "max_length": 5, "min_length": 6}),
         ] {
-            assert_eq!(refusal(&result_with(json!({"f": f}), json!([]))), F::StringBounds, "{f}");
+            assert_eq!(
+                refusal(&result_with(json!({"f": f}), json!([]))),
+                F::StringBounds,
+                "{f}"
+            );
         }
         for f in [
             json!({"type": "string", "title": "T", "max_length": 3, "default": "four"}),
             json!({"type": "string", "title": "T", "max_length": 9, "min_length": 3, "default": "ab"}),
         ] {
-            assert_eq!(refusal(&result_with(json!({"f": f}), json!([]))), F::DefaultOutOfRange, "{f}");
+            assert_eq!(
+                refusal(&result_with(json!({"f": f}), json!([]))),
+                F::DefaultOutOfRange,
+                "{f}"
+            );
         }
-        let edge = json!({"f": {"type": "string", "title": "T", "max_length": MAX_FORM_STRING_CHARS}});
+        let edge =
+            json!({"f": {"type": "string", "title": "T", "max_length": MAX_FORM_STRING_CHARS}});
         assert!(read(&result_with(edge, json!([]))).is_ok());
     }
 
     #[test]
     fn integer_bounds_and_defaults_stay_in_order_and_in_javascripts_safe_range() {
         let at = MAX_FORM_INTEGER;
-        let ok = json!({"type": "integer", "title": "T", "minimum": -at, "maximum": at, "default": at});
+        let ok =
+            json!({"type": "integer", "title": "T", "minimum": -at, "maximum": at, "default": at});
         assert!(read(&result_with(json!({"f": ok}), json!([]))).is_ok());
         for f in [
             json!({"type": "integer", "title": "T", "minimum": at + 1}),
             json!({"type": "integer", "title": "T", "maximum": -at - 1}),
             json!({"type": "integer", "title": "T", "minimum": 5, "maximum": 4}),
         ] {
-            assert_eq!(refusal(&result_with(json!({"f": f}), json!([]))), F::IntegerBounds, "{f}");
+            assert_eq!(
+                refusal(&result_with(json!({"f": f}), json!([]))),
+                F::IntegerBounds,
+                "{f}"
+            );
         }
         for f in [
             json!({"type": "integer", "title": "T", "default": at + 1}),
             json!({"type": "integer", "title": "T", "minimum": 1, "default": 0}),
             json!({"type": "integer", "title": "T", "maximum": 1, "default": 2}),
         ] {
-            assert_eq!(refusal(&result_with(json!({"f": f}), json!([]))), F::DefaultOutOfRange, "{f}");
+            assert_eq!(
+                refusal(&result_with(json!({"f": f}), json!([]))),
+                F::DefaultOutOfRange,
+                "{f}"
+            );
         }
     }
 
@@ -304,14 +371,20 @@ mod elicitation_form {
                 .map(|i| json!({"value": format!("v{i}"), "title": "V"}))
                 .collect::<Vec<_>>()
         };
-        for (options, why) in [(opts(0), F::OptionCount), (opts(MAX_FORM_OPTIONS + 1), F::OptionCount)] {
+        for (options, why) in [
+            (opts(0), F::OptionCount),
+            (opts(MAX_FORM_OPTIONS + 1), F::OptionCount),
+        ] {
             let f = json!({"f": {"type": "choice", "title": "T", "options": options}});
             assert_eq!(refusal(&result_with(f, json!([]))), why);
         }
         let dup = json!({"f": {"type": "choice", "title": "T", "options": [{"value": "a", "title": "A"}, {"value": "a", "title": "B"}]}});
         assert_eq!(refusal(&result_with(dup, json!([]))), F::DuplicateOption);
         let outside = json!({"f": {"type": "choice", "title": "T", "options": [{"value": "a", "title": "A"}], "default": "b"}});
-        assert_eq!(refusal(&result_with(outside, json!([]))), F::DefaultNotAnOption);
+        assert_eq!(
+            refusal(&result_with(outside, json!([]))),
+            F::DefaultNotAnOption
+        );
         let at = json!({"f": {"type": "choice", "title": "T", "options": opts(MAX_FORM_OPTIONS)}});
         assert!(read(&result_with(at, json!([]))).is_ok());
     }
@@ -319,7 +392,10 @@ mod elicitation_form {
     #[test]
     fn required_names_only_fields_the_form_has() {
         let f = json!({"ok": {"type": "boolean", "title": "OK"}});
-        assert_eq!(refusal(&result_with(f, json!(["missing"]))), F::UnknownRequired);
+        assert_eq!(
+            refusal(&result_with(f, json!(["missing"]))),
+            F::UnknownRequired
+        );
     }
 
     #[test]
@@ -364,9 +440,18 @@ mod elicitation_form {
         let secret = "SECRET-TOKEN-xyz";
         let cases = [
             with_message(&format!("{secret} https://evil")),
-            result_with(json!({"f": {"type": "boolean", "title": format!("{secret} www.e.x")}}), json!([])),
-            result_with(json!({"f": {"type": "string", "title": "T", "max_length": 3, "default": secret}}), json!([])),
-            result_with(json!({"f": {"type": "boolean", "title": "T"}}), json!([secret])),
+            result_with(
+                json!({"f": {"type": "boolean", "title": format!("{secret} www.e.x")}}),
+                json!([]),
+            ),
+            result_with(
+                json!({"f": {"type": "string", "title": "T", "max_length": 3, "default": secret}}),
+                json!([]),
+            ),
+            result_with(
+                json!({"f": {"type": "boolean", "title": "T"}}),
+                json!([secret]),
+            ),
         ];
         for v in cases {
             let e = read(&v).unwrap_err();
@@ -379,11 +464,13 @@ mod elicitation_form {
 
     #[test]
     fn given_a_request_state_over_its_limit_or_not_printable_ascii_then_it_is_refused() {
-        let with_state = |s: &str| json!({
-            "kind": "input_required",
-            "requests": {"a": {"message": "m", "fields": {"f": {"type": "boolean", "title": "T"}}}},
-            "request_state": s,
-        });
+        let with_state = |s: &str| {
+            json!({
+                "kind": "input_required",
+                "requests": {"a": {"message": "m", "fields": {"f": {"type": "boolean", "title": "T"}}}},
+                "request_state": s,
+            })
+        };
         let at = "s".repeat(MAX_REQUEST_STATE_BYTES);
         assert!(read(&with_state(&at)).is_ok());
         for bad in [

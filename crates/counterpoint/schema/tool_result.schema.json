@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ToolResult",
-  "description": "A Tool result: what a Motif returns for a Tool call, tagged by `kind`\n(`ok` or `err`).\n\nThe text and message are typed here, not bounded or filtered: they come\nfrom a Motif and must be checked before they reach a model.",
+  "description": "What a Motif returns for a Tool call, tagged by kind: ok, err or input_required.",
   "oneOf": [
     {
       "description": "The call succeeded.",
@@ -48,9 +48,55 @@
         "code",
         "message"
       ]
+    },
+    {
+      "description": "The Tool asks the person for a form before it completes.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "input_required"
+        },
+        "request_state": {
+          "description": "Opaque printable ASCII the client returns unchanged on the retried call.",
+          "type": "string"
+        },
+        "requests": {
+          "description": "The forms, by key (1 to 4).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FormRequest"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "requests",
+        "request_state"
+      ]
     }
   ],
   "$defs": {
+    "ChoiceOption": {
+      "description": "One option of a choice field.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "description": "The title the person sees.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The value an answer carries: 1 to 32 of a-z, 0-9, _, starting with a letter.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "title"
+      ]
+    },
     "Content": {
       "description": "One piece of a Tool result's content, in MCP's content shape.",
       "oneOf": [
@@ -73,6 +119,225 @@
             "text"
           ]
         }
+      ]
+    },
+    "FormField": {
+      "description": "One field of a form: a boolean, an integer, a string with no format, or a titled single choice.",
+      "oneOf": [
+        {
+          "description": "Yes or no.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "The pre-filled value, if any.",
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
+            },
+            "description": {
+              "description": "More words, if any.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "title": {
+              "description": "What the person sees.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title"
+          ]
+        },
+        {
+          "description": "A whole number within optional bounds, each within 2^53 - 1.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "The pre-filled value, if any.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "default": null
+            },
+            "description": {
+              "description": "More words, if any.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "maximum": {
+              "description": "The largest value, if any.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "default": null
+            },
+            "minimum": {
+              "description": "The smallest value, if any.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "default": null
+            },
+            "title": {
+              "description": "What the person sees.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "integer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title"
+          ]
+        },
+        {
+          "description": "Free text of at most max_length characters, with no format.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "The pre-filled text, if any.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "description": {
+              "description": "More words, if any.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "max_length": {
+              "description": "The most characters.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "min_length": {
+              "description": "The fewest characters, if any.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "default": null,
+              "minimum": 0
+            },
+            "title": {
+              "description": "What the person sees.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "max_length"
+          ]
+        },
+        {
+          "description": "One of a list of titled options.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "The pre-selected value, if any.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "description": {
+              "description": "More words, if any.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "options": {
+              "description": "The options.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChoiceOption"
+              }
+            },
+            "title": {
+              "description": "What the person sees.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "choice"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "options"
+          ]
+        }
+      ]
+    },
+    "FormRequest": {
+      "description": "One form: the message, the fields by name, and the names the person must fill in.",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "The fields, by name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FormField"
+          }
+        },
+        "message": {
+          "description": "What the person reads.",
+          "type": "string"
+        },
+        "required": {
+          "description": "The fields the person must fill in.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "message",
+        "fields"
       ]
     },
     "ToolErrorCode": {

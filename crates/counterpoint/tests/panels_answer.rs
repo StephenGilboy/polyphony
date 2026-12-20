@@ -132,7 +132,12 @@ mod panels_answer {
         let r = ToolResult::InputRequired(form);
         let mut n = 0;
         for k in shipped().kinds() {
-            assert_eq!(check_panel_answer(k, &r), Err(R::InputRequired), "{}", k.name());
+            assert_eq!(
+                check_panel_answer(k, &r),
+                Err(R::InputRequired),
+                "{}",
+                k.name()
+            );
             n += 1;
         }
         assert!(n > 0);

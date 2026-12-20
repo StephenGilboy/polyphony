@@ -108,6 +108,17 @@ impl JsonSchema for ToolResult {
 }
 
 impl ToolResult {
+    /// Reads a Tool result of any kind from JSON text: of the wire shape
+    /// (`MalformedToolResult`, position only) and, for an input-required
+    /// result, passing every form rule (`InvalidForm` with a fixed reason,
+    /// the whole-result size included). No error carries the text. The
+    /// caller bounds the text's length first, as for any Motif answer.
+    pub fn from_json(text: &str) -> Result<Self, CounterpointError> {
+        let raw: RawToolResult =
+            serde_json::from_str(text).map_err(|e| CounterpointError::malformed_tool_result(&e))?;
+        Self::try_from(raw)
+    }
+
     /// Reads an input-required Tool result from JSON text: at most
     /// [`MAX_INPUT_REQUIRED_BYTES`] (`InputRequiredTooLarge`, checked before
     /// any parse), of the wire shape (`MalformedToolResult`, position only),
@@ -117,9 +128,7 @@ impl ToolResult {
         if text.len() > MAX_INPUT_REQUIRED_BYTES {
             return Err(CounterpointError::InputRequiredTooLarge { len: text.len() });
         }
-        let raw: RawToolResult =
-            serde_json::from_str(text).map_err(|e| CounterpointError::malformed_tool_result(&e))?;
-        match Self::try_from(raw)? {
+        match Self::from_json(text)? {
             Self::InputRequired(input) => Ok(input),
             Self::Ok { .. } | Self::Err { .. } => Err(CounterpointError::NotInputRequired),
         }

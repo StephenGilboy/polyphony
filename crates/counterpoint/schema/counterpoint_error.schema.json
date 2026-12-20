@@ -1457,6 +1457,113 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "An input-required Tool result's form or request state breaks a rule\n(CTR-0010). Holds a fixed reason only, never the form's text.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "why": {
+              "description": "Why it was refused.",
+              "$ref": "#/$defs/FormRefusal"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidForm"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "An input-required Tool result's JSON is longer than\n`MAX_INPUT_REQUIRED_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The text's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InputRequiredTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool result is not JSON of its shape. Holds the position only,\nnever the parser's message.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "description": "What kind of JSON error it was.",
+              "$ref": "#/$defs/JsonErrorCategory"
+            },
+            "column": {
+              "description": "Column of the error, from 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "line": {
+              "description": "Line of the error, from 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "line",
+            "column",
+            "category"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedToolResult"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool result read as input-required is of another kind.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "NotInputRequired"
+        }
+      },
+      "required": [
+        "type"
+      ]
     }
   ],
   "$defs": {
@@ -1535,6 +1642,101 @@
       "type": "string",
       "maxLength": 17,
       "pattern": "^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"
+    },
+    "FormRefusal": {
+      "description": "Why a form or a request state was refused: a fixed reason, never any of\nthe form's text.",
+      "oneOf": [
+        {
+          "description": "The result asks for no form, or for more than [`MAX_INPUT_REQUESTS`].",
+          "type": "string",
+          "const": "request_count"
+        },
+        {
+          "description": "A form's key, a field's name or an option's value is not 1 to 32\ncharacters of `a-z`, `0-9` and `_`, starting with a letter.",
+          "type": "string",
+          "const": "bad_name"
+        },
+        {
+          "description": "A form's message is empty or only whitespace.",
+          "type": "string",
+          "const": "empty_message"
+        },
+        {
+          "description": "A form's message is over [`MAX_FORM_MESSAGE_CHARS`] characters.",
+          "type": "string",
+          "const": "message_too_long"
+        },
+        {
+          "description": "A form has no field, or more than [`MAX_FORM_FIELDS`].",
+          "type": "string",
+          "const": "field_count"
+        },
+        {
+          "description": "A title is empty, only whitespace or over [`MAX_FORM_TITLE_CHARS`].",
+          "type": "string",
+          "const": "bad_title"
+        },
+        {
+          "description": "A description is over [`MAX_FORM_DESCRIPTION_CHARS`] characters.",
+          "type": "string",
+          "const": "description_too_long"
+        },
+        {
+          "description": "Text holds a link: `://`, or `www.` or a URL scheme at the start of a\nword.",
+          "type": "string",
+          "const": "link"
+        },
+        {
+          "description": "Text holds a control character (other than a newline, carriage\nreturn or tab) or a bidi control.",
+          "type": "string",
+          "const": "control_character"
+        },
+        {
+          "description": "A string field's lengths are out of order or out of range.",
+          "type": "string",
+          "const": "string_bounds"
+        },
+        {
+          "description": "An integer field's bounds are out of order or past\n[`MAX_FORM_INTEGER`].",
+          "type": "string",
+          "const": "integer_bounds"
+        },
+        {
+          "description": "A default is outside its field's bounds or lengths.",
+          "type": "string",
+          "const": "default_out_of_range"
+        },
+        {
+          "description": "A choice field has no option, or more than [`MAX_FORM_OPTIONS`].",
+          "type": "string",
+          "const": "option_count"
+        },
+        {
+          "description": "A choice field lists the same value twice.",
+          "type": "string",
+          "const": "duplicate_option"
+        },
+        {
+          "description": "A choice field's default is not one of its options.",
+          "type": "string",
+          "const": "default_not_an_option"
+        },
+        {
+          "description": "`required` names a field the form doesn't have.",
+          "type": "string",
+          "const": "unknown_required"
+        },
+        {
+          "description": "The request state is empty, over [`MAX_REQUEST_STATE_BYTES`], or not\nprintable ASCII.",
+          "type": "string",
+          "const": "bad_request_state"
+        },
+        {
+          "description": "The result as JSON is over [`MAX_INPUT_REQUIRED_BYTES`].",
+          "type": "string",
+          "const": "too_large"
+        }
+      ]
     },
     "JsonErrorCategory": {
       "description": "What kind of JSON error made a Tool manifest or a UI resource malformed.",

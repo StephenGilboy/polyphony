@@ -546,7 +546,9 @@ fn field(raw: RawFormField) -> Result<FormField, FormRefusal> {
                 return Err(FormRefusal::IntegerBounds);
             }
             if let Some(d) = default
-                && (!safe(d) || minimum.is_some_and(|lo| d < lo) || maximum.is_some_and(|hi| d > hi))
+                && (!safe(d)
+                    || minimum.is_some_and(|lo| d < lo)
+                    || maximum.is_some_and(|hi| d > hi))
             {
                 return Err(FormRefusal::DefaultOutOfRange);
             }
@@ -747,7 +749,11 @@ fn mcp_field(f: &FormField) -> Value {
         } => {
             s.insert("type".into(), "integer".into());
             put_text(&mut s, title, description.as_deref());
-            for (k, v) in [("minimum", minimum), ("maximum", maximum), ("default", default)] {
+            for (k, v) in [
+                ("minimum", minimum),
+                ("maximum", maximum),
+                ("default", default),
+            ] {
                 if let Some(v) = v {
                     s.insert(k.into(), (*v).into());
                 }
