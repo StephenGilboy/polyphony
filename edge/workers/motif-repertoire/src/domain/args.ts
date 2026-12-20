@@ -17,18 +17,15 @@ export type Args =
 export type ArgCaps = { readonly id: number | undefined; readonly words: number | undefined };
 
 /**
- * The most Themes one search may filter by: the vocabulary's own cap
- * (repertoire-core's MAX_VOCABULARY), a structural bound only. Which
- * Themes are known is the core's answer (tools.ts, knownThemes).
+ * A non-empty list of distinct well-formed strings. Which are Themes is the
+ * core's vocabulary's to say (tools.ts, knownThemes), so distinct and known
+ * also bounds the list to the vocabulary's size; the 64 KiB argument bound
+ * holds it until then.
  */
-export const MAX_SEARCH_THEMES = 64;
-
-/** A non-empty list of distinct well-formed strings, at most MAX_SEARCH_THEMES; each is checked against the vocabulary later. */
 function themeList(v: unknown): v is string[] {
   return (
     Array.isArray(v) &&
     v.length > 0 &&
-    v.length <= MAX_SEARCH_THEMES &&
     v.every((t) => typeof t === "string" && t.isWellFormed()) &&
     new Set(v).size === v.length
   );
