@@ -902,7 +902,7 @@ fix_world() {
     commit_all "docs(FU-801): notes and code review"
 }
 
-fix_dry() { PR_TITLE="${PR_TITLE:-$FIX_TITLE}" dry "$@"; }
+fix_dry() { PR_TITLE="${PR_TITLE:-$FIX_TITLE}" dry; }
 
 given_a_reviewed_fix_pr_when_it_is_dry_run_then_it_passes_with_a_follow_up_message() {
     fix_world fix-ok
