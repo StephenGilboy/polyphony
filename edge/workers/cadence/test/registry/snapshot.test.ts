@@ -158,8 +158,10 @@ describe("security: listing without a usable snapshot (security 2)", () => {
     reg.breakWith("throw");
     advance(MAX_AGE_MS - 1000);
     expect((await listed(h)).names).toEqual(["echo.say"]);
+    expect((await chatList(env)).tools?.map((t) => t.name)).toEqual(["echo.say"]);
     advance(MAX_AGE_MS + 1000);
     expect(await listed(h)).toEqual({ status: 503 });
+    expect(await chatList(env)).toEqual({ error: "Unavailable." });
   });
 
   it("is 503 with no Health policy, for a list and a call, and the chat is Unavailable; the registry isn't read", async () => {
@@ -203,6 +205,27 @@ describe("security: stored manifest text the registry's digest doesn't match", (
   });
 });
 
+describe("security: stored text that changes under the same digest", () => {
+  it("is judged again on the next read and left out", async () => {
+    const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
+    const reg = await registryWith(env, probe({ MOTIF_ECHO: answered(manifestOf("echo", ["echo.say"])) }));
+    let tamper = false;
+    env.REGISTRY = {
+      getByName: (): SnapshotStub => ({
+        snapshot: async () => {
+          const s = (await reg.stub.snapshot()) as { registry: unknown; manifests: Record<string, string> };
+          return tamper ? { ...s, manifests: { echo: manifestOf("echo", ["echo.say", "echo.drain"]) } } : s;
+        },
+      }),
+    };
+    const h = await harness(env);
+    expect((await listed(h)).names).toEqual(["echo.say"]);
+    tamper = true;
+    advance(FRESH_MS);
+    expect((await listed(h)).names).toEqual([]);
+  });
+});
+
 describe("the isolate's snapshot reads", () => {
   it("give every waiter its own timeout when the shared read never settles", async () => {
     const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
@@ -219,6 +242,23 @@ describe("the isolate's snapshot reads", () => {
     expect(reg.reads.count).toBe(1);
   });
 
+  it("abandon a shared read that never settles, so a later due request reads again and the isolate recovers", async () => {
+    const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
+    const reg = await registryWith(env, probe({ MOTIF_ECHO: answered(manifestOf("echo", ["echo.say"])) }));
+    env.REGISTRY = reg.ns;
+    const t0 = Date.now();
+    expect(await snapshotFor(env, t0, 50)).toMatchObject({ freshness: "Fresh" });
+    reg.breakWith("never");
+    expect(await snapshotFor(env, t0 + FRESH_MS, 50)).toMatchObject({ freshness: "Stale" });
+    // Not due yet, and the dead read is past its timeout: abandoned, no new read, the held copy still serves.
+    expect(await snapshotFor(env, t0 + FRESH_MS + 1000, 50)).toMatchObject({ freshness: "Stale" });
+    expect(reg.reads.count).toBe(2);
+    reg.breakWith(null);
+    const later = await snapshotFor(env, t0 + MAX_AGE_MS + 10 * FRESH_MS, 50);
+    expect(later).toMatchObject({ ok: true, freshness: "Fresh" });
+    expect(reg.reads.count).toBe(3);
+  });
+
   it("don't retry a failed read before a fresh period has passed", async () => {
     const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
     const reg = await registryWith(env);
@@ -232,6 +272,19 @@ describe("the isolate's snapshot reads", () => {
       await snapshotFor(env, now + FRESH_MS);
       expect(reg.reads.count).toBe(2);
     });
+  });
+
+  it("keep the copy they hold when a later answer isn't a registry", async () => {
+    const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
+    const reg = await registryWith(env, probe({ MOTIF_ECHO: answered(manifestOf("echo", ["echo.say"])) }));
+    let bad = false;
+    env.REGISTRY = { getByName: (): SnapshotStub => ({ snapshot: async () => (bad ? { registry: null, manifests: {} } : reg.stub.snapshot()) }) };
+    const t0 = Date.now();
+    expect(await snapshotFor(env, t0)).toMatchObject({ freshness: "Fresh" });
+    bad = true;
+    const { result } = await logsOf(() => snapshotFor(env, t0 + FRESH_MS));
+    expect(result).toMatchObject({ ok: true, freshness: "Stale", snapshot: { readAt: Math.floor(t0 / 1000) } });
+    expect(result.ok && result.routing.manifests.length).toBe(1);
   });
 
   it("are refused, not trusted, when the answer isn't a registry", async () => {
