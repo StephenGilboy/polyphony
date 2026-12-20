@@ -84,6 +84,7 @@ test("given a run within five minutes of another (the test token already redeeme
 test("given staging misbehaving one way, the chat check that covers it fails saying so", async () => {
   const cases = [
     ["chat-token-replays", "overture.chat-session", /replayed token answered 200/],
+    ["chat-replay-sets-session", "overture.chat-session", /replayed token answered 403 \(human\) with a session cookie/],
     ["chat-no-tool", "overture.chat-tool-question", /no tool event/],
     ["chat-any-cookie", "overture.chat-refusals", /forged cookie: 400|forged cookie: 200/],
     ["overture-unconfigured", "overture.chat-page", /answered 503/],
