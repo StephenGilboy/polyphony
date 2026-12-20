@@ -1255,3 +1255,42 @@ test("security: given --rotate of the retired backup codes, the bootstrap refuse
     assert.deepEqual(writes(w), [], `${name}: nothing written`);
   }
 });
+
+// FUG-0011 PR 1 (D-388): production's claims seed, made by the bootstrap, production's only, never shown.
+test("given a first run, production's claims seed is made once in the production environment alone, 32 random bytes of unpadded base64url, and never shown or logged", async () => {
+  const w = world();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: [] });
+  const seed = w.secrets.production.POLYPHONY_CLAIMS_SEED;
+  assert.match(seed, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(Buffer.from(seed, "base64url").length, 32);
+  for (const env of ["staging", "staging-live", "production-plan", "drift"]) assert.equal(w.secrets[env]?.POLYPHONY_CLAIMS_SEED, undefined, env);
+  assert.deepEqual(w.calls.filter((c) => c[0] === "setSecret" && c[2] === "POLYPHONY_CLAIMS_SEED").map((c) => c[1]), ["production"]);
+  assert.ok(!w.shown.join("\n").includes(seed), "never shown");
+  assert.ok(!lines.join("\n").includes(seed), "never logged");
+  assert.match(lines.join("\n"), /production claims seed: made \(never shown\).*D-388/);
+  const other = world();
+  await runBootstrap({ ...other, log: () => {}, inputs, rotate: [] });
+  assert.notEqual(other.secrets.production.POLYPHONY_CLAIMS_SEED, seed, "random: two fresh worlds make two seeds");
+});
+
+test("given a re-run, production's claims seed is kept; only --rotate claims replaces it, says nothing changes until an approved production run, and leaves every other secret", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  const seed = w.secrets.production.POLYPHONY_CLAIMS_SEED;
+  const totp = w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET;
+  w.calls.length = 0;
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  assert.equal(w.secrets.production.POLYPHONY_CLAIMS_SEED, seed);
+  assert.deepEqual(w.calls.filter((c) => c[0] === "setSecret" && c[2] === "POLYPHONY_CLAIMS_SEED"), [], "kept, not rewritten");
+  const lines = [];
+  w.shown.length = 0;
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: ["claims"] });
+  const rotated = w.secrets.production.POLYPHONY_CLAIMS_SEED;
+  assert.notEqual(rotated, seed);
+  assert.match(rotated, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET, totp, "--rotate claims leaves the TOTP secret");
+  assert.match(lines.join("\n"), /production claims seed: replaced \(never shown\); nothing changes until an approved production run.*workflow_dispatch on main \(D-388\)/);
+  assert.ok(![...w.shown, ...lines].join("\n").includes(rotated), "the new seed is never shown or logged");
+  for (const env of ["staging", "production-plan", "drift"]) assert.equal(w.secrets[env]?.POLYPHONY_CLAIMS_SEED, undefined, env);
+});

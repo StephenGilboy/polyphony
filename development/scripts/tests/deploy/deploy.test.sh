@@ -50,6 +50,8 @@ owner_subject "-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" owner@example.net >/
 # A clean environment for one job: every name the job reads holds a sentinel
 # (hosts and the Owner's identity hold usable, non-secret fixture values).
 STAGING_TOTP="JBSWY3DPEHPK3PXP""KRUGS4ZANFZSAYJA"
+# Production's claims seed (D-388): 32 bytes of unpadded base64url, made here so no file holds one.
+CLAIMS_SEED="$(node -e 'process.stdout.write(Buffer.alloc(32, 0x41).toString("base64url"))')"
 job_env() {
     local job="$1" n
     for n in $(compgen -e); do
@@ -60,6 +62,8 @@ job_env() {
     while IFS= read -r n; do export "$n=$SENTINEL-$n"; done < <(node "$DEPLOY/lib/config.mjs" names "$job")
     # FER-0012 (D-374): staging's Owner TOTP secret is the bootstrap's, base32 as Fermata needs it (made up; two halves for gitleaks).
     [[ "$job" == staging ]] && export POLYPHONY_OWNER_TOTP_SECRET="$STAGING_TOTP"
+    # FUG-0011 (D-388): production's claims seed is the bootstrap's, 32 bytes as the deploy needs it.
+    [[ "$job" == production ]] && export POLYPHONY_CLAIMS_SEED="$CLAIMS_SEED"
     export POLYPHONY_STAGING_HOST=staging.example.net POLYPHONY_STAGING_ZONE=example.net
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
@@ -782,6 +786,38 @@ security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_a
     done
 }
 
+# FUG-0011 PR 1 (D-388): the production job needs the bootstrap's claims seed before anything runs.
+security_given_production_without_its_claims_seed_or_a_malformed_one_then_it_refuses_before_anything_is_applied_or_deployed() {
+    local out case
+    for case in "no seed" "padded seed" "short seed"; do
+        given "the production job with $case"
+        job_env production
+        use_fake_pnpm
+        api "$(gh_routes)"
+        export EXPECTED_DIGEST=0000
+        case "$case" in
+            "no seed") unset POLYPHONY_CLAIMS_SEED ;;
+            "padded seed") export POLYPHONY_CLAIMS_SEED="$CLAIMS_SEED=" ;;
+            "short seed") export POLYPHONY_CLAIMS_SEED="${CLAIMS_SEED:0:42}" ;;
+        esac
+        when "production.sh runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses naming the variable only, before tofu, the promotion check or wrangler runs"
+        grep -q 'refusing to run: .*POLYPHONY_CLAIMS_SEED' <<<"$out" || { show "$out"; fail "the refusal doesn't name the seed"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+        [[ ! -s "$FAKE_PNPM_LOG" ]] || fail "wrangler ran"
+        [[ ! -s "$STUB_API_LOG" ]] || fail "an API was called"
+        no_sentinel "$out"
+        if grep -qF "${CLAIMS_SEED:0:42}" < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "a value appears in the output"; fi
+    done
+    given "the production job with its seed"
+    job_env production
+    when "its script starts (common.sh's deploy_init)"
+    out="$(run bash -c 'source "$1"; deploy_init production' _ "$DEPLOY/lib/common.sh")" || { show "$out"; fail "it refused"; }
+    then_ "the seed is masked before anything else is printed"
+    grep -qxF "::add-mask::$CLAIMS_SEED" <<<"$out" || fail "the seed isn't masked"
+}
+
 security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs() {
     local out job first
     for job in staging production; do
@@ -843,8 +879,8 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" "$envlog"; then fail "a held-back value reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" "$envlog"; then fail "a held-back value reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"
 }
@@ -1167,6 +1203,8 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     : >"$FAKE_PNPM_CONFIGS"
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-production.log"
     : >"$FAKE_PNPM_BULK"
+    export FAKE_PNPM_ENV="$SCRATCH/pnpm-production.env"
+    : >"$FAKE_PNPM_ENV"
     # The bootstrap's TOTP secret, base32 as Fermata needs it (made up; built in two halves for gitleaks).
     local totp="GEZDGNBVGY3TQOJQ""MFRGGZDFMZTWQ2LK"
     export POLYPHONY_OWNER_TOTP_SECRET="$totp"
@@ -1207,7 +1245,23 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
       if (!fermata || !overture || fermata === overture) { console.log("    expected a Turnstile secret in Fermata'"'"'s and in Overture'"'"'s bulk file"); process.exit(1); }
       if (fermata.TURNSTILE_SECRET !== process.argv[2] + "-turnstile-secret" || overture.CHAT_TURNSTILE_SECRET !== process.argv[2] + "-chat-turnstile") { console.log("    a Worker got another widget'"'"'s secret"); process.exit(1); }
     ' "$FAKE_PNPM_BULK" "$SENTINEL" || fail "the Turnstile secrets went to the wrong Workers"
-    unset FAKE_PNPM_BULK
+    then_ "production's claims pair is derived from the seed (D-388): Cadence's private half and Tonic's public set share one kid, and every half is masked before it could print"
+    node -e '
+      const files = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+      const priv = files.find((f) => "CADENCE_SIGNING_KEY" in f), pub = files.find((f) => !("CADENCE_SIGNING_KEY" in f) && "CADENCE_VERIFYING_KEYS" in f);
+      if (!priv || !pub) { console.log("    expected the claims pair in Cadence'"'"'s and Tonic'"'"'s bulk files"); process.exit(1); }
+      const k = JSON.parse(priv.CADENCE_SIGNING_KEY), s = JSON.parse(pub.CADENCE_VERIFYING_KEYS).keys[0];
+      if (k.kid !== s.kid || k.x !== s.x || !/^claims-[0-9a-f]{8}$/.test(k.kid)) { console.log("    Cadence and Tonic got different halves"); process.exit(1); }
+      const out = require("fs").readFileSync(process.argv[2], "utf8");
+      for (const v of [k.d, priv.CADENCE_SIGNING_KEY, pub.CADENCE_VERIFYING_KEYS]) if (!out.includes(`::add-mask::${v}\n`)) { console.log("    a half of the claims pair was not masked"); process.exit(1); }
+      if (out.split("\n").some((l) => !l.startsWith("::add-mask::") && l.includes(k.d))) { console.log("    the private half was printed"); process.exit(1); }
+    ' "$FAKE_PNPM_BULK" <(printf '%s\n' "$out") || fail "the claims pair wasn't derived, matched or masked"
+    then_ "the seed never reaches wrangler's environment, by name or by value"
+    [[ -s "$FAKE_PNPM_ENV" ]] || fail "wrangler didn't run"
+    if grep -E '^POLYPHONY_CLAIMS_SEED=' "$FAKE_PNPM_ENV" >/dev/null; then fail "the seed's name reached wrangler"; fi
+    if grep -qF "$CLAIMS_SEED" "$FAKE_PNPM_ENV" "$FAKE_PNPM_LOG"; then fail "the seed reached wrangler's environment or arguments"; fi
+    if grep -qF "$CLAIMS_SEED" <<<"$(grep -v '^::add-mask::' <<<"$out")"; then fail "the seed was printed"; fi
+    unset FAKE_PNPM_BULK FAKE_PNPM_ENV
     grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's D1 id wasn't filled from production's storage output"
     if grep -q 'polyphony-motif-echo-production' "$FAKE_PNPM_CONFIGS"; then fail "a production config binds Echo"; fi
     then_ "the live checks' unauthenticated subset runs: the smoke checks and production-routes pass, and no access scenario runs"
@@ -1366,6 +1420,7 @@ scenarios=(
     security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_and_production_refuse_before_anything_is_applied_or_deployed
+    security_given_production_without_its_claims_seed_or_a_malformed_one_then_it_refuses_before_anything_is_applied_or_deployed
     security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
     security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_or_totp
     security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed
