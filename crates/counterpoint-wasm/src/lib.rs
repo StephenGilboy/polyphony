@@ -95,10 +95,12 @@ struct Limits {
     pending_lifetime_secs: u64,
     backup_set_size: usize,
     backup_code_chars: usize,
+    max_probe_timeout_ms: u32,
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
-/// Pending owner grant's lifetime and a backup set's shape, so TypeScript refuses
+/// Pending owner grant's lifetime, a backup set's shape and the Health
+/// policy's longest probe timeout, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -118,5 +120,6 @@ pub fn limits() -> String {
         pending_lifetime_secs: counterpoint::PENDING_LIFETIME_SECS,
         backup_set_size: counterpoint::BACKUP_SET_SIZE,
         backup_code_chars: counterpoint::BACKUP_CODE_CHARS,
+        max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
     })
 }

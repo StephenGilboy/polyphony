@@ -29,7 +29,7 @@ pub use breaker::{
     CallFailure, IsolateBreaker, IsolateBreakers, OpenBreaker, breaker_allows, breaker_step,
 };
 pub use fold::fold;
-pub use policy::{HealthPolicy, HealthPolicyFields};
+pub use policy::{HealthPolicy, HealthPolicyFields, MAX_PROBE_TIMEOUT_MS};
 pub use probe::judge_probe;
 pub use registry::{HistoryEntry, MAX_HISTORY, MAX_REGISTRY_VERSION, Registry};
 pub use types::{

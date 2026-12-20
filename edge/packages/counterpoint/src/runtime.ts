@@ -38,6 +38,7 @@ export type Limits = {
   readonly pending_lifetime_secs: number;
   readonly backup_set_size: number;
   readonly backup_code_chars: number;
+  readonly max_probe_timeout_ms: number;
 };
 
 /** Which of Counterpoint's byte limits a string is checked against. */
