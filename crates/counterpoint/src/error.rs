@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::access_assertion::AccessRefusal;
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::lifetime::LifetimeRefusal;
+use crate::panels::PanelBlockRefusal;
 use crate::scope::Scope;
 use crate::version::ContractVersion;
 use crate::view::ViewUri;
@@ -201,7 +202,8 @@ pub enum CounterpointError {
     /// A Motif id is already bound to an accepted manifest.
     #[error("motif {0} is already bound")]
     MotifAlreadyBound(MotifId),
-    /// A Motif id is reserved for Cadence's own Tools (D-61).
+    /// A Motif id is reserved: `cadence` for Cadence's own Tools (D-61),
+    /// `site` for Overture's own Panel kinds (CTR-0009).
     #[error("motif {0} is reserved")]
     ReservedMotif(MotifId),
     /// An email address is not one Counterpoint accepts (D-197). Holds our
@@ -332,6 +334,70 @@ pub enum CounterpointError {
         /// Why it was refused.
         reason: LifetimeRefusal,
     },
+    /// The Panel vocabulary breaks a rule (CTR-0009): names the kind, cut
+    /// to [`MAX_ECHO_CHARS`] characters (none when the file itself is
+    /// malformed), and our own reason.
+    #[error("invalid panel vocabulary ({kind:?}): {why}")]
+    InvalidPanelVocabulary {
+        /// The kind's name, cut, if the entry was read.
+        kind: Option<String>,
+        /// Why it was refused.
+        why: &'static str,
+    },
+    /// A Page's Panel Block is not a listed kind with arguments within its
+    /// bounds (CTR-0009). Names the Block's position among the Page's
+    /// Blocks, from 0, and a fixed reason; never the Page's text.
+    #[error("invalid panel block at {at}: {why:?}")]
+    InvalidPanelBlock {
+        /// The Block's position, from 0.
+        at: u32,
+        /// Why it was refused.
+        why: PanelBlockRefusal,
+    },
+    /// A Page has more than `MAX_PAGE_BLOCKS` Blocks.
+    #[error("too many page blocks ({count})")]
+    TooManyPageBlocks {
+        /// How many Blocks it has.
+        count: usize,
+    },
+    /// Page Blocks' JSON is longer than `MAX_PAGE_BLOCKS_BYTES`.
+    #[error("page blocks too large ({len} bytes)")]
+    PageBlocksTooLarge {
+        /// The text's length in bytes.
+        len: usize,
+    },
+    /// Page Blocks are not JSON of their one shape (syntax, or a missing,
+    /// unknown, repeated or wrongly typed member). Holds the position only,
+    /// never the parser's message.
+    #[error("malformed page blocks ({category:?} at line {line} column {column})")]
+    MalformedPageBlocks {
+        /// Line of the error, from 1.
+        line: usize,
+        /// Column of the error, from 1.
+        column: usize,
+        /// What kind of JSON error it was.
+        category: JsonErrorCategory,
+    },
+    /// A Panel named outside a Page (a kind and its arguments, as `copyKey`
+    /// takes them) is not a listed kind with arguments within its bounds,
+    /// or its arguments are not one JSON object with no repeated key.
+    #[error("invalid panel: {why:?}")]
+    InvalidPanel {
+        /// Why it was refused.
+        why: PanelBlockRefusal,
+    },
+    /// A Viewer tier name that isn't `public` or `owner`, or one the entry
+    /// point builds no Viewer for (v1 plans for the public tier only).
+    #[error("invalid viewer tier")]
+    InvalidViewerTier,
+    /// A Panel policy has a zero or inverted time (CTR-0009). Holds our own
+    /// reason only.
+    #[error("invalid panel policy: {0}")]
+    InvalidPanelPolicy(&'static str),
+    /// A Panel value crossing into Counterpoint (a Tool result, an outcome's
+    /// inputs) is not of its shape. Holds our own reason only, never input.
+    #[error("malformed panel value: {0}")]
+    MalformedPanelValue(&'static str),
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.
@@ -366,6 +432,17 @@ impl CounterpointError {
     pub(crate) fn malformed(error: &serde_json::Error) -> Self {
         let (line, column, category) = position(error);
         Self::MalformedManifest {
+            line,
+            column,
+            category,
+        }
+    }
+
+    /// A serde_json error reading Page Blocks, keeping its position and
+    /// category only.
+    pub(crate) fn malformed_page_blocks(error: &serde_json::Error) -> Self {
+        let (line, column, category) = position(error);
+        Self::MalformedPageBlocks {
             line,
             column,
             category,

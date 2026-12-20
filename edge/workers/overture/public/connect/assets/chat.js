@@ -10,7 +10,7 @@
 /**
  * A place the chat may link to (D-375): a whole origin when `prefix` is
  * null, otherwise the paths at or under `prefix` on that origin.
- * @typedef {{ origin: string, prefix: string | null }} LinkPlace
+ * @typedef {{ origin: string, prefix: string | null, exact?: boolean }} LinkPlace
  */
 
 /**
@@ -57,8 +57,12 @@ export function linkAllowed(u, places) {
   return places.some((p) => {
     if (p.origin !== u.origin) return false;
     if (p.prefix === null) return true;
+    // An empty prefix names no page: never read it as the whole origin (FU-784).
+    if (p.prefix === "") return false;
     const path = u.pathname;
     if (path === p.prefix) return true;
+    // FU-784: an exact place (a foreign origin's root) is that one page.
+    if (p.exact === true) return false;
     return p.prefix.endsWith("/") ? path.startsWith(p.prefix) : path.startsWith(`${p.prefix}/`);
   });
 }
@@ -503,10 +507,15 @@ export async function* readEvents(body) {
 /** The least time between two announcements (D-122). */
 export const ANNOUNCE_MS = 1000;
 
+/** How long the region stays empty before the same text is said again, so it really changes. */
+export const REFILL_MS = 50;
+
 /**
- * A polite status region's voice (D-122): never more than one update a
- * second; what arrives sooner waits, and everything waiting is said together
- * in the next update, in order.
+ * A polite status region's voice (D-122): each thing is its own update, in
+ * order, never more than one a second; what arrives sooner waits its turn
+ * (FU-198: the a11y suite hears each Tool line and paragraph once, never a
+ * run of them joined into one). The same text twice in a row is cleared,
+ * then set again a moment later, so a reader hears it again.
  * @param {{ textContent: string | null }} region
  * @param {Clock} clock
  * @returns {{ say(text: string): void }}
@@ -514,24 +523,33 @@ export const ANNOUNCE_MS = 1000;
 export function announcer(region, clock) {
   let last = -Infinity;
   /** @type {string[]} */
-  let queued = [];
+  const queued = [];
   let waiting = false;
-  const flush = () => {
+  const next = () => {
     waiting = false;
-    if (queued.length === 0) return;
-    region.textContent = queued.join(" ");
-    queued = [];
+    const text = queued.shift();
+    if (text === undefined) return;
+    if (region.textContent === text) {
+      region.textContent = "";
+      clock.setTimeout(() => {
+        region.textContent = text;
+      }, REFILL_MS);
+    } else region.textContent = text;
     last = clock.now();
+    if (queued.length > 0) {
+      waiting = true;
+      clock.setTimeout(next, ANNOUNCE_MS);
+    }
   };
   return {
     say(text) {
       queued.push(text);
       if (waiting) return;
       const wait = last + ANNOUNCE_MS - clock.now();
-      if (wait <= 0) flush();
+      if (wait <= 0) next();
       else {
         waiting = true;
-        clock.setTimeout(flush, wait);
+        clock.setTimeout(next, wait);
       }
     },
   };
@@ -587,6 +605,7 @@ export function paragraphs() {
  *   append(...nodes: (object | string)[]): void,
  *   replaceChildren(...nodes: (object | string)[]): void,
  *   focus(): void,
+ *   scrollIntoView?(options: { block: string, inline: string }): void,
  *   querySelectorAll(selectors: string): Iterable<PageElement>,
  * }} PageElement
  */
@@ -709,6 +728,9 @@ export function start(doc, win, clock) {
 
   form.hidden = false;
   examples.hidden = false;
+  // A focused question box is shown whole: WebKit reveals only the caret's
+  // line, leaving the rest of the box off screen at phone width.
+  question.addEventListener("focus", () => question.scrollIntoView?.({ block: "nearest", inline: "nearest" }));
   for (const b of examples.querySelectorAll("button[data-fill]")) {
     b.addEventListener("click", () => {
       question.value = b.dataset["fill"] ?? "";

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PanelPolicy",
+  "description": "The Panel policy's values as they come from config, before they are\nchecked. Build a [`PanelPolicy`] from them with [`PanelPolicy::new`].",
+  "type": "object",
+  "properties": {
+    "copy_fresh_secs": {
+      "description": "A Copy at most this old, in seconds, is shown as Fresh when the read\ngave no answer or was not made.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "copy_stale_secs": {
+      "description": "A Copy older than this, in seconds, is never shown. Above\n`copy_fresh_secs`.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "copy_fresh_secs",
+    "copy_stale_secs"
+  ]
+}

@@ -137,6 +137,10 @@ export const TURNSTILE_SITEKEY_VAR = "POLYPHONY_FERMATA_TURNSTILE_SITEKEY";
 export const TONIC_FRAME_VAR = "POLYPHONY_TONIC_FRAME";
 /** Overture's site config (FU-480): one JSON object per environment (environments/lib/overture.mjs). */
 export const OVERTURE_SITE_VAR = "POLYPHONY_OVERTURE_SITE";
+/** Overture's chat config (OVT-0007): one JSON object per environment (environments/lib/overture.mjs). */
+export const OVERTURE_CHAT_VAR = "POLYPHONY_OVERTURE_CHAT";
+/** Overture's production chat sitekey (OVT-0007), from production's state only, which goes into {{overture-chat}}. */
+export const OVERTURE_TURNSTILE_SITEKEY_VAR = "POLYPHONY_OVERTURE_TURNSTILE_SITEKEY";
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -265,6 +269,8 @@ export function planWranglerCall(argv, processEnv, facts) {
   const oauthLimit = processEnv?.[OAUTH_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
   const overtureSite = processEnv?.[OVERTURE_SITE_VAR];
+  const overtureChat = processEnv?.[OVERTURE_CHAT_VAR];
+  const overtureTurnstileSitekey = processEnv?.[OVERTURE_TURNSTILE_SITEKEY_VAR];
   const serverName = processEnv?.[MCP_SERVER_NAME_VAR];
   const turnstileSitekey = processEnv?.[TURNSTILE_SITEKEY_VAR];
   const liveComponents = processEnv?.[LIVE_COMPONENTS_VAR];
@@ -298,6 +304,8 @@ export function planWranglerCall(argv, processEnv, facts) {
     ownerDisplayName: config.value.identity.POLYPHONY_OWNER_DISPLAY_NAME,
     overtureSite: typeof overtureSite === "string" && overtureSite !== "" ? overtureSite : undefined,
     turnstileSitekey: typeof turnstileSitekey === "string" && turnstileSitekey !== "" ? turnstileSitekey : undefined,
+    overtureChat: typeof overtureChat === "string" && overtureChat !== "" ? overtureChat : undefined,
+    overtureTurnstileSitekey: typeof overtureTurnstileSitekey === "string" && overtureTurnstileSitekey !== "" ? overtureTurnstileSitekey : undefined,
     liveComponents: typeof liveComponents === "string" && liveComponents !== "" ? liveComponents : undefined,
     contentLicence: config.value.identity.POLYPHONY_CONTENT_LICENCE,
     licenceHolder: config.value.identity.POLYPHONY_LICENCE_HOLDER,

@@ -187,7 +187,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   if (outcome.kind === "failed") return unavailableNow();
   const alert = k.alert(request, c, p, owner, now);
   const refused = await refusal(c, k, alert, owner, outcome);
-  const page = (error: OwnerStepError, status: number) => new Response(renderAuthenticatorSetup({ ...p.shell, error }), { status, headers: pageHeaders(p.config.hsts) });
+  const page = (error: OwnerStepError, status: number) => new Response(renderAuthenticatorSetup({ ...p.shell, error, typed }), { status, headers: pageHeaders(p.config.hsts) });
   if (refused !== null) return page(refused, refused === "locked" ? 429 : 400);
   if (outcome.kind !== "Release") return unavailableNow();
 

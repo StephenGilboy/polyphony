@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PanelOutcome",
+  "description": "What a kept Panel shows.",
+  "oneOf": [
+    {
+      "description": "The answer it has: the read's, or else a fresh Copy.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "fresh"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Its Copy, labelled with its age.",
+      "type": "object",
+      "properties": {
+        "age_seconds": {
+          "description": "How old the Copy is, in seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "type": {
+          "type": "string",
+          "const": "stale"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "age_seconds"
+      ]
+    },
+    {
+      "description": "The note that its Motif isn't answering. On its kind's own page, for\nan `Opaque` read, the caller answers 503 with Retry-After.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "note"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Its kind's empty text (an answer with no items, on its own page).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "empty"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Nothing, and the shell deletes its Copy: the Motif said no. On its\nkind's own page the caller answers 404.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "withdrawn"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Nothing (Lockdown, or no items on a composed page).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "dropped"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    }
+  ]
+}

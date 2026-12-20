@@ -12,7 +12,7 @@ import { checkSuiteOptions, renderSamples, slugOf, type Site } from "./site.ts";
 import { ariaSnapshotFile, checkAriaSnapshot, checkChatCase, checkFormAudit, checkFormFlow } from "./sound.ts";
 
 export { a11yConfig } from "./config.ts";
-export type { ChatCase, EntryKind, FormCase, RegistryEntry, Site } from "./site.ts";
+export type { ChatCase, ChatEndpoint, EntryKind, FormCase, RegistryEntry, Site } from "./site.ts";
 
 export function a11ySuite(options: Site): void {
   const site = checkSuiteOptions(options);

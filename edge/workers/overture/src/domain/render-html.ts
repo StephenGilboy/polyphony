@@ -102,7 +102,7 @@ function chatPanel(c: ChatPanel): string {
     '<ol class="turns" id="chat-turns"></ol>',
     "</section>",
     '<form class="ask" id="chat-form" hidden>',
-    '<label for="chat-question">Your question</label>',
+    '<label for="chat-question">Your question (required)</label>',
     `<textarea id="chat-question" name="message" rows="2" maxlength="${c.messageChars}" required></textarea>`,
     '<div class="turnstile" id="chat-turnstile"></div>',
     '<div class="ask-actions">',

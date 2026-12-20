@@ -1,9 +1,9 @@
 # Staging and production call the same modules and differ only in
 # terraform.tfvars, apart from what only staging has (its Access application
 # from INFRA-0005) and what only production has (the zone's rate limiting
-# rule, D-365, and Fermata's Turnstile widget, FU-497; staging uses
-# Cloudflare's test pair). The infra gate step checks that production calls
-# no other module staging doesn't.
+# rule, D-365, and the Turnstile widgets of Fermata, FU-497, and Overture,
+# OVT-0007; staging uses Cloudflare's test pair). The infra gate step checks
+# that production calls no other module staging doesn't.
 
 variable "zone_id" {
   description = "The zone's id, from an environment secret (D-06)."
@@ -99,6 +99,28 @@ output "fermata_turnstile_sitekey" {
 output "fermata_turnstile_secret" {
   description = "Fermata's widget secret, written by the deploy as Fermata's TURNSTILE_SECRET."
   value       = module.fermata_turnstile.secret
+  sensitive   = true
+}
+
+# OVT-0007 (D-46): Overture's production widget for the public chat, on
+# production's host only. Staging's chat uses Cloudflare's test pair (D-267).
+module "overture_turnstile" {
+  source = "../../modules/turnstile"
+
+  account_id  = var.account_id
+  component   = "overture"
+  environment = var.environment
+  domains     = [var.host]
+}
+
+output "overture_turnstile_sitekey" {
+  description = "Overture's public site key, read by the deploy (production-facts.mjs) into the CHAT var."
+  value       = module.overture_turnstile.sitekey
+}
+
+output "overture_turnstile_secret" {
+  description = "Overture's widget secret, written by the deploy as Overture's CHAT_TURNSTILE_SECRET."
+  value       = module.overture_turnstile.secret
   sensitive   = true
 }
 

@@ -87,6 +87,16 @@
       - time: 16 December 2026 at 08:00 UTC
     - term: Last used
     - definition: Never
+  - region "Forget me":
+    - heading "Forget me" [level=2]
+    - paragraph: Every connection is revoked at once, and your email address, your sign-in links and when each connection was last used are deleted.
+    - paragraph: The Audit log keeps its entries for each connection and for this request, under an ID that isn't your address, until they are a year old.
+    - form "Forget me":
+      - group "Forget me":
+        - text: Forget me
+        - checkbox "Yes, revoke every connection and delete my email address (required)"
+        - text: Yes, revoke every connection and delete my email address (required)
+      - button "Forget me"
   - form "Sign out":
     - button "Sign out"
 - contentinfo:

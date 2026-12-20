@@ -12,6 +12,8 @@ export interface LinkPlace {
   readonly origin: string;
   /** The path a link must equal or continue after a `/`; null for the whole origin. */
   readonly prefix: string | null;
+  /** Only the prefix's own path, nothing under it: a configured link to a foreign origin's root (FU-784). */
+  readonly exact?: true;
 }
 
 export function linkPlaces(config: SiteConfig): LinkPlace[] {
@@ -22,8 +24,13 @@ export function linkPlaces(config: SiteConfig): LinkPlace[] {
     if (safe === null) continue;
     const u = new URL(safe);
     if (u.origin === config.origin) continue;
-    if (out.some((p) => p.origin === u.origin && p.prefix === u.pathname)) continue;
-    out.push({ origin: u.origin, prefix: u.pathname });
+    // FU-784: trailing slashes are dropped, so /a/ and /a name one place; a
+    // foreign root (any path of only slashes, such as // too) names only its
+    // own page, never the whole origin.
+    const path = u.pathname.replace(/\/+$/, "");
+    const place: LinkPlace = path === "" ? { origin: u.origin, prefix: "/", exact: true } : { origin: u.origin, prefix: path };
+    if (out.some((p) => p.origin === place.origin && p.prefix === place.prefix)) continue;
+    out.push(place);
   }
   return out;
 }

@@ -43,6 +43,9 @@
 //     only, nothing else above read, run: require-full-check.sh alone); in
 //     any workflow, production-gate only on a job named full-check, and
 //     production only on a job whose needs: name full-check.
+//   - the a11y nightly (OVT-0007): a11y-nightly.yml alone may add
+//     workflow_dispatch (no inputs) to its schedule, and then names no
+//     secret, no environment and nothing but contents: read.
 // Its YAML reader accepts only the plain style our workflows use and rejects
 // everything else (tabs, anchors, aliases, merges, flow mappings, quoted keys,
 // multiple documents, block scalars outside run:), so a construct it can't
@@ -85,6 +88,22 @@ const FULL_CHECK_JOB = "full-check";
 // names no secret (secrets['X'], toJSON(secrets)). The production job must
 // check the config fingerprint production-plan emits.
 const BEFORE_APPROVAL_JOB = "production-plan";
+// OVT-0007: the browser a11y nightly (D-129, D-378) may also be run by hand,
+// so a fix is proved without waiting for the night: schedule and
+// workflow_dispatch (no inputs) only, no environment, no secrets and no
+// permission above contents: read, so a run on any ref can reach nothing.
+const A11Y_NIGHTLY = "a11y-nightly.yml";
+
+function checkA11yNightlyShape(doc, on, triggers, name, problems) {
+  const ok = triggers.length === 2 && triggers.includes("schedule") && triggers.includes("workflow_dispatch") && (on.workflow_dispatch === null || on.workflow_dispatch === undefined);
+  if (!ok) problems.push(`${name}: ${A11Y_NIGHTLY}: on: must be schedule and workflow_dispatch, with no workflow_dispatch inputs`);
+  if (strings(doc).some((s) => /\$\{\{[^}]*\bsecrets\b/.test(s))) problems.push(`${name}: ${A11Y_NIGHTLY} reads no secret (a manual run may be on any ref)`);
+  const perms = [doc.permissions, ...Object.values(isObj(doc.jobs) ? doc.jobs : {}).map((j) => (isObj(j) ? j.permissions : undefined))].filter((p) => p !== undefined);
+  if (perms.some((p) => !(isObj(p) && Object.keys(p).length === 1 && p.contents === "read"))) problems.push(`${name}: ${A11Y_NIGHTLY}: permissions must be contents: read and nothing else`);
+  for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
+    if (isObj(job) && job.environment !== undefined) problems.push(`${name}: jobs.${id}: ${A11Y_NIGHTLY} runs in no environment`);
+  }
+}
 
 /** Each secret the job's expressions read: { named: [names], unnamed: [refs that name none] }. */
 function secretsRead(job) {
@@ -387,13 +406,15 @@ function checkDeployShape(doc, name, problems) {
   const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
   // A parked screen-reader workflow (D-129) is workflow_dispatch alone; its
   // own shape check below refuses anything else.
-  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base) && base !== CHECK_WORKFLOW) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317; check.yml, D-363; or alone in a parked screen-reader workflow, D-129)`);
+  const a11yNightly = base === A11Y_NIGHTLY;
+  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base) && base !== CHECK_WORKFLOW && !a11yNightly) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317; check.yml, D-363; a11y-nightly.yml, OVT-0007; or alone in a parked screen-reader workflow, D-129)`);
   // schedule: drift.yml (its shape below), or a workflow whose only trigger is
   // schedule, which GitHub runs on the default branch only (D-126, D-128).
   // check.yml may add the nightly full run and a manual one (D-363); its
   // shape is checked below.
   const checkYml = base === CHECK_WORKFLOW;
-  if (triggers.includes("schedule") && !shape && !checkYml && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml, live-nightly.yml and check.yml)`);
+  if (triggers.includes("schedule") && !shape && !checkYml && !a11yNightly && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml, live-nightly.yml, check.yml and a11y-nightly.yml)`);
+  if (a11yNightly && triggers.includes("workflow_dispatch")) checkA11yNightlyShape(doc, on, triggers, name, problems);
   if (checkYml && (triggers.includes("schedule") || triggers.includes("workflow_dispatch"))) checkCheckShape(doc, on, triggers, name, problems);
   if (strings(doc).some((s) => /wrangler/i.test(s))) {
     problems.push(`${name}: wrangler is named in a workflow; it runs only through the guard (development/scripts/environments/wrangler.mjs), inside the deploy scripts`);

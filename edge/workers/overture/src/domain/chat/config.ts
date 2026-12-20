@@ -26,8 +26,8 @@ export interface ChatConfig {
 
 export type ChatConfigResult = { readonly ok: true; readonly chat: ChatConfig } | { readonly ok: false; readonly keys: readonly ChatConfigKey[] };
 
-/** Sound bounds for a session's length, in seconds: a minute to a day. The deploy variable sets the length (OVT-0007). */
-const SESSION_SECONDS = { min: 60, max: 86_400 } as const;
+/** Sound bounds for a session's length, in seconds: a minute to a day. The deploy variable sets the length, and the deploy checks it against these (OVT-0007). */
+export const SESSION_SECONDS = { min: 60, max: 86_400 } as const;
 const KEY_TEXT = /^[A-Za-z0-9_-]{43,128}$/;
 const SITEKEY = /^[0-9A-Za-z_-]{1,64}$/;
 

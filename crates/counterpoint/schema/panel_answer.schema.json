@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PanelAnswerCheck",
+  "description": "A Panel answer's check as it crosses into a Worker: accepted, with the\nanswer, or refused, with its code.",
+  "oneOf": [
+    {
+      "description": "The answer is in its kind's shape.",
+      "type": "object",
+      "properties": {
+        "accepted": {
+          "$ref": "#/$defs/PanelAnswer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "accepted"
+      ]
+    },
+    {
+      "description": "Why it isn't.",
+      "type": "object",
+      "properties": {
+        "refused": {
+          "$ref": "#/$defs/PanelAnswerRefusal"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "refused"
+      ]
+    }
+  ],
+  "$defs": {
+    "PanelAnswer": {
+      "description": "An accepted Panel answer: the answer's JSON, with its items array (if the\nkind has one) cut to the kind's `show` count, and how many items it kept\n(1 for a single-object answer).",
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "How many items it kept: from 0 to the kind's `show`.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "value": {
+          "description": "The answer, in the kind's shape.",
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "items"
+      ]
+    },
+    "PanelAnswerRefusal": {
+      "description": "Why a Panel's answer was refused: a fixed code, never the answer's text.",
+      "oneOf": [
+        {
+          "description": "The kind reads nothing (a `site.*` kind), so it has no answer.",
+          "type": "string",
+          "const": "reads_nothing"
+        },
+        {
+          "description": "The Tool answered an error.",
+          "type": "string",
+          "const": "err_result"
+        },
+        {
+          "description": "The result is not exactly one text content.",
+          "type": "string",
+          "const": "not_one_text"
+        },
+        {
+          "description": "The text is over the kind's byte cap.",
+          "type": "string",
+          "const": "too_large"
+        },
+        {
+          "description": "The text nests deeper than [`MAX_PANEL_ANSWER_DEPTH`].",
+          "type": "string",
+          "const": "too_deep"
+        },
+        {
+          "description": "The text is not JSON.",
+          "type": "string",
+          "const": "not_json"
+        },
+        {
+          "description": "An object in the text repeats a key, which a parse would quietly\ncollapse to its last value.",
+          "type": "string",
+          "const": "repeated_key"
+        },
+        {
+          "description": "The JSON is not an object.",
+          "type": "string",
+          "const": "not_object"
+        },
+        {
+          "description": "A top-level member the kind doesn't list.",
+          "type": "string",
+          "const": "unknown_member"
+        },
+        {
+          "description": "A required top-level member is missing.",
+          "type": "string",
+          "const": "missing_member"
+        },
+        {
+          "description": "The kind's not-found answer: the object its shape names has exactly\nthe not-found members. The shell treats it as the `not_found` code.",
+          "type": "string",
+          "const": "not_found"
+        },
+        {
+          "description": "The object the not-found shape names is neither a not-found answer\nnor has every member a real answer always has.",
+          "type": "string",
+          "const": "body_shape"
+        },
+        {
+          "description": "The member the items path names is missing or not an array.",
+          "type": "string",
+          "const": "items_not_array"
+        },
+        {
+          "description": "More items than the kind's `max_items`.",
+          "type": "string",
+          "const": "too_many_items"
+        }
+      ]
+    }
+  }
+}

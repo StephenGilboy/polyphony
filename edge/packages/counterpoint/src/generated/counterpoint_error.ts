@@ -398,6 +398,103 @@ export type CounterpointError =
         setting: string;
       };
       type: "InvalidLifetime";
+    }
+  | {
+      detail: {
+        /**
+         * The kind's name, cut, if the entry was read.
+         */
+        kind?: string | null;
+        /**
+         * Why it was refused.
+         */
+        why: string;
+      };
+      type: "InvalidPanelVocabulary";
+    }
+  | {
+      detail: {
+        /**
+         * The Block's position, from 0.
+         */
+        at: number;
+        /**
+         * Why it was refused.
+         */
+        why:
+          | "UnknownKind"
+          | "ArgsNotObject"
+          | "UnknownArg"
+          | "MissingArg"
+          | "WrongArgType"
+          | "ArgTooLong"
+          | "ArgOutsideCharset"
+          | "ArgOutOfRange";
+      };
+      type: "InvalidPanelBlock";
+    }
+  | {
+      detail: {
+        /**
+         * How many Blocks it has.
+         */
+        count: number;
+      };
+      type: "TooManyPageBlocks";
+    }
+  | {
+      detail: {
+        /**
+         * The text's length in bytes.
+         */
+        len: number;
+      };
+      type: "PageBlocksTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * What kind of JSON error it was.
+         */
+        category: "Syntax" | "Data" | "Eof";
+        /**
+         * Column of the error, from 1.
+         */
+        column: number;
+        /**
+         * Line of the error, from 1.
+         */
+        line: number;
+      };
+      type: "MalformedPageBlocks";
+    }
+  | {
+      detail: {
+        /**
+         * Why it was refused.
+         */
+        why:
+          | "UnknownKind"
+          | "ArgsNotObject"
+          | "UnknownArg"
+          | "MissingArg"
+          | "WrongArgType"
+          | "ArgTooLong"
+          | "ArgOutsideCharset"
+          | "ArgOutOfRange";
+      };
+      type: "InvalidPanel";
+    }
+  | {
+      type: "InvalidViewerTier";
+    }
+  | {
+      detail: string;
+      type: "InvalidPanelPolicy";
+    }
+  | {
+      detail: string;
+      type: "MalformedPanelValue";
     };
 export type ToolName = string;
 export type Scope = string;

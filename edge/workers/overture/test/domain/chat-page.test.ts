@@ -29,7 +29,8 @@ describe("given a visitor opens /chat with the chat configured", () => {
   const html = htmlOf();
 
   it("then they see the question box, the model picker with the default selected, a line saying nothing typed is stored, and a link to connect their own agent (acceptance 1)", () => {
-    expect(html).toMatch(/<label for="chat-question">Your question<\/label>/);
+    // D-123: a required control says so in words (FU-769's a11y run).
+    expect(html).toMatch(/<label for="chat-question">Your question \(required\)<\/label>/);
     expect(html).toMatch(/<textarea id="chat-question" name="message"/);
     expect(html).toMatch(/<label for="chat-model">Model<\/label>/);
     expect(selectOf(html)).toMatch(new RegExp(`<option value="${DEFAULT_MODEL}" selected>`));

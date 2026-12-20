@@ -8,6 +8,7 @@
 // secrets planned, writing nothing.
 import { manifestProblems, planGenerated, rowIn } from "./generated.mjs";
 import { storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
+import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 
 // Stand-ins for a fact this run's plan makes (it has no value until the apply): well-formed, never a test key.
 const STAND_IN = {
@@ -45,15 +46,14 @@ export function beforeApprovalVars(env) {
   return { vars: { ...env, ...SECRET_STAND_INS }, lines, problems };
 }
 
-const TURNSTILE_OUTPUTS = ["fermata_turnstile_sitekey", "fermata_turnstile_secret"];
-
 /**
  * Production's state facts before the apply (production-facts.sh's files,
  * null when it couldn't read them) and the plan (`tofu show -json`).
  * A fact missing from state that this run's plan changes gets a named
- * stand-in; a missing Turnstile pair the plan doesn't make is a problem; a
- * missing storage id the plan doesn't make is left for the fill to name.
- * -> { turnstile, storage, madeByRun: [names], problems }.
+ * stand-in; a missing Turnstile pair (each Worker's own, OVT-0007) the plan
+ * doesn't make is a problem; a missing storage id the plan doesn't make is
+ * left for the fill to name.
+ * -> { turnstile: { component: pair }, storage, madeByRun: [names], problems }.
  */
 export function factsBeforeApply({ turnstile, storage, plan, components }) {
   const changes = (name) => {
@@ -62,12 +62,14 @@ export function factsBeforeApply({ turnstile, storage, plan, components }) {
   };
   const madeByRun = [];
   const problems = [];
-  let pair = turnstile ?? null;
-  if (pair === null) {
-    if (TURNSTILE_OUTPUTS.some(changes)) {
-      pair = { sitekey: STAND_IN.sitekey, secret: STAND_IN.secret };
-      madeByRun.push(...TURNSTILE_OUTPUTS);
-    } else problems.push("production's state has no Turnstile pair (fermata_turnstile_sitekey and fermata_turnstile_secret), and this run's plan doesn't make one");
+  const pairs = { ...(turnstile ?? {}) };
+  for (const c of TURNSTILE_COMPONENTS) {
+    if (Object.hasOwn(pairs, c)) continue;
+    const outputs = turnstileOutputs(c);
+    if (outputs.some(changes)) {
+      pairs[c] = { sitekey: STAND_IN.sitekey, secret: STAND_IN.secret };
+      madeByRun.push(...outputs);
+    } else problems.push(`production's state has no ${c} Turnstile pair (${outputs.join(" and ")}), and this run's plan doesn't make one`);
   }
   const ids = { d1: { ...(storage?.d1 ?? {}) }, kv: { ...(storage?.kv ?? {}) } };
   if (changes("storage")) {
@@ -80,7 +82,7 @@ export function factsBeforeApply({ turnstile, storage, plan, components }) {
       }
     }
   }
-  return { turnstile: pair, storage: ids, madeByRun, problems };
+  return { turnstile: pairs, storage: ids, madeByRun, problems };
 }
 
 /**

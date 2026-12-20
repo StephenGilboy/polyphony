@@ -62,6 +62,12 @@
       "ref": "D-267"
     },
     {
+      "kind": "secret",
+      "subject": "overture CHAT_TURNSTILE_SECRET: production only",
+      "why": "The chat's production widget secret is put as a secret from production's state; staging takes Cloudflare's public test pair, which becomes a committed var when the chat is wired (OVT-0007 PR 3).",
+      "ref": "D-267"
+    },
+    {
       "kind": "var",
       "subject": "fermata TURNSTILE_SITEKEY: staging literal, production {{fermata-turnstile-sitekey}}",
       "why": "Staging's sitekey is the committed test key; production's is its own widget's, read from production's state.",

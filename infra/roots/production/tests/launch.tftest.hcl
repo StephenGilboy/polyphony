@@ -1,5 +1,5 @@
 # CAD-0005: production's host record (D-368) and Fermata's Turnstile widget
-# (FU-497). Mock provider; plan only.
+# (FU-497); OVT-0007: Overture's widget for the chat. Mock provider; plan only.
 mock_provider "cloudflare" {}
 
 override_module {
@@ -35,5 +35,17 @@ run "makes_fermatas_widget_on_the_host_only" {
   assert {
     condition     = issensitive(output.fermata_turnstile_secret)
     error_message = "the widget's secret is a sensitive output"
+  }
+}
+
+run "makes_overtures_widget_for_the_chat" {
+  command = plan
+  assert {
+    condition     = module.overture_turnstile.name == "polyphony-overture-production"
+    error_message = "the chat's widget is polyphony-overture-production (D-46)"
+  }
+  assert {
+    condition     = issensitive(output.overture_turnstile_secret)
+    error_message = "the chat widget's secret is a sensitive output"
   }
 }

@@ -305,6 +305,12 @@ describe("given the Owner's authenticator (FER-0012, D-374)", () => {
     expect(again).toContain('<li><a href="#confirm-code">');
   });
 
+  it("then a refused confirm keeps what was typed in the field, escaped (D-123, FU-803)", () => {
+    expect(renderAuthenticatorSetup({ ...shell, error: "refused", typed: "123 456" })).toContain('id="confirm-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" value="123 456"');
+    expect(renderAuthenticatorSetup({ ...shell, error: "refused", typed: '"onmouseover="x' })).not.toContain('"onmouseover="');
+    expect(renderAuthenticatorSetup({ ...shell })).not.toContain("value=");
+  });
+
   it("then the done page says the old one stopped, with the new backup codes only when a set was made", () => {
     expect(renderAuthenticatorDone({ ...shell })).toContain("Your new authenticator is set up. Codes from the old one no longer work.");
     expect(renderAuthenticatorDone({ ...shell })).not.toContain("backup-codes");

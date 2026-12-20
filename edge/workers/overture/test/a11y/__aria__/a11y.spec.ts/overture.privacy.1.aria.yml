@@ -45,6 +45,12 @@
       - listitem:
         - strong: "1 day after the Grant ends:"
         - text: "a Pending owner grant waiting for the Owner to confirm it: the client's id and name, its redirect host, the Scopes asked for, the authorization request's query, a hash of the asking browser's cookie and the Owner's SubjectId."
+      - listitem:
+        - strong: "1 day after it is made:"
+        - text: "a Grants page session, opened from a Sign-in link to see and revoke Grants: a keyed hash of the session's id, its SubjectId, when it started and whether the Owner's second step made it."
+      - listitem:
+        - strong: "1 day after the Grant ends:"
+        - text: a hash of each refresh token that was replaced, with its Grant's id and when it was replaced, so an old token used again is noticed and ends the Grant.
       - listitem: "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots."
       - listitem: Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.
       - listitem: A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.
@@ -118,6 +124,22 @@
     - paragraph:
       - strong: "Who processes it:"
       - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "Messages to the Owner (Antiphon)":
+    - heading "Messages to the Owner (Antiphon)" [level=2]
+    - paragraph: "What it collects:"
+    - list:
+      - listitem: "the Messages you send: what you wrote, and the name, organisation, role and way to reply that you gave"
+      - listitem: your SubjectId, so you can see the Messages you sent and so too many Messages can be slowed down
+    - paragraph:
+      - strong: "Why:"
+      - text: To pass your Message to the Owner, who reads every one, and to keep the service from being flooded.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem: A Message is kept only as long as its retention schedule allows, then deleted.
+      - listitem: Counters used to slow down too many Messages, keyed by your SubjectId, are kept only for a short window.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on.
   - region "Request logs":
     - heading "Request logs" [level=2]
     - paragraph: "Each part of this site writes a line for each request: what kind of request it was and how it ended, and for a call from your agent, your SubjectId, the Grant's id and the name of the Tool called. A line never holds your network address, your email address or what you asked. Cloudflare keeps these lines for up to 7 days."
@@ -125,6 +147,11 @@
     - heading "Deleting your data" [level=2]
     - paragraph: Records are deleted on the schedule above.
     - paragraph: You can see and revoke your connections on the Grants page, where you sign in.
+    - paragraph:
+      - text: To remove your data now, sign in to the
+      - link "Grants page":
+        - /url: https://example.com/oauth/grants
+      - text: "and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out."
   - region "Contact":
     - heading "Contact" [level=2]
     - paragraph:
