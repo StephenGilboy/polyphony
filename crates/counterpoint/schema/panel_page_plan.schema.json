@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PagePlan",
+  "description": "A page planned for a Viewer.",
+  "oneOf": [
+    {
+      "description": "A Page under `/pages/` with no own Block and no Panel left: answered\nas an unknown path is.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "not_found"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The Slot `home` with nothing left: the spine-only home, never\n`NotFound`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "spine_only"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "A page with at least one item.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "Its items, in the Page's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanItem"
+          }
+        },
+        "type": {
+          "type": "string",
+          "const": "page"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "items"
+      ]
+    }
+  ],
+  "$defs": {
+    "ArgValue": {
+      "description": "A checked argument's value.",
+      "anyOf": [
+        {
+          "description": "A whole number.",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "description": "A string, as written.",
+          "type": "string"
+        }
+      ]
+    },
+    "PanelArgs": {
+      "description": "A Panel's checked arguments: every member listed for its kind, every\nrequired one present, each within its bounds, kept exactly as written.\nOn the wire, its canonical JSON object.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ArgValue"
+      }
+    },
+    "PanelRead": {
+      "description": "The read a kept Motif Panel needs: its kind's one read Tool, with the\nPanel's checked arguments.",
+      "type": "object",
+      "properties": {
+        "args": {
+          "description": "Its arguments, exactly the Panel's.",
+          "$ref": "#/$defs/PanelArgs"
+        },
+        "tool": {
+          "description": "The Tool to call.",
+          "$ref": "#/$defs/ToolName"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "args"
+      ]
+    },
+    "PlanItem": {
+      "description": "One item of a planned page, in the Page's order.",
+      "oneOf": [
+        {
+          "description": "One of the Page's own Blocks.",
+          "type": "object",
+          "properties": {
+            "own": {
+              "description": "Its ordinal among the Page's own Blocks, from 0. Panels, kept or\nnot, never change it.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "own"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "own"
+          ]
+        },
+        {
+          "description": "A kept Panel.",
+          "type": "object",
+          "properties": {
+            "args": {
+              "description": "Its checked arguments.",
+              "$ref": "#/$defs/PanelArgs"
+            },
+            "kind": {
+              "description": "Its kind's name.",
+              "type": "string"
+            },
+            "read": {
+              "description": "The read to make; none for a kind that reads nothing (`site.*`).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PanelRead"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "section": {
+              "description": "Its number among the kept Panels, 1 to n with no gap. Provisional:\nan outcome can still drop a kept Panel, so the composer renumbers\nwhat it shows with the same rule (OVT-0010).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "panel"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "section",
+            "kind",
+            "args"
+          ]
+        }
+      ]
+    },
+    "ToolName": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

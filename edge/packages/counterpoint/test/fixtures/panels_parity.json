@@ -193,5 +193,1221 @@
         "ok": false
       }
     }
+  ],
+  "copy_key": [
+    {
+      "args": "{\"slug\":\"hello\"}",
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": "panel-copy:v1:52acc42ed400347437323e5083949274c942d892e1fb4e701e11a93e642108cc"
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{ \"slug\" : \"hello\" }",
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": "panel-copy:v1:52acc42ed400347437323e5083949274c942d892e1fb4e701e11a93e642108cc"
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"hello-2\"}",
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": "panel-copy:v1:85b59bf4e0ea810918e5dc635b836210f256fad076fb249ea8ce7388fe3834e1"
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{}",
+      "kind": "fugue.latest",
+      "out": {
+        "ok": true,
+        "value": "panel-copy:v1:66609a854ee2c89b5895ef5803a16b927e88e086f420edba04d63a4947871716"
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{}",
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": "panel-copy:v1:30850e48f0cee1b4fac0b1efaf72351867f72275742e93d407cef2c0bd63eecc"
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"hello\"}",
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "tier": "owner"
+    },
+    {
+      "args": "{}",
+      "kind": "site.chat",
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"hello\"}",
+      "kind": "fugue.read",
+      "out": {
+        "error": {
+          "type": "InvalidViewerTier"
+        },
+        "ok": false
+      },
+      "tier": "nobody"
+    },
+    {
+      "args": "{\"slug\":\"hello\"}",
+      "kind": "Fugue.read",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "UnknownKind"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{}",
+      "kind": "fugue.read",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "MissingArg"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"Hello\"}",
+      "kind": "fugue.read",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "ArgOutsideCharset"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"a\",\"slug\":\"b\"}",
+      "kind": "fugue.read",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "ArgsNotObject"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"tool\":\"fugue.write\"}",
+      "kind": "fugue.latest",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "UnknownArg"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "tier": "public"
+    },
+    {
+      "args": "[]",
+      "kind": "fugue.read",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "ArgsNotObject"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "tier": "public"
+    }
+  ],
+  "plan_page": [
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "fugue",
+        "tonic"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "items": [
+            {
+              "own": 0,
+              "type": "own"
+            },
+            {
+              "args": {},
+              "kind": "site.mcp_url",
+              "read": null,
+              "section": 1,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "tonic.profile",
+              "read": {
+                "args": {},
+                "tool": "tonic.profile"
+              },
+              "section": 2,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "fugue.latest",
+              "read": {
+                "args": {},
+                "tool": "fugue.latest"
+              },
+              "section": 3,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "site.chat",
+              "read": null,
+              "section": 4,
+              "type": "panel"
+            }
+          ],
+          "type": "page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "tonic"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "items": [
+            {
+              "own": 0,
+              "type": "own"
+            },
+            {
+              "args": {},
+              "kind": "site.mcp_url",
+              "read": null,
+              "section": 1,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "tonic.profile",
+              "read": {
+                "args": {},
+                "tool": "tonic.profile"
+              },
+              "section": 2,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "site.chat",
+              "read": null,
+              "section": 3,
+              "type": "panel"
+            }
+          ],
+          "type": "page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "fugue",
+        "tonic"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "items": [
+            {
+              "own": 0,
+              "type": "own"
+            },
+            {
+              "args": {},
+              "kind": "site.mcp_url",
+              "read": null,
+              "section": 1,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "tonic.profile",
+              "read": {
+                "args": {},
+                "tool": "tonic.profile"
+              },
+              "section": 2,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "fugue.latest",
+              "read": {
+                "args": {},
+                "tool": "fugue.latest"
+              },
+              "section": 3,
+              "type": "panel"
+            },
+            {
+              "args": {},
+              "kind": "site.chat",
+              "read": null,
+              "section": 4,
+              "type": "panel"
+            }
+          ],
+          "type": "page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 3
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"slug\":\"hello-world\"},\"kind\":\"fugue.read\",\"type\":\"panel\"},{\"type\":\"own\"}],\"place\":\"path\"}",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "items": [
+            {
+              "own": 0,
+              "type": "own"
+            }
+          ],
+          "type": "page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 2
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"slug\":\"hello-world\"},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"path\"}",
+      "live": [],
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "not_found"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"slug\":\"hello-world\"},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"path\"}",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "items": [
+            {
+              "args": {
+                "slug": "hello-world"
+              },
+              "kind": "fugue.read",
+              "read": {
+                "args": {
+                  "slug": "hello-world"
+                },
+                "tool": "fugue.read"
+              },
+              "section": 1,
+              "type": "panel"
+            }
+          ],
+          "type": "page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [],
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "spine_only"
+        }
+      },
+      "registry": {
+        "history": [],
+        "motifs": {},
+        "version": 0
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "error": {
+          "type": "InvalidViewerTier"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "owner"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "error": {
+          "type": "InvalidViewerTier"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "Public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "Fugue"
+      ],
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "MotifId",
+            "value": "Fugue"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "error": {
+          "detail": "registry",
+          "type": "MalformedHealthValue"
+        },
+        "ok": false
+      },
+      "registry": {
+        "version": -1
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"}],\"place\":\"home\"}",
+      "live": [],
+      "out": {
+        "error": {
+          "detail": {
+            "count": 201
+          },
+          "type": "TooManyPageBlocks"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "blocks": "{",
+      "live": [],
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Eof",
+            "column": 1,
+            "line": 1
+          },
+          "type": "MalformedPageBlocks"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "603ed3632d0360fd21211d1d654c9b4bf4a437d7989c0134a6c80f476620e510",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "ea2c3112a5d38794fb981040b7534f721b94688bf0d7eee80c77f5a9d7829440",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    }
   ]
 }

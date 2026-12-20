@@ -378,6 +378,18 @@ pub enum CounterpointError {
         /// What kind of JSON error it was.
         category: JsonErrorCategory,
     },
+    /// A Panel named outside a Page (a kind and its arguments, as `copyKey`
+    /// takes them) is not a listed kind with arguments within its bounds,
+    /// or its arguments are not one JSON object with no repeated key.
+    #[error("invalid panel: {why:?}")]
+    InvalidPanel {
+        /// Why it was refused.
+        why: PanelBlockRefusal,
+    },
+    /// A Viewer tier name that isn't `public` or `owner`, or one the entry
+    /// point builds no Viewer for (v1 plans for the public tier only).
+    #[error("invalid viewer tier")]
+    InvalidViewerTier,
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.

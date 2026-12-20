@@ -133,7 +133,7 @@ impl ArgSpec {
 }
 
 /// A checked argument's value.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ArgValue {
     /// A whole number.
@@ -144,7 +144,9 @@ pub enum ArgValue {
 
 /// A Panel's checked arguments: every member listed for its kind, every
 /// required one present, each within its bounds, kept exactly as written.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+/// On the wire, its canonical JSON object.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, JsonSchema)]
+#[serde(transparent)]
 pub struct PanelArgs(BTreeMap<String, ArgValue>);
 
 impl PanelArgs {
