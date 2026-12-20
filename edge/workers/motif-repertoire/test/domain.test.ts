@@ -3,17 +3,17 @@
 import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../src/domain/args.ts";
-import { READ_DESCRIPTION, THEMES_DESCRIPTION, TOOL_READ, TOOL_THEMES, repertoireManifest } from "../src/domain/manifest.ts";
-import { INTERNAL, UNAVAILABLE, failure, readAnswer, themesAnswer } from "../src/domain/tools.ts";
+import { READ_DESCRIPTION, SEARCH_DESCRIPTION, THEMES_DESCRIPTION, TOOL_READ, TOOL_SEARCH, TOOL_THEMES, repertoireManifest } from "../src/domain/manifest.ts";
+import { INTERNAL, UNAVAILABLE, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../src/domain/tools.ts";
 
-const caps = { id: 16 };
+const caps = { id: 16, words: 12 };
 
 describe("manifest", () => {
   it("is a ToolManifest Counterpoint accepts, for motif repertoire, every Tool needing repertoire:read", () => {
     const m = repertoireManifest(CONTRACT_VERSION);
     expect(m.motif).toBe("repertoire");
     expect(parseManifest(JSON.stringify(m)).ok).toBe(true);
-    expect(m.tools.map((t) => t.name)).toEqual([TOOL_THEMES, TOOL_READ]);
+    expect(m.tools.map((t) => t.name)).toEqual([TOOL_THEMES, TOOL_SEARCH, TOOL_READ]);
     for (const t of m.tools) {
       expect(t.required_scope).toBe("repertoire:read");
       expect((t.input_schema as { additionalProperties?: unknown }).additionalProperties).toBe(false);
@@ -21,8 +21,9 @@ describe("manifest", () => {
   });
 
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
-    const [themes, read] = repertoireManifest(CONTRACT_VERSION).tools;
+    const [themes, search, read] = repertoireManifest(CONTRACT_VERSION).tools;
     expect(themes?.description).toBe(THEMES_DESCRIPTION);
+    expect(search?.description).toBe(SEARCH_DESCRIPTION);
     expect(read?.description).toBe(READ_DESCRIPTION);
   });
 });
@@ -36,16 +37,25 @@ describe("arguments", () => {
   it("read takes exactly an id within its cap", () => {
     expect(parseArgs(TOOL_READ, '{"id":"L-0000000001"}', caps)).toEqual({ ok: true, value: { tool: TOOL_READ, id: "L-0000000001" } });
     for (const bad of ["{}", '{"id":1}', `{"id":"${"x".repeat(17)}"}`, '{"id":"\\ud800"}', "[]", "null"]) expect(parseArgs(TOOL_READ, bad, caps).ok, bad).toBe(false);
-    expect(parseArgs(TOOL_READ, '{"id":"L-0000000001"}', { id: undefined }).ok).toBe(false);
+    expect(parseArgs(TOOL_READ, '{"id":"L-0000000001"}', { id: undefined, words: 12 }).ok).toBe(false);
+  });
+
+  it("search takes words within their cap and, optionally, a non-empty list of distinct Theme strings", () => {
+    expect(parseArgs(TOOL_SEARCH, '{"words":"merge queue"}', caps)).toEqual({ ok: true, value: { tool: TOOL_SEARCH, words: "merge queue", themes: null } });
+    expect(parseArgs(TOOL_SEARCH, '{"words":"gate","themes":["ci","testing"]}', caps)).toEqual({ ok: true, value: { tool: TOOL_SEARCH, words: "gate", themes: ["ci", "testing"] } });
+    for (const bad of ["{}", '{"words":1}', `{"words":"${"x".repeat(13)}"}`, '{"words":"\\ud800"}', '{"words":"x","themes":[]}', '{"words":"x","themes":"ci"}', '{"words":"x","themes":[1]}', '{"words":"x","themes":["ci","ci"]}', '{"words":"x","themes":null}', '{"words":"x","extra":1}'])
+      expect(parseArgs(TOOL_SEARCH, bad, caps).ok, bad).toBe(false);
+    expect(parseArgs(TOOL_SEARCH, '{"words":"x"}', { id: 16, words: undefined }).ok).toBe(false);
   });
 
   it.each(["viewer", "owner", "audience", "groups", "subject"])("security: refuses a %s argument, so the Viewer never comes from arguments (FU-789)", (key) => {
     expect(parseArgs(TOOL_READ, JSON.stringify({ id: "L-0000000001", [key]: "owner" }), caps).ok).toBe(false);
     expect(parseArgs(TOOL_THEMES, JSON.stringify({ [key]: { owner: {} } }), caps).ok).toBe(false);
+    expect(parseArgs(TOOL_SEARCH, JSON.stringify({ words: "x", [key]: "owner" }), caps).ok).toBe(false);
   });
 
   it("refuses a Tool it doesn't know", () => {
-    expect(parseArgs("repertoire.search", '{"words":"x"}', caps).ok).toBe(false);
+    expect(parseArgs("repertoire.shelf", '{"words":"x"}', caps).ok).toBe(false);
   });
 });
 
@@ -65,5 +75,24 @@ describe("answers", () => {
     expect(failure({ type: "InvalidWire", detail: { argument: "id" } }).result).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
     expect(failure({ type: "InvalidWire", detail: { argument: "caller" } }).result).toBe(INTERNAL);
     expect(themesAnswer({ ok: false, error: { type: "Internal" } }).result).toBe(INTERNAL);
+  });
+
+  it("words the core refuses are invalid_arguments (their spelling says nothing about what is stored)", () => {
+    expect(failure({ type: "Refused", detail: { argument: "words" } }).result).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+    expect(failure({ type: "Refused", detail: { argument: "config" } }).result).toBe(INTERNAL);
+  });
+
+  it("search answers the core's page as ok, counting the Lessons found and the Records given", () => {
+    const page = searchAnswer({ ok: true, value: { found: [{}, {}], text: "t" } }, 5);
+    expect(page.result).toEqual({ kind: "ok", content: [{ type: "text", text: '{"found":[{},{}],"text":"t"}' }] });
+    expect(page.counts).toEqual({ items: 2, hits: 5, appended: 0, synced: 0 });
+    expect(searchAnswer({ ok: false, error: { type: "StoredInvalid" } }, 1).result).toBe(UNAVAILABLE);
+  });
+
+  it("a Theme filter is kept only when every Theme is in the vocabulary the core answered", () => {
+    expect(knownThemes(["ci"], ["ci", "testing"])).toBe(true);
+    expect(knownThemes(["ci", "testing"], ["ci", "testing"])).toBe(true);
+    expect(knownThemes(["ci", "nope"], ["ci", "testing"])).toBe(false);
+    expect(knownThemes(["CI"], ["ci"])).toBe(false);
   });
 });

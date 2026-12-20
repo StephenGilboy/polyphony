@@ -1,0 +1,85 @@
+// REP-0003 acceptance: repertoire.search over published Lessons, ranked by
+// D1 full-text search, Themes filtering before the page is cut, and the
+// empty Library. Lessons are made through the binding and stored with
+// storeRecord.
+import { beforeEach, describe, expect, it } from "vitest";
+import { TOOL_SEARCH } from "../src/domain/manifest.ts";
+import { OWNER, body, call, callLogged, lesson, reset, withdrawn } from "./fixtures/world.ts";
+
+beforeEach(reset);
+
+type Page = { found: { id: string; state: string; text?: Record<string, unknown> }[]; text: string };
+
+const ids = (p: Page) => p.found.map((f) => f.id);
+const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
+
+describe("repertoire.search", () => {
+  it("given words, then published Lessons the caller may see are ranked by full-text search and returned with id, title, Applies when, Basis, age and state", async () => {
+    const strong = await lesson({ n: 1, audience: "public", title: "Baseline baseline baseline", learned: "Record a baseline first." });
+    const weak = await lesson({ n: 2, audience: "public", title: "Unrelated title words", learned: "Record a baseline first." });
+    await lesson({ n: 3, audience: "public", title: "Nothing in common", learned: "Other words entirely." });
+    const page = body<Page>(await call(TOOL_SEARCH, { words: "baseline" }));
+    expect(ids(page)).toEqual([strong.id, weak.id]);
+    expect(page.found[0]).toMatchObject({ state: "published", id: strong.id, text: { title: "Baseline baseline baseline", applies_when: "when a check is about to be removed", basis: "measured" } });
+    expect(page.text).toContain("Baseline baseline baseline");
+    expect(page.text).toContain("Example licence 1.0");
+  });
+
+  it("given several words, then a Lesson must match every word", async () => {
+    const both = await lesson({ n: 1, audience: "public", title: "Merge queue speed" });
+    await lesson({ n: 2, audience: "public", title: "Merge conflicts" });
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words: "merge speed" })))).toEqual([both.id]);
+  });
+
+  it("given Themes, then they filter before the page is cut, so a matching Lesson ranked past 8 among all hits is still found", async () => {
+    for (let n = 1; n <= 10; n++) await lesson({ n, audience: "public", title: `Gate gate gate ${n}`, themes: ["ci"] });
+    const last = await lesson({ n: 11, audience: "public", title: "Unrelated gate", learned: "Words.", themes: ["testing"] });
+    const all = body<Page>(await call(TOOL_SEARCH, { words: "gate" }));
+    expect(all.found).toHaveLength(8);
+    expect(ids(all)).not.toContain(last.id);
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words: "gate", themes: ["testing"] })))).toEqual([last.id]);
+    expect(body<Page>(await call(TOOL_SEARCH, { words: "gate", themes: ["merging"] })).found).toEqual([]);
+  });
+
+  it("given an unknown Theme, then invalid_arguments", async () => {
+    expect(await call(TOOL_SEARCH, { words: "gate", themes: ["not-a-theme"] })).toEqual(INVALID);
+  });
+
+  it("given a withdrawn Lesson, then it is never a search hit", async () => {
+    const l = await withdrawn(await lesson({ n: 1, audience: "public", title: "Withdrawn distinctive" }));
+    expect(body<Page>(await call(TOOL_SEARCH, { words: "distinctive" })).found).toEqual([]);
+    expect(body<Page>(await call(TOOL_SEARCH, { words: "distinctive" }, OWNER)).found).toEqual([]);
+    expect(l.id.length).toBeGreaterThan(0);
+  });
+
+  it("given a superseded Lesson, when found, then its state and pointer are shown", async () => {
+    const old = await lesson({ n: 1, audience: "public", title: "Old pointer way" });
+    const now = await lesson({ n: 2, audience: "public", title: "New pointer way", supersedes: [old] });
+    const page = body<Page>(await call(TOOL_SEARCH, { words: "pointer" }));
+    expect(ids(page).sort()).toEqual([old.id, now.id].sort());
+    expect(JSON.stringify(page.found.find((f) => f.id === old.id))).toContain(now.id);
+  });
+
+  it("given a Library with nothing published, then the answer is exactly the Library framing line and the licence line with no Lessons", async () => {
+    const page = body<Page>(await call(TOOL_SEARCH, { words: "anything" }));
+    expect(page.found).toEqual([]);
+    const lines = page.text.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("Content licence: Example licence 1.0");
+    expect(body<Page>(await call(TOOL_SEARCH, { words: "anything" }, OWNER))).toEqual(page);
+  });
+
+  it("refuses empty, over-long or extra arguments as invalid_arguments", async () => {
+    for (const args of [{}, { words: "" }, { words: "   " }, { words: 1 }, { words: "x".repeat(101) }, { words: "one two three four five six seven eight nine" }, { words: "x", themes: [] }, { words: "x", themes: "ci" }, { words: "x", extra: 1 }])
+      expect(await call(TOOL_SEARCH, args), JSON.stringify(args)).toEqual(INVALID);
+  });
+
+  it("logs the Lessons answered and the Records given to the core, never the words", async () => {
+    await lesson({ n: 1, audience: "public", title: "Loggable search probe" });
+    const { lines } = await callLogged(TOOL_SEARCH, { words: "loggable" });
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? "{}")).toMatchObject({ outcome: "ok", tool: TOOL_SEARCH, reason: null, counts: { items: 1, hits: 1, appended: 0, synced: 0 } });
+    expect(lines[0]).not.toContain("loggable");
+    expect(lines[0]).not.toContain("Loggable");
+  });
+});

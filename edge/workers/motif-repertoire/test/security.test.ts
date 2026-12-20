@@ -1,18 +1,21 @@
 // REP-0003 security lines for themes and read (D-35), and the attacker
 // scenarios from the plan: Audiences (B24), pointers and link caps, claims
 // (B3), the Viewer only from verified claims and OWNER_SUBJECT_ID (FU-789),
-// tampered storage, and no Lesson text in the manifest. Search's lines are
-// PR 4's.
+// tampered storage, and no Lesson text in the manifest; and search's (PR 4):
+// count and order oracles, FTS syntax as words, tampered full-text rows.
 import { TEST_KEY, OTHER_TEST_KEY } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_READ, TOOL_THEMES } from "../src/domain/manifest.ts";
+import { TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "../src/domain/manifest.ts";
 import { REFUSED, claimsNow, logsOf, result, sign } from "./helpers.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
-import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif, repertoireClaims, reset, textOf } from "./fixtures/world.ts";
+import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif, repertoireClaims, reset, textOf, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
 const UNAVAILABLE = { kind: "err", code: "unavailable", message: "unavailable" };
+const ARGS: Record<string, string> = { [TOOL_READ]: `{"id":"${MISSING_ID}"}`, [TOOL_SEARCH]: '{"words":"lesson"}' };
+const search = async (words: string, claims = {}, themes?: string[]) => textOf(await call(TOOL_SEARCH, themes === undefined ? { words } : { words, themes }, claims));
+const foundIds = (text: string) => (JSON.parse(text) as { found: { id: string }[] }).found.map((f) => f.id);
 const notFound = async (claims = {}) => textOf(await call(TOOL_READ, { id: MISSING_ID }, claims));
 
 describe("security: Audiences (B24)", () => {
@@ -99,7 +102,7 @@ describe("security: Scope claims (B3)", () => {
       await sign(claimsNow({ audience: "repertoire", scopes: ["repertoire:join"] })),
     ];
     const lines = await logsOf(async () => {
-      for (const c of cases) for (const tool of TOOLS) expect(result(await motif.call(c, tool, tool === TOOL_READ ? `{"id":"${MISSING_ID}"}` : "{}"))).toEqual(REFUSED);
+      for (const c of cases) for (const tool of TOOLS) expect(result(await motif.call(c, tool, ARGS[tool] ?? "{}"))).toEqual(REFUSED);
     });
     for (const l of lines) expect(JSON.parse(l).counts).toEqual({ items: 0, hits: 0, appended: 0, synced: 0 });
     expect(TEST_KEY.kid.length).toBeGreaterThan(0);
@@ -109,7 +112,9 @@ describe("security: Scope claims (B3)", () => {
 describe("security: the Viewer only from verified claims and OWNER_SUBJECT_ID (FU-789)", () => {
   it.each(["viewer", "owner", "audience"])("given a %s argument, then it is invalid_arguments", async (key) => {
     const l = await lesson({ n: 1, audience: "owner" });
-    expect(await call(TOOL_READ, { id: l.id, [key]: key === "viewer" ? { owner: {} } : "owner" })).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+    const value = key === "viewer" ? { owner: {} } : "owner";
+    expect(await call(TOOL_READ, { id: l.id, [key]: value })).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+    expect(await call(TOOL_SEARCH, { words: "lesson", [key]: value })).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
   });
 
   it.each([
@@ -122,6 +127,8 @@ describe("security: the Viewer only from verified claims and OWNER_SUBJECT_ID (F
     const e = envWith({ OWNER_SUBJECT_ID: value });
     expect(await direct(e, TOOL_READ, { id: l.id })).toEqual(UNAVAILABLE);
     expect(await direct(e, TOOL_READ, { id: l.id }, OWNER)).toEqual(UNAVAILABLE);
+    expect(await direct(e, TOOL_SEARCH, { words: "lesson" })).toEqual(UNAVAILABLE);
+    expect(await direct(e, TOOL_SEARCH, { words: "lesson" }, OWNER)).toEqual(UNAVAILABLE);
     expect((await direct(e, TOOL_THEMES, {})).kind).toBe("ok");
   });
 
@@ -146,5 +153,109 @@ describe("security: storage failure", () => {
   it("given D1 failing mid-Tool, then read answers unavailable, never a partial answer", async () => {
     const broken = { prepare: () => ({ bind: () => { throw new Error("d1 down"); } }), batch: async () => { throw new Error("d1 down"); } };
     expect(await direct(envWith({ DB: broken }), TOOL_READ, { id: MISSING_ID })).toEqual(UNAVAILABLE);
+    expect(await direct(envWith({ DB: broken }), TOOL_SEARCH, { words: "lesson" })).toEqual(UNAVAILABLE);
+  });
+});
+
+describe("security: search Audiences and oracles (B24, drift 3)", () => {
+  it("given group, person and owner Lessons, when the chat or a Visitor searches, then nothing matches and the bytes equal an empty Library's", async () => {
+    const empty = await search("hiddenword");
+    await lesson({ n: 1, audience: "group:G-0000000007", title: "Hiddenword group" });
+    await lesson({ n: 2, audience: "person:G-0000000008", title: "Hiddenword person" });
+    await lesson({ n: 3, audience: "owner", title: "Hiddenword owner" });
+    for (const who of [VISITOR, CHAT]) expect(await search("hiddenword", who)).toBe(empty);
+    expect(foundIds(await search("hiddenword", OWNER))).toHaveLength(3);
+  });
+
+  it("given more than 8 visible matches and hidden matches ranked above them, when the chat or a Visitor searches, then the page is the same Lessons in the same order, byte for byte", async () => {
+    for (let n = 100; n < 112; n++) await lesson({ n, audience: "public", title: `Ranking probe ${n}`, learned: n % 3 === 0 ? "Ranking ranking." : "Plain words." });
+    const before = { chat: await search("ranking", CHAT), visitor: await search("ranking", VISITOR), themed: await search("ranking", VISITOR, ["ci"]) };
+    expect(foundIds(before.chat)).toHaveLength(8);
+    // Hidden Lessons that would rank first, with lower ids than every visible one.
+    for (let n = 1; n <= 20; n++) await lesson({ n, audience: n % 2 === 0 ? "owner" : "group:G-0000000007", title: "Ranking ranking ranking", learned: "Ranking ranking ranking." });
+    expect(await search("ranking", CHAT)).toBe(before.chat);
+    expect(await search("ranking", VISITOR)).toBe(before.visitor);
+    expect(await search("ranking", VISITOR, ["ci"])).toBe(before.themed);
+    expect(foundIds(await search("ranking", OWNER))).toHaveLength(8);
+  });
+
+  it("given a public Lesson superseded by hidden Lessons beyond the link caps, when found, then the answer is byte-identical to the one without them", async () => {
+    const target = await lesson({ n: 900, audience: "public", title: "Linkcap target" });
+    await lesson({ n: 800, audience: "public", title: "Visible linker", supersedes: [target] });
+    const without = await search("linkcap");
+    for (let n = 1; n <= 6; n++) await lesson({ n, audience: "owner", title: "Owner linker", supersedes: [target] });
+    const after = await search("linkcap");
+    expect(after).toBe(without);
+    expect(await search("linkcap", OWNER)).not.toBe(without);
+  });
+
+  it("given a hit whose own supersede pointer names a hidden Lesson, then no hidden id appears in the page", async () => {
+    const hidden = await lesson({ n: 1, audience: "owner", title: "Secret predecessor" });
+    const pub = await lesson({ n: 2, audience: "public", title: "Pointer probe", supersedes: [hidden] });
+    const page = await search("pointer");
+    expect(foundIds(page)).toEqual([pub.id]);
+    expect(page).not.toContain(hidden.id);
+  });
+
+  it("given a lessons.audience column widened to public while the Record says owner, then search never shows it (the core re-checks the Record)", async () => {
+    const l = await lesson({ n: 1, audience: "owner", title: "Widened probe" });
+    await DB.prepare("UPDATE lessons SET audience = 'public' WHERE id = ?").bind(l.id).run();
+    expect(foundIds(await search("widened"))).toEqual([]);
+  });
+});
+
+describe("security: search words are words, never query syntax", () => {
+  it.each(['NEAR(gate deploy)', 'title:gate', 'gate*', '"gate', 'gate OR deploy', 'gate AND NOT deploy', "gate'); DROP TABLE lessons; --", '{text id}: gate', '^gate', 'gate + deploy'])(
+    "given %s, then it is matched as plain words and nothing is broken",
+    async (words) => {
+      const both = await lesson({ n: 1, audience: "public", title: "Gate deploy near title or and not drop table lessons text id" });
+      const r = await call(TOOL_SEARCH, { words });
+      expect(r.kind, words).toBe("ok");
+      expect(foundIds(textOf(r)).every((id) => id === both.id)).toBe(true);
+      expect(foundIds(await search("gate"))).toEqual([both.id]);
+    },
+  );
+
+  it("given a quote inside a word, then the word is still one plain word", async () => {
+    const l = await lesson({ n: 1, audience: "public", title: "Quoted gate words" });
+    expect(foundIds(await search('gate"'))).toEqual([l.id]);
+    expect(foundIds(await search('"quoted" "gate"'))).toEqual([l.id]);
+  });
+
+  it.each(["*", '"', "!!!", "- -", "...", "()", "\\", "( ) * : ^"])("given punctuation-only words %s, then the real D1 full-text search answers an empty page, not an error", async (words) => {
+    await lesson({ n: 1, audience: "public", title: "Some gate lesson" });
+    const r = await call(TOOL_SEARCH, { words });
+    expect(r.kind, words).toBe("ok");
+    expect(foundIds(textOf(r))).toEqual([]);
+  });
+
+  it("given a control character, then invalid_arguments", async () => {
+    expect(await call(TOOL_SEARCH, { words: "gate\u0000x" })).toEqual({ kind: "err", code: "invalid_arguments", message: "invalid arguments" });
+  });
+});
+
+describe("security: tampered full-text rows (B24)", () => {
+  it("given a full-text row with no lessons row (a tampered index, or a Proposal's text), then it is never returned", async () => {
+    await DB.prepare("INSERT INTO lesson_search_public (rowid, id, text) VALUES (9999, 'L-0000000777', 'Proposal leak text')").bind().run();
+    await DB.prepare("INSERT INTO lesson_search (rowid, id, text) VALUES (9999, 'L-0000000777', 'Proposal leak text')").bind().run();
+    expect(foundIds(await search("leak"))).toEqual([]);
+    expect(foundIds(await search("leak", OWNER))).toEqual([]);
+    expect(await search("leak")).not.toContain("Proposal leak text");
+  });
+
+  it("given a full-text row left over for a tombstone, then the hit gives its withdrawn state and no text", async () => {
+    const l = await lesson({ n: 1, audience: "public", title: "Tombstone leftover probe" });
+    const rowid = (await DB.prepare("SELECT rowid AS r FROM lessons WHERE id = ?").bind(l.id).first<{ r: number }>())?.r;
+    await withdrawn(l);
+    await DB.prepare("INSERT INTO lesson_search_public (rowid, id, text) VALUES (?, ?, 'Tombstone leftover probe')").bind(rowid, l.id).run();
+    const page = await search("leftover");
+    expect(page).not.toContain("Tombstone leftover probe");
+    for (const f of (JSON.parse(page) as { found: { state: string }[] }).found) expect(f.state).toBe("withdrawn");
+  });
+
+  it("given a tampered lessons.record behind a hit, then search answers unavailable, not the edited text", async () => {
+    const l = await lesson({ n: 1, audience: "public", title: "Real searchable title" });
+    await DB.prepare("UPDATE lessons SET record = ? WHERE id = ?").bind(l.record.replace("Real searchable title", "Edited searchable title"), l.id).run();
+    expect(await call(TOOL_SEARCH, { words: "searchable" })).toEqual(UNAVAILABLE);
   });
 });
