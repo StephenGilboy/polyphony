@@ -19,7 +19,7 @@ function production(wrong = null) {
   const seen = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
-    seen.push({ path: u.pathname, headers: init.headers });
+    seen.push({ path: u.pathname, headers: init.headers, body: init.body });
     const p = u.pathname;
     if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", "tonic:read"] : ["tonic:read"] }, { "x-content-type-options": "nosniff" });
     if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["fugue:respond", "tonic:read", "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : ["tonic:read", "offline_access"] });
@@ -33,7 +33,19 @@ function production(wrong = null) {
     if (p.startsWith("/connect/assets/")) return wrong === "no-assets" ? text(522) : text(200, "text/css");
     if (p === "/") return wrong === "no-home" ? text(522) : text(200);
     if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : text(200, "text/markdown");
-    if (p === "/chat" && wrong === "chat-served") return text(200);
+    if (p === "/connect" && wrong === "connect-served") return text(200);
+    // The chat (OVT-0007 PR 4): the configured page with production's widget; no session, no turn; the dummy token refused.
+    const nosniff = { "x-content-type-options": "nosniff" };
+    if (p === "/chat") {
+      if (wrong === "no-chat") return text(522);
+      const key = wrong === "chat-test-sitekey" ? "1x00000000000000000000AA" : "0x4AAAAAAAreal-sitekey";
+      const csp = wrong === "chat-page-csp" ? "default-src 'none'; script-src 'self'" : "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
+      return new Response(`<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="${key}"></div></form></main>`, { status: 200, headers: { "content-type": "text/html", "content-security-policy": csp, ...nosniff } });
+    }
+    if (p === "/chat/turn") return wrong === "chat-turn-open" ? new Response("event: text\ndata: hi\n\n", { status: 200, headers: { "content-type": "text/event-stream", ...nosniff } }) : json(401, { error: "session" }, nosniff);
+    if (p === "/chat/session" && wrong === "chat-cloudflare-cookie") return json(403, { error: "human" }, { "set-cookie": "__cf_bm=fixture; Path=/; Secure; HttpOnly", ...nosniff });
+    if (p === "/chat/session" && wrong === "chat-dummy-cookie") return json(403, { error: "human" }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff });
+    if (p === "/chat/session") return wrong === "chat-dummy-accepted" ? json(200, { ok: true }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff }) : json(403, { error: "human" }, nosniff);
     return text(522); // the proxied record's discard origin
   };
   return { fetch, seen };
@@ -75,7 +87,13 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["no-assets", "production.legal-pages", /\/connect\/assets\/\S+ answered 522/],
     ["no-home", "production.home-page", /\/ answered 522/],
     ["no-home-twin", "production.home-page", /\/index\.md answered 404/],
-    ["chat-served", "production.home-page", /\/chat answered 200/],
+    ["connect-served", "production.home-page", /\/connect answered 200/],
+    ["no-chat", "production.chat", /^\/chat answered 522/],
+    ["chat-test-sitekey", "production.chat", /a Cloudflare test sitekey/],
+    ["chat-page-csp", "production.chat", /its CSP doesn't allow Turnstile's script/],
+    ["chat-turn-open", "production.chat", /a turn with no session answered 200/],
+    ["chat-dummy-accepted", "production.chat", /the dummy token answered 200 \(none\) with a cookie/],
+    ["chat-dummy-cookie", "production.chat", /the dummy token answered 403 \(human\) with a cookie/],
   ]) {
     const r = await run(id, production(wrong));
     assert.equal(r.ok, false, `${wrong}: ${r.detail}`);
@@ -95,14 +113,30 @@ test("given a host that doesn't answer, a check fails in fixed words rather than
   }
 });
 
-test("given production as launched, every production route scenario passes: each deployed Worker's production rows answer, and Overture's staging rows (/chat, /connect) are not asked", async () => {
+test("given production as launched, every production route scenario passes: each deployed Worker's production rows answer (the chat's too, OVT-0007), and Overture's staging row /connect is not asked", async () => {
   const w = production();
   const ctx = { ...ctxOf(w), components: { deployed: ALL, stagingOnly: ["motif-echo", "mail-capture"], held: ["motif-fugue"] } };
   for (const s of routes.filter((x) => x.environments.includes("production"))) {
     const r = await s.run(ctx);
     assert.equal(r.ok, true, `${s.id}: ${r.detail}`);
   }
-  for (const path of ["/", "/index.md", "/privacy", "/connect/assets", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
-  for (const path of ["/chat", "/connect"]) assert.ok(!w.seen.some((x) => x.path === path), path);
+  for (const path of ["/", "/index.md", "/privacy", "/connect/assets", "/chat", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
+  for (const path of ["/connect"]) assert.ok(!w.seen.some((x) => x.path === path), path);
   for (const s of w.seen) assert.ok(!Object.keys(s.headers ?? {}).some((h) => /^cf-access/i.test(h)), s.path);
+});
+
+test("given production's chat, the smoke check posts only a session-less turn and the dummy token, same-origin JSON, and never a real token or a cookie", async () => {
+  const w = production();
+  const r = await run("production.chat", w);
+  assert.equal(r.ok, true, r.detail);
+  assert.deepEqual(w.seen.map((x) => x.path), ["/chat", "/chat/turn", "/chat/session"]);
+  for (const x of w.seen.slice(1)) {
+    assert.equal(x.headers.origin, `https://${HOST}`);
+    assert.equal(x.headers["content-type"], "application/json");
+    assert.ok(!Object.keys(x.headers).some((h) => /^cookie$/i.test(h)), x.path);
+  }
+  const cf = await run("production.chat", production("chat-cloudflare-cookie"));
+  assert.equal(cf.ok, true, `a cookie of Cloudflare's own is not a session: ${cf.detail}`);
+  assert.equal(w.seen.at(-1).body, JSON.stringify({ turnstile: "XXXX.DUMMY.TOKEN.XXXX" }), "the session post carries only Cloudflare's dummy token");
+  assert.doesNotMatch(r.detail, /real-sitekey|example\.test/);
 });

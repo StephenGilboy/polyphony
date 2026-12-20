@@ -51,7 +51,8 @@ test("given the route table, there is one scenario per row per environment it se
   for (const env of ["staging", "production"]) expected.push(`routes.${env}-overture-outside-exact`, `routes.${env}-overture-asset`);
   assert.deepEqual(scenarios.map((s) => s.id).sort(), expected.sort());
   assert.ok(byId("routes.staging-overture-connect-assets"), "production's /connect/assets is asked on staging");
-  assert.equal(byId("routes.production-overture-chat"), undefined, "a staging-only row is not asked on production");
+  assert.equal(byId("routes.production-overture-connect"), undefined, "a staging-only row is not asked on production");
+  assert.ok(byId("routes.production-overture-chat"), "the released chat is asked on production (OVT-0007 PR 4)");
 });
 
 test("given the generated scenarios, each is well formed, ids are unique, staging ones need access and production ones nothing, and all run last", () => {
@@ -153,8 +154,8 @@ test("given the route table, paths just outside Overture's exact rows are each e
   assert.ok(outsidePaths(ROUTE_TABLE, "staging", "overture").includes("/llms.txtx"), "a staging-only exact row is probed on staging");
   assert.ok(!outsidePaths(ROUTE_TABLE, "production", "overture").includes("/llms.txtx"), "but not on production");
   // A prefix row catches every path that starts with it, so a near path it catches is never probed.
-  assert.equal(caught(ROUTE_TABLE, "staging", "/chatx"), true);
-  assert.equal(caught(ROUTE_TABLE, "production", "/chatx"), false);
+  assert.equal(caught(ROUTE_TABLE, "staging", "/connectx"), true);
+  assert.equal(caught(ROUTE_TABLE, "production", "/connectx"), false);
   assert.deepEqual(outsidePaths({ a: [{ path: "/p", match: "exact" }], b: [{ path: "/px", match: "prefix" }] }, "staging", "a"), ["/p/"]);
   assert.deepEqual(outsideScenarios({ cadence: [{ path: "/mcp", match: "prefix" }] }), [], "a component with no exact row has no outside scenario");
 });

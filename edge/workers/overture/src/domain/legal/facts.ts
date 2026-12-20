@@ -69,13 +69,23 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     kept: ["Counters used to slow down too many calls, keyed by your Grant, are kept only for a short window.", "What your agent asks is passed to the Motif that answers it and is not kept."],
     processors: CLOUDFLARE,
   },
+  // The chat (OVT-0005, released by OVT-0007): questions go to Workers AI and are never stored; the history lives in the page.
   overture: {
-    name: "These pages (Overture)",
-    collects: [],
-    why: "To show you these pages.",
+    name: "These pages and the chat (Overture)",
+    collects: [
+      "the questions you type into the chat, with the conversation so far, which your browser sends again with each question",
+      "a chat session cookie holding a random session id, when it ends and a signature, and no personal data",
+    ],
+    why: "To show you these pages, and to answer your chat questions while keeping the chat safe from abuse and within its daily budget.",
     retention: [],
-    kept: [NOTHING, "The accent colour you pick is kept in your own browser, not on the server."],
-    processors: CLOUDFLARE,
+    kept: [
+      "Your questions and the chat's answers are not stored: each question is sent to Cloudflare Workers AI to write the answer; when the chat looks something up, what it asks is passed to the part of this site that answers and is not kept; and the conversation lives only in the open page: reloading or leaving it ends the conversation.",
+      "Cloudflare Turnstile checks you before a chat starts: it sees your network address and signals from your browser to tell people from bots. A hash of the check's token is kept for five minutes so it can't be used twice.",
+      "Counters used to slow down too many chat questions, keyed by a hash of your network or by your chat session, are kept only for a short window. The day's totals per model hold no information about you.",
+      "The chat session cookie lasts as long as the site's chat session, at most a day.",
+      "The accent colour you pick is kept in your own browser, not on the server.",
+    ],
+    processors: `${CLOUDFLARE} The chat's answers are written by Cloudflare Workers AI.`,
   },
   "motif-echo": {
     name: "The echo test (Echo)",

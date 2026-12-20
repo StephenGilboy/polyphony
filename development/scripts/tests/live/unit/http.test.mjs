@@ -4,7 +4,7 @@
 // or a look-alike host and wants the pair.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHttp, refusedBy } from "../../../../live/lib/http.mjs";
+import { MAX_REQUEST_TIMEOUT_MS, createHttp, refusedBy } from "../../../../live/lib/http.mjs";
 
 const PAIR = { clientId: "id-sentinel.access", clientSecret: "cfast_secretsentinel" };
 function recorder(answer = () => new Response(null, { status: 302, headers: { location: "https://evil.test/steal" } })) {
@@ -87,4 +87,16 @@ test("given 401, 403 or a redirect to the Access team domain without a Worker's 
   assert.equal(refusedBy(r(404, { "content-type": "application/json" }, '{"error":"not_found"}')), "worker");
   assert.equal(refusedBy(r(404)), "other");
   assert.equal(refusedBy(r(200)), "other");
+});
+
+// OVT-0007 PR 3 review: a request's own timeout has an upper bound (a streamed answer may wait at most 90 s).
+test("given a request's own timeout, the maximum is accepted and anything above it, zero, negative or fractional is refused before any fetch", async () => {
+  let fetched = 0;
+  const http = createHttp({ fetch: async () => { fetched += 1; return new Response("ok", { status: 200 }); }, stagingHost: "staging.example.test" });
+  assert.equal(MAX_REQUEST_TIMEOUT_MS, 90_000);
+  assert.equal((await http.request("https://example.test/", { timeoutMs: MAX_REQUEST_TIMEOUT_MS })).status, 200);
+  for (const bad of [MAX_REQUEST_TIMEOUT_MS + 1, 0, -1, 1.5, Number.NaN]) {
+    await assert.rejects(http.request("https://example.test/", { timeoutMs: bad }), /own timeout must be a whole number of milliseconds up to the maximum/, String(bad));
+  }
+  assert.equal(fetched, 1);
 });

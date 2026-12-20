@@ -13,13 +13,20 @@
 //                   does a file of the page shell's SRI manifest under
 //                   /connect/assets/ (Fermata's pages load them)
 //   home-page       / and its twin /index.md answer 200 (D-369), and
-//                   /connect and /chat are not served (they wait for
-//                   OVT-0007)
+//                   /connect is not served (it waits for OVT-0004)
+//   chat            /chat answers 200 with the question box, a sitekey that
+//                   isn't one of Cloudflare's test keys and the chat CSP; a
+//                   turn with no session is refused (session) and the dummy
+//                   Turnstile token is refused (human), so the real secret is
+//                   in place (OVT-0007 PR 4). Spends no model call.
 // Each targets the Workers it needs, so before they deploy it reports
 // "none deployed". http:// isn't probed: the live checks request https only.
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { workerReason } from "../lib/http.mjs";
-import { fail, guarded, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
+import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
+
+/** Cloudflare's Turnstile test sitekeys (1x, 2x, 3x 00000000000000000000AA/BB/FF): production must never serve one (D-267). */
+const TURNSTILE_TEST_SITEKEY = /^[123]x0{20}[A-Z]{2}$/;
 
 const FERMATA_METADATA = "/.well-known/oauth-authorization-server/oauth";
 const metadataPath = async () => (await import("../../../edge/workers/cadence/src/domain/auth/metadata.ts")).METADATA_PATH;
@@ -87,17 +94,40 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
-  scenario("home-page", "Given production, when the home page and its Markdown twin are requested, then each answers 200, and /connect and /chat are not served (they wait for OVT-0007)", "B19", deployed("overture"), async (ctx) => {
+  scenario("home-page", "Given production, when the home page and its Markdown twin are requested, then each answers 200, and /connect is not served (it waits for OVT-0004)", "B19", deployed("overture"), async (ctx) => {
     const bad = [];
     const good = [];
     for (const path of ["/", "/index.md"]) {
       const res = await ctx.http.request(ctx.url(path));
       (res.status === 200 ? good : bad).push(`${path} answered ${res.status}`);
     }
-    for (const path of ["/connect", "/chat"]) {
+    for (const path of ["/connect"]) {
       const res = await ctx.http.request(ctx.url(path));
       (res.status < 300 ? bad : good).push(`${path} answered ${res.status}`);
     }
+    return report(bad, good);
+  }),
+  scenario("chat", "Given production, when /chat is requested, a turn is posted with no session and the dummy Turnstile token is posted for a session, then the page is the configured chat with a real sitekey, and both posts are refused before any model call", "B17", deployed("overture"), async (ctx) => {
+    const bad = [];
+    const good = [];
+    const page = await ctx.http.request(ctx.url("/chat"));
+    if (page.status !== 200) bad.push(`/chat answered ${page.status}`);
+    else {
+      const key = /data-sitekey="([^"]*)"/.exec(page.body)?.[1] ?? null;
+      const problems = [];
+      if (!/<textarea id="chat-question"/.test(page.body)) problems.push("no question box");
+      if (key === null) problems.push("no sitekey");
+      else if (TURNSTILE_TEST_SITEKEY.test(key)) problems.push("a Cloudflare test sitekey");
+      if (!/script-src [^;]*https:\/\/challenges\.cloudflare\.com/.test(page.header("content-security-policy") ?? "")) problems.push("its CSP doesn't allow Turnstile's script");
+      (problems.length ? bad : good).push(`/chat answered 200${problems.length ? `: ${problems.join("; ")}` : " with the question box, a real sitekey and the chat CSP"}`);
+    }
+    const post = (path, body) => ctx.http.request(ctx.url(path), { method: "POST", headers: { origin: new URL(ctx.url("/")).origin, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const turn = await post("/chat/turn", { model: "@cf/zai-org/glm-4.7-flash", message: "Hello", history: [] });
+    (turn.status === 401 && jsonOf(turn)?.error === "session" ? good : bad).push(`a turn with no session answered ${turn.status} (${jsonOf(turn)?.error ?? "none"})`);
+    const session = await post("/chat/session", { turnstile: TURNSTILE_DUMMY_TOKEN });
+    // Only the chat's own session cookie counts: Cloudflare may set its own (FU-825 met Access's on staging).
+    const sessionCookie = (session.header("set-cookie") ?? "").includes("__Host-overture-chat=");
+    (session.status === 403 && jsonOf(session)?.error === "human" && !sessionCookie ? good : bad).push(`the dummy token answered ${session.status} (${jsonOf(session)?.error ?? "none"})${sessionCookie ? " with a cookie" : ""}`);
     return report(bad, good);
   }),
 ];

@@ -12,7 +12,11 @@
       - listitem: Open your agent's MCP settings. Some agents call them connectors.
       - listitem: Add a remote MCP server with the URL above.
       - listitem: Sign in with your email when your agent asks. There is no password.
-    - paragraph: No agent? A chat in your browser, with nothing to install, is coming soon.
+    - paragraph:
+      - text: No agent?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
   - region "Then ask":
     - heading "Then ask" [level=2]
     - list:
