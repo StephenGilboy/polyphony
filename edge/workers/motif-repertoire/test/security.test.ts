@@ -5,7 +5,7 @@
 // count and order oracles, FTS syntax as words, tampered full-text rows.
 import { TEST_KEY, OTHER_TEST_KEY } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "../src/domain/manifest.ts";
+import { CURATION_TOOLS, TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "../src/domain/manifest.ts";
 import { REFUSED, claimsNow, logsOf, result, sign } from "./helpers.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
 import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif, proposal, repertoireClaims, reset, textOf, withdrawn } from "./fixtures/world.ts";
@@ -13,6 +13,7 @@ import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif,
 beforeEach(reset);
 
 const UNAVAILABLE = { kind: "err", code: "unavailable", message: "unavailable" };
+const HIDDEN = { kind: "err", code: "not_found", message: "not found" };
 const ARGS: Record<string, string> = { [TOOL_READ]: `{"id":"${MISSING_ID}"}`, [TOOL_SEARCH]: '{"words":"lesson"}' };
 const search = async (words: string, claims = {}, themes?: string[]) => textOf(await call(TOOL_SEARCH, themes === undefined ? { words } : { words, themes }, claims));
 const foundIds = (text: string) => (JSON.parse(text) as { found: { id: string }[] }).found.map((f) => f.id);
@@ -102,7 +103,8 @@ describe("security: Scope claims (B3)", () => {
       await sign(claimsNow({ audience: "repertoire", scopes: ["repertoire:join"] })),
     ];
     const lines = await logsOf(async () => {
-      for (const c of cases) for (const tool of TOOLS) expect(result(await motif.call(c, tool, ARGS[tool] ?? "{}"))).toEqual(REFUSED);
+      // The last case's claims are valid: a curation Tool needs the Private repertoire:curate, so Counterpoint hides it (not_found, REP-0005).
+      for (const [i, c] of cases.entries()) for (const tool of TOOLS) expect(result(await motif.call(c, tool, ARGS[tool] ?? "{}"))).toEqual(i === cases.length - 1 && CURATION_TOOLS.includes(tool) ? HIDDEN : REFUSED);
     });
     for (const l of lines) expect(JSON.parse(l).counts).toEqual({ items: 0, hits: 0, appended: 0, synced: 0 });
     expect(TEST_KEY.kid.length).toBeGreaterThan(0);
