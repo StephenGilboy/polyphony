@@ -190,6 +190,39 @@ describe("given the probe accepts a manifest", () => {
     expect(missing).toEqual({ echo: text });
   });
 
+  it("stores no text for a Motif whose answers were never accepted: only Counterpoint's accepted text is kept (threat model B3)", async () => {
+    const stored = await withEnv({ ...policyEnv, MOTIF_ECHO: {} }, (r, state) => {
+      for (const answer of [answered(manifest("tonic")), answered("not a manifest"), answered(JSON.stringify({ motif: "echo", contract: "99.0.0", tools: [] }))]) {
+        expect(r.recordProbeRun({ MOTIF_ECHO: answer })).toMatchObject({ ok: true });
+      }
+      return { manifests: r.snapshot().manifests, key: state.storage.kv.get("manifest:echo"), digest: r.snapshot().registry.motifs.echo?.digest ?? null };
+    });
+    expect(stored).toEqual({ manifests: {}, key: undefined, digest: null });
+  });
+
+  it("writes a missing text even when the registry value doesn't change", async () => {
+    const text = manifest("echo");
+    const realNow = Date.now;
+    const fixed = realNow();
+    Date.now = () => fixed;
+    try {
+      const out = await withEnv({ ...policyEnv, MOTIF_ECHO: {} }, (r, state) => {
+        // Slow answers at one fixed time: after the first, the Motif's health no longer changes (Degraded, ProbeSlow).
+        const slow = answered(text, JSON.parse(TEST_HEALTH_POLICY_TEXT).slow_probe_ms);
+        r.recordProbeRun({ MOTIF_ECHO: slow });
+        r.recordProbeRun({ MOTIF_ECHO: slow });
+        const before = r.snapshot().registry;
+        state.storage.kv.delete("manifest:echo");
+        r.recordProbeRun({ MOTIF_ECHO: slow });
+        const after = r.snapshot();
+        return { unchanged: after.registry.version === before.version, manifests: after.manifests };
+      });
+      expect(out).toEqual({ unchanged: true, manifests: { echo: text } });
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it("keeps a Motif's text when the Motif is no longer bound", async () => {
     const id = crypto.randomUUID();
     const text = manifest("fugue");
