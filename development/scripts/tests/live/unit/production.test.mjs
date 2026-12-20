@@ -15,14 +15,16 @@ const json = (status, body, headers = {}) => new Response(JSON.stringify(body), 
 const text = (status, type = "text/html") => new Response("<html>page</html>", { status, headers: { "content-type": type, ...(status === 522 ? {} : { "x-content-type-options": "nosniff" }) } });
 
 /** Production as launched: Cadence, Fermata, Overture's home page, legal pages and assets; anything else is the origin's error. */
-function production(wrong = null) {
+function production(wrong = null, { fugue = false } = {}) {
   const seen = [];
+  // FUG-0011: with Fugue released, Cadence and Fermata offer its two Public scopes too (D-379).
+  const scopes = fugue ? ["fugue:read", "fugue:respond", "tonic:read"] : ["tonic:read"];
   const fetch = async (url, init) => {
     const u = new URL(url);
     seen.push({ path: u.pathname, headers: init.headers });
     const p = u.pathname;
-    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", "tonic:read"] : ["tonic:read"] }, { "x-content-type-options": "nosniff" });
-    if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["fugue:respond", "tonic:read", "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : ["tonic:read", "offline_access"] });
+    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", ...scopes] : wrong === "cadence-no-respond" ? scopes.filter((x) => x !== "fugue:respond") : scopes }, { "x-content-type-options": "nosniff" });
+    if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : [...scopes, "offline_access"] });
     if (p === "/mcp") return wrong === "no-challenge" ? json(200, { jsonrpc: "2.0", id: 1, result: {} }) : json(401, { error: "no_token" }, { "www-authenticate": `Bearer resource_metadata="${U(METADATA_PATH)}"` });
     if (p.startsWith("/mcp")) return wrong === "mcpx-served" ? json(200, {}) : json(404, { error: "not_found" });
     if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(404, { error: "not_found" });
@@ -81,6 +83,19 @@ test("given each wrong production, exactly the check for it fails", async () => 
     assert.equal(r.ok, false, `${wrong}: ${r.detail}`);
     assert.match(r.detail, why, wrong);
   }
+});
+
+test("given production with Fugue released (FUG-0011), the metadata check passes when both offer fugue:read and fugue:respond, and fails when either is missing or Fugue's scopes are offered before it deploys", async () => {
+  const withFugue = [...ALL, "motif-fugue"];
+  const r = await run("production.metadata", production(null, { fugue: true }), withFugue);
+  assert.equal(r.ok, true, r.detail);
+  const missing = await run("production.metadata", production("cadence-no-respond", { fugue: true }), withFugue);
+  assert.equal(missing.ok, false);
+  assert.match(missing.detail, /Cadence's scopes_supported is not exactly/);
+  const early = await run("production.metadata", production(null, { fugue: true }), ALL);
+  assert.equal(early.ok, false, "Fugue's scopes offered while Fugue isn't deployed");
+  const stale = await run("production.metadata", production(null), withFugue);
+  assert.equal(stale.ok, false, "Fugue deployed but its scopes not offered");
 });
 
 test("given production before the release (no Worker deployed), every smoke check reports none deployed", async () => {

@@ -9,10 +9,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runLive } from "../../../../live/lib/main.mjs";
-import { OWNER_TOOL, PUBLIC_TOOLS, TONIC_TOOLS } from "../../../../live/tonic/index.mjs";
+import { FUGUE_PUBLIC_TOOLS, OWNER_TOOL, PUBLIC_TOOLS, TONIC_TOOLS } from "../../../../live/tonic/index.mjs";
+import { PUBLIC_SCOPES } from "../../../../live/fermata/scenarios.mjs";
 import { OWNER_TOOLS, TONIC_TOOLS as MANIFEST_TONIC_TOOLS } from "../../../../../edge/packages/tonic/src/domain/tools.ts";
 import { echoManifest } from "../../../../../edge/workers/motif-echo/src/domain/manifest.ts";
-import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, TONIC_ANSWER_MARK } from "./fake.mjs";
+import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, TONIC_ANSWER_MARK, fugueTools } from "./fake.mjs";
 
 const DEPLOYED = { ...STAGING_COMPONENTS, components: [...STAGING_COMPONENTS.components, "mail-capture"] };
 const MAIL = { POLYPHONY_LIVE_SIGN_IN_MAIL: "1" };
@@ -27,10 +28,12 @@ async function run(world, { over = MAIL, components = DEPLOYED, select = "compon
 const line = (text, id) => text.split("\n").find((l) => l.startsWith(`live-check: ok ${id}:`) || l.startsWith(`live-check: FAIL ${id}:`)) ?? "";
 const ok = (text, id) => line(text, id).startsWith(`live-check: ok ${id}:`);
 
-test("given the Tool lists, Tonic's are its manifest's and the Public set is Echo's and Tonic's", () => {
+test("given the Tool lists, Tonic's are its manifest's and the Public set is Echo's, Tonic's and Fugue's Public Tools (FUG-0011)", () => {
   assert.deepEqual([...TONIC_TOOLS].sort(), [...MANIFEST_TONIC_TOOLS].sort());
   const echo = echoManifest("0.0.0").tools.map((t) => t.name);
-  assert.deepEqual([...PUBLIC_TOOLS].sort(), [...echo, ...TONIC_TOOLS].sort());
+  const fugue = fugueTools().filter((t) => PUBLIC_SCOPES.includes(t.scope)).map((t) => t.name);
+  assert.deepEqual([...FUGUE_PUBLIC_TOOLS].sort(), fugue.sort());
+  assert.deepEqual([...PUBLIC_TOOLS].sort(), [...echo, ...TONIC_TOOLS, ...fugue].sort());
   assert.ok(OWNER_TOOLS.includes(OWNER_TOOL));
 });
 

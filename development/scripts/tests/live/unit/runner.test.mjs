@@ -51,11 +51,11 @@ test("security: given two scenarios with one id, or an id outside its folder's c
   }
 });
 
-test("given this repo's development/live, discovery finds the access, attack, cadence, fermata, mail-capture, overture, production, reachability, routes and tonic scenarios, each id under its component", async () => {
+test("given this repo's development/live, discovery finds the access, attack, cadence, fermata, fugue, mail-capture, overture, production, reachability, routes and tonic scenarios, each id under its component", async () => {
   const found = await discover();
   const comps = new Set(found.map((s) => s.id.split(".")[0]));
-  assert.deepEqual([...comps].sort(), ["access", "attack", "cadence", "fermata", "mail-capture", "overture", "production", "reachability", "routes", "tonic"]);
-  for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "fermata.sign-in-form", "reachability.bypass-hosts", "reachability.production-routes", "routes.staging-cadence-mcp", "routes.production-overture-root", "mail-capture.ci-takes-once", "tonic.scope-advertised", "tonic.profile-version"]) {
+  assert.deepEqual([...comps].sort(), ["access", "attack", "cadence", "fermata", "fugue", "mail-capture", "overture", "production", "reachability", "routes", "tonic"]);
+  for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "fermata.sign-in-form", "reachability.bypass-hosts", "reachability.production-routes", "routes.staging-cadence-mcp", "routes.production-overture-root", "mail-capture.ci-takes-once", "tonic.scope-advertised", "tonic.profile-version", "fugue.scope-advertised", "fugue.responses"]) {
     assert.ok(found.some((s) => s.id === id), `missing ${id}`);
   }
 });
