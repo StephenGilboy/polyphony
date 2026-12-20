@@ -14,6 +14,11 @@ use super::{Effect, Reach};
 ///   reaches nothing)
 /// - `fugue:read`, `fugue:respond` (D-113), `fugue:read_private`,
 ///   `fugue:write` (D-115)
+/// - `repertoire:read` (D-345, REP-0003: any caller reads published
+///   Lessons; the chat too), `repertoire:join` (D-352: a Visitor redeems an
+///   Invite; a write, so never in the chat model set), `repertoire:shelf`,
+///   `repertoire:propose` (D-345: the Owner's agents), `repertoire:curate`
+///   (D-345: the Owner alone publishes)
 /// - `tonic:read` (D-49, TON-0005)
 /// - `tonic:write` (D-351, TON-0007: the Owner edits the Profile through Tonic)
 ///
@@ -30,6 +35,11 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("fugue:respond", Reach::Public, Effect::Write),
     ("fugue:read_private", Reach::Private, Effect::Read),
     ("fugue:write", Reach::Private, Effect::Write),
+    ("repertoire:read", Reach::Public, Effect::Read),
+    ("repertoire:join", Reach::Public, Effect::Write),
+    ("repertoire:shelf", Reach::Private, Effect::Write),
+    ("repertoire:propose", Reach::Private, Effect::Write),
+    ("repertoire:curate", Reach::Private, Effect::Write),
     ("tonic:read", Reach::Public, Effect::Read),
     ("tonic:write", Reach::Private, Effect::Write),
 ];

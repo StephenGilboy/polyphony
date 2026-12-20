@@ -45,5 +45,6 @@ export const IDS = wire<string[]>("lessons for the chat", 1);
 export const SKETCHES = wire<string[]>("two sketches", 0);
 export const CONTEXT = wire<import("@polyphony/repertoire").ContextWire>("a proposal", 3);
 export const CHAT = { chat: {} } as const;
+export const CALLER = wire<import("@polyphony/repertoire").CallerWire>("framed lessons for the chat", 1);
 export const TODAY = "2026-12-21";
 export const LOCAL = "local" as const;

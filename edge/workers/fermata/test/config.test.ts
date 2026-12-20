@@ -21,7 +21,7 @@ describe("Fermata's config, read in the domain", () => {
       expect(r.value.lifetimes).toEqual(LIFETIMES);
       expect(r.value.issuer).toBe("https://staging.example.com/oauth");
       expect(r.value.resource).toBe("https://staging.example.com/mcp");
-      expect(r.value.liveMotifs).toEqual(["antiphon", "arpeggio", "echo", "fugue", "tonic"]);
+      expect(r.value.liveMotifs).toEqual(["antiphon", "arpeggio", "echo", "fugue", "repertoire", "tonic"]);
     }
   });
 

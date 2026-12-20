@@ -25,7 +25,7 @@ import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
 
 /** Every Motif with a Scope, for the rules D-379 leaves alone: nothing is narrowed. */
-const ALL_LIVE = ["antiphon", "arpeggio", "echo", "fugue", "tonic"] as const;
+const ALL_LIVE = ["antiphon", "arpeggio", "echo", "fugue", "repertoire", "tonic"] as const;
 /** Production today (D-379): Tonic alone. */
 const TONIC_ONLY = ["tonic"] as const;
 /** Staging today: Echo and Tonic. */

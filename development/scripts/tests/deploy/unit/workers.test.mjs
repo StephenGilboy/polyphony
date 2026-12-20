@@ -208,7 +208,9 @@ test("given the repo, Fugue is held back from staging and production, and Overtu
     assert.ok(!r.components.includes("motif-antiphon"), env);
     // CAD-0005 (the Owner's choice, 2026-12-16): Overture leaves held.json; production serves its legal pages and assets only (the route table).
     assert.ok(r.components.includes("overture"), env);
-    assert.deepEqual(r.held, ["motif-antiphon", "motif-fugue"], env);
+    // REP-0003: Repertoire is held too, until REP-0007 provisions its storage.
+    assert.ok(!r.components.includes("motif-repertoire"), env);
+    assert.deepEqual(r.held, ["motif-antiphon", "motif-fugue", "motif-repertoire"], env);
   }
   // FU-470, D-318: Fermata went to staging first; CAD-0005 releases it, Tonic and Cadence to production.
   for (const c of ["fermata", "motif-tonic", "cadence"]) {

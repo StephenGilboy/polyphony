@@ -28,6 +28,19 @@ paths:
   - development/scripts/tests/self-hosting/**
   - development/threat-model.md
   - requirements/decisions.md
+  - requirements/decisions/**
+  - crates/counterpoint/src/health/**
+  - crates/counterpoint/src/health.rs
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint-wasm/**
+  - edge/packages/testkit/src/environments.ts
+  - edge/packages/testkit/test/**
+  - development/scripts/repo-settings/settings.json
+  - development/runbooks/deploy.md
+  - development/runbooks/production-launch.md
+  - development/scripts/deploy/lib/cli.mjs
+  - edge/packages/counterpoint/src/runtime.ts
+  - edge/workers/cadence/test/env/production.test.ts
 depends_on: [CTR-0007, CAD-0002, FER-0004]
 decisions: [D-60, D-02, D-06, D-24, D-27, D-30, D-32, D-35, D-46, D-47]
 blocked_by_oq: []

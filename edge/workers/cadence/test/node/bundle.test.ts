@@ -104,7 +104,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     for (const env of [undefined, "staging", "production"] as const) expect(raw(env)).toEqual({ MotifRegistry: { type: "durable-object", storage: "sqlite" } });
   });
 
-  it("leaves the issuer, the authorization server, the Owner's SubjectId, the server name and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
+  it("leaves the issuer, the authorization server, the Owner's SubjectId, the server name, the Health policy and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
     expect(read(undefined).vars).toEqual({ POLYPHONY_ENVIRONMENT: "local" });
     expect(read("staging").vars).toEqual({
       POLYPHONY_ENVIRONMENT: "staging",
@@ -114,6 +114,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
       CADENCE_SERVER_NAME: "{{mcp-server-name}}",
       ACCESS_TEAM_DOMAIN: "{{access-team-domain}}",
       ACCESS_AUD: "{{access-aud}}",
+      CADENCE_HEALTH_POLICY: "{{cadence-health-policy}}",
     });
     expect(read("production").vars).toEqual({
       POLYPHONY_ENVIRONMENT: "production",
@@ -121,7 +122,14 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
       CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
       CADENCE_OWNER_SUBJECT_ID: "{{owner-subject-id}}",
       CADENCE_SERVER_NAME: "{{mcp-server-name}}",
+      CADENCE_HEALTH_POLICY: "{{cadence-health-policy}}",
     });
+  });
+
+  it("runs the probe from a one-minute Cron Trigger at every level, as Wrangler reads it (CAD-0006 PR 3, D-390)", () => {
+    for (const env of [undefined, "staging", "production"] as const) {
+      expect((read(env) as { triggers?: { crons?: string[] } }).triggers?.crons, String(env)).toEqual(["* * * * *"]);
+    }
   });
 
   it("binds its environment's Fermata TokenAuthority as FERMATA at every level, and Fermata's resource is Cadence's own MCP URL (CAD-0003 PR 2)", () => {

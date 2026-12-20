@@ -71,10 +71,13 @@ job_env() {
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_HEALTH_POLICY="$CADENCE_HEALTH_POLICY"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     # FU-480: Overture's site config, made up.
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
+    # OVT-0007: Overture's chat config, made up.
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_OVERTURE_CHAT="$OVERTURE_CHAT"
     # CAD-0005 (D-367): Cadence's server name, made up.
     [[ "$job" == staging ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-staging
     [[ "$job" == production || "$job" == production-plan ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-production
@@ -369,10 +372,13 @@ FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":25920
 FERMATA_SIGN_IN_LIMITS='{"per_email":{"count":4,"window_seconds":1200},"per_network":{"limit":37,"period":60}}'
 # Cadence's per-Grant limit as the staging environment's variable holds it, made-up numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
+CADENCE_HEALTH_POLICY='{"open_after_failures":3,"close_after_successes":2,"probe_timeout_ms":4321,"slow_probe_ms":1234,"isolate_open_after":3,"isolate_cool_down_secs":30,"snapshot_fresh_secs":10,"snapshot_max_age_secs":60}'
 FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
 OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture Owner build?"],"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
+# OVT-0007 PR 3: Overture's chat config, made up (every callable model capped; distinct numbers so a wrong fill shows).
+OVERTURE_CHAT='{"session_seconds":1803,"limits":{"message_chars":2003,"history_turns":13,"history_chars":12003,"tool_result_chars":4003,"tool_calls":3,"output_tokens":1003},"caps":{"glm-flash":{"requests":301,"tokens":70001},"qwen-27b":{"requests":302,"tokens":70002},"nemotron-super":{"requests":303,"tokens":70003}},"per_network":{"limit":23,"period":60},"per_session":{"limit":11,"period":60}}'
 # The production Workers the launch run deploys (CAD-0005 PR 3): Motifs first, then Fermata, Cadence, Overture.
 PRODUCTION_WORKERS=(motif-tonic fermata cadence overture)
 # production_routes: what the launch run reads and checks: each production
@@ -1032,6 +1038,23 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
     grep -q "overture: deployed ${SHA_NEW:0:12}; generated OVERTURE_CHAT_SESSION_KEY$" <<<"$out" || { show "$out"; fail "Overture's line missing, or staging put a Turnstile secret (staging keeps the test pair, D-267)"; }
+    then_ "Overture's staging config carries the chat (OVT-0007 PR 3): CHAT from POLYPHONY_OVERTURE_CHAT with Cloudflare's test sitekey, both chat limits' numbers filled, no placeholder or marker left"
+    node -e '
+      // The fake pnpm appends each pretty-printed config whole, so each one ends with a "}" line of its own.
+      const files = require("fs").readFileSync(process.argv[1], "utf8").split(/^}$/m).filter((t) => t.trim().startsWith("{")).map((t) => JSON.parse(t + "}"));
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      // The guard writes the checked file with only that environment, so the staging level is env.staging.
+      const o = files.filter((f) => f.name === "polyphony-overture-local").map((f) => f.env?.staging).find((e) => e?.vars?.CHAT !== undefined);
+      if (!o) fail("no Overture staging config with CHAT");
+      const want = JSON.parse(process.argv[2]);
+      const chat = JSON.parse(o.vars.CHAT);
+      if (chat.turnstile_sitekey !== "1x00000000000000000000AA") fail("CHAT has no test sitekey");
+      for (const k of ["session_seconds", "limits", "caps"]) if (JSON.stringify(chat[k]) !== JSON.stringify(want[k])) fail("CHAT." + k + " is not the variable'"'"'s");
+      const limit = (n) => (o.ratelimits.find((r) => r.name === n) ?? {}).simple;
+      if (JSON.stringify(limit("CHAT_IP_LIMIT")) !== JSON.stringify(want.per_network)) fail("CHAT_IP_LIMIT is not per_network");
+      if (JSON.stringify(limit("CHAT_SESSION_LIMIT")) !== JSON.stringify(want.per_session)) fail("CHAT_SESSION_LIMIT is not per_session");
+      if (JSON.stringify(o).includes("{{")) fail("a placeholder is left");
+    ' "$FAKE_PNPM_CONFIGS" "$OVERTURE_CHAT" || fail "Overture's chat wasn't filled"
     then_ "Cadence holds the claims pair's private key, and Cadence, Echo and Tonic get its key set under the same kid (FU-331, TON-0005)"
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));

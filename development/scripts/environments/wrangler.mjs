@@ -80,6 +80,7 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   lifetimes: plan.lifetimes,
   signInLimits: plan.signInLimits,
   grantLimit: plan.grantLimit,
+  healthPolicy: plan.healthPolicy,
   oauthLimit: plan.oauthLimit,
   tonicFrame: plan.tonicFrame,
   serverName: plan.serverName,
@@ -87,6 +88,9 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   ownerDisplayName: plan.ownerDisplayName,
   overtureSite: plan.overtureSite,
   turnstileSitekey: plan.turnstileSitekey,
+  // OVT-0007 PR 3: the chat's config and production's chat sitekey (PR 2 planned them; nothing filled them until the chat was wired).
+  overtureChat: plan.overtureChat,
+  overtureTurnstileSitekey: plan.overtureTurnstileSitekey,
   liveComponents: plan.liveComponents,
   contentLicence: plan.contentLicence,
   licenceHolder: plan.licenceHolder,

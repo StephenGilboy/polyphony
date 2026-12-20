@@ -86,6 +86,32 @@
       ]
     },
     {
+      "description": "The Owner value the Worker passed (its `OWNER_SUBJECT_ID`) is not a\nSubjectId: unset, unfilled or malformed. The Worker answers\n`unavailable`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidOwner"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The caller's Subject is neither a SubjectId nor `chat`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidSubject"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
       "description": "A day that isn't `YYYY-MM-DD`.",
       "type": "object",
       "properties": {

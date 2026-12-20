@@ -21,6 +21,7 @@ paths:
   - development/scripts/deploy/held.json
   - development/scripts/tests/deploy/**
   - edge/pnpm-lock.yaml
+  - edge/workers/overture/src/domain/legal/facts.ts
 depends_on: [REP-0002, CTR-0005, MOT-0001]
 decisions: [D-10, D-38, D-343, D-344, D-345, D-346, D-349, D-352]
 blocked_by_oq: []

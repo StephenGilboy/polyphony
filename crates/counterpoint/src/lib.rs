@@ -57,10 +57,10 @@ pub use digest::Sha256Digest;
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
 pub use health::{
     CallFailure, HealthEvent, HealthPolicy, HealthPolicyFields, HistoryEntry, IsolateBreaker,
-    IsolateBreakers, MAX_HISTORY, MAX_REGISTRY_VERSION, ManifestDigest, MotifHealth, MotifState,
-    MotifStatus, OpenBreaker, OwnerAction, OwnerVia, ProbeAnswer, ProbeOutcome, Reason, Registry,
-    StatusDetail, Transition, breaker_allows, breaker_step, fold, judge_probe, motif_status_for,
-    routable, visible_tools_available,
+    IsolateBreakers, MAX_HISTORY, MAX_PROBE_TIMEOUT_MS, MAX_REGISTRY_VERSION, ManifestDigest,
+    MotifHealth, MotifState, MotifStatus, OpenBreaker, OwnerAction, OwnerVia, ProbeAnswer,
+    ProbeOutcome, Reason, Registry, StatusDetail, Transition, breaker_allows, breaker_step, fold,
+    judge_probe, motif_status_for, routable, visible_tools_available,
 };
 pub use ids::{GrantId, KeyId, MotifId, RequestId, Subject, SubjectId, ToolName};
 pub use lifetime::{

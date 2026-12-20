@@ -40,6 +40,12 @@ pub enum BindingError {
     },
     /// The viewer is not exactly one of the viewer forms.
     InvalidViewer,
+    /// The Owner value the Worker passed (its `OWNER_SUBJECT_ID`) is not a
+    /// SubjectId: unset, unfilled or malformed. The Worker answers
+    /// `unavailable`.
+    InvalidOwner,
+    /// The caller's Subject is neither a SubjectId nor `chat`.
+    InvalidSubject,
     /// A day that isn't `YYYY-MM-DD`.
     InvalidDate,
     /// Random bits that aren't 16 lower-case hex digits.

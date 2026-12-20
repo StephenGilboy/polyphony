@@ -38,6 +38,12 @@ export type BindingError =
       type: "InvalidViewer";
     }
   | {
+      type: "InvalidOwner";
+    }
+  | {
+      type: "InvalidSubject";
+    }
+  | {
       type: "InvalidDate";
     }
   | {

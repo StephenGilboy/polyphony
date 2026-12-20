@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IndexRow",
+  "description": "What one stored Record puts in the Library's tables. The Worker stores\nexactly this and compares no Audience strings itself.",
+  "type": "object",
+  "properties": {
+    "audience": {
+      "description": "Its Audience word (`lessons.audience`, and `links.from_audience`\nfor its Supersede links).",
+      "$ref": "#/$defs/Audience"
+    },
+    "id": {
+      "description": "The Lesson id.",
+      "$ref": "#/$defs/LessonId"
+    },
+    "public": {
+      "description": "Whether its text also goes in the public full-text table: a\npublished Lesson whose Audience is `public`.",
+      "type": "boolean"
+    },
+    "search_text": {
+      "description": "The plain text for the full-text tables: title, Applies when, what\nhappened, what was learned and Themes, never Evidence. `None` for a\ntombstone, which is in neither table.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "description": "Published or withdrawn.",
+      "$ref": "#/$defs/RecordState"
+    },
+    "supersedes": {
+      "description": "The earlier Lessons it supersedes (`links.to_id`), in stored order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LessonId"
+      }
+    },
+    "themes": {
+      "description": "Its Theme words (`lesson_themes`); none for a tombstone.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "audience",
+    "state",
+    "supersedes",
+    "themes",
+    "public"
+  ],
+  "$defs": {
+    "Audience": {
+      "type": "string",
+      "pattern": "^(public|owner|(group|person):G-[0-9a-hjkmnp-tv-z]{10})$"
+    },
+    "LessonId": {
+      "type": "string",
+      "pattern": "^L-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "RecordState": {
+      "description": "A stored Record's state, as the `lessons.state` column holds it.",
+      "oneOf": [
+        {
+          "description": "Published.",
+          "type": "string",
+          "const": "published"
+        },
+        {
+          "description": "Withdrawn: a tombstone with no text.",
+          "type": "string",
+          "const": "withdrawn"
+        }
+      ]
+    }
+  }
+}

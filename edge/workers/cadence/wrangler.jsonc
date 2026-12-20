@@ -16,7 +16,12 @@
 // secrets (development/scripts/deploy/secrets.json), never committed.
 // The Motif registry (CAD-0006) is Cadence's own SQLite-backed Durable
 // Object: bound as REGISTRY at every level (bindings aren't inherited) and
-// declared in exports, the same map at every level (D-295).
+// declared in exports, the same map at every level (D-390). The probe run
+// fills it: a Cron Trigger every minute at every level (the checker's
+// registry-cron rule), reading the Health policy from CADENCE_HEALTH_POLICY,
+// which staging and production fill from POLYPHONY_CADENCE_HEALTH_POLICY at
+// deploy (D-391, D-06); local has none, so a local scheduled run stores
+// nothing and logs registry_policy_unusable.
 //
 // Per-Grant limit (CAD-0004, D-327): the Rate Limiting binding GRANT_LIMIT
 // counts calls per Grant. Its numbers are deploy config
@@ -39,6 +44,7 @@
   ],
   "durable_objects": { "bindings": [{ "name": "REGISTRY", "class_name": "MotifRegistry" }] },
   "exports": { "MotifRegistry": { "type": "durable-object", "storage": "sqlite" } },
+  "triggers": { "crons": ["* * * * *"] },
   "ratelimits": [{ "name": "GRANT_LIMIT", "namespace_id": "7032000", "simple": { "limit": 1000, "period": 60 } }],
   "env": {
     "staging": {
@@ -57,7 +63,8 @@
         "CADENCE_OWNER_SUBJECT_ID": "{{owner-subject-id}}",
         "CADENCE_SERVER_NAME": "{{mcp-server-name}}",
         "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
-        "ACCESS_AUD": "{{access-aud}}"
+        "ACCESS_AUD": "{{access-aud}}",
+        "CADENCE_HEALTH_POLICY": "{{cadence-health-policy}}"
       },
       "services": [
         { "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-staging", "entrypoint": "EchoMotif" },
@@ -66,6 +73,7 @@
       ],
       "durable_objects": { "bindings": [{ "name": "REGISTRY", "class_name": "MotifRegistry" }] },
       "exports": { "MotifRegistry": { "type": "durable-object", "storage": "sqlite" } },
+      "triggers": { "crons": ["* * * * *"] },
       "ratelimits": [{ "name": "GRANT_LIMIT", "namespace_id": "7032002", "simple": { "limit": 1, "period": 60 } }]
     },
     "production": {
@@ -82,7 +90,8 @@
         "CADENCE_ISSUER": "{{mcp-url}}",
         "CADENCE_AUTHORIZATION_SERVER": "{{oauth-issuer}}",
         "CADENCE_OWNER_SUBJECT_ID": "{{owner-subject-id}}",
-        "CADENCE_SERVER_NAME": "{{mcp-server-name}}"
+        "CADENCE_SERVER_NAME": "{{mcp-server-name}}",
+        "CADENCE_HEALTH_POLICY": "{{cadence-health-policy}}"
       },
       "services": [
         { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-production", "entrypoint": "TonicMotif" },
@@ -90,6 +99,7 @@
       ],
       "durable_objects": { "bindings": [{ "name": "REGISTRY", "class_name": "MotifRegistry" }] },
       "exports": { "MotifRegistry": { "type": "durable-object", "storage": "sqlite" } },
+      "triggers": { "crons": ["* * * * *"] },
       "ratelimits": [{ "name": "GRANT_LIMIT", "namespace_id": "7032001", "simple": { "limit": 1, "period": 60 } }]
     }
   }

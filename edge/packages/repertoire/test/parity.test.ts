@@ -71,6 +71,16 @@ function packageCall(entry: string, a: string[]): unknown {
       return repertoire.lessons(obj(a[0]), obj(a[1]), obj(a[2]), str(a[3]), env(a[4]));
     case "lookup":
       return repertoire.lookup(obj(a[0]), str(a[1]), obj(a[2]), env(a[3]));
+    case "search_words":
+      return repertoire.searchWords(str(a[0]));
+    case "index_row":
+      return repertoire.indexRow(str(a[0]), env(a[1]));
+    case "search_scope":
+      return repertoire.searchScope(obj(a[0]));
+    case "framed_lessons":
+      return repertoire.framedLessons(str(a[0]), obj(a[1]), obj(a[2]), obj(a[3]), str(a[4]), env(a[5]));
+    case "framed_lookup":
+      return repertoire.framedLookup(str(a[0]), obj(a[1]), str(a[2]), obj(a[3]), str(a[4]), env(a[5]));
     case "add_sketch":
       return repertoire.addSketch(str(a[0]), str(a[1]), obj(a[2]));
     case "sketches":

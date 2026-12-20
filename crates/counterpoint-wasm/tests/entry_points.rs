@@ -439,6 +439,7 @@ mod entry_points {
                 "pending_lifetime_secs": PENDING_LIFETIME_SECS,
                 "backup_set_size": BACKUP_SET_SIZE,
                 "backup_code_chars": BACKUP_CODE_CHARS,
+                "max_probe_timeout_ms": counterpoint::MAX_PROBE_TIMEOUT_MS,
             })
         );
     }
@@ -717,12 +718,20 @@ mod entry_points {
                 "echo:read",
                 "fugue:read",
                 "fugue:respond",
+                "repertoire:join",
+                "repertoire:read",
                 "tonic:read"
             ])
         );
         assert_eq!(
             ok(&chat_model_scopes()),
-            json!(["arpeggio:read", "echo:read", "fugue:read", "tonic:read"])
+            json!([
+                "arpeggio:read",
+                "echo:read",
+                "fugue:read",
+                "repertoire:read",
+                "tonic:read"
+            ])
         );
         assert_eq!(
             ok(&grantable_scopes(VISITOR, owner())),
@@ -735,7 +744,7 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            13
+            18
         );
         assert_eq!(
             ok(&grant_scopes(

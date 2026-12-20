@@ -27,7 +27,7 @@ import { errorOf, manifestJson, signer, testKeys, value } from "./helpers";
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
 const VISITOR = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
-const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "tonic:read"];
+const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"];
 const FUGUE = manifestJson("fugue", [
   ["fugue.ask", "fugue:read"],
   ["fugue.edit", "fugue:write"],
@@ -190,13 +190,13 @@ describe("security: oversized and malformed input", () => {
 describe("the access policy", () => {
   it("gives the Public scope set and the chat model's set, both from WASM", () => {
     expect(value(publicScopes())).toEqual(PUBLIC);
-    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read", "tonic:read"]);
+    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read", "repertoire:read", "tonic:read"]);
     expectTypeOf(publicScopes()).toEqualTypeOf<import("@polyphony/counterpoint").Result<ScopeSet>>();
   });
 
   it("grants the Owner every Private scope and a Visitor the Public ones", () => {
     expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
-    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(13);
+    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(18);
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
   });
 

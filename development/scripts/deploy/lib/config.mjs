@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem } from "../../environments/lib/overture.mjs";
@@ -127,6 +127,8 @@ export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_FERMATA_OAUTH_LIMIT: ["{{fermata-oauth-network-limit}}"],
   // CAD-0004 (D-327): Cadence's GRANT_LIMIT binding.
   POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
+  // CAD-0006 (D-391): Cadence's Health policy, read by the probe run.
+  POLYPHONY_CADENCE_HEALTH_POLICY: ["{{cadence-health-policy}}"],
   // TON-0005: Tonic's frame, checked by Tonic's own parseFrame.
   POLYPHONY_TONIC_FRAME: ["{{tonic-frame}}"],
   // CAD-0005 (D-367): Cadence's MCP server name in this environment.
@@ -141,6 +143,7 @@ const SHAPE = {
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem,
   POLYPHONY_FERMATA_OAUTH_LIMIT: fermataOAuthLimitProblem,
   POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
+  POLYPHONY_CADENCE_HEALTH_POLICY: cadenceHealthPolicyProblem,
   POLYPHONY_TONIC_FRAME: tonicFrameProblem,
   [MCP_SERVER_NAME_VAR]: mcpServerNameProblem,
   [OVERTURE_SITE_VAR]: overtureSiteProblem,

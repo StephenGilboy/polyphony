@@ -60,6 +60,10 @@ pub const MAX_PRIVATE_TERMS: usize = 256;
 pub const MAX_PRIVATE_TERM_CHARS: usize = 80;
 /// The content licence's name (config, D-104).
 pub const MAX_LICENCE_CHARS: usize = 200;
+/// The longest search, in characters: a Lesson's title.
+pub const MAX_SEARCH_CHARS: usize = MAX_TITLE_CHARS;
+/// The most words one search holds.
+pub const MAX_SEARCH_WORDS: usize = 8;
 /// The longest Shelf expiry, in days.
 pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
 

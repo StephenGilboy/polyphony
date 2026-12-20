@@ -65,7 +65,7 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Context | Owns | Storage | Talks to |
 | --- | --- | --- | --- |
 | Counterpoint | The contract | none | none |
-| Cadence | MCP protocol surface, Tool visibility, routing, claim signing, last-used writes | none of its own; calls Fermata to record last-used | Fermata, every Motif |
+| Cadence | MCP protocol surface, Tool visibility, routing, claim signing, last-used writes, the Motif registry (each Motif's health, D-60) | its own SQLite-backed Durable Object, `MotifRegistry`, one per environment, bound as `REGISTRY` with no route: the registry snapshot, fed by a probe run every minute from a Cron Trigger that asks each bound Motif for its manifest (CAD-0006, D-390); the Health policy is deploy config (D-391); calls Fermata to record last-used | Fermata, every Motif |
 | Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
 | Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions the Owner drafts and publishes through Tonic's Owner Tools (D-48, D-351) | none |
 | Overture | Connection page, chat, Fugue's reading pages and feeds (D-117) | none of its own | Fermata, Cadence, Workers AI |

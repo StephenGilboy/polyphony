@@ -1170,6 +1170,26 @@ given_a_durable_object_binding_that_names_another_worker_when_the_gate_runs_then
     then_ "each is refused: no Worker reaches another Worker's Durable Object (CAD-0006 security 3)"
 }
 
+given_cadence_s_probe_cron_when_it_is_missing_or_differs_at_a_level_then_the_gate_fails() {
+    local t f
+    f=edge/workers/cadence/wrangler.jsonc
+    given "Cadence's probe cron left out of production (production would never probe)"
+    t="$(tree)"
+    jmut "$t/$f" 'delete c.env.production.triggers'
+    expect_finding "$t" registry-cron "env.production.triggers"
+
+    given "a slower cron in staging (the probe timeout's cap is half of one minute)"
+    t="$(tree)"
+    jmut "$t/$f" 'c.env.staging.triggers = { crons: ["*/5 * * * *"] }'
+    expect_finding "$t" registry-cron "env.staging.triggers"
+
+    given "a second cron beside it at the top level"
+    t="$(tree)"
+    jmut "$t/$f" 'c.triggers = { crons: ["* * * * *", "17 * * * *"] }'
+    expect_finding "$t" registry-cron "triggers"
+    then_ "each is refused: Cadence runs its probe once a minute at every level (CAD-0006, D-390)"
+}
+
 # ---------------------------------------------------------------------------
 given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass() {
     given "Overture's assets block and public folder (OVT-0001, FU-100)"
@@ -1269,6 +1289,7 @@ scenarios=(
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
     given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
+    given_cadence_s_probe_cron_when_it_is_missing_or_differs_at_a_level_then_the_gate_fails
     given_a_durable_object_binding_that_names_another_worker_when_the_gate_runs_then_it_fails
     given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
     given_a_deployed_env_without_the_pinned_observability_block_when_the_gate_runs_then_it_fails
