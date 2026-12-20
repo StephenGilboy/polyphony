@@ -143,7 +143,7 @@
           ]
         },
         {
-          "description": "The Motif's own fixed refusal (`internal` with the message\n`refused`): only the Motif knows why, so no Copy is served (Stephen's\npick A, 2026-12-19).",
+          "description": "The Motif's own fixed refusal (`internal` with the message\n`refused`): only the Motif knows why, so no Copy is served (the Owner's\npick A, 2026-12-19).",
           "type": "object",
           "properties": {
             "type": {

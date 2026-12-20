@@ -27,7 +27,7 @@ pub enum ReadResult {
     /// `NotFound`), or Cadence refused the read before any call.
     Refused,
     /// The Motif's own fixed refusal (`internal` with the message
-    /// `refused`): only the Motif knows why, so no Copy is served (Stephen's
+    /// `refused`): only the Motif knows why, so no Copy is served (the Owner's
     /// pick A, 2026-12-19).
     Opaque,
     /// No answer: the deadline passed, `unavailable`, any other `internal`,
