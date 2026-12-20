@@ -1048,17 +1048,28 @@ import { readFileSync } from "node:fs";'
     given "a live check importing a workspace package by name, whose export imports another; a workspace subpath the package doesn't export; an unknown workspace package"
     put development/live/w/index.mjs 'import { p } from "@polyphony/demo-pkg";
 import { q } from "@polyphony/demo-pkg/hidden";
-import { r } from "@polyphony/ghost";'
-    put edge/packages/demo-pkg/package.json '{ "name": "@polyphony/demo-pkg", "exports": { ".": "./src/index.ts" } }'
+import { e } from "@polyphony/demo-pkg/escape";
+import { r } from "@polyphony/ghost";
+import { w } from "@polyphony/demo-worker";
+import { t } from "@polyphony/twin";'
+    put edge/packages/demo-pkg/package.json '{ "name": "@polyphony/demo-pkg", "exports": { ".": "./src/index.ts", "./escape": "./../demo-dep/src/main.ts" } }'
     put edge/packages/demo-pkg/src/index.ts 'export { p } from "@polyphony/demo-dep";'
     put edge/packages/demo-dep/package.json '{ "name": "@polyphony/demo-dep", "exports": { ".": "./src/main.ts" } }'
     put edge/packages/demo-dep/src/main.ts 'export const p = 1;'
+    put edge/workers/demo-worker/package.json '{ "name": "@polyphony/demo-worker", "exports": { ".": "./src/w.ts" } }'
+    put edge/workers/demo-worker/src/w.ts 'export const w = 1;'
+    put edge/packages/twin-a/package.json '{ "name": "@polyphony/twin", "exports": { ".": "./src/a.ts" } }'
+    put edge/packages/twin-a/src/a.ts 'export const t = 1;'
+    put edge/packages/twin-b/package.json '{ "name": "@polyphony/twin", "exports": { ".": "./src/b.ts" } }'
+    put edge/packages/twin-b/src/b.ts 'export const t = 2;'
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
-    then_ "both packages' exported files are named, and the unexported subpath and the unknown package are refused"
+    then_ "each package's exported file is named (one under edge/workers/ too); an unexported subpath, an export leaving its package, an unknown package and a name two packages claim are refused"
     expect_rc 1
-    expect_out '^edge/packages/demo-pkg/src/index.ts runs in a job' '^edge/packages/demo-dep/src/main.ts runs in a job' \
-        "workspace import '@polyphony/demo-pkg/hidden' names no package export" "workspace import '@polyphony/ghost' names no package export"
-    rm -rf development/live/w edge/packages/demo-pkg edge/packages/demo-dep
+    expect_out '^edge/packages/demo-pkg/src/index.ts runs in a job' '^edge/packages/demo-dep/src/main.ts runs in a job' '^edge/workers/demo-worker/src/w.ts runs in a job' \
+        "workspace import '@polyphony/demo-pkg/hidden' names no package export" "workspace import '@polyphony/demo-pkg/escape' names no package export" \
+        "workspace import '@polyphony/ghost' names no package export" "workspace import '@polyphony/twin' names no package export"
+    expect_not_out "bare import '@polyphony/" 'twin-a/src/a.ts' 'twin-b/src/b.ts'
+    rm -rf development/live/w edge/packages/demo-pkg edge/packages/demo-dep edge/workers/demo-worker edge/packages/twin-a edge/packages/twin-b
 
     given "a bootstrap script that builds and runs a crate with cargo -p, a shell line doing the same, a path dependency, a crate that doesn't exist, and a .wasm import"
     put development/scripts/bootstrap/lib/b.mjs 'run("cargo", ["build", "--locked", "-p", "demo", "--target-dir", t]);
@@ -1078,6 +1089,27 @@ dep = { path = "../dep" }'
     expect_out '^crates/demo/src/lib.rs runs in a job' '^crates/dep/src/lib.rs runs in a job' '^crates/other/src/main.rs runs in a job' \
         "cargo package 'ghost' is not a folder under crates/" "import '../../../../edge/workers/demo/src/m.wasm' is neither code nor JSON"
     expect_not_out 'crates/demo/tests/t.rs'
+}
+
+security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates() {
+    local T="$SCRATCH/reach-built"
+    mkdir -p "$T"
+    cd "$T"
+    put development/live/z/index.mjs 'import { api } from "../../../edge/packages/fugue/src/api.ts";'
+    put edge/packages/fugue/src/api.ts 'import * as raw from "../wasm/fugue_wasm.js";
+export const api = raw;'
+    put crates/fugue-wasm/Cargo.toml '[dependencies]
+fugue-core = { path = "../fugue-core" }'
+    put crates/fugue-wasm/src/lib.rs 'pub fn w() {}'
+    put crates/fugue-core/src/lib.rs 'pub fn c() {}'
+    put crates/fugue-core/tests/t.rs '#[test] fn t() {}'
+    given "a live check reaching a file that imports Fugue's WASM glue, in a tree with no edge-wasm build (as review-and-merge.sh's git archive trees are)"
+    [[ ! -e edge/packages/fugue/wasm ]] || fail "the scenario's tree must have no WASM build"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the walk passes, and the glue counts as the src/ of crates/fugue-wasm and its path dependency, not their tests"
+    expect_rc 0
+    expect_out '^edge/packages/fugue/src/api.ts$' '^crates/fugue-wasm/src/lib.rs$' '^crates/fugue-core/src/lib.rs$'
+    expect_not_out 'resolves to no file' 'crates/fugue-core/tests/t.rs' 'fugue_wasm.js'
 }
 
 security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused() {
@@ -1317,6 +1349,7 @@ scenarios=(
     given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
     security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run
     security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
+    security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
