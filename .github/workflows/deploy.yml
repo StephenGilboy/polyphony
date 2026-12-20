@@ -234,6 +234,8 @@ jobs:
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
           TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
+          # D-388: production's claims seed, in this job only (never production-plan or drift).
+          POLYPHONY_CLAIMS_SEED: ${{ secrets.POLYPHONY_CLAIMS_SEED }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
