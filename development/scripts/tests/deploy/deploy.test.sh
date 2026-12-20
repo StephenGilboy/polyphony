@@ -1253,7 +1253,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
       const k = JSON.parse(priv.CADENCE_SIGNING_KEY), s = JSON.parse(pub.CADENCE_VERIFYING_KEYS).keys[0];
       if (k.kid !== s.kid || k.x !== s.x || !/^claims-[0-9a-f]{8}$/.test(k.kid)) { console.log("    Cadence and Tonic got different halves"); process.exit(1); }
       const out = require("fs").readFileSync(process.argv[2], "utf8");
-      for (const v of [k.d, priv.CADENCE_SIGNING_KEY, pub.CADENCE_VERIFYING_KEYS]) if (!out.includes(`::add-mask::${v}\n`)) { console.log("    a half of the claims pair was not masked"); process.exit(1); }
+      for (const v of [k.d, priv.CADENCE_SIGNING_KEY, pub.CADENCE_VERIFYING_KEYS]) if (!out.includes("::add-mask::" + v + "\n")) { console.log("    a half of the claims pair was not masked"); process.exit(1); }
       if (out.split("\n").some((l) => !l.startsWith("::add-mask::") && l.includes(k.d))) { console.log("    the private half was printed"); process.exit(1); }
     ' "$FAKE_PNPM_BULK" <(printf '%s\n' "$out") || fail "the claims pair wasn't derived, matched or masked"
     then_ "the seed never reaches wrangler's environment, by name or by value"
