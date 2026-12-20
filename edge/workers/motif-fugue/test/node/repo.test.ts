@@ -15,7 +15,7 @@ const lib = join(repo, "development", "scripts", "environments", "lib");
 // The environments scripts are plain .mjs with no declarations: loaded by path, typed here.
 type Rules = {
   checkWorker(component: string, config: unknown): { findings: unknown[] };
-  deployConfigFor(component: string, env: string, config: unknown, hosts: unknown): { ok: boolean; reason?: string };
+  deployConfigFor(component: string, env: string, config: unknown, hosts: unknown, facts?: unknown): { ok: boolean; reason?: string };
 };
 const rules = (await import(join(lib, "rules.mjs"))) as Rules;
 const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string): { ok: true; value: unknown } | { ok: false } };
@@ -46,7 +46,11 @@ describe("the environments conventions and the deploy guard", () => {
 
   it.each(["staging", "production"])("refuses to generate a %s deploy config while Fugue's database id is a placeholder", (env) => {
     const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
-    expect(rules.deployConfigFor("motif-fugue", env, raw, hosts)).toEqual({ ok: false, reason: "a placeholder is left in the generated config" });
+    // Every other placeholder filled (a synthetic Owner SubjectId), so only the database id is left.
+    const facts = { ownerSubjectId: `${"O".repeat(42)}A` };
+    const r = rules.deployConfigFor("motif-fugue", env, raw, hosts, facts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain(`{{fugue-d1-id-${env}}}`);
   });
 
   type Level = { vars: Record<string, string>; queues: { producers: { binding: string; queue: string }[] } };

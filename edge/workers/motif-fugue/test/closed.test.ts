@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { RESPOND_TOOLS } from "../src/domain/manifest.ts";
 import { CLOSED } from "../src/domain/respond.ts";
 import { CHAT_SUBJECT, FakeQueue, asReader, asReaderLogged, publishAnswerable, readerFugue, response } from "./fixtures/respond.ts";
-import { OWNER_SUBJECT } from "./fixtures/config.ts";
+import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, POSTS, READ_TOOLS, base, body, call, count, fugueClaims, postText, reset } from "./fixtures/world.ts";
 import { sign } from "./helpers.ts";
 
@@ -97,7 +97,9 @@ describe("security: given Responses closed, when any readers' Tool is called", (
 
   it("then claims that don't verify still get the plain refusal", async () => {
     const m = readerFugue(new FakeQueue(), { FUGUE_RESPONSES: "closed" });
-    const r = JSON.parse(await m.call(await sign(fugueClaims({ audience: "echo", scopes: ["fugue:respond"] })), "fugue.respond", JSON.stringify(response()))) as unknown;
+    // Signed by a key the Worker doesn't trust for claims.
+    const forged = await sign(fugueClaims({ scopes: ["fugue:read", "fugue:respond"] }), INDEX_KEY);
+    const r = JSON.parse(await m.call(forged, "fugue.respond", JSON.stringify(response()))) as unknown;
     expect(r).toEqual({ kind: "err", code: "internal", message: "refused" });
   });
 });
@@ -135,7 +137,8 @@ describe("given Responses closed, reading and the Owner's Tools", () => {
       expect(b, tool).toEqual(a);
     }
     const owner = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] }));
-    const draft = JSON.stringify({ post: JSON.parse(postText("second-post", 1)) as unknown });
+    const past = { published: "2026-01-01T10:00:00Z", updated: "2026-01-02T09:30:00Z" };
+    const draft = JSON.stringify({ post: JSON.parse(postText("second-post", 1, "Some plain words.", [], past)) as unknown });
     const drafted = JSON.parse(await closed.call(owner, "fugue.draft_post", draft)) as Parameters<typeof body>[0];
     expect(body<{ stored: boolean }>(drafted).stored).toBe(true);
     expect(base.FUGUE_RESPONSES).toBe("open");
