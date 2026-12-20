@@ -4,7 +4,7 @@ context: Platform
 epic: REP
 title: The story process consults the library and proposes Lessons
 type: platform
-wave: null   # after REP-0007 and REP-0008
+wave: null   # after REP-0007, REP-0008, REP-0004 and REP-0013 (propose open in production)
 branch: story/REP-0009-process
 model_tier: mid
 paths:
@@ -16,7 +16,7 @@ paths:
   - development/samples/repertoire/**
   - development/scripts/backlog-lint.py
   - development/scripts/tests/backlog-lint/**
-depends_on: [REP-0007, REP-0008]
+depends_on: [REP-0007, REP-0008, REP-0004, REP-0013]
 decisions: [D-346, D-347, D-350]
 blocked_by_oq: []
 acceptance:

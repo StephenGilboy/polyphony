@@ -1,6 +1,6 @@
 ---
 id: FU-090
-picked_up_by: "A CTR story after CTR-0004, with a CAD story"
+picked_up_by: "CTR-0010, CAD-0012"
 status: "open"
 ---
 
