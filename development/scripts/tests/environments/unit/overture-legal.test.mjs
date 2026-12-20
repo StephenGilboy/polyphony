@@ -13,6 +13,7 @@ import { LIVE_COMPONENTS_VAR, VAR_PLACEHOLDERS, checkWorker, deployConfigFor, li
 import { planWranglerCall } from "../../../environments/lib/guard.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { liveComponentsFor } from "../../../deploy/lib/workers.mjs";
+import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const LIFETIMES = JSON.stringify({ sign_in_link: 900, access_token: 3600, grant_visitor: 2592000, grant_owner: 604800 });
@@ -20,7 +21,11 @@ const LIVE = JSON.stringify(["cadence", "fermata", "motif-echo"]);
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
 // FU-480: Overture's site config, as POLYPHONY_OVERTURE_SITE carries it (fixture copy).
 const SITE = { description: "A fixture site for the deploy's tests.", examples: ["What does Robin build?", "How do I reach Robin?"], jurisdiction: "Fixture County, Nowhere", contact: "https://contact.example.net/robin", links: [{ label: "Code", href: "https://code.example.net/robin" }], hsts: "on" };
-const facts = (over = {}) => ({ access: ACCESS, lifetimes: LIFETIMES, liveComponents: LIVE, contentLicence: "CC BY-NC-SA 4.0", licenceHolder: "Robin Fixture", siteName: "Fixture Site", ownerDisplayName: "Robin Fixture", overtureSite: JSON.stringify(SITE), ...over });
+// OVT-0007 PR 3: Overture's chat is wired, so its config and production's widget sitekey are deploy facts too.
+const CHAT_CAPS = Object.fromEntries(CALLABLE_CODES.map((c, i) => [c, { requests: 201 + i, tokens: 60001 + i }]));
+const OVERTURE_CHAT = JSON.stringify({ session_seconds: 1802, limits: { message_chars: 2002, history_turns: 12, history_chars: 12002, tool_result_chars: 4002, tool_calls: 3, output_tokens: 1002 }, caps: CHAT_CAPS, per_network: { limit: 19, period: 60 }, per_session: { limit: 9, period: 60 } });
+const OVERTURE_SITEKEY = ["0x4AAAAAAA", "FixtureChat", "key02"].join("");
+const facts = (over = {}) => ({ access: ACCESS, lifetimes: LIFETIMES, liveComponents: LIVE, contentLicence: "CC BY-NC-SA 4.0", licenceHolder: "Robin Fixture", siteName: "Fixture Site", ownerDisplayName: "Robin Fixture", overtureSite: JSON.stringify(SITE), overtureChat: OVERTURE_CHAT, overtureTurnstileSitekey: OVERTURE_SITEKEY, ...over });
 const overture = () => {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/overture/wrangler.jsonc"), "utf8"));
   assert.ok(parsed.ok);
