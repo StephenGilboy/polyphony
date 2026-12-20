@@ -46,6 +46,24 @@
     }
   ],
   "$defs": {
+    "FormChoice": {
+      "description": "One titled option of a [`FormField::String`] choice.",
+      "type": "object",
+      "properties": {
+        "const": {
+          "description": "The word answered when it is chosen.",
+          "type": "string"
+        },
+        "title": {
+          "description": "What the Owner reads.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "const",
+        "title"
+      ]
+    },
     "FormField": {
       "description": "One form field: a boolean or a choice of words, each with a default.\nNever a text field: the Owner confirms text, never types it.",
       "oneOf": [
@@ -73,18 +91,18 @@
           ]
         },
         {
-          "description": "One word from a closed list.",
+          "description": "One word from a closed list, each offered under its own title\n(JSON Schema `oneOf` of titled `const`s, the only choice CTR-0010's\nform check takes).",
           "type": "object",
           "properties": {
             "default": {
               "description": "The word chosen unless the Owner changes it.",
               "type": "string"
             },
-            "enum": {
-              "description": "The words offered.",
+            "oneOf": {
+              "description": "The words offered, each with the title the Owner reads.",
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/$defs/FormChoice"
               }
             },
             "title": {
@@ -99,7 +117,7 @@
           "required": [
             "type",
             "title",
-            "enum",
+            "oneOf",
             "default"
           ]
         }

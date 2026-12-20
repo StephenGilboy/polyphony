@@ -22,9 +22,9 @@ export type FormField =
        */
       default: string;
       /**
-       * The words offered.
+       * The words offered, each with the title the Owner reads.
        */
-      enum: string[];
+      oneOf: FormChoice[];
       /**
        * What the choice says.
        */
@@ -96,4 +96,17 @@ export interface FormSchema {
    * Always `object`.
    */
   type: "object";
+}
+/**
+ * One titled option of a [`FormField::String`] choice.
+ */
+export interface FormChoice {
+  /**
+   * The word answered when it is chosen.
+   */
+  const: string;
+  /**
+   * What the Owner reads.
+   */
+  title: string;
 }

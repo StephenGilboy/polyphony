@@ -266,16 +266,44 @@ pub enum FormField {
         /// `false` for every publish and security box.
         default: bool,
     },
-    /// One word from a closed list.
+    /// One word from a closed list, each offered under its own title
+    /// (JSON Schema `oneOf` of titled `const`s, the only choice CTR-0010's
+    /// form check takes).
     String {
         /// What the choice says.
         title: String,
-        /// The words offered.
-        #[serde(rename = "enum")]
-        options: Vec<String>,
+        /// The words offered, each with the title the Owner reads.
+        #[serde(rename = "oneOf")]
+        options: Vec<FormChoice>,
         /// The word chosen unless the Owner changes it.
         default: String,
     },
+}
+
+/// One titled option of a [`FormField::String`] choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct FormChoice {
+    /// The word answered when it is chosen.
+    #[serde(rename = "const")]
+    pub value: String,
+    /// What the Owner reads.
+    pub title: String,
+}
+
+/// Why an Approval or widen form can't be made: the rule, and the
+/// Proposal (from 0, in the order given) that broke it, when one did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FormRefusal {
+    /// The Proposal at fault, if the refusal is about one.
+    pub index: Option<usize>,
+    /// The rule broken.
+    pub rule: Rule,
+}
+
+impl From<Rule> for FormRefusal {
+    fn from(rule: Rule) -> Self {
+        Self { index: None, rule }
+    }
 }
 
 /// A form's fields in the order the Owner reads them.
@@ -373,12 +401,12 @@ pub fn approval_form(
     config: &RepertoireConfig,
     proposals: &[&StoredProposal],
     records: &[&Record],
-) -> Result<ApprovalForm, Rule> {
+) -> Result<ApprovalForm, FormRefusal> {
     if proposals.is_empty() {
-        return Err(Rule::TooFew);
+        return Err(Rule::TooFew.into());
     }
     if proposals.len() > MAX_FORM_PROPOSALS {
-        return Err(Rule::TooMany);
+        return Err(Rule::TooMany.into());
     }
     let mut seen = BTreeSet::new();
     let mut message = String::from(APPROVAL_FRAMING);
@@ -386,13 +414,19 @@ pub fn approval_form(
     let mut items = Vec::with_capacity(proposals.len());
     for (i, stored) in proposals.iter().enumerate() {
         if !seen.insert(stored.reference()) {
-            return Err(Rule::DuplicateEntry);
+            return Err(FormRefusal {
+                index: Some(i),
+                rule: Rule::DuplicateEntry,
+            });
         }
         let n = i + 1;
         let text = stored.proposal().text();
         let flag = security_change(text, config, records);
+        // Each Proposal's part of the message is checked on its own, so a
+        // refusal names the one Proposal to leave out.
+        let mut block = String::new();
         let _ = write!(
-            message,
+            block,
             "\n\nProposal {n}: {} from {}, proposed {}",
             stored.reference(),
             stored.client().as_str(),
@@ -400,13 +434,20 @@ pub fn approval_form(
         );
         if flag {
             let _ = write!(
-                message,
+                block,
                 "\nSecurity change: yes. It is published only with security_{n} ticked as well as publish_{n}."
             );
         } else {
-            message.push_str("\nSecurity change: no");
+            block.push_str("\nSecurity change: no");
         }
-        proposal_body(&mut message, stored);
+        proposal_body(&mut block, stored);
+        if !link_free(&block) {
+            return Err(FormRefusal {
+                index: Some(i),
+                rule: Rule::LinkOutsideEvidence,
+            });
+        }
+        message.push_str(&block);
         let publish = format!("publish_{n}");
         let audience = format!("audience_{n}");
         let security = flag.then(|| format!("security_{n}"));
@@ -421,7 +462,16 @@ pub fn approval_form(
             audience.clone(),
             FormField::String {
                 title: format!("Who may read Proposal {n} once published"),
-                options: vec!["public".to_owned(), "owner".to_owned()],
+                options: vec![
+                    FormChoice {
+                        value: "public".to_owned(),
+                        title: "Public".to_owned(),
+                    },
+                    FormChoice {
+                        value: "owner".to_owned(),
+                        title: "Only me".to_owned(),
+                    },
+                ],
                 default: match text.audience {
                     Audience::Public => "public",
                     _ => "owner",
@@ -447,7 +497,9 @@ pub fn approval_form(
             security,
         });
     }
-    no_scheme(&message)?;
+    if !link_free(&message) {
+        return Err(Rule::LinkOutsideEvidence.into());
+    }
     Ok(ApprovalForm {
         message,
         requested_schema: schema(fields),
@@ -489,7 +541,9 @@ pub fn widen_form(record: &Record, audience: Audience) -> Result<Option<WidenFor
         text.audience
     );
     approved_text(&mut message, &text, "Audience");
-    no_scheme(&message)?;
+    if !link_free(&message) {
+        return Err(Rule::LinkOutsideEvidence);
+    }
     let fields = vec![(
         "widen".to_owned(),
         FormField::Boolean {
@@ -515,14 +569,49 @@ fn schema(fields: Vec<(String, FormField)>) -> FormSchema {
     }
 }
 
-/// A form message never holds a URL scheme, nor `www.` at a token start.
-fn no_scheme(message: &str) -> Result<(), Rule> {
-    let www = message
-        .split(|c: char| c.is_whitespace() || "([<\"'".contains(c))
-        .any(|t| t.to_ascii_lowercase().starts_with("www."));
-    if www || message.contains("://") {
-        Err(Rule::LinkOutsideEvidence)
-    } else {
-        Ok(())
+/// The schemes CTR-0010's form check refuses at a token start (when the
+/// character after the colon is neither whitespace nor the end).
+const FORM_SCHEMES: [&str; 5] = ["mailto:", "javascript:", "data:", "file:", "tel:"];
+
+/// Whether `text` passes CTR-0010's form link check (#415 plan, drift 3,
+/// amended c2fcd60), the same rule exactly: no `://` anywhere; and at no
+/// token start (the start of the text, or after any character other than
+/// an ASCII letter or digit, `+`, `.` or `-`), ASCII case-insensitive,
+/// `www.`, nor `mailto:`, `javascript:`, `data:`, `file:` or `tel:`
+/// followed by a character that is not whitespace. A form the core makes
+/// is never one Counterpoint refuses.
+pub fn link_free(text: &str) -> bool {
+    if text.contains("://") {
+        return false;
     }
+    let inside = |c: char| c.is_ascii_alphanumeric() || "+.-".contains(c);
+    let mut prev: Option<char> = None;
+    for (i, c) in text.char_indices() {
+        let start = prev.is_none_or(|p| !inside(p));
+        prev = Some(c);
+        if !start {
+            continue;
+        }
+        let rest = &text[i..];
+        if starts_with_ignore_case(rest, "www.") {
+            return false;
+        }
+        for scheme in FORM_SCHEMES {
+            if starts_with_ignore_case(rest, scheme)
+                && rest[scheme.len()..]
+                    .chars()
+                    .next()
+                    .is_some_and(|after| !after.is_whitespace())
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether `text` starts with the ASCII `prefix`, ignoring ASCII case.
+fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
+    text.get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }

@@ -12,9 +12,9 @@ use counterpoint::Sha256Digest;
 use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
     ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
-    LessonId, ProposalRef, Record, Rule, StoredProposal, WidenForm, WithdrawalReason,
-    approval_form as core_approval_form, audience_change as core_audience_change, deployable,
-    duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal,
+    FormRefusal, LessonId, ProposalRef, Record, RepertoireError, Rule, StoredProposal, WidenForm,
+    WithdrawalReason, approval_form as core_approval_form, audience_change as core_audience_change,
+    deployable, duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal,
     publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
     security_change, widen_form, withdraw as core_withdraw,
 };
@@ -364,7 +364,22 @@ pub(crate) fn approval_form(
     let records = records(stored_records, env)?;
     let refs: Vec<&Record> = records.iter().collect();
     let list: Vec<&StoredProposal> = proposals.iter().collect();
-    core_approval_form(&config, &list, &refs).map_err(|rule| BindingError::rule("proposals", rule))
+    core_approval_form(&config, &list, &refs).map_err(form_refusal)
+}
+
+/// The core's form refusal under `proposals`: at `$[i]` when one Proposal
+/// broke the rule (so the Worker can leave that one out), else at `$`.
+fn form_refusal(refusal: FormRefusal) -> BindingError {
+    let path = refusal
+        .index
+        .map_or_else(|| "$".to_owned(), |i| format!("$[{i}]"));
+    BindingError::refused(
+        "proposals",
+        vec![RepertoireError {
+            path,
+            rule: refusal.rule,
+        }],
+    )
 }
 
 pub(crate) fn audience_change(
