@@ -91,6 +91,24 @@ export type LessonSpec = {
   readonly supersedes?: readonly { id: string; record: string }[];
 };
 
+/** A Proposal's stored text, made through the binding's propose (never stored by the Worker: for tamper tests). */
+export function proposal(n: number, title: string): string {
+  const text = JSON.stringify({
+    title,
+    what_happened: "The local gate took 40 minutes.",
+    what_we_learned: "Record a baseline first.",
+    applies_when: "when a check is about to be removed",
+    themes: ["ci"],
+    basis: "measured",
+    evidence: [],
+    source_label: "Example project",
+    happened: "2026-12",
+    supersedes: [],
+    review_note: "Worth a look.",
+  });
+  return ok(propose(TEST_CONFIG, text, [], context(n))).stored;
+}
+
 /** A Lesson made through the binding (propose, approval, publish), stored with storeRecord: its id and stored Record. */
 export async function lesson(spec: LessonSpec): Promise<{ id: string; record: string }> {
   const linked = (spec.supersedes ?? []).map((s) => s.record);

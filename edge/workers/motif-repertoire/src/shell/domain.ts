@@ -3,14 +3,15 @@
 // so the tests can run the same pipeline in-process with chosen bindings.
 import { limits } from "@polyphony/repertoire";
 import { type Args, type ArgCaps, parseArgs } from "../domain/args.ts";
-import { MOTIF, TOOL_READ, TOOL_THEMES, repertoireManifest } from "../domain/manifest.ts";
+import { MOTIF, TOOL_READ, TOOL_SEARCH, TOOL_THEMES, repertoireManifest } from "../domain/manifest.ts";
 import { type ToolOutcome, outcome, UNAVAILABLE } from "../domain/tools.ts";
 import type { MotifDomain } from "./motif.ts";
-import { type ToolContext, readTool, themesTool } from "./reading.ts";
+import { type ToolContext, readTool, searchTool, themesTool } from "./reading.ts";
 
-/** The argument caps, from Rust's limits(): read's id is framed_lookup's. */
+/** The argument caps, from Rust's limits(): read's id is framed_lookup's, search's words are search_words'. */
 function caps(): ArgCaps {
-  return { id: limits().bytes["framed_lookup"]?.["id"] };
+  const bytes = limits().bytes;
+  return { id: bytes["framed_lookup"]?.["id"], words: bytes["search_words"]?.["words"] };
 }
 
 async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
@@ -18,6 +19,8 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
     switch (args.tool) {
       case TOOL_THEMES:
         return themesTool(ctx);
+      case TOOL_SEARCH:
+        return await searchTool(ctx, args.words, args.themes);
       case TOOL_READ:
         return await readTool(ctx, args.id);
     }

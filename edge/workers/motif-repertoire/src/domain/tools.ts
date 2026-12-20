@@ -9,8 +9,9 @@
 //   - an Owner value that isn't a SubjectId (unset, unfilled, malformed:
 //     InvalidOwner) or a stored Record the core refuses (StoredInvalid: a
 //     tampered row) is `unavailable`, never a fallback to Visitor;
-//   - an id that isn't a Lesson id is `invalid_arguments` (its spelling
-//     says nothing about what is stored);
+//   - an id that isn't a Lesson id, or search words the core refuses, is
+//     `invalid_arguments` (their spelling says nothing about what is
+//     stored);
 //   - anything else is `internal`, with a fixed message.
 // The shell never chooses between these.
 import type { ToolResult } from "@polyphony/counterpoint";
@@ -62,6 +63,7 @@ export function failure(error: { readonly type: string; readonly detail?: unknow
   const reason = reasonOf(error);
   if (error.type === "InvalidOwner" || error.type === "StoredInvalid") return outcome(UNAVAILABLE, reason);
   if (error.type === "InvalidWire" && argumentOf(error) === "id") return outcome(INVALID_ARGUMENTS, reason);
+  if ((error.type === "Refused" || error.type === "TooLarge") && argumentOf(error) === "words") return outcome(INVALID_ARGUMENTS, reason);
   return outcome(INTERNAL, reason);
 }
 
@@ -75,4 +77,23 @@ export function readAnswer(r: CoreResult, records: number): ToolOutcome {
   if (!r.ok) return failure(r.error);
   const found = (r.value as { result?: unknown }).result === "found" ? 1 : 0;
   return outcome(okAnswer(r.value), found === 1 ? null : "not_found", { items: found, hits: records, appended: 0, synced: 0 });
+}
+
+/**
+ * Whether every Theme a search filters by is in the vocabulary the core's
+ * themes() answered for this config (exact words; the core made them). An
+ * unknown Theme is invalid_arguments, before any storage is read.
+ */
+export function knownThemes(requested: readonly string[], vocabulary: readonly string[]): boolean {
+  return requested.every((t) => vocabulary.includes(t));
+}
+
+/** A Theme filter the core's vocabulary doesn't hold: invalid_arguments, with a fixed log reason. */
+export const UNKNOWN_THEME: ToolOutcome = Object.freeze(outcome(INVALID_ARGUMENTS, "unknown_theme"));
+
+/** repertoire.search: the core's framed page (an empty one too); `records` is how many Records it was given. */
+export function searchAnswer(r: CoreResult, records: number): ToolOutcome {
+  if (!r.ok) return failure(r.error);
+  const found = (r.value as { found?: unknown }).found;
+  return outcome(okAnswer(r.value), null, { items: Array.isArray(found) ? found.length : 0, hits: records, appended: 0, synced: 0 });
 }

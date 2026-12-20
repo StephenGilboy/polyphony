@@ -1,7 +1,7 @@
 // REP-0003 (round 2, finding 2): storeRecord replaces a Lesson's rows,
 // never appends, in one batch, keeping the lessons rowid.
 import { beforeEach, describe, expect, it } from "vitest";
-import { DB, lesson, put, reset, rowCounts, withdrawn } from "./fixtures/world.ts";
+import { DB, lesson, put, reset, rowCounts, store, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -57,5 +57,32 @@ describe("storeRecord", () => {
     expect(await ftsRows("lesson_search_public", l.id)).toBe(0);
     expect((await DB.prepare("SELECT COUNT(*) AS n FROM lesson_themes WHERE id = ?").bind(l.id).first<{ n: number }>())?.n).toBe(0);
     expect((await DB.prepare("SELECT state FROM lessons WHERE id = ?").bind(l.id).first<{ state: string }>())?.state).toBe("withdrawn");
+  });
+});
+
+// #404 round 1, non-blocking 1: the SQL Audience filters are the plan's
+// "hidden rows never touched" defence; the core's re-check hides their
+// absence from every answer, so they are pinned at the store itself.
+describe("security: the store's Audience filters (B24)", () => {
+  it("given an owner Lesson, then a public load never reads it, by id, by list or by search", async () => {
+    const o = await lesson({ n: 1, audience: "owner", title: "Storefilter probe" });
+    expect(await store.record(o.id, ["public"])).toBeUndefined();
+    expect(await store.records([o.id], ["public"])).toEqual([]);
+    expect(await store.search("all", '"storefilter"', ["public"], null)).toEqual([]);
+    expect(await store.record(o.id, "all")).toBe(o.record);
+  });
+
+  it("given an owner linker, then a public incoming load leaves it out by its link's Audience and by its Lesson's, each alone", async () => {
+    const target = await lesson({ n: 900, audience: "public" });
+    const o = await lesson({ n: 1, audience: "owner", supersedes: [target] });
+    expect(await store.linkers(target.id, ["public"], 58)).toEqual([]);
+    // A stale links.from_audience: the Lesson's own Audience still filters.
+    await DB.prepare("UPDATE links SET from_audience = 'public' WHERE from_id = ?").bind(o.id).run();
+    expect(await store.linkers(target.id, ["public"], 58)).toEqual([]);
+    // A widened lessons.audience with the link's Audience right: the link's still filters.
+    await DB.prepare("UPDATE links SET from_audience = 'owner' WHERE from_id = ?").bind(o.id).run();
+    await DB.prepare("UPDATE lessons SET audience = 'public' WHERE id = ?").bind(o.id).run();
+    expect(await store.linkers(target.id, ["public"], 58)).toEqual([]);
+    expect(await store.linkers(target.id, "all", 58)).toHaveLength(1);
   });
 });
