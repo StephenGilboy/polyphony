@@ -39,10 +39,11 @@ import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
+import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv } from "./config.mjs";
-import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_SITE_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -74,27 +75,53 @@ function guardEnv() {
   // Staging's Access facts and storage ids come only from staging's state (accessFacts, storageFacts), never the job's environment.
   for (const k of Object.values(ACCESS_VARS)) delete env[k];
   delete env[STORAGE_IDS_VAR];
-  // Production's Turnstile sitekey comes only from production's state (turnstileFacts, CAD-0005).
-  delete env[TURNSTILE_SITEKEY_VAR];
+  // Production's Turnstile sitekeys come only from production's state (turnstileFacts, CAD-0005, OVT-0007).
+  for (const k of Object.values(SITEKEY_VARS)) delete env[k];
   return env;
 }
 
-// Production's Fermata Turnstile pair, from the file production-facts.sh wrote
-// (CAD-0005, FU-497), checked as the guard and Fermata check them. The secret
-// is masked before anything runs; a refusal names no value.
-function turnstileFacts(file) {
+// Each Worker's production sitekey var, which the guard reads to fill its placeholder.
+const SITEKEY_VARS = { fermata: TURNSTILE_SITEKEY_VAR, overture: OVERTURE_TURNSTILE_SITEKEY_VAR };
+
+/** The guard's sitekey vars from production's Turnstile pairs (only the components that have one). */
+function sitekeyVars(pairs) {
+  return Object.fromEntries(Object.entries(pairs ?? {}).map(([c, p]) => [SITEKEY_VARS[c], p.sitekey]));
+}
+
+/** Each Worker's production Turnstile secret, by component. */
+function turnstileSecrets(pairs) {
+  return Object.fromEntries(Object.entries(pairs ?? {}).map(([c, p]) => [c, p.secret]));
+}
+
+// Production's Turnstile pairs by component, from the file production-facts.sh
+// wrote (CAD-0005, FU-497; Overture's chat, OVT-0007), checked as the guard and
+// each Worker check them. `all`: every TURNSTILE_COMPONENTS widget must be
+// there (after the apply); the dry run before it takes what state has. Each
+// secret is masked before anything runs; a refusal names no value.
+function turnstileFacts(file, { all }) {
   let doc;
   try {
     doc = JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    throw new Error("production's Turnstile pair can't be read (production-facts.sh writes it)");
+    throw new Error("production's Turnstile pairs can't be read (production-facts.sh writes them)");
   }
-  for (const [v, what] of [[doc?.sitekey, "sitekey"], [doc?.secret, "secret"]]) {
-    const problem = turnstileKeyProblem(v, `production's Turnstile ${what}`);
-    if (problem !== null) throw new Error(problem);
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) throw new Error("production's Turnstile pairs can't be read (production-facts.sh writes them)");
+  const unknown = Object.keys(doc).filter((c) => !TURNSTILE_COMPONENTS.includes(c));
+  if (unknown.length) throw new Error(`production's Turnstile pairs name Workers without a widget: ${unknown.join(", ")}`);
+  const out = {};
+  for (const c of TURNSTILE_COMPONENTS) {
+    if (!Object.hasOwn(doc, c)) {
+      if (all) throw new Error(`production's state has no ${c} Turnstile pair (${turnstileOutputs(c).join(" and ")})`);
+      continue;
+    }
+    for (const [v, what] of [[doc[c]?.sitekey, "sitekey"], [doc[c]?.secret, "secret"]]) {
+      const problem = turnstileKeyProblem(v, `production's ${c} Turnstile ${what}`);
+      if (problem !== null) throw new Error(problem);
+    }
+    mask(doc[c].secret);
+    out[c] = { sitekey: doc[c].sitekey, secret: doc[c].secret };
   }
-  mask(doc.secret);
-  return { sitekey: doc.sitekey, secret: doc.secret };
+  return out;
 }
 
 // The environment's storage ids by component, from the file access-facts.sh (staging) or production-facts.sh wrote, checked as the guard checks them (FER-0004, CAD-0005).
@@ -172,6 +199,8 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
       ownerDisplayName: hosts.value.identity.POLYPHONY_OWNER_DISPLAY_NAME,
       overtureSite: vars[OVERTURE_SITE_VAR],
       turnstileSitekey: genv[TURNSTILE_SITEKEY_VAR],
+      overtureChat: vars[OVERTURE_CHAT_VAR],
+      overtureTurnstileSitekey: genv[OVERTURE_TURNSTILE_SITEKEY_VAR],
       liveComponents: live,
       contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
       licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
@@ -267,7 +296,7 @@ const commands = {
     // Staging's Access facts, or production's Turnstile pair (CAD-0005), then the environment's storage ids.
     if (factsFlag !== (env === "staging" ? "--access" : "--turnstile") || !factsFile || storageFlag !== "--storage" || !storageFile) throw new Error(usage);
     const accessFile = env === "staging" ? factsFile : undefined;
-    const turnstile = env === "production" ? turnstileFacts(factsFile) : undefined;
+    const turnstile = env === "production" ? turnstileFacts(factsFile, { all: true }) : undefined;
     const sha = String(process.env.GITHUB_SHA ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("GITHUB_SHA is not a full commit SHA");
     const { components, stagingOnly, held, prepare } = repoComponentsFor(REPO, env);
@@ -275,7 +304,7 @@ const commands = {
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
     // The environment's whole deploy list, not this run's changes: what Overture's privacy notice lists (OVT-0009).
     const live = JSON.stringify(liveComponentsFor(components));
-    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, ...storageFacts(storageFile, env), ...(env === "staging" ? accessFacts(accessFile) : { [TURNSTILE_SITEKEY_VAR]: turnstile.sitekey }) };
+    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, ...storageFacts(storageFile, env), ...(env === "staging" ? accessFacts(accessFile) : sitekeyVars(turnstile)) };
     const guard = guardFor(genv);
     const configs = readConfigs(REPO, [...components, ...prepare]);
     const api = components.length || prepare.length ? cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID }) : null;
@@ -308,7 +337,7 @@ const commands = {
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret: turnstile?.secret, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -335,11 +364,11 @@ const commands = {
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? (beforeApproval ? process.env.TF_VAR_account_id : undefined);
     const { components, stagingOnly, held } = repoComponentsFor(REPO, "production");
     // production-facts.sh leaves no file when it can't read a fact (a new one this run's plan makes, or a real gap).
-    const turnstile = existsSync(turnstileFile) ? turnstileFacts(turnstileFile) : null;
+    const turnstile = existsSync(turnstileFile) ? turnstileFacts(turnstileFile, { all: false }) : null;
     const storage = existsSync(storageFile) ? JSON.parse(storageFacts(storageFile, "production")[STORAGE_IDS_VAR]) : null;
     const facts = factsBeforeApply({ turnstile, storage, plan: readJson(planFile), components });
     const live = JSON.stringify(liveComponentsFor(components));
-    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, [STORAGE_IDS_VAR]: JSON.stringify(facts.storage), ...(facts.turnstile ? { [TURNSTILE_SITEKEY_VAR]: facts.turnstile.sitekey } : {}), ...(accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {}), ...(beforeApproval ? identityStandIns(vars) : {}) };
+    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, [STORAGE_IDS_VAR]: JSON.stringify(facts.storage), ...sitekeyVars(facts.turnstile), ...(accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {}), ...(beforeApproval ? identityStandIns(vars) : {}) };
     const guard = guardFor(genv);
     const fill = fillerFor({ env: "production", genv, configs: readConfigs(REPO, components), live, vars });
     const api = components.length ? cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId }) : null;
@@ -356,7 +385,7 @@ const commands = {
       return JSON.parse(r.stdout || "[]").map((s) => s.name);
     };
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
-    const secretsFor = { subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecret: facts.turnstile?.secret };
+    const secretsFor = { subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile) };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
     const problems = [...before.problems, ...facts.problems, ...r.problems];
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);
