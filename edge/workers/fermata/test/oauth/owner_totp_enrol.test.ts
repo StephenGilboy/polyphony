@@ -207,6 +207,7 @@ describe("setting up a new authenticator", () => {
     expect(r.status).toBe(400);
     const html = await r.text();
     expect(html).toContain('<a href="#confirm-code">');
+    expect(html).toContain(`value="${wrong}"`);
     expect(html).not.toContain(secret);
     expect(html).not.toContain("<svg");
     expect(await failures()).toBe(1);
