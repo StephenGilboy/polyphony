@@ -28,8 +28,9 @@ pub const LAST_USED_INTERVAL_SECS: u64 = 60;
 /// Every Motif binding's name starts with this.
 const BINDING_PREFIX: &str = "MOTIF_";
 
-/// The Motif id reserved for Cadence's own Tools (D-61).
-const RESERVED_MOTIF: &str = "cadence";
+/// The Motif ids no Motif may have: `cadence`, for Cadence's own Tools
+/// (D-61), and `site`, for Overture's own Panel kinds (CTR-0009).
+const RESERVED_MOTIFS: [&str; 2] = ["cadence", "site"];
 
 /// The Motif id a Binding name stands for: `MOTIF_` followed by the
 /// upper-case form of a Motif id, so `MOTIF_ECHO` is `echo`.
@@ -37,8 +38,10 @@ const RESERVED_MOTIF: &str = "cadence";
 /// Only that exact form is accepted, byte by byte, with no Unicode case
 /// mapping: `MOTIF_Echo`, `MOTIF_echo`, `MOTIF_ECHO ` and `MOTIF_ÉCHO` are
 /// refused (`InvalidName` of kind `MotifBinding`), so two distinct binding
-/// names never give the same Motif id. `MOTIF_CADENCE` is refused with
-/// `ReservedMotif`: `cadence` names Cadence's own Tools (D-61).
+/// names never give the same Motif id. `MOTIF_CADENCE` and `MOTIF_SITE` are
+/// refused with
+/// `ReservedMotif`: `cadence` names Cadence's own Tools (D-61) and `site`
+/// Overture's own Panel kinds (CTR-0009).
 ///
 /// ```
 /// use counterpoint::{CounterpointError, MotifId, motif_for_binding};
@@ -66,9 +69,10 @@ pub fn motif_for_binding(name: &str) -> Result<MotifId, CounterpointError> {
     Ok(motif)
 }
 
-/// Whether `motif` is `cadence`, reserved for Cadence's own Tools (D-61).
+/// Whether `motif` is reserved: `cadence` for Cadence's own Tools (D-61),
+/// or `site` for Overture's own Panel kinds (CTR-0009).
 pub(crate) fn is_reserved(motif: &MotifId) -> bool {
-    motif.as_str() == RESERVED_MOTIF
+    RESERVED_MOTIFS.contains(&motif.as_str())
 }
 
 /// Whether Lockdown is on, as the call check sees it: a two-value stand-in

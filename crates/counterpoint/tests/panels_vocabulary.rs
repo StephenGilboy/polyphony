@@ -88,6 +88,44 @@ mod panels_vocabulary {
     }
 
     #[test]
+    fn each_motif_kind_names_its_answers_shape() {
+        let k = shipped().kind("fugue.latest").unwrap();
+        assert_eq!(
+            k.answer_members().collect::<Vec<_>>(),
+            ["about", "body", "licence", "source"]
+        );
+        assert_eq!(k.required_members().count(), 4);
+        assert_eq!(
+            k.items_path(),
+            Some(&["body".to_owned(), "items".to_owned()][..])
+        );
+        let p = shipped().kind("tonic.profile").unwrap();
+        assert_eq!(
+            p.required_members().collect::<Vec<_>>(),
+            ["about", "as_of", "profile", "source", "version"]
+        );
+        assert_eq!(p.items_path(), None);
+        assert_eq!(shipped().kind("fugue.read").unwrap().items_path(), None);
+    }
+
+    #[test]
+    fn given_an_argument_listed_twice_when_built_then_it_is_malformed() {
+        let text = base().to_string().replacen(
+            r#""count":{"#,
+            r#""slug":{"type":"integer","min":0,"max":1,"required":false},"count":{"#,
+            1,
+        );
+        assert!(text.contains(r#""slug":{"type":"integer""#));
+        assert_eq!(
+            PanelVocabulary::from_json(&text),
+            Err(CounterpointError::InvalidPanelVocabulary {
+                kind: None,
+                why: "malformed vocabulary"
+            })
+        );
+    }
+
+    #[test]
     fn site_mcp_url_and_site_chat_call_nothing() {
         for name in ["site.mcp_url", "site.chat"] {
             let k = shipped().kind(name).unwrap();
@@ -133,11 +171,7 @@ mod panels_vocabulary {
             ["slug"]
         );
         assert_eq!(
-            shipped()
-                .kind("tonic.profile")
-                .unwrap()
-                .arg_names()
-                .count(),
+            shipped().kind("tonic.profile").unwrap().arg_names().count(),
             0
         );
     }
@@ -251,7 +285,9 @@ mod panels_vocabulary {
             "site kind with an answer"
         );
         assert_eq!(
-            refusal(|v| kind_at(v, 0)["args"] = json!({"x": {"type": "integer", "min": 0, "max": 1, "required": false}})).1,
+            refusal(|v| kind_at(v, 0)["args"] =
+                json!({"x": {"type": "integer", "min": 0, "max": 1, "required": false}}))
+            .1,
             "site kind with arguments"
         );
     }
@@ -279,8 +315,17 @@ mod panels_vocabulary {
             let copy = kind_at(v, 0).clone();
             v["kinds"].as_array_mut().unwrap().push(copy);
         });
-        assert_eq!((kind.as_deref(), why), (Some("site.chat"), "duplicate kind"));
-        for bad in ["Tonic.profile", "tonic", "tonic.pro file", "tonic.prоfile", ""] {
+        assert_eq!(
+            (kind.as_deref(), why),
+            (Some("site.chat"), "duplicate kind")
+        );
+        for bad in [
+            "Tonic.profile",
+            "tonic",
+            "tonic.pro file",
+            "tonic.prоfile",
+            "",
+        ] {
             let (_, why) = refusal(|v| kind_at(v, 1)["kind"] = json!(bad));
             assert_eq!(why, "kind name is not <motif>.<name>", "{bad:?}");
         }
@@ -350,6 +395,8 @@ mod panels_vocabulary {
             |v| kind_at(v, 2)["args"]["slug"]["charset"] = json!("any"),
             |v| kind_at(v, 2)["args"]["slug"]["type"] = json!("float"),
             |v| kind_at(v, 2)["answer"]["extra"] = json!(1),
+            |v| kind_at(v, 2)["args"]["slug"]["extra"] = json!(1),
+            |v| kind_at(v, 2)["args"]["slug"]["max_chars"] = json!(-1),
             |v| v["extra"] = json!(1),
         ] {
             let (kind, why) = refusal(edit);

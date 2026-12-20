@@ -712,7 +712,7 @@
       ]
     },
     {
-      "description": "A Motif id is reserved for Cadence's own Tools (D-61).",
+      "description": "A Motif id is reserved: `cadence` for Cadence's own Tools (D-61),\n`site` for Overture's own Panel kinds (CTR-0009).",
       "type": "object",
       "properties": {
         "detail": {
@@ -1222,6 +1222,168 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "The Panel vocabulary breaks a rule (CTR-0009): names the kind, cut\nto [`MAX_ECHO_CHARS`] characters (none when the file itself is\nmalformed), and our own reason.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "The kind's name, cut, if the entry was read.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "why": {
+              "description": "Why it was refused.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidPanelVocabulary"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Page's Panel Block is not a listed kind with arguments within its\nbounds (CTR-0009). Names the Block's position among the Page's\nBlocks, from 0, and a fixed reason; never the Page's text.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "The Block's position, from 0.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "why": {
+              "description": "Why it was refused.",
+              "$ref": "#/$defs/PanelBlockRefusal"
+            }
+          },
+          "required": [
+            "at",
+            "why"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidPanelBlock"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Page has more than `MAX_PAGE_BLOCKS` Blocks.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many Blocks it has.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "count"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "TooManyPageBlocks"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Page Blocks' JSON is longer than `MAX_PAGE_BLOCKS_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The text's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "PageBlocksTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Page Blocks are not JSON of their one shape (syntax, or a missing,\nunknown, repeated or wrongly typed member). Holds the position only,\nnever the parser's message.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "description": "What kind of JSON error it was.",
+              "$ref": "#/$defs/JsonErrorCategory"
+            },
+            "column": {
+              "description": "Column of the error, from 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "line": {
+              "description": "Line of the error, from 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "line",
+            "column",
+            "category"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedPageBlocks"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
     }
   ],
   "$defs": {
@@ -1367,6 +1529,51 @@
       "maxLength": 32,
       "minLength": 1,
       "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "PanelBlockRefusal": {
+      "description": "Why a Panel Block was refused. A reason, never a value.",
+      "oneOf": [
+        {
+          "description": "No listed Panel kind has exactly this name.",
+          "type": "string",
+          "const": "UnknownKind"
+        },
+        {
+          "description": "The arguments are not a JSON object.",
+          "type": "string",
+          "const": "ArgsNotObject"
+        },
+        {
+          "description": "An argument the kind doesn't list (another Tool's, or an extra field).",
+          "type": "string",
+          "const": "UnknownArg"
+        },
+        {
+          "description": "A required argument is missing.",
+          "type": "string",
+          "const": "MissingArg"
+        },
+        {
+          "description": "An argument of the wrong JSON type (a float or a string for an\ninteger, anything but a string for a string).",
+          "type": "string",
+          "const": "WrongArgType"
+        },
+        {
+          "description": "A string argument longer than its kind allows.",
+          "type": "string",
+          "const": "ArgTooLong"
+        },
+        {
+          "description": "A string argument with a character outside its charset.",
+          "type": "string",
+          "const": "ArgOutsideCharset"
+        },
+        {
+          "description": "An integer argument outside its bounds.",
+          "type": "string",
+          "const": "ArgOutOfRange"
+        }
+      ]
     },
     "Scope": {
       "type": "string",

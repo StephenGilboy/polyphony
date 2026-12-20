@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageBlocks",
+  "description": "A Page's place and its Blocks, in order.",
+  "type": "object",
+  "properties": {
+    "blocks": {
+      "description": "Its Blocks, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PageBlock"
+      }
+    },
+    "place": {
+      "description": "Where the Page is.",
+      "$ref": "#/$defs/PagePlace"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "place",
+    "blocks"
+  ],
+  "$defs": {
+    "PageBlock": {
+      "description": "One Block of a Page, in order. On the wire `{\"type\": \"own\"}` or\n`{\"type\": \"panel\", \"kind\": ..., \"args\": {...}}`, with no other member.",
+      "oneOf": [
+        {
+          "description": "One of the Page's own Blocks (Fugue's). It carries nothing here.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "own"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A Panel: a kind and its arguments, exactly as the Page wrote them.",
+          "type": "object",
+          "properties": {
+            "args": {
+              "description": "Its arguments, a JSON object."
+            },
+            "kind": {
+              "description": "The Panel kind's name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "panel"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "kind",
+            "args"
+          ]
+        }
+      ]
+    },
+    "PagePlace": {
+      "description": "Where a Page is: the Slot `home`, or a path under `/pages/`.",
+      "oneOf": [
+        {
+          "description": "The Slot `home`: left empty, it plans as the spine-only home.",
+          "type": "string",
+          "const": "home"
+        },
+        {
+          "description": "A Page under `/pages/<slug>`: left empty, it is not found.",
+          "type": "string",
+          "const": "path"
+        }
+      ]
+    }
+  }
+}
