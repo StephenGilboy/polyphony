@@ -34,7 +34,7 @@
 //      Motif over its binding with (claims, tool, arguments) only.
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
-import { type CallContext, type IsolateBreakers, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
+import { type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
@@ -54,6 +54,7 @@ import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog
 import { checkGrantLimit } from "./grant_limit.ts";
 import { type PreparedCall, callMotif } from "./call_motif.ts";
 import { boundMotifIds } from "./motifs.ts";
+import { breakersFor, recordCall } from "./breakers.ts";
 import { snapshotFor } from "./registry/snapshot.ts";
 
 export type CadenceOptions = {
@@ -146,8 +147,7 @@ type Prepared = {
   readonly unavailable?: string;
 };
 
-/** This isolate's breakers: none open until PR 4 counts failures. */
-const NO_BREAKERS: IsolateBreakers = Object.freeze({}) as IsolateBreakers;
+
 
 export function createCadence(options: CadenceOptions): Cadence {
   const gate = accessGate(options.fetchCerts ?? fetchTeamCerts);
@@ -234,6 +234,8 @@ export function createCadence(options: CadenceOptions): Cadence {
     const now = Math.floor(started / 1000);
     let prepared: Prepared = { tools: null, call: null };
     let bindingOf: ReadonlyMap<string, string> = new Map();
+    /** What a call's outcome is folded under: the policy and the snapshot version that allowed it. */
+    let allowedBy: { policy: HealthPolicy; version: number } | null = null;
     if (message.method === "tools/list" || (message.method === "tools/call" && message.toolName !== undefined)) {
       // This isolate's registry snapshot (CAD-0007): at most one registry read, and only when Counterpoint says one is due.
       const view = await snapshotFor(env, started);
@@ -248,7 +250,7 @@ export function createCadence(options: CadenceOptions): Cadence {
       } else if (message.toolName !== undefined) {
         // D-60's one ordered check (CTR-0007, D-392): Lockdown (already answered by Fermata's token check), no snapshot,
         // unknown Tool, Scope, then availability. The same answer in every state for a caller without the Scope.
-        const gate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: NO_BREAKERS };
+        const gate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: breakersFor(env) };
         const claims = view.routing.motifs.checkCall(ctx, message.toolName, now, gate, view.policy);
         if (!claims.ok && registryUnavailable(claims.error)) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "registry_unavailable") };
         if (!claims.ok && claims.error.type === "MotifUnavailable") {
@@ -265,6 +267,7 @@ export function createCadence(options: CadenceOptions): Cadence {
           log.motif = claims.value.audience;
           log.tool = message.toolName;
           prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
+          if (view.snapshot !== null) allowedBy = { policy: view.policy, version: view.snapshot.registry.version };
         }
       }
     }
@@ -285,7 +288,9 @@ export function createCadence(options: CadenceOptions): Cadence {
         if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
         const binding = bindingOf.get(call.motif);
         if (binding === undefined) return GENERIC_FAILURE;
-        return callMotif(env, binding, call, req.params.arguments, log, signer, motifTimeoutMs);
+        const { result, failure } = await callMotif(env, binding, call, req.params.arguments, log, signer, motifTimeoutMs);
+        if (failure !== "not_called" && allowedBy !== null) recordCall(env, call.motif, failure, Math.floor(Date.now() / 1000), allowedBy.version, allowedBy.policy);
+        return result;
       });
       return server;
     };

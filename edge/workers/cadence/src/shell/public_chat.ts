@@ -26,7 +26,7 @@
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { type IsolateBreakers, chatModelScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
+import { chatModelScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
 import { registryUnavailable } from "../domain/errors.ts";
 import { CHAT_GRANT, UNAVAILABLE, UNKNOWN_TOOL, chatArgs, chatOpen, chatRequestId } from "../domain/chat.ts";
 import { MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
@@ -37,6 +37,7 @@ import { checkGrantLimit } from "./grant_limit.ts";
 import { keysFor } from "./keys.ts";
 import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
 import { configFor } from "./mcp.ts";
+import { breakersFor, recordCall } from "./breakers.ts";
 import { snapshotFor } from "./registry/snapshot.ts";
 import { within } from "./within.ts";
 
@@ -54,9 +55,6 @@ export type PublicChatCore = {
 
 type Refusal = { readonly outcome: CadenceOutcome; readonly reason: string };
 type Gate = { readonly ok: true } | ({ readonly ok: false } & Refusal);
-
-/** This isolate's breakers: none open until PR 4 counts failures. */
-const NO_BREAKERS: IsolateBreakers = Object.freeze({}) as IsolateBreakers;
 
 const CLOSED = JSON.stringify({ open: false });
 const OPEN = JSON.stringify({ open: true });
@@ -163,7 +161,7 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         if (!view.ok) return refuse(log, { outcome: "refused", reason: view.reason }), UNAVAILABLE;
         const ctx = { issuer: config.value.issuer, grant: CHAT_GRANT, request: log.request_id, token_scopes: scopes };
         // D-60's one ordered check (D-392): Lockdown was answered above (off), so the gate holds it off.
-        const callGate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: NO_BREAKERS };
+        const callGate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: breakersFor(env) };
         const claims = view.routing.motifs.chatCheckCall(ctx, tool, Math.floor(started / 1000), callGate, view.policy);
         if (!claims.ok && (registryUnavailable(claims.error) || claims.error.type === "MotifUnavailable")) {
           return refuse(log, { outcome: "refused", reason: claims.error.type === "MotifUnavailable" ? "motif_unavailable" : "registry_unavailable" }), UNAVAILABLE;
@@ -174,7 +172,10 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         log.tool = tool;
         const binding = view.routing.bindingOf.get(claims.value.audience);
         if (binding === undefined) return refuse(log, { outcome: "internal", reason: "binding" }), GENERIC_FAILURE;
-        return callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, log, keys.signer, timeoutMs);
+        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, log, keys.signer, timeoutMs);
+        // Shared with /mcp: one isolate's breakers per env object, whichever door the call came through.
+        if (failure !== "not_called" && view.snapshot !== null) recordCall(env, claims.value.audience, failure, Math.floor(Date.now() / 1000), view.snapshot.registry.version, view.policy);
+        return result;
       });
       return JSON.stringify(result);
     },

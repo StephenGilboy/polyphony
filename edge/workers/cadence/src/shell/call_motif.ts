@@ -2,8 +2,11 @@
 // claims Counterpoint already computed, call the Motif over its binding
 // within the timeout with (claims, tool, arguments) only, and map its
 // answer. A signing failure, a timeout or a thrown call is the generic
-// failure; only the log line says which.
-import { type ScopeClaims, signClaims } from "@polyphony/counterpoint";
+// failure; only the log line says which. The caller also gets what the
+// isolate breaker counts (CAD-0007): Timeout, Transport for a thrown call
+// (a Motif's own throw and a transport failure can't be told apart, plan
+// drift 7), null for any answer, and "not_called" when no call was made.
+import { type CallFailure, type ScopeClaims, signClaims } from "@polyphony/counterpoint";
 import { GENERIC_FAILURE, type McpCallResult, mapMotifAnswer } from "../domain/result.ts";
 import type { RequestLog } from "./log.ts";
 import type { MotifRpc } from "./motifs.ts";
@@ -20,12 +23,12 @@ export async function callMotif(
   log: RequestLog,
   signer: Parameters<typeof signClaims>[1],
   timeoutMs: number,
-): Promise<McpCallResult> {
+): Promise<{ result: McpCallResult; failure: CallFailure | null | "not_called" }> {
   const signed = await signClaims(prepared.claims, signer);
   if (!signed.ok) {
     log.outcome = "internal";
     log.reason = `sign:${signed.error.type}`;
-    return GENERIC_FAILURE;
+    return { result: GENERIC_FAILURE, failure: "not_called" };
   }
   const rpc = env[binding] as MotifRpc;
   const argsJson = JSON.stringify(args ?? {});
@@ -36,10 +39,10 @@ export async function callMotif(
     const timedOut = e instanceof Error && e.message === "motif call timed out";
     log.outcome = timedOut ? "motif_timeout" : "motif_error";
     log.reason = log.outcome;
-    return GENERIC_FAILURE;
+    return { result: GENERIC_FAILURE, failure: timedOut ? "Timeout" : "Transport" };
   }
   const mapped = mapMotifAnswer(text);
   log.outcome = mapped.outcome;
   log.reason = mapped.reason;
-  return mapped.result;
+  return { result: mapped.result, failure: null };
 }
