@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -318,4 +318,12 @@ test("security: given the production job without its claims seed, or a malformed
   }
   assert.deepEqual(checkJob("production", agreeing("production")), []);
   assert.deepEqual(checkJob("staging", agreeing("staging")), [], "staging needs no seed");
+});
+
+test("security: given the production job with the dry run's public stand-in as its claims seed, the check refuses, naming the variable only (review note 1)", async () => {
+  const { SECRET_STAND_INS } = await import("../../../deploy/lib/dry-run.mjs");
+  assert.equal(SECRET_STAND_INS.POLYPHONY_CLAIMS_SEED, CLAIMS_SEED_STAND_IN, "one stand-in, shared");
+  const p = checkJob("production", { ...agreeing("production"), POLYPHONY_CLAIMS_SEED: CLAIMS_SEED_STAND_IN });
+  assert.match(p.join("\n"), /refusing to run: POLYPHONY_CLAIMS_SEED is the dry run's public stand-in/);
+  assert.ok(!p.join("\n").includes(CLAIMS_SEED_STAND_IN));
 });
