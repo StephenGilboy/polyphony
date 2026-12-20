@@ -82,6 +82,13 @@ describe("given the chat's limits and caps in CHAT (OVT-0005 PR 2)", () => {
     expect(r.ok && r.chat.caps["glm-flash"]).toEqual({ requests: 1000, tokens: 50_000_000 });
   });
 
+  it("then a parked model's cap is accepted and dropped, and CHAT without it is sound too (FU-829)", () => {
+    const withParked = parse(base);
+    expect(withParked.ok && Object.keys(withParked.chat.caps)).toEqual(["glm-flash", "qwen-27b"]);
+    const without = parse({ ...base, CHAT: chatVar(undefined, { caps: { "glm-flash": SAMPLE_CAPS["glm-flash"], "qwen-27b": SAMPLE_CAPS["qwen-27b"] } }) });
+    expect(without.ok && Object.keys(without.chat.caps)).toEqual(["glm-flash", "qwen-27b"]);
+  });
+
   it.each([
     ["a limit missing", { limits: { ...SAMPLE_LIMITS, tool_calls: undefined } }],
     ["an extra limit", { limits: { ...SAMPLE_LIMITS, extra: 1 } }],
@@ -89,7 +96,8 @@ describe("given the chat's limits and caps in CHAT (OVT-0005 PR 2)", () => {
     ["a limit past its sound range", { limits: { ...SAMPLE_LIMITS, output_tokens: 1_000_000 } }],
     ["a fractional limit", { limits: { ...SAMPLE_LIMITS, history_turns: 2.5 } }],
     ["a limit as text", { limits: { ...SAMPLE_LIMITS, tool_calls: "3" } }],
-    ["a callable model without a cap", { caps: { "glm-flash": SAMPLE_CAPS["glm-flash"], "qwen-27b": SAMPLE_CAPS["qwen-27b"] } }],
+    ["a callable model without a cap", { caps: { "glm-flash": SAMPLE_CAPS["glm-flash"], "nemotron-super": SAMPLE_CAPS["nemotron-super"] } }],
+    ["a parked model's cap out of range (FU-829)", { caps: { ...SAMPLE_CAPS, "nemotron-super": { requests: -1, tokens: 1 } } }],
     ["a cap for a model that isn't callable", { caps: { ...SAMPLE_CAPS, claude: { requests: 1, tokens: 1 } } }],
     ["a negative cap", { caps: { ...SAMPLE_CAPS, "glm-flash": { requests: -1, tokens: 1 } } }],
     ["a cap without tokens", { caps: { ...SAMPLE_CAPS, "glm-flash": { requests: 1 } } }],
