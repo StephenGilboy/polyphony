@@ -46,18 +46,19 @@ export async function registryWith(env: Record<string, unknown>, ...steps: Step[
     for (const s of steps) s(r);
   });
   const reads = { count: 0 };
-  let broken: "throw" | "hang" | null = null;
+  let broken: "throw" | "hang" | "never" | null = null;
   const ns: RegistryNamespace = {
     getByName: () => ({
       snapshot: async () => {
         reads.count += 1;
         if (broken === "throw") throw new Error("registry down: internal detail");
         if (broken === "hang") return new Promise((resolve) => setTimeout(resolve, 5_000));
+        if (broken === "never") return new Promise(() => {});
         return stub.snapshot();
       },
     }),
   };
-  return { ns, stub, reads, breakWith: (b: "throw" | "hang" | null) => (broken = b) };
+  return { ns, stub, reads, breakWith: (b: "throw" | "hang" | "never" | null) => (broken = b) };
 }
 
 export const probe = (answers: Record<string, ProbeAnswer>): Step => (r) => void r.recordProbeRun(answers);
