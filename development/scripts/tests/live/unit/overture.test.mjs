@@ -85,7 +85,8 @@ test("given staging misbehaving one way, the chat check that covers it fails say
   const cases = [
     ["chat-token-replays", "overture.chat-session", /replayed token answered 200/],
     ["chat-replay-sets-session", "overture.chat-session", /replayed token answered 403 \(human\) with a session cookie/],
-    ["chat-no-tool", "overture.chat-tool-question", /no tool event/],
+    ["chat-no-tool", "overture.chat-tool-question", /no model called a Tool/],
+    ["chat-model-error", "overture.chat-tool-question", /nemotron-super: no text, no done at the end, an error event \(cap\)/],
     ["chat-any-cookie", "overture.chat-refusals", /forged cookie: 400|forged cookie: 200/],
     ["overture-unconfigured", "overture.chat-page", /answered 503/],
   ];
@@ -94,6 +95,12 @@ test("given staging misbehaving one way, the chat check that covers it fails say
     assert.equal(r.ok, false, `${misbehave}: ${r.detail}`);
     assert.match(r.detail, why, misbehave);
   }
+});
+
+test("given one model answering without a Tool while another calls one, the Tool question still passes and shows which", async () => {
+  const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-one-skips-tool" })));
+  assert.equal(r.ok, true, r.detail);
+  assert.match(r.detail, /glm-flash: 0 tool, 1 text, done/);
 });
 
 test("given Overture not deployed, the chat checks target nothing", () => {
