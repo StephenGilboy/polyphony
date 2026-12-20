@@ -23,7 +23,7 @@ import { readYaml } from "../../lib/workflow-policy.mjs";
 
 export const ENVS = ["staging", "production"];
 export const KINDS = ["worker", "route", "var", "binding", "secret", "pair", "limit", "schedule", "setting", "deploy-config"];
-const BINDING_KINDS = ["kv_namespaces", "d1_databases", "r2_buckets", "services", "durable_objects", "queues", "send_email", "assets"];
+const BINDING_KINDS = ["kv_namespaces", "d1_databases", "r2_buckets", "services", "durable_objects", "queues", "send_email", "assets", "ai"];
 /** Env-level settings compared whole (committed, value-free in the report: only "differs" is printed). */
 export const SETTING_KEYS = ["compatibility_date", "compatibility_flags", "workers_dev", "preview_urls", "observability", "migrations", "exports", "upload_source_maps", "placement", "limits", "tail_consumers", "logpush"];
 /** Env-level keys read elsewhere in the model, or ignored with a reason. Any other key is "unknown" and fails the check: it can't be excused. */
@@ -61,7 +61,7 @@ function bindingsOf(level, env) {
     const m = {};
     if (kind === "durable_objects") for (const b of v.bindings ?? []) m[b.name] = b.class_name ?? "";
     else if (kind === "queues") for (const b of v.producers ?? []) m[b.binding] = normalise(b.queue, env);
-    else if (kind === "assets") m[v.binding] = "assets";
+    else if (kind === "assets" || kind === "ai") m[v.binding] = kind;
     else if (kind === "send_email") for (const b of v) m[b.name] = "send_email";
     else for (const b of v) m[b.binding] = kind === "services" ? normalise(b.service, env) + (b.entrypoint ? `#${b.entrypoint}` : "") : kind === "d1_databases" ? normalise(b.database_name, env) : kind === "r2_buckets" ? normalise(b.bucket_name, env) : kind;
     out[kind] = m;
