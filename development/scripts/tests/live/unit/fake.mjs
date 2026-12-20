@@ -201,6 +201,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       const items = fuguePosts.map((p) => ({ kind: "post", slug: p.slug, title: FUGUE_ANSWER_MARK, summary: FUGUE_ANSWER_MARK, feed_at: "2026-12-20T00:00:00Z" }));
       if (m("fugue-items-no-cursor")) return answer({ items });
       if (m("fugue-latest-extra")) return answer({ items, generation: 3 });
+      if (m("fugue-latest-cursor-empty")) return answer({ items, cursor: "" });
+      if (m("fugue-latest-cursor-number")) return answer({ items, cursor: 7 });
       // fugue-core sets a cursor whenever a Post index exists, even when its newest page holds only unpublished entries (`fugueIndex` with no Posts).
       return answer(fugueIndex ? { items, cursor: "c1" } : { items: [] });
     }

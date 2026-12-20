@@ -88,6 +88,8 @@ for (const [misbehave, id, posts] of [
   ["fugue-owner-other-code", "fugue.owner-tools-hidden", []],
   ["fugue-respond-twice", "fugue.responses", POSTS],
   ["fugue-latest-extra", "fugue.latest", []],
+  ["fugue-latest-cursor-empty", "fugue.latest", []],
+  ["fugue-latest-cursor-number", "fugue.latest", POSTS],
   ["fugue-latest-tool-error", "fugue.latest", []],
   ["fugue-closed", "fugue.responses", []],
   ["fugue-unlisted-stored", "fugue.responses", []],
