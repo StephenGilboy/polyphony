@@ -83,6 +83,7 @@ describe("security: given Responses closed, when any readers' Tool is called", (
     const m = readerFugue(new FakeQueue(), { FUGUE_RESPONSES: "closed" });
     const { line, raw } = await asReaderLogged(m, "fugue.respond", response({ text: "A distinctive kohlrabi thought." }));
     expect(line["reason"]).toBe("closed");
+    expect(line["outcome"]).toBe("refused");
     expect(line["subject"] ?? null).toBeNull();
     expect(line["grant_id"] ?? null).toBeNull();
     expect(raw).not.toContain("kohlrabi");
