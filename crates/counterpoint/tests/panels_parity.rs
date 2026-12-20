@@ -1,5 +1,6 @@
-//! CTR-0009 PR 1 parity fixtures: `checkPageBlocks`'s cases, each with the
-//! answer native Counterpoint gives, as the JSON envelope the WASM wrapper
+//! CTR-0009 parity fixtures: the cases of `checkPageBlocks` (PR 1),
+//! `planPage` and `copyKey` (PR 2), each with the answer native
+//! Counterpoint gives, as the JSON envelope the WASM wrapper
 //! answers with. Committed under
 //! `edge/packages/counterpoint/test/fixtures/panels_parity.json`; the TS
 //! suite runs each case through its export and requires the same JSON.
@@ -19,7 +20,11 @@ mod panels_parity {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use counterpoint::{CounterpointError, PageBlocks, check_page_blocks};
+    use counterpoint::{
+        CONTRACT_VERSION, CounterpointError, HealthEvent, HealthPolicy, HealthPolicyFields,
+        ManifestDigest, MotifId, OwnerAction, OwnerVia, PageBlocks, ProbeOutcome, Registry,
+        ToolManifest, UnixSeconds, Viewer, ViewerTier, check_page_blocks, copy_key_of, plan_page,
+    };
     use serde::Serialize;
     use serde_json::{Value, json};
 
@@ -70,8 +75,159 @@ mod panels_parity {
             .collect()
     }
 
+    /// A tier name as the wrapper reads it.
+    fn tier(name: &str) -> Result<ViewerTier, CounterpointError> {
+        match name {
+            "public" => Ok(ViewerTier::Public),
+            "owner" => Ok(ViewerTier::Owner),
+            _ => Err(CounterpointError::InvalidViewerTier),
+        }
+    }
+
+    /// What the wrapper's `plan_page` answers, in its order: the Viewer
+    /// (public only), the Blocks, the live list, the registry, the plan.
+    fn plan(tier_name: &str, blocks: &str, live: &[&str], registry: &Value) -> Value {
+        envelope((|| {
+            let viewer = match tier(tier_name)? {
+                ViewerTier::Public => Viewer::public(),
+                ViewerTier::Owner => return Err(CounterpointError::InvalidViewerTier),
+            };
+            let page = PageBlocks::from_json(blocks)?;
+            let live = live
+                .iter()
+                .map(|m| MotifId::try_from(*m))
+                .collect::<Result<Vec<_>, _>>()?;
+            let r: Registry = serde_json::from_value(registry.clone())
+                .map_err(|_| CounterpointError::MalformedHealthValue("registry"))?;
+            plan_page(&page, &viewer, &live, &r)
+        })())
+    }
+
+    /// A registry with `online` Online and `disabled` Disabled.
+    fn registry(online: &[&str], disabled: &[&str]) -> Value {
+        let p = HealthPolicy::new(HealthPolicyFields {
+            open_after_failures: 1,
+            close_after_successes: 1,
+            probe_timeout_ms: 5_000,
+            slow_probe_ms: 2_000,
+            isolate_open_after: 3,
+            isolate_cool_down_secs: 30,
+            snapshot_fresh_secs: 10,
+            snapshot_max_age_secs: 60,
+        })
+        .unwrap();
+        let now = UnixSeconds::try_from(1_800_000_000).unwrap();
+        let mut r = Registry::new();
+        for m in online {
+            let id = MotifId::try_from(*m).unwrap();
+            let manifest = ToolManifest::from_json(&format!(
+                r#"{{"motif":"{m}","contract":"{CONTRACT_VERSION}","tools":[]}}"#
+            ))
+            .unwrap();
+            let e = HealthEvent::Probe(ProbeOutcome::Accepted {
+                digest: ManifestDigest::of(&manifest),
+                latency_ms: 3,
+            });
+            r = r.apply(&id, &e, now, &p).unwrap().0;
+            r = r.apply(&id, &e, now, &p).unwrap().0;
+        }
+        for m in disabled {
+            let id = MotifId::try_from(*m).unwrap();
+            let e = HealthEvent::Owner {
+                action: OwnerAction::Disable,
+                via: OwnerVia::Tool,
+            };
+            r = r.apply(&id, &e, now, &p).unwrap().0;
+        }
+        serde_json::to_value(&r).unwrap()
+    }
+
+    fn plan_cases() -> Vec<Value> {
+        let own = json!({"type": "own"});
+        let full = registry(&["fugue", "tonic"], &[]);
+        let home = json!({"place": "home", "blocks": [
+            own, panel("site.mcp_url", json!({})), panel("tonic.profile", json!({})),
+            panel("fugue.latest", json!({})), panel("Tonic.profile", json!({})), panel("site.chat", json!({}))
+        ]})
+        .to_string();
+        let post = json!({"place": "path", "blocks": [panel("fugue.read", json!({"slug": "hello-world"})), own]}).to_string();
+        let only_read = json!({"place": "path", "blocks": [panel("fugue.read", json!({"slug": "hello-world"}))]}).to_string();
+        let empty_home =
+            json!({"place": "home", "blocks": [panel("fugue.latest", json!({}))]}).to_string();
+        let too_many = json!({"place": "home", "blocks": vec![own; 201]}).to_string();
+        let cases: Vec<(&str, String, Vec<&str>, Value)> = vec![
+            ("public", home.clone(), vec!["fugue", "tonic"], full.clone()),
+            ("public", home.clone(), vec!["tonic"], full.clone()),
+            (
+                "public",
+                home.clone(),
+                vec!["fugue", "tonic"],
+                registry(&["tonic"], &["fugue"]),
+            ),
+            (
+                "public",
+                post.clone(),
+                vec!["fugue"],
+                registry(&["tonic"], &[]),
+            ),
+            ("public", only_read.clone(), vec![], full.clone()),
+            ("public", only_read.clone(), vec!["fugue"], full.clone()),
+            (
+                "public",
+                empty_home.clone(),
+                vec![],
+                json!({"version": 0, "motifs": {}, "history": []}),
+            ),
+            ("owner", home.clone(), vec!["fugue"], full.clone()),
+            ("Public", home.clone(), vec!["fugue"], full.clone()),
+            ("public", home.clone(), vec!["Fugue"], full.clone()),
+            (
+                "public",
+                home.clone(),
+                vec!["fugue"],
+                json!({"version": -1}),
+            ),
+            ("public", too_many, vec![], full.clone()),
+            ("public", "{".to_owned(), vec![], full),
+        ];
+        cases
+            .into_iter()
+            .map(|(t, b, l, r)| json!({"tier": t, "blocks": b, "live": l, "registry": r, "out": plan(t, &b, &l, &r)}))
+            .collect()
+    }
+
+    fn copy_cases() -> Vec<Value> {
+        let cases = [
+            ("fugue.read", r#"{"slug":"hello"}"#, "public"),
+            ("fugue.read", r#"{ "slug" : "hello" }"#, "public"),
+            ("fugue.read", r#"{"slug":"hello-2"}"#, "public"),
+            ("fugue.latest", "{}", "public"),
+            ("tonic.profile", "{}", "public"),
+            ("fugue.read", r#"{"slug":"hello"}"#, "owner"),
+            ("site.chat", "{}", "public"),
+            ("fugue.read", r#"{"slug":"hello"}"#, "nobody"),
+            ("Fugue.read", r#"{"slug":"hello"}"#, "public"),
+            ("fugue.read", "{}", "public"),
+            ("fugue.read", r#"{"slug":"Hello"}"#, "public"),
+            ("fugue.read", r#"{"slug":"a","slug":"b"}"#, "public"),
+            ("fugue.latest", r#"{"tool":"fugue.write"}"#, "public"),
+            ("fugue.read", "[]", "public"),
+        ];
+        cases
+            .into_iter()
+            .map(|(k, a, t)| {
+                let out = envelope(tier(t).and_then(|t| copy_key_of(k, a, t)));
+                json!({"kind": k, "args": a, "tier": t, "out": out})
+            })
+            .collect()
+    }
+
     fn fixtures() -> String {
-        let v = json!({ "check_page_blocks": check_cases() });
+        let v = json!({
+            "check_page_blocks": check_cases(),
+            "copy_key": copy_cases(),
+            "plan_page": plan_cases(),
+        });
         let mut text = serde_json::to_string_pretty(&v).unwrap();
         text.push('\n');
         text
@@ -101,6 +257,42 @@ mod panels_parity {
             "{} differs from what Counterpoint answers; to refresh: {REFRESH}",
             path().display()
         );
+    }
+
+    #[test]
+    fn the_plan_and_copy_cases_cover_each_answer() {
+        let v: Value = serde_json::from_str(&fixtures()).unwrap();
+        let plans = v["plan_page"].as_array().unwrap();
+        for t in ["page", "not_found", "spine_only"] {
+            assert!(
+                plans.iter().any(|c| c["out"]["value"]["type"] == json!(t)),
+                "{t}"
+            );
+        }
+        for t in [
+            "InvalidViewerTier",
+            "InvalidName",
+            "MalformedHealthValue",
+            "TooManyPageBlocks",
+            "MalformedPageBlocks",
+        ] {
+            assert!(
+                plans.iter().any(|c| c["out"]["error"]["type"] == json!(t)),
+                "{t}"
+            );
+        }
+        let keys = v["copy_key"].as_array().unwrap();
+        assert!(keys.iter().any(|c| c["out"]["value"].is_string()));
+        assert!(
+            keys.iter()
+                .any(|c| c["out"] == json!({"ok": true, "value": null}))
+        );
+        for t in ["InvalidPanel", "InvalidViewerTier"] {
+            assert!(
+                keys.iter().any(|c| c["out"]["error"]["type"] == json!(t)),
+                "{t}"
+            );
+        }
     }
 
     #[test]
