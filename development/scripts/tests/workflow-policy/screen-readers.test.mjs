@@ -321,12 +321,12 @@ test("given a screen-reader job, then neither workflow's jobs are required check
   assert.deepEqual(required, ["check"]);
 });
 
-test("given the committed workflows (D-129), the browser a11y job is not in check.yml and runs only from a11y-nightly.yml's schedule, ending with the offline a11y step", () => {
+test("given the committed workflows (D-129), the browser a11y job is not in check.yml and runs only from a11y-nightly.yml's schedule (or its manual run, OVT-0007), ending with the offline a11y step", () => {
   const check = readYaml(readFileSync(join(ROOT, ".github/workflows/check.yml"), "utf8"), "check.yml");
   assert.deepEqual(Object.keys(check.jobs).sort(), ["check", "gate", "suites"]);
   assert.ok(!JSON.stringify(check).includes("upload-artifact"), "check.yml uploads nothing");
   const doc = readYaml(readFileSync(join(ROOT, ".github/workflows/a11y-nightly.yml"), "utf8"), "a11y-nightly.yml");
-  assert.deepEqual(Object.keys(doc.on), ["schedule"]);
+  assert.deepEqual(Object.keys(doc.on), ["schedule", "workflow_dispatch"]);
   assert.deepEqual(Object.keys(doc.jobs), ["a11y"]);
   const steps = doc.jobs.a11y.steps;
   assert.equal(String(steps[steps.length - 1].run).trim(), "unshare -rn development/scripts/check.sh --only a11y");
