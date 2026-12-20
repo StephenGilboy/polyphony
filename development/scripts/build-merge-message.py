@@ -12,6 +12,11 @@ PR's number, title and head sha). OUT gets subject.txt, description.txt,
 message.txt, patch.json and merge.json. Exit 0 built; 1 refused, one reason
 per line on stdout and nothing written; 2 usage.
 
+A follow-up's `fix(FU-<n>)` PR (FU-804) has no story or plan: FACTS holds
+followup.md and followup_path in their place, the title comes from the PR
+notes' first line (`# PR notes: FU-<n> <title>`) and the message from the
+follow-up and the notes.
+
 Nothing private reaches the history: the subject and description are
 scanned for a session link, a robot emoji, an email address and a bare ---
 line, and the trailers must be exactly `Co-Authored-By: Name <addr>`.
@@ -220,12 +225,7 @@ def build(
     security = [str(s) for s in (fm.fields.get("security") or ())] or ["not at a trust boundary"]
     followups = list(dict.fromkeys(FU.findall(R.section(n, "Follow-ups"))))
 
-    clean_trailers: list[str] = []
-    for t in trailers:
-        if not TRAILER.fullmatch(t):
-            refusals.append(f"trailer is not exactly `Co-Authored-By: Name <address>`: {t!r}")
-        elif t not in clean_trailers:
-            clean_trailers.append(t)
+    clean_trailers = _clean_trailers(trailers, refusals)
 
     subj = subject(type_, story_id, title, number)
     if refusals:
@@ -245,7 +245,22 @@ def build(
         labelled("Follow-ups", ", ".join(followups) or "none") + "\n" + labelled("Surprises", surprises),
     ]
     links = f"Story: {story_rel}\nPlan: {plan_rel}\nNotes: {notes_rel}"
-    description = "\n\n".join(parts + [links]) + "\n"
+    return _finish(subj, "\n\n".join(parts + [links]) + "\n", number, head_sha, clean_trailers)
+
+
+def _clean_trailers(trailers: list[str], refusals: list[str]) -> list[str]:
+    clean: list[str] = []
+    for t in trailers:
+        if not TRAILER.fullmatch(t):
+            refusals.append(f"trailer is not exactly `Co-Authored-By: Name <address>`: {t!r}")
+        elif t not in clean:
+            clean.append(t)
+    return clean
+
+
+def _finish(subj: str, description: str, number: int, head_sha: str, clean_trailers: list[str]) -> Message | list[str]:
+    """The private-content scan and the squash message."""
+    refusals: list[str] = []
     scan = f"{subj}\n{description}"
     for rx, what in (
         (re.compile(r"claude\.ai", re.I), "a claude.ai link"),
@@ -255,11 +270,84 @@ def build(
     ):
         m = rx.search(scan)
         if m:
-            refusals.append(f"the message would hold {what} ({m.group(0)!r}); take it out of the story, plan or PR notes")
+            refusals.append(f"the message would hold {what} ({m.group(0)!r}); take it out of the story, plan, follow-up or PR notes")
     if refusals:
         return refusals
     message = f"{subj}\n\n{description}PR: #{number}\n" + ("\n" + "\n".join(clean_trailers) + "\n" if clean_trailers else "")
     return Message(subj, description, message, head_sha)
+
+
+NOTES_TITLE = re.compile(r"^# PR notes: (?P<id>FU-\d+)\s+(?P<title>\S.*?)\s*$")
+
+
+def build_fix(
+    *,
+    followup: str | None,
+    followup_rel: str,
+    notes: str | None,
+    pr: dict,
+    decisions_added: list[str],
+    trailers: list[str],
+    stacked: str | None = None,
+) -> Message | list[str]:
+    """The message of a follow-up's `fix(FU-<n>)` PR (FU-804): the follow-up
+    in place of the story's Intent, the PR notes, and the Code review."""
+    refusals: list[str] = []
+    parsed = R.parse_title(pr.get("title", ""))
+    if isinstance(parsed, str):
+        return [parsed]
+    type_, fu_id = parsed
+    if not R.is_fix_id(fu_id):
+        return [f"not a fix PR: the title names {fu_id}, not a follow-up"]
+    number, head_sha = int(pr["number"]), (pr.get("head") or {}).get("sha", "")
+    notes_rel = f"development/backlog/pr-notes/{fu_id}.md"
+
+    def need(label: str, text: str | None, where: str) -> str:
+        if text is None or not text.strip():
+            refusals.append(f'required section "{label}" is missing or empty ({where})')
+            return ""
+        return text.strip()
+
+    if followup is None:
+        refusals.append(f"the follow-up file for {fu_id} is missing")
+    body = (followup or "").split("\n")
+    if body and body[0].strip() == "---" and "---" in [b.strip() for b in body[1:]]:
+        body = body[[b.strip() for b in body].index("---", 1) + 1 :]
+    intent = need("Follow-up", "\n".join(body), f"the body of {followup_rel or 'the follow-up file'}")
+    n = notes or ""
+    title = ""
+    if notes is None:
+        refusals.append(f"the PR notes file {notes_rel} is missing")
+    else:
+        m = NOTES_TITLE.match(n.split("\n", 1)[0])
+        if not m or m.group("id") != fu_id:
+            refusals.append(f'required section "Title": the PR notes\' first line must be `# PR notes: {fu_id} <title>` ({notes_rel})')
+        else:
+            title = m.group("title")
+    built = need("What changed", R.section(n, "What was built"), "PR notes ## What was built")
+    why = need("Why", R.section(n, "Why"), "PR notes ## Why")
+    tests = need("Tests", R.section(n, "How it's tested"), "PR notes ## How it's tested")
+    surprises = need("Surprises", R.section(n, "Surprises"), "PR notes ## Surprises")
+    code_verdict = _verdict(R.section(n, "Code review"), "Code review", "PR notes ## Code review", refusals)
+    gaps = _not_checked(R.section(n, "Code review"), refusals)
+    followups = [f for f in dict.fromkeys(FU.findall(R.section(n, "Follow-ups"))) if f != fu_id]
+    clean_trailers = _clean_trailers(trailers, refusals)
+    subj = subject(type_, fu_id, title, number)
+    if refusals:
+        return refusals
+
+    parts = [
+        f"Follow-up\n{render(intent)}",
+        f"What changed\n{render(built)}",
+        f"Why\n{render(why)}",
+        labelled("Decisions", ", ".join(f"{d} (new)" for d in decisions_added) or "none"),
+        f"Tests\n{render(tests)}",
+        f"Reviews\nCode review: {code_verdict}" + (f"\n{labelled('Not checked', gaps)}" if gaps else "")
+        + (f"\n{stacked}" if stacked else ""),
+        labelled("Follow-ups", ", ".join(followups) or "none") + "\n" + labelled("Surprises", surprises),
+    ]
+    links = f"Follow-up: {followup_rel}\nNotes: {notes_rel}"
+    return _finish(subj, "\n\n".join(parts + [links]) + "\n", number, head_sha, clean_trailers)
 
 
 def _verdict(section_text: str, label: str, where: str, refusals: list[str]) -> str:
@@ -332,12 +420,24 @@ def main(argv: list[str]) -> int:
 
     try:
         pr = json.loads(read("pr.json") or "")
+        trailers = [t for t in (read("trailers") or "").split("\n") if t]
+        trailers += [f"Co-Authored-By: {c}" for c in args.co_author]
+        parsed = R.parse_title(pr.get("title", ""))
+        if not isinstance(parsed, str) and R.is_fix_id(parsed[1]):
+            result = build_fix(
+                followup=read("followup.md"),
+                followup_rel=(read("followup_path") or "").strip(),
+                notes=read("notes.md"),
+                pr=pr,
+                decisions_added=[x for x in (read("decisions_added") or "").split("\n") if x],
+                trailers=trailers,
+                stacked=(read("stacked") or "").strip() or None,
+            )
+            return _write(result, Path(args.out))
         story, plan = read("story.md"), read("plan.md")
         if story is None or plan is None:
             print("the story or the plan file is missing")
             return 1
-        trailers = [t for t in (read("trailers") or "").split("\n") if t]
-        trailers += [f"Co-Authored-By: {c}" for c in args.co_author]
         result = build(
             story=story,
             plan=plan,
@@ -351,11 +451,14 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError, KeyError) as e:
         print(f"cannot read the facts: {e}", file=sys.stderr)
         return 2
+    return _write(result, Path(args.out))
+
+
+def _write(result: Message | list[str], out: Path) -> int:
     if isinstance(result, list):
         for line in result:
             print(line)
         return 1
-    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     body = result.message.split("\n", 2)[2].rstrip("\n")
     (out / "subject.txt").write_text(result.subject + "\n", encoding="utf-8")
