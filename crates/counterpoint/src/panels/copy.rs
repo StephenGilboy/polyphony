@@ -53,7 +53,7 @@ impl JsonSchema for CopyKey {
 ///
 /// ```
 /// use counterpoint::{PanelVocabulary, ViewerTier, copy_key};
-/// use serde_json::Value;
+/// use serde_json::json;
 ///
 /// let v = PanelVocabulary::shipped().unwrap();
 /// let read = v.kind("fugue.read").unwrap();
