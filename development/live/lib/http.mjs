@@ -12,6 +12,8 @@ import { LiveCheckError } from "./scenario.mjs";
 
 /** How long one request may take (a code constant, not a product limit). */
 export const REQUEST_TIMEOUT_MS = 15_000;
+/** The longest a single request may ask to wait: a chat answer with Tool calls (OVT-0007). */
+export const MAX_REQUEST_TIMEOUT_MS = 90_000;
 
 const ACCESS_LOGIN = /(^|\.)cloudflareaccess\.com$/;
 
@@ -24,10 +26,11 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     return Boolean(stagingHost) && u.hostname === stagingHost && u.username === "" && u.password === "" && u.port === "";
   }
   /**
-   * request(url, { method, headers, body, withAccess: true | MADE_UP }): { status, header(name), body }.
+   * request(url, { method, headers, body, withAccess: true | MADE_UP, timeoutMs }): { status, header(name), body }.
+   * timeoutMs (optional) is this request's own bound, at most MAX_REQUEST_TIMEOUT_MS (a model's streamed answer, OVT-0007).
    * The body is read as text; a stream body is sent half-duplex.
    */
-  async function request(url, { method = "GET", headers = {}, body, withAccess = false } = {}) {
+  async function request(url, { method = "GET", headers = {}, body, withAccess = false, timeoutMs: own } = {}) {
     let u;
     try {
       u = new URL(url);
@@ -44,7 +47,8 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
       h["CF-Access-Client-Id"] = pair.clientId;
       h["CF-Access-Client-Secret"] = pair.clientSecret;
     }
-    const init = { method, headers: h, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) };
+    if (own !== undefined && !(Number.isSafeInteger(own) && own > 0 && own <= MAX_REQUEST_TIMEOUT_MS)) throw new LiveCheckError("a request's own timeout must be a whole number of milliseconds up to the maximum");
+    const init = { method, headers: h, redirect: "manual", signal: AbortSignal.timeout(own ?? timeoutMs) };
     if (body !== undefined) {
       init.body = body;
       if (typeof body?.getReader === "function") init.duplex = "half";

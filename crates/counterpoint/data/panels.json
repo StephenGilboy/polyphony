@@ -25,7 +25,12 @@
       },
       "answer": {
         "members": ["about", "body", "licence", "source"],
-        "required": ["about", "body", "licence", "source"]
+        "required": ["about", "body", "licence", "source"],
+        "not_found": {
+          "at": ["body"],
+          "members": ["message"],
+          "found": ["blocks", "slug", "title"]
+        }
       },
       "max_items": 1,
       "show": 1,

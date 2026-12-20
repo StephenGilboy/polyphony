@@ -94,10 +94,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
 | unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0008, OVT-0010 and CAD-0011 merged |
-| unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0005, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
+| unplaced | FUG-0011 Fugue on staging and production, Owner publishing first, readers' Responses closed in production | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
 | unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
 | unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged |
+| unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged |

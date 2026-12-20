@@ -57,5 +57,6 @@ Where each part comes from (`review-and-merge.sh` reads these; an empty or missi
 
 Rules:
 - Subject at most 72 characters. Shorten the title, never the id. `type` is the story's main kind of change: feat, fix, refactor, docs, chore, test.
+- A follow-up's fix PR, `fix(FU-<n>)` (FU-804): the subject's title is the PR notes' first line (`# PR notes: FU-<n> <title>`); "Follow-up" (the follow-up file's body) takes Intent's place; Decisions lists only new ones; no Deviations, Security, Research or plan review line; the links are `Follow-up:` and `Notes:`.
 - A PR that isn't a story (docs, Dependabot): subject `<type>: <what> (#<PR>)`; leave out Intent, Deviations, Reviews' plan line and the Story, Plan and Notes links; keep the rest.
 - Nothing private: no secrets, email addresses, limit numbers, or personal details (D-06).

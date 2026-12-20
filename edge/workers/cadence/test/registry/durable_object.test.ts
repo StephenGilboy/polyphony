@@ -264,6 +264,35 @@ describe("security: the registry Durable Object", () => {
     expect(outcome.after).toEqual(outcome.before);
   });
 
+  it("writes the whole snapshot in one put per call, so no partial value is ever stored first", async () => {
+    const puts = await runInDurableObject(fresh(), async (_i: MotifRegistry, state) => {
+      const r = new MotifRegistry(state, { ...policyEnv, MOTIF_ECHO: {}, MOTIF_FUGUE: {} });
+      const kv = state.storage.kv as { put: (k: string, v: unknown) => void };
+      const original = kv.put.bind(kv);
+      const counts: number[] = [];
+      let n = 0;
+      kv.put = (k, v) => {
+        n += 1;
+        original(k, v);
+      };
+      try {
+        for (const call of [
+          () => r.recordProbeRun({ MOTIF_ECHO: answered(manifest("echo")), MOTIF_FUGUE: answered(manifest("fugue")) }),
+          () => r.recordProbeRun({ MOTIF_ECHO: "TimedOut", MOTIF_FUGUE: "TransportFailed" }),
+          () => r.ownerAction("echo", "Disable", "Tool"),
+        ]) {
+          n = 0;
+          call();
+          counts.push(n);
+        }
+      } finally {
+        kv.put = original;
+      }
+      return counts;
+    });
+    expect(puts).toEqual([1, 1, 1]);
+  });
+
   it("grows storage only by the bounded history: many bound Motifs, each probed and toggled, stay under the per-value limit", async () => {
     const ids = Array.from({ length: 300 }, (_, i) => `m${String(i).padStart(31, "0")}`);
     const env: Record<string, unknown> = { ...policyEnv };
