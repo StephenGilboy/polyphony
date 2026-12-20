@@ -6,6 +6,7 @@
 // development/scripts/deploy/staging-only.json (tested in the deploy suite).
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { logsOf } from "../helpers.ts";
 
 const worker = (exports as unknown as { default: { fetch(r: Request): Promise<Response> } }).default;
 
@@ -33,11 +34,38 @@ describe("security: given Cadence in production", () => {
   });
 });
 
-describe("security: given production's bindings (Tonic alone, D-18, D-379)", () => {
-  it("the protected resource metadata and the 401 challenge offer tonic:read only", async () => {
+describe("security: given production's bindings (Fugue and Tonic, D-18, D-379, FUG-0011)", () => {
+  it("the protected resource metadata and the 401 challenge offer the Public Scopes only: Fugue's reading and responding, and tonic:read", async () => {
     const r = await worker.fetch(new Request("https://cadence.example.test/.well-known/oauth-protected-resource/mcp"));
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["tonic:read"]);
-    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="tonic:read"$/);
+    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["fugue:read", "fugue:respond", "tonic:read"]);
+    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="fugue:read fugue:respond tonic:read"$/);
+  });
+});
+
+/** One tools/call through production's Cadence with a token production's Fermata stand-in grants. */
+const call = (name: string, args: Record<string, unknown>) =>
+  worker.fetch(
+    new Request("https://cadence.example.test/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer fermata-fugue", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name, arguments: args, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} } },
+      }),
+    }),
+  );
+
+describe("given a reader's Grant with Fugue's Public Scopes in production (FUG-0011, D-389)", () => {
+  it("when fugue.respond is called, then Fugue refuses it as closed (its unavailable answer, which Cadence passes on as its generic Tool error), through the real binding", async () => {
+    const { result: r, records } = await logsOf(async () => call("fugue.respond", { slug: "any-post", text: "Hello" }));
+    expect(r.status).toBe(200);
+    const text = await r.text();
+    // Cadence never passes a Motif's own message on (CAD-0002 security 4), so the reader sees the fixed text.
+    expect(JSON.parse(text)["result"]).toMatchObject({ isError: true, content: [{ type: "text", text: "The tool failed." }] });
+    expect(text).not.toContain("Hello");
+    expect(records.find((x) => x["worker"] === "cadence" && x["tool"] === "fugue.respond")).toMatchObject({ motif: "fugue", outcome: "tool_error", reason: "tools-call:motif:unavailable" });
   });
 });

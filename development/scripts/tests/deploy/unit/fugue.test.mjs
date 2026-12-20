@@ -1,10 +1,10 @@
 // FUG-0011 PR 3: the deploy can provision and configure Fugue. Fugue's
 // secrets come from the manifest (the claims verifier, the duplicate-key
 // secret, the Feed cursor keys in the new fugue-cursor-keys kind, and the
-// fugue-index pair), each in the shape Fugue's own loaders accept; staging
-// prepares Fugue's storage (its migrations and a schema check of every
-// table and index they make) while Fugue stays held; and
-// POLYPHONY_FUGUE_CONFIG reaches the jobs that need it.
+// fugue-index pair), each in the shape Fugue's own loaders accept; the
+// storage check reads every table and index Fugue's migrations make; and
+// POLYPHONY_FUGUE_CONFIG reaches the jobs that need it. PR 4 releases
+// Fugue: both environments deploy it, before Cadence binds it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { KINDS, planGenerated, readManifest, sourceFingerprint } from "../../../deploy/lib/generated.mjs";
-import { componentsFor, placeholdersInRun } from "../../../deploy/lib/workers.mjs";
+import { componentsFor, deployOrder, placeholdersInRun } from "../../../deploy/lib/workers.mjs";
 import { FUGUE_D1_CHECK, runFugueD1Check } from "../../../deploy/checks/fugue-d1.mjs";
 import { FUGUE_CURSOR_KID } from "../../../deploy/lib/generated.mjs";
 import { createIndexVerifyingKeys, createKeys } from "../../../../../edge/packages/fugue/src/node.ts";
@@ -86,20 +86,20 @@ test("given Fugue held, nothing is planned for it and its pairs are no problem",
   assert.equal(r.put[FUGUE], undefined);
 });
 
-test("given the repo, staging prepares Fugue's storage while Fugue stays held in both environments, and production prepares nothing", () => {
+test("given the repo, Fugue deploys in both environments, before Cadence, and nothing is held or merely prepared for it (FUG-0011 PR 4)", () => {
   const held = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/held.json"), "utf8"));
   const all = readdirSync(join(REPO, "edge/workers"));
   const list = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8"));
-  const staging = componentsFor("staging", all, list, held);
-  assert.ok(staging.prepare.includes(FUGUE));
-  assert.ok(staging.held.includes(FUGUE));
-  assert.ok(!staging.components.includes(FUGUE));
-  const production = componentsFor("production", all, list, held);
-  assert.ok(!production.components.includes(FUGUE));
-  assert.deepEqual(production.prepare, []);
-  // Preparing Fugue means staging's run fills its config, so the job needs POLYPHONY_FUGUE_CONFIG; production's doesn't yet.
-  assert.ok(placeholdersInRun(REPO, "staging").has("{{fugue-config}}"));
-  assert.ok(!placeholdersInRun(REPO, "production").has("{{fugue-config}}"));
+  for (const env of ["staging", "production"]) {
+    const run = componentsFor(env, all, list, held);
+    assert.ok(run.components.includes(FUGUE), `${env} deploys Fugue`);
+    assert.ok(!run.held.includes(FUGUE), `${env} doesn't hold Fugue`);
+    assert.ok(!run.prepare.includes(FUGUE), `${env} doesn't merely prepare Fugue`);
+    const order = deployOrder(run.components);
+    assert.ok(order.indexOf(FUGUE) < order.indexOf("cadence"), `${env} deploys Fugue before Cadence binds it`);
+    // Deploying Fugue fills its config in both environments, so both jobs need POLYPHONY_FUGUE_CONFIG.
+    assert.ok(placeholdersInRun(REPO, env).has("{{fugue-config}}"), `${env} needs {{fugue-config}}`);
+  }
 });
 
 /** Fugue's migrations applied to an in-memory SQLite, and an exec the check calls. */

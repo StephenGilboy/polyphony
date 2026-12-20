@@ -199,16 +199,17 @@ test("security: given a held name that isn't a Worker, a malformed held list, or
   }
 });
 
-test("given the repo, Fugue is held back from staging and production, and Overture is released (CAD-0005), so the deploy, with-workers-dev and the production probe never include Fugue", () => {
+test("given the repo, Antiphon is held back from staging and production, Fugue is released (FUG-0011 PR 4) and Overture is released (CAD-0005)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   for (const env of ["staging", "production"]) {
     const r = repoComponentsFor(repo, env);
-    assert.ok(!r.components.includes("motif-fugue"), env);
+    assert.ok(r.components.includes("motif-fugue"), env);
     // ANT-0003: Antiphon is held too, until ANT-0008 adds its limits and storage ids.
     assert.ok(!r.components.includes("motif-antiphon"), env);
     // CAD-0005 (the Owner's choice, 2026-12-16): Overture leaves held.json; production serves its legal pages and assets only (the route table).
     assert.ok(r.components.includes("overture"), env);
-    assert.deepEqual(r.held, ["motif-antiphon", "motif-fugue"], env);
+    assert.deepEqual(r.held, ["motif-antiphon"], env);
+    assert.deepEqual(r.prepare, [], env);
   }
   // FU-470, D-318: Fermata went to staging first; CAD-0005 releases it, Tonic and Cadence to production.
   for (const c of ["fermata", "motif-tonic", "cadence"]) {
@@ -276,12 +277,12 @@ test("given Cadence and Motifs, every Motif deploys first, then the rest, each g
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo and Tonic before Cadence; production deploys Tonic, Fermata, Cadence and Overture in that order (CAD-0005), never Echo (D-18) or the mail capture store (D-280)", () => {
+test("given the repo, staging deploys Echo, Fugue and Tonic before Cadence; production deploys Fugue, Tonic, Fermata, Cadence and Overture in that order (CAD-0005, FUG-0011), never Echo (D-18) or the mail capture store (D-280)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
-  for (const motif of ["motif-echo", "motif-tonic"]) assert.ok(staging.indexOf(motif) >= 0 && staging.indexOf(motif) < staging.indexOf("cadence"), staging.join(", "));
+  for (const motif of ["motif-echo", "motif-fugue", "motif-tonic"]) assert.ok(staging.indexOf(motif) >= 0 && staging.indexOf(motif) < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
-  assert.deepEqual(production.components, ["motif-tonic", "fermata", "cadence", "overture"]);
+  assert.deepEqual(production.components, ["motif-fugue", "motif-tonic", "fermata", "cadence", "overture"]);
   assert.deepEqual(production.stagingOnly, ["motif-echo", "mail-capture"]);
 });
 

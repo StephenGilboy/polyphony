@@ -80,8 +80,14 @@
       "ref": "D-280"
     },
     {
+      "kind": "var",
+      "subject": "motif-fugue FUGUE_RESPONSES: committed literals differ",
+      "why": "Readers' Responses are open on staging and closed on production until moderation, the Owner's Response Tools and retention are live (FUG-0015).",
+      "ref": "D-389"
+    },
+    {
       "kind": "pair",
-      "subject": "claims verifiers: staging cadence, motif-echo, motif-tonic; production cadence, motif-tonic",
+      "subject": "claims verifiers: staging cadence, motif-echo, motif-fugue, motif-tonic; production cadence, motif-fugue, motif-tonic",
       "why": "Echo verifies Cadence's claims on staging only; a verifier not deployed gets no key half.",
       "ref": "FU-741"
     },

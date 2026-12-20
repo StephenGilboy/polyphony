@@ -6,7 +6,9 @@
 // binding to the real Echo. Tonic runs beside it the same way (TON-0005
 // PR 3), as staging runs it until TON-0007: the testkit's claim keys and
 // issuer, a made-up frame, an empty KV and no publish keys, so every call
-// with good claims answers Unavailable; test/fixtures/motifs.js holds the misbehaving
+// with good claims answers Unavailable. Fugue runs beside it too (FUG-0011
+// PR 4), with its own test fixture config and empty storage;
+// test/fixtures/motifs.js holds the misbehaving
 // Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
 // Motif registry's tests (CAD-0006) get a synthetic Health policy from
 // test/registry/fixtures.ts, never from wrangler.jsonc. Fermata's
@@ -23,6 +25,7 @@ import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM, accessCertsOutbound } from "@polypho
 import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
+import { fugueBindings } from "../motif-fugue/test/fixtures/config.ts";
 import { TEST_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
 
 /** The Owner's SubjectId in tests: a well-formed one that isn't the testkit's Subject, so the fake Fermata's grants are a visitor's. */
@@ -33,6 +36,7 @@ const cadence = import.meta.dirname;
 const edge = resolve(cadence, "..", "..");
 const echoOut = join(edge, "..", "target", "cadence-test", "echo");
 const tonicOut = join(edge, "..", "target", "cadence-test", "tonic");
+const fugueOut = join(edge, "..", "target", "cadence-test", "fugue");
 /** Tonic's frame in these tests: an invented Owner, never a real one. */
 const TONIC_FRAME = JSON.stringify({ owner: "Robin Example", about: "Tonic answers questions about Robin Example's published work (cadence-test).", source: "https://forge.example.org/robin/polyphony" });
 
@@ -76,6 +80,20 @@ function auxiliaries(env: "local" | "staging" | "production") {
       compatibilityDate: "2026-12-01",
       bindings: { POLYPHONY_ENVIRONMENT: env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, PUBLISH_VERIFYING_KEYS: keys, TONIC_FRAME },
       kvNamespaces: { PROFILE: `tonic-profile-${env}` },
+    },
+    {
+      // Fugue as each environment runs it before the Owner's first publish (FUG-0011 PR 4):
+      // its own test fixture config and keys, empty D1 and R2 (no migrations: Cadence's
+      // tests reach only its manifest and answers that read nothing), Responses closed
+      // in production as there.
+      name: `polyphony-motif-fugue-${env}`,
+      modulesRoot: join(fugueOut, "out"),
+      modules: modulesOf(fugueOut),
+      compatibilityDate: "2026-12-01",
+      bindings: { POLYPHONY_ENVIRONMENT: env, FUGUE_RESPONSES: env === "production" ? "closed" : "open", CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...fugueBindings() },
+      d1Databases: { DB: `fugue-db-${env}` },
+      r2Buckets: { POSTS: `fugue-posts-${env}` },
+      queueProducers: { MODERATION: `fugue-moderation-${env}` },
     },
     {
       // Fermata's TokenAuthority as each environment's FERMATA binding names it (CAD-0003 PR 2).
@@ -131,6 +149,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
 
 build("motif-echo", echoOut);
 build("motif-tonic", tonicOut);
+build("motif-fugue", fugueOut);
 
 export default defineConfig({
   test: {

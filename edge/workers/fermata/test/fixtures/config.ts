@@ -30,7 +30,7 @@ const BY_ENV: Record<Env, Accepted> = {
  * test; the D-379 tests pass their own list (LIVE_TONIC_ONLY).
  */
 export const LIVE_COMPONENTS: Record<Env, readonly string[]> = {
-  local: ["fermata", "cadence", "motif-echo", "motif-tonic"],
+  local: ["fermata", "cadence", "motif-echo", "motif-fugue", "motif-tonic"],
   staging: ["fermata", "cadence", "overture", "motif-antiphon", "motif-arpeggio", "motif-echo", "motif-fugue", "motif-tonic"],
   production: ["fermata", "cadence", "overture", "motif-tonic"],
 };
