@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PanelOutcomeInput",
+  "description": "[`panel_outcome`]'s inputs other than the policy, as one value: the\nshape the WASM export reads.",
+  "type": "object",
+  "properties": {
+    "copy": {
+      "description": "The Copy's age, if there is a Copy.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CopyAge"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lockdown": {
+      "description": "Whether Lockdown is on, from this request's page read.",
+      "type": "boolean"
+    },
+    "on": {
+      "description": "Where the Panel is shown.",
+      "$ref": "#/$defs/PanelOn"
+    },
+    "read": {
+      "description": "What the page read got.",
+      "$ref": "#/$defs/ReadResult"
+    },
+    "state": {
+      "description": "The Motif's state, from this request's page read.",
+      "$ref": "#/$defs/MotifState"
+    },
+    "tier": {
+      "description": "The Viewer's tier.",
+      "$ref": "#/$defs/ViewerTier"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "read",
+    "state",
+    "lockdown",
+    "tier",
+    "on"
+  ],
+  "$defs": {
+    "CopyAge": {
+      "description": "When a Panel's Copy was made, and now, both in Unix seconds.",
+      "type": "object",
+      "properties": {
+        "made_at": {
+          "description": "When the Copy was made.",
+          "$ref": "#/$defs/UnixSeconds"
+        },
+        "now": {
+          "description": "This request's time.",
+          "$ref": "#/$defs/UnixSeconds"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "made_at",
+        "now"
+      ]
+    },
+    "MotifState": {
+      "description": "Whether a Motif is up (D-60).",
+      "oneOf": [
+        {
+          "description": "Probes pass: routable.",
+          "type": "string",
+          "const": "Online"
+        },
+        {
+          "description": "Probes fail or run slow, but not yet enough to open: routable.",
+          "type": "string",
+          "const": "Degraded"
+        },
+        {
+          "description": "Probes failed enough times in a row, or no probe has passed yet: not\nroutable.",
+          "type": "string",
+          "const": "Offline"
+        },
+        {
+          "description": "The Owner turned it off: not routable, and only the Owner's Enable\nmoves it.",
+          "type": "string",
+          "const": "Disabled"
+        }
+      ]
+    },
+    "PanelOn": {
+      "description": "Where a Panel is shown.",
+      "oneOf": [
+        {
+          "description": "On a composed page (the home page, a Fugue Page), among others.",
+          "type": "string",
+          "const": "composed"
+        },
+        {
+          "description": "On its kind's own page (a Post's page), as the page's main Panel.",
+          "type": "string",
+          "const": "own"
+        }
+      ]
+    },
+    "ReadResult": {
+      "description": "What the page read got for a Panel, as Cadence's page read (CAD-0011)\nmaps a Tool result and its own refusals.",
+      "oneOf": [
+        {
+          "description": "The Motif answered and `check_panel_answer` accepted it, keeping\n`items` items.",
+          "type": "object",
+          "properties": {
+            "items": {
+              "description": "How many items the accepted answer kept.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "answered"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "items"
+          ]
+        },
+        {
+          "description": "An authoritative no: the Motif answered `not_found` or\n`invalid_arguments` (or an answer `check_panel_answer` refused as\n`NotFound`), or Cadence refused the read before any call.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "refused"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The Motif's own fixed refusal (`internal` with the message\n`refused`): only the Motif knows why, so no Copy is served (Stephen's\npick A, 2026-12-19).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "opaque"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "No answer: the deadline passed, `unavailable`, any other `internal`,\nOffline at Cadence, or an answer `check_panel_answer` refused.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The shell used a fresh Copy and made no read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not_read"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "UnixSeconds": {
+      "description": "Whole seconds since the Unix epoch, at most 2^53 - 1.",
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "ViewerTier": {
+      "description": "Whose view a page is planned for. Copies are made for the public tier\nonly (D-384), so the tier is part of every Copy's key.",
+      "oneOf": [
+        {
+          "description": "Anyone, signed in or not: the Scope set PublicChat has.",
+          "type": "string",
+          "const": "public"
+        },
+        {
+          "description": "The Owner (D-386's Owner view, OVT-0013).",
+          "type": "string",
+          "const": "owner"
+        }
+      ]
+    }
+  }
+}

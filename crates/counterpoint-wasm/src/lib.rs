@@ -56,7 +56,7 @@ pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, owner_totp_source, pending_expired,
 };
-pub use panels::{check_page_blocks, copy_key, plan_page};
+pub use panels::{check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page};
 pub use policy::{
     chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
     is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,
@@ -89,6 +89,7 @@ struct Limits {
     max_access_assertion_bytes: usize,
     max_access_keys_bytes: usize,
     max_page_blocks_bytes: usize,
+    max_panel_answer_bytes: u64,
     contract_version: String,
     max_failed_codes: u8,
     pending_lifetime_secs: u64,
@@ -110,6 +111,8 @@ pub fn limits() -> String {
         max_access_assertion_bytes: MAX_ACCESS_ASSERTION_BYTES,
         max_access_keys_bytes: MAX_ACCESS_KEYS_BYTES,
         max_page_blocks_bytes: MAX_PAGE_BLOCKS_BYTES,
+        max_panel_answer_bytes: counterpoint::PanelVocabulary::shipped()
+            .map_or(0, counterpoint::PanelVocabulary::max_answer_bytes),
         contract_version: CONTRACT_VERSION.to_string(),
         max_failed_codes: counterpoint::MAX_FAILED_CODES,
         pending_lifetime_secs: counterpoint::PENDING_LIFETIME_SECS,

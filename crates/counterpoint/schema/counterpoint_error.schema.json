@@ -1423,6 +1423,40 @@
       "required": [
         "type"
       ]
+    },
+    {
+      "description": "A Panel policy has a zero or inverted time (CTR-0009). Holds our own\nreason only.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidPanelPolicy"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Panel value crossing into Counterpoint (a Tool result, an outcome's\ninputs) is not of its shape. Holds our own reason only, never input.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedPanelValue"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
     }
   ],
   "$defs": {
