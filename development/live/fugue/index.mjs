@@ -7,9 +7,11 @@
 //   tools-listed        Fugue's eight Public Tools are listed, no Owner Tool
 //   owner-tools-hidden  an Owner Tool (fugue.drafts) gets the unknown-Tool
 //                       error, as for a Tool Fugue doesn't have (D-196)
-//   latest              fugue.latest answers exactly { items: [] } with no
-//                       cursor before anything is published, or a page of
-//                       items (Post, Note or featured) with a cursor
+//   latest              fugue.latest answers no items (and no cursor before
+//                       the first publish; with a cursor once an index
+//                       exists and its newest page holds only unpublished
+//                       entries), or a page of items (Post, Note or
+//                       featured), which always comes with a cursor
 //   responses           staging's Responses are open: with no Post
 //                       published, fugue.respond to an unlisted slug gets
 //                       Fugue's not-found answer (a closed Fugue would answer
@@ -88,11 +90,12 @@ async function latest(ctx) {
   const extra = Object.keys(body).filter((k) => k !== "items" && k !== "cursor");
   if (extra.length) return { ok: false, detail: `fugue.latest's body holds ${extra.length} member(s) besides items and cursor` };
   const cursor = body.cursor ?? null;
-  if (body.items.length === 0 && cursor !== null) return { ok: false, detail: "fugue.latest answered no items but a cursor" };
-  if (body.items.length > 0 && (typeof cursor !== "string" || cursor.length === 0)) return { ok: false, detail: "fugue.latest answered items without a cursor" };
+  // No items may come with or without a cursor: fugue-core sets one whenever a Post index exists and passes over unpublished entries.
+  if (cursor !== null && (typeof cursor !== "string" || cursor.length === 0)) return { ok: false, detail: "fugue.latest answered a cursor that isn't a string" };
+  if (body.items.length > 0 && cursor === null) return { ok: false, detail: "fugue.latest answered items without a cursor" };
   if (body.items.some((i) => !ITEM_KINDS.has(i?.kind) || typeof i?.feed_at !== "string")) return { ok: false, detail: "fugue.latest answered an item of an unknown shape" };
   if (body.items.some((i) => i.kind === "post" && (typeof i.slug !== "string" || i.slug.length === 0))) return { ok: false, detail: "fugue.latest answered a Post without a slug" };
-  return { ok: true, items: body.items };
+  return { ok: true, items: body.items, cursor };
 }
 
 /** fugue.my_responses' references, or a failure in fixed words. */
@@ -205,12 +208,12 @@ export const scenarios = Object.freeze([
   ),
   scenario(
     "latest",
-    "Given the same Grant, when fugue.latest is called, then it answers exactly no items and no cursor before anything is published, or a page of items with a cursor",
+    "Given the same Grant, when fugue.latest is called, then it answers no items (and no cursor before the first publish), or a page of items with a cursor",
     "B2",
     async (ctx) => {
       const l = await latest(ctx);
       if (!l.ok) return fail(l.detail);
-      return pass(l.items.length === 0 ? "no items and no cursor (nothing published on staging)" : `${l.items.length} item(s) and a cursor`);
+      return pass(l.items.length > 0 ? `${l.items.length} item(s) and a cursor` : l.cursor === null ? "no items and no cursor (nothing published on staging)" : "no items, with a cursor (nothing published on the newest page)");
     },
     withSignIn,
   ),

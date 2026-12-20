@@ -60,7 +60,7 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [] } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0 } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
@@ -147,13 +147,14 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const failed = { result: { content: [{ type: "text", text: "The tool failed." }], isError: true } };
     const notFound = answer({ message: `Not here. ${FUGUE_ANSWER_MARK}` });
     const post = fuguePosts.find((p) => p.slug === (args.post ?? args.slug));
-    if (!FUGUE.includes(name)) return m("fugue-owner-answered") && name === "fugue.drafts" ? answer({ drafts: [] }) : { error: { code: -32602, message: "unknown tool" } };
+    if (!FUGUE.includes(name)) return m("fugue-owner-answered") && name === "fugue.drafts" ? answer({ drafts: [] }) : { error: { code: m("fugue-owner-other-code") && name === "fugue.drafts" ? -32601 : -32602, message: "unknown tool" } };
     if (name === "fugue.latest") {
       if (m("fugue-latest-tool-error")) return failed;
       const items = fuguePosts.map((p) => ({ kind: "post", slug: p.slug, title: FUGUE_ANSWER_MARK, summary: FUGUE_ANSWER_MARK, feed_at: "2026-12-20T00:00:00Z" }));
-      if (m("fugue-latest-cursor")) return answer({ items, cursor: "c1" });
+      if (m("fugue-items-no-cursor")) return answer({ items });
       if (m("fugue-latest-extra")) return answer({ items, generation: 3 });
-      return answer(items.length ? { items, cursor: "c1" } : { items: [] });
+      // fugue-core sets a cursor whenever a Post index exists, even when its newest page holds only unpublished entries (`fugueIndex` with no Posts).
+      return answer(fugueIndex ? { items, cursor: "c1" } : { items: [] });
     }
     if (name === "fugue.my_responses") return answer({ responses: responses.map((r) => ({ reference: r.reference, post: r.post, sent: 1, state: "received" })) });
     if (name === "fugue.respond") {
@@ -163,6 +164,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
         return notFound;
       }
       if (!m("fugue-respond-drops")) responses.push({ reference: `ref-${nextReference++}`, post: args.post });
+      if (m("fugue-respond-twice")) responses.push({ reference: `ref-${nextReference++}`, post: args.post });
       return answer({ message: `Received. ${FUGUE_ANSWER_MARK}` });
     }
     if (name === "fugue.withdraw") {
