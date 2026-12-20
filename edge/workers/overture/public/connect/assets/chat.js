@@ -10,7 +10,7 @@
 /**
  * A place the chat may link to (D-375): a whole origin when `prefix` is
  * null, otherwise the paths at or under `prefix` on that origin.
- * @typedef {{ origin: string, prefix: string | null }} LinkPlace
+ * @typedef {{ origin: string, prefix: string | null, exact?: boolean }} LinkPlace
  */
 
 /**
@@ -57,8 +57,12 @@ export function linkAllowed(u, places) {
   return places.some((p) => {
     if (p.origin !== u.origin) return false;
     if (p.prefix === null) return true;
+    // An empty prefix names no page: never read it as the whole origin (FU-784).
+    if (p.prefix === "") return false;
     const path = u.pathname;
     if (path === p.prefix) return true;
+    // FU-784: an exact place (a foreign origin's root) is that one page.
+    if (p.exact === true) return false;
     return p.prefix.endsWith("/") ? path.startsWith(p.prefix) : path.startsWith(`${p.prefix}/`);
   });
 }

@@ -271,6 +271,36 @@ describe("security: given a configured link https://github.com/someone (security
     expect(linkAllowed(new URL(url), PLACES)).toBe(live);
   });
 
+  it.each([
+    ["https://root.example/", true],
+    ["https://root.example", true],
+    ["https://root.example/anything", false],
+    ["https://root.example/?q=1", true],
+    ["https://code.example/a", true],
+    ["https://code.example/a/", true],
+    ["https://code.example/a/b", true],
+    ["https://code.example/ab", false],
+    ["https://code.example/a%2Fb", false],
+  ])("security: given a foreign root as an exact place and /a as a prefix (FU-784), then %s is live: %s", (url, live) => {
+    const places: Places = [
+      { origin: SITE, prefix: null },
+      { origin: "https://root.example", prefix: "/", exact: true },
+      { origin: "https://code.example", prefix: "/a" },
+    ];
+    expect(linkAllowed(new URL(url), places)).toBe(live);
+  });
+
+  it("then a place without exact (an older page's attribute) is still a prefix place", () => {
+    const old = JSON.parse('[{"origin":"https://code.example","prefix":"/a/"}]') as Places;
+    expect(linkAllowed(new URL("https://code.example/a/b"), old)).toBe(true);
+    expect(linkAllowed(new URL("https://code.example/ab"), old)).toBe(false);
+  });
+
+  it("security: then a place whose prefix is empty (only slashes once stripped) allows no link on its origin (FU-784, round 1)", () => {
+    const empty = JSON.parse('[{"origin":"https://root.example","prefix":""}]') as Places;
+    for (const url of ["https://root.example/", "https://root.example/anything", "https://root.example//"]) expect(linkAllowed(new URL(url), empty)).toBe(false);
+  });
+
   it("then with no places, nothing is live", () => {
     expect(rendered("https://owner.example/ [a](https://owner.example/)", []).anchors).toEqual([]);
   });
