@@ -8,7 +8,9 @@
 // Fresh, Stale or Unusable, and whether a read is due. When one is due, a
 // request starts one REGISTRY.snapshot() or joins the one in flight, and
 // waits for it at most REGISTRY_READ_TIMEOUT_MS on its own clock, so no
-// waiter hangs if the request that started the read ends first. A failed
+// waiter hangs if the request that started the read ends first; a read in
+// flight past that timeout is abandoned, so the next due request starts a
+// new one and a late answer never replaces a newer copy. A failed
 // read keeps the old copy and its read time, and is logged once
 // (registry_read_failed, no detail).
 //
@@ -50,6 +52,8 @@ type Held = {
   readAt: number | null;
   lastAttemptAt: number | null;
   inFlight: Promise<void> | null;
+  /** When the read in flight started (ms): past the read timeout it is abandoned, so a read that never settles can't hold the isolate. */
+  inFlightAt: number;
   routing: { key: string; routing: Routing } | null;
 };
 
@@ -60,7 +64,7 @@ const held = new WeakMap<object, Held>();
 function heldFor(env: object): Held {
   let h = held.get(env);
   if (h === undefined) {
-    h = { registry: null, manifests: {}, readAt: null, lastAttemptAt: null, inFlight: null, routing: null };
+    h = { registry: null, manifests: {}, readAt: null, lastAttemptAt: null, inFlight: null, inFlightAt: 0, routing: null };
     held.set(env, h);
   }
   return h;
@@ -98,6 +102,8 @@ async function read(env: Record<string, unknown>, h: Held, now: number): Promise
   }
   const shaped = shapeOf(got);
   if (shaped === undefined) return fail("shape");
+  // An abandoned read that answers late never replaces a copy read after it.
+  if (h.readAt !== null && h.readAt > now) return;
   h.registry = shaped.registry;
   h.manifests = shaped.manifests;
   h.readAt = now;
@@ -155,9 +161,15 @@ export async function snapshotFor(env: Record<string, unknown>, nowMs: number, r
   const now = Math.floor(nowMs / 1000);
   const before = snapshotUse(h.readAt, h.lastAttemptAt, now, policy.policy);
   if (!before.ok) return { ok: false, reason: "config:health_policy" };
+  // A read in flight longer than the read timeout is abandoned: a hung registry call (or one whose
+  // starting request ended) must not hold every later request, and the next due one starts afresh.
+  if (h.inFlight !== null && nowMs - h.inFlightAt >= readTimeoutMs) h.inFlight = null;
+  // A request joins a read already in flight even when none is due for it, so a cold isolate's
+  // concurrent first requests share its first read; each still waits at most its own timeout.
   if (before.value.read_due || h.inFlight !== null) {
     if (h.inFlight === null) {
       h.lastAttemptAt = now;
+      h.inFlightAt = nowMs;
       const p = read(env, h, now).finally(() => {
         if (h.inFlight === p) h.inFlight = null;
       });
