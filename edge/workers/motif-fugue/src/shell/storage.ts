@@ -65,6 +65,11 @@ export type IndexRead =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "unavailable"; readonly reason: string };
 
+/** No stored index at `floor`: never published (floor 0), or lost (above it), which is unavailable. */
+function missingAt(floor: number): IndexRead {
+  return floor === 0 ? { kind: "none" } : { kind: "unavailable", reason: "index-missing" };
+}
+
 type Cached = { readonly text: string; readonly index: PostIndex };
 
 export type NoteRowRead = { id: string; body: string; body_sha256: string; published: boolean };
@@ -136,7 +141,8 @@ export class FugueStore {
     }
     const floor = await this.floor();
     if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
-    if (text === undefined) return { kind: "none" };
+    // "none" only before anything was published (floor 0, FUG-0011); a missing index above it was lost.
+    if (text === undefined) return missingAt(floor);
     const cached = this.#cached;
     if (cached !== undefined && cached.text === text) {
       if (indexAtLeast(cached.index, floor).ok) return { kind: "ok", index: cached.index, floorUpdateFailed: false };
@@ -146,7 +152,7 @@ export class FugueStore {
       } catch {
         return { kind: "unavailable", reason: "storage" };
       }
-      if (text === undefined) return { kind: "none" };
+      if (text === undefined) return missingAt(floor);
     }
     const verified = await verifyPostIndex(text, keys, environment, floor);
     if (!verified.ok) {

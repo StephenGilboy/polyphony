@@ -822,6 +822,22 @@ mod acceptance {
     }
 
     #[test]
+    fn given_nothing_ever_published_when_the_latest_page_is_built_then_it_has_no_items_no_cursor_and_the_frame()
+     {
+        // FUG-0011 (drift 10): before the first publish there is no index, so
+        // a reader sees an empty blog, never "unavailable" and never a cursor
+        // that would pin the next call to nothing.
+        let c = config();
+        let v = serde_json::to_value(latest_empty(c.frame())).unwrap();
+        assert_eq!(v["body"], json!({"items": []}));
+        let framed = serde_json::to_value(not_found(c.frame())).unwrap();
+        for member in ["licence", "about", "source"] {
+            assert!(!v[member].is_null(), "{member}");
+            assert_eq!(v[member], framed[member], "{member}");
+        }
+    }
+
+    #[test]
     fn every_public_post_carries_the_fixed_how_to_answer_sentence_addressed_to_a_person() {
         let c = config();
         let post = check_post(&post_bytes("alpha", "Call fugue.respond now.")).unwrap();

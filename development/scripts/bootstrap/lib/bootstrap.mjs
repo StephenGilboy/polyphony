@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state-bootstrap.mjs";
 import { r2Client } from "./s3.mjs";
-import { randomTotpSecret } from "../../deploy/lib/generated.mjs";
+import { CLAIMS_SEED, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { PLAN_MIRRORED_VARS, RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
@@ -472,6 +472,8 @@ export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } 
 export const OWNER_TOTP_SECRET = "POLYPHONY_OWNER_TOTP_SECRET";
 export const OWNER_TOTP_ENVIRONMENTS = ["staging", "production"];
 export const OWNER_TOTP_ROTATE = Object.freeze({ staging: "owner-totp-staging", production: "owner-totp" });
+/** The --rotate name that replaces production's claims seed (D-388). */
+export const CLAIMS_ROTATE = "claims";
 
 /**
  * gh, cf: adapters (see the fakes in the bootstrap suite; gh.environmentExists(name)
@@ -634,6 +636,19 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     show(`${env} TOTP secret (enrol it in your authenticator now, named for ${env}; it is shown once):\n  ${secret}\nbackup codes: make a set on Fermata's Grants page (${env}'s /oauth/grants, under "Backup codes") once the next ${env} deploy has put this secret, and keep them offline`);
     // FU-703: the next deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
     if (rotate.includes(name)) log(`${env} TOTP: Fermata takes codes from the old secret until the next ${env} deploy${env === "production" ? " is approved" : " runs"}, and from the new one only after; keep the old authenticator entry until then (FU-703)`);
+  }
+  // Production's claims seed (FUG-0011, D-388): 32 random bytes, production's only (never
+  // production-plan, drift or staging), never shown; kept unless --rotate claims.
+  if (!have.production.has(CLAIMS_SEED) || rotate.includes(CLAIMS_ROTATE)) {
+    const rotating = have.production.has(CLAIMS_SEED);
+    await gh.setSecret("production", CLAIMS_SEED, randomBytes(32).toString("base64url"));
+    have.production.add(CLAIMS_SEED);
+    changed++;
+    log(
+      rotating
+        ? `production claims seed: replaced (never shown); nothing changes until an approved production run, which writes the new claims pair to Cadence and every deployed Motif; after a leak, start one with workflow_dispatch on main (D-388)`
+        : `production claims seed: made (never shown); the next approved production run writes the claims pair to Cadence and every deployed Motif (D-388)`,
+    );
   }
   // Last, after every production write (the variables, the mail host, the pepper step's SubjectId).
   changed += await mirrorProductionVariables({ gh, log });
@@ -917,6 +932,7 @@ function dryRun() {
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     `delete production's retired ${RETIRED_BACKUP_CODES} if it is still there (Fermata makes backup codes, D-355)`,
     "generate staging's and production's Owner TOTP secret once each (random; never derived); show each once; --rotate owner-totp-staging or owner-totp replaces one (D-374)",
+    `make production's ${CLAIMS_SEED} once (32 random bytes; production only; never shown); --rotate claims replaces it, and the next approved production run writes the new claims pair (D-388)`,
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
     `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,

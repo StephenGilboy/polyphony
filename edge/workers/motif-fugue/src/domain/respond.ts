@@ -18,6 +18,19 @@ export function senderRefusal(error: BindingError): CallAnswer {
   return { result: INTERNAL, outcome: "internal", reason: reasonOf(error), kid: null };
 }
 
+/**
+ * What every readers' Tool answers while Responses are closed (FUG-0011,
+ * D-389): one fixed answer, whatever the Tool, the arguments or the sender,
+ * so it says nothing about limits, duplicates or the Post. `unavailable`,
+ * because it is a state of the blog that will change, not the caller's fault.
+ */
+export const CLOSED: ToolResult = { kind: "err", code: "unavailable", message: "Responses aren't open on this blog yet." };
+
+/** The closed answer: outcome refused (a choice, not a fault), `closed` in the log only. */
+export function closedRefusal(): CallAnswer {
+  return { result: CLOSED, outcome: "refused", reason: "closed", kid: null };
+}
+
 /** Rules about the Post itself (not the reader's words): the Post isn't there to answer. */
 const POST_RULES = new Set(["not_listed", "missing_version", "hash_mismatch", "stale_index"]);
 

@@ -37,7 +37,7 @@ import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
-import { readManifest } from "./generated.mjs";
+import { CLAIMS_SEED, readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
@@ -66,9 +66,9 @@ const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITH
 
 // The guard's environment: the job's, without the state credentials and
 // passphrases (wrangler needs only the token, the account id and D-104's config),
-// and without the held-back secrets (the Subject pepper and production's
-// Owner TOTP secret; INFRA-0006): a Worker gets those only through
-// the 0600 bulk file.
+// and without the held-back secrets (the Subject pepper, the Owner TOTP
+// secret and production's claims seed; INFRA-0006, D-388): a Worker gets
+// those, or what is derived from them, only through the 0600 bulk file.
 function guardEnv() {
   const env = childEnv(process.env);
   for (const k of Object.keys(env)) if (/^(TF_|AWS_|SHARED_|STAGING_|PRODUCTION_|GH_SETTINGS)/.test(k) || k === "GITHUB_TOKEN") delete env[k];
@@ -338,7 +338,9 @@ const commands = {
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
+    // Production's claims seed (D-388), read here like the TOTP secret; held back from genv and every child.
+    const claimsSeed = env === "production" ? process.env[CLAIMS_SEED] : undefined;
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -359,7 +361,7 @@ const commands = {
     if (mode !== "production" || env !== "--plan" || !planFile || turnstileFlag !== "--turnstile" || !turnstileFile || storageFlag !== "--storage" || !storageFile || (more.length && !beforeApproval)) throw new Error(usage);
     // D-373: before the approval, production-plan's run goes through rootEnv (its read-only token as
     // CLOUDFLARE_API_TOKEN, the account id as TF_VAR_account_id, no identity or held-back secret), and the
-    // four secrets the dry run reads are named stand-ins.
+    // five secrets the dry run reads are named stand-ins.
     const before = beforeApproval ? beforeApprovalVars(process.env) : { vars: process.env, lines: [], problems: [] };
     const vars = before.vars;
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? (beforeApproval ? process.env.TF_VAR_account_id : undefined);
@@ -386,7 +388,7 @@ const commands = {
       return JSON.parse(r.stdout || "[]").map((s) => s.name);
     };
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
-    const secretsFor = { subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile) };
+    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile) };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
     const problems = [...before.problems, ...facts.problems, ...r.problems];
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);

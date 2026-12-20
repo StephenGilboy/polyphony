@@ -69,6 +69,7 @@ Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
 | `TF_VAR_cadence_mcp_rate_limit` | how many requests one address may make to Cadence's `/mcp` in 10 seconds at one Cloudflare data centre before the zone's rate limiting rule blocks it for 10 seconds (FU-635, D-365): a whole number; leave room for hosted MCP clients that send many people's requests from one address | `production-plan`, `production`, `drift` |
 | `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
 | `POLYPHONY_OWNER_TOTP_SECRET` | the environment's Owner TOTP secret, random, shown once by the bootstrap (D-34, D-374). Backup codes are not a secret here: you make them on Fermata's Grants page (D-355) | `staging`, `production` |
+| `POLYPHONY_CLAIMS_SEED` | production's claims seed: 32 random bytes made once by the bootstrap and never shown, from which the deploy derives the claims pair Cadence signs with and every Motif verifies (D-388); `--rotate claims` replaces it | `production` |
 | `POLYPHONY_SUBJECT_PEPPER` | the environment's Subject pepper: 32 random bytes made once by the bootstrap and never shown; the deploy checks your Owner SubjectId against it (D-206) | `staging`, `production` |
 
 The repository also needs the variable `POLYPHONY_AGENT_LOGIN` (the agents' GitHub account, D-172) if agents work in it.
