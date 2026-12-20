@@ -432,6 +432,7 @@ mod entry_points {
                 "max_ui_resource_bytes": MAX_UI_RESOURCE_BYTES,
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
+                "max_page_blocks_bytes": counterpoint::MAX_PAGE_BLOCKS_BYTES,
                 "contract_version": CONTRACT_VERSION.to_string(),
                 "max_failed_codes": MAX_FAILED_CODES,
                 "pending_lifetime_secs": PENDING_LIFETIME_SECS,

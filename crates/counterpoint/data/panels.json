@@ -1,0 +1,59 @@
+{
+  "kinds": [
+    {
+      "kind": "fugue.latest",
+      "motif": "fugue",
+      "tool": "fugue.latest",
+      "scope": "fugue:read",
+      "args": {},
+      "answer": {
+        "members": ["about", "body", "licence", "source"],
+        "required": ["about", "body", "licence", "source"],
+        "items": ["body", "items"]
+      },
+      "max_items": 100,
+      "show": 10,
+      "max_bytes": 1048576
+    },
+    {
+      "kind": "fugue.read",
+      "motif": "fugue",
+      "tool": "fugue.read",
+      "scope": "fugue:read",
+      "args": {
+        "slug": { "type": "string", "max_chars": 64, "charset": "slug", "required": true }
+      },
+      "answer": {
+        "members": ["about", "body", "licence", "source"],
+        "required": ["about", "body", "licence", "source"]
+      },
+      "max_items": 1,
+      "show": 1,
+      "max_bytes": 20971520
+    },
+    {
+      "kind": "site.chat",
+      "motif": "site",
+      "args": {}
+    },
+    {
+      "kind": "site.mcp_url",
+      "motif": "site",
+      "args": {}
+    },
+    {
+      "kind": "tonic.profile",
+      "motif": "tonic",
+      "tool": "tonic.profile",
+      "scope": "tonic:read",
+      "args": {},
+      "answer": {
+        "members": ["about", "as_of", "profile", "source", "version"],
+        "required": ["about", "as_of", "profile", "source", "version"]
+      },
+      "max_items": 1,
+      "show": 1,
+      "max_bytes": 524288
+    }
+  ]
+}
