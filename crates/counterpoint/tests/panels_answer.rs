@@ -120,6 +120,28 @@ mod panels_answer {
         );
     }
 
+    /// CTR-0010: a Panel never shows a form. For every shipped kind, an
+    /// input-required result is refused as InputRequired (a Motif fault the
+    /// shell treats as a failed read), checked before anything else.
+    #[test]
+    fn given_an_input_required_result_when_checked_for_any_kind_then_it_is_input_required() {
+        let form = ToolResult::input_required_from_json(
+            r#"{"kind":"input_required","requests":{"confirm":{"message":"Confirm?","fields":{"ok":{"type":"boolean","title":"OK","default":false}},"required":["ok"]}},"request_state":"h1"}"#,
+        )
+        .unwrap();
+        let r = ToolResult::InputRequired(form);
+        let mut n = 0;
+        for k in shipped().kinds() {
+            assert_eq!(check_panel_answer(k, &r), Err(R::InputRequired), "{}", k.name());
+            n += 1;
+        }
+        assert!(n > 0);
+        assert_eq!(
+            serde_json::to_value(R::InputRequired).unwrap(),
+            json!("input_required")
+        );
+    }
+
     #[test]
     fn a_site_kind_reads_nothing_so_it_has_no_answer() {
         assert_eq!(
