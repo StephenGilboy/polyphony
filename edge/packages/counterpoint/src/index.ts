@@ -246,10 +246,13 @@ export class BoundMotifs {
   static fromSnapshot(registry: Registry, manifests: Readonly<Record<string, string>>, bound: readonly string[]): Result<{ motifs: BoundMotifs; leftOut: string[] }> {
     const r = objectText(registry);
     if (r === undefined || manifests === null || typeof manifests !== "object" || Array.isArray(manifests) || !Array.isArray(bound)) return fail(MALFORMED);
-    const texts = Object.entries(manifests) as [string, unknown][];
+    const entries = Object.entries(manifests) as [string, unknown][];
     const ids = [...bound] as unknown[];
-    const problem = firstProblem(...texts.flatMap(([m, t]) => [rt.check(m), rt.check(t, "manifest")]), ...ids.map((m) => rt.check(m)));
+    const problem = firstProblem(...entries.map(([m]) => rt.check(m)), ...ids.map((m) => rt.check(m)));
     if (problem) return fail(problem);
+    // A text that can't go to Rust (over the manifest limit, not well-formed) counts as missing,
+    // so Rust leaves out only that Motif, as it would any text it can't accept.
+    const texts = entries.filter(([, t]) => !rt.check(t, "manifest"));
     const m = json(Object.fromEntries(texts));
     const b = json(ids);
     if (m === undefined || b === undefined) return fail(MALFORMED);
