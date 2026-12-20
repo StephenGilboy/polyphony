@@ -82,6 +82,18 @@ export function eventKinds(body) {
   return [...body.matchAll(/^event: ([a-z]+)$/gm)].map((m) => m[1]);
 }
 
+/** The codes of an SSE body's error events (a refusal body's `error`), in order; "unreadable" for one that isn't JSON. */
+export function errorCodes(body) {
+  return [...body.matchAll(/^event: error\ndata: (.*)$/gm)].map((m) => {
+    try {
+      const code = JSON.parse(m[1])?.error;
+      return typeof code === "string" && /^[a-z_]{1,32}$/.test(code) ? code : "unreadable";
+    } catch {
+      return "unreadable";
+    }
+  });
+}
+
 export const chatScenarios = [
   {
     id: "overture.chat-page",
@@ -117,7 +129,7 @@ export const chatScenarios = [
   },
   {
     id: "overture.chat-tool-question",
-    title: "Given a staging chat session, when each callable model is asked a question that needs a Tool, then each answers 200 as an event stream with a tool event, text and done, and no error",
+    title: "Given a staging chat session, when each callable model is asked a question that needs a Tool, then each answers 200 as an event stream with text and done and no error, and at least one of them calls a Tool (a model may answer without one)",
     boundary: "B17",
     environments: ["staging"],
     needs: ["access"],
@@ -128,19 +140,23 @@ export const chatScenarios = [
       if (s.failed) return fail(`no session: ${s.failed}`);
       const good = [];
       const bad = [];
+      let tools = 0;
       for (const { id: model, code } of await callableModels()) {
         const res = await turn(ctx, { model, message: TOOL_QUESTION, history: [] }, { cookie: s.cookie, timeoutMs: ANSWER_TIMEOUT_MS });
         const kinds = res.status === 200 ? eventKinds(res.body) : [];
         const missing = res.status !== 200 ? [`status ${res.status} (${errorOf(res)})`] : [];
         if (res.status === 200) {
           if (!/^text\/event-stream\b/.test(res.header("content-type") ?? "")) missing.push("not an event stream");
-          if (!kinds.includes("tool")) missing.push("no tool event");
+          tools += kinds.filter((k) => k === "tool").length;
           if (!kinds.includes("text")) missing.push("no text");
           if (kinds.at(-1) !== "done") missing.push("no done at the end");
-          if (kinds.includes("error")) missing.push("an error event");
+          const errors = errorCodes(res.body);
+          if (errors.length) missing.push(`an error event (${errors.join(", ")})`);
         }
         (missing.length ? bad : good).push(`${code}: ${missing.length ? missing.join(", ") : `${kinds.filter((k) => k === "tool").length} tool, ${kinds.filter((k) => k === "text").length} text, done`}`);
       }
+      // A model may answer without looking anything up (FU-827; FU-828 for the chat itself); the run still proves the Tool path once.
+      if (tools === 0) bad.push("no model called a Tool");
       return bad.length ? fail(bad.join("; ")) : pass(good.join("; "));
     }),
   },
