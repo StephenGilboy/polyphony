@@ -111,6 +111,54 @@ describe("a probe run", () => {
     expect(Object.keys((await r.snapshot()).registry.motifs).sort()).toEqual(BOUND);
   });
 
+  it("never calls manifest() on a binding outside MOTIF_*, even one that has it, and logs no failure for one", async () => {
+    // Code review r3 note: probing every binding and sending only MOTIF_* answers on must fail here.
+    const called: string[] = [];
+    const spyBinding = (name: string, answer: () => Promise<unknown>) => ({
+      manifest: () => {
+        called.push(name);
+        return answer();
+      },
+    });
+    const e = {
+      ...without(...Object.keys(env).filter((k) => k.startsWith("MOTIF_") && k !== "MOTIF_ECHO")),
+      NOT_A_MOTIF: spyBinding("NOT_A_MOTIF", () => Promise.reject(new Error("internal detail"))),
+      MOTIFS_LIST: spyBinding("MOTIFS_LIST", () => Promise.resolve(42)),
+      motif_lower: spyBinding("motif_lower", () => new Promise(() => {})),
+      MOTIF_SPY: spyBinding("MOTIF_SPY", () => Promise.resolve(42)),
+    };
+    const r = fresh();
+    let sent: Record<string, ProbeAnswer> = {};
+    const spy = {
+      recordProbeRun: (answers: Record<string, ProbeAnswer>) => {
+        sent = answers;
+        return r.recordProbeRun(answers);
+      },
+    };
+    const { records } = await logsOf(() => probeRun(e, spy));
+    expect(called).toEqual(["MOTIF_SPY"]);
+    expect(Object.keys(sent).sort()).toEqual(["MOTIF_ECHO", "MOTIF_SPY"]);
+    const failed = records.filter((x) => x.outcome === "registry_probe_failed").map((x) => String(x.reason));
+    expect(failed).toEqual(["MOTIF_SPY:not_text"]);
+  });
+
+  it("sends no answer, not even a stand-in, for a MOTIF_* value that has no manifest()", async () => {
+    // Code review r3 note: a MOTIF_* binding without manifest() is not a Motif the probe can ask, so it is left out, not failed.
+    const e = { ...without(...Object.keys(env).filter((k) => k.startsWith("MOTIF_") && k !== "MOTIF_ECHO")), MOTIF_PLAIN: {}, MOTIF_TEXT: "not a binding", MOTIF_NULL: null };
+    const r = fresh();
+    let sent: Record<string, ProbeAnswer> = {};
+    const spy = {
+      recordProbeRun: (answers: Record<string, ProbeAnswer>) => {
+        sent = answers;
+        return r.recordProbeRun(answers);
+      },
+    };
+    const { records } = await logsOf(() => probeRun(e, spy));
+    expect(Object.keys(sent)).toEqual(["MOTIF_ECHO"]);
+    expect(records.some((x) => x.outcome === "registry_probe_failed")).toBe(false);
+    expect(Object.keys((await r.snapshot()).registry.motifs)).toEqual(["echo"]);
+  });
+
   it("runs from scheduled() against the environment's one registry", async () => {
     const one = namespace.getByName(REGISTRY_OBJECT);
     const before = (await one.snapshot()).registry.version;

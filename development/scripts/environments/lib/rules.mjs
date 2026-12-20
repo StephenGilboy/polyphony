@@ -30,6 +30,7 @@ import {
   HOST_PLACEHOLDER,
   NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
+  cadenceHealthPolicyProblem,
   fermataLifetimesProblem,
   MCP_SERVER_NAME_VAR,
   mcpServerNameProblem,
@@ -201,6 +202,10 @@ export const VAR_PLACEHOLDERS = {
   // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME. Its publish
   // verifying keys are a generated secret since TON-0007, not a placeholder.
   "{{tonic-frame}}": ["staging", "production"],
+  // Cadence's Health policy (CAD-0006, D-391), from
+  // POLYPHONY_CADENCE_HEALTH_POLICY: the probe run's thresholds, deploy
+  // config per environment, never the repo (D-06).
+  "{{cadence-health-policy}}": ["staging", "production"],
   // Overture's privacy notice (OVT-0009, D-143): the components deployed in
   // this environment (Fermata reads the same list for its live Motifs,
   // D-379), and the content licence and its holder (D-119), from the
@@ -605,7 +610,7 @@ function checkMigrations(v, path, f) {
   });
 }
 
-// A Durable Object class declared in exports (CAD-0006, D-295): only
+// A Durable Object class declared in exports (CAD-0006, D-390): only
 // SQLite-backed Durable Objects, and nothing else an exports entry can be.
 const DO_EXPORT_KEYS = new Set(["type", "storage"]);
 
@@ -798,6 +803,24 @@ function checkTriggers(triggers, path, f) {
   });
 }
 
+/**
+ * Cadence's probe run (CAD-0006, D-390): its one Cron Trigger, every minute,
+ * the same list at every level. Testkit's MAX_PROBE_TIMEOUT_MS is half this
+ * period, so a probe run ends before the next starts.
+ */
+export const REGISTRY_CRONS = Object.freeze(["* * * * *"]);
+
+/** Cadence writes REGISTRY_CRONS, exactly, at every level: an environment without it would never probe (D-390). */
+function checkRegistryCron(component, levels, f) {
+  if (component !== "cadence") return;
+  const want = canonical({ crons: REGISTRY_CRONS });
+  for (const [l, level] of Object.entries(levels)) {
+    const path = `${l === "local" ? "" : `env.${l}.`}triggers`;
+    if (!has(level, "triggers")) f.add(path, "registry-cron", `${path} is missing: Cadence's probe run is ${JSON.stringify({ crons: REGISTRY_CRONS })} at every level`);
+    else if (canonical(level.triggers) !== want) f.add(path, "registry-cron", `${path} must be exactly ${JSON.stringify({ crons: REGISTRY_CRONS })}, the same at every level (the probe timeout's cap is half this period)`);
+  }
+}
+
 function checkRatelimits(component, env, list, path, f, bindingNames, namespaces) {
   if (!Array.isArray(list)) {
     f.add(path, "ratelimit-shape", "ratelimits must be a list of { name, namespace_id, simple }");
@@ -966,6 +989,7 @@ export function checkWorker(component, config) {
     const levels = { local: config };
     for (const e of DEPLOYED_ENVIRONMENTS) if (isObject(env?.[e])) levels[e] = env[e];
     checkExportsAcrossLevels(levels, f);
+    checkRegistryCron(component, levels, f);
   }
 
   // Vars aren't inherited either (PLAT-0021): a var set only at local reaches
@@ -1101,6 +1125,11 @@ function fillVar(env, k, v, hosts, facts) {
     const problem = turnstileKeyProblem(facts?.overtureTurnstileSitekey, "production's chat Turnstile sitekey (the overture_turnstile_sitekey output)");
     if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
     return { ok: true, value: overtureChatVar(chat.value.chat, facts.overtureTurnstileSitekey) };
+  }
+  if (v === "{{cadence-health-policy}}") {
+    const problem = cadenceHealthPolicyProblem(facts?.healthPolicy);
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: facts.healthPolicy };
   }
   if (v === "{{tonic-frame}}") {
     const problem = tonicFrameProblem(facts?.tonicFrame);

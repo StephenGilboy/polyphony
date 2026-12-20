@@ -129,6 +129,8 @@ export const LIFETIMES_VAR = "POLYPHONY_FERMATA_LIFETIMES";
 export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
 /** Cadence's per-Grant limit numbers (CAD-0004, D-327), which fill GRANT_LIMIT. */
 export const GRANT_LIMIT_VAR = "POLYPHONY_CADENCE_GRANT_LIMIT";
+/** Cadence's Health policy (CAD-0006, D-391), which fills {{cadence-health-policy}}. */
+export const HEALTH_POLICY_VAR = "POLYPHONY_CADENCE_HEALTH_POLICY";
 /** Fermata's per-network limit on its public OAuth endpoints (FU-727, D-359), which fills OAUTH_NETWORK_LIMIT. */
 export const OAUTH_LIMIT_VAR = "POLYPHONY_FERMATA_OAUTH_LIMIT";
 /** Fermata's production Turnstile sitekey (CAD-0005), from production's state only, which fills {{fermata-turnstile-sitekey}}. */
@@ -266,6 +268,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const lifetimes = processEnv?.[LIFETIMES_VAR];
   const signInLimits = processEnv?.[SIGN_IN_LIMITS_VAR];
   const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
+  const healthPolicy = processEnv?.[HEALTH_POLICY_VAR];
   const oauthLimit = processEnv?.[OAUTH_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
   const overtureSite = processEnv?.[OVERTURE_SITE_VAR];
@@ -297,6 +300,7 @@ export function planWranglerCall(argv, processEnv, facts) {
     lifetimes: typeof lifetimes === "string" && lifetimes !== "" ? lifetimes : undefined,
     signInLimits: typeof signInLimits === "string" && signInLimits !== "" ? signInLimits : undefined,
     grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
+    healthPolicy: typeof healthPolicy === "string" && healthPolicy !== "" ? healthPolicy : undefined,
     oauthLimit: typeof oauthLimit === "string" && oauthLimit !== "" ? oauthLimit : undefined,
     tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,
     serverName: typeof serverName === "string" && serverName !== "" ? serverName : undefined,
