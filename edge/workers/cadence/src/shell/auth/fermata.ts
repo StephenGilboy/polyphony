@@ -11,7 +11,7 @@ import { readAnswer } from "../../domain/auth/answer.ts";
 import { bearerToken } from "../../domain/auth/bearer.ts";
 import { AUTHORITY_TIMEOUT_MS } from "../../domain/limits.ts";
 import type { Authenticated, TokenAuthority } from "../authority.ts";
-import { within } from "../motifs.ts";
+import { within } from "../within.ts";
 
 /** Fermata's TokenAuthority entrypoint as Cadence uses it. */
 export type FermataBinding = { validateToken(token: string): Promise<unknown>; recordLastUsed?: unknown };
