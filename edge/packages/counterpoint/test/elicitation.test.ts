@@ -7,7 +7,7 @@
 import {
   type InputRequired,
   type McpInputRequired,
-  type ToolResult,
+  type AnyToolResult,
   MAX_INPUT_REQUIRED_BYTES,
   checkInputRequired,
   checkPanelAnswer,
@@ -94,9 +94,9 @@ describe("input-required results at the edge", () => {
   it("gives a Panel read a failed read for a form, checked or not", () => {
     // A good form is refused as input_required; a bad one isn't a Tool
     // result at all. Neither is not_found, so a saved Copy survives.
-    const good = form("Publish") as unknown as ToolResult;
+    const good = form("Publish") as unknown as AnyToolResult;
     expect(value(checkPanelAnswer("fugue.read", good))).toEqual({ refused: "input_required" });
-    const bad = form("www.example.com") as unknown as ToolResult;
+    const bad = form("www.example.com") as unknown as AnyToolResult;
     expect(errorOf(checkPanelAnswer("fugue.read", bad)).type).toBe("MalformedPanelValue");
   });
 });

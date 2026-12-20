@@ -49,7 +49,7 @@ import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
-import type { ToolResult } from "./generated/tool_result.ts";
+import type { ToolResult as AnyToolResult } from "./generated/tool_result.ts";
 import type { InputRequired } from "./generated/input_required.ts";
 import type { UiResource } from "./generated/ui_resource.ts";
 import { utf8Length } from "@polyphony/wasm-runtime";
@@ -64,7 +64,14 @@ export type { Scope, ScopeSet } from "./generated/scope_set.ts";
 export type { ToolAnnotations, ToolManifest, ToolSpec, ToolUi, ViewSpec } from "./generated/tool_manifest.ts";
 export type { UiResource } from "./generated/ui_resource.ts";
 export type { ToolName } from "./generated/tool_name.ts";
-export type { ToolResult } from "./generated/tool_result.ts";
+export type { AnyToolResult };
+/**
+ * What a Motif returns for a Tool call that completes: `ok` or `err`. Every
+ * Motif's handlers answer with this; one that asks the person for input
+ * (CTR-0010, MCP 2026-07-28 input-required results) answers with
+ * AnyToolResult, whose third kind is `input_required`.
+ */
+export type ToolResult = Exclude<AnyToolResult, { kind: "input_required" }>;
 export type { InputRequired, FormRequest, FormField, ChoiceOption } from "./generated/input_required.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
 export type { MotifHealth, MotifState, Reason } from "./generated/motif_health.ts";
@@ -1253,7 +1260,7 @@ export function copyKey(kind: string, args: PanelArgs, tier: ViewerTier): Result
 let answerStandIn: string | undefined;
 
 /** `result` with every text over MAX_PANEL_ANSWER_BYTES replaced by the fixed stand-in; otherwise `result` itself. */
-function boundPanelResult(result: ToolResult): ToolResult {
+function boundPanelResult(result: AnyToolResult): AnyToolResult {
   if (result === null || typeof result !== "object" || result.kind !== "ok" || !Array.isArray(result.content)) return result;
   const over = (c: unknown): boolean => {
     const t = c !== null && typeof c === "object" ? (c as { text?: unknown }).text : undefined;
@@ -1274,7 +1281,7 @@ function boundPanelResult(result: ToolResult): ToolResult {
  * from the shell's mapping and the refused code `not_found` are both the
  * Motif's authoritative no; every other refusal is a failed read.
  */
-export function checkPanelAnswer(kind: string, result: ToolResult): Result<PanelAnswerCheck> {
+export function checkPanelAnswer(kind: string, result: AnyToolResult): Result<PanelAnswerCheck> {
   const text = objectText(boundPanelResult(result));
   if (text === undefined) return fail(MALFORMED);
   const problem = rt.check(kind);
