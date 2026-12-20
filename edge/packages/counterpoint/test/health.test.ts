@@ -17,6 +17,7 @@ import {
   judgeProbe,
   motifStatusFor,
   registryApply,
+  snapshotUse,
   visibleToolsAvailable,
 } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
@@ -103,6 +104,22 @@ describe("parity with native Counterpoint, one case list per export", () => {
     for (const c of parity.visible_tools_available as Case[]) {
       const r = visibleToolsAvailable(c.manifests as string[], c.registry as Registry, c.scopes as string);
       expect(plain(r)).toEqual(c.out);
+    }
+  });
+
+  it("snapshotUse (CAD-0007)", () => {
+    for (const c of parity.snapshot_use as Case[]) {
+      const r = snapshotUse(c.read_at as number | null, c.last_attempt_at as number | null, c.now as number, c.policy as HealthPolicy);
+      expect(plain(r)).toEqual(c.out);
+    }
+  });
+
+  it("BoundMotifs.fromSnapshot (CAD-0007, D-392)", () => {
+    const all = "echo:read echo:write fugue:read";
+    for (const c of parity.from_snapshot as Case[]) {
+      const r = BoundMotifs.fromSnapshot(c.registry as Registry, c.manifests as Record<string, string>, c.bound as string[]);
+      const out = r.ok ? { ok: true, value: { left_out: r.value.leftOut, tools: value(r.value.motifs.visibleTools(all)).map((t) => t.name) } } : r;
+      expect(plain(out)).toEqual(c.out);
     }
   });
 

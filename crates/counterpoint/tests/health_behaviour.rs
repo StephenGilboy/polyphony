@@ -982,7 +982,7 @@ mod acceptance {
     }
 
     // Checks on a call run in D-60's order in one Counterpoint function:
-    // Lockdown, unknown Tool, Scope, then availability.
+    // Lockdown, (no snapshot,) unknown Tool, Scope, then availability.
     #[test]
     fn given_every_check_failing_when_a_call_is_checked_then_each_earlier_refusal_wins() {
         let p = policy();
@@ -1005,16 +1005,30 @@ mod acceptance {
             snapshot: None,
             breakers: &breakers,
         };
+        // No snapshot: nothing to route against, so one answer for every
+        // name and token, right after Lockdown (CAD-0007, D-392).
+        for (name, token) in [("tonic.ask", &nobody), ("echo.say", &nobody)] {
+            assert_eq!(
+                motifs.check_call(&no_snapshot, token, &tool(name), secs(NOW), &p),
+                Err(CounterpointError::RegistryUnavailable)
+            );
+        }
+        let stale = CallGate {
+            lockdown: LockdownGate::Open,
+            snapshot: Some((&r, secs(NOW))),
+            breakers: &breakers,
+        };
+        let late = secs(NOW + 61);
         assert_eq!(
-            motifs.check_call(&no_snapshot, &nobody, &tool("tonic.ask"), secs(NOW), &p),
+            motifs.check_call(&stale, &nobody, &tool("tonic.ask"), late, &p),
             Err(CounterpointError::UnknownTool(tool("tonic.ask")))
         );
         assert_eq!(
-            motifs.check_call(&no_snapshot, &nobody, &say, secs(NOW), &p),
+            motifs.check_call(&stale, &nobody, &say, late, &p),
             Err(CounterpointError::ScopeNotGranted(scope("echo:read")))
         );
         assert_eq!(
-            motifs.check_call(&no_snapshot, &ctx(&["echo:read"]), &say, secs(NOW), &p),
+            motifs.check_call(&stale, &ctx(&["echo:read"]), &say, late, &p),
             Err(CounterpointError::RegistryUnavailable)
         );
         assert_eq!(

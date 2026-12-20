@@ -14,7 +14,7 @@ import { logsOf } from "../helpers.ts";
 import { TEST_HEALTH_POLICY_TEXT } from "./fixtures.ts";
 
 type Stub = {
-  snapshot(): Promise<{ registry: Registry }>;
+  snapshot(): Promise<{ registry: Registry; manifests: Record<string, string> }>;
   recordProbeRun(answers: Record<string, unknown>): Promise<RunResult>;
   ownerAction(motif: string, action: string, via: string): Promise<OwnerResult>;
 };
@@ -46,7 +46,7 @@ const DO_VALUE_LIMIT_BYTES = 8 * 1000 * 1000;
 
 describe("the registry snapshot", () => {
   it("is read in one call: an empty registry at version 0 before anything happened", async () => {
-    expect(await fresh().snapshot()).toEqual({ registry: { version: 0, motifs: {}, history: [] } });
+    expect(await fresh().snapshot()).toEqual({ registry: { version: 0, motifs: {}, history: [] }, manifests: {} });
   });
 
   it("has a version that increases on every change and not on a no-op", async () => {
@@ -138,6 +138,64 @@ describe("given a recorded probe run", () => {
     await runInDurableObject(namespace.getByName(id), (_i: MotifRegistry, s) => new MotifRegistry(s, { ...policyEnv, MOTIF_ECHO: {} }).recordProbeRun({ MOTIF_ECHO: "TransportFailed" }));
     const { registry } = await namespace.getByName(id).snapshot();
     expect(Object.keys(registry.motifs).sort()).toEqual(["echo", "fugue"]);
+  });
+});
+
+// CAD-0007 (D-392): the registry keeps the text of each Motif's last accepted manifest, and the snapshot carries it.
+describe("given the probe accepts a manifest", () => {
+  it("stores its text with its digest, and the snapshot carries it", async () => {
+    const r = fresh();
+    const text = manifest("echo");
+    await r.recordProbeRun({ MOTIF_ECHO: answered(text) });
+    const snap = await r.snapshot();
+    expect(snap.manifests).toEqual({ echo: text });
+    expect(snap.registry.motifs.echo?.digest).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("writes nothing new for the same digest, and replaces the text when the digest changes", async () => {
+    const r = fresh();
+    const first = manifest("echo");
+    await r.recordProbeRun({ MOTIF_ECHO: answered(first) });
+    // The same manifest with its keys in another order: same digest, so the stored text stays the first one.
+    const reordered = JSON.stringify({ tools: [], contract: CONTRACT_VERSION, motif: "echo" });
+    await r.recordProbeRun({ MOTIF_ECHO: answered(reordered) });
+    expect((await r.snapshot()).manifests.echo).toBe(first);
+    const changed = JSON.stringify({ motif: "echo", contract: CONTRACT_VERSION, tools: [{ name: "echo.say", description: "Say.", input_schema: { type: "object" }, required_scope: "echo:read" }] });
+    await r.recordProbeRun({ MOTIF_ECHO: answered(changed) });
+    const snap = await r.snapshot();
+    expect(snap.manifests.echo).toBe(changed);
+  });
+
+  it("keeps the last accepted text and digest when a later probe fails or is refused", async () => {
+    const r = fresh();
+    const text = manifest("echo");
+    await r.recordProbeRun({ MOTIF_ECHO: answered(text) });
+    const digest = (await r.snapshot()).registry.motifs.echo?.digest;
+    for (const answer of ["TimedOut", "TransportFailed", answered("not a manifest"), answered(manifest("tonic"))]) {
+      await r.recordProbeRun({ MOTIF_ECHO: answer });
+      const snap = await r.snapshot();
+      expect(snap.manifests.echo).toBe(text);
+      expect(snap.registry.motifs.echo?.digest).toBe(digest);
+    }
+  });
+
+  it("stores the text when the digest is known but the text is missing (a registry filled before CAD-0007)", async () => {
+    const text = manifest("echo");
+    const missing = await withEnv({ ...policyEnv, MOTIF_ECHO: {} }, (r, state) => {
+      r.recordProbeRun({ MOTIF_ECHO: answered(text) });
+      state.storage.kv.delete("manifest:echo");
+      r.recordProbeRun({ MOTIF_ECHO: answered(text) });
+      return r.snapshot().manifests;
+    });
+    expect(missing).toEqual({ echo: text });
+  });
+
+  it("keeps a Motif's text when the Motif is no longer bound", async () => {
+    const id = crypto.randomUUID();
+    const text = manifest("fugue");
+    await runInDurableObject(namespace.getByName(id), (_i: MotifRegistry, s) => new MotifRegistry(s, { ...policyEnv, MOTIF_FUGUE: {} }).recordProbeRun({ MOTIF_FUGUE: answered(text) }));
+    await runInDurableObject(namespace.getByName(id), (_i: MotifRegistry, s) => new MotifRegistry(s, { ...policyEnv, MOTIF_ECHO: {} }).recordProbeRun({ MOTIF_ECHO: "TimedOut" }));
+    expect((await namespace.getByName(id).snapshot()).manifests).toEqual({ fugue: text });
   });
 });
 
@@ -264,7 +322,7 @@ describe("security: the registry Durable Object", () => {
     expect(outcome.after).toEqual(outcome.before);
   });
 
-  it("writes the whole snapshot in one put per call, so no partial value is ever stored first", async () => {
+  it("writes the registry value at most once per call", async () => {
     const puts = await runInDurableObject(fresh(), async (_i: MotifRegistry, state) => {
       const r = new MotifRegistry(state, { ...policyEnv, MOTIF_ECHO: {}, MOTIF_FUGUE: {} });
       const kv = state.storage.kv as { put: (k: string, v: unknown) => void };
@@ -272,7 +330,7 @@ describe("security: the registry Durable Object", () => {
       const counts: number[] = [];
       let n = 0;
       kv.put = (k, v) => {
-        n += 1;
+        if (k === "registry") n += 1;
         original(k, v);
       };
       try {
@@ -293,6 +351,32 @@ describe("security: the registry Durable Object", () => {
     expect(puts).toEqual([1, 1, 1]);
   });
 
+  // D-392: the registry and its manifest texts land together or not at all (one transactionSync).
+  it("leaves neither the registry nor any text changed when a manifest write fails", async () => {
+    const outcome = await runInDurableObject(fresh(), async (_i: MotifRegistry, state) => {
+      const r = new MotifRegistry(state, { ...policyEnv, MOTIF_ECHO: {}, MOTIF_FUGUE: {} });
+      r.recordProbeRun({ MOTIF_ECHO: answered(manifest("echo")) });
+      const before = structuredClone(r.snapshot());
+      const kv = state.storage.kv as { put: (k: string, v: unknown) => void };
+      const original = kv.put.bind(kv);
+      kv.put = (k, v) => {
+        if (k.startsWith("manifest:")) throw new Error("injected write failure");
+        original(k, v);
+      };
+      let threw = false;
+      try {
+        r.recordProbeRun({ MOTIF_ECHO: "TimedOut", MOTIF_FUGUE: answered(manifest("fugue")) });
+      } catch {
+        threw = true;
+      } finally {
+        kv.put = original;
+      }
+      return { threw, before, after: r.snapshot() };
+    });
+    expect(outcome.threw).toBe(true);
+    expect(outcome.after).toEqual(outcome.before);
+  });
+
   it("grows storage only by the bounded history: many bound Motifs, each probed and toggled, stay under the per-value limit", async () => {
     const ids = Array.from({ length: 300 }, (_, i) => `m${String(i).padStart(31, "0")}`);
     const env: Record<string, unknown> = { ...policyEnv };
@@ -305,5 +389,19 @@ describe("security: the registry Durable Object", () => {
       return new TextEncoder().encode(JSON.stringify(stored)).length;
     });
     expect(size).toBeLessThan(DO_VALUE_LIMIT_BYTES);
+  });
+
+  // CAD-0007: each Motif's text is its own key, so the largest manifest Counterpoint accepts fits beside the registry.
+  it("stores a manifest at Counterpoint's size limit as its own value, under the per-value limit", async () => {
+    const description = "d".repeat(900);
+    const tools = Array.from({ length: 60 }, (_, i) => ({ name: `echo.t${i}`, description, input_schema: { type: "object" }, required_scope: "echo:read" }));
+    const text = JSON.stringify({ motif: "echo", contract: CONTRACT_VERSION, tools });
+    expect(text.length).toBeGreaterThan(48 * 1024);
+    const stored = await withEnv({ ...policyEnv, MOTIF_ECHO: {} }, (r, state) => {
+      r.recordProbeRun({ MOTIF_ECHO: answered(text) });
+      return state.storage.kv.get("manifest:echo") as string | undefined;
+    });
+    expect(stored).toBe(text);
+    expect(new TextEncoder().encode(stored).length).toBeLessThan(DO_VALUE_LIMIT_BYTES);
   });
 });

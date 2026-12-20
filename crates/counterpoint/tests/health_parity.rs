@@ -25,8 +25,9 @@ mod health_parity {
         GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers, Issuer,
         LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnerAction, OwnerVia, ProbeAnswer,
         ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId, ToolManifest, ToolName,
-        UnixSeconds, fold, judge_probe, motif_status_for, visible_tools_available,
+        UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use, visible_tools_available,
     };
+    use std::collections::BTreeMap;
     use serde::Serialize;
     use serde_json::{Value, json};
 
@@ -409,6 +410,69 @@ mod health_parity {
         (visible, status)
     }
 
+    /// snapshotUse (CAD-0007): each age band, a recent failed read, a read
+    /// after now, and a refused policy.
+    fn snapshot_use_cases() -> Vec<Value> {
+        let mut cases = Vec::new();
+        let p = serde_json::to_value(fields()).unwrap();
+        for (read_at, attempt, now) in [
+            (Some(NOW), Some(NOW), NOW + 5),
+            (Some(NOW), Some(NOW), NOW + 10),
+            (Some(NOW), Some(NOW + 30), NOW + 35),
+            (Some(NOW), Some(NOW), NOW + 61),
+            (None, None, NOW),
+            (Some(NOW + 9), None, NOW),
+        ] {
+            let out = snapshot_use(read_at.map(secs), attempt.map(secs), secs(now), &policy());
+            cases.push(json!({"read_at": read_at, "last_attempt_at": attempt, "now": now,
+                "policy": p, "out": envelope(Ok::<_, CounterpointError>(out))}));
+        }
+        let (bad, error) = bad_policy();
+        cases.push(json!({"read_at": NOW, "last_attempt_at": NOW, "now": NOW, "policy": bad,
+            "out": envelope::<()>(Err(error))}));
+        cases
+    }
+
+    /// BoundMotifs.fromSnapshot (CAD-0007, D-392): what routes and what is
+    /// left out, as the Motifs left out and the Tools every Scope sees.
+    fn from_snapshot_cases() -> Vec<Value> {
+        let p = policy();
+        let mut r = Registry::new();
+        for (m, text) in [("echo", echo()), ("fugue", fugue())] {
+            let e = HealthEvent::Probe(ProbeOutcome::Accepted {
+                digest: ManifestDigest::of(&parsed(&text)),
+                latency_ms: 10,
+            });
+            r = r.apply(&motif(m), &e, secs(NOW), &p).unwrap().0;
+        }
+        let all = ScopeSet::parse_oauth_string("echo:read echo:write fugue:read").unwrap();
+        let mut cases = Vec::new();
+        for (stored, bound) in [
+            (vec![("echo", echo()), ("fugue", fugue())], vec!["echo", "fugue"]),
+            (vec![("echo", echo()), ("fugue", echo())], vec!["echo", "fugue"]),
+            (vec![("echo", echo())], vec!["echo", "fugue", "tonic"]),
+            (vec![("echo", echo())], vec!["fugue"]),
+        ] {
+            let manifests: BTreeMap<String, String> =
+                stored.iter().map(|(m, t)| ((*m).to_string(), t.clone())).collect();
+            let ids: Vec<MotifId> = bound.iter().map(|m| motif(m)).collect();
+            let typed: BTreeMap<MotifId, String> =
+                manifests.iter().map(|(m, t)| (motif(m), t.clone())).collect();
+            let (motifs, left_out) = BoundMotifs::from_snapshot(&r, &typed, &ids);
+            let tools: Vec<String> = motifs
+                .visible_tools(&all)
+                .iter()
+                .map(|t| t.name().to_string())
+                .collect();
+            cases.push(json!({"registry": r, "manifests": manifests, "bound": bound,
+                "out": envelope(Ok::<_, CounterpointError>(json!({"left_out": left_out, "tools": tools})))}));
+        }
+        let error = MotifId::try_from("Not A Motif").unwrap_err();
+        cases.push(json!({"registry": r, "manifests": {}, "bound": ["Not A Motif"],
+            "out": envelope::<()>(Err(error))}));
+        cases
+    }
+
     fn fixtures() -> String {
         let (steps, allows) = breaker_cases();
         let (visible, status) = list_cases();
@@ -421,6 +485,8 @@ mod health_parity {
             "check_call": check_cases(),
             "visible_tools_available": visible,
             "motif_status_for": status,
+            "snapshot_use": snapshot_use_cases(),
+            "from_snapshot": from_snapshot_cases(),
         });
         let mut text = serde_json::to_string_pretty(&v).unwrap();
         text.push('\n');
