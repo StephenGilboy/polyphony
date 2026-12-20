@@ -164,7 +164,14 @@ mod panels_blocks {
     #[test]
     fn given_a_slug_outside_its_charset_then_it_is_refused_never_normalised() {
         for slug in [
-            "Hello", "hello-", "-hello", "he--llo", "hello world", " hello", "héllo", "hello_",
+            "Hello",
+            "hello-",
+            "-hello",
+            "he--llo",
+            "hello world",
+            " hello",
+            "héllo",
+            "hello_",
             "",
         ] {
             assert_eq!(
@@ -187,10 +194,7 @@ mod panels_blocks {
         );
         assert_eq!(one("fugue.read", json!({})), PanelBlockRefusal::MissingArg);
         for args in [json!(null), json!([]), json!("slug"), json!(1)] {
-            assert_eq!(
-                one("fugue.latest", args),
-                PanelBlockRefusal::ArgsNotObject
-            );
+            assert_eq!(one("fugue.latest", args), PanelBlockRefusal::ArgsNotObject);
         }
     }
 
@@ -235,10 +239,7 @@ mod panels_blocks {
             (json!({"count": 0}), PanelBlockRefusal::ArgOutOfRange),
             (json!({"count": 11}), PanelBlockRefusal::ArgOutOfRange),
             (json!({"count": -1}), PanelBlockRefusal::ArgOutOfRange),
-            (
-                json!({"count": u64::MAX}),
-                PanelBlockRefusal::ArgOutOfRange,
-            ),
+            (json!({"count": u64::MAX}), PanelBlockRefusal::ArgOutOfRange),
             (json!({"count": 3.0}), PanelBlockRefusal::WrongArgType),
             (json!({"count": 3.5}), PanelBlockRefusal::WrongArgType),
             (json!({"count": "3"}), PanelBlockRefusal::WrongArgType),
@@ -304,6 +305,8 @@ mod panels_blocks {
             json!({"place": "home", "blocks": [{"type": "own", "text": "x"}]}),
             json!({"place": "home", "blocks": [{"type": "panel", "kind": "site.chat"}]}),
             json!({"place": "home", "blocks": [{"type": "Panel", "kind": "site.chat", "args": {}}]}),
+            json!({"place": "home", "blocks": [{"type": "own", "kind": "site.chat"}]}),
+            json!({"place": "home", "blocks": [{"type": "panel", "args": {}}]}),
         ] {
             assert!(
                 matches!(
@@ -311,6 +314,23 @@ mod panels_blocks {
                     Err(CounterpointError::MalformedPageBlocks { .. })
                 ),
                 "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_an_argument_written_twice_then_the_page_is_refused_not_the_last_kept() {
+        for text in [
+            r#"{"place":"home","blocks":[{"type":"panel","kind":"fugue.read","args":{"slug":"a","slug":"b"}}]}"#,
+            r#"{"place":"home","blocks":[{"type":"panel","kind":"fugue.read","kind":"fugue.latest","args":{}}]}"#,
+            r#"{"place":"home","place":"path","blocks":[]}"#,
+        ] {
+            assert!(
+                matches!(
+                    PageBlocks::from_json(text),
+                    Err(CounterpointError::MalformedPageBlocks { .. })
+                ),
+                "{text}"
             );
         }
     }
@@ -324,7 +344,9 @@ mod panels_blocks {
                 len: MAX_PAGE_BLOCKS_BYTES + 1
             })
         );
-        let blocks: Vec<Value> = (0..=MAX_PAGE_BLOCKS).map(|_| json!({"type": "own"})).collect();
+        let blocks: Vec<Value> = (0..=MAX_PAGE_BLOCKS)
+            .map(|_| json!({"type": "own"}))
+            .collect();
         let text = json!({"place": "home", "blocks": blocks}).to_string();
         assert_eq!(
             PageBlocks::from_json(&text),
