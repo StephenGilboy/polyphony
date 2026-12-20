@@ -1384,6 +1384,45 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "A Panel named outside a Page (a kind and its arguments, as `copyKey`\ntakes them) is not a listed kind with arguments within its bounds,\nor its arguments are not one JSON object with no repeated key.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "why": {
+              "description": "Why it was refused.",
+              "$ref": "#/$defs/PanelBlockRefusal"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidPanel"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Viewer tier name that isn't `public` or `owner`, or one the entry\npoint builds no Viewer for (v1 plans for the public tier only).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidViewerTier"
+        }
+      },
+      "required": [
+        "type"
+      ]
     }
   ],
   "$defs": {

@@ -467,6 +467,26 @@ export type CounterpointError =
         line: number;
       };
       type: "MalformedPageBlocks";
+    }
+  | {
+      detail: {
+        /**
+         * Why it was refused.
+         */
+        why:
+          | "UnknownKind"
+          | "ArgsNotObject"
+          | "UnknownArg"
+          | "MissingArg"
+          | "WrongArgType"
+          | "ArgTooLong"
+          | "ArgOutsideCharset"
+          | "ArgOutOfRange";
+      };
+      type: "InvalidPanel";
+    }
+  | {
+      type: "InvalidViewerTier";
     };
 export type ToolName = string;
 export type Scope = string;

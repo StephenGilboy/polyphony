@@ -15,12 +15,16 @@
 //! come with the chain's later PRs.
 
 mod args;
+mod copy;
 mod page;
+mod plan;
 mod unique;
 mod vocabulary;
 
 pub use args::{ArgValue, PanelArgs, PanelBlockRefusal};
+pub use copy::{COPY_KEY_PREFIX, CopyKey, copy_key, copy_key_of};
 pub use page::{
     MAX_PAGE_BLOCKS, MAX_PAGE_BLOCKS_BYTES, PageBlock, PageBlocks, PagePlace, check_page_blocks,
 };
+pub use plan::{PagePlan, PanelRead, PlanItem, Viewer, ViewerTier, plan_page};
 pub use vocabulary::{PanelKind, PanelVocabulary};

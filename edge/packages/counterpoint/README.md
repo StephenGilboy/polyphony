@@ -63,6 +63,16 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   kinds: every kind listed byte for byte, its arguments exactly within its
   bounds, at most 200 Blocks. A refusal is `InvalidPanelBlock` with the
   Block's position and a fixed reason, never the Page's text.
+  `checkPageBlocksText(text)` does the same from the stored JSON text (a
+  repeated key is refused, not collapsed by a parse). `planPage(tier,
+  blocksText, live, registry)` plans a Page inside Cadence's page read: a
+  Panel the Viewer can't see, whose Motif isn't live or in the registry, or
+  that isn't listed is left out as if never written; the Viewer is named by
+  its tier only (`public` in v1) and its Scopes are built in Rust. The plan
+  is `not_found`, `spine_only` or a `page` of own Blocks (by ordinal) and
+  kept Panels (numbered 1..n) with the read each needs. `copyKey(kind, args,
+  tier)` is the Copy's key, from the kind, its arguments and the tier only;
+  `null` for `site.*` kinds and every tier but `public`.
 - Errors are a union on `type`: Counterpoint's own, plus `MalformedInput`
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call

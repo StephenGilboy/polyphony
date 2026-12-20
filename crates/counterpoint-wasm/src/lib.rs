@@ -56,7 +56,7 @@ pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, owner_totp_source, pending_expired,
 };
-pub use panels::check_page_blocks;
+pub use panels::{check_page_blocks, copy_key, plan_page};
 pub use policy::{
     chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
     is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,

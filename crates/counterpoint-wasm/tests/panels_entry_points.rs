@@ -1,9 +1,10 @@
-//! CTR-0009 PR 1: `check_page_blocks` across WASM. Any input gives an
-//! envelope and nothing panics; the answer is Counterpoint's own.
+//! CTR-0009: `check_page_blocks` (PR 1), `plan_page` and `copy_key` (PR 2)
+//! across WASM. Any input gives an envelope and nothing panics; the answer
+//! is Counterpoint's own; a Viewer is named by its tier only.
 
 #[cfg(test)]
 mod panels_entry_points {
-    use counterpoint_wasm::check_page_blocks;
+    use counterpoint_wasm::{check_page_blocks, copy_key, plan_page};
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -11,7 +12,26 @@ mod panels_entry_points {
         serde_json::from_str(answer).unwrap()
     }
 
+    const EMPTY_REGISTRY: &str = r#"{"version":0,"motifs":{},"history":[]}"#;
+
     proptest! {
+        #[test]
+        fn plan_page_gives_an_envelope_for_any_input(
+            tier in any::<String>(),
+            blocks in any::<String>(),
+            live in prop::collection::vec(any::<String>(), 0..3),
+            registry in any::<String>(),
+        ) {
+            let v = envelope(&plan_page(&tier, &blocks, live, &registry));
+            prop_assert!(v["ok"].is_boolean());
+        }
+
+        #[test]
+        fn copy_key_gives_an_envelope_for_any_input(kind in any::<String>(), args in any::<String>(), tier in any::<String>()) {
+            let v = envelope(&copy_key(&kind, &args, &tier));
+            prop_assert!(v["ok"].is_boolean());
+        }
+
         #[test]
         fn any_input_gives_an_envelope_and_nothing_panics(s in any::<String>()) {
             let v = envelope(&check_page_blocks(&s));
@@ -52,5 +72,66 @@ mod panels_entry_points {
             envelope(&check_page_blocks(&text)),
             json!({"ok": false, "error": {"type": "InvalidPanelBlock", "detail": {"at": 1, "why": "UnknownKind"}}})
         );
+    }
+
+    #[test]
+    fn given_the_public_tier_then_plan_page_plans_with_the_scope_set_built_in_rust() {
+        let text = json!({"place": "home", "blocks": [{"type": "panel", "kind": "site.chat", "args": {}}]}).to_string();
+        assert_eq!(
+            envelope(&plan_page("public", &text, vec![], EMPTY_REGISTRY)),
+            json!({"ok": true, "value": {"type": "page", "items": [
+                {"type": "panel", "section": 1, "kind": "site.chat", "args": {}, "read": null}
+            ]}})
+        );
+    }
+
+    #[test]
+    fn given_anything_but_the_public_tier_name_then_plan_page_builds_no_viewer() {
+        // Security: planPage names a tier only. The Owner's Viewer isn't
+        // built from a name, and a Scope list in its place is not a tier.
+        let text = json!({"place": "home", "blocks": []}).to_string();
+        for tier in [
+            "owner",
+            "Public",
+            "",
+            "fugue:read tonic:read",
+            r#"["fugue:read"]"#,
+        ] {
+            assert_eq!(
+                envelope(&plan_page(tier, &text, vec![], EMPTY_REGISTRY)),
+                json!({"ok": false, "error": {"type": "InvalidViewerTier"}}),
+                "{tier}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_malformed_live_motif_or_registry_then_plan_page_refuses_it() {
+        let text = json!({"place": "home", "blocks": []}).to_string();
+        let bad_live = envelope(&plan_page(
+            "public",
+            &text,
+            vec!["Fugue".into()],
+            EMPTY_REGISTRY,
+        ));
+        assert_eq!(bad_live["error"]["type"], json!("InvalidName"));
+        assert_eq!(
+            envelope(&plan_page("public", &text, vec![], "[]")),
+            json!({"ok": false, "error": {"type": "MalformedHealthValue", "detail": "registry"}})
+        );
+    }
+
+    #[test]
+    fn given_the_owner_tier_then_copy_key_is_null_and_an_unknown_tier_is_refused() {
+        assert_eq!(
+            envelope(&copy_key("fugue.read", r#"{"slug":"a"}"#, "owner")),
+            json!({"ok": true, "value": null})
+        );
+        assert_eq!(
+            envelope(&copy_key("fugue.read", r#"{"slug":"a"}"#, "tonic:read")),
+            json!({"ok": false, "error": {"type": "InvalidViewerTier"}})
+        );
+        let k = envelope(&copy_key("fugue.read", r#"{"slug":"a"}"#, "public"));
+        assert!(k["value"].as_str().unwrap().starts_with("panel-copy:v1:"));
     }
 }
