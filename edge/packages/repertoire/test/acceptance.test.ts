@@ -3,13 +3,16 @@
 // A change to the list is a reviewed change.
 import * as repertoire from "@polyphony/repertoire";
 import { describe, expect, it } from "vitest";
-import { CHAT, CONFIG, CONTEXT, DRAFT, HASH, IDS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY } from "./helpers";
+import { CALLER, CHAT, CONFIG, CONTEXT, DRAFT, HASH, IDS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY } from "./helpers";
 
 /** The package's public runtime names (types aside). */
 const PUBLIC_NAMES = [
   "addSketch",
   "approval",
   "checkConfig",
+  "framedLessons",
+  "framedLookup",
+  "indexRow",
   "lessons",
   "limits",
   "lookup",
@@ -18,6 +21,8 @@ const PUBLIC_NAMES = [
   "proposalView",
   "propose",
   "publish",
+  "searchScope",
+  "searchWords",
   "sketchExpired",
   "sketches",
   "themes",
@@ -71,6 +76,11 @@ describe("the package's public surface", () => {
       repertoire.themes(CONFIG, LOCAL),
       repertoire.lessons(CHAT, IDS, RECORDS, TODAY, LOCAL),
       repertoire.lookup(CHAT, IDS[0] ?? "", RECORDS, LOCAL),
+      repertoire.searchWords("gate baseline"),
+      repertoire.indexRow(RECORDS[0] ?? "", LOCAL),
+      repertoire.searchScope(CALLER),
+      repertoire.framedLessons(CONFIG, CALLER, IDS, RECORDS, TODAY, LOCAL),
+      repertoire.framedLookup(CONFIG, CALLER, IDS[0] ?? "", RECORDS, TODAY, LOCAL),
       repertoire.addSketch(CONFIG, DRAFT, CONTEXT),
       repertoire.sketches(SKETCHES, LOCAL),
       repertoire.sketchExpired(TODAY, TODAY, CONFIG, LOCAL),

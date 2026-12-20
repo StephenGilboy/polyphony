@@ -44,6 +44,21 @@ const ENTRIES: Record<string, Entry> = {
     good: "a public lesson looked up by the chat",
     call: (a) => repertoire.lookup(w(a[0]), t(a[1]), w(a[2]), e(a[3])),
   },
+  search_words: { names: ["words"], kinds: ["text"], good: "search words with FTS syntax", call: (a) => repertoire.searchWords(t(a[0])) },
+  index_row: { names: ["record", "environment"], kinds: ["text", "text"], good: "the index row of a public lesson", call: (a) => repertoire.indexRow(t(a[0]), e(a[1])) },
+  search_scope: { names: ["caller"], kinds: ["wire"], good: "the chat's search scope", call: (a) => repertoire.searchScope(w(a[0])) },
+  framed_lessons: {
+    names: ["config", "caller", "ids", "records", "today", "environment"],
+    kinds: ["text", "wire", "wire", "wire", "text", "text"],
+    good: "framed lessons for the chat",
+    call: (a) => repertoire.framedLessons(t(a[0]), w(a[1]), w(a[2]), w(a[3]), t(a[4]), e(a[5])),
+  },
+  framed_lookup: {
+    names: ["config", "caller", "id", "records", "today", "environment"],
+    kinds: ["text", "wire", "text", "wire", "text", "text"],
+    good: "a public lesson framed for the chat",
+    call: (a) => repertoire.framedLookup(t(a[0]), w(a[1]), t(a[2]), w(a[3]), t(a[4]), e(a[5])),
+  },
   add_sketch: {
     names: ["config", "draft", "context"],
     kinds: ["text", "text", "wire"],

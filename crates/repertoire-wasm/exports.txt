@@ -6,6 +6,9 @@
 add_sketch: config draft context
 approval: config stored audience records environment
 check_config: config environment
+framed_lessons: config caller ids records today environment
+framed_lookup: config caller id records today environment
+index_row: record environment
 lessons: viewer ids records today environment
 limits:
 lookup: viewer id records environment
@@ -15,6 +18,8 @@ proposal_summary: config stored records environment
 proposal_view: stored environment
 propose: config proposal records context
 publish: config stored audience confirmed records security_confirmed context
+search_scope: caller
+search_words: words
 sketch_expired: last_read today config environment
 sketches: sketches environment
 themes: config environment

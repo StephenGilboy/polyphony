@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use counterpoint::ToolName;
-use repertoire_core::{Date, Environment, GroupId, LessonId, NetInput, Viewer};
+use counterpoint::{OwnerSubject, Subject, ToolName};
+use repertoire_core::{Date, Environment, GroupId, LessonId, NetInput, Viewer, viewer_for};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -243,4 +243,52 @@ pub(crate) fn context(text: &str) -> Result<Context, BindingError> {
         today,
         environment,
     })
+}
+
+/// The longest Owner value the caller wire carries: a SubjectId is 43
+/// characters; anything longer is refused with the wire rather than read.
+pub const MAX_CALLER_OWNER_CHARS: usize = 64;
+
+/// Who is asking, as the Worker passes it to the reading exports (REP-0003,
+/// FU-789): `subject` from verified claims (a SubjectId, or `chat`),
+/// `owner` from the Worker's own `OWNER_SUBJECT_ID` deploy variable, never
+/// a caller's value, and `groups`, the Group and person Audience ids from
+/// membership rows (always `[]` until REP-0011). The Viewer is worked out
+/// only in Rust ([`repertoire_core::viewer_for`]). Every key once; any
+/// other shape is `InvalidViewer`, a malformed or unfilled Owner value
+/// `InvalidOwner`, a Subject that is neither `InvalidSubject`.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CallerWire {
+    /// The verified Subject.
+    pub subject: String,
+    /// The Worker's configured Owner SubjectId.
+    pub owner: String,
+    /// The caller's Group and person Audience ids, each once, at most
+    /// [`MAX_VIEWER_GROUPS`].
+    pub groups: Vec<String>,
+}
+
+/// The caller's Viewer, checked in order: shape, Owner, Subject, Groups.
+/// Nothing from the input is in any answer.
+pub(crate) fn caller(text: &str) -> Result<Viewer, BindingError> {
+    let wire: CallerWire = serde_json::from_str(text).map_err(|_| BindingError::InvalidViewer)?;
+    if !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.is_object()) {
+        return Err(BindingError::InvalidViewer);
+    }
+    let owner =
+        OwnerSubject::try_from(wire.owner.as_str()).map_err(|_| BindingError::InvalidOwner)?;
+    let subject =
+        Subject::try_from(wire.subject.as_str()).map_err(|_| BindingError::InvalidSubject)?;
+    if wire.groups.len() > MAX_VIEWER_GROUPS {
+        return Err(BindingError::InvalidViewer);
+    }
+    let mut groups = BTreeSet::new();
+    for g in &wire.groups {
+        let id = GroupId::parse(g).map_err(|_| BindingError::InvalidViewer)?;
+        if !groups.insert(id) {
+            return Err(BindingError::InvalidViewer);
+        }
+    }
+    Ok(viewer_for(&subject, &owner, groups))
 }

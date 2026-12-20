@@ -45,11 +45,12 @@ pub use config::ThemesAnswer;
 pub use curation::{Approval, Published, WithdrawnRecord};
 pub use envelope::BindingError;
 pub use proposals::{MyProposal, ProposalSummary, Proposed};
-pub use reading::{LessonsAnswer, MAX_RECORDS_PER_CALL};
+pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
-    ContextWire, EnvironmentWire, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
-    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire,
+    CallerWire, ContextWire, EnvironmentWire, MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS,
+    MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire,
+    VisitorWire,
 };
 
 use envelope::answer;
@@ -84,6 +85,69 @@ pub fn lessons(viewer: &str, ids: &str, records: &str, today: &str, environment:
 #[wasm_bindgen]
 pub fn lookup(viewer: &str, id: &str, records: &str, environment: &str) -> String {
     answer(reading::lookup(viewer, id, records, environment))
+}
+
+/// The FTS5 MATCH string for a search's words: `SearchWordsAnswer`, or
+/// `Refused` naming `words` (REP-0003).
+#[wasm_bindgen]
+pub fn search_words(words: &str) -> String {
+    answer(reading::search_words(words))
+}
+
+/// What one stored Record puts in the Library's tables: `IndexRow`
+/// (REP-0003).
+#[wasm_bindgen]
+pub fn index_row(record: &str, environment: &str) -> String {
+    answer(reading::index_row(record, environment))
+}
+
+/// Which full-text table and Audiences the caller's search may look at:
+/// `SearchScope` (REP-0003).
+#[wasm_bindgen]
+pub fn search_scope(caller: &str) -> String {
+    answer(reading::search_scope(caller))
+}
+
+/// The Lessons `ids` as the caller may see them, framed with the content
+/// licence: `LessonsAnswer` (REP-0003).
+#[wasm_bindgen]
+pub fn framed_lessons(
+    config: &str,
+    caller: &str,
+    ids: &str,
+    records: &str,
+    today: &str,
+    environment: &str,
+) -> String {
+    answer(reading::framed_lessons(
+        config,
+        caller,
+        ids,
+        records,
+        today,
+        environment,
+    ))
+}
+
+/// Lesson `id` as the caller may see it, framed with the content licence,
+/// or `not_found`: `FramedLookup` (REP-0003).
+#[wasm_bindgen]
+pub fn framed_lookup(
+    config: &str,
+    caller: &str,
+    id: &str,
+    records: &str,
+    today: &str,
+    environment: &str,
+) -> String {
+    answer(reading::framed_lookup(
+        config,
+        caller,
+        id,
+        records,
+        today,
+        environment,
+    ))
 }
 
 /// Checks an agent's Sketch `draft` against `config` (both nets, D-346,
