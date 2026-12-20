@@ -8,7 +8,7 @@ The Owner asked on 2026-12-16 for the build to start while the first production 
 
 ## Owner-only first version (2026-12-20)
 
-The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CAD-0012 (Cadence passes elicitation through, FU-090), REP-0005 (curation and `import`, Proposal text as a labelled data field), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0004, REP-0011 and REP-0013 (the app-only Proposal view, split from REP-0005) on the Worker in that order, and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved.
+The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006 (eval set; its canaries join staging's seed), REP-0004 (agents' `propose`, closed in production until REP-0013), REP-0011 and REP-0013 (the app-only Proposal view, split from REP-0005, which opens `propose` in production), and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved.
 
 ## Shape (D-343 to D-350, D-352)
 
@@ -42,14 +42,14 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0001 | Library core: Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | top | CTR-0001 |
 | REP-0002 | `repertoire-wasm` and the TS binding | mid | REP-0001, CTR-0003, MOT-0001 |
 | REP-0003 | Worker: reading Tools, Scope policy rows, full-text search | top | REP-0002, CTR-0005, MOT-0001 |
-| REP-0005 | The Owner's curation: list, view, Approval of exact text, decline, Withdrawal, import | top | REP-0003, CTR-0005, CAD-0012 |
-| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, FER-0007 |
+| REP-0005 | The Owner's curation: list, view, Approval of exact text, decline, Withdrawal, import | top | REP-0003, CTR-0005, CTR-0010 |
+| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006, FER-0007 |
 | REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004 |
 | REP-0013 | The app-only Proposal view | top | REP-0011, MUI-0001, CTR-0008 |
-| REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003 |
-| REP-0007 | Repertoire on staging, live checks | top | REP-0005, FUG-0011, CAD-0005, OPS-0003 |
+| REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007 |
+| REP-0007 | Repertoire on staging, live checks | top | REP-0005, CAD-0012, FUG-0011, CAD-0005, OPS-0003 |
 | REP-0008 | Spike: how an agent session holds the Agent Grant | top | FER-0007 |
-| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008 |
+| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004 |
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009 |
 

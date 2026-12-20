@@ -1,6 +1,6 @@
 ---
 id: FU-090
-picked_up_by: "CAD-0012"
+picked_up_by: "CTR-0010, CAD-0012"
 status: "open"
 ---
 
