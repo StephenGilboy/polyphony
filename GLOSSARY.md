@@ -195,7 +195,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Composed page** | `composePage` | A page made of the Spine, the page's own Blocks and Panels, rendered by Overture for one Viewer (D-381, D-382). |
 | **Spine** | `spine` | What every page shows from Overture's own config, needing no Motif: site name, MCP URL, chat link, status link, footer and legal links (D-384). |
 | **Panel** | `Panel` | One part of a Composed page showing one Motif read, or an Overture part (`site.*`). A Panel the Viewer can't see is absent, not hidden (D-382). |
-| **Panel kind** | `PanelKind` | An entry in Counterpoint's closed list: the Motif, the one read Tool, its argument bounds, item and byte caps (D-382, CTR-0009). |
+| **Panel kind** | `PanelKind`, `PanelVocabulary`, `PanelArgs`, `check_page_blocks` | An entry in Counterpoint's closed list (`data/panels.json`): the Motif, the one read Tool (a Public read Tool only), its argument bounds, its answer's shape, item and byte caps, and how many items it shows. A Panel Block names a kind and its arguments exactly; nothing is normalised (D-382, CTR-0009). |
 | **Viewer** | `Viewer` | Who a page is rendered for, as a Scope set computed inside Cadence and a tier (public, later the Owner); never sent by Overture or the browser (D-386). |
 | **Copy** | `copy_key` | Overture's last good answer for a Panel, keyed by Panel kind, arguments and Viewer tier, public tier only; shown with an "as of" time when stale, never under Lockdown or for a Disabled Motif (D-384). |
 | **Fallback note** | | The one line a Panel shows when it has no answer and no Copy, naming what is missing and linking to the Status page (D-384). |

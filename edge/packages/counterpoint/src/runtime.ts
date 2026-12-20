@@ -31,6 +31,7 @@ export type Limits = {
   readonly max_ui_resource_bytes: number;
   readonly max_access_assertion_bytes: number;
   readonly max_access_keys_bytes: number;
+  readonly max_page_blocks_bytes: number;
   readonly contract_version: string;
   readonly max_failed_codes: number;
   readonly pending_lifetime_secs: number;
@@ -39,7 +40,7 @@ export type Limits = {
 };
 
 /** Which of Counterpoint's byte limits a string is checked against. */
-export type Limit = "manifest" | "claims" | "email" | "scopeRequest" | "uiResource" | "accessAssertion" | "accessKeys";
+export type Limit = "manifest" | "claims" | "email" | "scopeRequest" | "uiResource" | "accessAssertion" | "accessKeys" | "pageBlocks";
 
 const MAX_OF = {
   manifest: "max_manifest_bytes",
@@ -49,6 +50,7 @@ const MAX_OF = {
   uiResource: "max_ui_resource_bytes",
   accessAssertion: "max_access_assertion_bytes",
   accessKeys: "max_access_keys_bytes",
+  pageBlocks: "max_page_blocks_bytes",
 } as const satisfies Record<Limit, keyof Limits>;
 
 /** The error Rust gives for each limit, so TypeScript gives the same. */
@@ -60,6 +62,7 @@ const TOO_LARGE = {
   uiResource: "UiResourceTooLarge",
   accessAssertion: "AccessAssertionTooLarge",
   accessKeys: "AccessKeysTooLarge",
+  pageBlocks: "PageBlocksTooLarge",
 } as const satisfies Record<Limit, RustError["type"]>;
 
 export function fail<T>(error: CounterpointError): Result<T> {
