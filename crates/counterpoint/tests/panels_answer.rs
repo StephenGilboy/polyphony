@@ -303,6 +303,10 @@ mod panels_answer {
         assert_eq!(members, strings(&nf["$defs"]["NotFound"]["required"]));
         let post_body = &post["$defs"]["PublicPost"];
         assert!(found.is_subset(&strings(&post_body["required"])));
+        // found is pinned exactly: a member dropped from the data would let a
+        // body missing it pass as a Post.
+        let exact: BTreeSet<String> = ["blocks", "slug", "title"].map(str::to_owned).into();
+        assert_eq!(found, exact);
         assert!(members.is_disjoint(&props(post_body)));
         // Both answers have exactly the kind's top-level members.
         let top: BTreeSet<String> = k.answer_members().map(str::to_owned).collect();
