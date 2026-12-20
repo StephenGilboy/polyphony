@@ -528,6 +528,16 @@
           "description": "Stored bytes that are not the exact spelling the core writes.",
           "type": "string",
           "const": "not_canonical"
+        },
+        {
+          "description": "A withdrawn Lesson's tombstone where a published Lesson is needed:\nits Audience never changes again (REP-0005).",
+          "type": "string",
+          "const": "already_withdrawn"
+        },
+        {
+          "description": "An Audience curation doesn't offer yet: only `public` and `owner`\nuntil REP-0011 adds Groups.",
+          "type": "string",
+          "const": "audience_not_offered"
         }
       ]
     }

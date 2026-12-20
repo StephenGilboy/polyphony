@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AudienceChangeAnswer",
+  "description": "What setting a published Lesson's Audience needs.",
+  "oneOf": [
+    {
+      "description": "Narrowing, or no change: store `stored_record` in the Lesson's\nplace; it takes effect on the next call. `changed` is `false` when\nthe Lesson already had that Audience (the same bytes).",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "narrows"
+        },
+        "changed": {
+          "description": "Whether the Audience changed.",
+          "type": "boolean"
+        },
+        "stored_record": {
+          "description": "The bytes `Record::to_bytes` wrote, as text; store exactly these.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "change",
+        "stored_record",
+        "changed"
+      ]
+    },
+    {
+      "description": "Widening: ask the Owner with this form; only `rewiden` with its\n`hash` writes.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "widens"
+        },
+        "form": {
+          "description": "The form, with the hash and the stored Record's SHA-256.",
+          "$ref": "#/$defs/WidenForm"
+        }
+      },
+      "required": [
+        "change",
+        "form"
+      ]
+    }
+  ],
+  "$defs": {
+    "FormField": {
+      "description": "One form field: a boolean or a choice of words, each with a default.\nNever a text field: the Owner confirms text, never types it.",
+      "oneOf": [
+        {
+          "description": "A tick box.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "`false` for every publish and security box.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "What the box says.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "title",
+            "default"
+          ]
+        },
+        {
+          "description": "One word from a closed list.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "The word chosen unless the Owner changes it.",
+              "type": "string"
+            },
+            "enum": {
+              "description": "The words offered.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "description": "What the choice says.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "string"
+            }
+          },
+          "required": [
+            "type",
+            "title",
+            "enum",
+            "default"
+          ]
+        }
+      ]
+    },
+    "FormProperties": {
+      "description": "The form's fields by name, in the order the Owner reads them.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FormField"
+      }
+    },
+    "FormSchema": {
+      "description": "A form-mode elicitation's `requestedSchema`: a flat object of\nbooleans and word choices.",
+      "type": "object",
+      "properties": {
+        "properties": {
+          "description": "The fields.",
+          "$ref": "#/$defs/FormProperties"
+        },
+        "required": {
+          "description": "Every field's name: a missing answer is asked again.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "type": {
+          "description": "Always `object`.",
+          "$ref": "#/$defs/ObjectWord"
+        }
+      },
+      "required": [
+        "type",
+        "properties",
+        "required"
+      ]
+    },
+    "LessonId": {
+      "type": "string",
+      "pattern": "^L-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "ObjectWord": {
+      "description": "The type word of a form schema: always `object`.",
+      "oneOf": [
+        {
+          "description": "`\"object\"`.",
+          "type": "string",
+          "const": "object"
+        }
+      ]
+    },
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "WidenForm": {
+      "description": "The form the Owner answers to widen one Lesson.",
+      "type": "object",
+      "properties": {
+        "hash": {
+          "description": "The hash [`rewiden`] takes back as `confirmed`.",
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "lesson": {
+          "description": "The Lesson.",
+          "$ref": "#/$defs/LessonId"
+        },
+        "message": {
+          "description": "[`WIDEN_FRAMING`] first, then the Lesson's exact text under the new\nAudience.",
+          "type": "string"
+        },
+        "record_sha256": {
+          "description": "The SHA-256 of the stored Record's exact bytes as read for the form;\nthe retry writes only over bytes with this hash.",
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "requested_schema": {
+          "description": "One box, `widen`, default `false`.",
+          "$ref": "#/$defs/FormSchema"
+        }
+      },
+      "required": [
+        "message",
+        "requested_schema",
+        "lesson",
+        "record_sha256",
+        "hash"
+      ]
+    }
+  }
+}

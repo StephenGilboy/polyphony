@@ -21,8 +21,9 @@ use crate::audience::{Audience, Viewer};
 use crate::config::Licence;
 use crate::error::{RepertoireError, Rule};
 use crate::ids::{GroupId, LessonId};
+use crate::lesson::ApprovedText;
 use crate::lesson::{Date, Record};
-use crate::limits::{MAX_SEARCH_CHARS, MAX_SEARCH_WORDS};
+use crate::limits::{MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS, MAX_SEARCH_WORDS};
 
 /// Who is asking: the public chat, the configured Owner, or else a
 /// Visitor with `groups`. `subject` comes from verified claims and `owner`
@@ -80,6 +81,42 @@ pub fn search_words(text: &str) -> Result<SearchMatch, RepertoireError> {
         .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
         .collect();
     Ok(SearchMatch(quoted.join(" ")))
+}
+
+/// Short words too common to tell two Lessons apart.
+const COMMON_WORDS: &[&str] = &[
+    "the", "and", "for", "with", "when", "that", "this", "from", "into", "not", "are", "was",
+    "were", "but", "its", "our", "you", "your", "all", "any", "can", "has", "have", "had",
+    "before", "after", "then", "than", "them", "they", "what", "why", "how", "who", "each",
+    "every", "only", "one", "out", "too", "use",
+];
+
+/// The FTS5 MATCH string that finds a Proposal's likely duplicates
+/// (REP-0005): up to [`MAX_DUPLICATE_WORDS`] distinct words of three or
+/// more letters or digits from its title, lower-cased and without the
+/// commonest words, and each of its Themes, every one a quoted FTS5 string
+/// joined by `OR`. Built only from the title's letters and digits and the
+/// Themes' slugs, so nothing in it is read as FTS5 syntax. The Worker runs
+/// it against the whole full-text table (the Owner sees every Audience),
+/// ordered by rank then id; tombstones are in no full-text table.
+pub fn duplicate_words(text: &ApprovedText) -> SearchMatch {
+    let mut words: Vec<String> = Vec::new();
+    for w in text.title.as_str().split(|c: char| !c.is_alphanumeric()) {
+        let w = w.to_lowercase();
+        if words.len() < MAX_DUPLICATE_WORDS
+            && w.chars().count() >= 3
+            && !COMMON_WORDS.contains(&w.as_str())
+            && !words.contains(&w)
+        {
+            words.push(w);
+        }
+    }
+    words.extend(text.themes.iter().map(|t| t.as_str().to_owned()));
+    let quoted: Vec<String> = words
+        .iter()
+        .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
+        .collect();
+    SearchMatch(quoted.join(" OR "))
 }
 
 /// A stored Record's state, as the `lessons.state` column holds it.

@@ -13,6 +13,14 @@
         "$ref": "#/$defs/Host"
       }
     },
+    "max_import_batch": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "max_open_proposals": {
+      "type": "integer",
+      "format": "int64"
+    },
     "private_terms": {
       "type": "array",
       "items": {
@@ -52,7 +60,9 @@
     "evidence_hosts",
     "private_terms",
     "content_licence",
-    "shelf_expiry_days"
+    "shelf_expiry_days",
+    "max_open_proposals",
+    "max_import_batch"
   ],
   "$defs": {
     "Host": {

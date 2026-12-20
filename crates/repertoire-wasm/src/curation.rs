@@ -1,15 +1,22 @@
-//! Curation (REP-0005 `proposal`, `approve` and `withdraw`): the Owner sees
-//! a stored Proposal in full only in the app view, confirms the exact text
-//! by its hash, and publishes through the core's `publish`, which enforces
+//! Curation (REP-0005 `proposal`, `approve`, `decline`, `audience_set` and
+//! `withdraw`): the Owner sees a stored Proposal in full in the app view
+//! (REP-0013) or framed as labelled data (`framed_proposal`), confirms the
+//! exact text in the client's own form (`approval_form`, `audience_change`)
+//! and its hash, and publishes through the core's `publish`, which enforces
 //! the security tick (`security_unconfirmed`) against the flag it computes
 //! from this call's config and Records, whatever an earlier `approval`
 //! answered (REP-0002 plan, PR 3c). A Lesson leaves only by the core's
 //! `withdraw` (D-344).
 
 use counterpoint::Sha256Digest;
+use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
-    ApprovedText, Audience, FlagInput, LessonId, Record, StoredProposal, WithdrawalReason,
-    deployable, publish as core_publish, read_record, security_change, withdraw as core_withdraw,
+    ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
+    LessonId, ProposalRef, Record, Rule, StoredProposal, WidenForm, WithdrawalReason,
+    approval_form as core_approval_form, audience_change as core_audience_change, deployable,
+    duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal,
+    publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
+    security_change, widen_form, withdraw as core_withdraw,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -18,7 +25,7 @@ use crate::caps::fit;
 use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire};
 use crate::proposals::stored_proposal;
-use crate::reading::records;
+use crate::reading::{SearchWordsAnswer, records, stored_list};
 use crate::wire::{context, day, environment};
 
 /// What the Owner confirms at Approval: the exact text under the chosen
@@ -205,5 +212,209 @@ pub(crate) fn withdraw(
     let tombstone = Record::Withdrawn(core_withdraw(lesson, reason(why)?, day(today)?));
     Ok(WithdrawnRecord {
         stored_record: text_of(&tombstone)?,
+    })
+}
+
+// ---------------------------------------------------------------- REP-0005
+
+/// A declined Proposal: its reference and the Owner's reason, to store
+/// beside it. Nothing else changes.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Declined {
+    /// The Proposal's reference.
+    pub reference: ProposalRef,
+    /// Why (D-345's closed set).
+    pub reason: DeclineReason,
+}
+
+/// A Proposal framed for a model: `PROPOSAL_FRAMING` first, then the
+/// security-change flag, the proposer's review note labelled as theirs,
+/// then the proposed text as labelled data.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct FramedProposal {
+    /// The framed text.
+    pub text: String,
+}
+
+/// What setting a published Lesson's Audience needs.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(tag = "change", rename_all = "snake_case")]
+pub enum AudienceChangeAnswer {
+    /// Narrowing, or no change: store `stored_record` in the Lesson's
+    /// place; it takes effect on the next call. `changed` is `false` when
+    /// the Lesson already had that Audience (the same bytes).
+    Narrows {
+        /// The bytes `Record::to_bytes` wrote, as text; store exactly these.
+        stored_record: String,
+        /// Whether the Audience changed.
+        changed: bool,
+    },
+    /// Widening: ask the Owner with this form; only `rewiden` with its
+    /// `hash` writes.
+    Widens {
+        /// The form, with the hash and the stored Record's SHA-256.
+        form: WidenForm,
+    },
+}
+
+/// A widened Lesson: the bytes to store in its place.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Rewidened {
+    /// The bytes `Record::to_bytes` wrote, as text; store exactly these.
+    pub stored_record: String,
+}
+
+/// One stored Record, the exact bytes the core wrote, named `argument`:
+/// failing the reader `StoredInvalid`; synthetic in production the core's
+/// rule.
+fn stored_record(text: &str, argument: &str, env: Environment) -> Result<Record, BindingError> {
+    let record = read_record(text.as_bytes()).map_err(|_| BindingError::StoredInvalid {
+        argument: argument.to_owned(),
+        index: None,
+    })?;
+    deployable(&record, env).map_err(|rule| BindingError::rule(argument, rule))?;
+    Ok(record)
+}
+
+/// The core's refusal of an Audience change: a tombstone is
+/// `AlreadyWithdrawn`, as `withdraw` answers; anything else is the rule
+/// under `audience` (or `confirmed` for a hash, `record` for a message).
+fn audience_refusal(rule: Rule) -> BindingError {
+    match rule {
+        Rule::AlreadyWithdrawn => BindingError::AlreadyWithdrawn,
+        Rule::HashMismatch => BindingError::rule("confirmed", rule),
+        Rule::LinkOutsideEvidence => BindingError::rule("record", rule),
+        _ => BindingError::rule("audience", rule),
+    }
+}
+
+pub(crate) fn decline(stored: &str, why: &str, env: &str) -> Result<Declined, BindingError> {
+    fit(
+        "decline",
+        &[("stored", stored), ("reason", why), ("environment", env)],
+    )?;
+    let stored = stored_proposal(stored, environment(env)?)?;
+    let reason = DeclineReason::parse(why).map_err(|rule| BindingError::rule("reason", rule))?;
+    Ok(Declined {
+        reference: stored.reference(),
+        reason,
+    })
+}
+
+pub(crate) fn framed_proposal(
+    config: &str,
+    stored: &str,
+    stored_records: &str,
+    env: &str,
+) -> Result<FramedProposal, BindingError> {
+    fit(
+        "framed_proposal",
+        &[
+            ("config", config),
+            ("stored", stored),
+            ("records", stored_records),
+            ("environment", env),
+        ],
+    )?;
+    let env = environment(env)?;
+    let config = read_config(config, env)?;
+    let stored = stored_proposal(stored, env)?;
+    let records = records(stored_records, env)?;
+    let refs: Vec<&Record> = records.iter().collect();
+    Ok(FramedProposal {
+        text: core_framed_proposal(&config, &stored, &refs),
+    })
+}
+
+pub(crate) fn duplicate_words(stored: &str, env: &str) -> Result<SearchWordsAnswer, BindingError> {
+    fit(
+        "duplicate_words",
+        &[("stored", stored), ("environment", env)],
+    )?;
+    let stored = stored_proposal(stored, environment(env)?)?;
+    Ok(SearchWordsAnswer {
+        match_string: core_duplicate_words(stored.proposal().text()),
+    })
+}
+
+pub(crate) fn approval_form(
+    config: &str,
+    proposals: &str,
+    stored_records: &str,
+    env: &str,
+) -> Result<ApprovalForm, BindingError> {
+    fit(
+        "approval_form",
+        &[
+            ("config", config),
+            ("proposals", proposals),
+            ("records", stored_records),
+            ("environment", env),
+        ],
+    )?;
+    let env = environment(env)?;
+    let config = read_config(config, env)?;
+    let proposals = stored_list(
+        proposals,
+        "proposals",
+        MAX_STORED_PROPOSAL_BYTES,
+        env,
+        |b| read_stored_proposal(b).ok().map(|p| (p.reference(), p)),
+    )?;
+    let records = records(stored_records, env)?;
+    let refs: Vec<&Record> = records.iter().collect();
+    let list: Vec<&StoredProposal> = proposals.iter().collect();
+    core_approval_form(&config, &list, &refs).map_err(|rule| BindingError::rule("proposals", rule))
+}
+
+pub(crate) fn audience_change(
+    record: &str,
+    chosen: &str,
+    env: &str,
+) -> Result<AudienceChangeAnswer, BindingError> {
+    fit(
+        "audience_change",
+        &[
+            ("record", record),
+            ("audience", chosen),
+            ("environment", env),
+        ],
+    )?;
+    let record = stored_record(record, "record", environment(env)?)?;
+    let chosen = audience(chosen)?;
+    if let Some(form) = widen_form(&record, chosen).map_err(audience_refusal)? {
+        return Ok(AudienceChangeAnswer::Widens { form });
+    }
+    match core_audience_change(&record, chosen).map_err(audience_refusal)? {
+        AudienceChange::Narrows(narrowed) => Ok(AudienceChangeAnswer::Narrows {
+            changed: narrowed != record,
+            stored_record: text_of(&narrowed)?,
+        }),
+        // `widen_form` answered `None`, so the change doesn't widen.
+        AudienceChange::Widens { .. } => Err(BindingError::Internal),
+    }
+}
+
+pub(crate) fn rewiden(
+    record: &str,
+    chosen: &str,
+    confirmed: &str,
+    env: &str,
+) -> Result<Rewidened, BindingError> {
+    fit(
+        "rewiden",
+        &[
+            ("record", record),
+            ("audience", chosen),
+            ("confirmed", confirmed),
+            ("environment", env),
+        ],
+    )?;
+    let record = stored_record(record, "record", environment(env)?)?;
+    let chosen = audience(chosen)?;
+    let confirmed = Sha256Digest::try_from(confirmed).map_err(|_| invalid_wire("confirmed"))?;
+    let widened = core_rewiden(&record, chosen, &confirmed).map_err(audience_refusal)?;
+    Ok(Rewidened {
+        stored_record: text_of(&widened)?,
     })
 }

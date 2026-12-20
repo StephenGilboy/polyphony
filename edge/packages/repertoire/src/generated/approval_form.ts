@@ -1,0 +1,99 @@
+// Generated from crates/repertoire-wasm/schema/approval_form.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
+
+/**
+ * One form field: a boolean or a choice of words, each with a default.
+ * Never a text field: the Owner confirms text, never types it.
+ */
+export type FormField =
+  | {
+      /**
+       * `false` for every publish and security box.
+       */
+      default: boolean;
+      /**
+       * What the box says.
+       */
+      title: string;
+      type: "boolean";
+    }
+  | {
+      /**
+       * The word chosen unless the Owner changes it.
+       */
+      default: string;
+      /**
+       * The words offered.
+       */
+      enum: string[];
+      /**
+       * What the choice says.
+       */
+      title: string;
+      type: "string";
+    };
+
+/**
+ * The form the Owner answers to approve Proposals: the exact text in
+ * `message`, choices only in `requested_schema`.
+ */
+export interface ApprovalForm {
+  /**
+   * Each Proposal, in the form's order.
+   */
+  items: FormItem[];
+  /**
+   * [`APPROVAL_FRAMING`] first, then each Proposal's exact text.
+   */
+  message: string;
+  requested_schema: FormSchema;
+}
+/**
+ * One Proposal in an [`ApprovalForm`]: its fields' names and what the
+ * Worker keeps to check the answer against.
+ */
+export interface FormItem {
+  /**
+   * The Audience choice's name, `audience_<n>`.
+   */
+  audience: string;
+  /**
+   * The publish box's name, `publish_<n>`.
+   */
+  publish: string;
+  /**
+   * The Proposal's reference.
+   */
+  reference: string;
+  /**
+   * The security box's name, `security_<n>`, only when flagged.
+   */
+  security?: string | null;
+  /**
+   * The core's `security_change` when the form was made.
+   */
+  security_change: boolean;
+  /**
+   * The SHA-256 of the Stored Proposal's exact bytes as read for the
+   * form; the retry publishes only bytes with this hash.
+   */
+  stored_sha256: string;
+}
+/**
+ * The choices.
+ */
+export interface FormSchema {
+  /**
+   * The fields.
+   */
+  properties: {
+    [k: string]: FormField;
+  };
+  /**
+   * Every field's name: a missing answer is asked again.
+   */
+  required: string[];
+  /**
+   * Always `object`.
+   */
+  type: "object";
+}
