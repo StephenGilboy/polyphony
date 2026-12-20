@@ -39,7 +39,10 @@ describe("security: who may curate", () => {
     const lines = await logsOf(async () => {
       expect(await direct(envWith({ DB: TRAP }), tool, ARGS[tool], curateClaims({ subject: TEST_VISITOR }))).toEqual(REFUSED);
     });
-    expect(lines.map((l) => (JSON.parse(l) as { reason: string }).reason)).toEqual(["not_owner"]);
+    expect(lines.map((l) => {
+      const { outcome, reason } = JSON.parse(l) as { outcome: string; reason: string };
+      return { outcome, reason };
+    })).toEqual([{ outcome: "refused", reason: "not_owner" }]);
   });
 
   it.each(CURATION_TOOLS)(

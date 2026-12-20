@@ -63,6 +63,17 @@ export function importRefused(index: number, error: { readonly type: string; rea
   return outcome({ kind: "err", code: "invalid_arguments", message }, `import:${reasonOf(error)}`);
 }
 
+/**
+ * The approval form's refusal of one Proposal at import: the form was made
+ * for that Proposal alone, so its `$[0]` path is the whole Proposal, `$`.
+ */
+export function importFormRefused(index: number, error: { readonly type: string; readonly detail?: unknown }): ToolOutcome {
+  if (error.type !== "Refused") return failure(error);
+  const detail = error.detail as { problems?: unknown };
+  const problems = Array.isArray(detail.problems) ? detail.problems.map((p: unknown) => ({ ...(p as object), path: "$" })) : detail.problems;
+  return importRefused(index, { ...error, detail: { ...detail, problems } });
+}
+
 /** repertoire.import: the core's summary of each Proposal stored. */
 export function importAnswer(summaries: readonly unknown[], records: number): ToolOutcome {
   return outcome(okAnswer({ imported: summaries }), null, { items: summaries.length, hits: records, appended: summaries.length, synced: 0 });

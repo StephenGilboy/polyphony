@@ -7,8 +7,9 @@
 -- published.
 
 -- One row per Proposal the Owner imported (REP-0004 adds agents' too).
--- `security_change` and `duplicates` are what the core said at import, for
--- the list only: the core recomputes the flag at every later call. A
+-- `security_change` and `duplicates` are what the core said at import. The
+-- list shows the stored duplicates; the flag is a record of import time
+-- only, since the core recomputes it at every later call. A
 -- Proposal leaves `open` once and never comes back to it, so a guard on
 -- state and stored bytes (write_guard below) has no ABA.
 CREATE TABLE proposals (

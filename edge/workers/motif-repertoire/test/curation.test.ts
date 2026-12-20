@@ -89,8 +89,19 @@ describe("repertoire.import", () => {
     expect(await logSince(mark)).toEqual([]);
   });
 
+  it("given a Proposal whose text CTR-0010's form check would refuse (a scheme at a token start), then the batch is refused naming it, so no Proposal is stored that could never be shown in an approval form", async () => {
+    const mark = await logMark();
+    const r = await curate(TOOL_IMPORT, { proposals: [importText(), importText({ learned: "Paste it as data:text/plain first." })] });
+    expect(r).toMatchObject({ kind: "err", code: "invalid_arguments" });
+    const message = (r as { message: string }).message;
+    expect(message).toBe("Proposal 2 was not accepted. Nothing was stored.\n$: link_outside_evidence");
+    expect(await proposalRows()).toEqual([]);
+    expect(await logSince(mark)).toEqual([]);
+  });
+
   it("finds up to three likely duplicates among every published Lesson the Owner can see, best match first, then id; a tombstone is never one", async () => {
-    const owners = await lesson({ n: 1, audience: "owner", title: "Baseline the local gate" });
+    // The best match has the highest id, so only rank can put it first.
+    const owners = await lesson({ n: 9, audience: "owner", title: "Baseline the local gate" });
     const pub = [];
     for (let n = 2; n <= 5; n++) pub.push(await lesson({ n, audience: "public", title: `Baseline the gate ${n}`, themes: ["ci"] }));
     const gone = await withdrawn(await lesson({ n: 6, audience: "public", title: "Baseline the gate again" }));

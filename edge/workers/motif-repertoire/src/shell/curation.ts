@@ -10,7 +10,7 @@
 // must answer every Audience, which it does for the Owner alone. Nothing is
 // read from D1 before that.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
-import { type ContextWire, checkConfig, duplicateWords, framedProposal, propose, proposalSummary, proposalView, searchScope } from "@polyphony/repertoire";
+import { type ContextWire, approvalForm, checkConfig, duplicateWords, framedProposal, propose, proposalSummary, proposalView, searchScope } from "@polyphony/repertoire";
 import { type Args } from "../domain/args.ts";
 import {
   NOT_BUILT,
@@ -19,6 +19,7 @@ import {
   STORED_ROW,
   batchTooLarge,
   importAnswer,
+  importFormRefused,
   importRefused,
   ownerOnly,
   proposalAnswer,
@@ -63,7 +64,8 @@ async function linkedRecords(ctx: ToolContext, stored: string, audiences: Audien
 
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production), then its likely duplicates and flag;
+ * synthetic refused in production), then its likely duplicates and flag,
+ * then the approval form's link check (CTR-0010's rule);
  * all of them stored in one guarded batch with a log row each, or none.
  */
 async function importTool(ctx: ToolContext, texts: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
@@ -84,6 +86,11 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     const duplicates = await ctx.store.duplicates(words.value.match);
     const summary = proposalSummary(ctx.config, stored, linked.records, duplicates, ctx.environment);
     if (!summary.ok) return failure(summary.error);
+    // CTR-0010's form check, through the core's own form builder: a Proposal
+    // that could never be shown in an approval form is refused now, not left
+    // for the Owner to find only when approving.
+    const form = approvalForm(ctx.config, [stored], linked.records, ctx.environment);
+    if (!form.ok) return importFormRefused(i, form.error);
     loaded += linked.records.length;
     rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates: summary.value.likely_duplicates, day: dayOf(ctx.now) });
     summaries.push(summary.value);
