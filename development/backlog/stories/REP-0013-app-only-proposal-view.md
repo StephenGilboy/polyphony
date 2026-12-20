@@ -29,8 +29,7 @@ On hosts that show app-only views, the Owner reads a Proposal's full text withou
 ## Notes
 Split from REP-0005 on 2026-12-20 (Owner-only first version). The acceptance lines were REP-0005's, moved here word for word except for the note on hosts without MCP Apps.
 
-## Notes
-REP-0004 keeps `repertoire.propose` closed in production until this story merges, so agent-written Proposal text never reaches the Owner's client in production without the app-only view where the host supports it (threat model B23's mitigation, accepted 2026-12-19).
+REP-0004 keeps `repertoire.propose` closed in production until this story merges (a per-environment value in the Worker's `wrangler.jsonc`; this story flips it), so agent-written Proposal text never reaches the Owner's client in production without the app-only view where the host supports it (threat model B23's mitigation, accepted 2026-12-19).
 
 ## Out of scope
 The curation Tools themselves (REP-0005).

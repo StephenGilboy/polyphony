@@ -25,7 +25,7 @@ decisions: [D-46, D-47, D-104, D-349]
 blocked_by_oq: []
 acceptance:
   - "OpenTofu creates Repertoire's D1 per environment, bound to Repertoire alone, and Cadence's service binding to Repertoire; the deploy pipeline deploys it to staging"
-  - "Staging is seeded with the synthetic sample Lessons only; REP-0006 adds its canary Lessons to that seed after this story"
+  - "Staging is seeded with the synthetic sample Lessons only, through the pipeline straight into staging's D1, never through repertoire.import (which refuses synthetic fixtures, D-349); REP-0006 adds its canary Lessons to that seed after this story"
   - "Live checks on staging with a Visitor test Grant: a Public read finds a sample Lesson with the framing line; every curation Tool refuses it. The shelf and propose Tools' checks come with REP-0004; checks that use an Agent Grant wait for REP-0008 to say how CI could hold one"
   - "Until OPS-0005 backs Repertoire's D1 up, development/runbooks/repertoire-restore.md names D1 Time Travel (point-in-time restore) as Repertoire's restore path, with the command and the window for the account's plan; OPS-0005 folds it into its restore runbook"
   - "The Owner sign-in runbook lists Repertoire's Private Scopes for the Owner's client"

@@ -21,6 +21,7 @@ depends_on: [CTR-0004]
 decisions: [D-24, D-92]
 blocked_by_oq: []
 acceptance:
+  - "HUMAN, first: a real Claude Code session completes an MCP 2026-07-28 form-elicitation input-required round trip (form shown, accepted, retried with inputResponses and the requestState) against a throwaway stub MCP server; if it can't, the builder stops and asks the Owner before building on"
   - "Counterpoint's ToolResult gains an input-required variant holding form-mode elicitation requests (keyed, as MCP 2026-07-28 inputRequests) and an opaque requestState, in a minor contract version; a manifest or result without it serialises exactly as before"
   - "A form request is checked as flat primitives (strings, numbers, booleans, titled enums), with a message and schema size limit, and no URL-format field or clickable link"
   - "The retried call's inputResponses and requestState are a closed wire type a Motif reads through the binding; unknown response keys are ignored, as the spec asks"
