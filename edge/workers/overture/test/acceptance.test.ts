@@ -198,9 +198,9 @@ describe("given methods (D-44)", () => {
   });
 });
 
-describe("given staging, where the chat isn't wired until OVT-0007 (OVT-0006)", () => {
+describe("given staging with no chat config deployed (OVT-0006, OVT-0007)", () => {
   it("then /chat answers 200 saying the chat isn't available, with the chat page's CSP and no question box", async () => {
-    const r = await get("/chat");
+    const r = await get("/chat", { env: envWith({ CHAT: undefined }) });
     expect(r.status).toBe(200);
     expect(r.headers.get("content-security-policy")).toBe(CHAT_CSP);
     const body = await r.text();

@@ -62,6 +62,41 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
   // INFRA-0007: the capture store, holding `captured` (lists of links) until CI takes them.
   const store = [...captured];
 
+  // OVT-0007: Overture's chat on staging, as the Worker answers it: the test token works once per 300 s
+  // (ChatGuard), a turn needs same origin, JSON and a signed cookie, and a callable model answers with a Tool.
+  let redeemed = false;
+  const sessions = new Set();
+  async function chat(url, init, h, overture) {
+    const method = init.method ?? "GET";
+    const refuse = (status, error) => json(status, { error, message: "refused" }, { "cache-control": "no-store", ...overture });
+    if (url.pathname === "/chat") {
+      return new Response('<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="1x00000000000000000000AA"></div></form><script type="module" src="/connect/assets/chat.js"></script></main>', { status: 200, headers: { "content-type": "text/html", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", ...overture } });
+    }
+    if (method !== "POST") return new Response("Method not allowed.\n", { status: 405 });
+    if (h.origin !== `https://${STAGING}`) return new Response("Forbidden.\n", { status: 403 });
+    if ((h["content-type"] ?? "").split(";")[0].trim() !== "application/json") return new Response("Unsupported media type.\n", { status: 415 });
+    const text = (await bodyOf(init)).text;
+    if (url.pathname === "/chat/session") {
+      if (text !== JSON.stringify({ turnstile: "XXXX.DUMMY.TOKEN.XXXX" }) || (redeemed && !m("chat-token-replays"))) return refuse(403, "human");
+      redeemed = true;
+      const id = `v1.${crypto.randomUUID().replaceAll("-", "").slice(0, 22)}.4102444800.${"S".repeat(43)}`;
+      sessions.add(id);
+      return json(200, { expires_at: 4102444800 }, { "set-cookie": `__Host-overture-chat=${id}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800`, "cache-control": "no-store" });
+    }
+    const cookie = /__Host-overture-chat=([^;]+)/.exec(h.cookie ?? "")?.[1];
+    if (cookie === undefined || (!sessions.has(cookie) && !m("chat-any-cookie"))) return refuse(401, "session");
+    let turn;
+    try {
+      turn = JSON.parse(text);
+    } catch {
+      turn = null;
+    }
+    if (turn === null || !Array.isArray(turn.history) || turn.history.some((e) => e.role !== "user" && e.role !== "assistant")) return new Response("Bad request.\n", { status: 400 });
+    if (!["glm-flash", "qwen-27b", "nemotron-super"].includes(turn.model)) return refuse(400, "model");
+    const events = m("chat-no-tool") ? ["text", "done"] : ["tool", "text", "done"];
+    return new Response(events.map((e) => `event: ${e}\ndata: {}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
+  }
+
   async function mailCapture(url, init, h) {
     const method = init.method ?? "GET";
     if (url.pathname !== "/_mail-capture/take" && !m("capture-any-path")) return json(404, { error: "not_found" });
@@ -182,8 +217,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // and answers its own 404 on its unbuilt staging routes; it sets X-Content-Type-Options (PLAT-0020).
     const overture = { "x-content-type-options": "nosniff" };
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
-    // OVT-0006: staging serves /chat saying the chat isn't available until OVT-0007 wires it.
-    if (url.pathname === "/chat") return m("overture-unconfigured") ? html(503) : new Response("<main><p>The chat isn&#39;t available right now.</p></main>", { status: 200, headers: { "content-type": "text/html", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com", ...overture } });
+    // OVT-0007: staging's chat, wired (fakeChat below plays Overture's chat routes).
+    if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : chat(url, init, h, overture);
     if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));

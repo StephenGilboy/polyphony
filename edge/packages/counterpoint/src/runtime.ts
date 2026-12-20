@@ -32,6 +32,7 @@ export type Limits = {
   readonly max_access_assertion_bytes: number;
   readonly max_access_keys_bytes: number;
   readonly max_page_blocks_bytes: number;
+  readonly max_panel_answer_bytes: number;
   readonly contract_version: string;
   readonly max_failed_codes: number;
   readonly pending_lifetime_secs: number;

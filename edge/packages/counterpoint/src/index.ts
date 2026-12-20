@@ -28,7 +28,13 @@ import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
+import type { PanelAnswerCheck } from "./generated/panel_answer.ts";
+import type { PanelOutcome } from "./generated/panel_outcome.ts";
+import type { PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
+import type { PanelPolicy } from "./generated/panel_policy.ts";
 import type { PageBlocks } from "./generated/panel_page_blocks.ts";
+import type { PagePlan, PanelArgs } from "./generated/panel_page_plan.ts";
+import type { ViewerTier } from "./generated/panel_viewer_tier.ts";
 import type { BackupDecision } from "./generated/owner_backup_decision.ts";
 import type { BackupFound } from "./generated/owner_backup_found.ts";
 import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -43,7 +49,9 @@ import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
+import type { ToolResult } from "./generated/tool_result.ts";
 import type { UiResource } from "./generated/ui_resource.ts";
+import { utf8Length } from "@polyphony/wasm-runtime";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
 
 export type { AccessIdentity } from "./generated/access_identity.ts";
@@ -82,6 +90,16 @@ export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
 export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
 export type { PageBlock, PageBlocks } from "./generated/panel_page_blocks.ts";
+export type { ArgValue, PagePlan, PanelArgs, PanelRead, PlanItem } from "./generated/panel_page_plan.ts";
+export type { ViewerTier } from "./generated/panel_viewer_tier.ts";
+export type { PanelAnswer, PanelAnswerCheck, PanelAnswerRefusal } from "./generated/panel_answer.ts";
+export type { PanelOutcome } from "./generated/panel_outcome.ts";
+export type { CopyAge, PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
+export type { PanelPolicy } from "./generated/panel_policy.ts";
+/** What the page read got for a Panel (CTR-0009): Answered, Refused, Opaque, Failed or NotRead. */
+export type ReadResult = PanelOutcomeInput["read"];
+/** Where a Panel is shown: on a composed page or its kind's own page. */
+export type PanelOn = PanelOutcomeInput["on"];
 
 raw.initSync({ module: wasmModule });
 const rt = new Runtime(raw);
@@ -96,8 +114,10 @@ export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
 export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 /** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
 export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
-/** The most bytes of Page Blocks' JSON checkPageBlocks reads (CTR-0009). */
+/** The most bytes of Page Blocks' JSON checkPageBlocks, checkPageBlocksText and planPage read, and of a Panel's arguments copyKey reads (CTR-0009). */
 export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
+/** The largest byte cap of any Panel kind's answer (CTR-0009): checkPanelAnswer replaces a longer text before copying it into WASM. */
+export const MAX_PANEL_ANSWER_BYTES: number = rt.limits.max_panel_answer_bytes;
 
 const encoder = new TextEncoder();
 
@@ -334,19 +354,27 @@ export function fold(health: MotifHealth, event: HealthEvent, now: number, polic
 // well-formed text over the manifest limit is replaced, before any encoding,
 // by a stand-in exactly one byte over that limit: Rust still decides in its
 // own order (timeout, reserved binding, then ManifestTooLarge), on a bounded
-// copy. Text that isn't well-formed is left for the usual refusal.
+// copy. Text that isn't well-formed UTF-16 can't be encoded for Rust at all,
+// so it gets a short fixed stand-in that isn't JSON: Rust refuses it as
+// ManifestMalformed after the same timeout and reserved-binding checks, and
+// the probe counts as failed rather than as input nobody judged (PR 1 review
+// note 1).
 let standIn: string | undefined;
+const MALFORMED_STAND_IN = "\u{FFFD}";
 
-/** `answer` with an oversized text replaced by the fixed stand-in; otherwise `answer` itself. */
+/** `answer` with an oversized or ill-formed text replaced by its fixed stand-in; otherwise `answer` itself. */
 export function boundProbeAnswer(answer: ProbeAnswer): ProbeAnswer {
   if (answer === null || typeof answer !== "object" || !("Answered" in answer)) return answer;
   const a = answer.Answered as { text?: unknown; latency_ms?: unknown } | null;
-  if (a === null || typeof a !== "object") return answer;
+  if (a === null || typeof a !== "object" || typeof a.text !== "string") return answer;
   const problem = rt.check(a.text, "manifest");
-  if (problem === undefined || problem.type !== "ManifestTooLarge") return answer;
-  standIn ??= "x".repeat(rt.limits.max_manifest_bytes + 1);
+  if (problem === undefined) return answer;
+  let text: string;
+  if (problem.type === "ManifestTooLarge") text = standIn ??= "x".repeat(rt.limits.max_manifest_bytes + 1);
+  else if (problem.type === "MalformedInput") text = MALFORMED_STAND_IN;
+  else return answer;
   // Every other field is kept, so Rust refuses or accepts the shape as before.
-  return { ...answer, Answered: { ...a, text: standIn } } as ProbeAnswer;
+  return { ...answer, Answered: { ...a, text } } as ProbeAnswer;
 }
 
 /** Judges a probe's raw answer from the Motif bound as `binding` (a Motif id): accepted with its digest, or a reason code. */
@@ -1163,4 +1191,98 @@ export function checkPageBlocks(blocks: PageBlocks): Result<null> {
   if (text === undefined) return fail(MALFORMED);
   const problem = rt.check(text, "pageBlocks");
   return problem ? fail(problem) : rt.call(() => raw.check_page_blocks(text));
+}
+
+/**
+ * checkPageBlocks for a Page's Blocks as their JSON text, exactly as stored:
+ * use this when you hold the text, so a repeated key is refused by Rust
+ * rather than collapsed by a JSON.parse here. Text over
+ * MAX_PAGE_BLOCKS_BYTES is refused before it is copied into WASM.
+ */
+export function checkPageBlocksText(text: string): Result<null> {
+  const problem = rt.check(text, "pageBlocks");
+  return problem ? fail(problem) : rt.call(() => raw.check_page_blocks(text));
+}
+
+/**
+ * Plans a Page for a Viewer (CTR-0009, D-382), inside Cadence's page read:
+ * `blocks` is the Page Blocks' JSON text, exactly as stored (never
+ * re-parsed here), `live` the live Motifs (D-379) and `registry` the
+ * snapshot. The Viewer is named by its tier only and its Scope set is built
+ * in Rust: v1 builds the public Viewer, and any other tier is
+ * InvalidViewerTier. A Panel the Viewer can't see, whose Motif isn't live
+ * or isn't in the registry, or that isn't a listed kind with arguments in
+ * bounds is left out exactly as if it weren't written. Text over
+ * MAX_PAGE_BLOCKS_BYTES is refused before it is copied into WASM.
+ */
+export function planPage(tier: ViewerTier, blocks: string, live: readonly string[], registry: Registry): Result<PagePlan> {
+  const list = liveList(live);
+  if (!list.ok) return list;
+  const r = objectText(registry);
+  if (r === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(tier), rt.check(blocks, "pageBlocks"));
+  return problem ? fail(problem) : rt.call(() => raw.plan_page(tier, blocks, list.value, r));
+}
+
+/**
+ * The key of the Copy for a Panel of kind `kind` with the checked arguments
+ * `args` (a planned Panel's), seen by `tier` (D-384): made from the kind,
+ * the arguments and the tier only. null for a kind that reads nothing and
+ * for every tier but public. A kind or arguments outside the list are
+ * InvalidPanel; arguments over MAX_PAGE_BLOCKS_BYTES as JSON are refused
+ * before they are copied into WASM.
+ */
+export function copyKey(kind: string, args: PanelArgs, tier: ViewerTier): Result<string | null> {
+  const text = objectText(args);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(kind), rt.check(tier), rt.check(text, "pageBlocks"));
+  return problem ? fail(problem) : rt.call(() => raw.copy_key(kind, text, tier));
+}
+
+// A Panel's answer can be as large as its Motif's RPC answer. A text over
+// the largest kind's cap can't be accepted, so, as boundProbeAnswer does,
+// it is replaced before any encoding by a stand-in one byte over that cap:
+// Rust still decides, in its own order (an error result, not one text, then
+// TooLarge), on a bounded copy.
+let answerStandIn: string | undefined;
+
+/** `result` with every text over MAX_PANEL_ANSWER_BYTES replaced by the fixed stand-in; otherwise `result` itself. */
+function boundPanelResult(result: ToolResult): ToolResult {
+  if (result === null || typeof result !== "object" || result.kind !== "ok" || !Array.isArray(result.content)) return result;
+  const over = (c: unknown): boolean => {
+    const t = c !== null && typeof c === "object" ? (c as { text?: unknown }).text : undefined;
+    return typeof t === "string" && t.length > MAX_PANEL_ANSWER_BYTES / 3 && utf8Length(t) > MAX_PANEL_ANSWER_BYTES;
+  };
+  if (!result.content.some(over)) return result;
+  answerStandIn ??= "x".repeat(MAX_PANEL_ANSWER_BYTES + 1);
+  const stand = answerStandIn;
+  return { ...result, content: result.content.map((c) => (over(c) ? { ...c, text: stand } : c)) };
+}
+
+/**
+ * Checks a Motif's Tool result as the answer of a Panel of kind `kind`
+ * (CTR-0009, D-382), inside Cadence's page read: `{accepted}` with the
+ * answer (its items cut to the kind's show count) and how many items it
+ * kept, or `{refused}` with a fixed code, never the answer's text. The
+ * kind must be listed byte for byte (else InvalidPanel). A not_found code
+ * from the shell's mapping and the refused code `not_found` are both the
+ * Motif's authoritative no; every other refusal is a failed read.
+ */
+export function checkPanelAnswer(kind: string, result: ToolResult): Result<PanelAnswerCheck> {
+  const text = objectText(boundPanelResult(result));
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(kind);
+  return problem ? fail(problem) : rt.call(() => raw.check_panel_answer(kind, text));
+}
+
+/**
+ * A kept Panel's outcome (CTR-0009, D-384) from the read's result, its
+ * Copy's age, its Motif's state and Lockdown (both from this request's page
+ * read, never from the Copy's time), the Viewer's tier and where it is
+ * shown, under `policy` (InvalidPanelPolicy for a zero or inverted time).
+ */
+export function panelOutcome(input: PanelOutcomeInput, policy: PanelPolicy): Result<PanelOutcome> {
+  const [i, p] = [objectText(input), objectText(policy)];
+  if (i === undefined || p === undefined) return fail(MALFORMED);
+  return rt.call(() => raw.panel_outcome(i, p));
 }

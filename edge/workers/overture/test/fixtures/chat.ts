@@ -1,6 +1,7 @@
-// The chat's test config (OVT-0005): Cloudflare's public Turnstile test pair
-// and a made-up session key, bound by the Workers pool to the local project
-// only (never in wrangler.jsonc), with the pool's own ChatGuard and limit. Nobody's real keys.
+// The chat's test config (OVT-0005, OVT-0007): Cloudflare's public Turnstile
+// test pair and a made-up session key, bound by the Workers pool (never in
+// wrangler.jsonc, which wires the chat's Durable Object, limits and services
+// at every level), as the deploy would fill each environment. Nobody's real keys.
 
 /** Cloudflare's always-passing test sitekey and secret (its testing page). */
 export const TEST_SITEKEY = "1x00000000000000000000AA";
@@ -22,18 +23,10 @@ export function chatVar(sitekey: string = TEST_SITEKEY, over: Record<string, unk
 
 export const CHAT_SAMPLE = chatVar();
 
-/** What the local project's Workers pool binds for the chat's tests: CHAT and the two secrets. */
-export function chatBindings(): Record<string, string> {
+/** What each project's Workers pool binds for the chat, as the deploy fills that level: CHAT and the secrets wrangler.jsonc doesn't hold. */
+export function chatBindings(environment: "local" | "staging" | "production" = "local"): Record<string, string> {
+  // Staging's Turnstile secret is the committed test secret, a var in wrangler.jsonc (D-267).
+  if (environment === "staging") return { CHAT: chatVar(TEST_SITEKEY), OVERTURE_CHAT_SESSION_KEY: TEST_SESSION_KEY };
+  if (environment === "production") return { CHAT: chatVar(REAL_SHAPED_SITEKEY), CHAT_TURNSTILE_SECRET: REAL_SHAPED_SECRET, OVERTURE_CHAT_SESSION_KEY: TEST_SESSION_KEY };
   return { CHAT: CHAT_SAMPLE, CHAT_TURNSTILE_SECRET: TEST_SECRET, OVERTURE_CHAT_SESSION_KEY: TEST_SESSION_KEY };
-}
-
-/** The chat's Durable Object and limit in the local project's Workers pool, as OVT-0007 will declare them in wrangler.jsonc. */
-export function chatMiniflare() {
-  return {
-    durableObjects: { CHAT_GUARD: { className: "ChatGuard", useSQLite: true } },
-    ratelimits: {
-      CHAT_IP_LIMIT: { namespace_id: "7033000", simple: { limit: 1000, period: 60 as const } },
-      CHAT_SESSION_LIMIT: { namespace_id: "7033001", simple: { limit: 1000, period: 60 as const } },
-    },
-  };
 }

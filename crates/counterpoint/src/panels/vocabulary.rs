@@ -55,6 +55,28 @@ struct AnswerEntry {
     members: Vec<String>,
     required: Vec<String>,
     items: Option<Vec<String>>,
+    not_found: Option<NotFoundEntry>,
+}
+
+/// A not-found shape as the file writes it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NotFoundEntry {
+    at: Vec<String>,
+    members: Vec<String>,
+    found: Vec<String>,
+}
+
+/// How a kind's Motif answers "nothing here" with an ok result instead of
+/// the `not_found` code (Fugue's `fugue.read`): the object at the path `at`
+/// has exactly the members `members`; a real answer's object there has
+/// every one of `found`, and the two sets share no member, so the two can't
+/// be confused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NotFoundSpec {
+    pub(crate) at: Vec<String>,
+    pub(crate) members: BTreeSet<String>,
+    pub(crate) found: BTreeSet<String>,
 }
 
 /// The shape a kind's answer must have: its allowed top-level members, the
@@ -62,9 +84,10 @@ struct AnswerEntry {
 /// single object).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AnswerSpec {
-    members: BTreeSet<String>,
-    required: BTreeSet<String>,
-    items: Option<Vec<String>>,
+    pub(crate) members: BTreeSet<String>,
+    pub(crate) required: BTreeSet<String>,
+    pub(crate) items: Option<Vec<String>>,
+    pub(crate) not_found: Option<NotFoundSpec>,
 }
 
 /// What a Motif kind reads and how much of its answer it takes.
@@ -153,6 +176,39 @@ impl PanelKind {
         self.read.as_ref().and_then(|r| r.answer.items.as_deref())
     }
 
+    /// The path to the object its Motif's not-found answer is told apart
+    /// by; none for a kind whose Motif says not found with the `not_found`
+    /// code only.
+    pub fn not_found_at(&self) -> Option<&[String]> {
+        self.not_found_spec().map(|n| n.at.as_slice())
+    }
+
+    /// The exact members of that object in a not-found answer, in order.
+    pub fn not_found_members(&self) -> impl Iterator<Item = &str> {
+        self.not_found_spec()
+            .into_iter()
+            .flat_map(|n| n.members.iter().map(String::as_str))
+    }
+
+    /// The members that object always has in a real answer, in order.
+    pub fn found_members(&self) -> impl Iterator<Item = &str> {
+        self.not_found_spec()
+            .into_iter()
+            .flat_map(|n| n.found.iter().map(String::as_str))
+    }
+
+    fn not_found_spec(&self) -> Option<&NotFoundSpec> {
+        self.read.as_ref().and_then(|r| r.answer.not_found.as_ref())
+    }
+
+    /// What it reads and how its answer is checked; none for a `site.*`
+    /// kind.
+    pub(crate) fn read_spec(&self) -> Option<(&AnswerSpec, u32, u32, u64)> {
+        self.read
+            .as_ref()
+            .map(|r| (&r.answer, r.max_items, r.show, r.max_bytes))
+    }
+
     /// The names of the arguments it takes, in order.
     pub fn arg_names(&self) -> impl Iterator<Item = &str> {
         self.args.keys().map(String::as_str)
@@ -206,6 +262,16 @@ impl PanelVocabulary {
     /// Every kind, in name order.
     pub fn kinds(&self) -> impl Iterator<Item = &PanelKind> {
         self.kinds.values()
+    }
+
+    /// The largest byte cap of any kind's answer: no answer over it can be
+    /// accepted, so a Worker can refuse a larger text before copying it
+    /// into WASM.
+    pub fn max_answer_bytes(&self) -> u64 {
+        self.kinds()
+            .filter_map(PanelKind::max_bytes)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Checks a Page's Panel Blocks against this vocabulary: at most
@@ -371,9 +437,61 @@ fn answer_spec(a: &AnswerEntry) -> Result<AnswerSpec, &'static str> {
             return Err("items member not required");
         }
     }
+    let not_found = a
+        .not_found
+        .as_ref()
+        .map(|n| not_found_spec(n, &required, a.items.is_some()))
+        .transpose()?;
     Ok(AnswerSpec {
         members,
         required,
         items: a.items.clone(),
+        not_found,
+    })
+}
+
+/// A not-found shape, checked: only on a single-object answer, at a path
+/// of names that starts with a required member, with non-empty, distinct
+/// and disjoint member sets.
+fn not_found_spec(
+    n: &NotFoundEntry,
+    required: &BTreeSet<String>,
+    has_items: bool,
+) -> Result<NotFoundSpec, &'static str> {
+    if has_items {
+        return Err("not-found shape on an answer with items");
+    }
+    let Some(first) = n.at.first() else {
+        return Err("not-found path is empty");
+    };
+    if n.at
+        .iter()
+        .chain(&n.members)
+        .chain(&n.found)
+        .any(|m| !is_name(m))
+    {
+        return Err("not-found shape is not names");
+    }
+    if !required.contains(first) {
+        return Err("not-found member not required");
+    }
+    let members: BTreeSet<String> = n.members.iter().cloned().collect();
+    let found: BTreeSet<String> = n.found.iter().cloned().collect();
+    if members.is_empty() {
+        return Err("not-found members are empty");
+    }
+    if found.is_empty() {
+        return Err("found members are empty");
+    }
+    if members.len() != n.members.len() || found.len() != n.found.len() {
+        return Err("duplicate not-found member");
+    }
+    if !members.is_disjoint(&found) {
+        return Err("not-found and found members overlap");
+    }
+    Ok(NotFoundSpec {
+        at: n.at.clone(),
+        members,
+        found,
     })
 }

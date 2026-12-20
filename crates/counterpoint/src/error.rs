@@ -378,6 +378,26 @@ pub enum CounterpointError {
         /// What kind of JSON error it was.
         category: JsonErrorCategory,
     },
+    /// A Panel named outside a Page (a kind and its arguments, as `copyKey`
+    /// takes them) is not a listed kind with arguments within its bounds,
+    /// or its arguments are not one JSON object with no repeated key.
+    #[error("invalid panel: {why:?}")]
+    InvalidPanel {
+        /// Why it was refused.
+        why: PanelBlockRefusal,
+    },
+    /// A Viewer tier name that isn't `public` or `owner`, or one the entry
+    /// point builds no Viewer for (v1 plans for the public tier only).
+    #[error("invalid viewer tier")]
+    InvalidViewerTier,
+    /// A Panel policy has a zero or inverted time (CTR-0009). Holds our own
+    /// reason only.
+    #[error("invalid panel policy: {0}")]
+    InvalidPanelPolicy(&'static str),
+    /// A Panel value crossing into Counterpoint (a Tool result, an outcome's
+    /// inputs) is not of its shape. Holds our own reason only, never input.
+    #[error("malformed panel value: {0}")]
+    MalformedPanelValue(&'static str),
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.

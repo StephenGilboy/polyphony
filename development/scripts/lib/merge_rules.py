@@ -15,10 +15,17 @@ answers may be concatenated), owner (the repository owner's login), changed
 commit, oldest first: sha, files (NUL-separated; for a merge of main, only
 the paths it adds itself, `git diff-tree --cc`), plan, story and notes (the
 files as of that commit, absent when the commit has none).
+
+A `fix(FU-<n>)` PR (FU-804) has no story or plan: `merge_rules.py check-fix
+DIR FU_ID FU_REL NOTES_REL` judges it by its follow-up file (facts
+followup.md, filed and marked done), its PR notes' Code review, CI, and its
+changed paths (no owner path, plan or story). Its commits carry only notes.
 """
 
 from __future__ import annotations
 
+import fnmatch
+import importlib.util
 import json
 import re
 import sys
@@ -45,6 +52,55 @@ VERDICT_WORD = re.compile(r"\b(APPROVE|CHANGES|ESCALATE)\b")
 VERDICT_LINE = re.compile(r"^\s*#*\s*Round\s+(\d+)\b(.*)$")
 TIER = re.compile(r"\b(top|mid) tier\b")
 TITLE = re.compile(r"^(?P<type>[a-z]+)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
+# A follow-up's own fix PR (FU-804): `fix(FU-<n>): ...`, the number as the
+# ledger and the PR notes write it (no leading zeros).
+FIX_TITLE = re.compile(r"^fix\((?P<id>FU-[1-9][0-9]*)\): ")
+FIX_ID = re.compile(r"FU-[1-9][0-9]*")
+# The only paths a fix PR may change (FU-804), besides its own PR notes. A
+# story PR reaches a path only when its plan, which the Owner merges, names
+# it; a fix PR has no such scope and one agent review, so it is held to
+# shipped code, its tests and paperwork. Everything else (the gate's helpers
+# and configuration, manifests, lint and toolchain settings, review rules,
+# backlog tables, docs) fails closed: a story PR, a plan or backlog PR, or the
+# Owner. Owner paths are refused first, even under these globs. `*` crosses
+# `/` (fnmatchcase).
+FIX_ALLOWED = (
+    "crates/*/src/*",
+    "crates/*/tests/*",
+    "edge/workers/*/src/*",
+    "edge/workers/*/test/*",
+    "edge/workers/*/public/*",  # the static assets a Worker serves
+    "edge/packages/*/src/*",
+    "edge/packages/*/test/*",
+    "edge/packages/site-shell/asset-manifest.json",  # the assets' hashes, regenerated with them
+    "development/backlog/followups/FU-*.md",  # follow-ups it files or closes
+)
+# Under FIX_ALLOWED but still closed: the testkits are the checks' own code
+# (the a11y testkit judges every page, testkit's environments feed the deploys),
+# and the files that jobs holding secrets import and run (the deploy job's
+# environment rules, the live checks): merge_reach.py finds them, and its
+# check fails while any of them is open to a fix PR.
+FIX_ALLOWED_EXCEPT = (
+    "edge/packages/*testkit/*",
+    "edge/packages/tonic/src/domain/fold.ts",
+    "edge/packages/tonic/src/domain/frame.ts",
+    "edge/packages/tonic/src/domain/link.ts",
+    "edge/packages/tonic/src/domain/net.ts",
+    "edge/packages/tonic/src/domain/profile.ts",
+    "edge/packages/tonic/src/domain/text.ts",
+    "edge/workers/cadence/src/domain/auth/metadata.ts",
+    "edge/workers/cadence/src/domain/limits.ts",
+    "edge/workers/overture/src/domain/chat/config.ts",
+    "edge/workers/overture/src/domain/chat/limits.ts",
+    "edge/workers/overture/src/domain/chat/models.ts",
+    "edge/workers/overture/src/domain/chat/turnstile.ts",
+    "edge/workers/overture/src/domain/config.ts",
+    "edge/workers/overture/src/domain/legal/facts.ts",
+    # The bootstrap builds and runs subject-id with the Subject pepper on
+    # Stephen's machine; counterpoint is compiled into it (a path dependency).
+    "crates/subject-id/src/*",
+    "crates/counterpoint/src/*",
+)
 
 
 class AmbiguousVerdict(ValueError):
@@ -186,10 +242,14 @@ def not_checked(section_text: str) -> list[str] | None:
 
 
 def parse_title(title: str) -> tuple[str, str] | str:
-    """(type, story id) from `<type>(<ID>): ...`, or a problem string."""
+    """(type, story id) from `<type>(<ID>): ...`, ("fix", "FU-<n>") from a
+    follow-up's fix PR, or a problem string."""
+    f = FIX_TITLE.match(title)
+    if f:
+        return "fix", f.group("id")
     m = TITLE.match(title)
     if not m:
-        return f"not a story PR: the title {title!r} is not <type>(<ID>): <title>"
+        return f"not a story PR: the title {title!r} is not <type>(<ID>): <title> or fix(FU-<n>): <title>"
     if m.group("type") not in TYPES:
         return f"the title's type {m.group('type')!r} is not one of {', '.join(TYPES)}"
     return m.group("type"), m.group("id")
@@ -325,6 +385,123 @@ def _first_code_file(c: Commit, paperwork: set[str]) -> str:
     return next((f for f in c.files if f not in paperwork), "files")
 
 
+# ------------------------------------------------------------------ fix PRs
+
+
+def is_fix_id(i: str) -> bool:
+    return FIX_ID.fullmatch(i) is not None
+
+
+def frontmatter(text: str) -> dict[str, str]:
+    """The flat `key: value` fields of a follow-up file's front matter (quotes
+    taken off); {} when the file does not start with one."""
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}
+    out: dict[str, str] = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return out
+        k, sep, v = line.partition(":")
+        if sep and k.strip() and not k[:1].isspace():
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            out[k.strip()] = v
+    return {}
+
+
+def check_followup(text: str | None, fu_id: str, fu_rel: str | None) -> list[str]:
+    """A fix PR's follow-up must be filed (its own file at the head, with its
+    id) and marked done (`status: "done: ..."`)."""
+    if text is None or not fu_rel:
+        n = fu_id.split("-", 1)[1]
+        return [f"no follow-up file for {fu_id} at the head (development/backlog/followups/FU-{int(n):04d}-<slug>.md); file it in this PR or on main"]
+    fm = frontmatter(text)
+    problems = []
+    if fm.get("id") != fu_id:
+        problems.append(f"{fu_rel} has id {fm.get('id')!r}, not {fu_id!r}")
+    status = fm.get("status", "")
+    if not re.match(r"done\b", status, re.I):
+        problems.append(f"{fu_rel} is not marked done (status {status!r}); a fix PR sets `status: \"done: <what this PR did>\"`")
+    return problems
+
+
+def _owner_paths() -> tuple[str, ...]:
+    """merge_lane.OWNER_PATHS, the one list of paths only the Owner merges."""
+    spec = importlib.util.spec_from_file_location("merge_lane", Path(__file__).resolve().parent / "merge_lane.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # importing by path must not leave __pycache__ in the repo
+    sys.modules.setdefault("merge_lane", mod)  # dataclasses look their module up by name
+    spec.loader.exec_module(mod)
+    return tuple(mod.OWNER_PATHS)
+
+
+def _fix_allowed(f: str) -> bool:
+    return any(fnmatch.fnmatchcase(f, p) for p in FIX_ALLOWED) and not any(fnmatch.fnmatchcase(f, p) for p in FIX_ALLOWED_EXCEPT)
+
+
+def check_fix_paths(changed: list[str], owner_paths: tuple[str, ...], notes_rel: str) -> list[str]:
+    """A fix PR merges without the Owner only when it changes no owner path
+    (requirements/, workflows, deploy paths, the merge tooling: D-313) and
+    nothing outside FIX_ALLOWED and its own PR notes."""
+    problems = []
+    owned = [f for f in changed if any(fnmatch.fnmatchcase(f, p) for p in owner_paths)]
+    if owned:
+        problems.append(
+            f"a fix PR that changes an owner path ({', '.join(owned[:3])}{'...' if len(owned) > 3 else ''}) needs the Owner; "
+            "he merges it in the GitHub UI"
+        )
+    outside = [f for f in changed if f not in owned and f != notes_rel and not _fix_allowed(f)]
+    if outside:
+        problems.append(
+            f"a fix PR may change only source, tests, static assets and its paperwork (merge_rules.FIX_ALLOWED), not "
+            f"{', '.join(outside[:3])}{'...' if len(outside) > 3 else ''}; that needs a story PR, a plan or backlog PR, or the Owner"
+        )
+    return problems
+
+
+def check_fix_reach(changed: list[str], reached: str | None, reach_problems: str | None) -> list[str]:
+    """No changed path may be one the jobs holding secrets run, as
+    merge_reach.py found it on main's tree and the head's (FU-804, round 4):
+    that also covers a file a story PR newly brought into reach before
+    FIX_ALLOWED_EXCEPT names it. An import the walk can't follow refuses
+    too, and so does a reach that was never computed."""
+    if reached is None or reach_problems is None:
+        return ["the reach of the jobs that hold secrets was not computed; nothing can say what this fix PR may change"]
+    problems = [f"the reach of the jobs that hold secrets can't be followed, so no fix PR merges until it can: {p}" for p in reach_problems.split("\n") if p.strip()]
+    run = set(x for x in reached.split("\n") if x.strip())
+    hit = [f for f in changed if f in run]
+    if hit:
+        problems.append(
+            f"a fix PR may not change what the jobs that hold secrets run ({', '.join(hit[:3])}{'...' if len(hit) > 3 else ''}); "
+            "add it to merge_rules.FIX_ALLOWED_EXCEPT and change it in a story PR"
+        )
+    return problems
+
+
+def check_fix_order(commits: list[Commit], fu_rel: str | None, notes_rel: str) -> list[str]:
+    """A code commit at or after the commit that adds the PR notes' latest
+    Code review APPROVE was never reviewed. Paperwork: the notes, the
+    follow-up file, decision and follow-up entry files, the old one-page
+    files. (The verdict itself and its Not checked list are the message
+    builder's to require.)"""
+    if not commits:
+        return ["the branch has no commits of its own"]
+    paperwork = _Paperwork({notes_rel, DECISIONS, FOLLOWUPS} | ({fu_rel} if fu_rel else set()))
+    problems = []
+    r = approval_index([_code_review_at(c) for c in commits])
+    if r is not None:
+        for c in commits[r:]:
+            if not all(f in paperwork for f in c.files):
+                problems.append(
+                    f"commit {c.sha[:7]} changes {_first_code_file(c, paperwork)} after the Code review APPROVE "
+                    f"(added in {commits[r].sha[:7]}); ask for another Code review round"
+                )
+    return problems
+
+
 # ------------------------------------------------------------ PR, CI, review
 
 
@@ -443,19 +620,43 @@ def _read(p: Path) -> str | None:
     return p.read_text(encoding="utf-8") if p.exists() else None
 
 
+def _paths(p: Path) -> list[str]:
+    return [x for x in p.read_bytes().decode("utf-8", "backslashreplace").split("\0") if x]
+
+
+def _commits(d: Path) -> list[Commit]:
+    out = []
+    for cd in sorted((d / "commits").iterdir()):
+        out.append(
+            Commit((cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"))
+        )
+    return out
+
+
+def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[str]:
+    """Every rule for a `fix(FU-<n>)` PR (FU-804). FU_REL is '-' when the
+    head has no file for the follow-up."""
+    pr = json.loads((d / "pr.json").read_text(encoding="utf-8"))
+    repo = (d / "repo").read_text(encoding="utf-8").strip()
+    rel = None if fu_rel == "-" else fu_rel
+    problems = check_pr_state(pr, repo)
+    problems += check_followup(_read(d / "followup.md"), fu_id, rel)
+    changed = _paths(d / "changed")
+    problems += check_fix_paths(changed, _owner_paths(), notes_rel)
+    problems += check_fix_reach(changed, _read(d / "reached"), _read(d / "reach-problems"))
+    problems += check_fix_order(_commits(d), rel, notes_rel)
+    problems += check_ci(load_pages((d / "checks.json").read_text(encoding="utf-8")))
+    return problems
+
+
 def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel: str) -> list[str]:
     pr = json.loads((d / "pr.json").read_text(encoding="utf-8"))
     owner = (d / "owner").read_text(encoding="utf-8").strip()
     repo = (d / "repo").read_text(encoding="utf-8").strip()
     head_sha = (pr.get("head") or {}).get("sha", "")
-    changed = [p for p in (d / "changed").read_bytes().decode("utf-8", "backslashreplace").split("\0") if p]
+    changed = _paths(d / "changed")
     problems = check_pr_state(pr, repo)
-    commits = []
-    for cd in sorted((d / "commits").iterdir()):
-        files = tuple(p for p in (cd / "files").read_bytes().decode("utf-8", "backslashreplace").split("\0") if p)
-        commits.append(
-            Commit((cd / "sha").read_text(encoding="utf-8").strip(), files, _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"))
-        )
+    commits = _commits(d)
     base = None
     bd = d / "base-commit"
     if bd.is_dir():
@@ -485,12 +686,21 @@ def main(argv: list[str]) -> int:
         except (OSError, AmbiguousVerdict):
             return 1
         return 0 if v is not None and v.word == "APPROVE" else 1
-    if len(argv) != 7 or argv[1] != "check":
-        print("usage: merge_rules.py title TITLE | plan-approved FILE | check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL", file=sys.stderr)
+    fix = len(argv) == 6 and argv[1] == "check-fix" and is_fix_id(argv[3])
+    if not fix and (len(argv) != 7 or argv[1] != "check"):
+        print(
+            "usage: merge_rules.py title TITLE | plan-approved FILE | check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL"
+            " | check-fix DIR FU_ID FU_REL|- NOTES_REL",
+            file=sys.stderr,
+        )
         return 2
-    _, _, d, story_id, story_rel, plan_rel, notes_rel = argv
     try:
-        problems = check_facts(Path(d), story_id, plan_rel, story_rel, notes_rel)
+        if fix:
+            _, _, d, fu_id, fu_rel, notes_rel = argv
+            problems = check_fix_facts(Path(d), fu_id, fu_rel, notes_rel)
+        else:
+            _, _, d, story_id, story_rel, plan_rel, notes_rel = argv
+            problems = check_facts(Path(d), story_id, plan_rel, story_rel, notes_rel)
     except (OSError, ValueError, KeyError) as e:
         print(f"cannot read the facts: {e}", file=sys.stderr)
         return 2
