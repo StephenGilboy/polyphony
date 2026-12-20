@@ -249,6 +249,37 @@ mod owner_curation {
     }
 
     #[test]
+    fn given_a_proposal_whose_text_counterpoints_form_check_refuses_then_the_form_names_it() {
+        let a = stored(&proposal(), "00000000000000f1", "local");
+        let mut odd = proposal();
+        odd["evidence"] = json!([{"link": "https://github.com/x?u=mailto:a"}]);
+        let b = stored(&odd, "00000000000000f2", "local");
+        let problems = vec![RepertoireError {
+            path: "$[1]".to_owned(),
+            rule: Rule::LinkOutsideEvidence,
+        }];
+        assert_eq!(
+            error(&approval_form(
+                CONFIG,
+                &json!([a, b]).to_string(),
+                "[]",
+                "local"
+            )),
+            json!({"type": "Refused", "detail": {"argument": "proposals", "problems": problems}})
+        );
+        let form = value(&approval_form(
+            CONFIG,
+            &json!([a]).to_string(),
+            "[]",
+            "local",
+        ));
+        assert_eq!(
+            form["requested_schema"]["properties"]["audience_1"]["oneOf"],
+            json!([{"const": "public", "title": "Public"}, {"const": "owner", "title": "Only me"}])
+        );
+    }
+
+    #[test]
     fn given_a_lesson_then_narrowing_stores_at_once_and_widening_asks_with_the_exact_text() {
         let public = lesson(Audience::Public, false);
         let out = value(&audience_change(&public, "owner", "local"));

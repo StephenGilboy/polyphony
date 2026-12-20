@@ -9,11 +9,12 @@
 use proptest::prelude::*;
 use repertoire_core::{
     APPROVAL_FRAMING, Audience, AudienceChange, ClientLabel, Date, DeclineReason, FlagInput,
-    FormField, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal, ProposalRef, Record,
-    RepertoireConfig, Rule, StoredProposal, WIDEN_FRAMING, WithdrawalReason, approval_form,
-    audience_change, check_config, check_proposal, duplicate_words, framed_proposal, index_row,
+    FormChoice, FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal,
+    ProposalRef, Record, RepertoireConfig, Rule, StoredProposal, WIDEN_FRAMING, WithdrawalReason,
+    approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
+    index_row,
     limits::{MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS},
-    publish, read_record, read_stored_proposal, rewiden, widen_form, withdraw,
+    link_free, publish, read_record, read_stored_proposal, rewiden, widen_form, withdraw,
 };
 use serde_json::{Value, json};
 
@@ -462,7 +463,14 @@ mod form {
             match f {
                 FormField::Boolean { .. } => {}
                 FormField::String { options, .. } => {
-                    assert_eq!(options, &["public".to_owned(), "owner".to_owned()]);
+                    let choice = |value: &str, title: &str| FormChoice {
+                        value: value.to_owned(),
+                        title: title.to_owned(),
+                    };
+                    assert_eq!(
+                        options,
+                        &[choice("public", "Public"), choice("owner", "Only me")]
+                    );
                 }
             }
         }
@@ -477,7 +485,7 @@ mod form {
         assert_eq!(schema["type"], json!("object"));
         assert_eq!(
             schema["properties"]["audience_1"],
-            json!({"type": "string", "title": "Who may read Proposal 1 once published", "enum": ["public", "owner"], "default": "public"})
+            json!({"type": "string", "title": "Who may read Proposal 1 once published", "oneOf": [{"const": "public", "title": "Public"}, {"const": "owner", "title": "Only me"}], "default": "public"})
         );
     }
 
@@ -584,17 +592,23 @@ mod form {
 
     #[test]
     fn a_form_holds_one_to_ten_proposals_each_once() {
-        assert_eq!(approval_form(&config(), &[], &[]), Err(Rule::TooFew));
+        assert_eq!(approval_form(&config(), &[], &[]), Err(Rule::TooFew.into()));
         let many: Vec<StoredProposal> = (0..=MAX_FORM_PROPOSALS as u64)
             .map(|n| stored_n(&sample(), n))
             .collect();
         let refs: Vec<&StoredProposal> = many.iter().collect();
-        assert_eq!(approval_form(&config(), &refs, &[]), Err(Rule::TooMany));
+        assert_eq!(
+            approval_form(&config(), &refs, &[]),
+            Err(Rule::TooMany.into())
+        );
         assert!(approval_form(&config(), &refs[..MAX_FORM_PROPOSALS], &[]).is_ok());
         let a = stored_n(&sample(), 1);
         assert_eq!(
             approval_form(&config(), &[&a, &a], &[]),
-            Err(Rule::DuplicateEntry)
+            Err(FormRefusal {
+                index: Some(1),
+                rule: Rule::DuplicateEntry
+            })
         );
     }
 
@@ -628,6 +642,113 @@ mod form {
         assert_eq!(widen_form(&owner, Audience::Owner), Ok(None));
         let public = lesson(&sample(), Audience::Public);
         assert_eq!(widen_form(&public, Audience::Owner), Ok(None));
+    }
+
+    // CTR-0010's form link check (#415 plan, drift 3, amended c2fcd60): the
+    // core's forms must never be ones Counterpoint refuses (round 1 finding 1).
+    #[test]
+    fn the_link_check_is_ctr_0010s_rule() {
+        for refused in [
+            "(www.a.b)",
+            "x data:text/html",
+            "MAILTO:a",
+            "github.com/example/www.thing",
+            "github.com/x?u=www.y.com",
+            "github.com/x?u=mailto:a",
+            "call tel:+1555",
+            "JavaScript:void",
+            "see file:/etc/hosts",
+            "github.com/x?u=https://e.org",
+            "a ://",
+            "WWW.example",
+        ] {
+            assert!(!link_free(refused), "{refused}");
+        }
+        for allowed in [
+            "metadata: x",
+            "metadata:x",
+            "profile: y",
+            "hotel: z",
+            "example.com/path",
+            "Check the data: it was stale.",
+            "Ring the hotline tel: later.",
+            "tel: none",
+            "the end is data:",
+            "aww.b",
+            "x+www.y",
+            "a.www.b",
+            "a-www.b",
+        ] {
+            assert!(link_free(allowed), "{allowed}");
+        }
+    }
+
+    /// A form for three Proposals, the middle one `odd`, else `sample()`.
+    fn form_with_middle(odd: &Value) -> Result<repertoire_core::ApprovalForm, FormRefusal> {
+        let all = [
+            stored_n(&sample(), 1),
+            stored_n(odd, 2),
+            stored_n(&sample(), 3),
+        ];
+        approval_form(&config(), &[&all[0], &all[1], &all[2]], &[])
+    }
+
+    const REFUSED_MIDDLE: Result<(), FormRefusal> = Err(FormRefusal {
+        index: Some(1),
+        rule: Rule::LinkOutsideEvidence,
+    });
+
+    #[test]
+    fn an_evidence_link_counterpoint_would_refuse_refuses_the_form_naming_that_proposal() {
+        for link in [
+            "https://github.com/example/www.thing",
+            "https://github.com/x?u=www.y.com",
+            "https://github.com/x?u=mailto:a",
+            "https://github.com/x?u=https://e.org",
+            "https://github.com/x?u=data:text/html",
+        ] {
+            let odd = with("evidence", json!([{"link": link}]));
+            assert_eq!(form_with_middle(&odd).map(|_| ()), REFUSED_MIDDLE, "{link}");
+        }
+    }
+
+    #[test]
+    fn text_counterpoint_would_refuse_refuses_the_form_naming_that_proposal() {
+        for text in [
+            "Saved as data:text/plain in the log.",
+            "Escalate via MAILTO:ops@example",
+        ] {
+            let odd = with("what_happened", json!(text));
+            assert_eq!(form_with_middle(&odd).map(|_| ()), REFUSED_MIDDLE, "{text}");
+        }
+    }
+
+    #[test]
+    fn ordinary_words_before_a_colon_make_a_form() {
+        for text in [
+            "Check the data: it was stale.",
+            "Ring the hotline tel: later.",
+            "The metadata:x field and the profile: y page.",
+        ] {
+            let odd = with("what_happened", json!(text));
+            let form = form_with_middle(&odd);
+            assert!(form.is_ok(), "{text}: {form:?}");
+        }
+    }
+
+    #[test]
+    fn a_widening_form_never_holds_what_the_link_check_refuses() {
+        let l = lesson(
+            &with(
+                "what_happened",
+                json!("Saved as data:text/plain in the log."),
+            ),
+            Audience::Owner,
+        );
+        assert_eq!(
+            widen_form(&l, Audience::Public),
+            Err(Rule::LinkOutsideEvidence)
+        );
     }
 
     proptest! {
