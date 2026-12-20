@@ -39,9 +39,9 @@ pub enum ToolErrorCode {
 ///
 /// The text and message are typed here, not bounded or filtered: they come
 /// from a Motif and must be checked before they reach a model. An
-/// `input_required` result is checked as it is read (every rule in
-/// [`crate::elicitation`]), so an unchecked form can't be a value of this
-/// type.
+/// `input_required` result is checked as it is read (every rule of
+/// [`check_input_required`](crate::check_input_required)), so an unchecked
+/// form can't be a value of this type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", try_from = "RawToolResult")]
 pub enum ToolResult {
