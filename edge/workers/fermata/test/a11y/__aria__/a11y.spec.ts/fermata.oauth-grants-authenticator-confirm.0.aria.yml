@@ -1,0 +1,11 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Your new authenticator is set up" [level=1]
+  - status: Your new authenticator is set up. Codes from the old one no longer work. Every other browser signed in to this page was signed out.
+  - form "Back to your connections":
+    - button "Back to your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

@@ -12,7 +12,7 @@ import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
-import { renderGrants, renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
+import { renderAuthenticatorSetup, renderGrants, renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
 import { setupQr } from "../../src/shell/grants_view/qr.ts";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
 
@@ -61,6 +61,11 @@ function respondOwnerStep(_path: string, body: URLSearchParams): string {
 /** The backup form on the Owner's verified Grants page (FER-0008 PR 4): a wrong code shows the error summary. */
 function respondBackup(_path: string, body: URLSearchParams): string {
   return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup: { live: true, unspent: 2, error: "refused", typed: body.get("code") ?? "" } } });
+}
+
+/** The confirm form on a new authenticator's setup page (FER-0012): a wrong code shows the error summary and the form alone. */
+function respondAuthenticator(_path: string, body: URLSearchParams): string {
+  return renderAuthenticatorSetup({ ...shell, error: "refused", typed: body.get("code") ?? "" });
 }
 
 const T = 1_800_000_000;
@@ -114,8 +119,9 @@ export const fermataSite = {
       { ...shell, codes: Array.from({ length: 10 }, (_, i) => ["ABCD", "EFGH", "JKLM", `NPQ${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
       { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
     ],
-    // A synthetic setup key, for the a11y run only (FER-0012).
-    "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell, error: "refused" as const }, { ...shell, wait: true as const }],
+    // A synthetic setup key, for the a11y run only (FER-0012); then the form alone, as after a wrong code. The wrong code's
+    // error summary is checked by the form flow and the wait status is left out: both take focus on load (FU-803).
+    "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell }],
     "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
@@ -134,6 +140,7 @@ export const fermataSite = {
     { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
     { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },
+    { path: "/oauth/grants/authenticator", form: 'form[aria-label="Confirm your new authenticator"]', invalid: { code: "12" }, respond: respondAuthenticator, action: "/oauth/grants/authenticator/confirm" },
   ],
   chats: [],
 };

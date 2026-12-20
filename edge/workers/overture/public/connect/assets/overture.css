@@ -90,6 +90,8 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   border: 1px solid transparent;
 }
 .button { color: var(--on-accent); background: var(--accent); }
+/* Two forms in a row (a page's action, then "Back to your connections"): a gap, so one button never hides the other's focus rings. */
+main > form + form { margin-top: 1rem; }
 
 .site-footer { margin-top: 2.5rem; padding-bottom: 2rem; border-top: 1px solid var(--border); }
 .site-footer ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 1rem; }
@@ -177,7 +179,7 @@ main.home h1 { font-size: 2.5rem; line-height: 1.15; margin: 0 0 1.25rem; }
 /* Focus scrolls a control into view with room for both rings (2.4.11, 2.4.13).
    Firefox ignores scroll-margin when Tab scrolls down to a control; the
    html rule's scroll-padding-bottom keeps the rings in view there. */
-a, button, [tabindex] { scroll-margin-block: 0.75rem; }
+a, button, input, select, textarea, [tabindex] { scroll-margin-block: 0.75rem; }
 
 /* Forced colours: system colours, and the controls' borders drawn. */
 @media (forced-colors: active) {

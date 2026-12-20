@@ -1,0 +1,25 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Set up your new authenticator" [level=1]
+  - paragraph: "Add this site to your authenticator app: scan the QR code, or type the setup key in. Then enter the code it shows to confirm."
+  - img "QR code for your authenticator app"
+  - paragraph:
+    - text: "Setup key:"
+    - code: AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA
+  - paragraph:
+    - link "Open in your app":
+      - /url: otpauth://totp/Example%20Site:Owner?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&issuer=Example%20Site&algorithm=SHA1&digits=6&period=30
+    - text: ": your authenticator app on this device."
+  - paragraph: "This page won't show the key again. The setup is cancelled if you don't confirm it within 10 minutes. Enter the code after the one your app shows now: the code you just used took these 30 seconds."
+  - form "Confirm your new authenticator":
+    - text: Code from your new authenticator
+    - paragraph: The 6-digit code your app shows for this site now. Until you confirm, your old authenticator keeps working.
+    - textbox "Code from your new authenticator"
+    - button "Confirm"
+  - form "Back to your connections":
+    - button "Back to your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.
