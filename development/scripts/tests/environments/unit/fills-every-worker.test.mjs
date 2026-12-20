@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { SAMPLE_HOSTS, storageKey } from "../../../../../edge/packages/testkit/src/environments.ts";
 import { deployConfigFor } from "../../../environments/lib/rules.mjs";
 import { liveComponentsFor, readConfigs, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
+import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const D1 = "11111111-2222-4333-8444-555555555555";
@@ -27,6 +28,10 @@ function storageFor(components) {
   return { d1, kv };
 }
 
+// OVT-0007 PR 3: Overture's chat is wired, so its config and production's widget sitekey are deploy facts too.
+const CHAT_CAPS = Object.fromEntries(CALLABLE_CODES.map((c, i) => [c, { requests: 201 + i, tokens: 60001 + i }]));
+const OVERTURE_CHAT = JSON.stringify({ session_seconds: 1802, limits: { message_chars: 2002, history_turns: 12, history_chars: 12002, tool_result_chars: 4002, tool_calls: 3, output_tokens: 1002 }, caps: CHAT_CAPS, per_network: { limit: 19, period: 60 }, per_session: { limit: 9, period: 60 } });
+const OVERTURE_SITEKEY = ["0x4AAAAAAA", "FixtureChat", "key02"].join("");
 const factsFor = (env, components) => ({
   ownerSubjectId: "FixtureOwnerSubject".padEnd(43, "_"),
   lifetimes: JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 }),
@@ -38,6 +43,8 @@ const factsFor = (env, components) => ({
   siteName: "Fixture Site",
   ownerDisplayName: "Robin Fixture",
   overtureSite: JSON.stringify(SITE),
+  overtureChat: OVERTURE_CHAT,
+  overtureTurnstileSitekey: env === "production" ? OVERTURE_SITEKEY : undefined,
   turnstileSitekey: env === "production" ? ["0x4AAAAAAA", "FixtureSite", "key01"].join("") : undefined,
   liveComponents: JSON.stringify(liveComponentsFor(components)),
   contentLicence: "CC BY-NC-SA 4.0",
