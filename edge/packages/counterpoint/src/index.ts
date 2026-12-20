@@ -50,6 +50,7 @@ import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
 import type { ToolResult } from "./generated/tool_result.ts";
+import type { InputRequired } from "./generated/input_required.ts";
 import type { UiResource } from "./generated/ui_resource.ts";
 import { utf8Length } from "@polyphony/wasm-runtime";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
@@ -64,6 +65,7 @@ export type { ToolAnnotations, ToolManifest, ToolSpec, ToolUi, ViewSpec } from "
 export type { UiResource } from "./generated/ui_resource.ts";
 export type { ToolName } from "./generated/tool_name.ts";
 export type { ToolResult } from "./generated/tool_result.ts";
+export type { InputRequired, FormRequest, FormField, ChoiceOption } from "./generated/input_required.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
 export type { MotifHealth, MotifState, Reason } from "./generated/motif_health.ts";
 export type { IsolateBreaker, IsolateBreakers, OpenBreaker } from "./generated/motif_health_breakers.ts";
@@ -120,6 +122,8 @@ export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 export const MAX_PANEL_ANSWER_BYTES: number = rt.limits.max_panel_answer_bytes;
 /** The longest probe timeout a Health policy may set, in milliseconds: half of Cadence's one-minute Cron Trigger (CAD-0006, D-390). HealthPolicy validation refuses more. */
 export const MAX_PROBE_TIMEOUT_MS: number = rt.limits.max_probe_timeout_ms;
+/** The most bytes of an input-required Tool result's JSON (CTR-0010): checkInputRequired and mcpInputRequired refuse a longer text before copying it into WASM. */
+export const MAX_INPUT_REQUIRED_BYTES: number = rt.limits.max_input_required_bytes;
 
 const encoder = new TextEncoder();
 
@@ -1287,4 +1291,40 @@ export function panelOutcome(input: PanelOutcomeInput, policy: PanelPolicy): Res
   const [i, p] = [objectText(input), objectText(policy)];
   if (i === undefined || p === undefined) return fail(MALFORMED);
   return rt.call(() => raw.panel_outcome(i, p));
+}
+
+// ------------------------------------------------- input-required results
+
+/**
+ * MCP 2026-07-28's `InputRequiredResult` body (`resultType`,
+ * `inputRequests`, `requestState`) as Counterpoint renders it from a
+ * checked form: MCP's shape, not ours, so it is passed on unchanged and
+ * never built or edited in TypeScript.
+ */
+export type McpInputRequired = { readonly [key: string]: unknown };
+
+/**
+ * Checks a Motif's Tool result, as the JSON text it answered with, as an
+ * input-required result (CTR-0010): the checked form when every rule
+ * passes (flat fields only, bounds, no link, control or bidi text, a
+ * well-formed request state), else a fixed reason, never the form's text:
+ * InputRequiredTooLarge (over MAX_INPUT_REQUIRED_BYTES, before it is copied
+ * into WASM), MalformedToolResult (position only), NotInputRequired or
+ * InvalidForm. Pass the text as received, so a repeated key is Rust's to
+ * refuse, not collapsed by a JSON.parse here.
+ */
+export function checkInputRequired(text: string): Result<InputRequired> {
+  const problem = rt.check(text, "inputRequired");
+  return problem ? fail(problem) : rt.call(() => raw.check_input_required(text));
+}
+
+/**
+ * checkInputRequired, then the checked form rendered as MCP's
+ * InputRequiredResult body (CTR-0010), so Cadence returns it inside its
+ * answer and never assembles a form schema. The same errors as
+ * checkInputRequired.
+ */
+export function mcpInputRequired(text: string): Result<McpInputRequired> {
+  const problem = rt.check(text, "inputRequired");
+  return problem ? fail(problem) : rt.call(() => raw.mcp_input_required(text));
 }
