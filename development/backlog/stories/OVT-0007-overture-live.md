@@ -13,6 +13,7 @@ paths:
   - infra/**
   - development/live/**
   - edge/workers/overture/src/domain/home.ts
+  - edge/workers/overture/src/domain/legal/facts.ts
   - edge/workers/overture/src/domain/chat/places.ts
   - edge/workers/overture/public/connect/assets/chat.js
   - edge/workers/overture/public/connect/assets/overture.css
