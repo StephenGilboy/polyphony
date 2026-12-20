@@ -1,0 +1,360 @@
+//! REP-0003 PR 2: what the Worker needs to read and search the Library:
+//! the caller's Viewer, search words, index rows, the search scope and the
+//! reading answer with the content licence.
+
+use std::collections::BTreeSet;
+
+use counterpoint::{OwnerSubject, Subject};
+use proptest::prelude::*;
+use repertoire_core::limits::{MAX_SEARCH_CHARS, MAX_SEARCH_WORDS};
+use repertoire_core::{
+    Audience, Date, FlagInput, GroupId, LIBRARY_FRAMING, LessonId, NetInput, Record, RecordState,
+    RepertoireConfig, Rule, SearchAudiences, SearchTable, Viewer, WithdrawalReason, check_config,
+    check_proposal, index_row, licence_line, publish, render_lessons, render_library,
+    search_scope, search_words, viewer_for, withdraw,
+};
+use serde_json::{Value, json};
+
+const CONFIG: &str = include_str!("fixtures/config.synthetic.json");
+const OWNER: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const OTHER: &str = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
+
+fn config() -> RepertoireConfig {
+    check_config(CONFIG.as_bytes()).unwrap_or_else(|e| unreachable!("{e:?}"))
+}
+
+fn date(s: &str) -> Date {
+    Date::parse(s).unwrap_or_else(|_| unreachable!("valid date"))
+}
+
+fn sample() -> Value {
+    json!({
+        "title": "Measure the gate before cutting it",
+        "what_happened": "The local gate took 40 minutes.",
+        "what_we_learned": "Record a baseline first.",
+        "applies_when": "when a check is about to be removed",
+        "themes": ["ci"],
+        "basis": "measured",
+        "evidence": [{"described": "A private run log from zebrafinch."}],
+        "source_label": "Example project",
+        "happened": "2026-09"
+    })
+}
+
+fn id(n: u64) -> LessonId {
+    LessonId::from_random(n)
+}
+
+fn group(n: u64) -> GroupId {
+    GroupId::from_random(n)
+}
+
+fn lesson_from(v: &Value, audience: Audience, n: u64) -> Record {
+    let config = config();
+    let p = check_proposal(v.to_string().as_bytes(), &config, &NetInput::default())
+        .unwrap_or_else(|e| unreachable!("valid proposal: {e:?}"));
+    let (_, hash) = p.approval(audience);
+    let flags = FlagInput {
+        config: &config,
+        published: &[],
+        security_confirmed: true,
+    };
+    Record::Published(
+        publish(&p, audience, &hash, id(n), date("2026-12-16"), flags)
+            .unwrap_or_else(|_| unreachable!("confirmed")),
+    )
+}
+
+fn lesson(audience: Audience, n: u64) -> Record {
+    lesson_from(&sample(), audience, n)
+}
+
+fn withdrawn(r: Record) -> Record {
+    match r {
+        Record::Published(l) => {
+            Record::Withdrawn(withdraw(l, WithdrawalReason::Mistaken, date("2026-12-20")))
+        }
+        w @ Record::Withdrawn(_) => w,
+    }
+}
+
+fn subject(s: &str) -> Subject {
+    Subject::try_from(s).unwrap_or_else(|_| unreachable!("valid subject"))
+}
+
+fn owner() -> OwnerSubject {
+    OwnerSubject::try_from(OWNER).unwrap_or_else(|_| unreachable!("valid owner"))
+}
+
+mod caller {
+    use super::*;
+
+    #[test]
+    fn the_chat_subject_is_never_the_owner() {
+        assert_eq!(
+            viewer_for(&Subject::chat(), &owner(), BTreeSet::from([group(1)])),
+            Viewer::Chat
+        );
+    }
+
+    #[test]
+    fn the_configured_owner_subject_is_the_owner() {
+        assert_eq!(
+            viewer_for(&subject(OWNER), &owner(), BTreeSet::new()),
+            Viewer::Owner
+        );
+    }
+
+    #[test]
+    fn any_other_subject_is_a_visitor_with_the_groups_given() {
+        let groups = BTreeSet::from([group(1), group(2)]);
+        assert_eq!(
+            viewer_for(&subject(OTHER), &owner(), groups.clone()),
+            Viewer::Visitor { groups }
+        );
+    }
+
+    #[test]
+    fn an_unfilled_or_malformed_owner_value_is_no_owner_subject() {
+        for bad in ["{{owner-subject-id}}", "", "chat", "AAAA"] {
+            assert!(OwnerSubject::try_from(bad).is_err(), "{bad}");
+        }
+    }
+}
+
+mod words {
+    use super::*;
+
+    fn refused(text: &str) -> Rule {
+        let e = search_words(text).expect_err("refused");
+        assert_eq!(e.path, "$");
+        e.rule
+    }
+
+    #[test]
+    fn words_become_quoted_fts_strings_joined_by_spaces() {
+        let m = search_words("  gate  baseline ").unwrap_or_else(|_| unreachable!());
+        assert_eq!(m.as_str(), r#""gate" "baseline""#);
+    }
+
+    #[test]
+    fn fts_operators_and_quotes_are_only_words() {
+        let m = search_words(r#"NEAR( title:x * "a OR b"#).unwrap_or_else(|_| unreachable!());
+        assert_eq!(m.as_str(), r#""NEAR(" "title:x" "*" """a" "OR" "b""#);
+    }
+
+    #[test]
+    fn empty_too_long_too_many_and_control_characters_are_refused() {
+        assert_eq!(refused("   "), Rule::Empty);
+        assert_eq!(refused(&"a".repeat(MAX_SEARCH_CHARS + 1)), Rule::TooLong);
+        assert_eq!(
+            refused(&vec!["w"; MAX_SEARCH_WORDS + 1].join(" ")),
+            Rule::TooMany
+        );
+        assert_eq!(refused("gate\tbaseline"), Rule::RefusedCharacter);
+        assert_eq!(refused("gate\u{202e}"), Rule::RefusedCharacter);
+    }
+
+    proptest! {
+        #[test]
+        fn any_accepted_text_gives_only_quoted_words(text in "\\PC{0,120}") {
+            if let Ok(m) = search_words(&text) {
+                for word in split_quoted(m.as_str()) {
+                    prop_assert!(word.starts_with('"') && word.ends_with('"') && word.len() >= 3);
+                    let inner = &word[1..word.len() - 1];
+                    prop_assert!(!inner.replace("\"\"", "").contains('"'));
+                }
+            }
+        }
+    }
+
+    /// Splits a MATCH string at the spaces between quoted words.
+    fn split_quoted(s: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut cur = String::new();
+        let mut open = false;
+        for c in s.chars() {
+            if c == '"' {
+                open = !open;
+            }
+            if c == ' ' && !open {
+                out.push(std::mem::take(&mut cur));
+            } else {
+                cur.push(c);
+            }
+        }
+        out.push(cur);
+        out
+    }
+}
+
+mod index {
+    use super::*;
+
+    #[test]
+    fn a_published_public_lesson_gives_its_text_themes_and_the_public_table() {
+        let row = index_row(&lesson(Audience::Public, 1));
+        assert_eq!(row.id, id(1));
+        assert_eq!(row.state, RecordState::Published);
+        assert!(row.public);
+        assert_eq!(row.themes, vec!["ci".to_owned()]);
+        let text = row.search_text.unwrap_or_default();
+        for part in [
+            "Measure the gate before cutting it",
+            "when a check is about to be removed",
+            "The local gate took 40 minutes.",
+            "Record a baseline first.",
+            "ci",
+        ] {
+            assert!(text.contains(part), "{part}");
+        }
+        assert!(!text.contains("zebrafinch"), "no Evidence in the index");
+    }
+
+    #[test]
+    fn a_lesson_for_any_other_audience_stays_out_of_the_public_table() {
+        for a in [Audience::Owner, Audience::Group(group(3)), Audience::Person(group(4))] {
+            let row = index_row(&lesson(a, 2));
+            assert!(!row.public);
+            assert!(row.search_text.is_some());
+            assert_eq!(row.audience, a);
+        }
+    }
+
+    #[test]
+    fn a_tombstone_has_no_text_no_themes_and_no_public_row_but_keeps_its_links() {
+        let v = {
+            let mut v = sample();
+            v["supersedes"] = json!([{"id": id(7).to_string(), "kind": "replaces"}]);
+            v
+        };
+        let row = index_row(&withdrawn(lesson_from(&v, Audience::Public, 5)));
+        assert_eq!(row.state, RecordState::Withdrawn);
+        assert_eq!(row.search_text, None);
+        assert!(row.themes.is_empty());
+        assert!(!row.public);
+        assert_eq!(row.supersedes, vec![id(7)]);
+    }
+
+    #[test]
+    fn the_row_serialises_with_audience_words_and_ids() {
+        let row = index_row(&lesson(Audience::Group(group(3)), 2));
+        let v = serde_json::to_value(&row).unwrap_or_default();
+        assert_eq!(v["audience"], json!(format!("group:{}", group(3))));
+        assert_eq!(v["id"], json!(id(2).to_string()));
+        assert_eq!(v["state"], json!("published"));
+    }
+
+    fn audience_of(k: u8, g: u64) -> Audience {
+        match k % 4 {
+            0 => Audience::Public,
+            1 => Audience::Owner,
+            2 => Audience::Group(group(g)),
+            _ => Audience::Person(group(g)),
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+        #[test]
+        fn text_only_for_published_and_public_only_for_published_public(
+            k in any::<u8>(), g in any::<u64>(), n in any::<u64>(), gone in any::<bool>()
+        ) {
+            let a = audience_of(k, g);
+            let r = lesson(a, n);
+            let r = if gone { withdrawn(r) } else { r };
+            let row = index_row(&r);
+            prop_assert_eq!(row.search_text.is_some(), !gone);
+            prop_assert_eq!(row.public, !gone && a == Audience::Public);
+            prop_assert_eq!(row.audience.to_string(), a.to_string());
+        }
+    }
+}
+
+mod scope {
+    use super::*;
+
+    #[test]
+    fn the_chat_and_a_visitor_without_groups_search_the_public_table_for_public_only() {
+        for v in [Viewer::Chat, Viewer::Visitor { groups: BTreeSet::new() }] {
+            let s = search_scope(&v);
+            assert_eq!(s.table, SearchTable::Public);
+            assert_eq!(s.audiences, SearchAudiences::Only(vec![Audience::Public]));
+            assert_eq!(
+                serde_json::to_value(&s).unwrap_or_default(),
+                json!({"table": "public", "audiences": ["public"]})
+            );
+        }
+    }
+
+    #[test]
+    fn the_owner_searches_everything() {
+        let s = search_scope(&Viewer::Owner);
+        assert_eq!(
+            serde_json::to_value(&s).unwrap_or_default(),
+            json!({"table": "all", "audiences": "all"})
+        );
+    }
+
+    #[test]
+    fn a_visitor_with_groups_searches_public_and_its_own_audiences() {
+        let s = search_scope(&Viewer::Visitor {
+            groups: BTreeSet::from([group(9)]),
+        });
+        assert_eq!(s.table, SearchTable::All);
+        assert_eq!(
+            s.audiences,
+            SearchAudiences::Only(vec![
+                Audience::Public,
+                Audience::Group(group(9)),
+                Audience::Person(group(9))
+            ])
+        );
+    }
+}
+
+mod framing {
+    use super::*;
+
+    fn today() -> Date {
+        date("2026-12-16")
+    }
+
+    #[test]
+    fn with_nothing_to_show_the_answer_is_the_framing_and_licence_lines() {
+        let c = config();
+        let text = render_library(c.content_licence(), &Viewer::Chat, &[id(1)], &[], today());
+        assert_eq!(
+            text,
+            format!("{LIBRARY_FRAMING}\nContent licence: Example licence 1.0")
+        );
+        assert_eq!(
+            licence_line(c.content_licence()),
+            "Content licence: Example licence 1.0"
+        );
+    }
+
+    #[test]
+    fn the_licence_line_follows_the_framing_and_the_lessons_follow_as_before() {
+        let c = config();
+        let r = lesson(Audience::Public, 1);
+        let plain = render_lessons(&Viewer::Chat, &[id(1)], &[&r], today());
+        let framed = render_library(c.content_licence(), &Viewer::Chat, &[id(1)], &[&r], today());
+        let rest = plain.strip_prefix(LIBRARY_FRAMING).unwrap_or_default();
+        assert!(rest.starts_with("\n\nLesson "));
+        assert_eq!(
+            framed,
+            format!("{LIBRARY_FRAMING}\nContent licence: Example licence 1.0{rest}")
+        );
+        assert!(framed.contains("\nSource: Example project"));
+    }
+
+    #[test]
+    fn a_hidden_lesson_answers_as_a_missing_one() {
+        let c = config();
+        let hidden = lesson(Audience::Owner, 1);
+        let shown = render_library(c.content_licence(), &Viewer::Chat, &[id(1)], &[&hidden], today());
+        let missing = render_library(c.content_licence(), &Viewer::Chat, &[id(1)], &[], today());
+        assert_eq!(shown, missing);
+    }
+}
