@@ -27,9 +27,9 @@ mod health_parity {
         ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId, ToolManifest, ToolName,
         UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use, visible_tools_available,
     };
-    use std::collections::BTreeMap;
     use serde::Serialize;
     use serde_json::{Value, json};
+    use std::collections::BTreeMap;
 
     const REFRESH: &str =
         "COUNTERPOINT_WRITE_FIXTURES=1 cargo test -p counterpoint --test health_parity";
@@ -424,12 +424,16 @@ mod health_parity {
             (Some(NOW + 9), None, NOW),
         ] {
             let out = snapshot_use(read_at.map(secs), attempt.map(secs), secs(now), &policy());
-            cases.push(json!({"read_at": read_at, "last_attempt_at": attempt, "now": now,
-                "policy": p, "out": envelope(Ok::<_, CounterpointError>(out))}));
+            cases.push(
+                json!({"read_at": read_at, "last_attempt_at": attempt, "now": now,
+                "policy": p, "out": envelope(Ok::<_, CounterpointError>(out))}),
+            );
         }
         let (bad, error) = bad_policy();
-        cases.push(json!({"read_at": NOW, "last_attempt_at": NOW, "now": NOW, "policy": bad,
-            "out": envelope::<()>(Err(error))}));
+        cases.push(
+            json!({"read_at": NOW, "last_attempt_at": NOW, "now": NOW, "policy": bad,
+            "out": envelope::<()>(Err(error))}),
+        );
         cases
     }
 
@@ -448,16 +452,26 @@ mod health_parity {
         let all = ScopeSet::parse_oauth_string("echo:read echo:write fugue:read").unwrap();
         let mut cases = Vec::new();
         for (stored, bound) in [
-            (vec![("echo", echo()), ("fugue", fugue())], vec!["echo", "fugue"]),
-            (vec![("echo", echo()), ("fugue", echo())], vec!["echo", "fugue"]),
+            (
+                vec![("echo", echo()), ("fugue", fugue())],
+                vec!["echo", "fugue"],
+            ),
+            (
+                vec![("echo", echo()), ("fugue", echo())],
+                vec!["echo", "fugue"],
+            ),
             (vec![("echo", echo())], vec!["echo", "fugue", "tonic"]),
             (vec![("echo", echo())], vec!["fugue"]),
         ] {
-            let manifests: BTreeMap<String, String> =
-                stored.iter().map(|(m, t)| ((*m).to_string(), t.clone())).collect();
+            let manifests: BTreeMap<String, String> = stored
+                .iter()
+                .map(|(m, t)| ((*m).to_string(), t.clone()))
+                .collect();
             let ids: Vec<MotifId> = bound.iter().map(|m| motif(m)).collect();
-            let typed: BTreeMap<MotifId, String> =
-                manifests.iter().map(|(m, t)| (motif(m), t.clone())).collect();
+            let typed: BTreeMap<MotifId, String> = manifests
+                .iter()
+                .map(|(m, t)| (motif(m), t.clone()))
+                .collect();
             let (motifs, left_out) = BoundMotifs::from_snapshot(&r, &typed, &ids);
             let tools: Vec<String> = motifs
                 .visible_tools(&all)
@@ -468,8 +482,10 @@ mod health_parity {
                 "out": envelope(Ok::<_, CounterpointError>(json!({"left_out": left_out, "tools": tools})))}));
         }
         let error = MotifId::try_from("Not A Motif").unwrap_err();
-        cases.push(json!({"registry": r, "manifests": {}, "bound": ["Not A Motif"],
-            "out": envelope::<()>(Err(error))}));
+        cases.push(
+            json!({"registry": r, "manifests": {}, "bound": ["Not A Motif"],
+            "out": envelope::<()>(Err(error))}),
+        );
         cases
     }
 

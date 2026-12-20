@@ -205,7 +205,8 @@ mod acceptance {
     fn given_no_snapshot_when_any_tool_is_called_then_registry_unavailable_right_after_lockdown() {
         let echo = text("echo", "say", "echo:read");
         let r = registry_with(&[("echo", &echo)]);
-        let (bound, _) = BoundMotifs::from_snapshot(&r, &manifests(&[("echo", &echo)]), &ids(&["echo"]));
+        let (bound, _) =
+            BoundMotifs::from_snapshot(&r, &manifests(&[("echo", &echo)]), &ids(&["echo"]));
         let breakers = IsolateBreakers::default();
         let none = CallGate {
             lockdown: LockdownGate::Open,
@@ -229,7 +230,13 @@ mod acceptance {
             ..none
         };
         assert_eq!(
-            bound.check_call(&locked, &ctx("echo:read"), &tool("echo.say"), secs(NOW), &policy()),
+            bound.check_call(
+                &locked,
+                &ctx("echo:read"),
+                &tool("echo.say"),
+                secs(NOW),
+                &policy()
+            ),
             Err(CounterpointError::LockedDown)
         );
     }
@@ -256,7 +263,7 @@ mod security {
 
     #[test]
     fn given_stored_text_that_isnt_a_manifest_or_names_another_motif_when_built_then_it_is_left_out()
-    {
+     {
         let tonic = text("tonic", "ask", "tonic:read");
         let r = registry_with(&[("echo", &tonic)]);
         for stored in ["not json", tonic.as_str()] {
@@ -271,8 +278,11 @@ mod security {
     fn given_the_reserved_motif_when_built_then_it_never_routes() {
         let cadence = text("cadence", "motifs", "cadence:read");
         let r = Registry::new();
-        let (bound, _) =
-            BoundMotifs::from_snapshot(&r, &manifests(&[("cadence", &cadence)]), &ids(&["cadence"]));
+        let (bound, _) = BoundMotifs::from_snapshot(
+            &r,
+            &manifests(&[("cadence", &cadence)]),
+            &ids(&["cadence"]),
+        );
         assert!(bound.route(&tool("cadence.motifs")).is_err());
     }
 

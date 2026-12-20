@@ -14,6 +14,8 @@
 //!   breaker, counting only transport failures and timeouts.
 //! - [`motif_status_for`]: the status answer, never an oracle for Motifs
 //!   the caller can't see.
+//! - [`snapshot_use`]: when an isolate's copy of the registry is fresh,
+//!   usable, or due to be read again (CAD-0007).
 //!
 //! The ordered call check is `BoundMotifs::check_call` in `calls.rs`.
 
@@ -22,6 +24,7 @@ mod fold;
 mod policy;
 mod probe;
 mod registry;
+mod snapshot;
 mod types;
 mod view;
 
@@ -32,6 +35,7 @@ pub use fold::fold;
 pub use policy::{HealthPolicy, HealthPolicyFields, MAX_PROBE_TIMEOUT_MS};
 pub use probe::judge_probe;
 pub use registry::{HistoryEntry, MAX_HISTORY, MAX_REGISTRY_VERSION, Registry};
+pub use snapshot::{SnapshotFreshness, SnapshotUse, snapshot_use};
 pub use types::{
     HealthEvent, ManifestDigest, MotifHealth, MotifState, OwnerAction, OwnerVia, ProbeAnswer,
     ProbeOutcome, Reason, Transition,

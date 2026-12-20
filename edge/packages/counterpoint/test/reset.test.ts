@@ -5,13 +5,25 @@
 // glue refuses a stale handle), never a wrong answer; later calls answer
 // correctly. A wasm-bindgen change that breaks reset fails here, where the
 // FakeRaw test in runtime.test.ts can't see it.
-import { BoundMotifs, type Result, authorizeCall, parseManifest, signClaims, verifyClaims } from "@polyphony/counterpoint";
+import { BoundMotifs, type HealthPolicy, type Result, authorizeCall, judgeProbe, parseManifest, registryApply, signClaims, verifyClaims } from "@polyphony/counterpoint";
 import { TEST_KEY, TEST_NOW, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import * as raw from "../wasm/counterpoint_wasm.js";
 import { ECHO, signer, testKeys, value } from "./helpers";
 
 let internals = 0;
+
+/** A Health policy for building a registry in these tests. */
+const POLICY: HealthPolicy = {
+  open_after_failures: 3,
+  close_after_successes: 2,
+  probe_timeout_ms: 5000,
+  slow_probe_ms: 2000,
+  isolate_open_after: 2,
+  isolate_cool_down_secs: 30,
+  snapshot_fresh_secs: 10,
+  snapshot_max_age_secs: 60,
+};
 
 /** The answer, or Internal: what a call through a pre-reset handle may give. */
 function answersOrInternal<T>(r: Result<T>, want: Result<T>): void {
@@ -59,6 +71,18 @@ describe("security: a reset of the real WASM module", () => {
       expect(value(authorizeCall(again.manifest, "echo.say", again.verified))).toBeNull();
     },
   );
+
+  // CAD-0007: a routing table built from a registry snapshot is rebuilt from that snapshot after a reset.
+  it("keeps a routing table built from a snapshot routing after a reset", () => {
+    const digest = value(judgeProbe("echo", { Answered: { text: ECHO, latency_ms: 1 } }, POLICY));
+    if (!("Accepted" in digest)) throw new Error("echo's manifest was not accepted");
+    const registry = value(registryApply({ version: 0, motifs: {}, history: [] }, "echo", { Probe: digest }, TEST_NOW, POLICY)).registry;
+    const built = value(BoundMotifs.fromSnapshot(registry, { echo: ECHO }, ["echo"]));
+    const want = value(built.motifs.route("echo.say"));
+    raw.__wbg_reset_state();
+    answersOrInternal(built.motifs.route("echo.say"), { ok: true, value: want });
+    expect(value(built.motifs.route("echo.say"))).toEqual(want);
+  });
 
   it("never grants through a stale handle, even after repeated resets", async () => {
     const s = await setUp();
