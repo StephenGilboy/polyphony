@@ -28,6 +28,10 @@ import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
+import type { PanelAnswerCheck } from "./generated/panel_answer.ts";
+import type { PanelOutcome } from "./generated/panel_outcome.ts";
+import type { PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
+import type { PanelPolicy } from "./generated/panel_policy.ts";
 import type { PageBlocks } from "./generated/panel_page_blocks.ts";
 import type { PagePlan, PanelArgs } from "./generated/panel_page_plan.ts";
 import type { ViewerTier } from "./generated/panel_viewer_tier.ts";
@@ -45,7 +49,9 @@ import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
+import type { ToolResult } from "./generated/tool_result.ts";
 import type { UiResource } from "./generated/ui_resource.ts";
+import { utf8Length } from "@polyphony/wasm-runtime";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
 
 export type { AccessIdentity } from "./generated/access_identity.ts";
@@ -86,6 +92,14 @@ export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.
 export type { PageBlock, PageBlocks } from "./generated/panel_page_blocks.ts";
 export type { ArgValue, PagePlan, PanelArgs, PanelRead, PlanItem } from "./generated/panel_page_plan.ts";
 export type { ViewerTier } from "./generated/panel_viewer_tier.ts";
+export type { PanelAnswer, PanelAnswerCheck, PanelAnswerRefusal } from "./generated/panel_answer.ts";
+export type { PanelOutcome } from "./generated/panel_outcome.ts";
+export type { CopyAge, PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
+export type { PanelPolicy } from "./generated/panel_policy.ts";
+/** What the page read got for a Panel (CTR-0009): Answered, Refused, Opaque, Failed or NotRead. */
+export type ReadResult = PanelOutcomeInput["read"];
+/** Where a Panel is shown: on a composed page or its kind's own page. */
+export type PanelOn = PanelOutcomeInput["on"];
 
 raw.initSync({ module: wasmModule });
 const rt = new Runtime(raw);
@@ -102,6 +116,8 @@ export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
 /** The most bytes of Page Blocks' JSON checkPageBlocks, checkPageBlocksText and planPage read, and of a Panel's arguments copyKey reads (CTR-0009). */
 export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
+/** The largest byte cap of any Panel kind's answer (CTR-0009): checkPanelAnswer replaces a longer text before copying it into WASM. */
+export const MAX_PANEL_ANSWER_BYTES: number = rt.limits.max_panel_answer_bytes;
 
 const encoder = new TextEncoder();
 
@@ -1213,4 +1229,52 @@ export function copyKey(kind: string, args: PanelArgs, tier: ViewerTier): Result
   if (text === undefined) return fail(MALFORMED);
   const problem = firstProblem(rt.check(kind), rt.check(tier), rt.check(text, "pageBlocks"));
   return problem ? fail(problem) : rt.call(() => raw.copy_key(kind, text, tier));
+}
+
+// A Panel's answer can be as large as its Motif's RPC answer. A text over
+// the largest kind's cap can't be accepted, so, as boundProbeAnswer does,
+// it is replaced before any encoding by a stand-in one byte over that cap:
+// Rust still decides, in its own order (an error result, not one text, then
+// TooLarge), on a bounded copy.
+let answerStandIn: string | undefined;
+
+/** `result` with every text over MAX_PANEL_ANSWER_BYTES replaced by the fixed stand-in; otherwise `result` itself. */
+function boundPanelResult(result: ToolResult): ToolResult {
+  if (result === null || typeof result !== "object" || result.kind !== "ok" || !Array.isArray(result.content)) return result;
+  const over = (c: unknown): boolean => {
+    const t = c !== null && typeof c === "object" ? (c as { text?: unknown }).text : undefined;
+    return typeof t === "string" && t.length > MAX_PANEL_ANSWER_BYTES / 3 && utf8Length(t) > MAX_PANEL_ANSWER_BYTES;
+  };
+  if (!result.content.some(over)) return result;
+  answerStandIn ??= "x".repeat(MAX_PANEL_ANSWER_BYTES + 1);
+  const stand = answerStandIn;
+  return { ...result, content: result.content.map((c) => (over(c) ? { ...c, text: stand } : c)) };
+}
+
+/**
+ * Checks a Motif's Tool result as the answer of a Panel of kind `kind`
+ * (CTR-0009, D-382), inside Cadence's page read: `{accepted}` with the
+ * answer (its items cut to the kind's show count) and how many items it
+ * kept, or `{refused}` with a fixed code, never the answer's text. The
+ * kind must be listed byte for byte (else InvalidPanel). A not_found code
+ * from the shell's mapping and the refused code `not_found` are both the
+ * Motif's authoritative no; every other refusal is a failed read.
+ */
+export function checkPanelAnswer(kind: string, result: ToolResult): Result<PanelAnswerCheck> {
+  const text = objectText(boundPanelResult(result));
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(kind);
+  return problem ? fail(problem) : rt.call(() => raw.check_panel_answer(kind, text));
+}
+
+/**
+ * A kept Panel's outcome (CTR-0009, D-384) from the read's result, its
+ * Copy's age, its Motif's state and Lockdown (both from this request's page
+ * read, never from the Copy's time), the Viewer's tier and where it is
+ * shown, under `policy` (InvalidPanelPolicy for a zero or inverted time).
+ */
+export function panelOutcome(input: PanelOutcomeInput, policy: PanelPolicy): Result<PanelOutcome> {
+  const [i, p] = [objectText(input), objectText(policy)];
+  if (i === undefined || p === undefined) return fail(MALFORMED);
+  return rt.call(() => raw.panel_outcome(i, p));
 }

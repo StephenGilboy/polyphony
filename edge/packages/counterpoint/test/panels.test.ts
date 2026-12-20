@@ -1,12 +1,18 @@
 // CTR-0009: a Page's Panel Blocks, a planned Page and a Copy's key through
 // the package. Every case in fixtures/panels_parity.json (written by
 // counterpoint's panels_parity test from native Rust) is run through
-// checkPageBlocks (the cases that are JSON), checkPageBlocksText, planPage
-// and copyKey and must give the same answer; then the edge's own refusals
+// checkPageBlocks (the cases that are JSON), checkPageBlocksText, planPage,
+// copyKey, checkPanelAnswer and panelOutcome and must give the same answer; then the edge's own refusals
 // (size before copying, proven by watching the raw exports, and inputs that
 // can't reach Rust).
 import {
   MAX_PAGE_BLOCKS_BYTES,
+  MAX_PANEL_ANSWER_BYTES,
+  type PanelAnswerCheck,
+  type PanelOutcome,
+  type PanelOutcomeInput,
+  type PanelPolicy,
+  type ToolResult,
   type PageBlocks,
   type PagePlan,
   type PanelArgs,
@@ -14,7 +20,9 @@ import {
   type ViewerTier,
   checkPageBlocks,
   checkPageBlocksText,
+  checkPanelAnswer,
   copyKey,
+  panelOutcome,
   planPage,
 } from "@polyphony/counterpoint";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
@@ -24,6 +32,8 @@ import { errorOf, value } from "./helpers";
 type Case = { blocks: string; out: unknown };
 type PlanCase = { tier: string; blocks: string; live: string[]; registry: unknown; out: unknown };
 type CopyCase = { kind: string; args: string; tier: string; out: unknown };
+type AnswerCase = { kind: string; result: string; out: unknown };
+type OutcomeCase = { input: unknown; policy: unknown; out: unknown };
 
 // Every call that crosses into WASM, by export, with its text's length.
 const seen = vi.hoisted(() => ({ calls: [] as { fn: string; len: number }[] }));
@@ -43,6 +53,10 @@ vi.mock("../wasm/counterpoint_wasm.js", async (importOriginal) => {
     copy_key(kind: string, args: string, tier: string): string {
       seen.calls.push({ fn: "copy_key", len: args.length });
       return actual.copy_key(kind, args, tier);
+    },
+    check_panel_answer(kind: string, result: string): string {
+      seen.calls.push({ fn: "check_panel_answer", len: result.length });
+      return actual.check_panel_answer(kind, result);
     },
   };
 });
@@ -94,6 +108,74 @@ describe("parity with native Counterpoint", () => {
       ran += 1;
     }
     expect(ran).toBeGreaterThan(10);
+  });
+});
+
+describe("parity with native Counterpoint: answers and outcomes", () => {
+  it("checkPanelAnswer gives Rust's answer for every case that is a Tool result", () => {
+    let ran = 0;
+    for (const c of parity.check_panel_answer as AnswerCase[]) {
+      const result = parsed(c.result);
+      // Text that isn't JSON, and a repeated key, can't come from a ToolResult value.
+      if (result === undefined) continue;
+      expect(plain(checkPanelAnswer(c.kind, result as ToolResult))).toEqual(c.out);
+      ran += 1;
+    }
+    expect(ran).toBeGreaterThan(15);
+  });
+
+  it("panelOutcome gives Rust's answer for every case", () => {
+    const cases = parity.panel_outcome as OutcomeCase[];
+    expect(cases.length).toBeGreaterThan(15);
+    for (const c of cases) {
+      expect(plain(panelOutcome(c.input as PanelOutcomeInput, c.policy as PanelPolicy))).toEqual(c.out);
+    }
+  });
+});
+
+describe("answers and outcomes at the edge", () => {
+  const ok = (text: string): ToolResult => ({ kind: "ok", content: [{ type: "text", text }] });
+  const profile = { about: "a", as_of: "2026-12-01", profile: {}, source: "s", version: "v" };
+
+  it("gives the check in the generated type", () => {
+    const r = value(checkPanelAnswer("tonic.profile", ok(JSON.stringify(profile))));
+    expectTypeOf(r).toEqualTypeOf<PanelAnswerCheck>();
+    expect(r).toEqual({ accepted: { value: profile, items: 1 } });
+    const gone = { body: { message: "Nothing is published here." }, licence: {}, about: "a", source: "s" };
+    expect(value(checkPanelAnswer("fugue.read", ok(JSON.stringify(gone))))).toEqual({ refused: "not_found" });
+  });
+
+  it("refuses a text over the largest cap before copying it into WASM, and Rust gives TooLarge", () => {
+    const big = "x".repeat(MAX_PANEL_ANSWER_BYTES + 1000);
+    seen.calls.length = 0;
+    expect(value(checkPanelAnswer("fugue.read", ok(big)))).toEqual({ refused: "too_large" });
+    expect(value(checkPanelAnswer("fugue.read", { kind: "ok", content: [{ type: "text", text: big }, { type: "text", text: big }] }))).toEqual({
+      refused: "not_one_text",
+    });
+    // What crossed was the stand-in, one byte over the cap, never the text.
+    expect(seen.calls.map((c) => c.fn)).toEqual(["check_panel_answer", "check_panel_answer"]);
+    for (const c of seen.calls) expect(c.len).toBeLessThan(2 * (MAX_PANEL_ANSWER_BYTES + 200));
+    expect(seen.calls[0]?.len).toBeLessThan(big.length);
+    // A text at the cap crosses whole.
+    seen.calls.length = 0;
+    const at = "y".repeat(MAX_PANEL_ANSWER_BYTES);
+    expect(value(checkPanelAnswer("fugue.read", ok(at)))).toEqual({ refused: "not_json" });
+    expect(seen.calls[0]?.len).toBeGreaterThan(MAX_PANEL_ANSWER_BYTES);
+  });
+
+  it("gives the outcome in the generated type", () => {
+    const input: PanelOutcomeInput = { read: { type: "refused" }, copy: { made_at: 1, now: 2 }, state: "Online", lockdown: false, tier: "public", on: "own" };
+    const r = value(panelOutcome(input, { copy_fresh_secs: 60, copy_stale_secs: 3600 }));
+    expectTypeOf(r).toEqualTypeOf<PanelOutcome>();
+    expect(r).toEqual({ type: "withdrawn" });
+  });
+
+  it("refuses inputs that can't reach Rust unchanged", () => {
+    expect(errorOf(checkPanelAnswer("fugue.read", null as never))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(checkPanelAnswer("fugue.read", ok("\ud800")))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(checkPanelAnswer(5 as never, ok("{}")))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(panelOutcome(null as never, { copy_fresh_secs: 1, copy_stale_secs: 2 }))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(panelOutcome({} as never, null as never))).toEqual({ type: "MalformedInput" });
   });
 });
 

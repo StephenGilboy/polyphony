@@ -1,5 +1,6 @@
 //! CTR-0009 parity fixtures: the cases of `checkPageBlocks` (PR 1),
-//! `planPage` and `copyKey` (PR 2), each with the answer native
+//! `planPage` and `copyKey` (PR 2), `checkPanelAnswer` and `panelOutcome`
+//! (PR 3), each with the answer native
 //! Counterpoint gives, as the JSON envelope the WASM wrapper
 //! answers with. Committed under
 //! `edge/packages/counterpoint/test/fixtures/panels_parity.json`; the TS
@@ -22,8 +23,10 @@ mod panels_parity {
 
     use counterpoint::{
         CONTRACT_VERSION, CounterpointError, HealthEvent, HealthPolicy, HealthPolicyFields,
-        ManifestDigest, MotifId, OwnerAction, OwnerVia, PageBlocks, ProbeOutcome, Registry,
-        ToolManifest, UnixSeconds, Viewer, ViewerTier, check_page_blocks, copy_key_of, plan_page,
+        ManifestDigest, MotifId, OwnerAction, OwnerVia, PageBlocks, PanelAnswerCheck,
+        PanelBlockRefusal, PanelOutcomeInput, PanelPolicy, PanelPolicyFields, PanelVocabulary,
+        ProbeOutcome, Registry, ToolManifest, ToolResult, UnixSeconds, Viewer, ViewerTier,
+        check_page_blocks, check_panel_answer, copy_key_of, plan_page,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -222,9 +225,264 @@ mod panels_parity {
             .collect()
     }
 
+    /// What the wrapper's `check_panel_answer` answers: the kind, then the
+    /// Tool result, then the check.
+    fn answer(kind: &str, result: &str) -> Value {
+        envelope((|| {
+            let k =
+                PanelVocabulary::shipped()?
+                    .kind(kind)
+                    .ok_or(CounterpointError::InvalidPanel {
+                        why: PanelBlockRefusal::UnknownKind,
+                    })?;
+            let r: ToolResult = serde_json::from_str(result)
+                .map_err(|_| CounterpointError::MalformedPanelValue("tool result"))?;
+            Ok(PanelAnswerCheck::from(check_panel_answer(k, &r)))
+        })())
+    }
+
+    fn ok_text(text: &Value) -> String {
+        json!({"kind": "ok", "content": [{"type": "text", "text": text.to_string()}]}).to_string()
+    }
+
+    fn framed(body: Value) -> Value {
+        json!({"body": body, "licence": {"name": "n"}, "about": "a", "source": "https://example.com"})
+    }
+
+    fn answer_cases() -> Vec<Value> {
+        let post = framed(
+            json!({"slug": "hello-world", "title": "Hello", "blocks": [], "how_to_answer": "h"}),
+        );
+        let not_found = framed(json!({"message": "Nothing is published here."}));
+        let latest = |n: usize| framed(json!({"items": (0..n).collect::<Vec<_>>(), "cursor": "c"}));
+        let profile = json!({"about": "a", "as_of": "2026-12-01", "profile": {}, "source": "s", "version": "v"});
+        let mut extra = profile.clone();
+        extra["tool"] = json!("tonic.write");
+        let cases: Vec<(&str, String)> = vec![
+            ("fugue.read", ok_text(&post)),
+            ("fugue.read", ok_text(&not_found)),
+            ("fugue.read", ok_text(&framed(json!({"slug": "x"})))),
+            ("fugue.latest", ok_text(&latest(3))),
+            ("fugue.latest", ok_text(&latest(100))),
+            ("fugue.latest", ok_text(&latest(101))),
+            ("fugue.latest", ok_text(&framed(json!({"cursor": "c"})))),
+            ("tonic.profile", ok_text(&profile)),
+            ("tonic.profile", ok_text(&extra)),
+            ("tonic.profile", ok_text(&json!({"about": "a"}))),
+            ("tonic.profile", ok_text(&json!([]))),
+            ("tonic.profile", json!({"kind": "ok", "content": [{"type": "text", "text": "{"}]}).to_string()),
+            ("tonic.profile", json!({"kind": "ok", "content": [{"type": "text", "text": r#"{"about":"a","about":"b"}"#}]}).to_string()),
+            ("tonic.profile", json!({"kind": "ok", "content": [{"type": "text", "text": format!("{{\"profile\":{}{}}}", "[".repeat(40), "]".repeat(40))}]}).to_string()),
+            ("tonic.profile", json!({"kind": "ok", "content": []}).to_string()),
+            ("tonic.profile", json!({"kind": "err", "code": "internal", "message": "refused"}).to_string()),
+            ("site.chat", ok_text(&profile)),
+            ("Tonic.profile", ok_text(&profile)),
+            ("tonic.profile", "{".to_owned()),
+        ];
+        cases
+            .into_iter()
+            .map(|(k, r)| json!({"kind": k, "result": r, "out": answer(k, &r)}))
+            .collect()
+    }
+
+    /// What the wrapper's `panel_outcome` answers.
+    fn outcome(input: &Value, policy: &Value) -> Value {
+        envelope((|| {
+            let i: PanelOutcomeInput = serde_json::from_value(input.clone())
+                .map_err(|_| CounterpointError::MalformedPanelValue("panel outcome input"))?;
+            let f: PanelPolicyFields = serde_json::from_value(policy.clone())
+                .map_err(|_| CounterpointError::MalformedPanelValue("panel policy"))?;
+            Ok(i.outcome(&PanelPolicy::new(f)?))
+        })())
+    }
+
+    fn outcome_cases() -> Vec<Value> {
+        let policy = json!({"copy_fresh_secs": 60, "copy_stale_secs": 3600});
+        let input =
+            |read: Value, made: Option<u64>, state: &str, lockdown: bool, tier: &str, on: &str| {
+                json!({"read": read, "copy": made.map(|m| json!({"made_at": m, "now": 10_000})),
+                   "state": state, "lockdown": lockdown, "tier": tier, "on": on})
+            };
+        let failed = json!({"type": "failed"});
+        let cases = vec![
+            (
+                input(
+                    json!({"type": "answered", "items": 2}),
+                    None,
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    json!({"type": "answered", "items": 0}),
+                    None,
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    json!({"type": "answered", "items": 0}),
+                    None,
+                    "Online",
+                    false,
+                    "public",
+                    "own",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(9_990),
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(9_000),
+                    "Offline",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(1_000),
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(10_001),
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(9_990),
+                    "Online",
+                    false,
+                    "owner",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    json!({"type": "not_read"}),
+                    Some(9_990),
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    json!({"type": "refused"}),
+                    Some(9_990),
+                    "Online",
+                    false,
+                    "public",
+                    "own",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    json!({"type": "opaque"}),
+                    Some(9_990),
+                    "Online",
+                    false,
+                    "public",
+                    "own",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(9_990),
+                    "Disabled",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(
+                    failed.clone(),
+                    Some(9_990),
+                    "Online",
+                    true,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(failed.clone(), None, "Online", false, "public", "composed"),
+                json!({"copy_fresh_secs": 0, "copy_stale_secs": 10}),
+            ),
+            (
+                input(failed.clone(), None, "Online", false, "public", "composed"),
+                json!({"copy_fresh_secs": 10}),
+            ),
+            (
+                input(
+                    json!({"type": "answered"}),
+                    None,
+                    "Online",
+                    false,
+                    "public",
+                    "composed",
+                ),
+                policy.clone(),
+            ),
+            (
+                input(failed, None, "Online", false, "everyone", "composed"),
+                policy,
+            ),
+        ];
+        cases
+            .into_iter()
+            .map(|(i, p)| json!({"input": i, "policy": p, "out": outcome(&i, &p)}))
+            .collect()
+    }
+
     fn fixtures() -> String {
         let v = json!({
             "check_page_blocks": check_cases(),
+            "check_panel_answer": answer_cases(),
+            "panel_outcome": outcome_cases(),
             "copy_key": copy_cases(),
             "plan_page": plan_cases(),
         });
@@ -307,6 +565,64 @@ mod panels_parity {
         ] {
             assert!(
                 cases.iter().any(|c| c["out"]["error"]["type"] == json!(t)),
+                "{t}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_answer_and_outcome_cases_cover_each_answer() {
+        let v: Value = serde_json::from_str(&fixtures()).unwrap();
+        let answers = v["check_panel_answer"].as_array().unwrap();
+        assert!(
+            answers
+                .iter()
+                .any(|c| c["out"]["value"]["accepted"].is_object())
+        );
+        for code in [
+            "reads_nothing",
+            "err_result",
+            "not_one_text",
+            "too_deep",
+            "not_json",
+            "repeated_key",
+            "not_object",
+            "unknown_member",
+            "missing_member",
+            "not_found",
+            "body_shape",
+            "items_not_array",
+            "too_many_items",
+        ] {
+            assert!(
+                answers
+                    .iter()
+                    .any(|c| c["out"]["value"]["refused"] == json!(code)),
+                "{code}"
+            );
+        }
+        for t in ["InvalidPanel", "MalformedPanelValue"] {
+            assert!(
+                answers
+                    .iter()
+                    .any(|c| c["out"]["error"]["type"] == json!(t)),
+                "{t}"
+            );
+        }
+        let outcomes = v["panel_outcome"].as_array().unwrap();
+        for t in ["fresh", "stale", "note", "empty", "withdrawn", "dropped"] {
+            assert!(
+                outcomes
+                    .iter()
+                    .any(|c| c["out"]["value"]["type"] == json!(t)),
+                "{t}"
+            );
+        }
+        for t in ["InvalidPanelPolicy", "MalformedPanelValue"] {
+            assert!(
+                outcomes
+                    .iter()
+                    .any(|c| c["out"]["error"]["type"] == json!(t)),
                 "{t}"
             );
         }

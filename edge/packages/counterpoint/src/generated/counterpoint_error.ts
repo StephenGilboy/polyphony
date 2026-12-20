@@ -487,6 +487,14 @@ export type CounterpointError =
     }
   | {
       type: "InvalidViewerTier";
+    }
+  | {
+      detail: string;
+      type: "InvalidPanelPolicy";
+    }
+  | {
+      detail: string;
+      type: "MalformedPanelValue";
     };
 export type ToolName = string;
 export type Scope = string;

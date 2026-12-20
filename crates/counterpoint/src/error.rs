@@ -390,6 +390,14 @@ pub enum CounterpointError {
     /// point builds no Viewer for (v1 plans for the public tier only).
     #[error("invalid viewer tier")]
     InvalidViewerTier,
+    /// A Panel policy has a zero or inverted time (CTR-0009). Holds our own
+    /// reason only.
+    #[error("invalid panel policy: {0}")]
+    InvalidPanelPolicy(&'static str),
+    /// A Panel value crossing into Counterpoint (a Tool result, an outcome's
+    /// inputs) is not of its shape. Holds our own reason only, never input.
+    #[error("malformed panel value: {0}")]
+    MalformedPanelValue(&'static str),
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.

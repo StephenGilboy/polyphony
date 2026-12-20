@@ -433,6 +433,7 @@ mod entry_points {
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
                 "max_page_blocks_bytes": counterpoint::MAX_PAGE_BLOCKS_BYTES,
+                "max_panel_answer_bytes": counterpoint::PanelVocabulary::shipped().unwrap().max_answer_bytes(),
                 "contract_version": CONTRACT_VERSION.to_string(),
                 "max_failed_codes": MAX_FAILED_CODES,
                 "pending_lifetime_secs": PENDING_LIFETIME_SECS,

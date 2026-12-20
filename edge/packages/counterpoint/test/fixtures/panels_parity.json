@@ -194,6 +194,267 @@
       }
     }
   ],
+  "check_panel_answer": [
+    {
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": {
+          "accepted": {
+            "items": 1,
+            "value": {
+              "about": "a",
+              "body": {
+                "blocks": [],
+                "how_to_answer": "h",
+                "slug": "hello-world",
+                "title": "Hello"
+              },
+              "licence": {
+                "name": "n"
+              },
+              "source": "https://example.com"
+            }
+          }
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"blocks\\\":[],\\\"how_to_answer\\\":\\\"h\\\",\\\"slug\\\":\\\"hello-world\\\",\\\"title\\\":\\\"Hello\\\"},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "not_found"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"message\\\":\\\"Nothing is published here.\\\"},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "fugue.read",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "body_shape"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"slug\\\":\\\"x\\\"},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "fugue.latest",
+      "out": {
+        "ok": true,
+        "value": {
+          "accepted": {
+            "items": 3,
+            "value": {
+              "about": "a",
+              "body": {
+                "cursor": "c",
+                "items": [
+                  0,
+                  1,
+                  2
+                ]
+              },
+              "licence": {
+                "name": "n"
+              },
+              "source": "https://example.com"
+            }
+          }
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"cursor\\\":\\\"c\\\",\\\"items\\\":[0,1,2]},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "fugue.latest",
+      "out": {
+        "ok": true,
+        "value": {
+          "accepted": {
+            "items": 10,
+            "value": {
+              "about": "a",
+              "body": {
+                "cursor": "c",
+                "items": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9
+                ]
+              },
+              "licence": {
+                "name": "n"
+              },
+              "source": "https://example.com"
+            }
+          }
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"cursor\\\":\\\"c\\\",\\\"items\\\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99]},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "fugue.latest",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "too_many_items"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"cursor\\\":\\\"c\\\",\\\"items\\\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100]},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "fugue.latest",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "items_not_array"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"body\\\":{\\\"cursor\\\":\\\"c\\\"},\\\"licence\\\":{\\\"name\\\":\\\"n\\\"},\\\"source\\\":\\\"https://example.com\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "accepted": {
+            "items": 1,
+            "value": {
+              "about": "a",
+              "as_of": "2026-12-01",
+              "profile": {},
+              "source": "s",
+              "version": "v"
+            }
+          }
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"as_of\\\":\\\"2026-12-01\\\",\\\"profile\\\":{},\\\"source\\\":\\\"s\\\",\\\"version\\\":\\\"v\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "unknown_member"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"as_of\\\":\\\"2026-12-01\\\",\\\"profile\\\":{},\\\"source\\\":\\\"s\\\",\\\"tool\\\":\\\"tonic.write\\\",\\\"version\\\":\\\"v\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "missing_member"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "not_object"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"[]\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "not_json"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "repeated_key"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"about\\\":\\\"b\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "too_deep"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"profile\\\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "not_one_text"
+        }
+      },
+      "result": "{\"content\":[],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "err_result"
+        }
+      },
+      "result": "{\"code\":\"internal\",\"kind\":\"err\",\"message\":\"refused\"}"
+    },
+    {
+      "kind": "site.chat",
+      "out": {
+        "ok": true,
+        "value": {
+          "refused": "reads_nothing"
+        }
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"as_of\\\":\\\"2026-12-01\\\",\\\"profile\\\":{},\\\"source\\\":\\\"s\\\",\\\"version\\\":\\\"v\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "Tonic.profile",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "UnknownKind"
+          },
+          "type": "InvalidPanel"
+        },
+        "ok": false
+      },
+      "result": "{\"content\":[{\"text\":\"{\\\"about\\\":\\\"a\\\",\\\"as_of\\\":\\\"2026-12-01\\\",\\\"profile\\\":{},\\\"source\\\":\\\"s\\\",\\\"version\\\":\\\"v\\\"}\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "kind": "tonic.profile",
+      "out": {
+        "error": {
+          "detail": "tool result",
+          "type": "MalformedPanelValue"
+        },
+        "ok": false
+      },
+      "result": "{"
+    }
+  ],
   "copy_key": [
     {
       "args": "{\"slug\":\"hello\"}",
@@ -352,6 +613,419 @@
         "ok": false
       },
       "tier": "public"
+    }
+  ],
+  "panel_outcome": [
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "items": 2,
+          "type": "answered"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "fresh"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "items": 0,
+          "type": "answered"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "dropped"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "own",
+        "read": {
+          "items": 0,
+          "type": "answered"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "empty"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "fresh"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9000,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Offline",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "age_seconds": 1000,
+          "type": "stale"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 1000,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "note"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 10001,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "note"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "owner"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "note"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "not_read"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "fresh"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "own",
+        "read": {
+          "type": "refused"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "withdrawn"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "own",
+        "read": {
+          "type": "opaque"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "note"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Disabled",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "note"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": {
+          "made_at": 9990,
+          "now": 10000
+        },
+        "lockdown": true,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "ok": true,
+        "value": {
+          "type": "dropped"
+        }
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "error": {
+          "detail": "copy_fresh_secs is zero",
+          "type": "InvalidPanelPolicy"
+        },
+        "ok": false
+      },
+      "policy": {
+        "copy_fresh_secs": 0,
+        "copy_stale_secs": 10
+      }
+    },
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "error": {
+          "detail": "panel policy",
+          "type": "MalformedPanelValue"
+        },
+        "ok": false
+      },
+      "policy": {
+        "copy_fresh_secs": 10
+      }
+    },
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "answered"
+        },
+        "state": "Online",
+        "tier": "public"
+      },
+      "out": {
+        "error": {
+          "detail": "panel outcome input",
+          "type": "MalformedPanelValue"
+        },
+        "ok": false
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
+    },
+    {
+      "input": {
+        "copy": null,
+        "lockdown": false,
+        "on": "composed",
+        "read": {
+          "type": "failed"
+        },
+        "state": "Online",
+        "tier": "everyone"
+      },
+      "out": {
+        "error": {
+          "detail": "panel outcome input",
+          "type": "MalformedPanelValue"
+        },
+        "ok": false
+      },
+      "policy": {
+        "copy_fresh_secs": 60,
+        "copy_stale_secs": 3600
+      }
     }
   ],
   "plan_page": [

@@ -11,20 +11,30 @@
 //!   clamped, trimmed, case-folded or normalised, and a refusal names the
 //!   Block's position and a fixed reason, never the Page's text.
 //!
-//! Planning a page for a Viewer, checking a Panel's answer and its outcome
-//! come with the chain's later PRs.
+//! - A page is planned for a Viewer inside Cadence's page read
+//!   ([`plan_page`]); each kept Panel's answer is checked against its kind
+//!   ([`check_panel_answer`]) and its outcome decided from the read, its
+//!   Copy, Lockdown and its Motif's state ([`panel_outcome`]).
 
+mod answer;
 mod args;
 mod copy;
+mod outcome;
 mod page;
 mod plan;
+mod policy;
 mod unique;
 mod vocabulary;
 
+pub use answer::{
+    MAX_PANEL_ANSWER_DEPTH, PanelAnswer, PanelAnswerCheck, PanelAnswerRefusal, check_panel_answer,
+};
 pub use args::{ArgValue, PanelArgs, PanelBlockRefusal};
 pub use copy::{COPY_KEY_PREFIX, CopyKey, copy_key, copy_key_of};
+pub use outcome::{CopyAge, PanelOn, PanelOutcome, PanelOutcomeInput, ReadResult, panel_outcome};
 pub use page::{
     MAX_PAGE_BLOCKS, MAX_PAGE_BLOCKS_BYTES, PageBlock, PageBlocks, PagePlace, check_page_blocks,
 };
 pub use plan::{PagePlan, PanelRead, PlanItem, Viewer, ViewerTier, plan_page};
+pub use policy::{PanelPolicy, PanelPolicyFields};
 pub use vocabulary::{PanelKind, PanelVocabulary};
