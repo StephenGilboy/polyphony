@@ -38,6 +38,7 @@ const factsFor = (env, components) => ({
   signInLimits: JSON.stringify({ per_email: { count: 4, window_seconds: 1200 }, per_network: { limit: 37, period: 60 } }),
   oauthLimit: JSON.stringify({ limit: 43, period: 60 }),
   grantLimit: JSON.stringify({ limit: 41, period: 10 }),
+  healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }),
   tonicFrame: JSON.stringify({ owner: "Robin Example", about: "Tonic answers questions about Robin Example's published work.", source: "https://forge.example.org/robin/polyphony" }),
   serverName: "fixture-server",
   siteName: "Fixture Site",

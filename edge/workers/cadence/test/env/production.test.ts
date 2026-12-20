@@ -4,8 +4,13 @@
 // refuses, or none, is the one 401, and the testkit's tokens mean nothing.
 // CAD-0005 releases Cadence to production: it left
 // development/scripts/deploy/staging-only.json (tested in the deploy suite).
-import { exports } from "cloudflare:workers";
+import type { Registry } from "@polyphony/counterpoint";
+import { createExecutionContext, createScheduledController } from "cloudflare:test";
+import { env as workerEnv, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import cadence from "../../src/index.ts";
+import { REGISTRY_OBJECT } from "../../src/shell/registry/durable_object.ts";
+import { logsOf } from "../helpers.ts";
 
 const worker = (exports as unknown as { default: { fetch(r: Request): Promise<Response> } }).default;
 
@@ -39,5 +44,21 @@ describe("security: given production's bindings (Tonic alone, D-18, D-379)", () 
     expect(r.status).toBe(200);
     expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["tonic:read"]);
     expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="tonic:read"$/);
+  });
+});
+
+describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
+  it("probes production's one Motif, Tonic, and stores it in the environment's one registry, with no Echo", async () => {
+    const env = workerEnv as Record<string, unknown>;
+    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_TONIC"]);
+    const one = (env.REGISTRY as { getByName(n: string): { snapshot(): Promise<{ registry: Registry }> } }).getByName(REGISTRY_OBJECT);
+    const before = (await one.snapshot()).registry.version;
+    const { errors } = await logsOf(() => cadence.scheduled(createScheduledController({ cron: "* * * * *" }), env, createExecutionContext()));
+    expect(errors).toEqual([]);
+    const after = (await one.snapshot()).registry;
+    expect(after.version).toBeGreaterThan(before);
+    expect(Object.keys(after.motifs)).toEqual(["tonic"]);
+    expect(after.motifs.tonic).toMatchObject({ state: "Degraded", reason: "ProbeRecovered" });
+    expect(typeof after.motifs.tonic?.digest).toBe("string");
   });
 });

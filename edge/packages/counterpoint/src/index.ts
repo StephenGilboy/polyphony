@@ -118,6 +118,8 @@ export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
 export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 /** The largest byte cap of any Panel kind's answer (CTR-0009): checkPanelAnswer replaces a longer text before copying it into WASM. */
 export const MAX_PANEL_ANSWER_BYTES: number = rt.limits.max_panel_answer_bytes;
+/** The longest probe timeout a Health policy may set, in milliseconds: half of Cadence's one-minute Cron Trigger (CAD-0006, D-390). HealthPolicy validation refuses more. */
+export const MAX_PROBE_TIMEOUT_MS: number = rt.limits.max_probe_timeout_ms;
 
 const encoder = new TextEncoder();
 

@@ -26,6 +26,7 @@ export function deployConfigFor(
     lifetimes?: string | undefined;
     signInLimits?: string | undefined;
     grantLimit?: string | undefined;
+    healthPolicy?: string | undefined;
     oauthLimit?: string | undefined;
     tonicFrame?: string | undefined;
     serverName?: string | undefined;
