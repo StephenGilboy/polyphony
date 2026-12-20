@@ -568,7 +568,14 @@ mod library {
     #[test]
     fn given_framed_lessons_then_the_licence_line_follows_the_framing() {
         let lib = library();
-        let v = value(&framed_lessons(CONFIG, &chat(), &ids(&[1]), &all(&lib), TODAY, "local"));
+        let v = value(&framed_lessons(
+            CONFIG,
+            &chat(),
+            &ids(&[1]),
+            &all(&lib),
+            TODAY,
+            "local",
+        ));
         let text = v["text"].as_str().unwrap();
         assert!(text.starts_with(&format!("{LIBRARY_FRAMING}\n{LICENCE}\n\nLesson ")));
         assert!(text.contains("\nSource: Example project"));
@@ -576,7 +583,14 @@ mod library {
 
     #[test]
     fn given_nothing_published_then_the_answer_is_the_framing_and_licence_lines() {
-        let v = value(&framed_lessons(CONFIG, &chat(), &ids(&[1, 2]), "[]", TODAY, "local"));
+        let v = value(&framed_lessons(
+            CONFIG,
+            &chat(),
+            &ids(&[1, 2]),
+            "[]",
+            TODAY,
+            "local",
+        ));
         assert_eq!(v["text"], json!(format!("{LIBRARY_FRAMING}\n{LICENCE}")));
         assert_eq!(v["found"], json!([]));
     }
@@ -596,12 +610,22 @@ mod library {
     #[test]
     fn given_a_visible_id_when_framed_lookup_runs_then_the_view_and_framed_text_come_back() {
         let lib = library();
-        let v = value(&framed_lookup(CONFIG, &chat(), &id(1).to_string(), &all(&lib), TODAY, "local"));
+        let v = value(&framed_lookup(
+            CONFIG,
+            &chat(),
+            &id(1).to_string(),
+            &all(&lib),
+            TODAY,
+            "local",
+        ));
         assert_eq!(v["result"], "found");
         assert_eq!(v["view"]["id"], json!(id(1).to_string()));
         let text = v["text"].as_str().unwrap();
         assert!(text.starts_with(&format!("{LIBRARY_FRAMING}\n{LICENCE}\n\nLesson ")));
-        assert!(!text.contains(&id(2).to_string()), "no hidden superseding id");
+        assert!(
+            !text.contains(&id(2).to_string()),
+            "no hidden superseding id"
+        );
         assert!(!text.contains("zq secret"));
     }
 
@@ -613,7 +637,12 @@ mod library {
         assert_eq!(row["public"], true);
         assert_eq!(row["state"], "published");
         assert_eq!(row["themes"], json!(["ci"]));
-        assert!(row["search_text"].as_str().unwrap().contains("Public lesson"));
+        assert!(
+            row["search_text"]
+                .as_str()
+                .unwrap()
+                .contains("Public lesson")
+        );
         let owner = value(&index_row(&stored(&lib[1]), "local"));
         assert_eq!(owner["public"], false);
         assert_eq!(owner["supersedes"], json!([id(1).to_string()]));
@@ -631,7 +660,10 @@ mod library {
         let e = error(&search_words("  "));
         assert_eq!(e["type"], "Refused");
         assert_eq!(e["detail"]["argument"], "words");
-        assert_eq!(e["detail"]["problems"], json!([{"path": "$", "rule": "empty"}]));
+        assert_eq!(
+            e["detail"]["problems"],
+            json!([{"path": "$", "rule": "empty"}])
+        );
     }
 
     #[test]
@@ -660,9 +692,19 @@ mod library {
 
         #[test]
         fn given_an_unfilled_or_malformed_owner_value_then_invalid_owner() {
-            for owner in ["{{owner-subject-id}}", "", "chat", "AAAA", OTHER_ID.trim_end_matches('A')] {
+            for owner in [
+                "{{owner-subject-id}}",
+                "",
+                "chat",
+                "AAAA",
+                OTHER_ID.trim_end_matches('A'),
+            ] {
                 let c = json!({"subject": "chat", "owner": owner, "groups": []}).to_string();
-                assert_eq!(error(&search_scope(&c)), json!({"type": "InvalidOwner"}), "{owner}");
+                assert_eq!(
+                    error(&search_scope(&c)),
+                    json!({"type": "InvalidOwner"}),
+                    "{owner}"
+                );
                 let lib = library();
                 let out = framed_lookup(CONFIG, &c, &id(1).to_string(), &all(&lib), TODAY, "local");
                 assert_eq!(error(&out), json!({"type": "InvalidOwner"}));
@@ -673,7 +715,11 @@ mod library {
         fn given_a_subject_that_isnt_a_subject_id_or_chat_then_invalid_subject() {
             for subject in ["", "owner", "Chat", "AAAA"] {
                 let c = json!({"subject": subject, "owner": OWNER_ID, "groups": []}).to_string();
-                assert_eq!(error(&search_scope(&c)), json!({"type": "InvalidSubject"}), "{subject}");
+                assert_eq!(
+                    error(&search_scope(&c)),
+                    json!({"type": "InvalidSubject"}),
+                    "{subject}"
+                );
             }
         }
 
@@ -714,7 +760,10 @@ mod library {
             assert_eq!(e["type"], "Refused");
             assert_eq!(e["detail"]["argument"], "record");
             let e = error(&index_row("{\"state\":\"published\"}", "local"));
-            assert_eq!(e, json!({"type": "StoredInvalid", "detail": {"argument": "record"}}));
+            assert_eq!(
+                e,
+                json!({"type": "StoredInvalid", "detail": {"argument": "record"}})
+            );
         }
 
         #[test]
@@ -722,8 +771,14 @@ mod library {
             let caps = parse(&limits());
             let cap = |e: &str, a: &str| caps["bytes"][e][a].as_u64().unwrap() as usize;
             let over = |e: &str, a: &str| " ".repeat(cap(e, a) + 1);
-            assert_eq!(search_words(&over("search_words", "words")), oversized("search_words", "words"));
-            assert_eq!(search_scope(&over("search_scope", "caller")), oversized("search_scope", "caller"));
+            assert_eq!(
+                search_words(&over("search_words", "words")),
+                oversized("search_words", "words")
+            );
+            assert_eq!(
+                search_scope(&over("search_scope", "caller")),
+                oversized("search_scope", "caller")
+            );
             assert_eq!(
                 index_row(&over("index_row", "record"), "local"),
                 oversized("index_row", "record")
@@ -734,7 +789,8 @@ mod library {
             for (i, name) in names.iter().enumerate() {
                 let mut args = base.map(str::to_owned);
                 args[i] = over("framed_lessons", name);
-                let out = framed_lessons(&args[0], &args[1], &args[2], &args[3], &args[4], &args[5]);
+                let out =
+                    framed_lessons(&args[0], &args[1], &args[2], &args[3], &args[4], &args[5]);
                 assert_eq!(out, oversized("framed_lessons", name), "{name}");
             }
             let one = id(1).to_string();

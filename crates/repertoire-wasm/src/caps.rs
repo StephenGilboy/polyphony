@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_SEARCH_CHARS, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SKETCH_INPUT_BYTES,
-    MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES,
+    MAX_CONFIG_BYTES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS,
+    MAX_SKETCH_INPUT_BYTES, MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -25,8 +25,8 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use crate::envelope::{BindingError, answer, invalid_wire, plain, too_large};
 use crate::reading::MAX_RECORDS_PER_CALL;
 use crate::wire::{
-    ID_CHARS, MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES,
-    MAX_VIEWER_GROUPS, RANDOM_CHARS,
+    ID_CHARS, MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
+    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, RANDOM_CHARS,
 };
 
 /// The longest environment word, `production`.

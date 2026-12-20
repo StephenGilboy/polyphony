@@ -19,12 +19,12 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use repertoire_wasm::{
-        AddedSketch, Approval, BindingError, CallerWire, ContextWire, FramedLookup, EnvironmentWire, LessonsAnswer, Limits,
-        MyProposal, ProposalSummary, Proposed, Published, SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire,
-        WithdrawnRecord,
-    };
     use repertoire_core::{IndexRow, SearchScope};
+    use repertoire_wasm::{
+        AddedSketch, Approval, BindingError, CallerWire, ContextWire, EnvironmentWire,
+        FramedLookup, LessonsAnswer, Limits, MyProposal, ProposalSummary, Proposed, Published,
+        SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire, WithdrawnRecord,
+    };
     use schemars::{JsonSchema, schema_for};
 
     fn render<T: JsonSchema>() -> String {
@@ -52,7 +52,10 @@ mod schema_export {
             ("proposed.schema.json", render::<Proposed>()),
             ("published.schema.json", render::<Published>()),
             ("search_scope.schema.json", render::<SearchScope>()),
-            ("search_words_answer.schema.json", render::<SearchWordsAnswer>()),
+            (
+                "search_words_answer.schema.json",
+                render::<SearchWordsAnswer>(),
+            ),
             ("sketches_answer.schema.json", render::<SketchesAnswer>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
             ("viewer_wire.schema.json", render::<ViewerWire>()),

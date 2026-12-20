@@ -10,8 +10,8 @@ use repertoire_core::limits::{MAX_SEARCH_CHARS, MAX_SEARCH_WORDS};
 use repertoire_core::{
     Audience, Date, FlagInput, GroupId, LIBRARY_FRAMING, LessonId, NetInput, Record, RecordState,
     RepertoireConfig, Rule, SearchAudiences, SearchTable, Viewer, WithdrawalReason, check_config,
-    check_proposal, index_row, licence_line, publish, render_lessons, render_library,
-    search_scope, search_words, viewer_for, withdraw,
+    check_proposal, index_row, licence_line, publish, render_lessons, render_library, search_scope,
+    search_words, viewer_for, withdraw,
 };
 use serde_json::{Value, json};
 
@@ -126,7 +126,9 @@ mod words {
     use super::*;
 
     fn refused(text: &str) -> Rule {
-        let e = search_words(text).expect_err("refused");
+        let Err(e) = search_words(text) else {
+            unreachable!("refused")
+        };
         assert_eq!(e.path, "$");
         e.rule
     }
@@ -148,7 +150,7 @@ mod words {
         assert_eq!(refused("   "), Rule::Empty);
         assert_eq!(refused(&"a".repeat(MAX_SEARCH_CHARS + 1)), Rule::TooLong);
         assert_eq!(
-            refused(&vec!["w"; MAX_SEARCH_WORDS + 1].join(" ")),
+            refused(&["w"; MAX_SEARCH_WORDS + 1].join(" ")),
             Rule::TooMany
         );
         assert_eq!(refused("gate\tbaseline"), Rule::RefusedCharacter);
@@ -213,7 +215,11 @@ mod index {
 
     #[test]
     fn a_lesson_for_any_other_audience_stays_out_of_the_public_table() {
-        for a in [Audience::Owner, Audience::Group(group(3)), Audience::Person(group(4))] {
+        for a in [
+            Audience::Owner,
+            Audience::Group(group(3)),
+            Audience::Person(group(4)),
+        ] {
             let row = index_row(&lesson(a, 2));
             assert!(!row.public);
             assert!(row.search_text.is_some());
@@ -276,7 +282,12 @@ mod scope {
 
     #[test]
     fn the_chat_and_a_visitor_without_groups_search_the_public_table_for_public_only() {
-        for v in [Viewer::Chat, Viewer::Visitor { groups: BTreeSet::new() }] {
+        for v in [
+            Viewer::Chat,
+            Viewer::Visitor {
+                groups: BTreeSet::new(),
+            },
+        ] {
             let s = search_scope(&v);
             assert_eq!(s.table, SearchTable::Public);
             assert_eq!(s.audiences, SearchAudiences::Only(vec![Audience::Public]));
@@ -353,7 +364,13 @@ mod framing {
     fn a_hidden_lesson_answers_as_a_missing_one() {
         let c = config();
         let hidden = lesson(Audience::Owner, 1);
-        let shown = render_library(c.content_licence(), &Viewer::Chat, &[id(1)], &[&hidden], today());
+        let shown = render_library(
+            c.content_licence(),
+            &Viewer::Chat,
+            &[id(1)],
+            &[&hidden],
+            today(),
+        );
         let missing = render_library(c.content_licence(), &Viewer::Chat, &[id(1)], &[], today());
         assert_eq!(shown, missing);
     }

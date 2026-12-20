@@ -26,15 +26,16 @@ mod parity {
         publish as core_publish,
     };
     use repertoire_wasm::{
-        add_sketch, approval, check_config, framed_lessons, framed_lookup, index_row, lessons, limits, lookup, my_proposal, oversized,
-        proposal_summary, proposal_view, propose, publish, search_scope, search_words,
-        sketch_expired, sketches, themes, withdraw,
+        add_sketch, approval, check_config, framed_lessons, framed_lookup, index_row, lessons,
+        limits, lookup, my_proposal, oversized, proposal_summary, proposal_view, propose, publish,
+        search_scope, search_words, sketch_expired, sketches, themes, withdraw,
     };
     use serde_json::{Value, json};
 
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
 
-    const CALLER_CHAT: &str = r#"{"subject":"chat","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
+    const CALLER_CHAT: &str =
+        r#"{"subject":"chat","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
     const CALLER_OWNER: &str = r#"{"subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
 
     fn deployed_config() -> String {
@@ -398,7 +399,11 @@ mod parity {
                 "search_words",
                 vec![t(r#"gate NEAR( "x"#)],
             ),
-            ("search words that are only spaces", "search_words", vec![t("   ")]),
+            (
+                "search words that are only spaces",
+                "search_words",
+                vec![t("   ")],
+            ),
             (
                 "search words over their cap",
                 "search_words",
@@ -407,19 +412,32 @@ mod parity {
             (
                 "the index row of a public lesson",
                 "index_row",
-                vec![t(stored(1, "Public lesson", Audience::Public, false)), t("local")],
+                vec![
+                    t(stored(1, "Public lesson", Audience::Public, false)),
+                    t("local"),
+                ],
             ),
             (
                 "the index row of a tombstone",
                 "index_row",
                 vec![t(tombstone()), t("local")],
             ),
-            ("the chat's search scope", "search_scope", vec![t(CALLER_CHAT)]),
-            ("the Owner's search scope", "search_scope", vec![t(CALLER_OWNER)]),
+            (
+                "the chat's search scope",
+                "search_scope",
+                vec![t(CALLER_CHAT)],
+            ),
+            (
+                "the Owner's search scope",
+                "search_scope",
+                vec![t(CALLER_OWNER)],
+            ),
             (
                 "a search scope with an unfilled Owner value",
                 "search_scope",
-                vec![t(r#"{"subject":"chat","owner":"{{owner-subject-id}}","groups":[]}"#)],
+                vec![t(
+                    r#"{"subject":"chat","owner":"{{owner-subject-id}}","groups":[]}"#,
+                )],
             ),
             (
                 "framed lessons for the chat",

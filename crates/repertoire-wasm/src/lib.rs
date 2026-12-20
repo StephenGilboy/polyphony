@@ -48,8 +48,9 @@ pub use proposals::{MyProposal, ProposalSummary, Proposed};
 pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
-    CallerWire, ContextWire, MAX_CALLER_OWNER_CHARS, EnvironmentWire, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
-    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire,
+    CallerWire, ContextWire, EnvironmentWire, MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS,
+    MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire,
+    VisitorWire,
 };
 
 use envelope::answer;

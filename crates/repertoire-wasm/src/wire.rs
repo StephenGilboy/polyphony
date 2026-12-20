@@ -276,8 +276,10 @@ pub(crate) fn caller(text: &str) -> Result<Viewer, BindingError> {
     if !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.is_object()) {
         return Err(BindingError::InvalidViewer);
     }
-    let owner = OwnerSubject::try_from(wire.owner.as_str()).map_err(|_| BindingError::InvalidOwner)?;
-    let subject = Subject::try_from(wire.subject.as_str()).map_err(|_| BindingError::InvalidSubject)?;
+    let owner =
+        OwnerSubject::try_from(wire.owner.as_str()).map_err(|_| BindingError::InvalidOwner)?;
+    let subject =
+        Subject::try_from(wire.subject.as_str()).map_err(|_| BindingError::InvalidSubject)?;
     if wire.groups.len() > MAX_VIEWER_GROUPS {
         return Err(BindingError::InvalidViewer);
     }
