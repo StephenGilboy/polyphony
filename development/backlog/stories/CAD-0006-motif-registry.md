@@ -14,6 +14,7 @@ paths:
   - edge/workers/cadence/wrangler.jsonc
   - development/architecture.md
   - edge/workers/cadence/src/index.ts
+  - edge/workers/cadence/src/shell/log.ts
   - edge/workers/cadence/vitest.config.ts
   - edge/workers/cadence/test/node/**
   - edge/packages/counterpoint/src/index.ts
