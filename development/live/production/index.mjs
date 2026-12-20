@@ -122,10 +122,12 @@ export const scenarios = [
       (problems.length ? bad : good).push(`/chat answered 200${problems.length ? `: ${problems.join("; ")}` : " with the question box, a real sitekey and the chat CSP"}`);
     }
     const post = (path, body) => ctx.http.request(ctx.url(path), { method: "POST", headers: { origin: new URL(ctx.url("/")).origin, "content-type": "application/json" }, body: JSON.stringify(body) });
-    const turn = await post("/chat/turn", { model: "glm-flash", message: "Hello", history: [] });
+    const turn = await post("/chat/turn", { model: "@cf/zai-org/glm-4.7-flash", message: "Hello", history: [] });
     (turn.status === 401 && jsonOf(turn)?.error === "session" ? good : bad).push(`a turn with no session answered ${turn.status} (${jsonOf(turn)?.error ?? "none"})`);
     const session = await post("/chat/session", { turnstile: TURNSTILE_DUMMY_TOKEN });
-    (session.status === 403 && jsonOf(session)?.error === "human" && session.header("set-cookie") === null ? good : bad).push(`the dummy token answered ${session.status} (${jsonOf(session)?.error ?? "none"})${session.header("set-cookie") === null ? "" : " with a cookie"}`);
+    // Only the chat's own session cookie counts: Cloudflare may set its own (FU-825 met Access's on staging).
+    const sessionCookie = (session.header("set-cookie") ?? "").includes("__Host-overture-chat=");
+    (session.status === 403 && jsonOf(session)?.error === "human" && !sessionCookie ? good : bad).push(`the dummy token answered ${session.status} (${jsonOf(session)?.error ?? "none"})${sessionCookie ? " with a cookie" : ""}`);
     return report(bad, good);
   }),
 ];

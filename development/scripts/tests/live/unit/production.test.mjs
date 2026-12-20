@@ -19,7 +19,7 @@ function production(wrong = null) {
   const seen = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
-    seen.push({ path: u.pathname, headers: init.headers });
+    seen.push({ path: u.pathname, headers: init.headers, body: init.body });
     const p = u.pathname;
     if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", "tonic:read"] : ["tonic:read"] }, { "x-content-type-options": "nosniff" });
     if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["fugue:respond", "tonic:read", "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : ["tonic:read", "offline_access"] });
@@ -43,6 +43,8 @@ function production(wrong = null) {
       return new Response(`<main><form><textarea id="chat-question"></textarea><div class="cf-turnstile" data-sitekey="${key}"></div></form></main>`, { status: 200, headers: { "content-type": "text/html", "content-security-policy": csp, ...nosniff } });
     }
     if (p === "/chat/turn") return wrong === "chat-turn-open" ? new Response("event: text\ndata: hi\n\n", { status: 200, headers: { "content-type": "text/event-stream", ...nosniff } }) : json(401, { error: "session" }, nosniff);
+    if (p === "/chat/session" && wrong === "chat-cloudflare-cookie") return json(403, { error: "human" }, { "set-cookie": "__cf_bm=fixture; Path=/; Secure; HttpOnly", ...nosniff });
+    if (p === "/chat/session" && wrong === "chat-dummy-cookie") return json(403, { error: "human" }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff });
     if (p === "/chat/session") return wrong === "chat-dummy-accepted" ? json(200, { ok: true }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff }) : json(403, { error: "human" }, nosniff);
     return text(522); // the proxied record's discard origin
   };
@@ -91,6 +93,7 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["chat-page-csp", "production.chat", /its CSP doesn't allow Turnstile's script/],
     ["chat-turn-open", "production.chat", /a turn with no session answered 200/],
     ["chat-dummy-accepted", "production.chat", /the dummy token answered 200 \(none\) with a cookie/],
+    ["chat-dummy-cookie", "production.chat", /the dummy token answered 403 \(human\) with a cookie/],
   ]) {
     const r = await run(id, production(wrong));
     assert.equal(r.ok, false, `${wrong}: ${r.detail}`);
@@ -132,5 +135,8 @@ test("given production's chat, the smoke check posts only a session-less turn an
     assert.equal(x.headers["content-type"], "application/json");
     assert.ok(!Object.keys(x.headers).some((h) => /^cookie$/i.test(h)), x.path);
   }
+  const cf = await run("production.chat", production("chat-cloudflare-cookie"));
+  assert.equal(cf.ok, true, `a cookie of Cloudflare's own is not a session: ${cf.detail}`);
+  assert.equal(w.seen.at(-1).body, JSON.stringify({ turnstile: "XXXX.DUMMY.TOKEN.XXXX" }), "the session post carries only Cloudflare's dummy token");
   assert.doesNotMatch(r.detail, /real-sitekey|example\.test/);
 });
