@@ -178,6 +178,16 @@ test("given a job whose run holds {{fugue-config}}, it refuses at its start with
   }
 });
 
+test("given a job whose run holds {{fugue-config}} and a sound POLYPHONY_FUGUE_CONFIG with every composed source, its start check passes the variable (PR 3 review note)", () => {
+  const sources = Object.fromEntries(Object.entries(FUGUE_SOURCES).map(([k, n]) => [n, SOURCES[k]]));
+  const placeholders = new Set([FUGUE_CONFIG_PLACEHOLDER]);
+  for (const job of ["staging", "production", "production-plan"]) {
+    const env = { ...Object.fromEntries(missingFor(job, {}).map((n) => [n, "x"])), ...sources, [FUGUE_CONFIG_VAR]: raw() };
+    const problems = checkJob(job, env, { placeholders }).filter((p) => p.includes(FUGUE_CONFIG_VAR) || Object.values(FUGUE_SOURCES).some((n) => p.includes(n)));
+    assert.deepEqual(problems, [], job);
+  }
+});
+
 test("given the guard, it carries POLYPHONY_FUGUE_CONFIG and the licence request pointer from its environment to the fill, and nothing when unset", () => {
   const env = {
     POLYPHONY_STAGING_HOST: "staging.example.net",
