@@ -52,7 +52,7 @@ async function registryWith(env: Record<string, unknown>, ...steps: Step[]) {
     for (const s of steps) s(r);
   });
   const reads = { count: 0 };
-  let broken: "throw" | "hang" | "never" | null = null;
+  let broken: "throw" | "hang" | "never" | "slow" | null = null;
   const ns: RegistryNamespace = {
     getByName: () => ({
       snapshot: async () => {
@@ -60,11 +60,12 @@ async function registryWith(env: Record<string, unknown>, ...steps: Step[]) {
         if (broken === "throw") throw new Error("registry down: internal detail");
         if (broken === "hang") return new Promise((resolve) => setTimeout(resolve, 5_000));
         if (broken === "never") return new Promise(() => {});
+        if (broken === "slow") await new Promise((resolve) => setTimeout(resolve, 20));
         return stub.snapshot();
       },
     }),
   };
-  return { ns, stub, reads, breakWith: (b: "throw" | "hang" | "never" | null) => (broken = b) };
+  return { ns, stub, reads, breakWith: (b: "throw" | "hang" | "never" | "slow" | null) => (broken = b) };
 }
 
 const probe = (answers: Record<string, ProbeAnswer>): Step => (r) => void r.recordProbeRun(answers);
@@ -307,9 +308,67 @@ describe("the isolate's snapshot reads", () => {
     const [first, second] = await Promise.all([snapshotFor(env, now, 50), snapshotFor(env, now, 50)]);
     expect(realNow() - started).toBeLessThan(REGISTRY_READ_TIMEOUT_MS);
     for (const v of [first, second]) expect(v).toMatchObject({ ok: true, freshness: "Unusable", snapshot: null });
-    // A later waiter joins the same read rather than starting another.
+    // A second later, the dead read is past its timeout and abandoned; no read is due, so none starts.
     expect((await snapshotFor(env, now + 1000, 50)).ok).toBe(true);
     expect(reg.reads.count).toBe(1);
+  });
+
+  it("let concurrent first requests in a cold isolate share the first read", async () => {
+    const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
+    const reg = await registryWith(env, probe({ MOTIF_ECHO: answered(manifestOf("echo", ["echo.say"])) }));
+    reg.breakWith("slow");
+    env.REGISTRY = reg.ns;
+    const now = Date.now();
+    const views = await Promise.all([snapshotFor(env, now), snapshotFor(env, now), snapshotFor(env, now + 5)]);
+    for (const v of views) expect(v).toMatchObject({ ok: true, freshness: "Fresh" });
+    expect(reg.reads.count).toBe(1);
+  });
+
+  it("join a read in flight only within the read timeout from its start", async () => {
+    const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
+    const reg = await registryWith(env);
+    reg.breakWith("never");
+    env.REGISTRY = reg.ns;
+    const t0 = Date.now();
+    await snapshotFor(env, t0, 200);
+    // Inside the bound: joins the dead read and waits its own timeout.
+    let started = realNow();
+    await snapshotFor(env, t0 + 100, 200);
+    expect(realNow() - started).toBeGreaterThanOrEqual(150);
+    // Past the bound: the read is abandoned, so the request doesn't wait.
+    started = realNow();
+    await snapshotFor(env, t0 + 200, 200);
+    expect(realNow() - started).toBeLessThan(150);
+    expect(reg.reads.count).toBe(1);
+  });
+
+  it("never let an abandoned read's late answer replace a copy read after it", async () => {
+    const env = envWith({ MOTIF_ECHO: countingMotif(() => "").binding });
+    const older = await registryWith(env, probe({ MOTIF_ECHO: answered(manifestOf("echo", ["echo.old"])) }));
+    const newer = await registryWith(env, probe({ MOTIF_ECHO: answered(manifestOf("echo", ["echo.new"])) }));
+    let reads = 0;
+    let late: Promise<unknown> | undefined;
+    env.REGISTRY = {
+      getByName: (): SnapshotStub => ({
+        snapshot: async () => {
+          reads += 1;
+          if (reads === 1) {
+            late = new Promise((resolve) => setTimeout(resolve, 150)).then(() => older.stub.snapshot());
+            return late;
+          }
+          return newer.stub.snapshot();
+        },
+      }),
+    };
+    const t0 = Date.now();
+    expect(await snapshotFor(env, t0, 50)).toMatchObject({ snapshot: null });
+    const fresh = await snapshotFor(env, t0 + FRESH_MS, 50);
+    expect(fresh).toMatchObject({ freshness: "Fresh" });
+    await late;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const after = await snapshotFor(env, t0 + FRESH_MS + 1000, 50);
+    expect(after.ok && after.routing.motifs.route("echo.new").ok).toBe(true);
+    expect(after.ok && after.routing.motifs.route("echo.old").ok).toBe(false);
   });
 
   it("abandon a shared read that never settles, so a later due request reads again and the isolate recovers", async () => {
