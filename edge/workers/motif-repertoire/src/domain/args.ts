@@ -6,12 +6,33 @@
 // Rust's limits(), passed in by the shell, since domain code imports no
 // WASM package: a value over its cap reads nothing and never reaches WASM.
 import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
-import { TOOL_READ, TOOL_THEMES } from "./manifest.ts";
+import { TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "./manifest.ts";
 
-export type Args = { readonly tool: typeof TOOL_THEMES } | { readonly tool: typeof TOOL_READ; readonly id: string };
+export type Args =
+  | { readonly tool: typeof TOOL_THEMES }
+  | { readonly tool: typeof TOOL_SEARCH; readonly words: string; readonly themes: readonly string[] | null }
+  | { readonly tool: typeof TOOL_READ; readonly id: string };
 
 /** The caps the arguments are checked against, in UTF-8 bytes, from the binding's limits(). */
-export type ArgCaps = { readonly id: number | undefined };
+export type ArgCaps = { readonly id: number | undefined; readonly words: number | undefined };
+
+/**
+ * The most Themes one search may filter by: the vocabulary's own cap
+ * (repertoire-core's MAX_VOCABULARY), a structural bound only. Which
+ * Themes are known is the core's answer (tools.ts, knownThemes).
+ */
+export const MAX_SEARCH_THEMES = 64;
+
+/** A non-empty list of distinct well-formed strings, at most MAX_SEARCH_THEMES; each is checked against the vocabulary later. */
+function themeList(v: unknown): v is string[] {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.length <= MAX_SEARCH_THEMES &&
+    v.every((t) => typeof t === "string" && t.isWellFormed()) &&
+    new Set(v).size === v.length
+  );
+}
 
 /** A well-formed string of at most `max` UTF-8 bytes (no cap known: refused). */
 function fits(v: unknown, max: number | undefined): v is string {
@@ -31,6 +52,13 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
   switch (tool) {
     case TOOL_THEMES:
       return members(args, [], []) ? { ok: true, value: { tool } } : { ok: false };
+    case TOOL_SEARCH: {
+      const words = args["words"];
+      const themes = Object.hasOwn(args, "themes") ? args["themes"] : undefined;
+      if (!members(args, ["words", "themes"], ["words"]) || !fits(words, caps.words)) return { ok: false };
+      if (themes === undefined) return { ok: true, value: { tool, words, themes: null } };
+      return themeList(themes) ? { ok: true, value: { tool, words, themes } } : { ok: false };
+    }
     case TOOL_READ: {
       const id = args["id"];
       return members(args, ["id"], ["id"]) && fits(id, caps.id) ? { ok: true, value: { tool, id } } : { ok: false };

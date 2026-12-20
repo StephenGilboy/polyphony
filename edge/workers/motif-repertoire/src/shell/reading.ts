@@ -6,10 +6,10 @@
 // The caller is built only from the verified claims' Subject and the
 // Worker's own OWNER_SUBJECT_ID, with no Groups until REP-0011; the Viewer
 // it gives is worked out in Rust, never here (plan drift 4, FU-789).
-import { type CallerWire, framedLookup, indexRow, searchScope, themes } from "@polyphony/repertoire";
+import { type CallerWire, framedLessons, framedLookup, indexRow, searchScope, searchWords, themes } from "@polyphony/repertoire";
 import type { Served } from "../domain/config.ts";
-import { type ToolOutcome, failure, readAnswer, themesAnswer } from "../domain/tools.ts";
-import { type Audiences, READ_INCOMING_CAP, type RepertoireStore } from "./storage.ts";
+import { type ToolOutcome, UNKNOWN_THEME, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../domain/tools.ts";
+import { type Audiences, READ_INCOMING_CAP, type RepertoireStore, SEARCH_INCOMING_CAP } from "./storage.ts";
 
 /** What every Tool gets: the time read once, the environment, the Library config text, the caller and the store. */
 export type ToolContext = {
@@ -54,4 +54,40 @@ export async function readTool(ctx: ToolContext, id: string): Promise<ToolOutcom
   }
   const unique = [...new Set(records)];
   return readAnswer(framedLookup(ctx.config, ctx.caller, id, unique, dayOf(ctx.now), ctx.environment), unique.length);
+}
+
+/**
+ * repertoire.search: the core's MATCH string for the words (refused words
+ * are invalid_arguments), the Themes checked against the core's vocabulary,
+ * then one page of hits from the table and Audiences the core's
+ * search_scope names, filtered before LIMIT. For each hit, the Lessons it
+ * supersedes and the two lowest-id Lessons that supersede it, each load
+ * Audience-filtered; then the core's framed page. No hit: the framing and
+ * licence lines alone.
+ */
+export async function searchTool(ctx: ToolContext, words: string, themeFilter: readonly string[] | null): Promise<ToolOutcome> {
+  const match = searchWords(words);
+  if (!match.ok) return failure(match.error);
+  if (themeFilter !== null) {
+    const vocabulary = themes(ctx.config, ctx.environment);
+    if (!vocabulary.ok) return failure(vocabulary.error);
+    if (!knownThemes(themeFilter, vocabulary.value)) return UNKNOWN_THEME;
+  }
+  const scope = searchScope(ctx.caller);
+  if (!scope.ok) return failure(scope.error);
+  const audiences: Audiences = scope.value.audiences;
+  const hits = await ctx.store.search(scope.value.table, match.value.match, audiences, themeFilter);
+  const records: string[] = [];
+  const outgoing: string[] = [];
+  for (const hit of hits) {
+    const row = indexRow(hit.record, ctx.environment);
+    if (!row.ok) return failure(row.error);
+    records.push(hit.record);
+    outgoing.push(...row.value.supersedes);
+  }
+  records.push(...(await ctx.store.records(outgoing, audiences)));
+  for (const hit of hits) records.push(...(await ctx.store.linkers(hit.id, audiences, SEARCH_INCOMING_CAP)));
+  const unique = [...new Set(records)];
+  const ids = hits.map((h) => h.id);
+  return searchAnswer(framedLessons(ctx.config, ctx.caller, ids, unique, dayOf(ctx.now), ctx.environment), unique.length);
 }

@@ -34,6 +34,22 @@ export type Audiences = SearchScope["audiences"];
 /** The most incoming-link Records repertoire.read loads: 1 + 5 + 58 = MAX_RECORDS_PER_CALL (64). */
 export const READ_INCOMING_CAP = 58;
 
+/** The most hits one search page holds. */
+export const SEARCH_PAGE = 8;
+
+/** The most incoming-link Records loaded for each search hit: 8 + 8 * 5 + 8 * 2 = MAX_RECORDS_PER_CALL (64). */
+export const SEARCH_INCOMING_CAP = 2;
+
+/**
+ * The two full-text tables, by the name the core's search_scope gives.
+ * The SQL names one of these constants, never text from anywhere else.
+ */
+const SEARCH_TABLES = { public: "lesson_search_public", all: "lesson_search" } as const;
+export type SearchTable = keyof typeof SEARCH_TABLES;
+
+/** One search hit: a Lesson id and its stored Record. */
+export type Hit = { readonly id: string; readonly record: string };
+
 /** The "all Audiences" branch is taken only on the core's `"all"`; otherwise the words are one bound JSON parameter. */
 function audienceParams(audiences: Audiences): [number, string] {
   return audiences === "all" ? [1, "[]"] : [0, JSON.stringify(audiences)];
@@ -88,6 +104,29 @@ export class RepertoireStore {
       .bind(all, words, id, cap)
       .all<{ record: unknown }>();
     return results.flatMap((r) => (typeof r.record === "string" ? [r.record] : []));
+  }
+
+  /**
+   * One page of search hits: rows of the full-text `table` (the core's
+   * choice) that `match` (the core's quoted MATCH string) finds, joined to
+   * their `lessons` row by rowid (a full-text row with no Lesson is never a
+   * hit), whose Audience `audiences` names and, given `themes`, that have
+   * one of those Themes: both filters run before LIMIT, so hidden rows
+   * never shorten or reorder the page. Best rank first, then id.
+   */
+  async search(table: SearchTable, match: string, audiences: Audiences, themes: readonly string[] | null): Promise<Hit[]> {
+    const [all, words] = audienceParams(audiences);
+    const name = SEARCH_TABLES[table];
+    const { results } = await this.db
+      .prepare(
+        `SELECT l.id AS id, l.record AS record FROM ${name} s JOIN lessons l ON l.rowid = s.rowid ` +
+          `WHERE ${name} MATCH ?3 AND ${AUDIENCE_FILTER} ` +
+          "AND (?4 IS NULL OR l.id IN (SELECT t.id FROM lesson_themes t WHERE t.theme IN (SELECT value FROM json_each(?4)))) " +
+          "ORDER BY s.rank, l.id LIMIT ?5",
+      )
+      .bind(all, words, match, themes === null ? null : JSON.stringify(themes), SEARCH_PAGE)
+      .all<{ id: unknown; record: unknown }>();
+    return results.flatMap((r) => (typeof r.id === "string" && typeof r.record === "string" ? [{ id: r.id, record: r.record }] : []));
   }
 
   /**
