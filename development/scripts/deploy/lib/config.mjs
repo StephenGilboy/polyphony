@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ownerSubjectProblem } from "./subject.mjs";
+import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem } from "../../environments/lib/overture.mjs";
 
@@ -41,6 +41,12 @@ const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENT
 // bootstrap, checked against the Owner SubjectId before anything runs, and
 // handed to a Worker only through the 0600 bulk secret file.
 const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
+// Production's claims seed (FUG-0011, D-388): made by the bootstrap, a secret
+// of the production environment only (never production-plan or drift), read
+// by the deploy in-process to derive the claims pair, never by a child.
+const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
+// The dry run's public stand-in for it (dry-run.mjs's SECRET_STAND_INS, D-373), never a real seed.
+export const CLAIMS_SEED_STAND_IN = Buffer.alloc(32, 0x3c).toString("base64url");
 // Staging's next state passphrase, only for the minutes of a rotation
 // (OPS-0009): no root's command gets it, in any job.
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
@@ -63,7 +69,7 @@ const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...DEPLOY_CONFIG_VARS.filter((
  * infra command (rootEnv drops every job secret anyway). The process that
  * needs one reads it itself and passes it on only in a 0600 file.
  */
-export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"];
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED];
 
 /** A copy of env without the held-back secrets, for a child process. */
 export function childEnv(env) {
@@ -88,8 +94,9 @@ export const JOBS = {
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
   // once (D-170), kept here for the deploy to put into Fermata (FU-270,
   // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
-  // likewise from the bootstrap (D-206).
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // likewise from the bootstrap (D-206). Its claims seed (D-388), from the
+  // bootstrap, held only here.
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -221,6 +228,10 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`, ...retired];
   if (retired.length) return retired;
   const bad = needed.map((n) => SHAPE[n]?.(env[n]) ?? null).filter((p) => p !== null);
+  // D-388: a malformed seed refuses like a missing one, before anything runs, naming the variable only.
+  if (JOBS[job].extra.includes(CLAIMS_SEED) && parsePepper(env[CLAIMS_SEED]) === null) bad.push(`${CLAIMS_SEED} isn't 32 bytes of unpadded base64url; run the bootstrap (D-388)`);
+  // The stand-in is in the repo, so anyone could derive its pair: never a real seed.
+  else if (JOBS[job].extra.includes(CLAIMS_SEED) && env[CLAIMS_SEED] === CLAIMS_SEED_STAND_IN) bad.push(`${CLAIMS_SEED} is the dry run's public stand-in, not the bootstrap's seed; run the bootstrap with --rotate claims (D-388)`);
   if (bad.length) return bad.map((p) => `refusing to run: ${p}`);
   if (JOBS[job].deployConfig) {
     const c = readDeployConfig(env);

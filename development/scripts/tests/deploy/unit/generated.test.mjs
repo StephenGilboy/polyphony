@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { createHmac, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
+  CLAIMS_SEED,
   LABELS,
+  PRODUCTION_LABELS,
   base32Decode,
   base32Encode,
   pairKid,
@@ -16,6 +18,9 @@ import {
 } from "../../../deploy/lib/generated.mjs";
 
 const PASS = "staging-passphrase-for-tests-only";
+// Production's claims seed for these tests only (D-388): 32 bytes, unpadded base64url, made here so no file holds a key.
+const SEED = Buffer.alloc(32, 7).toString("base64url");
+const ROTATED_SEED = Buffer.alloc(32, 8).toString("base64url");
 
 // RFC 5869, written out here independently of the module under test.
 function hkdf(ikm, info, len) {
@@ -240,11 +245,95 @@ test("security: given staging without its passphrase, the claims pair is a probl
   assert.doesNotMatch(r.problems.join("\n"), new RegExp(PASS));
 });
 
-test("given production, the claims pair keeps generate-once and its refusal of a late verifier (FU-280)", () => {
-  const present = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: ["cadence", "motif-echo"], passphrase: undefined, gen });
-  assert.deepEqual(pp(present), { put: {}, problems: [] });
-  const late = planGenerated({ manifest: CLAIMS(), env: "production", existing: { cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] }, deployed: ["cadence", "motif-echo"], passphrase: undefined, gen });
-  assert.match(late.problems.join("\n"), /claims.*rotate/);
+// FUG-0011 PR 1 (D-388): production's claims pair is derived from the bootstrap's
+// production-only seed under its own label, like staging's from its passphrase.
+test("given production, the claims pair is HKDF of the seed's 32 bytes under production's own label, the same every run, written to the holder and each deployed verifier", () => {
+  assert.equal(CLAIMS_SEED, "POLYPHONY_CLAIMS_SEED");
+  assert.equal(PRODUCTION_LABELS.claims, "polyphony/production/claims/v1");
+  const deployed = ["motif-tonic", "cadence"];
+  const first = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed, claimsSeed: SEED, gen });
+  const again = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed, claimsSeed: SEED, gen });
+  assert.deepEqual(first.problems, []);
+  assert.deepEqual(again, first, "the same values every run, whatever is already there");
+  const x = publicX(hkdf(Buffer.from(SEED, "base64url"), PRODUCTION_LABELS.claims, 32));
+  const kid = pairKid("claims", x);
+  const priv = JSON.parse(first.put.cadence.CADENCE_SIGNING_KEY);
+  assert.deepEqual({ ...priv, d: undefined }, { kty: "OKP", crv: "Ed25519", kid, x, d: undefined });
+  const set = { keys: [{ kty: "OKP", crv: "Ed25519", kid, x }] };
+  for (const c of deployed) assert.deepEqual(JSON.parse(first.put[c].CADENCE_VERIFYING_KEYS), set, c);
+  assert.equal(first.put["motif-echo"], undefined, "Echo isn't deployed to production, so it gets nothing");
+  // A signature by the private half verifies with the public set a Motif gets.
+  const sig = sign(null, Buffer.from("claims"), createPrivateKey({ key: priv, format: "jwk" }));
+  assert.ok(verify(null, Buffer.from("claims"), createPublicKey({ key: set.keys[0], format: "jwk" }), sig));
+});
+
+test("given a production run that changes none of the pair's users, the pair isn't written again; one new, changed or stale user writes it to all", () => {
+  const all = ["motif-tonic", "cadence"];
+  const liveSource = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed: all, claimsSeed: SEED, gen }).source;
+  const same = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: all, current: all, liveSource, claimsSeed: SEED, gen });
+  assert.deepEqual(pp(same), { put: {}, problems: [] });
+  const changed = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: all, current: ["cadence"], liveSource, claimsSeed: SEED, gen });
+  assert.deepEqual(Object.keys(changed.put).sort(), ["cadence", "motif-tonic"]);
+  const stale = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: all, current: all, liveSource: { ...liveSource, "motif-tonic": "AAAAAAAAAAA" }, claimsSeed: SEED, gen });
+  assert.deepEqual(Object.keys(stale.put).sort(), ["cadence", "motif-tonic"]);
+  // The first run after PR 1: production's Cadence and Tonic hold a generated pair, and their live versions carry no claims fingerprint.
+  const before = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: all, current: all, liveSource: {}, claimsSeed: SEED, gen });
+  assert.deepEqual(Object.keys(before.put).sort(), ["cadence", "motif-tonic"], "the generated pair is replaced by the derived one at once");
+});
+
+test("given a Motif that joins production later (Fugue, Antiphon, Repertoire), it gets the same public set its holder already signs with, and its holder needn't be redeployed (FU-743 doesn't apply)", () => {
+  const m = manifest({ ...CLAIMS().workers, "motif-fugue": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }] });
+  const earlier = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed: ["motif-tonic", "cadence"], claimsSeed: SEED, gen });
+  const later = planGenerated({ manifest: m, env: "production", existing: ALL_PRESENT, deployed: ["motif-fugue"], claimsSeed: SEED, gen });
+  assert.deepEqual(later.problems, []);
+  assert.deepEqual(Object.keys(later.put), ["motif-fugue"], "only the new Motif is written");
+  assert.equal(later.put["motif-fugue"].CADENCE_VERIFYING_KEYS, earlier.put["motif-tonic"].CADENCE_VERIFYING_KEYS);
+});
+
+test("security: staging's and production's labels differ, so the same bytes as staging's passphrase and as production's seed make two different pairs", () => {
+  assert.notEqual(PRODUCTION_LABELS.claims, LABELS.claims);
+  const stg = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence"], passphrase: SEED, gen });
+  const prd = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed: ["cadence"], claimsSeed: SEED, gen });
+  assert.notEqual(JSON.parse(stg.put.cadence.CADENCE_SIGNING_KEY).x, JSON.parse(prd.put.cadence.CADENCE_SIGNING_KEY).x);
+});
+
+test("security: production never derives its pair from a state passphrase: with the passphrase and no seed, nothing is put", () => {
+  const r = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed: ["cadence", "motif-tonic"], passphrase: PASS, gen });
+  assert.deepEqual(r.put, {});
+  assert.match(r.problems.join("\n"), /POLYPHONY_CLAIMS_SEED/);
+});
+
+test("security: given production without its seed, or a malformed one, the pair is a problem naming the variable only, and nothing is put", () => {
+  const padded = `${SEED}=`;
+  const short = Buffer.alloc(31, 7).toString("base64url");
+  const trailing = `${SEED.slice(0, 42)}B`; // non-zero trailing bits: not the round trip of 32 bytes
+  for (const claimsSeed of [undefined, "", "not-a-seed", padded, short, trailing, Buffer.alloc(32, 7).toString("base64")]) {
+    const r = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed: ["cadence", "motif-tonic"], claimsSeed, gen });
+    assert.deepEqual(r.put, {}, String(claimsSeed));
+    assert.deepEqual(r.masks, [], String(claimsSeed));
+    assert.match(r.problems.join("\n"), /pair claims: .*POLYPHONY_CLAIMS_SEED.*isn't 32 bytes of unpadded base64url/, String(claimsSeed));
+    if (claimsSeed) assert.ok(!r.problems.join("\n").includes(claimsSeed), "the problem never quotes the value");
+  }
+});
+
+test("given production's seed rotated by the bootstrap (--rotate claims), a run of the same commit writes the new pair to every user and skips none", () => {
+  const all = ["motif-tonic", "cadence"];
+  const live = planGenerated({ manifest: CLAIMS(), env: "production", existing: {}, deployed: all, claimsSeed: SEED, gen });
+  const r = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: all, current: all, liveSource: live.source, claimsSeed: ROTATED_SEED, gen });
+  assert.deepEqual(Object.keys(r.put).sort(), ["cadence", "motif-tonic"]);
+  for (const c of all) assert.notEqual(r.source[c], live.source[c], `${c}'s fingerprint changes, so its tagged version is redeployed`);
+  assert.notEqual(JSON.parse(r.put.cadence.CADENCE_SIGNING_KEY).x, JSON.parse(live.put.cadence.CADENCE_SIGNING_KEY).x);
+});
+
+test("security: the derived pair's private value and every half written are listed to be masked, and only the kid is safe to show", () => {
+  for (const [env, inputs] of [["production", { claimsSeed: SEED }], ["staging", { passphrase: PASS }]]) {
+    const r = planGenerated({ manifest: CLAIMS(), env, existing: {}, deployed: ["motif-tonic", "cadence"], ...inputs, gen });
+    const priv = JSON.parse(r.put.cadence.CADENCE_SIGNING_KEY);
+    assert.ok(r.masks.includes(priv.d), env);
+    assert.ok(r.masks.includes(r.put.cadence.CADENCE_SIGNING_KEY), env);
+    for (const c of ["motif-tonic", "cadence"]) assert.ok(r.masks.includes(r.put[c].CADENCE_VERIFYING_KEYS), `${env}: ${c}`);
+    assert.ok(!r.masks.some((m) => m === priv.kid), `${env}: the kid isn't masked`);
+  }
 });
 
 test("given staging's derived claims pair, a signature by its private half verifies with the public set a verifier gets", () => {
@@ -388,7 +477,7 @@ const PROFILE_PAIR = () =>
 
 test("given Tonic's tonic-profile pair, every environment generates it once: Tonic gets the private key and its own public set under one kid", () => {
   for (const env of ["staging", "production"]) {
-    const r = planGenerated({ manifest: PROFILE_PAIR(), env, existing: {}, deployed: ["motif-tonic", "cadence"], passphrase: PASS, gen });
+    const r = planGenerated({ manifest: PROFILE_PAIR(), env, existing: {}, deployed: ["motif-tonic", "cadence"], passphrase: PASS, claimsSeed: SEED, gen });
     assert.deepEqual(r.problems, [], env);
     const priv = JSON.parse(r.put["motif-tonic"].TONIC_SIGNING_KEY);
     const set = JSON.parse(r.put["motif-tonic"].PUBLISH_VERIFYING_KEYS);

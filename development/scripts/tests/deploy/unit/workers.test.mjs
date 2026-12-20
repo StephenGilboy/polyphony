@@ -315,14 +315,14 @@ const CLAIMS_MANIFEST = readManifest({
 });
 
 /** A Cloudflare that remembers: a tagged deploy sets the live tag, an untagged one clears it, a put secret stays. */
-function liveFakes({ failBulkOn } = {}) {
+function liveFakes({ failBulkOn, env = "staging" } = {}) {
   const tags = {};
   const messages = {};
   const secrets = {};
   const puts = [];
   const deploys = [];
   const guard = (component, args) => {
-    const script = `polyphony-${component}-staging`;
+    const script = `polyphony-${component}-${env}`;
     if (args[0] === "deploy") {
       const t = args.indexOf("--tag");
       tags[script] = t >= 0 ? args[t + 1] : "";
@@ -356,6 +356,60 @@ test("security: given a staging run whose secret write fails on Cadence after Ec
   assert.deepEqual(g.puts.map(([c]) => c), ["motif-echo", "cadence"]);
   const x = (s) => JSON.parse(s).x ?? JSON.parse(s).keys[0].x;
   assert.equal(x(g.puts[0][1].CADENCE_VERIFYING_KEYS), x(g.puts[1][1].CADENCE_SIGNING_KEY));
+});
+
+// FUG-0011 PR 1 (D-388): production's claims pair is derived from its seed, so it behaves as staging's does.
+const PRODUCTION_CLAIMS = readManifest({
+  workers: {
+    cadence: [
+      { name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" },
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    ],
+    "motif-tonic": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+  },
+});
+const SEED = Buffer.alloc(32, 0x31).toString("base64url");
+
+test("security: given a production run that stops after Tonic (Motifs first) took the new pair and before Cadence did, an approved re-run of the same commit writes the same pair to both", async () => {
+  const f = liveFakes({ failBulkOn: new Set(["cadence"]), env: "production" });
+  const run = (g) => deployWorkers({ components: ["motif-tonic", "cadence"], env: "production", sha: SHA, guard: g.guard, api: g.api, manifest: PRODUCTION_CLAIMS, claimsSeed: SEED });
+  await assert.rejects(run(f), /cadence: wrangler secret bulk failed/);
+  assert.deepEqual(f.puts.map(([c]) => c), ["motif-tonic"], "Tonic holds the new verifier; Cadence still signs with the old key");
+  assert.equal(f.tags["polyphony-motif-tonic-production"], SHA);
+  assert.notEqual(f.tags["polyphony-cadence-production"], SHA);
+  const g = liveFakes({ env: "production" });
+  Object.assign(g.tags, f.tags);
+  Object.assign(g.messages, f.messages);
+  Object.assign(g.secrets, f.secrets, { cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] });
+  const rerun = await run(g);
+  assert.deepEqual(rerun.deployed, ["motif-tonic", "cadence"], "no Worker is skipped: Cadence isn't tagged, so the pair goes to every user");
+  const x = (s) => JSON.parse(s).x ?? JSON.parse(s).keys[0].x;
+  const byC = Object.fromEntries(g.puts);
+  assert.equal(x(byC["motif-tonic"].CADENCE_VERIFYING_KEYS), x(byC.cadence.CADENCE_SIGNING_KEY));
+  assert.equal(byC["motif-tonic"].CADENCE_VERIFYING_KEYS, f.puts[0][1].CADENCE_VERIFYING_KEYS, "the same pair as the stopped run's");
+});
+
+test("security: given production's derived pair, its private value and each half are masked before any wrangler call that deploys or writes", async () => {
+  const order = [];
+  const f = fakes();
+  const guard = (c, args) => (order.push(`guard ${args[0]} ${args[1] ?? ""}`), f.guard(c, args));
+  await deployWorkers({ components: ["motif-tonic", "cadence"], env: "production", sha: SHA, guard, api: f.api, manifest: PRODUCTION_CLAIMS, claimsSeed: SEED, mask: (v) => order.push(`mask ${v}`) });
+  const firstWrite = order.findIndex((l) => /^guard (deploy|secret bulk)/.test(l));
+  const masked = order.slice(0, firstWrite).filter((l) => l.startsWith("mask ")).map((l) => l.slice(5));
+  const [cadence] = f.files.filter((p) => p.CADENCE_SIGNING_KEY);
+  assert.ok(masked.includes(JSON.parse(cadence.CADENCE_SIGNING_KEY).d), "d is masked");
+  assert.ok(masked.includes(cadence.CADENCE_SIGNING_KEY));
+  for (const p of f.files) assert.ok(masked.includes(p.CADENCE_VERIFYING_KEYS));
+  assert.ok(!masked.includes(SEED), "the seed itself is masked by the job's first step, not here");
+});
+
+test("security: given production without its claims seed, the deploy refuses before any wrangler call that deploys or writes, naming the variable only", async () => {
+  const f = fakes();
+  await assert.rejects(
+    deployWorkers({ components: ["motif-tonic", "cadence"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: PRODUCTION_CLAIMS, passphrase: SENTINEL_PASS }),
+    /generated secrets: pair claims: .*POLYPHONY_CLAIMS_SEED/,
+  );
+  assert.ok(!f.calls.some((c) => c[1] === "deploy" || c[2] === "bulk"), JSON.stringify(f.calls));
 });
 
 test("given a deploy that writes secrets, the version before the write carries no tag and the one after carries the commit's", async () => {

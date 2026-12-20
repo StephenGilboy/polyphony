@@ -316,6 +316,7 @@ mod security {
                 public_post(&i, &s, &s, &s, &c),
                 public_note(&s, &c),
                 not_found(&c),
+                latest_empty(&c),
                 acknowledgement(&c),
                 featured_list(&s, &c),
                 feature(&s, &c),
@@ -1894,6 +1895,8 @@ mod acceptance {
             value(&not_found(&c))["body"]["message"],
             json!(fugue_core::NOT_FOUND_MESSAGE)
         );
+        // FUG-0011: nothing published yet is an empty page with no cursor.
+        assert_eq!(value(&latest_empty(&c))["body"], json!({"items": []}));
         assert_eq!(
             value(&acknowledgement(&c))["body"]["message"],
             json!(fugue_core::ACKNOWLEDGEMENT_MESSAGE)

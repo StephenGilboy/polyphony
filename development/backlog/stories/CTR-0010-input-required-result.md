@@ -28,7 +28,7 @@ depends_on: [CTR-0004]
 decisions: [D-24, D-92]
 blocked_by_oq: []
 acceptance:
-  - "HUMAN, first: a real Claude Code session completes an MCP 2026-07-28 form-elicitation input-required round trip (form shown, accepted, retried with inputResponses and the requestState) against a throwaway stub MCP server; if it can't, the builder stops and asks the Owner before building on"
+  - "HUMAN, first: a real Claude Code session completes an MCP 2026-07-28 form-elicitation input-required round trip (form shown, accepted, retried with inputResponses and the requestState) against a throwaway stub MCP server; if it can't, the builder stops and asks the Owner before building on; the result (Claude Code version, what the form showed, accepted or not) is recorded in CTR-0010's PR notes under Surprises"
   - "Counterpoint's ToolResult gains an input-required variant holding form-mode elicitation requests (keyed, as MCP 2026-07-28 inputRequests) and an opaque requestState, in Contract version 0.2.1 (same compatibility class as 0.2.0); a manifest or result without it serialises exactly as before apart from the version string, and Counterpoint renders a checked one as MCP's InputRequiredResult"
   - "A form request is checked as flat fields only: booleans, integers (within the JavaScript safe range), bounded strings with no format, and titled single-choice options, each with a title; with message and size limits; and no link (`://`, or `www.` or a URL scheme at a token start), control or bidi text anywhere in it"
   - "The retried call's inputResponses and requestState are a closed wire type a Motif reads through the binding; unknown response keys are ignored, as the spec asks, and a decline or cancel without content reads as Declined or Cancelled"

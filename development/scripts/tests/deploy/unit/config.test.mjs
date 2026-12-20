@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -161,7 +161,9 @@ const FIXTURE = {
   POLYPHONY_OWNER_DISPLAY_NAME: "Fixture Owner", POLYPHONY_SITE_NAME: "Fixture Site", POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.net",
   POLYPHONY_LICENCE_HOLDER: "Fixture Owner", POLYPHONY_CONTENT_LICENCE: "Fixture licence", POLYPHONY_LICENCE_REQUEST_POINTER: "Fixture pointer",
 };
-const agreeing = (job) => ({ ...full(job), ...FIXTURE, POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id });
+// Production's claims seed (D-388), well-formed, made here so no file holds one.
+const SEED = Buffer.alloc(32, 0x11).toString("base64url");
+const agreeing = (job) => ({ ...full(job), ...FIXTURE, POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id, ...(job === "production" ? { POLYPHONY_CLAIMS_SEED: SEED } : {}) });
 
 test("security: given each job, only staging and production hold the Subject pepper, as a secret (so it is masked first) that the job requires", () => {
   for (const job of Object.keys(JOBS)) {
@@ -189,8 +191,8 @@ test("security: given a root's command, the Subject pepper and the Owner TOTP se
   }
 });
 
-test("security: given a job's environment, childEnv drops exactly the Subject pepper and the Owner TOTP secret", () => {
-  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
+test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret and production's claims seed", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
   const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t" };
   const out = childEnv(env);
   for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
@@ -263,4 +265,65 @@ test("security: given production's launch release lists, the production job refu
     const p = checkJob("production", env, { placeholders });
     assert.match(p[0], new RegExp(`^refusing to run: .*\\b${n}\\b.* not set`), n);
   }
+});
+
+// FUG-0011 PR 1 (D-388): production's claims seed reaches the production job alone, and no child of it.
+test("security: given each job, only production holds the claims seed, as a secret it requires (masked first); production-plan, drift and staging never do", () => {
+  for (const job of Object.keys(JOBS)) {
+    const holds = job === "production";
+    assert.equal(secretNames(job).includes("POLYPHONY_CLAIMS_SEED"), holds, job);
+    assert.equal(missingFor(job, {}).includes("POLYPHONY_CLAIMS_SEED"), holds, job);
+  }
+  assert.ok(!PLAN_MIRRORED_VARS.includes("POLYPHONY_CLAIMS_SEED"));
+});
+
+test("security: given settings.json, the claims seed is a secret of the production environment only, never a variable or a repository secret", () => {
+  const settings = JSON.parse(readFileSync(join(ROOT, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const [env, e] of Object.entries(settings.environments)) {
+    assert.equal(e.secrets.includes("POLYPHONY_CLAIMS_SEED"), env === "production", env);
+    assert.ok(!(e.variables ?? []).includes("POLYPHONY_CLAIMS_SEED"), env);
+  }
+  assert.ok(!(settings.secrets ?? []).includes("POLYPHONY_CLAIMS_SEED"));
+});
+
+test("security: given the deploy workflow, only the production job's step reads the claims seed", () => {
+  const wf = readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8");
+  const uses = wf.split("\n").filter((l) => l.includes("secrets.POLYPHONY_CLAIMS_SEED"));
+  assert.equal(uses.length, 1, "named once");
+  const jobs = wf.split(/\n(?=  [a-z][a-z-]*:\n)/);
+  const holders = jobs.filter((j) => j.includes("secrets.POLYPHONY_CLAIMS_SEED")).map((j) => j.match(/^\s*([a-z][a-z-]*):/)[1]);
+  assert.deepEqual(holders, ["production"]);
+});
+
+test("security: given the production job, the claims seed is in no root's environment and no child's (childEnv), under its name or as a value", () => {
+  const env = agreeing("production");
+  for (const root of Object.keys(JOBS.production.roots)) {
+    const r = rootEnv("production", root, env);
+    assert.equal(r.ok, true, root);
+    assert.equal(r.env.POLYPHONY_CLAIMS_SEED, undefined, root);
+    assert.ok(!Object.values(r.env).includes(SEED), `${root}: the seed under another name`);
+  }
+  const child = childEnv(env);
+  assert.equal(child.POLYPHONY_CLAIMS_SEED, undefined);
+  assert.ok(!Object.values(child).includes(SEED));
+});
+
+test("security: given the production job without its claims seed, or a malformed one, the check refuses before anything runs, naming the variable only", () => {
+  const { POLYPHONY_CLAIMS_SEED: _, ...without } = agreeing("production");
+  assert.match(checkJob("production", without).join("\n"), /POLYPHONY_CLAIMS_SEED not set/);
+  for (const bad of ["not-a-seed!", `${SEED}=`, Buffer.alloc(31, 1).toString("base64url"), Buffer.alloc(32, 0x11).toString("base64")]) {
+    const p = checkJob("production", { ...agreeing("production"), POLYPHONY_CLAIMS_SEED: bad });
+    assert.match(p.join("\n"), /refusing to run: POLYPHONY_CLAIMS_SEED isn't 32 bytes of unpadded base64url/, bad);
+    assert.ok(!p.join("\n").includes(bad), "never the value");
+  }
+  assert.deepEqual(checkJob("production", agreeing("production")), []);
+  assert.deepEqual(checkJob("staging", agreeing("staging")), [], "staging needs no seed");
+});
+
+test("security: given the production job with the dry run's public stand-in as its claims seed, the check refuses, naming the variable only (review note 1)", async () => {
+  const { SECRET_STAND_INS } = await import("../../../deploy/lib/dry-run.mjs");
+  assert.equal(SECRET_STAND_INS.POLYPHONY_CLAIMS_SEED, CLAIMS_SEED_STAND_IN, "one stand-in, shared");
+  const p = checkJob("production", { ...agreeing("production"), POLYPHONY_CLAIMS_SEED: CLAIMS_SEED_STAND_IN });
+  assert.match(p.join("\n"), /refusing to run: POLYPHONY_CLAIMS_SEED is the dry run's public stand-in/);
+  assert.ok(!p.join("\n").includes(CLAIMS_SEED_STAND_IN));
 });
