@@ -423,16 +423,25 @@ const ROTATED_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0002"].join("");
 
 test("given production, the Turnstile row puts the widget's secret, a later deploy puts nothing, and a new widget secret is put again", () => {
   const m = manifest({ fermata: TURNSTILE_ROW });
-  const first = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, turnstileSecret: WIDGET_SECRET, gen });
+  const first = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, turnstileSecrets: { fermata: WIDGET_SECRET }, gen });
   assert.deepEqual(pp(first), { put: { fermata: { TURNSTILE_SECRET: WIDGET_SECRET } }, problems: [] });
-  const again = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: WIDGET_SECRET, gen });
+  const again = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecrets: { fermata: WIDGET_SECRET }, gen });
   assert.deepEqual(pp(again), { put: {}, problems: [] });
-  const rotated = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: ROTATED_SECRET, gen });
+  const rotated = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecrets: { fermata: ROTATED_SECRET }, gen });
   assert.deepEqual(pp(rotated), { put: { fermata: { TURNSTILE_SECRET: ROTATED_SECRET } }, problems: [] });
 });
 
+test("security: given two Workers with Turnstile rows (OVT-0007), each gets its own widget's secret and never the other's (D-46)", () => {
+  const m = manifest({ fermata: TURNSTILE_ROW, overture: [{ name: "CHAT_TURNSTILE_SECRET", kind: "turnstile-secret" }] });
+  const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata", "overture"], existing: {}, turnstileSecrets: { fermata: WIDGET_SECRET, overture: ROTATED_SECRET }, gen });
+  assert.deepEqual(pp(r), { put: { fermata: { TURNSTILE_SECRET: WIDGET_SECRET }, overture: { CHAT_TURNSTILE_SECRET: ROTATED_SECRET } }, problems: [] });
+  const missing = planGenerated({ manifest: m, env: "production", deployed: ["fermata", "overture"], existing: {}, turnstileSecrets: { fermata: WIDGET_SECRET }, gen });
+  assert.deepEqual(missing.put, {});
+  assert.match(missing.problems.join(), /overture\.CHAT_TURNSTILE_SECRET: production's overture Turnstile secret \(the overture_turnstile_secret output\) is missing/);
+});
+
 test("given staging, the Turnstile row puts nothing and needs nothing: staging's pair is the committed test pair (D-267)", () => {
-  const r = planGenerated({ manifest: manifest({ fermata: TURNSTILE_ROW }), env: "staging", deployed: ["fermata"], existing: {}, passphrase: PASS, turnstileSecret: WIDGET_SECRET, gen });
+  const r = planGenerated({ manifest: manifest({ fermata: TURNSTILE_ROW }), env: "staging", deployed: ["fermata"], existing: {}, passphrase: PASS, turnstileSecrets: { fermata: WIDGET_SECRET }, gen });
   assert.deepEqual(pp(r), { put: {}, problems: [] });
 });
 
@@ -440,9 +449,9 @@ test("security: given production without the widget's secret, a malformed one or
   const m = manifest({ fermata: [...TURNSTILE_ROW, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
   const testSecret = ["1x", "0".repeat(31), "AA"].join("");
   for (const bad of [undefined, "", "short", `${WIDGET_SECRET} `, testSecret]) {
-    const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, turnstileSecret: bad, gen });
+    const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, turnstileSecrets: { fermata: bad }, gen });
     assert.deepEqual(r.put, {}, String(bad));
-    assert.match(r.problems.join(), /fermata\.TURNSTILE_SECRET: production's Turnstile secret/);
+    assert.match(r.problems.join(), /fermata\.TURNSTILE_SECRET: production's fermata Turnstile secret/);
     assert.ok(!r.problems.join().includes("FixtureWidget") && !r.problems.join().includes(testSecret), "a problem quotes the secret");
   }
 });

@@ -198,14 +198,23 @@ const withLevel = (component, env, extra) => {
   return i;
 };
 
-test("given a staging-only binding kind the check doesn't know (ai), when the check runs, then it fails naming the Worker and the key, and no allowed entry can excuse it", () => {
-  const ds = differences(parityFacts(withLevel("cadence", "staging", { ai: { binding: "AI" } })));
+test("given a staging-only binding kind the check doesn't know (vectorize), when the check runs, then it fails naming the Worker and the key, and no allowed entry can excuse it", () => {
+  const ds = differences(parityFacts(withLevel("cadence", "staging", { vectorize: [{ binding: "INDEX", index_name: "x" }] })));
   const d = ds.find((x) => x.kind === "unknown");
-  assert.match(d.subject, /^cadence ai: a staging setting the parity check doesn't know/);
+  assert.match(d.subject, /^cadence vectorize: a staging setting the parity check doesn't know/);
   const j = judge(ds, [{ ...d, why: "try to excuse it", ref: "D-18" }], () => true);
   assert.equal(j.invalid.length, 1);
   assert.ok(j.unexplained.some((x) => x.kind === "unknown"));
-  assert.match(renderMarkdown(parityFacts(withLevel("cadence", "staging", { ai: { binding: "AI" } })), j), /## Settings the check doesn't know/);
+  assert.match(renderMarkdown(parityFacts(withLevel("cadence", "staging", { vectorize: [{ binding: "INDEX", index_name: "x" }] })), j), /## Settings the check doesn't know/);
+});
+
+test("given Workers AI (D-387), it is compared as a binding: on staging only it is a difference, and the same binding on both sides is none", () => {
+  const one = differences(parityFacts(withLevel("cadence", "staging", { ai: { binding: "AI" } })));
+  assert.ok(!one.some((x) => x.kind === "unknown"));
+  assert.ok(subjects(one, "binding").includes("cadence ai AI: staging only"), JSON.stringify(subjects(one, "binding")));
+  const i = withLevel("cadence", "staging", { ai: { binding: "AI" } });
+  i.configs.cadence.env.production.ai = { binding: "AI" };
+  assert.ok(!differences(parityFacts(i)).some((x) => x.subject.includes(" ai ")));
 });
 
 test("given workers_dev on production only, or compatibility_flags that differ, when the check runs, then each is a setting difference and no value appears", () => {
