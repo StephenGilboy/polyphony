@@ -35,6 +35,7 @@ import {
   type CallAnswer,
   INVALID,
   type Outcome,
+  REFUSAL,
   type ParsedArgs,
   callShapeOk,
   authorizationRefusal,
@@ -144,10 +145,16 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
     // The caller: the verified Subject, the Worker's own Owner value, and no
     // Groups until REP-0011. Never anything from the arguments.
     caller: { subject: verified.value.claims.subject, owner: ownerValue(env.OWNER_SUBJECT_ID), groups: [] },
+    // Who the verified claims name, for Repertoire's Audit log and the
+    // client label (REP-0005): never anything from the arguments.
+    who: { subject: verified.value.claims.subject, grant: verified.value.claims.grant, request: verified.value.claims.request },
     store: config.store,
   };
   const ran = await domain.runTool(args.value, ctx);
-  return { answer: { ...toolAnswer(ran.result), reason: ran.reason }, counts: ran.counts };
+  // A Tool's own refusal (a curation call from anyone but the Owner) is the
+  // same fixed "refused" as Counterpoint's, and logged as refused.
+  const answered = ran.result === REFUSAL ? refusedFor(ran.reason ?? "refused") : { ...toolAnswer(ran.result), reason: ran.reason };
+  return { answer: answered, counts: ran.counts };
 }
 
 /**
