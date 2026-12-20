@@ -1,7 +1,7 @@
 ---
 id: FU-702
-picked_up_by: "FUG-0011"
-release: FUG-0011
+picked_up_by: "FUG-0015"
+release: FUG-0015
 status: "open"
 ---
 
