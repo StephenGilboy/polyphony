@@ -34,7 +34,8 @@ describe("the environments conventions", () => {
   it("Fermata is released to production (CAD-0005): not held, not staging-only, with no storage step of its own left (FU-470, D-318)", () => {
     const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[]; prepare_storage?: string[] };
     expect(held.workers).not.toContain("fermata");
-    expect(held.prepare_storage ?? []).toEqual([]);
+    // FUG-0011 PR 3: staging prepares held Fugue's storage; Fermata, released, has no storage step.
+    expect(held.prepare_storage ?? []).not.toContain("fermata");
     const stagingOnly = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "staging-only.json"), "utf8")) as { workers: string[] };
     expect(stagingOnly.workers).not.toContain("fermata");
   });

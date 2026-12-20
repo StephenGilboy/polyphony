@@ -43,10 +43,11 @@ import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv } from "./config.mjs";
-import { ACCESS_VARS, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
+import { runFugueD1Check } from "../checks/fugue-d1.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
 const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
@@ -139,7 +140,7 @@ function storageFacts(file, env = "staging") {
 
 // The storage check each prepared Worker gets (FU-440), and each deployed one after its migrations (D-356):
 // exec runs one atomic batch through the guard.
-const STORAGE_CHECKS = { fermata: runFermataD1Check };
+const STORAGE_CHECKS = { fermata: runFermataD1Check, "motif-fugue": runFugueD1Check };
 
 // Staging's Access facts, from the file access-facts.sh wrote, checked as the
 // guard checks them, then masked (CAD-0002). A refusal names no value.
@@ -205,6 +206,8 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
       liveComponents: live,
       contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
       licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
+      licenceRequestPointer: hosts.value.identity.POLYPHONY_LICENCE_REQUEST_POINTER,
+      fugueConfig: vars[FUGUE_CONFIG_VAR],
       storage: storage.ok ? storage.value : undefined,
     });
   };

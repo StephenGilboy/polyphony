@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
+import { CONFIG } from "../fixtures/config.ts";
 
 const worker = resolve(import.meta.dirname, "..", "..");
 const repo = resolve(worker, "..", "..", "..");
@@ -46,8 +47,19 @@ describe("the environments conventions and the deploy guard", () => {
 
   it.each(["staging", "production"])("refuses to generate a %s deploy config while Fugue's database id is a placeholder", (env) => {
     const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
-    // Every other placeholder filled (a synthetic Owner SubjectId), so only the database id is left.
-    const facts = { ownerSubjectId: `${"O".repeat(42)}A` };
+    // Every other placeholder filled (a synthetic Owner SubjectId, and FUG-0011 PR 3's composed
+    // config from the fixture's own members and sources), so only the database id is left.
+    const { frame, readers, ...rest } = CONFIG;
+    const own = { ...rest, frame: { about: frame.about, licence: { url: frame.licence.url, notice: frame.licence.notice } }, readers: { response_max_chars: readers.response_max_chars, display_name_max_chars: readers.display_name_max_chars, featured_max_chars: readers.featured_max_chars } };
+    const facts = {
+      ownerSubjectId: `${"O".repeat(42)}A`,
+      fugueConfig: JSON.stringify(own),
+      contentLicence: frame.licence.name,
+      licenceRequestPointer: frame.licence.requests,
+      tonicFrame: JSON.stringify({ owner: readers.protected_names[0], about: "Tonic answers about the Owner's work.", source: frame.source }),
+      ownerDisplayName: readers.protected_names[0],
+      siteName: readers.protected_names[1],
+    };
     const r = rules.deployConfigFor("motif-fugue", env, raw, hosts, facts);
     expect(r.ok).toBe(false);
     expect(r.reason).toContain(`{{fugue-d1-id-${env}}}`);
@@ -70,6 +82,9 @@ describe("the environments conventions and the deploy guard", () => {
     const vars = level(env).vars;
     expect(vars["CADENCE_ISSUER"]).toBe("{{mcp-url}}");
     expect(vars["OWNER_SUBJECT_ID"]).toBe("{{owner-subject-id}}");
+    // FUG-0011 PR 3: Fugue's config, composed by the deploy; local takes it from .dev.vars.
+    expect(vars["FUGUE_CONFIG"]).toBe("{{fugue-config}}");
+    expect(level().vars["FUGUE_CONFIG"]).toBeUndefined();
   });
 
   it.each([["local", undefined], ["staging", "staging"], ["production", "production"]] as const)("binds %s's moderation Queue by the storage module's name", (name, env) => {
