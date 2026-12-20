@@ -57,6 +57,14 @@ test("given a published Post with a Poll, the round trip sends, lists, withdraws
   for (const t of ["fugue.respond", "fugue.withdraw", "fugue.react", "fugue.vote"]) assert.ok(calls.includes(t), t);
 });
 
+test("given an index whose newest page holds only unpublished entries (published, then unpublished), fugue.latest's no items with a cursor passes, and fugue.responses takes the no-Post path", async () => {
+  const r = await run(world({ fugueIndex: true }));
+  assert.equal(r.code, 0, r.text);
+  for (const id of IDS) assert.ok(ok(r.text, id), `${id}: ${r.text}`);
+  assert.match(line(r.text, "fugue.latest"), /no items, with a cursor/);
+  assert.match(line(r.text, "fugue.responses"), /no staging Post published/);
+});
+
 test("given a published Post without a Poll, no Vote is sent", async () => {
   const w = world({ fuguePosts: [{ slug: "first-post", poll: false }] });
   const r = await run(w);
@@ -76,7 +84,9 @@ for (const [misbehave, id, posts] of [
   ["fugue-tools-missing", "fugue.tools-listed", []],
   ["fugue-owner-listed", "fugue.tools-listed", []],
   ["fugue-owner-answered", "fugue.owner-tools-hidden", []],
-  ["fugue-latest-cursor", "fugue.latest", []],
+  ["fugue-items-no-cursor", "fugue.latest", POSTS],
+  ["fugue-owner-other-code", "fugue.owner-tools-hidden", []],
+  ["fugue-respond-twice", "fugue.responses", POSTS],
   ["fugue-latest-extra", "fugue.latest", []],
   ["fugue-latest-tool-error", "fugue.latest", []],
   ["fugue-closed", "fugue.responses", []],
