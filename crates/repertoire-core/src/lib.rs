@@ -57,6 +57,7 @@ mod json;
 mod lesson;
 pub mod limits;
 mod pii;
+mod reading;
 mod shareable;
 mod sketch;
 mod stored;
@@ -79,6 +80,10 @@ pub use lesson::{
     ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,
     Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, read_record,
     withdraw,
+};
+pub use reading::{
+    IndexRow, RecordState, SearchAudiences, SearchMatch, SearchScope, SearchTable, index_row,
+    licence_line, render_library, search_scope, search_words, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
