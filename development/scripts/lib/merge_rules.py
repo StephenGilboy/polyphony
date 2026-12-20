@@ -90,6 +90,10 @@ FIX_ALLOWED_EXCEPT = (
     "edge/packages/tonic/src/domain/text.ts",
     "edge/workers/cadence/src/domain/auth/metadata.ts",
     "edge/workers/cadence/src/domain/limits.ts",
+    "edge/workers/overture/src/domain/chat/config.ts",
+    "edge/workers/overture/src/domain/chat/limits.ts",
+    "edge/workers/overture/src/domain/chat/models.ts",
+    "edge/workers/overture/src/domain/chat/turnstile.ts",
     "edge/workers/overture/src/domain/config.ts",
     "edge/workers/overture/src/domain/legal/facts.ts",
 )
