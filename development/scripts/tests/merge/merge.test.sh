@@ -958,7 +958,11 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
         then_ "it is refused for the Owner"
         expect_refused 'owner path' "$path"
     done
-    for path in "$PLAN_REL" "$STORY_REL"; do
+    for path in "$PLAN_REL" "$STORY_REL" development/backlog/readiness.md development/backlog/epics/TST.md \
+        AGENTS.md development/review/checklist.md development/scripts/review-map.py development/scripts/lib/review_map/x.py \
+        development/scripts/lib/lanes.sh development/scripts/lib/gitleaks-rules.py development/scripts/advisories/ignores.toml \
+        development/scripts/owner-name-allowlist.txt development/scripts/affected.py development/scripts/edge/x.sh \
+        development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh; do
         fix_world "fix-plan-${path//\//-}"
         put "$path" "changed"
         commit_all "docs(FU-801): $path"
@@ -966,8 +970,57 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
         commit_all "docs(FU-801): round 2"
         given "a reviewed fix PR that changes $path"
         fix_dry
-        expect_refused 'may not change a plan or a story'
+        expect_refused 'may not change a plan, a story or a file that defines or runs the checks'
     done
+}
+
+security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-state
+    given "a reviewed fix PR that is a draft"
+    PR_DRAFT=true fix_dry
+    expect_refused 'is a draft'
+    given "one that is closed"
+    PR_STATE=closed fix_dry
+    expect_refused 'not open'
+    given "one whose head is in a fork"
+    PR_HEAD_REPO=someone/demo fix_dry
+    expect_refused 'a fork or a deleted repo'
+}
+
+# broken_copy <file under development/scripts> <python line to insert> <after>:
+# a copy of the scripts folder with that file made to crash, in $COPY.
+broken_copy() {
+    COPY="$SCRATCH/scripts-copy"
+    rm -rf "$COPY"
+    cp -R "$SCRIPTS" "$COPY"
+    replace_in "$COPY/$1" "$3" "$3
+$2"
+}
+
+security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-crash
+    PR_TITLE="$FIX_TITLE" publish 7
+    given "merge_rules.py's fix rules crash (exit 1, nothing on stdout)"
+    broken_copy lib/merge_rules.py '    raise RuntimeError("boom")' '    """Every rule for a `fix(FU-<n>)` PR (FU-804). FU_REL is '"'"'-'"'"' when the
+    head has no file for the follow-up."""'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    then_ "it is refused, never passed"
+    expect_refused 'the merge rules failed without naming a problem'
+    given "the story rules crash"
+    new_world story-crash
+    good_branch
+    publish 7
+    broken_copy lib/merge_rules.py '    raise RuntimeError("boom")' 'def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel: str) -> list[str]:'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    expect_refused 'the merge rules failed without naming a problem'
+    given "the message builder crashes"
+    broken_copy build-merge-message.py '    raise RuntimeError("boom")' 'def _write(result: Message | list[str], out: Path) -> int:'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    expect_refused 'the message builder failed without naming a problem'
+    given "the scope check crashes"
+    broken_copy changed-scope.py 'raise RuntimeError("boom")' 'from __future__ import annotations'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    expect_refused 'the scope check failed without naming a problem'
 }
 
 security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused() {
@@ -1103,6 +1156,8 @@ scenarios=(
     given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_passes
     security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused
+    security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused

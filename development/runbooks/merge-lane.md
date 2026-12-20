@@ -35,7 +35,7 @@ A follow-up's own fix PR, titled `fix(FU-<n>): <title>` (the number as the ledge
 
 - the follow-up's file (`development/backlog/followups/FU-<nnnn>-<slug>.md`, on `main` or filed by the PR) is at the head with its id and `status: "done: ..."`;
 - the branch changes its PR notes `development/backlog/pr-notes/FU-<n>.md`, whose first line is `# PR notes: FU-<n> <title>` (the squash subject's title) and whose last Code review is an APPROVE with its `Not checked` list (D-324), and no code commit follows that APPROVE;
-- nothing it changes is an owner path (`OWNER_PATHS`: `requirements/`, workflows, deploy paths, the merge tooling), a plan or a story; those go to Stephen or to their own plan or backlog PR;
+- nothing it changes is an owner path (`OWNER_PATHS`: `requirements/`, workflows, deploy paths, the merge tooling) or in `FIX_FORBIDDEN` (`merge_rules.py`): plans, stories, epics and the readiness table, the review rules (`AGENTS.md`, `development/review/`, the review map), the helpers the gate runs (`development/scripts/lib/`, advisories, the owner-name check, the lint and runbook checks, `affected.py`, `local-gate.sh`, `development/scripts/edge/`) and the merge tests. A fix PR has no plan the Owner approved to scope it, so it may not touch what judges it; those changes go through a story, a plan or backlog PR, or Stephen;
 - CI and the PR's state pass as for a story, and new numbers are claimed for `FU-<n>` (`--for self` when it files FU-n).
 
 Any other type with a follow-up's id (`chore(FU-n)`, `test(FU-n)`) is still merged by hand.

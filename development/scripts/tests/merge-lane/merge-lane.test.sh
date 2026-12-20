@@ -352,16 +352,20 @@ scenario_a_follow_ups_fix_pr_goes_to_the_merge_script() {
     SUBJECT='fix(FU-801)' TITLE='fix(FU-801): a follow-up fixed' add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
     SUBJECT='fix(FU-802)' TITLE='chore(FU-802): not a fix' add_pr 4 2026-12-10T11:30:00Z main false merge-ready src/four.txt
     SUBJECT='fix(FU-804)' TITLE='fix(FU-804): touches an owner path' add_pr 6 2026-12-10T12:30:00Z main false merge-ready requirements/x.md
-    # A fix PR still carrying another PR's commits (its base squash-merged).
+    # A fix PR still carrying another PR's commits (its base squash-merged):
+    # a story's, or another follow-up's fix PR.
     SUBJECT='feat(TST-0007)' TITLE='fix(FU-805): never caught up' add_pr 7 2026-12-10T13:00:00Z main false merge-ready src/seven.txt
+    SUBJECT='fix(FU-801)' TITLE='fix(FU-806): stacked on another fix' add_pr 8 2026-12-10T13:30:00Z main false merge-ready src/eight.txt
+    # A story PR with a fix(FU-n) commit of its own is not sent back.
+    SUBJECT='fix(FU-807)' TITLE='feat(TST-0009): a story with a fix commit' add_pr 9 2026-12-10T14:00:00Z main false merge-ready src/nine.txt
     lane --dry-run
     expect_rc 0
-    for want in 'merge 3' 'by-hand 4' 'owner 6' 'rebase 7'; do
+    for want in 'merge 3' 'by-hand 4' 'owner 6' 'rebase 7' 'rebase 8' 'merge 9'; do
         grep -q "$want" <<<"$OUT" || { show "$OUT"; fail "expected $want"; }
     done
     lane
     expect_rc 0
-    [[ "$(merged_list)" == "3 " ]] || fail "expected only #3 merged by the script, got: $(merged_list)"
+    [[ "$(merged_list)" == "3 9 " ]] || fail "expected #3 and #9 merged by the script, got: $(merged_list)"
 }
 
 scenario_the_lane_refuses_to_run_in_ci() {
