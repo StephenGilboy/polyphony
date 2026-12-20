@@ -11,6 +11,7 @@ paths:
   - edge/workers/motif-fugue/wrangler.jsonc
   - edge/workers/motif-fugue/src/**
   - edge/workers/motif-fugue/test/**
+  - edge/workers/fermata/test/node/repo.test.ts
   - edge/workers/cadence/wrangler.jsonc
   - infra/**
   - .github/workflows/deploy.yml

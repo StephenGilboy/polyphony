@@ -19,6 +19,7 @@ import { resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
+import { FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, fugueConfigProblem } from "../../environments/lib/fugue.mjs";
 import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem } from "../../environments/lib/overture.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -135,6 +136,8 @@ export const CONDITIONAL_VARS = Object.freeze({
   [OVERTURE_SITE_VAR]: OVERTURE_SITE_PLACEHOLDERS,
   // OVT-0007: Overture's chat (the CHAT var and its two Rate Limiting bindings).
   [OVERTURE_CHAT_VAR]: OVERTURE_CHAT_PLACEHOLDERS,
+  // FUG-0011: Fugue's config, composed with variables the job already holds.
+  [FUGUE_CONFIG_VAR]: [FUGUE_CONFIG_PLACEHOLDER],
 });
 const SHAPE = {
   POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem,
@@ -145,6 +148,8 @@ const SHAPE = {
   [MCP_SERVER_NAME_VAR]: mcpServerNameProblem,
   [OVERTURE_SITE_VAR]: overtureSiteProblem,
   [OVERTURE_CHAT_VAR]: overtureChatProblem,
+  // Judged with its composed sources, read from the same environment (FUG-0011).
+  [FUGUE_CONFIG_VAR]: fugueConfigProblem,
 };
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
@@ -224,7 +229,7 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   const retired = retiredIn(env);
   if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`, ...retired];
   if (retired.length) return retired;
-  const bad = needed.map((n) => SHAPE[n]?.(env[n]) ?? null).filter((p) => p !== null);
+  const bad = needed.map((n) => SHAPE[n]?.(env[n], env) ?? null).filter((p) => p !== null);
   // D-388: a malformed seed refuses like a missing one, before anything runs, naming the variable only.
   if (JOBS[job].extra.includes(CLAIMS_SEED) && parsePepper(env[CLAIMS_SEED]) === null) bad.push(`${CLAIMS_SEED} isn't 32 bytes of unpadded base64url; run the bootstrap (D-388)`);
   // The stand-in is in the repo, so anyone could derive its pair: never a real seed.

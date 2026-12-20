@@ -1,3 +1,4 @@
 {
-  "workers": ["motif-antiphon", "motif-fugue"]
+  "workers": ["motif-antiphon", "motif-fugue"],
+  "prepare_storage": ["motif-fugue"]
 }

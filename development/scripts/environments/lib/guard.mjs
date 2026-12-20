@@ -141,6 +141,8 @@ export const OVERTURE_SITE_VAR = "POLYPHONY_OVERTURE_SITE";
 export const OVERTURE_CHAT_VAR = "POLYPHONY_OVERTURE_CHAT";
 /** Overture's production chat sitekey (OVT-0007), from production's state only, which goes into {{overture-chat}}. */
 export const OVERTURE_TURNSTILE_SITEKEY_VAR = "POLYPHONY_OVERTURE_TURNSTILE_SITEKEY";
+/** Fugue's config (FUG-0011): the Owner's members, composed with variables the deploy holds (environments/lib/fugue.mjs). */
+export const FUGUE_CONFIG_VAR = "POLYPHONY_FUGUE_CONFIG";
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -271,6 +273,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const overtureSite = processEnv?.[OVERTURE_SITE_VAR];
   const overtureChat = processEnv?.[OVERTURE_CHAT_VAR];
   const overtureTurnstileSitekey = processEnv?.[OVERTURE_TURNSTILE_SITEKEY_VAR];
+  const fugueConfig = processEnv?.[FUGUE_CONFIG_VAR];
   const serverName = processEnv?.[MCP_SERVER_NAME_VAR];
   const turnstileSitekey = processEnv?.[TURNSTILE_SITEKEY_VAR];
   const liveComponents = processEnv?.[LIVE_COMPONENTS_VAR];
@@ -309,6 +312,8 @@ export function planWranglerCall(argv, processEnv, facts) {
     liveComponents: typeof liveComponents === "string" && liveComponents !== "" ? liveComponents : undefined,
     contentLicence: config.value.identity.POLYPHONY_CONTENT_LICENCE,
     licenceHolder: config.value.identity.POLYPHONY_LICENCE_HOLDER,
+    licenceRequestPointer: config.value.identity.POLYPHONY_LICENCE_REQUEST_POINTER,
+    fugueConfig: typeof fugueConfig === "string" && fugueConfig !== "" ? fugueConfig : undefined,
     storage: storage.value,
   };
 }

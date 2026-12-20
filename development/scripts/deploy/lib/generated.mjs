@@ -4,6 +4,11 @@
 // deploy makes; a secret already present is never put again (Worker secrets
 // are write-only, so presence is all we can see).
 //   random32              32 random bytes, base64url (a pepper)
+//   fugue-cursor-keys     Fugue's Feed cursor keys (FUG-0011, FU-360): the
+//                         current key only, {"current":{"kid","secret"},
+//                         "accepted":[]}, its secret 32 random bytes in
+//                         base64url and its kid FUGUE_CURSOR_KID; made once,
+//                         like a pepper (rotating it is FU-218's step)
 //   ed25519-private       one key pair per `pair`: the private JWK, with its
 //                         kid, to its holder ({kty,crv,kid,x,d})
 //   ed25519-public        the same pair's public key to each verifier, as a
@@ -52,7 +57,9 @@ export const PRODUCTION_LABELS = Object.freeze({ claims: "polyphony/production/c
 export const DERIVED_PAIR = "claims";
 /** Production's claims seed (D-388): 32 random bytes, unpadded base64url, from the bootstrap; held back from every child process. */
 export const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
+/** The kid of the Feed cursor key the deploy makes (fugue-cursor-keys): a later rotation adds another kid beside it. */
+export const FUGUE_CURSOR_KID = "cursor-1";
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret", "fugue-cursor-keys"];
 // turnstile-secret (CAD-0005, FU-497; per Worker since OVT-0007): the row's own Worker's production widget secret, from production's state; staging uses the committed test pair (D-267), so the row is production's only.
 const SOURCED = new Set(["owner-totp", "turnstile-secret"]);
 const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
@@ -297,6 +304,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
       }
       if (has(c, r.name)) continue;
       if (r.kind === "random32") add(c, r.name, g.random(32).toString("base64url"));
+      else if (r.kind === "fugue-cursor-keys") add(c, r.name, JSON.stringify({ current: { kid: FUGUE_CURSOR_KID, secret: g.random(32).toString("base64url") }, accepted: [] }));
       else if (r.kind === "subject-pepper") {
         if (!parsePepper(subjectPepper)) {
           problems.push(`${at}: subject-pepper needs the environment's POLYPHONY_SUBJECT_PEPPER, 32 bytes of unpadded base64url from the bootstrap (D-206)`);

@@ -45,6 +45,7 @@ import {
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { tonicFrameProblem } from "./tonic.mjs";
+import { FUGUE_CONFIG_PLACEHOLDER, readFugueConfig } from "./fugue.mjs";
 import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite } from "./overture.mjs";
 
 // Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
@@ -228,6 +229,11 @@ export const VAR_PLACEHOLDERS = {
   // production's widget (the overture_turnstile_sitekey output), staging's
   // Cloudflare test sitekey (D-267).
   [OVERTURE_CHAT_PLACEHOLDER]: ["staging", "production"],
+  // Fugue's config (FUG-0011): POLYPHONY_FUGUE_CONFIG composed with the
+  // licence's name and request pointer, Tonic's frame's source, the
+  // protected names and the chat Subject, judged by Fugue's own loader with
+  // owner.subject filled from POLYPHONY_OWNER_SUBJECT_ID (environments/lib/fugue.mjs).
+  [FUGUE_CONFIG_PLACEHOLDER]: ["staging", "production"],
 };
 
 /** Staging's chat sitekey: Cloudflare's always-passing test sitekey, as Fermata's staging (D-267). */
@@ -1096,6 +1102,18 @@ function fillVar(env, k, v, hosts, facts) {
     const problem = turnstileKeyProblem(facts?.overtureTurnstileSitekey, "production's chat Turnstile sitekey (the overture_turnstile_sitekey output)");
     if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
     return { ok: true, value: overtureChatVar(chat.value.chat, facts.overtureTurnstileSitekey) };
+  }
+  if (v === FUGUE_CONFIG_PLACEHOLDER) {
+    const config = readFugueConfig(facts?.fugueConfig, {
+      contentLicence: facts?.contentLicence,
+      licenceRequestPointer: facts?.licenceRequestPointer,
+      tonicFrame: facts?.tonicFrame,
+      ownerDisplayName: facts?.ownerDisplayName,
+      siteName: facts?.siteName,
+      ownerSubjectId: facts?.ownerSubjectId,
+    });
+    if (!config.ok) return { ok: false, reason: `vars.${k}: ${v}: ${config.reason}` };
+    return { ok: true, value: config.value };
   }
   if (v === "{{tonic-frame}}") {
     const problem = tonicFrameProblem(facts?.tonicFrame);

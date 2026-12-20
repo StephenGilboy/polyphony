@@ -30,9 +30,10 @@ const ENVIRONMENTS = ["staging", "staging-live", "production-plan", "production"
 const EXPIRES_IN_DAYS = 90;
 
 // Cloudflare's permission group names (the API's, not the dashboard's "Edit").
+// Queues Write (FUG-0011 PR 3): the storage module makes Fugue's Queue.
 // A name the account doesn't list fails the run, naming it.
 const STAGING_DEPLOY = [
-  ...["Workers Scripts Write", "D1 Write", "Workers KV Storage Write", "Workers R2 Storage Write", "Access: Apps and Policies Write", "Access: Service Tokens Write", "Access: Organizations, Identity Providers, and Groups Read", "Turnstile Sites Write", "Notifications Write", "Account Settings Read", "Mass URL Redirects Read"].map((name) => ({ name, scope: "account" })),
+  ...["Workers Scripts Write", "D1 Write", "Workers KV Storage Write", "Workers R2 Storage Write", "Queues Write", "Access: Apps and Policies Write", "Access: Service Tokens Write", "Access: Organizations, Identity Providers, and Groups Read", "Turnstile Sites Write", "Notifications Write", "Account Settings Read", "Mass URL Redirects Read"].map((name) => ({ name, scope: "account" })),
   ...["Workers Routes Write", "DNS Write", "Email Routing Rules Write", "Zone Read", "Zone Settings Read", "Zone Transform Rules Read", "Sanitize Read", "Dynamic URL Redirects Read", "Origin Read", "Page Rules Read"].map((name) => ({ name, scope: "zone" })),
 ];
 const readForm = (perms) => [...new Map(perms.map((p) => [p.name.replace(/ Write$/, " Read"), { ...p, name: p.name.replace(/ Write$/, " Read") }])).values()];
