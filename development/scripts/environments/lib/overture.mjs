@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const overtureConfig = await import("../../../../edge/workers/overture/src/domain/config.ts").catch(() => null);
+const overtureChat = await import("../../../../edge/workers/overture/src/domain/chat/config.ts").catch(() => null);
+const overtureLimits = await import("../../../../edge/workers/overture/src/domain/chat/limits.ts").catch(() => null);
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -156,4 +158,67 @@ export function overtureSiteProblem(raw, counts = repoCounts) {
 export function overtureSiteValue(vars, placeholder) {
   const member = Object.values(OVERTURE_SITE_MEMBERS).find((m) => m.placeholder === placeholder);
   return member === undefined ? undefined : vars[member.key];
+}
+
+// OVT-0007: the public chat's deploy config. POLYPHONY_OVERTURE_CHAT is one
+// JSON object per environment: the session's length, the limits and each
+// callable model's daily cap (judged by Overture's own SESSION_SECONDS,
+// parseLimits and parseCaps, so the deploy and Overture can't disagree), and
+// the numbers of its two Rate Limiting bindings. The deploy fills Overture's
+// CHAT var ({{overture-chat}}) with the first three plus the environment's
+// Turnstile sitekey, and the bindings' numbers by RATELIMIT_FILLS. A problem
+// names the variable and the member, never a value.
+export const OVERTURE_CHAT_VAR = "POLYPHONY_OVERTURE_CHAT";
+export const OVERTURE_CHAT_PLACEHOLDER = "{{overture-chat}}";
+/** The Rate Limiting bindings' placeholders: CHAT_IP_LIMIT takes per_network, CHAT_SESSION_LIMIT per_session. */
+export const OVERTURE_CHAT_LIMIT_PLACEHOLDERS = Object.freeze({ per_network: "{{overture-chat-network-limit}}", per_session: "{{overture-chat-session-limit}}" });
+export const OVERTURE_CHAT_PLACEHOLDERS = Object.freeze([OVERTURE_CHAT_PLACEHOLDER, ...Object.values(OVERTURE_CHAT_LIMIT_PLACEHOLDERS)]);
+const CHAT_MEMBERS = ["session_seconds", "limits", "caps", "per_network", "per_session"];
+// The Rate Limiting binding's periods (developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/), as RATE_LIMIT_PERIODS.
+const PERIODS = [10, 60];
+
+function rateLimitShape(v) {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  const keys = Object.keys(v).sort();
+  return keys.length === 2 && keys[0] === "limit" && keys[1] === "period" && Number.isSafeInteger(v.limit) && v.limit > 0 && PERIODS.includes(v.period);
+}
+
+/** POLYPHONY_OVERTURE_CHAT read and judged: { ok, value: { chat, per_network, per_session } } or { ok: false, reason, reasons } with every gap. Never echoes a value. */
+export function readOvertureChat(raw) {
+  const fail = (reasons) => ({ ok: false, reason: reasons.join("; "), reasons });
+  if (typeof raw !== "string" || raw === "") return fail([`${OVERTURE_CHAT_VAR} is not set`]);
+  let v;
+  try {
+    v = raw.isWellFormed() ? JSON.parse(raw) : undefined;
+  } catch {
+    v = undefined;
+  }
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return fail([`${OVERTURE_CHAT_VAR} must be a JSON object of ${CHAT_MEMBERS.join(", ")}`]);
+  if (overtureChat === null || overtureLimits === null) return fail([`${OVERTURE_CHAT_VAR} can't be checked: Overture isn't in this repo`]);
+  const reasons = [];
+  const unknown = Object.keys(v).filter((k) => !CHAT_MEMBERS.includes(k));
+  if (unknown.length) reasons.push(`${OVERTURE_CHAT_VAR} has members Overture doesn't read: ${unknown.join(", ")}`);
+  const missing = CHAT_MEMBERS.filter((m) => v[m] === undefined);
+  if (missing.length) reasons.push(`${OVERTURE_CHAT_VAR} is missing: ${missing.join(", ")}`);
+  const { min, max } = overtureChat.SESSION_SECONDS;
+  const s = v.session_seconds;
+  if (s !== undefined && !(Number.isSafeInteger(s) && s >= min && s <= max)) reasons.push(`${OVERTURE_CHAT_VAR}.session_seconds must be a whole number of seconds from ${min} to ${max}`);
+  if (v.limits !== undefined && overtureLimits.parseLimits(v.limits) === null) reasons.push(`${OVERTURE_CHAT_VAR}.limits: Overture refuses it (every limit, each in its range: edge/workers/overture/src/domain/chat/limits.ts)`);
+  if (v.caps !== undefined && overtureLimits.parseCaps(v.caps) === null) reasons.push(`${OVERTURE_CHAT_VAR}.caps: Overture refuses it (exactly the callable models, each with requests and tokens in range)`);
+  for (const m of ["per_network", "per_session"]) {
+    if (v[m] !== undefined && !rateLimitShape(v[m])) reasons.push(`${OVERTURE_CHAT_VAR}.${m} must be exactly limit (a positive whole number) and period (10 or 60)`);
+  }
+  if (reasons.length) return fail(reasons);
+  return { ok: true, value: { chat: { session_seconds: s, limits: v.limits, caps: v.caps }, per_network: v.per_network, per_session: v.per_session } };
+}
+
+/** What is wrong with POLYPHONY_OVERTURE_CHAT (every gap, joined), or null. */
+export function overtureChatProblem(raw) {
+  const r = readOvertureChat(raw);
+  return r.ok ? null : r.reason;
+}
+
+/** Overture's CHAT var: the read chat config with the environment's Turnstile sitekey. */
+export function overtureChatVar(chat, sitekey) {
+  return JSON.stringify({ turnstile_sitekey: sitekey, ...chat });
 }

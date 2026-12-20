@@ -18,6 +18,7 @@ paths:
   - edge/workers/overture/public/connect/assets/overture.css
   - edge/workers/overture/src/domain/chat-page.ts
   - edge/workers/overture/src/domain/render-html.ts
+  - edge/workers/overture/src/domain/chat/config.ts
   - edge/packages/site-shell/asset-manifest.json
   - edge/packages/a11y-testkit/**
   - edge/workers/overture/test/**
@@ -31,6 +32,8 @@ paths:
   - development/scripts/repo-settings/settings.json
   - .github/workflows/deploy.yml
   - .github/workflows/a11y-nightly.yml
+  - development/scripts/lib/workflow-policy.mjs
+  - development/self-hosting.md
   - development/threat-model.md
   - development/runbooks/deploy.md
   - development/runbooks/production-launch.md

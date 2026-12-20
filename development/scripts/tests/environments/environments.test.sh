@@ -476,7 +476,7 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     then_ "the sender must be the placeholder the deploy fills"
     expect_finding "$t" send-email-sender "env.staging.send_email[0].allowed_sender_addresses[0]"
 
-    for key in ai unsafe tail_consumers; do
+    for key in vectorize unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"

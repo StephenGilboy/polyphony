@@ -510,8 +510,8 @@ check_ci_workflow() {
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
       if(Object.keys(w.jobs).sort().join(",")!=="check,gate,suites") fail("jobs: "+Object.keys(w.jobs)+" (a11y runs only in a11y-nightly.yml until Overture, D-129)");
-      // D-129: the a11y job runs nightly on main only, never on a pull request.
-      if(Object.keys(n.on).join(",")!=="schedule") fail("a11y-nightly.yml triggers: "+Object.keys(n.on));
+      // D-129: the a11y job runs nightly on main only, never on a pull request; OVT-0007: or by hand.
+      if(Object.keys(n.on).join(",")!=="schedule,workflow_dispatch"||n.on.workflow_dispatch!==null) fail("a11y-nightly.yml triggers: "+Object.keys(n.on));
       if(Object.keys(n.jobs).join(",")!=="a11y") fail("a11y-nightly.yml jobs: "+Object.keys(n.jobs));
       const runOf=(s)=>String((s&&s.run)||"").trim();
       const expr=(x)=>"$"+"{{ "+x+" }}";
@@ -634,7 +634,7 @@ given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_
     given "the committed .github/workflows/check.yml"
     [[ -f "$wf" ]] || fail "check.yml missing"
     then_ "it triggers on pull_request, push to main, one nightly schedule and a manual run with no inputs (PLAT-0018); the gate job and the suites parts (PLAT-0009) each fetch, then run offline, and the required check job passes only when all succeeded"
-    then_ "a11y runs in its own job (FU-217) only nightly on main, from a11y-nightly.yml, never on a pull request (D-129); it fetches the browsers too (PLAT-0008), then runs offline"
+    then_ "a11y runs in its own job (FU-217) only nightly on main (or by hand, OVT-0007), from a11y-nightly.yml, never on a pull request (D-129); it fetches the browsers too (PLAT-0008), then runs offline"
     out="$(check_ci_workflow "$wf" 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "check.yml is not as required"; }
 }
 

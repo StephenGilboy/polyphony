@@ -15,6 +15,8 @@ import { STORAGE_ID_RE, turnstileKeyProblem } from "../../../environments/lib/ru
 
 const SECRET = "SENTINEL-turnstile-secret-value";
 const PAIR = { sitekey: "0x4AAAAAAAfixturesitekey01", secret: "0x4AAAAAAAfixturesecret0001" };
+const CHAT_PAIR = { sitekey: "0x4AAAAAAAfixturesitekey02", secret: "0x4AAAAAAAfixturesecret0002" };
+const PAIRS = { fermata: PAIR, overture: CHAT_PAIR };
 const STORAGE = { d1: { fermata: "11111111-2222-4333-8444-555555555555" }, kv: { fermata: "0123456789abcdef0123456789abcdef" } };
 const plan = (changes = {}) => ({ output_changes: Object.fromEntries(Object.entries(changes).map(([k, a]) => [k, { actions: a }])) });
 const manifest = readManifest({
@@ -26,34 +28,45 @@ const manifest = readManifest({
 });
 
 test("given production's state facts and a plan that changes neither, they are used as they are and nothing is a stand-in", () => {
-  const r = factsBeforeApply({ turnstile: PAIR, storage: STORAGE, plan: plan({ storage: ["no-op"] }), components: ["fermata"] });
-  assert.deepEqual(r.turnstile, PAIR);
+  const r = factsBeforeApply({ turnstile: PAIRS, storage: STORAGE, plan: plan({ storage: ["no-op"] }), components: ["fermata"] });
+  assert.deepEqual(r.turnstile, PAIRS);
   assert.deepEqual(r.storage, STORAGE);
   assert.deepEqual(r.madeByRun, []);
   assert.deepEqual(r.problems, []);
 });
 
 test("given a fact this run's plan makes, a well-formed stand-in is used and named as made by this run", () => {
-  const r = factsBeforeApply({ turnstile: null, storage: { d1: {}, kv: {} }, plan: plan({ fermata_turnstile_sitekey: ["create"], fermata_turnstile_secret: ["create"], storage: ["update"] }), components: ["fermata", "motif-tonic"] });
-  assert.equal(turnstileKeyProblem(r.turnstile.sitekey, "x"), null);
-  assert.equal(turnstileKeyProblem(r.turnstile.secret, "x"), null);
+  const r = factsBeforeApply({ turnstile: null, storage: { d1: {}, kv: {} }, plan: plan({ fermata_turnstile_sitekey: ["create"], fermata_turnstile_secret: ["create"], overture_turnstile_sitekey: ["create"], overture_turnstile_secret: ["create"], storage: ["update"] }), components: ["fermata", "motif-tonic"] });
+  for (const c of ["fermata", "overture"]) {
+    assert.equal(turnstileKeyProblem(r.turnstile[c].sitekey, "x"), null);
+    assert.equal(turnstileKeyProblem(r.turnstile[c].secret, "x"), null);
+  }
   assert.match(r.storage.d1.fermata, STORAGE_ID_RE.d1);
   assert.match(r.storage.kv.tonic, STORAGE_ID_RE.kv);
   assert.ok(r.madeByRun.includes("fermata_turnstile_sitekey"));
+  assert.ok(r.madeByRun.includes("overture_turnstile_secret"));
   assert.ok(r.madeByRun.includes("storage.d1.fermata"));
   assert.deepEqual(r.problems, []);
 });
 
+test("given Fermata's pair in state and the first run that makes Overture's chat widget (OVT-0007), Fermata's is kept and only Overture's is a stand-in", () => {
+  const r = factsBeforeApply({ turnstile: { fermata: PAIR }, storage: STORAGE, plan: plan({ overture_turnstile_sitekey: ["create"], overture_turnstile_secret: ["create"] }), components: ["fermata"] });
+  assert.deepEqual(r.turnstile.fermata, PAIR);
+  assert.notEqual(r.turnstile.overture, undefined);
+  assert.deepEqual(r.madeByRun, ["overture_turnstile_sitekey", "overture_turnstile_secret"]);
+  assert.deepEqual(r.problems, []);
+});
+
 test("given no Turnstile pair in state and a plan that doesn't make one, that is a gap; a storage id missing with storage unchanged is left for the fill to name", () => {
-  const r = factsBeforeApply({ turnstile: null, storage: { d1: {}, kv: {} }, plan: plan({}), components: ["fermata"] });
+  const r = factsBeforeApply({ turnstile: { overture: CHAT_PAIR }, storage: { d1: {}, kv: {} }, plan: plan({}), components: ["fermata"] });
   assert.equal(r.problems.length, 1);
-  assert.match(r.problems[0], /Turnstile pair/);
+  assert.match(r.problems[0], /no fermata Turnstile pair/);
   assert.deepEqual(r.storage, { d1: {}, kv: {} });
   assert.deepEqual(r.madeByRun, []);
 });
 
 const lists = { env: "production", components: ["motif-tonic", "fermata", "cadence"], stagingOnly: ["motif-echo"], held: [], manifest };
-const secretsFor = { subjectPepper: undefined, ownerEmail: undefined, ownerTotpSecret: undefined, turnstileSecret: SECRET };
+const secretsFor = { subjectPepper: undefined, ownerEmail: undefined, ownerTotpSecret: undefined, turnstileSecrets: { fermata: SECRET } };
 
 test("given every Worker fills and bundles, the dry run passes, listing per Worker the generated secrets it would write, by name only", async () => {
   const bundled = [];
