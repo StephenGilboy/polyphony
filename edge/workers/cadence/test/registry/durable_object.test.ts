@@ -77,7 +77,7 @@ describe("given the Owner disables or enables a Motif", () => {
 
   it("refuses a Motif that is neither bound nor in the registry, and stores nothing", async () => {
     const r = fresh();
-    expect(await r.ownerAction("fugue", "Disable", "Tool")).toEqual({ ok: false, reason: "unknown_motif" });
+    expect(await r.ownerAction("antiphon", "Disable", "Tool")).toEqual({ ok: false, reason: "unknown_motif" });
     expect((await r.snapshot()).registry).toEqual({ version: 0, motifs: {}, history: [] });
   });
 

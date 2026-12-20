@@ -15,6 +15,7 @@ const granted = (grantId, scopes, subjectId = SUBJECT) => ({ ok: true, subjectId
 
 const ANSWERS = {
   "fermata-reader": () => granted("grant-reader", "echo:read"),
+  "fermata-fugue": () => granted("grant-fugue", "fugue:read fugue:respond tonic:read"),
   "fermata-all": () => granted("grant-all", "echo:read flaky:read hanging:read inspect:read throwing:read vault:read"),
   // A visitor holding a Private Scope: Fermata must never answer this; Cadence refuses it anyway.
   "fermata-held-private": () => granted("grant-held", "echo:read arpeggio:read_private"),
