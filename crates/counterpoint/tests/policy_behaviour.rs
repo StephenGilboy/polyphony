@@ -31,6 +31,8 @@ mod helpers {
         "echo:read",
         "fugue:read",
         "fugue:respond",
+        "repertoire:join",
+        "repertoire:read",
         "tonic:read",
     ];
     pub(crate) const PRIVATE: &[&str] = &[
@@ -40,6 +42,9 @@ mod helpers {
         "arpeggio:write",
         "fugue:read_private",
         "fugue:write",
+        "repertoire:curate",
+        "repertoire:propose",
+        "repertoire:shelf",
         "tonic:write",
     ];
     pub(crate) const WRITES: &[&str] = &[
@@ -48,6 +53,10 @@ mod helpers {
         "arpeggio:write",
         "fugue:respond",
         "fugue:write",
+        "repertoire:curate",
+        "repertoire:join",
+        "repertoire:propose",
+        "repertoire:shelf",
         "tonic:write",
     ];
 
@@ -209,11 +218,58 @@ mod acceptance {
     fn given_the_policy_when_the_chat_model_scope_set_is_built_then_public_minus_writes() {
         assert_eq!(
             ScopeSet::chat_model(),
-            scopes(&["arpeggio:read", "echo:read", "fugue:read", "tonic:read"])
+            scopes(&[
+                "arpeggio:read",
+                "echo:read",
+                "fugue:read",
+                "repertoire:read",
+                "tonic:read"
+            ])
         );
         for s in WRITES {
             assert!(!ScopeSet::chat_model().allows(&scope(s)), "{s}");
         }
+    }
+
+    // REP-0003: "The chat model Scope set holds repertoire:read and nothing
+    // else of Repertoire's, repertoire:join included"
+    #[test]
+    fn given_the_chat_model_scope_set_then_it_holds_repertoire_read_and_no_other_repertoire_scope()
+    {
+        let chat = ScopeSet::chat_model();
+        assert!(chat.allows(&scope("repertoire:read")));
+        for s in [
+            "repertoire:join",
+            "repertoire:shelf",
+            "repertoire:propose",
+            "repertoire:curate",
+        ] {
+            assert!(!chat.allows(&scope(s)), "{s}");
+        }
+    }
+
+    // REP-0003: repertoire:shelf, repertoire:propose and repertoire:curate
+    // are the Owner's only; a Visitor or the chat Subject asking for them
+    // gets the Public ones and nothing more.
+    #[test]
+    fn given_a_visitor_asking_for_every_repertoire_scope_when_granted_then_only_the_public_ones() {
+        let asked = scopes(&[
+            "repertoire:curate",
+            "repertoire:join",
+            "repertoire:propose",
+            "repertoire:read",
+            "repertoire:shelf",
+        ]);
+        let public = scopes(&["repertoire:join", "repertoire:read"]);
+        assert_eq!(
+            grant_scopes(&asked, &subject(VISITOR), Some(&owner())),
+            public
+        );
+        assert_eq!(
+            grant_scopes(&asked, &Subject::chat(), Some(&owner())),
+            public
+        );
+        assert_eq!(grant_scopes(&asked, &subject(OWNER), Some(&owner())), asked);
     }
 
     // "Given the policy, then arpeggio:read, antiphon:send, echo:read,
@@ -229,6 +285,8 @@ mod acceptance {
             ("echo:read", Reach::Public, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
+            ("repertoire:read", Reach::Public, Effect::Read),
+            ("repertoire:join", Reach::Public, Effect::Write),
             ("tonic:read", Reach::Public, Effect::Read),
             ("antiphon:read_private", Reach::Private, Effect::Read),
             ("antiphon:write", Reach::Private, Effect::Write),
@@ -236,6 +294,9 @@ mod acceptance {
             ("arpeggio:write", Reach::Private, Effect::Write),
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:write", Reach::Private, Effect::Write),
+            ("repertoire:shelf", Reach::Private, Effect::Write),
+            ("repertoire:propose", Reach::Private, Effect::Write),
+            ("repertoire:curate", Reach::Private, Effect::Write),
             ("tonic:write", Reach::Private, Effect::Write),
         ];
         for (s, reach, effect) in want {
@@ -630,6 +691,26 @@ mod live {
 
     fn motifs(ids: &[&str]) -> Vec<MotifId> {
         ids.iter().map(|m| MotifId::try_from(*m).unwrap()).collect()
+    }
+
+    // REP-0003 with D-379: until Repertoire is a live Motif, none of its
+    // Scopes is offered, granted or accepted, so staging and production are
+    // unchanged by these rows.
+    #[test]
+    fn given_repertoire_not_live_when_live_scopes_are_taken_then_every_repertoire_scope_is_dropped()
+    {
+        let all = scopes(&[
+            "repertoire:curate",
+            "repertoire:join",
+            "repertoire:propose",
+            "repertoire:read",
+            "repertoire:shelf",
+            "tonic:read",
+        ]);
+        assert_eq!(
+            live_scopes(&all, &motifs(&["tonic"])),
+            scopes(&["tonic:read"])
+        );
     }
 
     // "Given production, where only Tonic is live, when the Public scope set

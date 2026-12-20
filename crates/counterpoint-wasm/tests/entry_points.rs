@@ -716,12 +716,20 @@ mod entry_points {
                 "echo:read",
                 "fugue:read",
                 "fugue:respond",
+                "repertoire:join",
+                "repertoire:read",
                 "tonic:read"
             ])
         );
         assert_eq!(
             ok(&chat_model_scopes()),
-            json!(["arpeggio:read", "echo:read", "fugue:read", "tonic:read"])
+            json!([
+                "arpeggio:read",
+                "echo:read",
+                "fugue:read",
+                "repertoire:read",
+                "tonic:read"
+            ])
         );
         assert_eq!(
             ok(&grantable_scopes(VISITOR, owner())),
@@ -734,7 +742,7 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            13
+            18
         );
         assert_eq!(
             ok(&grant_scopes(

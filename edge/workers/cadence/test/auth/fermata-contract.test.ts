@@ -18,7 +18,7 @@ const props = (subjectId: string, scopes: string) => ({ subjectId, kind: subject
 const validated = (subjectId: string, scopes: string) => ({ userId: subjectId, props: props(subjectId, scopes), scope: scopes.split(" "), expiresAt: EXPIRES });
 const named = (subjectId: string) => ({ subjectId, grantId: GRANT });
 /** Every Motif with a Scope is live here: D-379's narrowing is Fermata's own test; this one is about the answer's shape. */
-const LIVE = ["antiphon", "arpeggio", "echo", "fugue", "tonic"];
+const LIVE = ["antiphon", "arpeggio", "echo", "fugue", "repertoire", "tonic"];
 
 describe("Fermata's tokenAnswer, read by Cadence's readAnswer", () => {
   it("a granted answer reads as granted, field for field", () => {

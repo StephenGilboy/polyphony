@@ -25,7 +25,7 @@
 import { takeSignInLinks } from "../mail-capture/client.mjs";
 
 /** Counterpoint's Public scopes (crates/counterpoint/src/policy/table.rs; the unit test pins them). */
-export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "tonic:read"]);
+export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"]);
 
 /** The Public scopes of the Motifs deployed in this run's environment (`motif-<id>` components): exactly what Cadence and Fermata may offer (D-379, FU-746). */
 export function livePublicScopes(deployed) {

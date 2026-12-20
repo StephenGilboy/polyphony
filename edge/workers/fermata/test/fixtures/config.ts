@@ -31,7 +31,7 @@ const BY_ENV: Record<Env, Accepted> = {
  */
 export const LIVE_COMPONENTS: Record<Env, readonly string[]> = {
   local: ["fermata", "cadence", "motif-echo", "motif-tonic"],
-  staging: ["fermata", "cadence", "overture", "motif-antiphon", "motif-arpeggio", "motif-echo", "motif-fugue", "motif-tonic"],
+  staging: ["fermata", "cadence", "overture", "motif-antiphon", "motif-arpeggio", "motif-echo", "motif-fugue", "motif-repertoire", "motif-tonic"],
   production: ["fermata", "cadence", "overture", "motif-tonic"],
 };
 
