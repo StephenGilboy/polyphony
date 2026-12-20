@@ -92,7 +92,19 @@ function packageCall(entry: string, a: string[]): unknown {
     case "my_proposal":
       return repertoire.myProposal(str(a[0]), env(a[1]));
     case "proposal_summary":
-      return repertoire.proposalSummary(str(a[0]), str(a[1]), obj(a[2]), env(a[3]));
+      return repertoire.proposalSummary(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]), env(a[4]));
+    case "duplicate_words":
+      return repertoire.duplicateWords(str(a[0]), env(a[1]));
+    case "framed_proposal":
+      return repertoire.framedProposal(str(a[0]), str(a[1]), obj(a[2]), env(a[3]));
+    case "decline":
+      return repertoire.decline(str(a[0]), str(a[1]) as repertoire.DeclineReason, env(a[2]));
+    case "approval_form":
+      return repertoire.approvalForm(str(a[0]), obj(a[1]), obj(a[2]), env(a[3]));
+    case "audience_change":
+      return repertoire.audienceChange(str(a[0]), str(a[1]), env(a[2]));
+    case "rewiden":
+      return repertoire.rewiden(str(a[0]), str(a[1]), str(a[2]), env(a[3]));
     case "proposal_view":
       return repertoire.proposalView(str(a[0]), env(a[1]));
     case "approval":

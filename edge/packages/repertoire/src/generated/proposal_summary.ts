@@ -1,6 +1,7 @@
 // Generated from crates/repertoire-wasm/schema/proposal_summary.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
 
 export type Line60 = string;
+export type LessonId = string;
 /**
  * A Theme: lowercase letters, digits and `-`, at most
  * [`MAX_THEME_CHARS`].
@@ -29,6 +30,11 @@ export interface ProposalSummary {
         kind: "id";
         label: string;
       };
+  /**
+   * Up to three published Lessons it may repeat, as the Worker found
+   * them with `duplicate_words` (REP-0005), in that order.
+   */
+  likely_duplicates: LessonId[];
   /**
    * The day it was proposed.
    */

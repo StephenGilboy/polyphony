@@ -38,12 +38,16 @@ The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and 
 1. `propose(config, proposal, records, context)` with the agent's Proposal unchanged and the stored Records of the Lessons it links to. Store `stored` exactly as answered under `reference`, with `security_change` as a column for filtering only.
 2. `myProposal(stored, environment)` for each row in the caller's own list: only rows made through the calling Grant.
 
-**Curation** (`repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.withdraw`, REP-0005):
-1. `proposalSummary(config, stored, records, environment)` per row of the Owner's list. It has no title, text or review note, by design (Proposal lists show no agent text). Its Themes and Source label are as they were checked when the Lesson was proposed, not against today's config.
-2. `proposalView(stored, environment)` for one Proposal in full, for the Owner's app-only view. Never put it in a model's context.
-3. `approval(config, stored, audience, records, environment)` gives the exact text under the chosen Audience, its `hash` and `security_change`. Show the Owner that text in the client's own elicitation form, with the security tick when `security_change` is set.
-4. `publish(config, stored, audience, hash, records, securityConfirmed, context)` with the hash from step 3 and the Owner's own tick from the form. Store `stored_record` exactly as answered under `id`. `publish` recomputes the flag over this call's config and Records, so a flag that turned on after step 3 is refused (`security_unconfirmed`): show the form again.
-5. `withdraw(storedRecord, reason, today, environment)` gives the tombstone. Store it **in place of** the Lesson's Record, exactly as answered. A tombstone given again is `AlreadyWithdrawn` (checked before `reason` and `today` are read), and the first Withdrawal stands.
+**Curation** (`repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.decline`, `repertoire.audience_set`, `repertoire.withdraw`, REP-0005):
+1. `duplicateWords(stored, environment)` gives the MATCH string for a Proposal's likely duplicates: run it against the whole full-text table (the Owner sees every Audience), `LIMIT 3`, ordered by rank then id.
+2. `proposalSummary(config, stored, records, duplicates, environment)` per row of the Owner's list, with the ids step 1 found. It has no title, text or review note, by design (Proposal lists show no agent text). Its Themes and Source label are as they were checked when the Lesson was proposed, not against today's config.
+3. `framedProposal(config, stored, records, environment)` for one Proposal given to a model: give it `text`. `proposalView(stored, environment)` is the Proposal in full for the Owner's app-only view (REP-0013); never put it in a model's context.
+4. `approvalForm(config, proposals, records, environment)` for one to ten stored Proposals: send `message` and `requested_schema` as the form unchanged, and keep each item's `reference` and `stored_sha256` with the request. At the retry, publish only a Proposal whose stored bytes still have that SHA-256, through steps 7 and 8.
+5. `decline(stored, reason, environment)` checks the Owner's reason word.
+6. `audienceChange(storedRecord, audience, environment)`: `narrows` gives the Record to store at once; `widens` gives the form to send, and `rewiden(storedRecord, audience, form.hash, environment)` writes it after the Owner ticks `widen`.
+7. `approval(config, stored, audience, records, environment)` at the retry, per ticked Proposal, gives the exact text under the Audience the Owner chose, its `hash` and `security_change`.
+8. `publish(config, stored, audience, hash, records, securityConfirmed, context)` with the hash from step 7 and the Owner's own tick from the form. Store `stored_record` exactly as answered under `id`. `publish` recomputes the flag over this call's config and Records, so a flag that turned on after step 7 is refused (`security_unconfirmed`): show the form again.
+9. `withdraw(storedRecord, reason, today, environment)` gives the tombstone. Store it **in place of** the Lesson's Record, exactly as answered. A tombstone given again is `AlreadyWithdrawn` (checked before `reason` and `today` are read), and the first Withdrawal stands.
 
 ## Rules for the Worker
 

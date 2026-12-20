@@ -320,6 +320,22 @@ impl Lesson {
     pub fn security_change(&self) -> bool {
         self.security_change
     }
+
+    /// The same Lesson under `audience`, its hash recomputed so the stored
+    /// Record still reads back (REP-0005's Audience change). Only
+    /// [`crate::audience_change`] and [`crate::rewiden`] call it.
+    pub(crate) fn with_audience(&self, audience: Audience) -> Self {
+        let text = ApprovedText {
+            audience,
+            ..self.text.clone()
+        };
+        let hash = text.hash();
+        Self {
+            text,
+            hash,
+            ..self.clone()
+        }
+    }
 }
 
 impl Synthetic for Lesson {

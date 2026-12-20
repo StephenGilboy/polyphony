@@ -23,10 +23,14 @@
 import * as raw from "../wasm/repertoire_wasm.js";
 import type { AddedSketch } from "./generated/added_sketch.ts";
 import type { Approval } from "./generated/approval.ts";
+import type { ApprovalForm } from "./generated/approval_form.ts";
+import type { AudienceChangeAnswer } from "./generated/audience_change_answer.ts";
 import type { CallerWire } from "./generated/caller_wire.ts";
 import type { ContextWire } from "./generated/context_wire.ts";
+import type { Declined } from "./generated/declined.ts";
 import type { EnvironmentWire } from "./generated/environment_wire.ts";
 import type { FramedLookup } from "./generated/framed_lookup.ts";
+import type { FramedProposal } from "./generated/framed_proposal.ts";
 import type { IndexRow } from "./generated/index_row.ts";
 import type { LessonsAnswer } from "./generated/lessons_answer.ts";
 import type { Limits } from "./generated/limits.ts";
@@ -37,6 +41,7 @@ import type { Proposed } from "./generated/proposed.ts";
 import type { Published } from "./generated/published.ts";
 import type { RepertoireConfig } from "./generated/repertoire_config.ts";
 import type { RepertoireError } from "./generated/repertoire_error.ts";
+import type { Rewidened } from "./generated/rewidened.ts";
 import type { StoredProposal } from "./generated/stored_proposal.ts";
 import type { SearchScope } from "./generated/search_scope.ts";
 import type { SearchWordsAnswer } from "./generated/search_words_answer.ts";
@@ -49,7 +54,11 @@ import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
 export type { CallerWire, FramedLookup, IndexRow, SearchScope, SearchWordsAnswer };
+export type { ApprovalForm, AudienceChangeAnswer, Declined, FramedProposal, Rewidened };
 export type { BindingError, Result } from "./runtime.ts";
+
+/** Why the Owner declined a Proposal (D-345's closed set), from the generated answer so `gen:check` follows the core. */
+export type DeclineReason = Declined["reason"];
 
 /** Why a Lesson was withdrawn (D-344's closed set), from the generated withdrawn View so `gen:check` follows the core. */
 export type WithdrawalReason = Extract<LessonsAnswer["found"][number], { state: "withdrawn" }>["reason"];
@@ -310,17 +319,45 @@ export function myProposal(stored: string, environment: EnvironmentWire): Result
   );
 }
 
-/** A stored Proposal as the Owner's list shows it: no title, text or review note. */
-export function proposalSummary(config: string, stored: string, records: readonly string[], environment: EnvironmentWire): Result<ProposalSummary> {
+/**
+ * A stored Proposal as the Owner's list shows it: no title, text or review
+ * note. `duplicates` are up to three Lesson ids the Worker found with
+ * `duplicateWords`, each once, in the order found.
+ */
+export function proposalSummary(
+  config: string,
+  stored: string,
+  records: readonly string[],
+  duplicates: readonly string[],
+  environment: EnvironmentWire,
+): Result<ProposalSummary> {
   return run(
     "proposal_summary",
     [
       ["config", { text: config }],
       ["stored", { text: stored }],
       ["records", { wire: records }],
+      ["duplicates", { wire: duplicates }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.proposal_summary(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.proposal_summary(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
+  );
+}
+
+/**
+ * The FTS5 MATCH string that finds a stored Proposal's likely duplicates:
+ * words from its title and its Themes, each quoted, joined by `OR`. Bind it
+ * as one parameter against the whole full-text table, `LIMIT 3`, ordered
+ * by rank then id.
+ */
+export function duplicateWords(stored: string, environment: EnvironmentWire): Result<SearchWordsAnswer> {
+  return run(
+    "duplicate_words",
+    [
+      ["stored", { text: stored }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.duplicate_words(s(v[0]), s(v[1])),
   );
 }
 
@@ -335,6 +372,89 @@ export function proposalView(stored: string, environment: EnvironmentWire): Resu
       ["environment", { text: environment }],
     ],
     (v) => raw.proposal_view(s(v[0]), s(v[1])),
+  );
+}
+
+/**
+ * A stored Proposal framed for a model: the Proposal framing line first,
+ * then the security-change flag over `records`, the proposer's review note
+ * labelled as theirs, then the proposed text as labelled data. Give a model
+ * this `text`, never `proposalView`.
+ */
+export function framedProposal(config: string, stored: string, records: readonly string[], environment: EnvironmentWire): Result<FramedProposal> {
+  return run(
+    "framed_proposal",
+    [
+      ["config", { text: config }],
+      ["stored", { text: stored }],
+      ["records", { wire: records }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.framed_proposal(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+/** Declines a stored Proposal: its reference and the Owner's reason (D-345's closed set; any other word is refused under `reason`). */
+export function decline(stored: string, reason: DeclineReason, environment: EnvironmentWire): Result<Declined> {
+  return run(
+    "decline",
+    [
+      ["stored", { text: stored }],
+      ["reason", { text: reason }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.decline(s(v[0]), s(v[1]), s(v[2])),
+  );
+}
+
+/**
+ * The Approval form for one to ten stored Proposals: each one's exact text
+ * in `message`, only choices in `requested_schema` (publish and security
+ * boxes default to false), and per item the SHA-256 of the stored bytes the
+ * form was made from, for the Worker's approval row.
+ */
+export function approvalForm(config: string, proposals: readonly string[], records: readonly string[], environment: EnvironmentWire): Result<ApprovalForm> {
+  return run(
+    "approval_form",
+    [
+      ["config", { text: config }],
+      ["proposals", { wire: proposals }],
+      ["records", { wire: records }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.approval_form(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+/**
+ * What setting a published Lesson's Audience to `public` or `owner` needs:
+ * `narrows` (store `stored_record` at once; `changed` is false when nothing
+ * changes) or `widens` (ask the Owner with `form`; only `rewiden` with its
+ * hash writes). A tombstone is `AlreadyWithdrawn`.
+ */
+export function audienceChange(storedRecord: string, audience: string, environment: EnvironmentWire): Result<AudienceChangeAnswer> {
+  return run(
+    "audience_change",
+    [
+      ["record", { text: storedRecord }],
+      ["audience", { text: audience }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.audience_change(s(v[0]), s(v[1]), s(v[2])),
+  );
+}
+
+/** Writes a published Lesson under the wider `audience` only with the hash its widening form carried; else `hash_mismatch`. */
+export function rewiden(storedRecord: string, audience: string, confirmed: string, environment: EnvironmentWire): Result<Rewidened> {
+  return run(
+    "rewiden",
+    [
+      ["record", { text: storedRecord }],
+      ["audience", { text: audience }],
+      ["confirmed", { text: confirmed }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.rewiden(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
   );
 }
 

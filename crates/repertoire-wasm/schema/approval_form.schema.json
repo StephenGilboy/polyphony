@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ApprovalForm",
+  "description": "The form the Owner answers to approve Proposals: the exact text in\n`message`, choices only in `requested_schema`.",
+  "type": "object",
+  "properties": {
+    "items": {
+      "description": "Each Proposal, in the form's order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FormItem"
+      }
+    },
+    "message": {
+      "description": "[`APPROVAL_FRAMING`] first, then each Proposal's exact text.",
+      "type": "string"
+    },
+    "requested_schema": {
+      "description": "The choices.",
+      "$ref": "#/$defs/FormSchema"
+    }
+  },
+  "required": [
+    "message",
+    "requested_schema",
+    "items"
+  ],
+  "$defs": {
+    "FormChoice": {
+      "description": "One titled option of a [`FormField::String`] choice.",
+      "type": "object",
+      "properties": {
+        "const": {
+          "description": "The word answered when it is chosen.",
+          "type": "string"
+        },
+        "title": {
+          "description": "What the Owner reads.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "const",
+        "title"
+      ]
+    },
+    "FormField": {
+      "description": "One form field: a boolean or a choice of words, each with a default.\nNever a text field: the Owner confirms text, never types it.",
+      "oneOf": [
+        {
+          "description": "A tick box.",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "`false` for every publish and security box.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "What the box says.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "title",
+            "default"
+          ]
+        },
+        {
+          "description": "One word from a closed list, each offered under its own title\n(JSON Schema `oneOf` of titled `const`s, the only choice CTR-0010's\nform check takes).",
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "The word chosen unless the Owner changes it.",
+              "type": "string"
+            },
+            "oneOf": {
+              "description": "The words offered, each with the title the Owner reads.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FormChoice"
+              }
+            },
+            "title": {
+              "description": "What the choice says.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "string"
+            }
+          },
+          "required": [
+            "type",
+            "title",
+            "oneOf",
+            "default"
+          ]
+        }
+      ]
+    },
+    "FormItem": {
+      "description": "One Proposal in an [`ApprovalForm`]: its fields' names and what the\nWorker keeps to check the answer against.",
+      "type": "object",
+      "properties": {
+        "audience": {
+          "description": "The Audience choice's name, `audience_<n>`.",
+          "type": "string"
+        },
+        "publish": {
+          "description": "The publish box's name, `publish_<n>`.",
+          "type": "string"
+        },
+        "reference": {
+          "description": "The Proposal's reference.",
+          "$ref": "#/$defs/ProposalRef"
+        },
+        "security": {
+          "description": "The security box's name, `security_<n>`, only when flagged.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "security_change": {
+          "description": "The core's `security_change` when the form was made.",
+          "type": "boolean"
+        },
+        "stored_sha256": {
+          "description": "The SHA-256 of the Stored Proposal's exact bytes as read for the\nform; the retry publishes only bytes with this hash.",
+          "$ref": "#/$defs/Sha256Digest"
+        }
+      },
+      "required": [
+        "reference",
+        "stored_sha256",
+        "security_change",
+        "publish",
+        "audience"
+      ]
+    },
+    "FormProperties": {
+      "description": "The form's fields by name, in the order the Owner reads them.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FormField"
+      }
+    },
+    "FormSchema": {
+      "description": "A form-mode elicitation's `requestedSchema`: a flat object of\nbooleans and word choices.",
+      "type": "object",
+      "properties": {
+        "properties": {
+          "description": "The fields.",
+          "$ref": "#/$defs/FormProperties"
+        },
+        "required": {
+          "description": "Every field's name: a missing answer is asked again.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "type": {
+          "description": "Always `object`.",
+          "$ref": "#/$defs/ObjectWord"
+        }
+      },
+      "required": [
+        "type",
+        "properties",
+        "required"
+      ]
+    },
+    "ObjectWord": {
+      "description": "The type word of a form schema: always `object`.",
+      "oneOf": [
+        {
+          "description": "`\"object\"`.",
+          "type": "string",
+          "const": "object"
+        }
+      ]
+    },
+    "ProposalRef": {
+      "type": "string",
+      "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
