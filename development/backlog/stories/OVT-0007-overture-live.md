@@ -33,6 +33,7 @@ paths:
   - .github/workflows/deploy.yml
   - .github/workflows/a11y-nightly.yml
   - development/scripts/lib/workflow-policy.mjs
+  - development/self-hosting.md
   - development/threat-model.md
   - development/runbooks/deploy.md
   - development/runbooks/production-launch.md
