@@ -73,6 +73,15 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   kept Panels (numbered 1..n) with the read each needs. `copyKey(kind, args,
   tier)` is the Copy's key, from the kind, its arguments and the tier only;
   `null` for `site.*` kinds and every tier but `public`.
+  `checkPanelAnswer(kind, result)` checks a Motif's Tool result against
+  its kind's answer shape and caps: `{accepted: {value, items}}` with the
+  items cut to the kind's show count, or `{refused: code}` (a fixed code,
+  never the text; Fugue's not-found answer is `not_found`). A text over
+  `MAX_PANEL_ANSWER_BYTES` is replaced before it is copied into WASM.
+  `panelOutcome(input, policy)` gives a kept Panel's outcome (`fresh`,
+  `stale` with its age, `note`, `empty`, `withdrawn` or `dropped`) from the
+  read's result, its Copy's age, its Motif's state and Lockdown from this
+  request, the tier and where it is shown, under the Panel policy.
 - Errors are a union on `type`: Counterpoint's own, plus `MalformedInput`
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call
