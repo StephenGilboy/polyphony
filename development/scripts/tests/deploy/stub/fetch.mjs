@@ -4,7 +4,8 @@
 // headers by lower-case name), withHeader: a request header that must be
 // present, headerEquals: [name, value] a request header that must hold
 // exactly that value, argv: a word the process's arguments must include (a
-// route only for, say, `cli.mjs with-workers-dev`)}), the first match wins,
+// route only for, say, `cli.mjs with-workers-dev`), raw: true to answer a
+// string body as itself rather than as JSON (a page's HTML)}), the first match wins,
 // every call is appended to $STUB_API_LOG (method, URL, and whether an
 // Authorization header was sent, never its value), and any other request
 // fails, so a test can never reach the network.
@@ -33,6 +34,6 @@ globalThis.fetch = async (url, init = {}) => {
     status,
     headers: { get: (h) => respHeaders[h.toLowerCase()] ?? null },
     json: async () => hit.body,
-    text: async () => JSON.stringify(hit.body ?? ""),
+    text: async () => (hit.raw === true && typeof hit.body === "string" ? hit.body : JSON.stringify(hit.body ?? "")),
   };
 };
