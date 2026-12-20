@@ -45,10 +45,10 @@ security:
   - "Given hidden Lessons that link to a visible Lesson, when it is read or found, then the answer is byte-identical to the one without them, the link caps included"
   - "Given a viewer, owner or audience argument to any Tool, or a claim named owner, when called, then the Viewer still comes only from verified claims and the Worker's own OWNER_SUBJECT_ID, and a missing, malformed or unfilled Owner value answers unavailable (FU-789)"
 tasks:
-  - PR 1: Repertoire's Scope rows in Counterpoint and every test that pins the Public set or live-Motif lists
-  - PR 2: search_words, index_row, CallerWire and search_scope, framed_lessons/framed_lookup in repertoire-core and the binding
-  - PR 3: the Worker (template + Fugue's async pipeline), themes and read, D1 lessons/links/lesson_themes and two FTS5 tables, storeRecord replacing a Lesson's rows, held.json
-  - PR 4: search with the Audience prefilter before LIMIT, and the security set
+  - "PR 1 - Repertoire's Scope rows in Counterpoint and every test that pins the Public set or live-Motif lists"
+  - "PR 2 - search_words, index_row, CallerWire and search_scope, framed_lessons/framed_lookup in repertoire-core and the binding"
+  - "PR 3 - the Worker (template + Fugue's async pipeline), themes and read, D1 lessons/links/lesson_themes and two FTS5 tables, storeRecord replacing a Lesson's rows, held.json"
+  - "PR 4 - search with the Audience prefilter before LIMIT, and the security set"
 ---
 
 ## Intent
