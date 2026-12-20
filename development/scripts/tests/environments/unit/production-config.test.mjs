@@ -15,7 +15,7 @@ import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/c
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const GRANT = JSON.stringify({ limit: 41, period: 10 });
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, grantLimit: GRANT, serverName: "fixture-server", siteName: "Fixture Site", ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, grantLimit: GRANT, serverName: "fixture-server", siteName: "Fixture Site", healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }), ...over });
 const read = (component) => {
   const parsed = readJsonc(readFileSync(join(REPO, `edge/workers/${component}/wrangler.jsonc`), "utf8"));
   assert.ok(parsed.ok);
@@ -57,7 +57,7 @@ test("given deploy.yml and the repo settings, staging and production pass and li
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
-  const production = ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT"];
+  const production = ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"];
   for (const [name, next, names] of [["staging", "staging-live", ["POLYPHONY_MCP_SERVER_NAME"]], ["production", null, production]]) {
     for (const n of names) {
       assert.match(job(name, next), new RegExp(`\\n {10}${n}: \\$\\{\\{ vars\\.${n} \\}\\}\\n`), `${name}: ${n}`);

@@ -67,6 +67,7 @@ job_env() {
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_HEALTH_POLICY="$CADENCE_HEALTH_POLICY"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     # FU-480: Overture's site config, made up.
@@ -367,6 +368,7 @@ FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":25920
 FERMATA_SIGN_IN_LIMITS='{"per_email":{"count":4,"window_seconds":1200},"per_network":{"limit":37,"period":60}}'
 # Cadence's per-Grant limit as the staging environment's variable holds it, made-up numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
+CADENCE_HEALTH_POLICY='{"open_after_failures":3,"close_after_successes":2,"probe_timeout_ms":4321,"slow_probe_ms":1234,"isolate_open_after":3,"isolate_cool_down_secs":30,"snapshot_fresh_secs":10,"snapshot_max_age_secs":60}'
 FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'

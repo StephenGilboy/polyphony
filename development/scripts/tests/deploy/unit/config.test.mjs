@@ -256,7 +256,7 @@ test("security: given production's launch release lists, the production job refu
   const run = componentsFor("production", listComponents(join(ROOT, "edge/workers")), { workers: ["motif-echo", "mail-capture"] }, { workers: ["motif-fugue"] });
   const placeholders = placeholdersOf(ROOT, "production", run);
   const needed = Object.entries(CONDITIONAL_VARS).filter(([, ps]) => ps.some((p) => placeholders.has(p))).map(([n]) => n);
-  for (const n of ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT"]) {
+  for (const n of ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"]) {
     assert.ok(needed.includes(n), `${n} is not asked for by the launch run`);
     const env = agreeing("production");
     for (const m of needed) delete env[m];

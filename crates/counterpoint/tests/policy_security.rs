@@ -270,6 +270,11 @@ mod security {
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
             ("fugue:write", Reach::Private, Effect::Write),
+            ("repertoire:curate", Reach::Private, Effect::Write),
+            ("repertoire:join", Reach::Public, Effect::Write),
+            ("repertoire:propose", Reach::Private, Effect::Write),
+            ("repertoire:read", Reach::Public, Effect::Read),
+            ("repertoire:shelf", Reach::Private, Effect::Write),
             ("tonic:read", Reach::Public, Effect::Read),
             ("tonic:write", Reach::Private, Effect::Write),
         ];

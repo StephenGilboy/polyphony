@@ -26,13 +26,17 @@ mod parity {
         publish as core_publish,
     };
     use repertoire_wasm::{
-        add_sketch, approval, check_config, lessons, limits, lookup, my_proposal, oversized,
-        proposal_summary, proposal_view, propose, publish, sketch_expired, sketches, themes,
-        withdraw,
+        add_sketch, approval, check_config, framed_lessons, framed_lookup, index_row, lessons,
+        limits, lookup, my_proposal, oversized, proposal_summary, proposal_view, propose, publish,
+        search_scope, search_words, sketch_expired, sketches, themes, withdraw,
     };
     use serde_json::{Value, json};
 
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
+
+    const CALLER_CHAT: &str =
+        r#"{"subject":"chat","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
+    const CALLER_OWNER: &str = r#"{"subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
 
     fn deployed_config() -> String {
         let mut v: Value = serde_json::from_str(CONFIG).unwrap();
@@ -387,6 +391,99 @@ mod parity {
                     t(OWNER),
                     Arg::OverCap("lookup.id", "L-".to_owned()),
                     t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
+                "search words with FTS syntax",
+                "search_words",
+                vec![t(r#"gate NEAR( "x"#)],
+            ),
+            (
+                "search words that are only spaces",
+                "search_words",
+                vec![t("   ")],
+            ),
+            (
+                "search words over their cap",
+                "search_words",
+                vec![Arg::OverCap("search_words.words", String::new())],
+            ),
+            (
+                "the index row of a public lesson",
+                "index_row",
+                vec![
+                    t(stored(1, "Public lesson", Audience::Public, false)),
+                    t("local"),
+                ],
+            ),
+            (
+                "the index row of a tombstone",
+                "index_row",
+                vec![t(tombstone()), t("local")],
+            ),
+            (
+                "the chat's search scope",
+                "search_scope",
+                vec![t(CALLER_CHAT)],
+            ),
+            (
+                "the Owner's search scope",
+                "search_scope",
+                vec![t(CALLER_OWNER)],
+            ),
+            (
+                "a search scope with an unfilled Owner value",
+                "search_scope",
+                vec![t(
+                    r#"{"subject":"chat","owner":"{{owner-subject-id}}","groups":[]}"#,
+                )],
+            ),
+            (
+                "framed lessons for the chat",
+                "framed_lessons",
+                vec![
+                    t(CONFIG),
+                    t(CALLER_CHAT),
+                    t(format!(r#"["{}","{}"]"#, lesson_id(1), lesson_id(2))),
+                    t(library()),
+                    t("2026-12-21"),
+                    t("local"),
+                ],
+            ),
+            (
+                "framed lessons with nothing published",
+                "framed_lessons",
+                vec![
+                    t(CONFIG),
+                    t(CALLER_CHAT),
+                    t(format!(r#"["{}"]"#, lesson_id(1))),
+                    t("[]"),
+                    t("2026-12-21"),
+                    t("local"),
+                ],
+            ),
+            (
+                "a public lesson framed for the chat",
+                "framed_lookup",
+                vec![
+                    t(CONFIG),
+                    t(CALLER_CHAT),
+                    t(lesson_id(1)),
+                    t(library()),
+                    t("2026-12-21"),
+                    t("local"),
+                ],
+            ),
+            (
+                "a hidden lesson framed for the chat",
+                "framed_lookup",
+                vec![
+                    t(CONFIG),
+                    t(CALLER_CHAT),
+                    t(lesson_id(2)),
+                    t(library()),
+                    t("2026-12-21"),
                     t("local"),
                 ],
             ),
@@ -774,6 +871,15 @@ mod parity {
             ("themes", [c, e]) => themes(s(c), s(e)),
             ("lessons", [v, i, r, d, e]) => lessons(s(v), s(i), s(r), s(d), s(e)),
             ("lookup", [v, i, r, e]) => lookup(s(v), s(i), s(r), s(e)),
+            ("search_words", [w]) => search_words(s(w)),
+            ("index_row", [r, e]) => index_row(s(r), s(e)),
+            ("search_scope", [c]) => search_scope(s(c)),
+            ("framed_lessons", [c, v, i, r, d, e]) => {
+                framed_lessons(s(c), s(v), s(i), s(r), s(d), s(e))
+            }
+            ("framed_lookup", [c, v, i, r, d, e]) => {
+                framed_lookup(s(c), s(v), s(i), s(r), s(d), s(e))
+            }
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
             ("propose", [c, p, r, x]) => propose(s(c), s(p), s(r), s(x)),
             ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),

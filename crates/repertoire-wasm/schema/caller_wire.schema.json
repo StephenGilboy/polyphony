@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallerWire",
+  "description": "Who is asking, as the Worker passes it to the reading exports (REP-0003,\nFU-789): `subject` from verified claims (a SubjectId, or `chat`),\n`owner` from the Worker's own `OWNER_SUBJECT_ID` deploy variable, never\na caller's value, and `groups`, the Group and person Audience ids from\nmembership rows (always `[]` until REP-0011). The Viewer is worked out\nonly in Rust ([`repertoire_core::viewer_for`]). Every key once; any\nother shape is `InvalidViewer`, a malformed or unfilled Owner value\n`InvalidOwner`, a Subject that is neither `InvalidSubject`.",
+  "type": "object",
+  "properties": {
+    "groups": {
+      "description": "The caller's Group and person Audience ids, each once, at most\n[`MAX_VIEWER_GROUPS`].",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "owner": {
+      "description": "The Worker's configured Owner SubjectId.",
+      "type": "string"
+    },
+    "subject": {
+      "description": "The verified Subject.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "subject",
+    "owner",
+    "groups"
+  ]
+}

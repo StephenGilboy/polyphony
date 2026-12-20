@@ -19,10 +19,15 @@ The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and 
 **Every call.** Read the config, the environment and the clock once per request. `checkConfig(config, environment)` checks the Owner's config (a synthetic one is refused in production); `themes(config, environment)` answers `repertoire.themes`.
 
 **Reading** (`repertoire.search`, `repertoire.read`, REP-0003):
-1. Build the `ViewerWire` (Rules, below) and find candidate ids (D1 full-text search for `search`, the asked id for `read`).
-2. Load the stored Records for those ids **and** the Lessons linked to or from them, each once.
-3. `lessons(viewer, ids, records, today, environment)` for a list, `lookup(viewer, id, records, environment)` for one. A hidden Lesson is left out of `lessons` and is `not_found` from `lookup`, exactly as a missing one: answer it the same way, and never say why.
-4. Give a model the answer's `text` (the Library framing comes first), not your own rendering of `found`.
+1. Build the `CallerWire`: `subject` from verified claims (a SubjectId or `chat`), `owner` from the Worker's own `OWNER_SUBJECT_ID` deploy variable (never a caller's value), `groups: []` until REP-0011. Never build a Viewer in TypeScript: Rust works it out. `InvalidOwner` (an unset, unfilled or malformed Owner value) answers `unavailable`.
+2. For `search`: `searchWords(words)` gives the MATCH string to bind as one parameter; `searchScope(caller)` names the full-text table (`public` or `all`, one of two constants in the Worker) and the Audiences to filter by in SQL before `LIMIT` (`"all"` means no filter). For `read`: the asked id.
+3. Load the stored Records for those ids **and** the Lessons linked to or from them (Audience-filtered as `searchScope` says), each once.
+4. `framedLessons(config, caller, ids, records, today, environment)` for a list, `framedLookup(config, caller, id, records, today, environment)` for one. A hidden Lesson is left out of the list and is `not_found` from `framedLookup`, exactly as a missing one: answer it the same way, and never say why.
+5. Give a model the answer's `text` (the Library framing, then the content licence line), not your own rendering of `found`.
+
+**Storing a Record** (REP-0003's `storeRecord`, REP-0007's seed): `indexRow(record, environment)` says what goes in each table: the Audience word, state, indexed text (none for a tombstone), Supersede ids, Theme words and whether the text also goes in the public full-text table. Compare no Audience strings yourself.
+
+`lessons` and `lookup` (with a `ViewerWire`) stay for other callers; the Worker's reading path uses only the framed calls.
 
 **The Reading room** (`repertoire.sketch_add`, `repertoire.sketches`, REP-0004):
 1. `addSketch(config, draft, context)` with the agent's draft unchanged. Store `stored` **exactly as answered** under its `id`.

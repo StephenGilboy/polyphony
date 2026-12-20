@@ -431,6 +431,49 @@ export function cadenceGrantLimitProblem(raw: string | undefined): string | null
   return r.ok ? null : r.reason;
 }
 
+/** The eight keys of Cadence's Health policy (CAD-0006, D-391): Counterpoint's HealthPolicy fields. */
+export const CADENCE_HEALTH_POLICY_KEYS = [
+  "open_after_failures",
+  "close_after_successes",
+  "probe_timeout_ms",
+  "slow_probe_ms",
+  "isolate_open_after",
+  "isolate_cool_down_secs",
+  "snapshot_fresh_secs",
+  "snapshot_max_age_secs",
+] as const;
+
+/**
+ * The longest probe timeout, in milliseconds: half of Cadence's one-minute
+ * Cron Trigger (D-390). A plain copy of Counterpoint's MAX_PROBE_TIMEOUT_MS,
+ * so the deploy checks it without loading WASM; a test in
+ * edge/packages/counterpoint/test fails if the two differ.
+ */
+export const MAX_PROBE_TIMEOUT_MS = 30_000;
+
+/**
+ * What is wrong with the deploy's POLYPHONY_CADENCE_HEALTH_POLICY, or null:
+ * a JSON object with exactly the eight Health policy keys, each a positive
+ * whole number, and `probe_timeout_ms` at most MAX_PROBE_TIMEOUT_MS. The
+ * other rules (slow below the timeout, max age at least fresh) are
+ * Counterpoint's to judge when the probe runs. The problem names the
+ * variable, never its value.
+ */
+export function cadenceHealthPolicyProblem(raw: string | undefined): string | null {
+  const bad = `POLYPHONY_CADENCE_HEALTH_POLICY must be a JSON object with exactly ${CADENCE_HEALTH_POLICY_KEYS.join(", ")}, each a positive whole number, probe_timeout_ms at most ${MAX_PROBE_TIMEOUT_MS}`;
+  if (raw === undefined || raw === "") return bad;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return bad;
+  }
+  if (!exactKeys(v, CADENCE_HEALTH_POLICY_KEYS)) return bad;
+  if (!CADENCE_HEALTH_POLICY_KEYS.every((k) => isPositiveInt(v[k]))) return bad;
+  if ((v["probe_timeout_ms"] as number) > MAX_PROBE_TIMEOUT_MS) return bad;
+  return null;
+}
+
 /** Fermata's per-network limit on its public OAuth endpoints as the deploy holds it (FU-727, D-359): the binding's numbers. */
 export type FermataOAuthLimit = { readonly limit: number; readonly period: number };
 

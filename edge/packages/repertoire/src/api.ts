@@ -23,8 +23,11 @@
 import * as raw from "../wasm/repertoire_wasm.js";
 import type { AddedSketch } from "./generated/added_sketch.ts";
 import type { Approval } from "./generated/approval.ts";
+import type { CallerWire } from "./generated/caller_wire.ts";
 import type { ContextWire } from "./generated/context_wire.ts";
 import type { EnvironmentWire } from "./generated/environment_wire.ts";
+import type { FramedLookup } from "./generated/framed_lookup.ts";
+import type { IndexRow } from "./generated/index_row.ts";
 import type { LessonsAnswer } from "./generated/lessons_answer.ts";
 import type { Limits } from "./generated/limits.ts";
 import type { Lookup } from "./generated/lookup.ts";
@@ -35,6 +38,8 @@ import type { Published } from "./generated/published.ts";
 import type { RepertoireConfig } from "./generated/repertoire_config.ts";
 import type { RepertoireError } from "./generated/repertoire_error.ts";
 import type { StoredProposal } from "./generated/stored_proposal.ts";
+import type { SearchScope } from "./generated/search_scope.ts";
+import type { SearchWordsAnswer } from "./generated/search_words_answer.ts";
 import type { SketchesAnswer } from "./generated/sketches_answer.ts";
 import type { ThemesAnswer } from "./generated/themes_answer.ts";
 import type { ViewerWire } from "./generated/viewer_wire.ts";
@@ -43,6 +48,7 @@ import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
+export type { CallerWire, FramedLookup, IndexRow, SearchScope, SearchWordsAnswer };
 export type { BindingError, Result } from "./runtime.ts";
 
 /** Why a Lesson was withdrawn (D-344's closed set), from the generated withdrawn View so `gen:check` follows the core. */
@@ -161,6 +167,73 @@ export function lookup(viewer: ViewerWire, id: string, records: readonly string[
       ["environment", { text: environment }],
     ],
     (v) => raw.lookup(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+  );
+}
+
+// ------------------------------------------------------------- the Library's reading path (REP-0003)
+
+/**
+ * The FTS5 MATCH string for a search's `words`, to bind as one parameter:
+ * every word quoted, so no FTS5 or SQL syntax is ever read as such.
+ */
+export function searchWords(words: string): Result<SearchWordsAnswer> {
+  return run("search_words", [["words", { text: words }]], (v) => raw.search_words(s(v[0])));
+}
+
+/**
+ * What one stored Record puts in the Library's tables: its Audience word,
+ * state, indexed text (none for a tombstone), Supersede ids, Theme words,
+ * and whether it also goes in the public full-text table.
+ */
+export function indexRow(record: string, environment: EnvironmentWire): Result<IndexRow> {
+  return run(
+    "index_row",
+    [
+      ["record", { text: record }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.index_row(s(v[0]), s(v[1])),
+  );
+}
+
+/**
+ * Which full-text table and Audiences `caller`'s search may look at. The
+ * caller's `subject` comes from verified claims and `owner` only from the
+ * Worker's own `OWNER_SUBJECT_ID`; the Viewer is worked out in Rust.
+ */
+export function searchScope(caller: CallerWire): Result<SearchScope> {
+  return run("search_scope", [["caller", { wire: caller }]], (v) => raw.search_scope(s(v[0])));
+}
+
+/** `lessons` for `caller`, with the content licence line after the Library framing. */
+export function framedLessons(config: string, caller: CallerWire, ids: readonly string[], records: readonly string[], today: string, environment: EnvironmentWire): Result<LessonsAnswer> {
+  return run(
+    "framed_lessons",
+    [
+      ["config", { text: config }],
+      ["caller", { wire: caller }],
+      ["ids", { wire: ids }],
+      ["records", { wire: records }],
+      ["today", { text: today }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.framed_lessons(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
+  );
+}
+
+/** Lesson `id` for `caller` with its framed text, or `not_found` for a hidden Lesson exactly as for a missing one. */
+export function framedLookup(config: string, caller: CallerWire, id: string, records: readonly string[], today: string, environment: EnvironmentWire): Result<FramedLookup> {
+  return run(
+    "framed_lookup",
+    [
+      ["config", { text: config }],
+      ["caller", { wire: caller }],
+      ["id", { text: id }],
+      ["records", { wire: records }],
+      ["today", { text: today }],
+      ["environment", { text: environment }],
+    ],
+    (v) => raw.framed_lookup(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
   );
 }
 

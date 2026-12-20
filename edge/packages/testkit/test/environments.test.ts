@@ -8,6 +8,9 @@ import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import {
   AUDIENCE_FIXTURES,
+  CADENCE_HEALTH_POLICY_KEYS,
+  MAX_PROBE_TIMEOUT_MS,
+  cadenceHealthPolicyProblem,
   fermataLifetimesProblem,
   oauthIssuerUrl,
   storageKey,
@@ -381,6 +384,35 @@ test("Fermata's lifetimes deploy value is a JSON object with exactly the four li
   assert.equal(fermataLifetimesProblem(JSON.stringify(good)), null);
   for (const bad of [undefined, "", "null", "[]", "{}", JSON.stringify({ ...good, extra: 1 }), JSON.stringify({ ...good, grant_owner: "1" }), JSON.stringify({ sign_in_link: 1 })]) {
     assert.match(String(fermataLifetimesProblem(bad)), /POLYPHONY_FERMATA_LIFETIMES/);
+  }
+});
+
+test("Cadence's Health policy deploy value is exactly the eight keys, each a positive whole number, the probe timeout at most the cap (CAD-0006, D-391)", () => {
+  const good = { open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 };
+  assert.deepEqual([...CADENCE_HEALTH_POLICY_KEYS].sort(), Object.keys(good).sort());
+  assert.equal(MAX_PROBE_TIMEOUT_MS, 30_000);
+  assert.equal(cadenceHealthPolicyProblem(JSON.stringify(good)), null);
+  assert.equal(cadenceHealthPolicyProblem(JSON.stringify({ ...good, probe_timeout_ms: MAX_PROBE_TIMEOUT_MS })), null);
+  const { snapshot_max_age_secs: _, ...seven } = good;
+  for (const bad of [
+    undefined,
+    "",
+    "not json",
+    "null",
+    "[]",
+    "{}",
+    JSON.stringify(seven),
+    JSON.stringify({ ...good, extra: 1 }),
+    JSON.stringify({ ...good, probe_timeout_ms: MAX_PROBE_TIMEOUT_MS + 1 }),
+    JSON.stringify({ ...good, probe_timeout_ms: 60_000 }),
+    JSON.stringify({ ...good, slow_probe_ms: 0 }),
+    JSON.stringify({ ...good, isolate_open_after: -3 }),
+    JSON.stringify({ ...good, snapshot_fresh_secs: 1.5 }),
+    JSON.stringify({ ...good, close_after_successes: "2" }),
+  ]) {
+    const problem = String(cadenceHealthPolicyProblem(bad));
+    assert.match(problem, /POLYPHONY_CADENCE_HEALTH_POLICY/, String(bad));
+    assert.doesNotMatch(problem, /4321|1234/, "never echoes the value");
   }
 });
 
