@@ -4,6 +4,7 @@
 // then the security lines that matter at the edge, once through the exports.
 import {
   BoundMotifs,
+  CONTRACT_VERSION,
   type CallFailure,
   type HealthEvent,
   type HealthPolicy,
@@ -21,6 +22,8 @@ import {
   visibleToolsAvailable,
 } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
+/** Counterpoint's manifest limit, in bytes (CTR-0001): a stored text one byte over it can't go to Rust. */
+const MAX_MANIFEST_BYTES = 64 * 1024;
 import parity from "./fixtures/health_parity.json";
 import { errorOf, value } from "./helpers";
 
@@ -120,6 +123,21 @@ describe("parity with native Counterpoint, one case list per export", () => {
       const r = BoundMotifs.fromSnapshot(c.registry as Registry, c.manifests as Record<string, string>, c.bound as string[]);
       const out = r.ok ? { ok: true, value: { left_out: r.value.leftOut, tools: value(r.value.motifs.visibleTools(all)).map((t) => t.name) } } : r;
       expect(plain(out)).toEqual(c.out);
+    }
+  });
+
+  it("BoundMotifs.fromSnapshot leaves out only a stored text it can't send to Rust, and the others still route (CAD-0007 review)", () => {
+    const policy = parity.fold[0]!.policy as HealthPolicy;
+    const text = (motif: string) => JSON.stringify({ motif, contract: CONTRACT_VERSION, tools: [{ name: `${motif}.read`, description: "d", input_schema: { type: "object" }, required_scope: `${motif}:read` }] });
+    let registry: Registry = { version: 0, motifs: {}, history: [] };
+    for (const motif of ["echo", "fugue"]) {
+      const outcome = value(judgeProbe(motif, { Answered: { text: text(motif), latency_ms: 1 } }, policy));
+      registry = value(registryApply(registry, motif, { Probe: outcome }, 1_800_000_000, policy)).registry;
+    }
+    for (const bad of ["x".repeat(MAX_MANIFEST_BYTES + 1), "\ud800"]) {
+      const built = value(BoundMotifs.fromSnapshot(registry, { echo: text("echo"), fugue: bad }, ["echo", "fugue"]));
+      expect(built.leftOut).toEqual(["fugue"]);
+      expect(value(built.motifs.visibleTools("echo:read fugue:read")).map((t) => t.name)).toEqual(["echo.read"]);
     }
   });
 
