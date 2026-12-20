@@ -1,10 +1,12 @@
-//! CTR-0009: `check_page_blocks` (PR 1), `plan_page` and `copy_key` (PR 2)
-//! across WASM. Any input gives an envelope and nothing panics; the answer
+//! CTR-0009: `check_page_blocks` (PR 1), `plan_page` and `copy_key` (PR 2),
+//! `check_panel_answer` and `panel_outcome` (PR 3) across WASM. Any input gives an envelope and nothing panics; the answer
 //! is Counterpoint's own; a Viewer is named by its tier only.
 
 #[cfg(test)]
 mod panels_entry_points {
-    use counterpoint_wasm::{check_page_blocks, copy_key, plan_page};
+    use counterpoint_wasm::{
+        check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page,
+    };
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -15,6 +17,18 @@ mod panels_entry_points {
     const EMPTY_REGISTRY: &str = r#"{"version":0,"motifs":{},"history":[]}"#;
 
     proptest! {
+        #[test]
+        fn check_panel_answer_gives_an_envelope_for_any_input(kind in any::<String>(), result in any::<String>(), text in any::<String>()) {
+            prop_assert!(envelope(&check_panel_answer(&kind, &result))["ok"].is_boolean());
+            let ok = json!({"kind": "ok", "content": [{"type": "text", "text": text}]}).to_string();
+            prop_assert!(envelope(&check_panel_answer("fugue.read", &ok))["ok"].is_boolean());
+        }
+
+        #[test]
+        fn panel_outcome_gives_an_envelope_for_any_input(input in any::<String>(), policy in any::<String>()) {
+            prop_assert!(envelope(&panel_outcome(&input, &policy))["ok"].is_boolean());
+        }
+
         #[test]
         fn plan_page_gives_an_envelope_for_any_input(
             tier in any::<String>(),
@@ -133,5 +147,52 @@ mod panels_entry_points {
         );
         let k = envelope(&copy_key("fugue.read", r#"{"slug":"a"}"#, "public"));
         assert!(k["value"].as_str().unwrap().starts_with("panel-copy:v1:"));
+    }
+
+    #[test]
+    fn check_panel_answer_answers_accepted_or_refused_and_refuses_an_unlisted_kind() {
+        let ok = |text: &str| {
+            json!({"kind": "ok", "content": [{"type": "text", "text": text}]}).to_string()
+        };
+        let profile =
+            json!({"about": "a", "as_of": "x", "profile": {}, "source": "s", "version": "v"})
+                .to_string();
+        assert_eq!(
+            envelope(&check_panel_answer("tonic.profile", &ok(&profile))),
+            json!({"ok": true, "value": {"accepted": {"value": serde_json::from_str::<Value>(&profile).unwrap(), "items": 1}}})
+        );
+        assert_eq!(
+            envelope(&check_panel_answer("tonic.profile", &ok("[]"))),
+            json!({"ok": true, "value": {"refused": "not_object"}})
+        );
+        assert_eq!(
+            envelope(&check_panel_answer("Tonic.profile", &ok(&profile)))["error"],
+            json!({"type": "InvalidPanel", "detail": {"why": "UnknownKind"}})
+        );
+        assert_eq!(
+            envelope(&check_panel_answer("tonic.profile", "{"))["error"],
+            json!({"type": "MalformedPanelValue", "detail": "tool result"})
+        );
+    }
+
+    #[test]
+    fn panel_outcome_reads_its_input_and_policy() {
+        let input = json!({"read": {"type": "failed"}, "copy": {"made_at": 100, "now": 160},
+            "state": "Online", "lockdown": false, "tier": "public", "on": "composed"})
+        .to_string();
+        let policy = json!({"copy_fresh_secs": 10, "copy_stale_secs": 100}).to_string();
+        assert_eq!(
+            envelope(&panel_outcome(&input, &policy)),
+            json!({"ok": true, "value": {"type": "stale", "age_seconds": 60}})
+        );
+        let inverted = json!({"copy_fresh_secs": 100, "copy_stale_secs": 10}).to_string();
+        assert_eq!(
+            envelope(&panel_outcome(&input, &inverted))["error"]["type"],
+            json!("InvalidPanelPolicy")
+        );
+        assert_eq!(
+            envelope(&panel_outcome("{}", &policy))["error"],
+            json!({"type": "MalformedPanelValue", "detail": "panel outcome input"})
+        );
     }
 }
