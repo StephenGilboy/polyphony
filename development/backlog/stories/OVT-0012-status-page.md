@@ -20,7 +20,7 @@ paths:
   - development/live/overture/**
   - infra/**
 depends_on: [OVT-0010, CAD-0011, CAD-0008]
-decisions: [D-385, D-384, D-382, D-61, D-62, D-120, D-121]
+decisions: [D-385, D-384, D-382, D-379, D-61, D-62, D-120, D-121]
 blocked_by_oq: []
 acceptance:
   - "site.status_summary joins Counterpoint's Panel list, reading cadence.motifs under cadence:read, and status_summary builds its line from motif_status_for's answer for the Viewer and the live components only, with a WASM export and a parity test"
@@ -47,6 +47,9 @@ tasks:
 
 ## Intent
 Anyone can tell from a browser whether the parts of the site they can use are up, with the same access rule as the Tool, so nobody wonders "is it me or is it down" (D-385, D-61).
+
+## Notes
+- **From CTR-0009's plan (round 1):** CTR-0009's vocabulary rules refuse `site.status_summary` as D-382 describes it: a `site.*` kind with a Tool or Scope, a Tool whose Motif differs from the kind's prefix, a Scope of the reserved `cadence` (not in `SCOPE_POLICY` until CAD-0008), and liveness from `live`/the registry (which refuse `cadence`). This story amends those rules for a `site` kind that reads a Cadence Tool, with liveness taken from Cadence answering.
 
 ## Out of scope
 The Owner's reasons and history on the web (OVT-0013), alerts (FU-061), uptime history.
