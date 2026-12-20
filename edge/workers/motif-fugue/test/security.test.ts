@@ -2,7 +2,8 @@
 // D1 and R2: claims before storage, the signed index, the generation floor,
 // fixed frame text, Tool names, the index verifying keys, cross-protocol
 // tokens, cursors and arguments.
-import { createIndexVerifyingKeys, createKeys, latestPage, latestQuery, loadConfig, verifyPostIndex } from "@polyphony/fugue";
+import { createIndexVerifyingKeys, createKeys, latestPage, latestQuery, loadConfig, notFound, verifyPostIndex } from "@polyphony/fugue";
+import { notFoundAnswer } from "../src/domain/tools.ts";
 import { OTHER_TEST_KEY, TEST_KEY, bytesOfHex } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONFIG, LOADED_CONFIG_TEXT, CURSOR_KEYS, DUPLICATE_KEY_SECRET, INDEX_KEY, jwks, secret } from "./fixtures/config.ts";
@@ -73,10 +74,11 @@ function counting<T extends object>(target: T, counter: { n: number }): T {
   });
 }
 
-/** The not-found answer: fugue.read for a slug with no index at all. */
+/** The not-found answer, as fugue.read gives it (from the core, so it doesn't depend on the floor, FUG-0011). */
 async function notFoundBytes(): Promise<string> {
-  const empty = fugueWith({ POSTS: { get: async () => null } });
-  return JSON.stringify(await call(empty, "fugue.read", { slug: "nothing-here" }));
+  const config = loadConfig(LOADED_CONFIG_TEXT);
+  if (!config.ok) throw new Error("fixture");
+  return JSON.stringify(notFoundAnswer(notFound(config.value), "").result);
 }
 
 /** What each Tool answers for the stored index: read's bytes, latest's result and search's Post hits. */
@@ -306,7 +308,7 @@ describe("security: given a cursor that doesn't check, when fugue.latest is call
     const q = latestQuery(undefined, at, environment, keys.value, config.value);
     if (!index.ok || !q.ok) throw new Error("fixture");
     const p = latestPage(q.value.query, [], index.value, [], []);
-    if (!p.ok) throw new Error(JSON.stringify(p.error));
+    if (!p.ok || typeof p.value.body.cursor !== "string") throw new Error("fixture");
     return p.value.body.cursor;
   }
 

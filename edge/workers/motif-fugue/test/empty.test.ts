@@ -5,7 +5,7 @@
 // unavailable (FUG-0004's rule).
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "./fixtures/config.ts";
-import { POSTS, body, call, callLogged, floor, motif, postText, publish, reset } from "./fixtures/world.ts";
+import { POSTS, body, call, callLogged, floor, fugueWith, motif, postText, publish, reset } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -45,26 +45,27 @@ describe("acceptance: given nothing published yet", () => {
 });
 
 describe("security: given an index missing above floor 0 (lost, not never published)", () => {
+  /** Publishes, has a fresh isolate accept it (raising the floor to 1), then loses the stored index. */
   async function lose(): Promise<void> {
     await publish(1, [{ text: postText("first-post", 1), slug: "first-post", revision: 1 }]);
-    expect((await call(motif, "fugue.latest")).kind).toBe("ok");
+    expect((await call(fugueWith(), "fugue.latest")).kind).toBe("ok");
     expect(await floor()).toBe(1);
     await POSTS.delete("index/current");
   }
 
   it("when fugue.latest is called, then unavailable, never an empty page", async () => {
     await lose();
-    expect(await call(motif, "fugue.latest")).toEqual(UNAVAILABLE);
+    expect(await call(fugueWith(), "fugue.latest")).toEqual(UNAVAILABLE);
   });
 
   it("when fugue.read is called, then unavailable, never not-found", async () => {
     await lose();
-    expect(await call(motif, "fugue.read", { slug: "first-post" })).toEqual(UNAVAILABLE);
+    expect(await call(fugueWith(), "fugue.read", { slug: "first-post" })).toEqual(UNAVAILABLE);
   });
 
   it("then the log names index-missing", async () => {
     await lose();
-    const { line } = await callLogged(motif, "fugue.latest");
+    const { line } = await callLogged(fugueWith(), "fugue.latest");
     expect(line["reason"]).toBe("index-missing");
   });
 });
