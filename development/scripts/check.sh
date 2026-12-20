@@ -492,7 +492,8 @@ step_edge_lint() {
     return "$bad"
 }
 
-# The Workers pool (CTR-0003) talks to workerd over loopback. A fresh
+# The Workers pool (CTR-0003) talks to workerd over loopback, and the a11y
+# step's form specs post to a loopback server (D-266). A fresh
 # network namespace (CI's `unshare -rn`) has loopback down; bring it up so
 # the offline steps run there too. Loopback reaches nothing outside the
 # machine. On a host where it is already up this does nothing.
@@ -541,6 +542,10 @@ step_a11y() {
     mkdir -p "$ROOT/target/browsers"
     browsers_current_plan "$ROOT"
     browsers_ok "$ROOT/target/browsers/plan" "$dl" "$trees"
+    # Fermata's forms spec posts to a loopback server on purpose (D-266:
+    # only a real request carries the Origin and Referer the network
+    # would), so the nightly's `unshare -rn` needs loopback up (FU-810).
+    loopback_up
     (cd "$ROOT/edge" && PLAYWRIGHT_BROWSERS_PATH="$trees" PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm -r run a11y)
 }
 
