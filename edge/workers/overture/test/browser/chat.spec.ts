@@ -2,15 +2,16 @@
 // of security 4 (no inline script, no eval, no third-party script but
 // Turnstile's, and Trusted Types refuse any HTML sink) and of streaming,
 // Stop and focus. The page is the real render function's output with the
-// real chat CSP, served with its real assets by a small local server that
-// fakes the chat service (/chat/session, /chat/turn, streaming as it goes).
+// real chat CSP, served with its real assets, and the chat service is faked
+// (/chat/session, /chat/turn, streaming as it goes). Everything is served by
+// one Playwright route on a reserved origin, as the a11y testkit serves its
+// pages (D-121): no socket, so it runs where the nightly runs it, in a
+// network namespace with even loopback down (FU-808).
 // Turnstile's script is a fake served at Turnstile's own URL, so the CSP
 // decides as it would in production. Runs under the a11y step's Playwright
 // config; FU-769 turns it on in the gate before OVT-0007's release.
 import { readFileSync } from "node:fs";
-import { createServer, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { TURNSTILE_SCRIPT, chatView } from "../../src/domain/chat-page.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
@@ -31,56 +32,96 @@ const HOSTILE = [
   `[home](${SITE}/) https://evil.example/x`,
 ].join("");
 
-/** The fake chat service's answers, by question. */
-function answer(res: ServerResponse, question: string) {
-  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-  const steps: (string | number)[] =
+/**
+ * The fake chat service's answer to a question, as one Server-Sent Events
+ * body. A route answers a request whole, so a pause in the stream is an SSE
+ * comment (`: pause <ms>`, which every SSE reader skips) that the page's
+ * paced fetch below waits on.
+ */
+function answer(question: string): string {
+  const pause = (ms: number) => `: pause ${ms}\n\n`;
+  const steps =
     question === "Hostile?"
       ? [event("text", { text: HOSTILE }), event("done", {})]
       : question === "Long?"
-        ? [event("text", { text: "Once upon a time" }), 60_000]
-        : [event("tool", { tool: "tonic.profile" }), 300, event("text", { text: "First paragraph.\n\n" }), 300, event("text", { text: "Second, with [a link](https://example.com/about)." }), 300, event("done", {})];
-  let i = 0;
-  const next = () => {
-    if (res.destroyed) return;
-    const s = steps[i++];
-    if (s === undefined) return void res.end();
-    if (typeof s === "number") return void setTimeout(next, s);
-    res.write(s);
-    next();
+        ? [event("text", { text: "Once upon a time" }), pause(60_000)]
+        : [event("tool", { tool: "tonic.profile" }), pause(300), event("text", { text: "First paragraph.\n\n" }), pause(300), event("text", { text: "Second, with [a link](https://example.com/about)." }), pause(300), event("done", {})];
+  return steps.join("");
+}
+
+/**
+ * Runs in the page before its scripts: a /chat/turn answer reaches the page
+ * one SSE frame at a time, waiting at each `: pause <ms>` comment, as a
+ * network delivers a stream. The request itself still goes through fetch,
+ * so the CSP and the route see it; Stop's abort ends the body with the
+ * AbortError a real fetch gives. Must reference nothing outside itself.
+ */
+function pacedFetch() {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const res = await real(input, init);
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(href, location.href).pathname !== "/chat/turn" || !res.ok) return res;
+    const frames = (await res.text()).split(/(?<=\n\n)/u);
+    const signal = init?.signal;
+    const encoder = new TextEncoder();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          try {
+            c.error(new DOMException("The user aborted a request.", "AbortError"));
+          } catch {
+            // Already closed: nothing to end.
+          }
+        }, { once: true });
+        const send = (i: number): void => {
+          if (signal?.aborted) return;
+          const frame = frames[i];
+          if (frame === undefined) return c.close();
+          const pause = /^: pause (\d+)\n\n$/u.exec(frame);
+          if (pause) {
+            timer = setTimeout(() => send(i + 1), Number(pause[1]));
+            return;
+          }
+          c.enqueue(encoder.encode(frame));
+          send(i + 1);
+        };
+        send(0);
+      },
+    });
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   };
-  next();
 }
 
 const PROBES = '<script>window.__inline = "ran";</script>\n<script src="/probe.js"></script>\n</head>';
 const PROBE_JS = 'try { (0, eval)("1"); window.__eval = "ran"; } catch (e) { window.__eval = e.name; } try { new Function("return 1")(); window.__func = "ran"; } catch (e) { window.__func = e.name; }';
 
-let server: Server;
-let origin = "";
-test.beforeAll(async () => {
-  server = createServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    if (req.method === "GET" && url.pathname === "/chat") return void res.writeHead(200, HEADERS).end(HTML);
-    // The same page and CSP with an inline script and a same-origin script that tries eval: both must be refused.
-    if (req.method === "GET" && url.pathname === "/chat-probe") return void res.writeHead(200, HEADERS).end(HTML.replace("</head>", PROBES));
-    if (req.method === "GET" && url.pathname === "/probe.js") return void res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(PROBE_JS);
-    if (req.method === "GET" && url.pathname.startsWith("/assets/") && /^[a-z0-9.-]+$/u.test(url.pathname.slice(8))) {
-      const name = url.pathname.slice(8);
-      const type = name.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
-      return void res.writeHead(200, { "content-type": type }).end(readFileSync(`${ASSETS_DIR}${name}`));
-    }
-    let body = "";
-    req.on("data", (c: Buffer) => (body += c.toString()));
-    req.on("end", () => {
-      if (req.method === "POST" && url.pathname === "/chat/session") return void res.writeHead(200, { "content-type": "application/json" }).end("{}");
-      if (req.method === "POST" && url.pathname === "/chat/turn") return answer(res, (JSON.parse(body) as { message: string }).message);
-      res.writeHead(404).end();
-    });
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+/** `.test` is reserved (RFC 2606), so this origin can never be a real site. */
+const ORIGIN = "https://chat.test";
+
+/** The page, its assets and the fake chat service, all answered by the route. */
+function serve(route: Route) {
+  const req = route.request();
+  const path = new URL(req.url()).pathname;
+  const method = req.method();
+  if (method === "GET" && path === "/chat") return route.fulfill({ status: 200, headers: HEADERS, body: HTML });
+  // The same page and CSP with an inline script and a same-origin script that tries eval: both must be refused.
+  if (method === "GET" && path === "/chat-probe") return route.fulfill({ status: 200, headers: HEADERS, body: HTML.replace("</head>", PROBES) });
+  if (method === "GET" && path === "/probe.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: PROBE_JS });
+  if (method === "GET" && path.startsWith("/assets/") && /^[a-z0-9.-]+$/u.test(path.slice(8))) {
+    const name = path.slice(8);
+    const type = name.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
+    return route.fulfill({ status: 200, contentType: type, body: readFileSync(`${ASSETS_DIR}${name}`) });
+  }
+  if (method === "POST" && path === "/chat/session") return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  if (method === "POST" && path === "/chat/turn") {
+    const { message } = req.postDataJSON() as { message: string };
+    return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" }, body: answer(message) });
+  }
+  return route.fulfill({ status: 404, body: "" });
+}
 
 /** A fake Turnstile at Turnstile's URL: renders nothing and passes at once. */
 const FAKE_TURNSTILE = `window.turnstile = { render(el, o) { window.__turnstile = o; return "w"; }, execute() { setTimeout(() => window.__turnstile.callback("token"), 20); }, reset() {} };`;
@@ -92,16 +133,17 @@ async function open(page: Page) {
     w.__violations = [];
     document.addEventListener("securitypolicyviolation", (e) => w.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
+  await page.addInitScript(pacedFetch);
   await page.route("**/*", (route) => {
     const u = new URL(route.request().url());
-    if (u.origin === origin) return route.continue();
+    if (u.origin === ORIGIN) return serve(route);
     if (u.href === "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit") return route.fulfill({ status: 200, contentType: "text/javascript", body: FAKE_TURNSTILE });
     outside.push(u.href);
     return route.abort();
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`${origin}/chat`);
+  await page.goto(`${ORIGIN}/chat`);
   await expect(page.locator("#chat-form")).toBeVisible();
   return { outside, errors, violations: () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations) };
 }
@@ -143,7 +185,7 @@ test.describe("given the chat page in Chromium", () => {
       }
     });
     expect(sink).toBe("TypeError");
-    await page.goto(`${origin}/chat-probe`);
+    await page.goto(`${ORIGIN}/chat-probe`);
     await expect(page.locator("#chat-form")).toBeVisible();
     const ran = await page.evaluate(() => {
       const w = window as unknown as Record<string, unknown>;

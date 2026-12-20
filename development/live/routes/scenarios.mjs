@@ -80,3 +80,75 @@ export function routeScenarios(table) {
   }
   return out;
 }
+
+/** Whether any row env routes (any component) catches path: an exact row its path only, a prefix row (HOST<path>*) every path that starts with it. */
+export const caught = (table, env, path) =>
+  Object.values(table).some((rows) => rows.some((r) => routesIn(r, env) && (r.match === "exact" ? r.path === path : path.startsWith(r.path))));
+
+/** Paths just outside a component's exact rows in env that no row env routes catches. */
+export function outsidePaths(table, env, component) {
+  const near = (table[component] ?? []).filter((r) => r.match === "exact" && routesIn(r, env)).flatMap((r) => (r.path === "/" ? ["/x"] : [`${r.path}x`, `${r.path}/`]));
+  return [...new Set(near)].filter((p) => !caught(table, env, p));
+}
+
+/** Judges answers to paths outside every row: each must carry no Worker's signal. */
+export function judgeOutside(answers) {
+  const bad = [];
+  const good = [];
+  for (const { path, res } of answers) {
+    const signal = workerSignal(res);
+    if (signal !== null) bad.push(`${path} answered ${res.status} with ${signal}, but no row routes it`);
+    else good.push(`${path} answered ${res.status}`);
+  }
+  return bad.length ? fail(bad.join("; ")) : pass(`no Worker answered: ${good.join("; ")}`);
+}
+
+/** One scenario per environment per component with exact rows there: paths just outside them reach no Worker (FU-081, FU-481). */
+export function outsideScenarios(table) {
+  const out = [];
+  for (const env of ENVIRONMENTS) {
+    const staging = env === "staging";
+    for (const component of Object.keys(table).sort()) {
+      const paths = outsidePaths(table, env, component);
+      if (paths.length === 0) continue;
+      out.push({
+        id: `routes.${env}-${component}-outside-exact`,
+        title: `Given ${env}, when paths just outside ${component}'s exact rows (each plus "x" or "/", none routed) are requested${staging ? " through Access" : " without credentials"}, then no Worker answers them`,
+        boundary: "B19",
+        environments: [env],
+        needs: staging ? ["access"] : [],
+        order: "last",
+        targets: (ctx) => (ctx.components.deployed.includes(component) ? [component] : []),
+        run: guarded(async (ctx) => {
+          const answers = [];
+          for (const path of paths) answers.push({ path, res: await ctx.http.request(ctx.url(path), staging ? { withAccess: true } : {}) });
+          return judgeOutside(answers);
+        }),
+      });
+    }
+  }
+  return out;
+}
+
+/** One scenario per environment: a page shell file under /connect/assets/ answers 200 with Overture's signal (FU-481). */
+export function assetScenarios(manifest) {
+  const files = Object.keys(manifest.files ?? {});
+  return ENVIRONMENTS.map((env) => {
+    const staging = env === "staging";
+    return {
+      id: `routes.${env}-overture-asset`,
+      title: `Given ${env}, when a file of the page shell's SRI manifest under /connect/assets/ is requested${staging ? " through Access" : " without credentials"}, then Overture answers it 200`,
+      boundary: "B19",
+      environments: [env],
+      needs: staging ? ["access"] : [],
+      order: "last",
+      targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+      run: guarded(async (ctx) => {
+        if (manifest.path !== "/connect/assets/" || files.length === 0) return fail("the page shell's asset manifest names no file under /connect/assets/");
+        const path = `${manifest.path}${files[0]}`;
+        const res = await ctx.http.request(ctx.url(path), staging ? { withAccess: true } : {});
+        return judge({ path, match: "exact" }, res);
+      }),
+    };
+  });
+}

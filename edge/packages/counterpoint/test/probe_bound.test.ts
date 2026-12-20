@@ -72,10 +72,23 @@ describe("security: an oversized probe answer and WASM", () => {
     expect(boundProbeAnswer(wide)).toBe(wide);
   });
 
-  it("leaves text that isn't well-formed to be refused as before", () => {
+  it("puts a fixed malformed stand-in in place of text that isn't well-formed, so it is a failed probe, not refused input", () => {
+    seen.answerLengths.length = 0;
     const broken: ProbeAnswer = { Answered: { text: `${"x".repeat(2 * MIB)}\ud800`, latency_ms: 5 } };
-    expect(boundProbeAnswer(broken)).toBe(broken);
-    expect(judgeProbe("echo", broken, policy)).toEqual({ ok: false, error: { type: "MalformedInput" } });
+    const bounded = boundProbeAnswer(broken);
+    expect(textOf(bounded).isWellFormed()).toBe(true);
+    expect(textOf(bounded).length).toBeLessThan(16);
+    expect(boundProbeAnswer({ Answered: { text: "\udc00", latency_ms: 9 } })).toEqual({ Answered: { text: textOf(bounded), latency_ms: 9 } });
+    expect(value(judgeProbe("echo", broken, policy))).toEqual({ Refused: "ManifestMalformed" });
+    expect(seen.answerLengths).toEqual([expect.any(Number)]);
+    expect(seen.answerLengths[0]).toBeLessThan(128);
+  });
+
+  it("judges ill-formed text in Rust's own order: a timeout and a reserved binding come first", () => {
+    const at = (latency_ms: number): ProbeAnswer => ({ Answered: { text: `{"motif":"echo"\ud800`, latency_ms } });
+    expect(value(judgeProbe("echo", at(policy.probe_timeout_ms), policy))).toEqual({ Failed: "ProbeTimeout" });
+    expect(value(judgeProbe("cadence", at(1), policy))).toEqual({ Refused: "ReservedMotif" });
+    expect(value(judgeProbe("echo", at(1), policy))).toEqual({ Refused: "ManifestMalformed" });
   });
 
   it("gives the outcome Rust gives the whole text, for every latency and binding", async () => {

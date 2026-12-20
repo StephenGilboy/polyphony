@@ -63,8 +63,8 @@
     },
     {
       "kind": "secret",
-      "subject": "overture CHAT_TURNSTILE_SECRET: production only",
-      "why": "The chat's production widget secret is put as a secret from production's state; staging takes Cloudflare's public test pair, which becomes a committed var when the chat is wired (OVT-0007 PR 3).",
+      "subject": "overture CHAT_TURNSTILE_SECRET: var on staging, secret on production",
+      "why": "Staging's chat uses Cloudflare's public Turnstile test secret, committed as a var; production's is its own widget's secret, put as a secret from production's state (OVT-0007).",
       "ref": "D-267"
     },
     {

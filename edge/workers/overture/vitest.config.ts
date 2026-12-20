@@ -6,20 +6,21 @@
 // pure domain tests (renderers, escaping, negotiation, routing, headers,
 // contrast, markup), the browser scripts in node:vm, the asset manifest's
 // freshness and the production bundle check, which spawns wrangler. The
-// chat's Workers tests (OVT-0005) run in the local project, which the pool
-// wires for the chat (ChatGuard, the per-IP limit, CHAT) with Cloudflare's
-// Turnstile test pair and a made-up session key (test/fixtures/chat.ts);
-// siteverify is a fake passed to the handler.
+// chat (OVT-0007) is wired at every level of wrangler.jsonc (ChatGuard, its
+// two Rate Limiting bindings, PUBLIC_CHAT); each project binds CHAT and the
+// secrets as the deploy fills that level (test/fixtures/chat.ts). The chat's
+// Workers tests run in the local project; siteverify, PublicChat and Workers
+// AI are fakes the tests pass. remoteBindings is off, so staging's and
+// production's ai binding never reaches Cloudflare from a test (D-13, D-387).
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
-import { chatBindings, chatMiniflare } from "./test/fixtures/chat.ts";
+import { chatBindings } from "./test/fixtures/chat.ts";
 import { type Env, overtureBindings } from "./test/fixtures/site.ts";
 
 function workers(name: string, environment: Env, include: string[]) {
   const wrangler = environment === "local" ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
-  // The chat (OVT-0005) is wired in no wrangler.jsonc level until OVT-0007, so its Workers tests run in the local project with the pool's own wiring.
-  const miniflare = environment === "local" ? { ...chatMiniflare(), bindings: { ...overtureBindings(environment), ...chatBindings() } } : { bindings: overtureBindings(environment) };
-  return { plugins: [cloudflareTest({ wrangler, miniflare })], test: { name, include } };
+  const miniflare = { bindings: { ...overtureBindings(environment), ...chatBindings(environment) } };
+  return { plugins: [cloudflareTest({ wrangler, miniflare, remoteBindings: false })], test: { name, include } };
 }
 
 export default defineConfig({

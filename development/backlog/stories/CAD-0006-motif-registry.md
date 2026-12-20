@@ -14,6 +14,7 @@ paths:
   - edge/workers/cadence/wrangler.jsonc
   - development/architecture.md
   - edge/workers/cadence/src/index.ts
+  - edge/workers/cadence/src/shell/log.ts
   - edge/workers/cadence/vitest.config.ts
   - edge/workers/cadence/test/node/**
   - edge/packages/counterpoint/src/index.ts
@@ -33,7 +34,7 @@ blocked_by_oq: []
 acceptance:
   - "Given two bound Motifs, when the scheduled probe runs, then each Motif's manifest is fetched on its own with a timeout and its health is folded with Counterpoint and stored"
   - "Given one Motif that times out, when the probe runs, then the other Motif's result is still stored"
-  - "Given a probe run, when it ends, then each state change is one structured log line with Motif, from, to and reason"
+  - "Given a probe run, when it ends, then each state change is one structured log line with Motif, from, to and reason (from, to and reason as the `motif_transition` line's reason code words)"
   - "Given the Owner disables or enables a Motif, when the registry records it, then the state follows Counterpoint's fold and the history keeps how (Tool or command line); who is always the Owner"
   - "the registry snapshot can be read in one call and carries a version that increases on every change"
   - "wrangler.jsonc declares the Durable Object (binding `REGISTRY`, class in `exports`, the same map at every level), and the Cron Trigger in every environment; the Health policy comes from deploy config per environment, never the repo, and a deploy without it refuses before anything deploys"
@@ -46,7 +47,7 @@ security:
   - "Given a Motif that never answers, when the probe runs, then the probe ends at its timeout and the run still finishes for every other Motif"
   - "Given anything other than Cadence's own code or the Owner's command-line path (CAD-0008), when it tries to reach the registry Durable Object, then there is no route or binding that lets it: Cadence's DO has no `fetch`, no route reaches it, and the checker refuses any Worker's DO binding with `script_name`"
   - "Given a probe or Owner action, when it is stored or logged, then it holds no Subject, Grant, token, Tool arguments or result text"
-  - "Given a Motif's probe error carries internal detail, when it is stored as a reason, then only a reason code is kept and the detail goes to the log"
+  - "Given a Motif's probe error carries internal detail, when it is stored as a reason, then only a reason code is kept, and the log names the binding and a code, never the detail"
   - "Given many Disable and Enable actions or probe runs, when they are stored, then storage grows only by the bounded history"
   - "Given the Durable Object errors partway through a probe run, when the run ends, then the previous snapshot stands whole and no half-written state is read"
   - "Given staging or production, when anyone requests the scheduled handler over HTTP, then nothing runs; the local test path for Cron Triggers works only under wrangler dev"

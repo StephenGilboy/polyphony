@@ -7,11 +7,27 @@
 // staging and production hold what the deploy fills from the site config
 // variable (FU-480) and the deploy's own facts (the MCP URL, the live
 // components, Fermata's lifetimes, the content licence and its holder).
-// The chat (OVT-0005) is wired at no level yet: every level must declare the
-// same bindings and exports, and staging's and production's (the ChatGuard
-// Durable Object, CHAT_IP_LIMIT, CHAT and its secrets) come with OVT-0007.
-// Until then every chat route answers unavailable; the chat's tests give the
-// Workers pool its own wiring (vitest.config.ts).
+//
+// The chat (OVT-0005, OVT-0006, wired by OVT-0007): every level declares
+// the same bindings and exports, so production carries the chat's wiring
+// from the day staging does; production routes no /chat* path until the
+// chat's release, so nothing reaches it there. ChatGuard is Overture's own
+// SQLite Durable Object (exports, the same map at every level). PUBLIC_CHAT
+// is Cadence's PublicChat entrypoint in the same environment. CHAT_IP_LIMIT
+// (per network) and CHAT_SESSION_LIMIT (per session) are Rate Limiting
+// bindings with namespaces of their own per level; staging and production
+// hold the marker { limit: 1, period: 60 }, whose numbers the deploy always
+// replaces from POLYPHONY_OVERTURE_CHAT (D-268), and the top level's numbers
+// are local only. CHAT is that variable's session length, limits and caps
+// with the environment's Turnstile sitekey ({{overture-chat}}): Cloudflare's
+// public test sitekey on staging (D-267), production's own widget's there.
+// The Turnstile secret is the committed test secret as a var on staging and
+// a Worker secret from production's widget on production; the session key
+// (OVERTURE_CHAT_SESSION_KEY) is a generated secret in both. Workers AI (ai)
+// is bound in staging and production only: it bills even under wrangler
+// dev, so local has none and the tests pass a fake AI (D-387, D-13). Local
+// has no CHAT, so `wrangler dev` shows the chat unavailable; the chat's
+// tests bind a sample CHAT and the secrets (test/fixtures/chat.ts).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-overture-local",
@@ -36,6 +52,13 @@
     "CONTENT_LICENCE": "Example licence",
     "LICENCE_HOLDER": "Example Owner"
   },
+  "durable_objects": { "bindings": [{ "name": "CHAT_GUARD", "class_name": "ChatGuard" }] },
+  "exports": { "ChatGuard": { "type": "durable-object", "storage": "sqlite" } },
+  "ratelimits": [
+    { "name": "CHAT_IP_LIMIT", "namespace_id": "7033000", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033001", "simple": { "limit": 1000, "period": 60 } }
+  ],
+  "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-local", "entrypoint": "PublicChat" }],
   "env": {
     "staging": {
       "name": "polyphony-overture-staging",
@@ -71,8 +94,18 @@
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
         "LICENCE_HOLDER": "{{licence-holder}}",
-        "SHOWCASE": "{{showcase}}"
-      }
+        "SHOWCASE": "{{showcase}}",
+        "CHAT": "{{overture-chat}}",
+        "CHAT_TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
+      },
+      "durable_objects": { "bindings": [{ "name": "CHAT_GUARD", "class_name": "ChatGuard" }] },
+      "exports": { "ChatGuard": { "type": "durable-object", "storage": "sqlite" } },
+      "ratelimits": [
+        { "name": "CHAT_IP_LIMIT", "namespace_id": "7033002", "simple": { "limit": 1, "period": 60 } },
+        { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033003", "simple": { "limit": 1, "period": 60 } }
+      ],
+      "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-staging", "entrypoint": "PublicChat" }],
+      "ai": { "binding": "AI" }
     },
     "production": {
       "name": "polyphony-overture-production",
@@ -105,8 +138,17 @@
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
         "LICENCE_HOLDER": "{{licence-holder}}",
-        "SHOWCASE": "{{showcase}}"
-      }
+        "SHOWCASE": "{{showcase}}",
+        "CHAT": "{{overture-chat}}"
+      },
+      "durable_objects": { "bindings": [{ "name": "CHAT_GUARD", "class_name": "ChatGuard" }] },
+      "exports": { "ChatGuard": { "type": "durable-object", "storage": "sqlite" } },
+      "ratelimits": [
+        { "name": "CHAT_IP_LIMIT", "namespace_id": "7033004", "simple": { "limit": 1, "period": 60 } },
+        { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033005", "simple": { "limit": 1, "period": 60 } }
+      ],
+      "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-production", "entrypoint": "PublicChat" }],
+      "ai": { "binding": "AI" }
     }
   }
 }

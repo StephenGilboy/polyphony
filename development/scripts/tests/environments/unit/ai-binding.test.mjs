@@ -16,9 +16,11 @@ const read = (c) => {
   assert.ok(parsed.ok);
   return structuredClone(parsed.value);
 };
-/** Overture with `ai` at the given levels (local is the top level). */
+/** Overture with `ai` at exactly the given levels (local is the top level). */
 function overture(levels, value = { binding: "AI" }) {
   const c = read("overture");
+  delete c.ai;
+  for (const e of ["staging", "production"]) delete c.env[e].ai;
   for (const l of levels) {
     if (l === "local") c.ai = value;
     else c.env[l].ai = value;
@@ -26,6 +28,13 @@ function overture(levels, value = { binding: "AI" }) {
   return c;
 }
 const rules = (c) => checkWorker("overture", c).findings.map((f) => f.rule);
+
+test("given Overture's wrangler.jsonc as committed (OVT-0007 PR 3), the check passes: ai in staging and production, none at local", () => {
+  const c = read("overture");
+  assert.equal(c.ai, undefined);
+  assert.deepEqual([c.env.staging.ai, c.env.production.ai], [{ binding: "AI" }, { binding: "AI" }]);
+  assert.deepEqual(checkWorker("overture", c).findings, []);
+});
 
 test("given ai in staging and production only, the check passes: local's absence is the one exemption from the same-bindings rule", () => {
   assert.deepEqual(checkWorker("overture", overture(["staging", "production"])).findings, []);
