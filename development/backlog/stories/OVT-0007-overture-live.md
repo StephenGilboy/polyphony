@@ -12,8 +12,32 @@ paths:
   - edge/workers/overture/wrangler.jsonc
   - infra/**
   - development/live/**
+  - edge/workers/overture/src/domain/home.ts
+  - edge/workers/overture/src/domain/chat/places.ts
+  - edge/workers/overture/public/connect/assets/chat.js
+  - edge/workers/overture/test/**
+  - edge/workers/overture/vitest.config.ts
+  - edge/packages/testkit/src/environments.ts
+  - edge/packages/testkit/test/environments.test.ts
+  - development/scripts/deploy/**
+  - development/scripts/environments/**
+  - development/scripts/tests/**
+  - development/scripts/repo-settings/settings.json
+  - .github/workflows/deploy.yml
+  - .github/workflows/a11y-nightly.yml
+  - development/threat-model.md
+  - development/runbooks/deploy.md
+  - development/runbooks/production-launch.md
+  - development/backlog/followups/FU-0081-*
+  - development/backlog/followups/FU-0083-*
+  - development/backlog/followups/FU-0100-*
+  - development/backlog/followups/FU-0198-*
+  - development/backlog/followups/FU-0481-*
+  - development/backlog/followups/FU-0482-*
+  - development/backlog/followups/FU-0769-*
+  - development/backlog/followups/FU-0784-*
 depends_on: [OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005, OVT-0009]
-decisions: [D-06, D-20, D-46, D-47, D-80, D-83, D-85, D-121, D-125, D-378, D-380]
+decisions: [D-06, D-13, D-20, D-46, D-47, D-80, D-83, D-85, D-121, D-125, D-267, D-268, D-369, D-372, D-375, D-378, D-380, D-387]
 blocked_by_oq: []
 acceptance:
   - "Overture deploys to staging and production through the deploy pipeline, as polyphony-overture-<environment>, with its routes from INFRA-0001's table"
@@ -23,13 +47,18 @@ acceptance:
   - "production gets only unauthenticated smoke checks: pages load with the right headers; a chat request without a session is refused"
   - "the pages may go to production before the chat; the chat's production release is its own approval"
   - "accessibility is covered by the nightly a11y check on main, which includes /chat (D-378); there is no live a11y sweep and no a11y check blocks promotion (D-380, ACC-0004 after launch)"
+  - "the chat's limits, caps and session length are the deploy variable POLYPHONY_OVERTURE_CHAT, checked by Overture's own parser before the deploy starts"
+  - "Workers AI is bound in staging and production only; local dev and tests never call it (D-13, D-387)"
+  - "until the release PR, production declares the chat's bindings but routes no /chat* path, and the home page doesn't link the chat"
 security:
   - "Given production, then Turnstile uses real keys and staging's test keys are refused"
   - "Given a staging deploy, then its caps and rate limits are its own and can't spend production's budget"
   - "Given the deploy, then no limit number, cap or key appears in the repo, the workflow log or wrangler.jsonc"
+  - "Given a staging deploy, then its Rate Limiting namespaces, ChatGuard and Turnstile keys are its own, and production's widget accepts only production's host"
+  - "Given production, when /chat/session is posted Cloudflare's dummy token, then it is refused"
 tasks:
   - "before production: the one human pass with a screen reader and keyboard on staging (D-125, OQ-23), recorded with its findings in the PR notes"
-  - OpenTofu for the Turnstile widget and Overture's resources per environment
+  - "OpenTofu for production's Turnstile widget; staging uses the test pair (D-267); Durable Object and Rate Limiting from wrangler.jsonc"
   - live checks wired into OPS-0003's suite
 ---
 
