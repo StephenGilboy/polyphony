@@ -1,11 +1,12 @@
 // Fermata's tokenExchangeCallback (FER-0004, drift 8): the library calls it
 // after every check and before it writes anything, so a Grant is recorded
 // in the Audit log before any token for it exists, and a refresh is
-// Counterpoint's to allow. An invalid_grant thrown here makes the library
+// Counterpoint's to allow (and only for live Motifs' Scopes, D-379). An invalid_grant thrown here makes the library
 // revoke the Grant; a store failure answers temporarily_unavailable and
 // leaves the code or refresh token as it was.
 import { GrantType, OAuthError, type TokenExchangeCallbackOptions, type TokenExchangeCallbackResult } from "@cloudflare/workers-oauth-provider";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
+import { checkLiveScopes } from "@polyphony/counterpoint";
 import { codeExchange, readTokenProps, refresh } from "../../domain/oauth/index.ts";
 import { grantStandingAnswer } from "../../domain/oauth/standing.ts";
 import { type D1Database, appendAudit, grantStanding, grantedEntry, recordGranted } from "../storage/index.ts";
@@ -61,6 +62,13 @@ async function refreshed(f: Fermata, db: D1Database, o: Options): Promise<TokenE
   const answer = grantStandingAnswer(standing.value, "Token");
   if (answer === "Locked") throw unavailable("locked");
   if (answer === "Refused") throw invalidGrant("grant_ended");
+  // D-379: a Grant holding a Scope of a Motif that isn't live is never refreshed. It ends as revoked and the library
+  // revokes it, so the client signs in again (and is granted only live Motifs' Scopes) instead of looping on tokens
+  // the TokenAuthority refuses.
+  if (!checkLiveScopes(p.scopes, f.liveMotifs).ok) {
+    await writeEnd(f.log, db, o.grantId, "scope_not_live");
+    throw invalidGrant("scope_not_live");
+  }
   const rule = refresh(p, nowSeconds(), f.lifetimes);
   if (rule.kind === "Invalid") throw invalidGrant("props_invalid");
   if (rule.kind === "Expired") {

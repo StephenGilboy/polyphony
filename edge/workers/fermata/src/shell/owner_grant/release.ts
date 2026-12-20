@@ -109,7 +109,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     if (!(await end(db, f.log, pending, "expired", now))) return unavailableNow();
     return ended(p, "expired");
   }
-  const scopes = releasableScopes(pending.ownerSubject, pending.scopes, f.ownerSubjectId);
+  const scopes = releasableScopes(pending.ownerSubject, pending.scopes, f.ownerSubjectId, f.liveMotifs);
   if (scopes === null) {
     logFermata(f.log, "owner_grant_not_held");
     return ended(p, "gone");

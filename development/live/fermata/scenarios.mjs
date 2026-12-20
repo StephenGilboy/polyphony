@@ -27,6 +27,17 @@ import { takeSignInLinks } from "../mail-capture/client.mjs";
 /** Counterpoint's Public scopes (crates/counterpoint/src/policy/table.rs; the unit test pins them). */
 export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "tonic:read"]);
 
+/** The Public scopes of the Motifs deployed in this run's environment (`motif-<id>` components): exactly what Cadence and Fermata may offer (D-379, FU-746). */
+export function livePublicScopes(deployed) {
+  const motifs = new Set(deployed.filter((c) => c.startsWith("motif-")).map((c) => c.slice("motif-".length)));
+  return PUBLIC_SCOPES.filter((s) => motifs.has(s.split(":")[0]));
+}
+
+/** Whether `scopes` lists exactly the names in `want`, each once, in any order. */
+export function sameScopes(scopes, want) {
+  return Array.isArray(scopes) && scopes.length === want.length && new Set(scopes).size === scopes.length && want.every((s) => scopes.includes(s));
+}
+
 const METADATA_PATH = "/.well-known/oauth-authorization-server/oauth";
 const UNSERVED = Object.freeze([
   "/.well-known/openid-configuration",
@@ -156,7 +167,9 @@ const metadata = {
     const allowed = new Set([...PUBLIC_SCOPES, "offline_access"]);
     const scopes = doc.scopes_supported;
     if (!Array.isArray(scopes) || scopes.some((s) => !allowed.has(s))) return fail("a scope outside the Public set is listed");
-    return pass(`200; issuer, ${urls.length} https URLs, S256, CIMD, iss and Public scopes as configured`);
+    // D-379: exactly the deployed Motifs' Public scopes, and offline_access.
+    if (!sameScopes(scopes, [...livePublicScopes(ctx.components.deployed), "offline_access"])) return fail("scopes_supported is not exactly the deployed Motifs' Public scopes and offline_access");
+    return pass(`200; issuer, ${urls.length} https URLs, S256, CIMD, iss and the deployed Motifs' Public scopes`);
   }),
 };
 

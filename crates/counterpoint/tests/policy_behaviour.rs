@@ -620,3 +620,97 @@ mod properties {
         assert_eq!(owner().subject_id(), &id);
     }
 }
+
+/// D-379 (FU-746): only the Scopes of Motifs live in the environment are
+/// offered, granted and accepted.
+#[cfg(test)]
+mod live {
+    use super::*;
+    use counterpoint::{MotifId, check_live_scopes, live_scopes};
+
+    fn motifs(ids: &[&str]) -> Vec<MotifId> {
+        ids.iter().map(|m| MotifId::try_from(*m).unwrap()).collect()
+    }
+
+    // "Given production, where only Tonic is live, when the Public scope set
+    // is narrowed to the live Motifs, then only tonic:read is left"
+    #[test]
+    fn given_only_tonic_live_when_public_scopes_are_narrowed_then_only_tonic_read_is_left() {
+        assert_eq!(
+            live_scopes(&ScopeSet::public(), &motifs(&["tonic"])),
+            scopes(&["tonic:read"])
+        );
+    }
+
+    // "Given staging, where Echo and Tonic are live, when the Public scope
+    // set is narrowed, then echo:read and tonic:read are left"
+    #[test]
+    fn given_echo_and_tonic_live_when_public_scopes_are_narrowed_then_both_reads_are_left() {
+        assert_eq!(
+            live_scopes(&ScopeSet::public(), &motifs(&["echo", "tonic"])),
+            scopes(&["echo:read", "tonic:read"])
+        );
+    }
+
+    // "Given the Owner's grantable Scopes, when narrowed to Tonic, then the
+    // Private Scopes of Motifs that aren't live are gone too"
+    #[test]
+    fn given_the_owners_scopes_when_narrowed_then_private_scopes_of_other_motifs_are_gone() {
+        let all = grantable_scopes(&subject(OWNER), Some(&owner()));
+        assert_eq!(
+            live_scopes(&all, &motifs(&["tonic"])),
+            scopes(&["tonic:read", "tonic:write"])
+        );
+    }
+
+    // "Given no live Motif, when anything is narrowed, then nothing is left"
+    #[test]
+    fn given_no_live_motif_when_narrowed_then_nothing_is_left() {
+        assert_eq!(live_scopes(&ScopeSet::public(), &[]), ScopeSet::empty());
+    }
+
+    // "Given a Grant holding a Scope of a Motif that isn't live, when its
+    // held Scopes are checked, then it is refused naming that Scope"
+    #[test]
+    fn given_a_held_scope_of_a_motif_not_live_when_checked_then_refused_naming_it() {
+        assert_eq!(
+            check_live_scopes(&ScopeSet::public(), &motifs(&["tonic"])),
+            Err(CounterpointError::ScopesNotGrantable(scope(
+                "antiphon:send"
+            )))
+        );
+        assert_eq!(
+            check_live_scopes(
+                &scopes(&["tonic:read", "fugue:respond"]),
+                &motifs(&["tonic"])
+            ),
+            Err(CounterpointError::ScopesNotGrantable(scope(
+                "fugue:respond"
+            )))
+        );
+    }
+
+    // "Given a Grant holding only live Motifs' Scopes, when checked, then it
+    // is accepted"
+    #[test]
+    fn given_only_live_scopes_when_checked_then_accepted() {
+        assert_eq!(
+            check_live_scopes(&scopes(&["tonic:read", "tonic:write"]), &motifs(&["tonic"])),
+            Ok(())
+        );
+        assert_eq!(check_live_scopes(&ScopeSet::empty(), &[]), Ok(()));
+    }
+
+    // "Given any Scopes and live Motifs, when narrowed, then the result is
+    // inside both and always passes the live check"
+    #[test]
+    fn given_any_scopes_when_narrowed_then_the_result_passes_the_live_check() {
+        let all = grantable_scopes(&subject(OWNER), Some(&owner()));
+        for live in [&["tonic"][..], &["echo", "tonic"], &["fugue"], &[]] {
+            let live = motifs(live);
+            let narrowed = live_scopes(&all, &live);
+            assert!(narrowed.is_subset(&all));
+            assert_eq!(check_live_scopes(&narrowed, &live), Ok(()));
+        }
+    }
+}

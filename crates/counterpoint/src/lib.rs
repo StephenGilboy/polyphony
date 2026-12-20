@@ -86,9 +86,9 @@ pub use owner_totp::{
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,
-    OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, grant_scopes,
-    grantable_scopes, is_owner, normalise_email, scope_policy, split_scope_request,
-    subject_from_digest,
+    OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, check_live_scopes,
+    grant_scopes, grantable_scopes, is_owner, live_scopes, normalise_email, scope_policy,
+    split_scope_request, subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use retention::{

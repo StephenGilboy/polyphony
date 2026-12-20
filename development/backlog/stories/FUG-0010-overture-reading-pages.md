@@ -9,8 +9,8 @@ branch: story/FUG-0010-reading-pages
 model_tier: top
 paths:
   - edge/workers/overture/**
-depends_on: [FUG-0012, OVT-0007, OVT-0008]
-decisions: [D-14, D-80, D-83, D-86, D-88, D-111, D-113, D-116, D-117, D-119, D-120, D-121, D-123]
+depends_on: [FUG-0012, OVT-0007, OVT-0008, OVT-0010, CAD-0011]
+decisions: [D-381, D-382, D-384, D-14, D-80, D-83, D-86, D-88, D-111, D-113, D-116, D-117, D-119, D-120, D-121, D-123]
 blocked_by_oq: []
 acceptance:
   - "Overture serves /posts, /posts/<slug>, /notes, /feed.xml and /feed.json from fugue.latest and fugue.read through FUG-0012's read-only PublicChat method"
@@ -34,6 +34,9 @@ tasks:
 
 ## Intent
 Make every Post a page people can share and search engines can find, and make answering it one step into an agent or the chat, never a comment box.
+
+## Notes
+- 2026-12-19 (D-381, D-382): these pages are built on OVT-0010's composer, with `fugue.latest` and `fugue.read` as Panel kinds read through CAD-0011's page read (which replaces FUG-0012's read-only reader), and they fail by parts as D-384 says.
 
 ## Out of scope
 The chat's send card form for Responses (FU-171's Overture side, with the OVT chat stories), Cloudflare zone bot settings (FUG-0011).

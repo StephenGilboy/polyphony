@@ -35,4 +35,4 @@ tasks:
 One place, inside the chat client, where a Visitor sees which public Motifs are up and the Owner sees and switches every Motif, proving the registry and the views together (D-64).
 
 ## Out of scope
-Any web page for Motif health (agents first, D-62).
+Any web page for Motif health (agents first, D-62). Amended 2026-12-19 by D-385: Overture's `/status` page (OVT-0012) reads the same `cadence.motifs`; this view stays the in-agent one.

@@ -1,6 +1,6 @@
 ---
 id: FU-781
-picked_up_by: "The Owner's call, then a later story"
+picked_up_by: "OVT-0011 (D-383): the copy moves to a Fugue home Page; FU-799 retires the keys"
 status: "open"
 ---
 

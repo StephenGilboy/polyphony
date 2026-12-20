@@ -71,8 +71,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004 and OPS-0008 merged |
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
+| unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
+| unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged; OQ-04 open; OQ-05 open |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |
@@ -91,10 +93,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
-| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007 and OVT-0008 merged |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0008, OVT-0010 and CAD-0011 merged |
 | unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0005, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
 | unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
+| unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged |
@@ -116,6 +119,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 and OVT-0009 merged |
 | unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 and ACC-0002 merged |
 | unplaced | OVT-0009 Privacy notice and terms of use, generated from the same config the code enforces | OVT-0001 and ACC-0001 merged |
+| unplaced | OVT-0010 Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines | CTR-0009, CAD-0011 and OVT-0006 merged |
+| unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged |
+| unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged |
+| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged |
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged |

@@ -8,9 +8,11 @@ import {
   type SubjectKind,
   accessTokenLifetime,
   checkHeldScopes,
+  checkLiveScopes,
   grantExpiresAt,
   grantScopes,
   isOwner,
+  liveScopes,
   publicScopes,
   splitScopeRequest,
 } from "@polyphony/counterpoint";
@@ -44,7 +46,15 @@ export type Made<T> = Ok<T> | No;
 const NO: No = Object.freeze({ ok: false as const });
 const ok = <T>(value: T): Ok<T> => Object.freeze({ ok: true as const, value });
 
-export type ServerConfig = { readonly issuer: string; readonly resource: string; readonly lifetimes: Lifetimes };
+export type ServerConfig = { readonly issuer: string; readonly resource: string; readonly lifetimes: Lifetimes; readonly liveMotifs: readonly string[] };
+
+/** The Public scope set narrowed to the live Motifs (D-379): what Fermata offers. */
+export function livePublicScopes(liveMotifs: readonly string[]): Made<readonly string[]> {
+  const pub = publicScopes();
+  if (!pub.ok) return NO;
+  const live = liveScopes(pub.value.join(" "), liveMotifs);
+  return live.ok ? ok(Object.freeze([...live.value])) : NO;
+}
 
 /** The library's options as data (the shell adds the callbacks). */
 export type ServerOptions = {
@@ -62,9 +72,9 @@ export type ServerOptions = {
   readonly allowPrivateUseRedirectUris: false;
 };
 
-/** The library's options for this environment's issuer and resource (drifts 2 to 4, 9). */
+/** The library's options for this environment's issuer and resource (drifts 2 to 4, 9); only the live Motifs' Public Scopes are offered (D-379). */
 export function authorizationServerOptions(c: ServerConfig): Made<ServerOptions> {
-  const scopes = publicScopes();
+  const scopes = livePublicScopes(c.liveMotifs);
   if (!scopes.ok) return NO;
   const origin = new URL(c.issuer).origin;
   return ok({
@@ -92,17 +102,19 @@ export type Decision =
   | { readonly kind: "Refused"; readonly error: "invalid_scope" };
 
 /**
- * What an authorization grants: Counterpoint's grant_scopes of the request.
- * A Grant that would hold a Private scope is Held for D-34's TOTP step
- * (FER-0007, FU-474); a malformed request, or one granting nothing, is
- * Refused.
+ * What an authorization grants: Counterpoint's grant_scopes of the request,
+ * narrowed to the live Motifs' Scopes (D-379). A Grant that would hold a
+ * Private scope is Held for D-34's TOTP step (FER-0007, FU-474); a
+ * malformed request, or one granting nothing, is Refused.
  */
-export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string): Decision {
+export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
   const split = splitScopeRequest(requestedScope);
   if (!split.ok) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
   // offline_access is an OAuth-level token (D-195), never a Scope: grant_scopes gets the split's Scopes
   // alone (the Public scope set when the request named none).
-  const granted = grantScopes(split.value.scopes.join(" "), subject.subjectId, ownerSubjectId);
+  const asked = grantScopes(split.value.scopes.join(" "), subject.subjectId, ownerSubjectId);
+  // A Scope of a Motif that isn't live is never granted: the Grant would gain it, unasked, the day that Motif goes live (D-379).
+  const granted = asked.ok ? liveScopes(asked.value.join(" "), liveMotifs) : asked;
   const pub = publicScopes();
   if (!granted.ok || !pub.ok || granted.value.length === 0) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
   if (granted.value.some((s) => !pub.value.includes(s))) return Object.freeze({ kind: "Held" as const, scopes: Object.freeze([...granted.value]) });
@@ -112,14 +124,15 @@ export function decideAuthorization(subject: Subject, requestedScope: string | u
 /**
  * The Scopes a held Owner Grant may be released with (FER-0007): exactly
  * those stored when it was held, only when the stored Subject is the
- * configured Owner and Counterpoint still lets the Owner hold every one;
- * otherwise null and nothing is released.
+ * configured Owner and Counterpoint still lets the Owner hold every one,
+ * each of a live Motif (D-379); otherwise null and nothing is released.
  */
-export function releasableScopes(storedOwner: string, storedScopes: string, ownerSubjectId: string): readonly string[] | null {
+export function releasableScopes(storedOwner: string, storedScopes: string, ownerSubjectId: string, liveMotifs: readonly string[]): readonly string[] | null {
   const owner = isOwner(storedOwner, ownerSubjectId);
   if (!owner.ok || !owner.value || storedScopes === "") return null;
   const held = checkHeldScopes(storedScopes, storedOwner, ownerSubjectId);
-  return held.ok ? Object.freeze(storedScopes.split(" ")) : null;
+  if (!held.ok || !checkLiveScopes(storedScopes, liveMotifs).ok) return null;
+  return Object.freeze(storedScopes.split(" "));
 }
 
 export type Client = { readonly id: string; readonly label: string };
@@ -219,8 +232,13 @@ const REFUSED: TokenAnswer = Object.freeze({ ok: false as const });
 /** Lockdown is on (FER-0009, D-360): Cadence answers 503 and reaches no Motif. Cadence's contract test reads this value. */
 export const LOCKED_ANSWER: TokenAnswer = Object.freeze({ ok: false as const, locked: true as const });
 
-/** The answer for a token the library validated: one refusal for anything that doesn't hold together, or a Grant that has ended. */
-export function tokenAnswer(validated: Validated | null, named: Named | null, ended: boolean, ownerSubjectId: string): TokenAnswer {
+/**
+ * The answer for a token the library validated: one refusal for anything
+ * that doesn't hold together, a Grant that has ended, or a Grant holding a
+ * Scope of a Motif that isn't live (D-379: a Grant made before, when every
+ * Public Scope was granted, never gains a Motif that goes live later).
+ */
+export function tokenAnswer(validated: Validated | null, named: Named | null, ended: boolean, ownerSubjectId: string, liveMotifs: readonly string[]): TokenAnswer {
   if (validated === null || named === null || ended) return REFUSED;
   const p = readTokenProps(validated.props);
   if (p === null) return REFUSED;
@@ -231,12 +249,14 @@ export function tokenAnswer(validated: Validated | null, named: Named | null, en
   if (scopes === "") return REFUSED;
   const held = checkHeldScopes(scopes, p.subjectId, ownerSubjectId);
   if (!held.ok) return REFUSED;
+  if (!checkLiveScopes(scopes, liveMotifs).ok) return REFUSED;
   return Object.freeze({ ok: true as const, subjectId: p.subjectId, grantId: p.grantId, scopes, expiresAt: validated.expiresAt });
 }
 
 /** What the request in hand proved about a Grant's end (drift 8). Absence of a record proves nothing. */
 /** What the request in hand proves. `refresh_reused`: a refresh token retired by a rotation came back (FU-725, D-357). `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
-export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "refresh_reused" | "expired" | "subject_revoked" | "owner_revoked";
+/** `scope_not_live`: a refresh of a Grant holding a Scope of a Motif that isn't live (D-379); it ends as `revoked`. */
+export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "refresh_reused" | "expired" | "subject_revoked" | "owner_revoked" | "scope_not_live";
 
 /** The end entry a proof allows: only for a Grant with a `granted` entry and no end entry yet. */
 export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): EndEvent | null {

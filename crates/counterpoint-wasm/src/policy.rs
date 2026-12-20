@@ -5,9 +5,9 @@
 //! Scope sets.
 
 use counterpoint::{
-    CounterpointError, OwnerSubject, ScopeSet, Subject, SubjectId, SubjectKind,
-    check_held_scopes as check, grant_scopes as grant, grantable_scopes as grantable,
-    is_owner as owner_check,
+    CounterpointError, MotifId, OwnerSubject, ScopeSet, Subject, SubjectId, SubjectKind,
+    check_held_scopes as check, check_live_scopes as check_live, grant_scopes as grant,
+    grantable_scopes as grantable, is_owner as owner_check, live_scopes as live_of,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -65,6 +65,32 @@ pub fn check_held_scopes(scopes: &str, subject_str: &str, owner_id: Option<Strin
         let who = subject(subject_str)?;
         let o = owner(owner_id)?;
         check(&held, &who, o.as_ref())
+    })())
+}
+
+/// The live Motifs, each a Motif id; a malformed one is refused, never
+/// skipped (D-379).
+fn live_motifs(live: Vec<String>) -> Result<Vec<MotifId>, CounterpointError> {
+    live.into_iter().map(MotifId::try_from).collect()
+}
+
+/// The Scopes of `scopes` (the OAuth scope string) whose Motif is in `live`
+/// (D-379, FU-746).
+#[wasm_bindgen]
+pub fn live_scopes(scopes: &str, live: Vec<String>) -> String {
+    answer((|| {
+        let asked = ScopeSet::parse_oauth_string(scopes)?;
+        Ok(live_of(&asked, &live_motifs(live)?))
+    })())
+}
+
+/// Refuses held Scopes (the OAuth scope string) of a Motif not in `live`,
+/// naming the first (D-379).
+#[wasm_bindgen]
+pub fn check_live_scopes(scopes: &str, live: Vec<String>) -> String {
+    answer((|| {
+        let held = ScopeSet::parse_oauth_string(scopes)?;
+        check_live(&held, &live_motifs(live)?)
     })())
 }
 

@@ -201,8 +201,9 @@ export const VAR_PLACEHOLDERS = {
   // verifying keys are a generated secret since TON-0007, not a placeholder.
   "{{tonic-frame}}": ["staging", "production"],
   // Overture's privacy notice (OVT-0009, D-143): the components deployed in
-  // this environment, and the content licence and its holder (D-119), from
-  // the identity config.
+  // this environment (Fermata reads the same list for its live Motifs,
+  // D-379), and the content licence and its holder (D-119), from the
+  // identity config.
   "{{live-components}}": ["staging", "production"],
   "{{content-licence}}": ["staging", "production"],
   "{{licence-holder}}": ["staging", "production"],

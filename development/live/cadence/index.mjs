@@ -12,7 +12,7 @@
 // PR 3): on a run that may send a Sign-in mail (the nightly), it signs in
 // through Fermata once (shared with fermata.sign-in-replay, so one mail a
 // run) and calls Echo with the real token.
-import { signInOnce } from "../fermata/scenarios.mjs";
+import { livePublicScopes, sameScopes, signInOnce } from "../fermata/scenarios.mjs";
 import { refusedBy, workerReason } from "../lib/http.mjs";
 
 const JSON_TYPE = { "content-type": "application/json", accept: "application/json, text/event-stream" };
@@ -107,6 +107,8 @@ export const scenarios = [
       { ok: doc?.resource === ctx.url("/mcp"), detail: "resource is this host's /mcp, byte for byte" },
       { ok: Array.isArray(doc?.authorization_servers) && doc.authorization_servers.length === 1 && doc.authorization_servers[0] === ctx.url("/oauth"), detail: "one authorization server, this host's /oauth" },
       { ok: Array.isArray(doc?.scopes_supported) && doc.scopes_supported.length > 0 && doc.scopes_supported.every((s) => typeof s === "string" && /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(s)), detail: "scopes_supported holds only Scope names (no offline_access)" },
+      // D-379 (FU-746): exactly the deployed Motifs' Public scopes, none of a Motif that isn't live.
+      { ok: sameScopes(doc?.scopes_supported, livePublicScopes(ctx.components.deployed)), detail: "scopes_supported is exactly the deployed Motifs' Public scopes" },
       { ok: JSON.stringify(doc?.bearer_methods_supported) === '["header"]', detail: "bearer_methods_supported is header only" },
     ];
     return expect(checks);

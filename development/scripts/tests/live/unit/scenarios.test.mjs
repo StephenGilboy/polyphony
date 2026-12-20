@@ -38,6 +38,7 @@ const CASES = [
   ["metadata-wrong-resource", "cadence.metadata", "component:cadence", "staging"],
   ["metadata-foreign-server", "cadence.metadata", "component:cadence", "staging"],
   ["metadata-offline-access", "cadence.metadata", "component:cadence", "staging"],
+  ["metadata-dormant-scope", "cadence.metadata", "component:cadence", "staging"],
   ["cadence-cacheable", "cadence.headers", "component:cadence", "staging"],
   ["cadence-sniffable", "cadence.headers", "component:cadence", "staging"],
   ["metadata-sniffable", "cadence.headers", "component:cadence", "staging"],

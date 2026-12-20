@@ -32,3 +32,12 @@ describe("security: given Cadence in production", () => {
     expect(r.status).toBe(503);
   });
 });
+
+describe("security: given production's bindings (Tonic alone, D-18, D-379)", () => {
+  it("the protected resource metadata and the 401 challenge offer tonic:read only", async () => {
+    const r = await worker.fetch(new Request("https://cadence.example.test/.well-known/oauth-protected-resource/mcp"));
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["tonic:read"]);
+    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="tonic:read"$/);
+  });
+});

@@ -67,6 +67,22 @@ async function load(env: Record<string, unknown>, m: Motifs, binding: string, no
   m.bindingOf.set(motif.value, binding);
 }
 
+/**
+ * The Motif ids this env binds (each `MOTIF_*` binding that is set, named by
+ * Counterpoint's motifForBinding), without reaching any Motif: the Motifs
+ * whose Public Scopes Cadence offers (D-379, FU-746). A binding name
+ * Counterpoint refuses names no Motif.
+ */
+export function boundMotifIds(env: Record<string, unknown>): string[] {
+  return Object.keys(env)
+    .filter((k) => k.startsWith("MOTIF_") && env[k] !== undefined && env[k] !== null)
+    .sort()
+    .flatMap((k) => {
+      const m = motifForBinding(k);
+      return m.ok ? [m.value] : [];
+    });
+}
+
 /** The bound Motifs for this env object, loading any binding not yet tried and retrying failed ones that are due. */
 export async function motifsFor(env: Record<string, unknown>, nowMs: number): Promise<Motifs> {
   let m = states.get(env);

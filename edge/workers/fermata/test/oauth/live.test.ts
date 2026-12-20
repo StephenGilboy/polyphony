@@ -11,7 +11,7 @@ import { TURNSTILE_DUMMY_TOKEN, scenarios } from "../../../../../development/liv
 import { nowSeconds } from "../../src/shell/oauth/clock.ts";
 import { emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { oauthOf } from "../fixtures/config.ts";
+import { LIVE_COMPONENTS, oauthOf } from "../fixtures/config.ts";
 import { fermataFor } from "./harness.ts";
 
 freshStorePerTest();
@@ -56,7 +56,7 @@ function runnerCtx(f: ReturnType<typeof fermataFor>, secrets: string[]) {
     const text = await res.text();
     return { status: res.status, header: (n: string) => res.headers.get(n), body: text };
   }
-  return { env: "staging", host, hosts: { staging: host, production: null }, url, http: { request }, components: { deployed: ["fermata", "mail-capture"] }, signInMail: true, addSecret: (v: string) => secrets.push(v) };
+  return { env: "staging", host, hosts: { staging: host, production: null }, url, http: { request }, components: { deployed: [...LIVE_COMPONENTS.staging, "mail-capture"] }, signInMail: true, addSecret: (v: string) => secrets.push(v) };
 }
 
 describe("given Fermata as staging deploys it (the production sign-in seam), when the live scenarios run against it", () => {

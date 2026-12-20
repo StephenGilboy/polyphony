@@ -20,7 +20,7 @@ pub use table::SCOPE_POLICY;
 use std::fmt;
 
 use crate::error::CounterpointError;
-use crate::ids::{Subject, SubjectId};
+use crate::ids::{MotifId, Subject, SubjectId};
 use crate::scope::{Scope, ScopeSet};
 
 /// Who a Scope may be granted to.
@@ -179,6 +179,36 @@ pub fn check_held_scopes(
 ) -> Result<(), CounterpointError> {
     let grantable = grantable_scopes(subject, owner);
     match held.iter().find(|scope| !grantable.allows(scope)) {
+        Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
+        None => Ok(()),
+    }
+}
+
+/// The Scopes of `scopes` whose Motif is live in this environment (D-379,
+/// FU-746): what Fermata offers and grants, and what Cadence offers. A Scope
+/// of a Motif that isn't live reaches nothing today, and a Grant holding one
+/// would gain its power, with no new consent, the day that Motif goes live.
+///
+/// ```
+/// use counterpoint::{MotifId, ScopeSet, live_scopes};
+///
+/// let tonic = [MotifId::try_from("tonic").unwrap()];
+/// let live = live_scopes(&ScopeSet::public(), &tonic);
+/// assert_eq!(live, ScopeSet::parse_oauth_string("tonic:read").unwrap());
+/// ```
+pub fn live_scopes(scopes: &ScopeSet, live: &[MotifId]) -> ScopeSet {
+    scopes
+        .iter()
+        .filter(|scope| live.contains(scope.motif()))
+        .cloned()
+        .collect()
+}
+
+/// Refuses held Scopes of a Motif that isn't live (D-379), naming the first
+/// (`ScopesNotGrantable`): a Grant made before its Motif went live, or while
+/// every Public Scope was granted, is never accepted with it.
+pub fn check_live_scopes(held: &ScopeSet, live: &[MotifId]) -> Result<(), CounterpointError> {
+    match held.iter().find(|scope| !live.contains(scope.motif())) {
         Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
         None => Ok(()),
     }

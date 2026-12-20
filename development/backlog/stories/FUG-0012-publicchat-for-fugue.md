@@ -28,5 +28,8 @@ tasks:
 ## Intent
 Let Overture show Posts without a model in the loop and let a visitor's click, never the chat model, react, vote or send a Response, through the same Scope rules as everything else.
 
+## Notes
+- 2026-12-19 (D-382): the read-only reader moves to CAD-0011's page read, where `fugue.latest`, `fugue.read` and `fugue.page` are Panel kinds. If CAD-0011 lands first, this story keeps only the click-only writes and its read acceptance and security lines are met there.
+
 ## Out of scope
 Overture's pages and buttons (FUG-0010), the send card's form (the OVT chat stories).

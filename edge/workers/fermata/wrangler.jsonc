@@ -61,6 +61,12 @@
 // scheduled() once an hour, at a minute off the hour, to send each Owner
 // alert digest whose 24-hour window has ended and end Pending owner grants
 // past their time. Cron times are UTC.
+//
+// The live Motifs (D-379, FU-746): LIVE_COMPONENTS is the deploy's list of
+// the components live in the environment ({{live-components}}, the same list
+// Overture's privacy notice reads, OVT-0009). Fermata offers, grants and
+// accepts only the Scopes of its motif-<id> entries. Local's comes from the
+// tests' bindings, like its other settings.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -109,7 +115,8 @@
         "SIGN_IN_SENDER": "{{sign-in-sender}}",
         "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}",
         "SITE_NAME": "{{site-name}}",
-        "PRIVACY_HREF": "{{privacy-href}}"
+        "PRIVACY_HREF": "{{privacy-href}}",
+        "LIVE_COMPONENTS": "{{live-components}}"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
@@ -148,7 +155,8 @@
         "SIGN_IN_SENDER": "{{sign-in-sender}}",
         "SITE_NAME": "{{site-name}}",
         "PRIVACY_HREF": "{{privacy-href}}",
-        "TURNSTILE_SITEKEY": "{{fermata-turnstile-sitekey}}"
+        "TURNSTILE_SITEKEY": "{{fermata-turnstile-sitekey}}",
+        "LIVE_COMPONENTS": "{{live-components}}"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],

@@ -489,6 +489,30 @@ export function checkHeldScopes(scope: string, subject: string, owner: string | 
   return problem ? fail(problem) : rt.call(() => raw.check_held_scopes(scope, subject, owner));
 }
 
+/** A list of Motif ids, copied, or a refusal: not an array, or an entry that can't go into WASM. */
+function liveList(live: readonly string[]): Result<string[]> {
+  if (!Array.isArray(live)) return fail(MALFORMED);
+  const copy = [...live] as unknown[];
+  const problem = firstProblem(...copy.map((m) => rt.check(m)));
+  return problem ? fail(problem) : { ok: true, value: copy as string[] };
+}
+
+/** The Scopes of `scope` (the OAuth scope string) whose Motif is in `live`, Motif ids (D-379, FU-746). A malformed Motif id is refused. */
+export function liveScopes(scope: string, live: readonly string[]): Result<ScopeSet> {
+  const list = liveList(live);
+  if (!list.ok) return list;
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.live_scopes(scope, list.value));
+}
+
+/** Refuses held Scopes (the OAuth scope string) of a Motif not in `live`, naming the first (D-379). */
+export function checkLiveScopes(scope: string, live: readonly string[]): Result<null> {
+  const list = liveList(live);
+  if (!list.ok) return list;
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.check_live_scopes(scope, list.value));
+}
+
 /** Whether `subject` is the configured Owner (never the chat Subject, never with no Owner configured). */
 export function isOwner(subject: string, owner: string | undefined): Result<boolean> {
   const problem = firstProblem(rt.check(subject), checkOwner(owner));

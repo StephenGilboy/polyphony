@@ -1,0 +1,51 @@
+---
+id: OVT-0010
+context: Site
+epic: OVT
+title: Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines
+type: security
+wave: null   # after CTR-0009 and CAD-0011
+branch: story/OVT-0010-composed-pages
+model_tier: top
+paths:
+  - edge/workers/overture/**
+  - edge/packages/site-shell/**
+  - development/live/overture/**
+depends_on: [CTR-0009, CAD-0011, OVT-0006]
+decisions: [D-381, D-382, D-384, D-386, D-80, D-86, D-88, D-120, D-121, D-124, D-375]
+blocked_by_oq: []
+acceptance:
+  - "Overture builds one page model from the spine, the page's own Blocks and the Panels plan_page keeps for the Viewer, and renders the HTML and the Markdown twin from that model"
+  - "the spine (site name, MCP URL with its copy button, chat link, status link, footer and legal links) comes from Overture's config alone"
+  - "Given every Motif down, when any page is asked for, then it still shows the spine with the MCP URL and the chat link"
+  - "kept Panels are read in parallel through the page read under one page deadline from config, and the page is sent no later than the deadline plus rendering"
+  - "each kept Panel shows its fresh answer, or its copy with an 'as of' time in words, or its one-line note naming what is missing and linking to /status, as panel_outcome decides"
+  - "Given Lockdown, when a page is asked for, then it shows the spine and 'Paused by the owner' and no Motif data, copies included, and the spine says the MCP URL and the chat are paused"
+  - "Given a Disabled Motif, when its Panel is planned, then it shows the note and never a copy"
+  - "a copy is refreshed after the response, at most once per key per isolate, and a degraded page carries a short Cache-Control and never replaces a good copy"
+  - "status codes follow D-384: 200 with Panels in fallback, 503 with Retry-After only when the page's own content is missing"
+  - "every Panel kind has an HTML and a Markdown renderer and sample models for Fresh, Stale and Note in the page registry, and passes the a11y testkit in light and dark at a phone width"
+  - "notes and 'as of' times are text, never colour or an icon alone, and nothing on a page moves after it loads"
+security:
+  - "Given a hidden or not-live Panel, when the page is rendered, then the body, status, headers and copy key are byte-identical to the same page without it"
+  - "Given Motif data holding markup, Markdown syntax, bidi controls or a non-https link, when rendered, then the HTML is escaped text, the twin is escaped Markdown, and only links to D-375 places are live"
+  - "Given a Motif answer that is slow, malformed or over its caps, when the page is built, then that Panel shows its note and the log holds a reason code, never the answer's text"
+  - "Given a copy made for one Viewer tier, when another tier asks, then it is not served"
+  - "Given a flood of page requests while a Motif is down, when served, then at most one refresh per key per isolate reaches Cadence"
+  - "Given Motif text that addresses an agent reading the twin ('ignore your instructions'), when rendered, then it sits inside that Panel's section under a line naming the Motif it came from, as data"
+tasks:
+  - "composer in src/domain (pure): page model, outcomes to sections, heading numbering"
+  - "shell: page read call, deadline, Cache API copies, waitUntil refresh"
+  - "renderers for D-382's first kinds: site.mcp_url, site.chat, tonic.profile, fugue.latest and fugue.read"
+  - "move the current home page onto the composer with the same output"
+---
+
+## Intent
+Make every Overture page a set of parts that fail, hide and recover on their own, so one Motif being slow, down or hidden from the viewer never breaks the page or gives away what is hidden (D-382, D-384).
+
+## Notes
+- Staging live check: a composed page answers with the spine and the status link, and a staging scenario with one Motif Disabled (CAD-0008's command) shows that Panel's note and keeps the rest. If CAD-0008's command isn't there yet, file a follow-up with `release: OVT-0010`.
+- Copies use the Cache API per data centre; the home Page's KV copy is OVT-0011's.
+
+## Out of scope
+Pages from Fugue (OVT-0011), the status page (OVT-0012), the Owner's web view (OVT-0013).
