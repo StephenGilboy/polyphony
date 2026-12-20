@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ViewerTier",
+  "description": "Whose view a page is planned for. Copies are made for the public tier\nonly (D-384), so the tier is part of every Copy's key.",
+  "oneOf": [
+    {
+      "description": "Anyone, signed in or not: the Scope set PublicChat has.",
+      "type": "string",
+      "const": "public"
+    },
+    {
+      "description": "The Owner (D-386's Owner view, OVT-0013).",
+      "type": "string",
+      "const": "owner"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ branch: story/FUG-0010-reading-pages
 model_tier: top
 paths:
   - edge/workers/overture/**
+  - infra/**
 depends_on: [FUG-0012, OVT-0007, OVT-0008, OVT-0010, CAD-0011]
 decisions: [D-381, D-382, D-384, D-14, D-80, D-83, D-86, D-88, D-111, D-113, D-116, D-117, D-119, D-120, D-121, D-123]
 blocked_by_oq: []
@@ -22,6 +23,7 @@ acceptance:
   - "Pages use Overture's chosen look (D-88), meet WCAG 2.2 AA with axe, and work at a phone width in light and dark"
   - "Pages are cached at the edge for the configured time; an unpublished Post is gone within it"
   - "every reading page is in Overture's page registry and passes the a11y testkit; Reaction and Vote buttons say their state in text (pressed or not) and their counts, and the answer-with-your-agent block is reachable from the post's heading by keyboard"
+  - "Zone settings for AI crawler blocking and the managed robots.txt are set by OpenTofu where they fit D-119 (moved from FUG-0011)"
 security:
   - "Given a Post or featured Response containing markup, when rendered, then it is escaped text built by pure functions (D-86, B16)"
   - "Given a request to Overture's pages, when served, then no inline script or style is needed and the CSP forbids them"

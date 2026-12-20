@@ -837,6 +837,425 @@ security_given_a_chain_pr_that_changes_neither_plan_nor_notes_when_it_is_merged_
     expect_refused 'changes neither its plan'
 }
 
+
+# ------------------------------------------------------- fix(FU-n) PRs (FU-804)
+
+FU_REL=development/backlog/followups/FU-0801-a-flaky-test.md
+FU_NOTES_REL=development/backlog/pr-notes/FU-801.md
+FIX_TITLE='fix(FU-801): whatever the author typed'
+FIX_CODE=edge/workers/demo/src/b.ts
+FIX_CODE2=edge/workers/demo/test/c.test.ts
+
+# put_followup <status>: FU-801's own file.
+put_followup() {
+    put "$FU_REL" "---
+id: FU-801
+picked_up_by: \"Its own fix PR\"
+status: \"$1\"
+---
+
+A test holds the parse to a fixed time, so slow runners fail it."
+}
+
+# put_fix_notes [verdict line] [not checked line]: FU-801's PR notes.
+put_fix_notes() {
+    put "$FU_NOTES_REL" "# PR notes: FU-801 The parse test without a fixed time
+
+A \`fix(FU-nnn)\` PR.
+
+## What was built
+- the parse test compares two sizes instead of a fixed time.
+
+## Why
+A fixed bound measures the machine, not the parse.
+
+## How it's tested
+Twenty runs under load, and a mutation that makes the parse quadratic fails it.
+
+## Deviations from the approved plan
+None (no plan: a \`fix(FU-nnn)\` PR).
+
+## Follow-ups
+None.
+
+## Surprises
+none
+
+## Code review
+${1:-### Round 1: APPROVE (2026-12-19, head abc1234)}
+${2:-#### Not checked
+- the runner load}"
+}
+
+# fix_world <name>: main holds FU-801 (open); the branch fixes it, marks it
+# done and adds its notes with a Code review APPROVE.
+fix_world() {
+    new_world "$1"
+    shift
+    put_followup open
+    commit_all "backlog: file FU-801"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    commit_all "docs(FU-801): mark FU-801 done"
+    put_fix_notes "$@"
+    commit_all "docs(FU-801): notes and code review"
+}
+
+fix_dry() { PR_TITLE="${PR_TITLE:-$FIX_TITLE}" dry; }
+
+given_a_reviewed_fix_pr_when_it_is_dry_run_then_it_passes_with_a_follow_up_message() {
+    fix_world fix-ok
+    given "a fix(FU-801) PR: FU-801 marked done, notes with a dated Code review APPROVE and its Not checked list, CI green"
+    fix_dry
+    then_ "it passes, and the message comes from the follow-up and the notes"
+    expect_rc 0
+    expect_no_writes
+    expect_out '^fix\(FU-801\): The parse test without a fixed time \(#7\)$' '^Follow-up$' 'A test holds the parse' \
+        '^Code review: APPROVE in round 1$' '^Not checked: the runner load$' \
+        "^Follow-up: $FU_REL\$" "^Notes: $FU_NOTES_REL\$"
+    expect_not_out '^Story:' '^Plan review'
+}
+
+given_a_reviewed_fix_pr_when_it_is_merged_then_the_pr_is_updated_and_squash_merged() {
+    fix_world fix-merge
+    PR_TITLE="$FIX_TITLE" publish 7
+    run_merge 7
+    expect_rc 0
+    [[ "$(writes_logged | wc -l)" -eq 2 ]] || { show "$(writes_logged)"; fail "expected one PATCH and one PUT"; }
+    [[ "$(json_get "$(payload_of PUT)" sha)" == "$(head_sha)" ]] || fail "the merge was not pinned to the head"
+}
+
+given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_passes() {
+    new_world fix-self
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): file FU-801, notes and code review"
+    ledger_fixtures "floor D-340 FU-800" "claim FU-801 for FU-801"
+    given "a fix PR that files FU-801 itself, claimed with --for self"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
+    ledger_fixtures "floor D-340 FU-800" "claim FU-801 for TST-0001"
+    given "FU-801 claimed for another ID"
+    fix_dry
+    expect_refused 'FU-801 was claimed for TST-0001, not for FU-801'
+}
+
+# fix_changes <name> <path>: a reviewed fix PR that also changes <path>,
+# with its round 2 APPROVE after the change.
+fix_changes() {
+    fix_world "$1"
+    put "$2" "changed"
+    commit_all "docs(FU-801): $2"
+    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    commit_all "docs(FU-801): round 2"
+}
+
+security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused() {
+    local path n=0
+    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
+        edge/workers/demo/wrangler.jsonc edge/packages/testkit/src/environments.ts; do
+        n=$((n + 1))
+        fix_changes "fix-owner-$n" "$path"
+        given "a reviewed fix PR that changes $path"
+        fix_dry
+        then_ "it is refused for the Owner"
+        expect_refused 'owner path' "$path"
+    done
+    # Everything outside the allowlist fails closed: the backlog tables, the
+    # review rules, the gate's helpers and settings, manifests and toolchains,
+    # the merge tests, docs, another PR's notes, the testkits.
+    for path in "$PLAN_REL" "$STORY_REL" development/backlog/readiness.md development/backlog/epics/TST.md \
+        AGENTS.md development/review/checklist.md development/scripts/review-map.py development/scripts/lib/review_map/x.py \
+        development/scripts/lib/lanes.sh development/scripts/lib/gitleaks-rules.py development/scripts/advisories/ignores.toml \
+        development/scripts/owner-name-allowlist.txt development/scripts/affected.py development/scripts/edge/x.sh \
+        development/scripts/local-gate.sh development/scripts/runbook-check.py development/scripts/backlog-lint.py \
+        development/scripts/numbers.sh development/scripts/lockdown/lockdown.sh \
+        development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh \
+        Cargo.toml Cargo.lock clippy.toml rustfmt.toml rust-toolchain.toml .node-version crates/demo/Cargo.toml crates/demo/build.rs \
+        edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
+        edge/workers/demo/package.json edge/workers/demo/tsconfig.json edge/workers/demo/vitest.config.ts \
+        edge/workers/demo/playwright.config.ts edge/packages/a11y-testkit/src/judge.ts edge/packages/testkit/test/x.test.ts \
+        edge/packages/tonic/src/domain/frame.ts edge/workers/cadence/src/domain/limits.ts edge/workers/overture/src/domain/config.ts \
+        development/runbooks/x.md README.md development/backlog/pr-notes/FU-900.md development/backlog/followups.md; do
+        n=$((n + 1))
+        fix_changes "fix-outside-$n" "$path"
+        given "a reviewed fix PR that changes $path"
+        fix_dry
+        then_ "it is refused: outside what a fix PR may change"
+        expect_refused 'may change only source, tests, static assets and its paperwork' "$path"
+    done
+}
+
+given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes() {
+    fix_world fix-allowed
+    local path
+    for path in crates/demo/src/lib.rs crates/demo/tests/t.rs edge/workers/demo/src/x/y.ts edge/workers/demo/test/a11y/__aria__/p.aria.yml \
+        edge/workers/demo/public/connect/assets/a.css edge/packages/demo/src/i.ts edge/packages/demo/test/i.test.ts \
+        edge/packages/site-shell/asset-manifest.json; do
+        put "$path" "changed"
+    done
+    commit_all "fix(FU-801): source, tests and assets"
+    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    commit_all "docs(FU-801): round 2"
+    given "a reviewed fix PR changing only allowed paths, its follow-up and its notes"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run() {
+    given "the deploy, infra, environment, bootstrap, Lockdown, repo-settings scripts and the live checks of this repository"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$ROOT"
+    then_ "every edge/ or crates/ file they import is closed to fix PRs, and every import can be followed"
+    expect_rc 0
+}
+
+security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named() {
+    local T="$SCRATCH/reach"
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/deploy/lib/cli.mjs 'import { a } from "../../../../edge/workers/demo/src/domain/a.ts";
+import data from "../../../../edge/workers/demo/src/data.json" with { type: "json" };
+// import "../../../../edge/workers/demo/src/commented.ts";
+import { t } from "../../../../edge/packages/testkit/src/t.ts";'
+    put edge/workers/demo/src/domain/a.ts 'export { b as a } from "./b.ts";'
+    put edge/workers/demo/src/domain/b.ts 'export const b = 1;'
+    put edge/workers/demo/src/data.json '{}'
+    put edge/workers/demo/src/commented.ts 'export {};'
+    put edge/packages/testkit/src/t.ts 'export const t = 1;'
+    put development/live/x/index.mjs 'const m = await import(process.env.WHERE);
+import _ from "lodash";
+import { gone } from "./gone.mjs";
+import { readFileSync } from "node:fs";'
+    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both allowed code files are named, and nothing else under edge/"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job'
+    expect_not_out 'data.json' 'commented.ts' 'testkit/src/t.ts'
+    then_ "a non-literal import, a bare import and a missing file are each refused"
+    expect_out 'development/live/x/index.mjs: an import whose specifier is not a string literal' \
+        "bare import 'lodash'" "import './gone.mjs' resolves to no file"
+    expect_not_out 'node:fs'
+
+    given "a bootstrap script that builds and runs a crate with cargo -p, a shell line doing the same, a path dependency, a crate that doesn't exist, and a .wasm import"
+    put development/scripts/bootstrap/lib/b.mjs 'run("cargo", ["build", "--locked", "-p", "demo", "--target-dir", t]);
+import w from "../../../../edge/workers/demo/src/m.wasm";'
+    put edge/workers/demo/src/m.wasm 'x'
+    put development/scripts/infra/x.sh 'cargo run --quiet --package other -- now
+cargo build -p ghost'
+    put crates/demo/Cargo.toml '[dependencies]
+dep = { path = "../dep" }'
+    put crates/demo/src/lib.rs 'pub fn f() {}'
+    put crates/demo/tests/t.rs '#[test] fn t() {}'
+    put crates/dep/src/lib.rs 'pub fn g() {}'
+    put crates/other/src/main.rs 'fn main() {}'
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "each crate's src (and its path dependency's) is named, its tests are not, and the missing crate and the .wasm import are refused"
+    expect_rc 1
+    expect_out '^crates/demo/src/lib.rs runs in a job' '^crates/dep/src/lib.rs runs in a job' '^crates/other/src/main.rs runs in a job' \
+        "cargo package 'ghost' is not a folder under crates/" "import '../../../../edge/workers/demo/src/m.wasm' is neither code nor JSON"
+    expect_not_out 'crates/demo/tests/t.rs'
+}
+
+security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused() {
+    new_world fix-reach
+    put_followup open
+    put development/scripts/deploy/lib/cli.mjs 'import { helper } from "../../../../edge/workers/demo/src/domain/helper.ts";'
+    put edge/workers/demo/src/domain/helper.ts 'export const helper = 1;'
+    commit_all "feat: a story split a helper the deploy imports (not in FIX_ALLOWED_EXCEPT)"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put edge/workers/demo/src/domain/helper.ts 'export const helper = 2;'
+    commit_all "fix(FU-801): change the helper"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "a reviewed fix PR that changes a file the deploy job imports, which FIX_ALLOWED_EXCEPT doesn't name"
+    fix_dry
+    then_ "the merge rules follow the imports themselves and refuse it"
+    expect_refused 'may not change what the jobs that hold secrets run' 'edge/workers/demo/src/domain/helper.ts'
+
+    new_world fix-reach-bare
+    put_followup open
+    put development/live/x/index.mjs 'import _ from "lodash";'
+    commit_all "feat: a live check with a bare import"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "main's live checks make an import the walk can't follow"
+    fix_dry
+    then_ "no fix PR merges until it can"
+    expect_refused "can't be followed, so no fix PR merges until it can" "bare import 'lodash'"
+}
+
+security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-two-files
+    put development/backlog/followups/FU-0801-another.md "---
+id: FU-801
+picked_up_by: \"x\"
+status: \"done: x\"
+---
+
+Another."
+    commit_all "docs(FU-801): a second file"
+    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    commit_all "docs(FU-801): round 2"
+    given "two follow-up files with FU-801's number"
+    fix_dry
+    expect_refused 'more than one follow-up file for FU-801'
+}
+
+security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-state
+    given "a reviewed fix PR that is a draft"
+    PR_DRAFT=true fix_dry
+    expect_refused 'is a draft'
+    given "one that is closed"
+    PR_STATE=closed fix_dry
+    expect_refused 'not open'
+    given "one whose head is in a fork"
+    PR_HEAD_REPO=someone/demo fix_dry
+    expect_refused 'a fork or a deleted repo'
+}
+
+# broken_copy <file under development/scripts> <python line to insert> <after>:
+# a copy of the scripts folder with that file made to crash, in $COPY.
+broken_copy() {
+    COPY="$SCRATCH/scripts-copy"
+    rm -rf "$COPY"
+    cp -R "$SCRIPTS" "$COPY"
+    replace_in "$COPY/$1" "$3" "$3
+$2"
+}
+
+security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-crash
+    PR_TITLE="$FIX_TITLE" publish 7
+    given "merge_rules.py's fix rules crash (exit 1, nothing on stdout)"
+    broken_copy lib/merge_rules.py '    raise RuntimeError("boom")' 'def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[str]:'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    then_ "it is refused, never passed"
+    expect_refused 'the merge rules failed without naming a problem'
+    given "the story rules crash"
+    new_world story-crash
+    good_branch
+    publish 7
+    broken_copy lib/merge_rules.py '    raise RuntimeError("boom")' 'def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel: str) -> list[str]:'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    expect_refused 'the merge rules failed without naming a problem'
+    given "the message builder crashes"
+    broken_copy build-merge-message.py '    raise RuntimeError("boom")' 'def _write(result: Message | list[str], out: Path) -> int:'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    expect_refused 'the message builder failed without naming a problem'
+    given "the scope check crashes"
+    broken_copy changed-scope.py 'raise RuntimeError("boom")' 'from __future__ import annotations'
+    capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
+    expect_refused 'the scope check failed without naming a problem'
+}
+
+security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused() {
+    new_world fix-no-fu
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "no file for FU-801 anywhere"
+    fix_dry
+    expect_refused 'no follow-up file for FU-801' 'FU-0801-<slug>.md'
+
+    fix_world fix-open
+    put_followup open
+    commit_all "docs(FU-801): reopen"
+    given "FU-801 still open at the head"
+    fix_dry
+    expect_refused 'is not marked done'
+
+    fix_world fix-wrong-id
+    replace_in "$FU_REL" "id: FU-801" "id: FU-802"
+    commit_all "docs(FU-801): wrong id"
+    given "the file's id names another follow-up"
+    fix_dry
+    expect_refused "has id 'FU-802', not 'FU-801'"
+}
+
+security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-late-code
+    put "$FIX_CODE2" "c"
+    commit_all "fix(FU-801): one more thing"
+    given "code pushed after the Code review APPROVE"
+    fix_dry
+    expect_refused "changes $FIX_CODE2 after the Code review APPROVE"
+}
+
+security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-changes "### Round 1: CHANGES (2026-12-19, head abc1234)"
+    given "the last Code review is CHANGES"
+    fix_dry
+    expect_refused 'the last verdict is CHANGES, not APPROVE'
+
+    fix_world fix-no-review "<!-- none yet -->" " "
+    given "no Code review verdict"
+    fix_dry
+    expect_refused '"Code review" has no verdict line'
+
+    fix_world fix-no-gaps "### Round 1: APPROVE (2026-12-19, head abc1234)" " "
+    given "an APPROVE dated after D-324 with no Not checked list"
+    fix_dry
+    expect_refused '"Not checked" is missing'
+}
+
+security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused() {
+    new_world fix-old-notes
+    put_followup "done: an earlier PR"
+    put_fix_notes
+    commit_all "an earlier fix PR for FU-801"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): more"
+    given "main already holds FU-801's approved notes, and the branch changes only code"
+    fix_dry
+    then_ "it is refused: an APPROVE from main is not a review of this branch"
+    expect_refused 'does not change its PR notes' 'after the Code review APPROVE'
+}
+
+security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-red
+    given "the check failed"
+    CHECKS_JSON="$(checks_json failure github-actions check)" fix_dry
+    expect_refused "check run 'check' ended failure"
+
+    fix_world fix-title
+    replace_in "$FU_NOTES_REL" "# PR notes: FU-801 The parse" "# FU-801 PR notes: The parse"
+    commit_all "docs(FU-801): other heading"
+    given "notes whose first line is not '# PR notes: FU-801 <title>'"
+    fix_dry
+    expect_refused "first line must be \`# PR notes: FU-801 <title>\`"
+}
+
+given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused() {
+    fix_world fix-types
+    given "chore(FU-801)"
+    PR_TITLE='chore(FU-801): x' dry
+    expect_refused 'not a story PR'
+    given "fix(FU-0801), a padded number read as a story id"
+    PR_TITLE='fix(FU-0801): x' dry
+    expect_refused 'no story file for FU-0801'
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -874,6 +1293,23 @@ scenarios=(
     security_given_a_new_number_main_already_has_when_it_is_merged_then_it_is_refused
     given_new_numbers_claimed_for_the_title_when_it_is_merged_then_the_check_passes
     given_a_decision_in_an_added_file_and_moved_decisions_when_it_is_dry_run_then_only_the_new_one_is_new
+    given_a_reviewed_fix_pr_when_it_is_dry_run_then_it_passes_with_a_follow_up_message
+    given_a_reviewed_fix_pr_when_it_is_merged_then_the_pr_is_updated_and_squash_merged
+    given_a_fix_pr_that_files_its_own_follow_up_when_it_is_claimed_as_self_then_it_passes
+    security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused
+    given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
+    security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run
+    security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
+    security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
+    security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
+    security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused
+    given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

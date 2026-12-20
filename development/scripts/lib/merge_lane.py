@@ -40,6 +40,10 @@ STALE_AFTER_SECONDS = 30 * 60
 STOP_AFTER_SECONDS = 20 * 60
 STORY_TITLE = re.compile(r"^(feat|fix|refactor|docs|chore|test)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
 STORY_ID = re.compile(r"\(([A-Z]{2,5}-[0-9]{4})\)")
+# Ids in commit subjects that count for a fix PR: stories and follow-ups.
+ANY_ID = re.compile(r"\(([A-Z]{2,5}-[0-9]{4}|FU-[1-9][0-9]*)\)")
+# A follow-up's own fix PR (FU-804): review-and-merge.sh merges it too.
+FIX_TITLE = re.compile(r"^fix\((?P<id>FU-[1-9][0-9]*)\): ")
 
 # Paths whose changes the Owner merges (D-20, D-313), each with why.
 OWNER_PATHS = (
@@ -88,14 +92,19 @@ def owner_paths(files: list[str]) -> list[str]:
 
 
 def story_id(title: str) -> str | None:
-    m = STORY_TITLE.match(title)
+    """The ID review-and-merge.sh merges the PR under: a story's, or a
+    `fix(FU-<n>)` PR's follow-up (FU-804). None for anything else."""
+    m = FIX_TITLE.match(title) or STORY_TITLE.match(title)
     return m.group("id") if m else None
 
 
 def carries_other_story(own: str, subjects: list[str]) -> bool:
     """A PR moved onto main after its base squash-merged still carries the
-    base's own commits, which name another story."""
-    return any(i != own for s in subjects for i in STORY_ID.findall(s.split(":", 1)[0]))
+    base's own commits, which name another story. A fix PR's (FU-804) also
+    counts another follow-up's id; a story PR's `fix(FU-n)` commit does not,
+    as before."""
+    ids = ANY_ID if FIX_TITLE.match(f"fix({own}): ") else STORY_ID
+    return any(i != own for s in subjects for i in ids.findall(s.split(":", 1)[0]))
 
 
 def queue(
@@ -124,7 +133,7 @@ def queue(
         elif owner_paths(files.get(p.number, [])):
             v = NEEDS_OWNER
         elif own is None:
-            v = BY_HAND  # not a story PR: a revert, plan, backlog-only or Dependabot
+            v = BY_HAND  # neither a story nor a fix(FU-n) PR: a revert, plan, backlog-only or Dependabot
         else:
             v = MERGE
         out.append((v, p.number))
