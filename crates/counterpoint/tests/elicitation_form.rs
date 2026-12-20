@@ -495,10 +495,10 @@ mod elicitation_form {
             (1usize..5).prop_map(|n| json!({"type": "choice", "title": "C", "options": (0..n).map(|i| json!({"value": format!("v{i}"), "title": "V"})).collect::<Vec<_>>()})),
         ]
         .prop_map(|mut v| {
-            if v["default"].is_null() {
-                if let Some(o) = v.as_object_mut() {
-                    o.remove("default");
-                }
+            if v["default"].is_null()
+                && let Some(o) = v.as_object_mut()
+            {
+                o.remove("default");
             }
             v
         })
