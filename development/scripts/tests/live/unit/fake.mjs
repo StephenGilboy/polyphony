@@ -100,11 +100,12 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     }
     if (turn === null || !Array.isArray(turn.history) || turn.history.some((e) => e.role !== "user" && e.role !== "assistant")) return new Response("Bad request.\n", { status: 400 });
     // The Worker takes the Workers AI id, never the code word (callableModel, FU-825).
-    if (!["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3.8-27b", "@cf/nvidia/nemotron-3-120b-a12b"].includes(turn.model)) return refuse(400, "model");
+    // Nemotron 3 Super is parked (FU-829): the Worker refuses it like any model it doesn't list.
+    if (!["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3.8-27b"].includes(turn.model)) return refuse(400, "model");
     // As on real staging (FU-827): a model may answer without a Tool, and a turn can end in an error event.
     const glm = turn.model === "@cf/zai-org/glm-4.7-flash";
-    const nemotron = turn.model === "@cf/nvidia/nemotron-3-120b-a12b";
-    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) ? ["text", "done"] : nemotron && m("chat-model-error") ? ["tool", "error"] : ["tool", "text", "done"];
+    const qwen = turn.model === "@cf/qwen/qwen3.8-27b";
+    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) ? ["text", "done"] : qwen && m("chat-model-error") ? ["tool", "error"] : ["tool", "text", "done"];
     const data = (e) => (e === "error" ? JSON.stringify({ error: "cap", message: "refused" }) : "{}");
     return new Response(events.map((e) => `event: ${e}\ndata: ${data(e)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
   }

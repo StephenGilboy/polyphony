@@ -86,7 +86,7 @@ test("given staging misbehaving one way, the chat check that covers it fails say
     ["chat-token-replays", "overture.chat-session", /replayed token answered 200/],
     ["chat-replay-sets-session", "overture.chat-session", /replayed token answered 403 \(human\) with a session cookie/],
     ["chat-no-tool", "overture.chat-tool-question", /no model called a Tool/],
-    ["chat-model-error", "overture.chat-tool-question", /nemotron-super: no text, no done at the end, an error event \(cap\)/],
+    ["chat-model-error", "overture.chat-tool-question", /qwen-27b: no text, no done at the end, an error event \(cap\)/],
     ["chat-any-cookie", "overture.chat-refusals", /forged cookie: 400|forged cookie: 200/],
     ["overture-unconfigured", "overture.chat-page", /answered 503/],
   ];
