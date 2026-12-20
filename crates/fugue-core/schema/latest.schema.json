@@ -260,12 +260,15 @@
       ]
     },
     "LatestPage": {
-      "description": "The latest page: items newest first and the cursor for next time.",
+      "description": "The latest page: items newest first and the cursor for next time. No\ncursor only before anything was ever published (FUG-0011), when there is\nnothing a cursor could stand after.",
       "type": "object",
       "properties": {
         "cursor": {
-          "description": "The cursor to send next time.",
-          "type": "string"
+          "description": "The cursor to send next time; absent before anything was published.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "items": {
           "description": "The items, newest first.",
@@ -276,8 +279,7 @@
         }
       },
       "required": [
-        "items",
-        "cursor"
+        "items"
       ]
     },
     "Licence": {

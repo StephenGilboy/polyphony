@@ -124,8 +124,8 @@ pub use post::{Post, check_post};
 pub use public::{
     ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, HOW_TO_ANSWER, LatestItem, LatestPage,
     NOT_FOUND_MESSAGE, NotFound, PollCounts, PostAnswers, PublicAnswer, PublicNote, PublicPost,
-    ReactionCounts, acknowledgement, featured, latest_page, not_found, poll_counts, public_note,
-    public_post, reaction_counts,
+    ReactionCounts, acknowledgement, featured, latest_empty, latest_page, not_found, poll_counts,
+    public_note, public_post, reaction_counts,
 };
 pub use rate::{
     INBOX_FULL_MESSAGE, LimitAnswer, SLOW_DOWN_MESSAGE, SenderCounts, check_response_limits,
