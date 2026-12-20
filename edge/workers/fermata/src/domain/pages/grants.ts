@@ -30,6 +30,8 @@ export interface AuthenticatorSetupPage extends Shell {
   readonly secret?: string;
   readonly qr?: string;
   readonly error?: OwnerStepError;
+  /** What was typed before a refused confirm, kept so nothing is lost (D-123). */
+  readonly typed?: string;
   /** The app's code can't pass yet: the code that started this used the same 30 seconds. */
   readonly wait?: true;
 }
@@ -462,11 +464,11 @@ export function renderAuthenticatorSetup(m: AuthenticatorSetupPage): string {
     m.secret === undefined
       ? "<p>Enter the code your authenticator app shows now for this site. The setup key isn't shown again: to see it, start again from your connections page.</p>"
       : `<p>Add this site to your authenticator app: scan the QR code, or type the setup key in. Then enter the code it shows to confirm.</p>
-<figure class="qr">
+<div class="qr">
 ${m.qr ?? ""}
-<figcaption>Setup key: <code>${html(grouped(m.secret))}</code></figcaption>
-</figure>
-<p><a href="${html(otpauthUri(m.siteName, m.secret))}">Open in your authenticator app</a> (on this device).</p>
+<p>Setup key: <code>${html(grouped(m.secret))}</code></p>
+</div>
+<p><a href="${html(otpauthUri(m.siteName, m.secret))}">Open in your app</a>: your authenticator app on this device.</p>
 <p>This page won't show the key again. The setup is cancelled if you don't confirm it within 10 minutes. Enter the code after the one your app shows now: the code you just used took these 30 seconds.</p>`;
   const errorSummary =
     m.error === undefined
@@ -484,7 +486,7 @@ ${m.qr ?? ""}
 <div class="field">
 <label for="confirm-code">Code from your new authenticator</label>
 <p class="hint" id="confirm-code-hint" data-hint>The 6-digit code your app shows for this site now. Until you confirm, your old authenticator keeps working.</p>
-${m.error === undefined ? "" : `<p class="error" id="confirm-code-error" data-error>${html(message)}</p>\n`}<input id="confirm-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" aria-describedby="confirm-code-hint${m.error === undefined ? "" : " confirm-code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
+${m.error === undefined ? "" : `<p class="error" id="confirm-code-error" data-error>${html(message)}</p>\n`}<input id="confirm-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"${m.typed === undefined ? "" : ` value="${html(m.typed)}"`} aria-describedby="confirm-code-hint${m.error === undefined ? "" : " confirm-code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" type="submit">Confirm</button>
 </form>

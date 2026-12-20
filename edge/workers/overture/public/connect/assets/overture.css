@@ -90,6 +90,8 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   border: 1px solid transparent;
 }
 .button { color: var(--on-accent); background: var(--accent); }
+/* Two forms in a row (a page's action, then "Back to your connections"): a gap, so one button never hides the other's focus rings. */
+main > form + form { margin-top: 1rem; }
 
 .site-footer { margin-top: 2.5rem; padding-bottom: 2rem; border-top: 1px solid var(--border); }
 .site-footer ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 1rem; }
