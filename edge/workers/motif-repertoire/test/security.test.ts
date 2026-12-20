@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_READ, TOOL_SEARCH, TOOL_THEMES } from "../src/domain/manifest.ts";
 import { REFUSED, claimsNow, logsOf, result, sign } from "./helpers.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
-import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif, repertoireClaims, reset, textOf, withdrawn } from "./fixtures/world.ts";
+import { CHAT, DB, MISSING_ID, OWNER, TOOLS, VISITOR, body, call, lesson, motif, proposal, repertoireClaims, reset, textOf, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -288,6 +288,17 @@ describe("security: tampered full-text rows (B24)", () => {
     const page = await search("leftover");
     expect(page).not.toContain("Tombstone leftover probe");
     for (const f of (JSON.parse(page) as { found: { state: string }[] }).found) expect(f.state).toBe("withdrawn");
+  });
+
+  it("given a Proposal's stored Record put in lessons as public, with its text indexed, then read and search answer unavailable for a Visitor and the Owner, never its text (security 3, #404 note 2)", async () => {
+    const proposed = proposal(1, "Unpublished proposal probe");
+    await DB.prepare("INSERT INTO lessons (id, record, audience, state) VALUES ('L-0000000555', ?, 'public', 'published')").bind(proposed).run();
+    const rowid = (await DB.prepare("SELECT rowid AS r FROM lessons WHERE id = 'L-0000000555'").first<{ r: number }>())?.r;
+    for (const t of ["lesson_search", "lesson_search_public"]) await DB.prepare(`INSERT INTO ${t} (rowid, id, text) VALUES (?, 'L-0000000555', 'Unpublished proposal probe')`).bind(rowid).run();
+    for (const who of [VISITOR, OWNER]) {
+      expect(await call(TOOL_READ, { id: "L-0000000555" }, who)).toEqual(UNAVAILABLE);
+      expect(await call(TOOL_SEARCH, { words: "unpublished" }, who)).toEqual(UNAVAILABLE);
+    }
   });
 
   it("given a tampered lessons.record behind a hit, then search answers unavailable, not the edited text", async () => {
