@@ -1147,7 +1147,27 @@ given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not
     t="$(tree)"
     jmut "$t/$f" 'c.migrations = [{ tag: "v1", new_sqlite_classes: ["Counter"] }]'
     expect_finding "$t" do-exports "migrations"
+
+    given "a Worker with no env block whose exports names a class it doesn't bind"
+    t="$(tree)"
+    jmut "$t/$f" 'delete c.env; c.exports.Ghost = { type: "durable-object", storage: "sqlite" }'
+    expect_finding "$t" do-exports "Ghost"
     then_ "each is refused, naming the level"
+}
+
+given_a_durable_object_binding_that_names_another_worker_when_the_gate_runs_then_it_fails() {
+    local t f
+    f=edge/workers/cadence/wrangler.jsonc
+    given "a Durable Object binding with script_name in one environment (another Worker's object, even its own name)"
+    t="$(tree)"
+    jmut "$t/$f" 'c.env.staging.durable_objects.bindings[0].script_name = "polyphony-cadence-staging"'
+    expect_finding "$t" do-script-name "env.staging"
+
+    given "the same at the top level, naming a Worker that is not this one"
+    t="$(tree)"
+    jmut "$t/$f" 'c.durable_objects.bindings[0].script_name = "polyphony-fermata-local"'
+    expect_finding "$t" do-script-name "polyphony-fermata-local"
+    then_ "each is refused: no Worker reaches another Worker's Durable Object (CAD-0006 security 3)"
 }
 
 # ---------------------------------------------------------------------------
@@ -1249,6 +1269,7 @@ scenarios=(
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
     given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
+    given_a_durable_object_binding_that_names_another_worker_when_the_gate_runs_then_it_fails
     given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
     given_a_deployed_env_without_the_pinned_observability_block_when_the_gate_runs_then_it_fails
 )
