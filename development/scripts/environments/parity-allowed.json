@@ -111,6 +111,12 @@
     },
     {
       "kind": "deploy-config",
+      "subject": "POLYPHONY_CLAIMS_SEED: production only",
+      "why": "Production's claims pair is derived from a production-only seed the bootstrap made; staging's comes from its state passphrase.",
+      "ref": "D-388"
+    },
+    {
+      "kind": "deploy-config",
       "subject": "POLYPHONY_PRODUCTION_MAIL_HOST: production only",
       "why": "Production's Sign-in mail is sent from the host the bootstrap onboarded to Email Sending; staging's mail goes to its capture store. Production reads it so its config fingerprint covers every production variable (D-373).",
       "ref": "FU-135"
