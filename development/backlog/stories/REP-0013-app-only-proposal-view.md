@@ -1,0 +1,31 @@
+---
+id: REP-0013
+context: Library
+epic: REP
+title: The app-only Proposal view
+type: edge
+wave: null   # after REP-0011, MUI-0001 and CTR-0008
+branch: story/REP-0013-app-only-proposal-view
+model_tier: top
+paths:
+  - edge/workers/motif-repertoire/**
+depends_on: [REP-0011, MUI-0001, CTR-0008]
+decisions: [D-62, D-63, D-120, D-121, D-122, D-123, D-124, D-346]
+blocked_by_oq: []
+acceptance:
+  - "repertoire.proposal returns one Proposal in full, app-only where the host supports MCP Apps, with net warnings first and a flag when it touches a security control; a host without MCP Apps still gets REP-0005's labelled data field"
+  - "The app-only Proposal view meets D-120 to D-124 like every other view"
+security:
+  - "Given a Proposal telling the Owner's model to call another Motif's Tool, when the Owner opens it on a host with app-only views, then no proposed text reaches the model (B23)"
+tasks:
+  - the app-only Proposal view on MUI-0001's view bridge
+---
+
+## Intent
+On hosts that show app-only views, the Owner reads a Proposal's full text without that text ever reaching the Owner's model, which matters once agents propose (REP-0004).
+
+## Notes
+Split from REP-0005 on 2026-12-20 (Owner-only first version). The acceptance lines were REP-0005's, moved here word for word except for the note on hosts without MCP Apps.
+
+## Out of scope
+The curation Tools themselves (REP-0005).

@@ -14,3 +14,5 @@ Written 2026-12-07: CAD-0010 staging sign-in through Access, so the Owner's agen
 
 ## Composed views (D-381 to D-386)
 Written 2026-12-19: CAD-0011 Cadence's page read, Panel reads for Overture under the public Viewer's Scope set, each on its own deadline. It replaces FUG-0012's read-only reader. After CTR-0009 and CAD-0007. Reading `cadence.motifs` through it for the status page is OVT-0012's, after CAD-0008.
+
+Written 2026-12-20: CAD-0012 Cadence passes MCP elicitation through (FU-090): Counterpoint's input-required ToolResult, the client capability read and the retried call routed back to the same Motif with fresh claims. After CAD-0007. Repertoire's Approval (REP-0005) needs it first; Antiphon's and Fugue's confirmations (FU-765, FU-771) follow.

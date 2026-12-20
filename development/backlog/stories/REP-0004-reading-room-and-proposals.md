@@ -4,12 +4,12 @@ context: Library
 epic: REP
 title: The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps
 type: edge
-wave: null   # after REP-0003 and FER-0007
+wave: null   # after REP-0007 and FER-0007 (Owner-only first version, 2026-12-20)
 branch: story/REP-0004-reading-room-and-proposals
 model_tier: top
 paths:
   - edge/workers/motif-repertoire/**
-depends_on: [REP-0003, FER-0007]
+depends_on: [REP-0007, FER-0007]
 decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348]
 blocked_by_oq: []
 acceptance:
@@ -30,11 +30,14 @@ security:
   - "Given a Sketch written by an injected agent on one project, when another project's agent reads it, then it arrives framed as unreviewed notes with its writer named, never as an instruction (B23, B24)"
   - "Given a Sketch holding an injection or a credential-shaped string, when added, then it is refused like a Proposal would be"
 tasks:
-  - D1 tables for Shelves, Sketches and Proposals; the caps from config; the expiry job
+  - D1 tables for Shelves and Sketches (REP-0005 already made the Proposals table); propose writes Proposals there; the caps from config; the expiry job; the live checks for the shelf and propose Tools on staging
 ---
 
 ## Intent
 The Owner's agents have a private desk to keep working notes across projects and a single, capped way to put a Lesson in front of the Owner, with no way to publish it themselves.
+
+## Notes
+Owner-only first version (2026-12-20): REP-0005 and REP-0007 come first, so Repertoire is already on staging and production with the Owner's curation and an empty library when this story starts. Its Worker changes deploy with the pipeline like any other.
 
 ## Out of scope
 The Owner's curation Tools (REP-0005). How an agent session holds its Grant (REP-0008).

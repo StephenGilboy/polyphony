@@ -72,6 +72,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
 | unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged |
+| unplaced | CAD-0012 Cadence passes MCP elicitation through - Counterpoint's InputRequiredResult and the retried call | CAD-0007, CTR-0004 and CAD-0003 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
@@ -129,14 +130,16 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged |
-| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0003 and FER-0007 merged |
-| unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0004, CTR-0005, CTR-0008 and MUI-0001 merged |
+| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007 and FER-0007 merged |
+| unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0003, CTR-0005 and CAD-0012 merged |
 | unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003 merged |
-| unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks and backups | REP-0005, REP-0011, CAD-0005, OPS-0003 and OPS-0005 merged |
+| unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, FUG-0011, CAD-0005 and OPS-0003 merged |
 | unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 merged |
 | unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007 and REP-0008 merged |
-| unplaced | REP-0010 Repertoire on production, and the Owner's seed Lessons | REP-0007 and REP-0009 merged |
-| unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0005 merged |
+| unplaced | REP-0010 Repertoire on production with an empty library | REP-0007 merged |
+| unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged |
+| unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010 and REP-0009 merged |
+| unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |

@@ -2,34 +2,31 @@
 id: REP-0010
 context: Library
 epic: REP
-title: Repertoire on production, and the Owner's seed Lessons
+title: Repertoire on production with an empty library
 type: infra
-wave: null   # after REP-0007 and REP-0009
+wave: null   # after REP-0007 (Owner-only first version, 2026-12-20)
 branch: story/REP-0010-production-and-seed
 model_tier: top
 paths:
   - infra/**
-  - development/runbooks/repertoire-seed.md
-depends_on: [REP-0007, REP-0009]
-decisions: [D-104, D-347, D-349]
+depends_on: [REP-0007]
+decisions: [D-104, D-347, D-349, D-388]
 blocked_by_oq: []
 acceptance:
   - "Repertoire is promoted to production with the Owner's approval, with the Owner's config and an empty library"
-  - "A runbook development/runbooks/repertoire-seed.md says how a seed batch is prepared outside this repo, privacy-checked and imported"
-  - "HUMAN: the Owner reviews this project's seed batch's privacy pass and approves Lessons by their exact text"
-  - "The seed runbook says how another of the Owner's projects seeds itself: its coordinator, with an Agent Grant, proposes that project's existing lessons, and the Owner approves them the same way"
-  - "Given the seed, when imported, then every Lesson passed both nets and a separate privacy pass; none came from this repo"
+  - "Production's claims verifier for Repertoire comes from the production claims pair FUG-0011 set up (D-388); this story makes no pair of its own"
+  - "HUMAN: after the deploy, the Owner imports one Lesson through repertoire.import, approves its exact text in the client's form, and a Visitor's repertoire.read finds it with the framing line"
 security:
-  - "Given a seed Proposal that fails the shareable net, when imported, then it is refused and listed for rewriting, never loaded"
+  - "Given production, when a Visitor's Grant calls any curation Tool, then it is refused, and a production smoke check says so"
 tasks:
-  - production promotion; the seed runbook; HUMAN steps for the Owner
+  - production promotion behind the Owner's approval; production smoke checks; the HUMAN first-Lesson step
 ---
 
 ## Intent
-The library goes live with the Owner's real Lessons in it, each one checked and approved, and with nothing private.
+The library goes live on production, empty, so the Owner can add Lessons the Owner wrote, each one checked and approved by its exact text, and nothing private.
 
 ## Notes
-The seed's raw material is the Owner's lessons logs, which live outside this repo. Converting them is done outside this repo too.
+Owner-only first version (2026-12-20): the seed batches and the seed runbook moved to REP-0012, which still waits for REP-0009.
 
 ## Out of scope
-Ongoing curation (the weekly sitting, D-350).
+The seed (REP-0012). Ongoing curation (the weekly sitting, D-350).
