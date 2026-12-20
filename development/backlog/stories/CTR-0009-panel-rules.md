@@ -73,7 +73,9 @@ pub fn plan_page(page: &PageBlocks, viewer: &Viewer, live: &[MotifId], registry:
 pub fn panel_outcome(read: ReadResult, copy: Option<CopyAge>, state: MotifState, lockdown: bool, tier: ViewerTier, on: PanelOn, policy: &PanelPolicy) -> PanelOutcome;
 pub enum ReadResult { Answered { items: u32 }, Refused, Opaque, Failed, NotRead }
 pub enum PanelOutcome { Fresh, Stale { age_seconds: u64 }, Note, Empty, Withdrawn, Dropped }
-// Viewer is built only in Rust: Viewer::public() (D-382, D-386).
+// Viewer is built only in Rust: Viewer::public() (D-382, D-386), and narrowed(), never widened.
+pub fn check_panel_answer(kind: &PanelKind, result: &ToolResult) -> Result<PanelAnswer, PanelAnswerRefusal>;
+pub struct PanelPolicy; // copy_fresh_secs, copy_stale_secs, from config
 ```
 
 ## Notes

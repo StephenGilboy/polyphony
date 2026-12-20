@@ -2,7 +2,7 @@
 // setting's JSON text or refused by name; the log lines carry codes and ids
 // only (security 4, 5).
 import { describe, expect, it } from "vitest";
-import { policyUnusableLine, skippedBindingLine, transitionLine } from "../../src/domain/registry/log.ts";
+import { policyUnusableLine, probeFailedLine, skippedBindingLine, transitionLine } from "../../src/domain/registry/log.ts";
 import { POLICY_SETTING, readPolicy } from "../../src/domain/registry/policy.ts";
 import { TEST_HEALTH_POLICY, TEST_HEALTH_POLICY_TEXT } from "./fixtures.ts";
 
@@ -34,19 +34,23 @@ describe("the Health policy setting", () => {
 });
 
 describe("the registry's log lines", () => {
-  it("gives a transition as one line with Motif, from, to, reason and whether the manifest changed", () => {
+  it("gives a transition as one line: the Motif, and from, to and reason as code words, with whether the manifest changed", () => {
     expect(transitionLine("echo", { at: 1, from: "Offline", to: "Online", reason: "ProbeRecovered", manifest_changed: true })).toEqual({
-      event: "motif_transition",
+      outcome: "motif_transition",
       motif: "echo",
-      from: "Offline",
-      to: "Online",
-      reason: "ProbeRecovered",
-      manifest_changed: true,
+      reason: "Offline:Online:ProbeRecovered:manifest_changed",
     });
+    expect(transitionLine("echo", { at: 1, from: "Online", to: "Degraded", reason: "ProbeTimeout", manifest_changed: false }).reason).toBe("Online:Degraded:ProbeTimeout");
   });
 
   it("adds how the Owner acted, when it was the Owner", () => {
-    expect(transitionLine("echo", { at: 1, from: "Online", to: "Disabled", reason: "OwnerDisabled", manifest_changed: false, via: "CommandLine" })).toMatchObject({ via: "CommandLine" });
+    expect(transitionLine("echo", { at: 1, from: "Online", to: "Disabled", reason: "OwnerDisabled", manifest_changed: false, via: "CommandLine" }).reason).toBe(
+      "Online:Disabled:OwnerDisabled:CommandLine",
+    );
+  });
+
+  it("names a failed probe by its binding and a code, never the Motif's words", () => {
+    expect(probeFailedLine("MOTIF_ECHO", "threw")).toEqual({ outcome: "registry_probe_failed", reason: "MOTIF_ECHO:threw" });
   });
 
   it("names a skipped binding and nothing else", () => {
