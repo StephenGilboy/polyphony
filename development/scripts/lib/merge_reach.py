@@ -23,7 +23,12 @@ holds the deploy token.
 
 Followed: static `import ... from`, `import "x"`, `export ... from`,
 `import("x")` and `require("x")` with literal relative specifiers, through
-every code file reached, wherever it lives. JSON imports are data, not code,
+every code file reached, wherever it lives. A bare `@polyphony/<name>`
+specifier is followed to the workspace package of that name under
+`edge/packages/` or `edge/workers/`, through the string its package.json
+`exports` maps that subpath to (FUG-0011 PR 3: the deploy reads Fugue's
+config with Fugue's own loader, which imports @polyphony/wasm-runtime); any
+other bare specifier, or a workspace one without such an entry, is refused. JSON imports are data, not code,
 and are not followed. Rust: a `cargo build|run ... -p <crate>` in a root
 (a JavaScript argument list or a shell line) reaches the `src/` of
 `crates/<crate>` and of each `path =` dependency, since those are compiled
@@ -36,6 +41,7 @@ run as `python3 -I`.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
@@ -67,6 +73,42 @@ NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
 KNOWN_DYNAMIC = {
     "development/live/lib/runner.mjs": "development/live/<folder>/index.mjs, each a root",
 }
+
+
+WORKSPACE = "@polyphony/"
+
+
+def _workspace(root: Path) -> dict[str, Path]:
+    """Each workspace package's name -> its folder (edge/packages/*, edge/workers/*)."""
+    out: dict[str, Path] = {}
+    for manifest in sorted([*root.glob("edge/packages/*/package.json"), *root.glob("edge/workers/*/package.json")]):
+        try:
+            name = json.loads(manifest.read_text(encoding="utf-8")).get("name")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(name, str) and name.startswith(WORKSPACE):
+            out[name] = manifest.parent
+    return out
+
+
+def _resolve_workspace(packages: dict[str, Path], spec: str) -> Path | None:
+    """`@polyphony/<name>[/sub]` -> the file its package.json `exports` maps
+    `.` (or `./sub`) to, when that is a plain string naming a file in the
+    package; None otherwise."""
+    parts = spec.split("/")
+    name, sub = "/".join(parts[:2]), "/".join(parts[2:])
+    folder = packages.get(name)
+    if folder is None:
+        return None
+    try:
+        exports = json.loads((folder / "package.json").read_text(encoding="utf-8")).get("exports")
+    except (OSError, ValueError, AttributeError):
+        return None
+    target = exports.get(f"./{sub}" if sub else ".") if isinstance(exports, dict) else None
+    if not isinstance(target, str) or not target.startswith("./"):
+        return None
+    p = (folder / target).resolve()
+    return p if p.is_file() and p.is_relative_to(folder.resolve()) else None
 
 
 def _resolve(f: Path, spec: str) -> Path | None:
@@ -125,6 +167,7 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             for name in CARGO.findall(text):
                 rust |= _crate_files(root, name, problems, f.relative_to(root).as_posix())
     seen: set[Path] = set()
+    packages = _workspace(root)
     while stack:
         f = stack.pop()
         if f in seen:
@@ -137,6 +180,15 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
         for m in SPEC.finditer(text):
             spec = m.group(2)
             if spec.startswith("node:"):
+                continue
+            if spec.startswith(WORKSPACE):
+                w = _resolve_workspace(packages, spec)
+                if w is None:
+                    problems.append(f"{rel}: workspace import {spec!r} names no package export that is a file")
+                elif w.suffix in CODE:
+                    stack.append(w)
+                else:
+                    problems.append(f"{rel}: workspace import {spec!r} is not code, so it can't be followed")
                 continue
             if not spec.startswith("."):
                 problems.append(f"{rel}: bare import {spec!r} can't be followed")

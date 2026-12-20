@@ -1045,6 +1045,21 @@ import { readFileSync } from "node:fs";'
         "bare import 'lodash'" "import './gone.mjs' resolves to no file"
     expect_not_out 'node:fs'
 
+    given "a live check importing a workspace package by name, whose export imports another; a workspace subpath the package doesn't export; an unknown workspace package"
+    put development/live/w/index.mjs 'import { p } from "@polyphony/demo-pkg";
+import { q } from "@polyphony/demo-pkg/hidden";
+import { r } from "@polyphony/ghost";'
+    put edge/packages/demo-pkg/package.json '{ "name": "@polyphony/demo-pkg", "exports": { ".": "./src/index.ts" } }'
+    put edge/packages/demo-pkg/src/index.ts 'export { p } from "@polyphony/demo-dep";'
+    put edge/packages/demo-dep/package.json '{ "name": "@polyphony/demo-dep", "exports": { ".": "./src/main.ts" } }'
+    put edge/packages/demo-dep/src/main.ts 'export const p = 1;'
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both packages' exported files are named, and the unexported subpath and the unknown package are refused"
+    expect_rc 1
+    expect_out '^edge/packages/demo-pkg/src/index.ts runs in a job' '^edge/packages/demo-dep/src/main.ts runs in a job' \
+        "workspace import '@polyphony/demo-pkg/hidden' names no package export" "workspace import '@polyphony/ghost' names no package export"
+    rm -rf development/live/w edge/packages/demo-pkg edge/packages/demo-dep
+
     given "a bootstrap script that builds and runs a crate with cargo -p, a shell line doing the same, a path dependency, a crate that doesn't exist, and a .wasm import"
     put development/scripts/bootstrap/lib/b.mjs 'run("cargo", ["build", "--locked", "-p", "demo", "--target-dir", t]);
 import w from "../../../../edge/workers/demo/src/m.wasm";'
