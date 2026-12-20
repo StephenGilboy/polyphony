@@ -13,7 +13,6 @@
 // per-session limit the Owner sets (POLYPHONY_OVERTURE_CHAT.per_session).
 // The rest of OVT-0005's and OVT-0006's attacks need a fake model or a clock
 // and stay unit-proved. Details are status codes and fixed words only.
-import { CALLABLE_CODES } from "../../../edge/workers/overture/src/domain/chat/models.ts";
 import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, pass, send } from "../fermata/scenarios.mjs";
 
 /** Cloudflare's always-pass test sitekey, the only one staging's chat takes (D-267). */
@@ -24,6 +23,9 @@ export const TOOL_QUESTION = "What is the site owner working on these days? Plea
 /** A chat answer streams; with Tool calls it can take a while (Workers AI, then PublicChat). */
 export const ANSWER_TIMEOUT_MS = 90_000;
 const JSON_TYPE = { "content-type": "application/json" };
+// Overture's callable models, read when a check runs, never at load: the
+// suite also loads in trees without edge/ (the deploy tests' repo copies).
+const callableCodes = async () => (await import("../../../edge/workers/overture/src/domain/chat/models.ts")).CALLABLE_CODES;
 const overtureDeployed = (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []);
 
 const origin = (ctx) => new URL(ctx.url("/")).origin;
@@ -119,7 +121,7 @@ export const chatScenarios = [
       if (s.failed) return fail(`no session: ${s.failed}`);
       const good = [];
       const bad = [];
-      for (const model of CALLABLE_CODES) {
+      for (const model of await callableCodes()) {
         const res = await turn(ctx, { model, message: TOOL_QUESTION, history: [] }, { cookie: s.cookie, timeoutMs: ANSWER_TIMEOUT_MS });
         const kinds = res.status === 200 ? eventKinds(res.body) : [];
         const missing = res.status !== 200 ? [`status ${res.status} (${errorOf(res)})`] : [];
@@ -143,7 +145,7 @@ export const chatScenarios = [
     needs: ["access"],
     targets: overtureDeployed,
     run: guarded(async (ctx) => {
-      const ask = { model: CALLABLE_CODES[0], message: "Hello", history: [] };
+      const ask = { model: (await callableCodes())[0], message: "Hello", history: [] };
       const checks = [];
       const expect = async (what, res, status, error) => {
         const r = await res;
