@@ -723,6 +723,12 @@ export function notFound(config: FugueConfig): Result<NotFoundAnswer> {
   return c === undefined ? fail(MALFORMED) : rt.call(() => raw.not_found(c.get()));
 }
 
+/** fugue.latest's answer before anything was ever published: no items and no cursor, in the frame (FUG-0011). */
+export function latestEmpty(config: FugueConfig): Result<LatestAnswer> {
+  const c = stateOf(configs, config);
+  return c === undefined ? fail(MALFORMED) : rt.call(() => raw.latest_empty(c.get()));
+}
+
 /** The public answer for a Response received. */
 export function acknowledgement(config: FugueConfig): Result<AcknowledgementAnswer> {
   const c = stateOf(configs, config);

@@ -831,8 +831,10 @@ mod acceptance {
         let v = serde_json::to_value(latest_empty(c.frame())).unwrap();
         assert_eq!(v["body"], json!({"items": []}));
         let framed = serde_json::to_value(not_found(c.frame())).unwrap();
-        assert_eq!(v["frame"], framed["frame"]);
-        assert!(v["frame"].is_object());
+        for member in ["licence", "about", "source"] {
+            assert!(!v[member].is_null(), "{member}");
+            assert_eq!(v[member], framed[member], "{member}");
+        }
     }
 
     #[test]
