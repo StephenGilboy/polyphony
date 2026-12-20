@@ -94,7 +94,7 @@ export interface InputRequired {
    */
   request_state: string;
   /**
-   * The forms, by key (1 to 4).
+   * The forms, by key (1 to 4, no key twice).
    */
   requests: {
     [k: string]: FormRequest;
@@ -105,7 +105,7 @@ export interface InputRequired {
  */
 export interface FormRequest {
   /**
-   * The fields, by name.
+   * The fields, by name (no name twice).
    */
   fields: {
     [k: string]: FormField;

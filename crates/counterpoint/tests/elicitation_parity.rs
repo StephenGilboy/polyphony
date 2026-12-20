@@ -70,6 +70,12 @@ mod elicitation_parity {
             json!({"kind": "input_required", "requests": {"a": form}, "request_state": "bad state"}).to_string(),
             json!({"kind": "input_required", "requests": requests, "request_state": "s"}).to_string(),
             "{".to_owned(),
+            // A repeated field name: malformed, never last-wins.
+            r#"{"kind":"input_required","request_state":"s","requests":{"c":{"message":"m","fields":{"a":{"type":"boolean","title":"see www.x.y"},"a":{"type":"boolean","title":"Ok"}}}}}"#.to_owned(),
+            // `.`, `-`, `+` continue a word; `_` and `(` don't.
+            result_with(confirm("a.www.b x-mailto:y a+tel:1")).to_string(),
+            result_with(confirm("_www.b")).to_string(),
+            result_with(confirm("(data:x")).to_string(),
         ]
     }
 

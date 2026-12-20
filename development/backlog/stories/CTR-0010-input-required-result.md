@@ -13,6 +13,7 @@ paths:
   - crates/counterpoint/src/result.rs
   - crates/counterpoint/src/version.rs
   - crates/counterpoint/src/panels/answer.rs
+  - crates/counterpoint/src/panels.rs
   - crates/counterpoint/src/elicitation.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/src/error.rs

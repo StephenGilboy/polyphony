@@ -62,7 +62,7 @@
           "type": "string"
         },
         "requests": {
-          "description": "The forms, by key (1 to 4).",
+          "description": "The forms, by key (1 to 4, no key twice).",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/FormRequest"
@@ -315,7 +315,7 @@
       "type": "object",
       "properties": {
         "fields": {
-          "description": "The fields, by name.",
+          "description": "The fields, by name (no name twice).",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/FormField"

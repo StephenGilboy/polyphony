@@ -198,6 +198,10 @@ mod elicitation_form {
             "data:\u{00A0}then a no-break space",
             "line one\r\nline two\ttabbed",
             "the www-team and awww.",
+            // `.`, `-` and `+` continue a word, as in Repertoire's link_free.
+            "a.www.b",
+            "x-mailto:y",
+            "a+tel:1",
         ] {
             assert_eq!(check_form_text(good), Ok(()), "{good:?}");
             assert!(read(&with_message(good)).is_ok(), "{good:?}");
@@ -213,10 +217,39 @@ mod elicitation_form {
             "tel:+1555",
             "JavaScript:alert(1)",
             "file:/etc/passwd",
+            "_www.b",
+            "(data:x",
         ] {
             assert_eq!(check_form_text(bad), Err(F::Link), "{bad:?}");
             assert_eq!(refusal(&with_message(bad)), F::Link, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_repeated_field_name_or_request_key_is_malformed_never_last_wins() {
+        let field = r#"{"kind":"input_required","request_state":"s","requests":{"c":{"message":"m","fields":{"a":{"type":"boolean","title":"see www.x.y"},"a":{"type":"boolean","title":"Ok"}}}}}"#;
+        let request = r#"{"kind":"input_required","request_state":"s","requests":{"c":{"message":"see www.x.y","fields":{"a":{"type":"boolean","title":"A"}}},"c":{"message":"m","fields":{"a":{"type":"boolean","title":"A"}}}}}"#;
+        for text in [field, request] {
+            assert!(
+                matches!(
+                    ToolResult::input_required_from_json(text),
+                    Err(CounterpointError::MalformedToolResult { .. })
+                ),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn limits_hold_exactly_at_their_edges() {
+        let d = |n: usize| json!({"f": {"type": "boolean", "title": "T", "description": "d".repeat(n)}});
+        assert!(read(&result_with(d(MAX_FORM_DESCRIPTION_CHARS), json!([]))).is_ok());
+        assert_eq!(
+            refusal(&result_with(d(MAX_FORM_DESCRIPTION_CHARS + 1), json!([]))),
+            F::DescriptionTooLong
+        );
+        let same = json!({"f": {"type": "integer", "title": "T", "minimum": 4, "maximum": 4}});
+        assert!(read(&result_with(same, json!([]))).is_ok());
     }
 
     #[test]

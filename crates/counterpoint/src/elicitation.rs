@@ -495,7 +495,8 @@ pub(crate) enum RawFormField {
 pub(crate) struct RawFormRequest {
     /// What the person reads.
     message: String,
-    /// The fields, by name.
+    /// The fields, by name (no name twice).
+    #[serde(deserialize_with = "crate::panels::unique::unique_map")]
     fields: BTreeMap<String, RawFormField>,
     /// The fields the person must fill in.
     #[serde(default)]
@@ -507,7 +508,8 @@ pub(crate) struct RawFormRequest {
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "InputRequired")]
 pub(crate) struct RawInputRequired {
-    /// The forms, by key (1 to 4).
+    /// The forms, by key (1 to 4, no key twice).
+    #[serde(deserialize_with = "crate::panels::unique::unique_map")]
     requests: BTreeMap<String, RawFormRequest>,
     /// Opaque printable ASCII the client returns unchanged on the retried call.
     request_state: String,
