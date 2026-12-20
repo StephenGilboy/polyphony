@@ -21,23 +21,25 @@
 //   7. tools/list and tools/call: this isolate's registry snapshot
 //      (shell/registry/snapshot.ts, CAD-0007): no usable Health policy is
 //      503; a list needs a usable snapshot (else 503) and shows the Tools of
-//      routable Motifs only (visibleToolsAvailable); a call gets
-//      Counterpoint's claims for the body's Tool name from the snapshot's
-//      routing table, before the SDK runs, so 403 insufficient_scope and the
-//      unknown-Tool error are HTTP answers and no Motif is contacted for
-//      either;
+//      routable Motifs only (visibleToolsAvailable); a call goes through
+//      Counterpoint's one ordered check (checkCall, D-60) against the
+//      snapshot's routing table before the SDK runs: no snapshot or one too
+//      old is 503 for every name; 403 insufficient_scope and the unknown-Tool
+//      error are HTTP answers, the same in every state; a Motif that can't
+//      take calls now gets the fixed "temporarily unavailable" Tool result;
+//      no Motif is contacted for any of these;
 //   8. the MCP SDK (createMcpHandler, 2026-07-28 with the stateless 2025-era
 //      fallback) with a fresh server per request that lists only the visible
 //      Tools; its tools/call signs the claims already computed and calls the
 //      Motif over its binding with (claims, tool, arguments) only.
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
-import { type CallContext, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
+import { type CallContext, type IsolateBreakers, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
 import { metadataUrl, protectedResourceMetadata } from "../domain/auth/metadata.ts";
-import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken, plain, refusedToken } from "../domain/errors.ts";
+import { type Answer, HEADER_MISMATCH, INTERNAL, MOTIF_UNAVAILABLE_RESULT, RPC, callRefusal, missingToken, plain, refusedToken, registryUnavailable } from "../domain/errors.ts";
 import { type LimitOutcome, tooManyRequests } from "../domain/grant_limit.ts";
 import { reportDue } from "../domain/last_used.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
@@ -140,7 +142,12 @@ async function readBody(request: Request, max: number): Promise<Body> {
 type Prepared = {
   readonly tools: ToolSpec[] | null;
   readonly call: PreparedCall | null;
+  /** The Tool Counterpoint found but whose Motif can't take calls now: answered with the fixed result, no Motif contacted. */
+  readonly unavailable?: string;
 };
+
+/** This isolate's breakers: none open until PR 4 counts failures. */
+const NO_BREAKERS: IsolateBreakers = Object.freeze({}) as IsolateBreakers;
 
 export function createCadence(options: CadenceOptions): Cadence {
   const gate = accessGate(options.fetchCerts ?? fetchTeamCerts);
@@ -239,15 +246,26 @@ export function createCadence(options: CadenceOptions): Cadence {
         if (!visible.ok) return refuse({ ...INTERNAL, reason: `visible:${visible.error.type}` }, message.id);
         prepared = { tools: visible.value, call: null };
       } else if (message.toolName !== undefined) {
-        const claims = view.routing.motifs.claimsForCall(ctx, message.toolName, now);
-        if (!claims.ok) {
+        // D-60's one ordered check (CTR-0007, D-392): Lockdown (already answered by Fermata's token check), no snapshot,
+        // unknown Tool, Scope, then availability. The same answer in every state for a caller without the Scope.
+        const gate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: NO_BREAKERS };
+        const claims = view.routing.motifs.checkCall(ctx, message.toolName, now, gate, view.policy);
+        if (!claims.ok && registryUnavailable(claims.error)) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "registry_unavailable") };
+        if (!claims.ok && claims.error.type === "MotifUnavailable") {
+          // Counterpoint routed the Tool before it refused, so both may be named.
+          const routed = view.routing.motifs.route(message.toolName);
+          if (routed.ok) log.motif = routed.value.motif;
+          log.tool = message.toolName;
+          prepared = { tools: null, call: null, unavailable: message.toolName };
+        } else if (!claims.ok) {
           const answer = callRefusal(claims.error, resourceMetadata);
           return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
+        } else {
+          // Counterpoint matched the Tool to a bound Motif, so both may be named now.
+          log.motif = claims.value.audience;
+          log.tool = message.toolName;
+          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
         }
-        // Counterpoint matched the Tool to a bound Motif, so both may be named now.
-        log.motif = claims.value.audience;
-        log.tool = message.toolName;
-        prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
       }
     }
 
@@ -257,6 +275,11 @@ export function createCadence(options: CadenceOptions): Cadence {
       const server = new Server({ name: config.value.serverName, version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });
       server.setRequestHandler("tools/list", async () => ({ tools: mcpTools(prepared.tools ?? []) }));
       server.setRequestHandler("tools/call", async (req) => {
+        if (prepared.unavailable !== undefined && req.params.name === prepared.unavailable) {
+          log.outcome = "refused";
+          log.reason = "motif_unavailable";
+          return MOTIF_UNAVAILABLE_RESULT;
+        }
         const call = prepared.call;
         // Only the Tool the body named, whose claims Counterpoint already gave.
         if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
