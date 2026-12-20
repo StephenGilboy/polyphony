@@ -94,10 +94,20 @@ describe("a probe run", () => {
     expect(Object.keys(after.motifs).sort()).toEqual(BOUND);
   });
 
-  it("probes only MOTIF_* bindings: the project's TEST_* bindings and REGISTRY are never asked", async () => {
+  it("probes only MOTIF_* bindings: FERMATA, REGISTRY and the project's TEST_* bindings are never asked", async () => {
     const r = fresh();
     expect(Object.keys(env).some((k) => k.startsWith("TEST_"))).toBe(true);
-    await run(r);
+    expect(Object.hasOwn(env, "FERMATA")).toBe(true);
+    let sent: Record<string, ProbeAnswer> = {};
+    const spy = {
+      recordProbeRun: (answers: Record<string, ProbeAnswer>) => {
+        sent = answers;
+        return r.recordProbeRun(answers);
+      },
+    };
+    await logsOf(() => probeRun(env, spy));
+    // What the probe asked, not only what the registry kept (the registry drops other answers on its own).
+    expect(Object.keys(sent).sort()).toEqual(["MOTIF_BROKEN", "MOTIF_CADENCE", "MOTIF_DEEP", "MOTIF_ECHO", "MOTIF_HANGING", "MOTIF_HUGE", "MOTIF_NOTTEXT", "MOTIF_THROWING", "MOTIF_TONIC"]);
     expect(Object.keys((await r.snapshot()).registry.motifs).sort()).toEqual(BOUND);
   });
 
