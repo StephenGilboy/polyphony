@@ -1,0 +1,197 @@
+{
+  "check_page_blocks": [
+    {
+      "blocks": "{\"blocks\":[],\"place\":\"home\"}",
+      "out": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"site.mcp_url\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"tonic.profile\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"fugue.latest\",\"type\":\"panel\"},{\"args\":{},\"kind\":\"site.chat\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{\"slug\":\"hello-world\"},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"path\"}",
+      "out": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{},\"kind\":\"Tonic.profile\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 1,
+            "why": "UnknownKind"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{},\"kind\":\"fugue.lаtest\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "UnknownKind"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"tool\":\"fugue.write\"},\"kind\":\"fugue.latest\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "UnknownArg"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "MissingArg"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"slug\":1},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "WrongArgType"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"slug\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "ArgTooLong"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{\"slug\":\"Hello\"},\"kind\":\"fugue.read\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "ArgOutsideCharset"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":[],\"kind\":\"fugue.latest\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 0,
+            "why": "ArgsNotObject"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"args\":{},\"kind\":\"fugue.latest\",\"tool\":\"fugue.write\",\"type\":\"panel\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Data",
+            "column": 50,
+            "line": 1
+          },
+          "type": "MalformedPageBlocks"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[],\"place\":\"nowhere\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Data",
+            "column": 30,
+            "line": 1
+          },
+          "type": "MalformedPageBlocks"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"},{\"type\":\"own\"}],\"place\":\"home\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "count": 201
+          },
+          "type": "TooManyPageBlocks"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "{",
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Eof",
+            "column": 1,
+            "line": 1
+          },
+          "type": "MalformedPageBlocks"
+        },
+        "ok": false
+      }
+    },
+    {
+      "blocks": "",
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Eof",
+            "column": 0,
+            "line": 1
+          },
+          "type": "MalformedPageBlocks"
+        },
+        "ok": false
+      }
+    }
+  ]
+}

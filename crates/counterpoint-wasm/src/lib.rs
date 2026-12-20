@@ -28,6 +28,7 @@ mod lockdown;
 mod manifest;
 mod owner_backup;
 mod owner_totp;
+mod panels;
 mod policy;
 mod retention;
 mod view;
@@ -55,6 +56,7 @@ pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, owner_totp_source, pending_expired,
 };
+pub use panels::check_page_blocks;
 pub use policy::{
     chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
     is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,
@@ -68,7 +70,8 @@ pub use view::{check_ui_resource, resolve_view, view_digest};
 
 use counterpoint::{
     CONTRACT_VERSION, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES,
-    MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
+    MAX_MANIFEST_BYTES, MAX_PAGE_BLOCKS_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES,
+    MAX_UI_RESOURCE_BYTES,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -85,6 +88,7 @@ struct Limits {
     max_ui_resource_bytes: usize,
     max_access_assertion_bytes: usize,
     max_access_keys_bytes: usize,
+    max_page_blocks_bytes: usize,
     contract_version: String,
     max_failed_codes: u8,
     pending_lifetime_secs: u64,
@@ -105,6 +109,7 @@ pub fn limits() -> String {
         max_ui_resource_bytes: MAX_UI_RESOURCE_BYTES,
         max_access_assertion_bytes: MAX_ACCESS_ASSERTION_BYTES,
         max_access_keys_bytes: MAX_ACCESS_KEYS_BYTES,
+        max_page_blocks_bytes: MAX_PAGE_BLOCKS_BYTES,
         contract_version: CONTRACT_VERSION.to_string(),
         max_failed_codes: counterpoint::MAX_FAILED_CODES,
         pending_lifetime_secs: counterpoint::PENDING_LIFETIME_SECS,

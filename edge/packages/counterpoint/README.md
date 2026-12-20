@@ -58,6 +58,11 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   Scopes see a Tool naming it, and `UnknownView` for every miss (D-62);
   `viewDigest(html)` is the SHA-256 a manifest pins. Visibility and Tool
   annotations change no access rule.
+- **Panel rules** (CTR-0009): `checkPageBlocks(blocks)` checks a Page's
+  Panel Blocks (`PageBlocks`) against Counterpoint's closed list of Panel
+  kinds: every kind listed byte for byte, its arguments exactly within its
+  bounds, at most 200 Blocks. A refusal is `InvalidPanelBlock` with the
+  Block's position and a fixed reason, never the Page's text.
 - Errors are a union on `type`: Counterpoint's own, plus `MalformedInput`
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call

@@ -28,6 +28,7 @@ import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { OwnerTotpSource } from "./generated/owner_totp_source.ts";
+import type { PageBlocks } from "./generated/panel_page_blocks.ts";
 import type { BackupDecision } from "./generated/owner_backup_decision.ts";
 import type { BackupFound } from "./generated/owner_backup_found.ts";
 import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
@@ -80,6 +81,7 @@ export type { RetentionRecord } from "./generated/retention_record.ts";
 export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
 export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
+export type { PageBlock, PageBlocks } from "./generated/panel_page_blocks.ts";
 
 raw.initSync({ module: wasmModule });
 const rt = new Runtime(raw);
@@ -94,6 +96,8 @@ export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
 export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
 /** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
 export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
+/** The most bytes of Page Blocks' JSON checkPageBlocks reads (CTR-0009). */
+export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 
 const encoder = new TextEncoder();
 
@@ -1142,4 +1146,21 @@ export function subjectForgettable(subjectId: string, owner: string | undefined,
 export function forgetAllowed(subjectId: string, owner: string | undefined): Result<ForgetAllowed> {
   const problem = firstProblem(rt.check(subjectId), checkOwner(owner));
   return problem ? fail(problem) : rt.call(() => raw.forget_allowed(subjectId, owner));
+}
+
+// ----------------------------------------------------------- panels
+
+/**
+ * Checks a Page's Panel Blocks against Counterpoint's closed list of Panel
+ * kinds (CTR-0009, D-382): null when every Panel Block is a listed kind,
+ * byte for byte, with arguments exactly within its bounds; else the first
+ * refusal, `InvalidPanelBlock` with the Block's position (from 0) and a
+ * fixed reason, never the Page's text. Blocks over MAX_PAGE_BLOCKS_BYTES as
+ * JSON are refused before they are copied into WASM.
+ */
+export function checkPageBlocks(blocks: PageBlocks): Result<null> {
+  const text = objectText(blocks);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(text, "pageBlocks");
+  return problem ? fail(problem) : rt.call(() => raw.check_page_blocks(text));
 }
