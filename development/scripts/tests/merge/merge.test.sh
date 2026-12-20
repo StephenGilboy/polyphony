@@ -1001,8 +1001,7 @@ security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merge
     fix_world fix-crash
     PR_TITLE="$FIX_TITLE" publish 7
     given "merge_rules.py's fix rules crash (exit 1, nothing on stdout)"
-    broken_copy lib/merge_rules.py '    raise RuntimeError("boom")' '    """Every rule for a `fix(FU-<n>)` PR (FU-804). FU_REL is '"'"'-'"'"' when the
-    head has no file for the follow-up."""'
+    broken_copy lib/merge_rules.py '    raise RuntimeError("boom")' 'def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[str]:'
     capture env -u CI -u GITHUB_ACTIONS bash "$COPY/review-and-merge.sh" --repo "$OWNER/$REPO" --dry-run 7
     then_ "it is refused, never passed"
     expect_refused 'the merge rules failed without naming a problem'
