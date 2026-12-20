@@ -45,7 +45,7 @@ import {
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { tonicFrameProblem } from "./tonic.mjs";
-import { OVERTURE_SITE_PLACEHOLDERS, overtureSiteValue, readOvertureSite } from "./overture.mjs";
+import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite } from "./overture.mjs";
 
 // Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
 export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
@@ -86,6 +86,7 @@ const LEVEL_KEYS = [
   "ratelimits",
   "send_email",
   "triggers",
+  "ai",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
 const ENV_KEYS = new Set(LEVEL_KEYS);
@@ -222,7 +223,15 @@ export const VAR_PLACEHOLDERS = {
   "{{hsts}}": ["staging", "production"],
   // The Owner's "Built here" section on the Home page (FU-753), from the same variable; empty when left out.
   "{{showcase}}": ["staging", "production"],
+  // Overture's public chat (OVT-0007): POLYPHONY_OVERTURE_CHAT's session
+  // length, limits and caps, with the environment's Turnstile sitekey:
+  // production's widget (the overture_turnstile_sitekey output), staging's
+  // Cloudflare test sitekey (D-267).
+  [OVERTURE_CHAT_PLACEHOLDER]: ["staging", "production"],
 };
+
+/** Staging's chat sitekey: Cloudflare's always-passing test sitekey, as Fermata's staging (D-267). */
+export const OVERTURE_STAGING_SITEKEY = "1x00000000000000000000AA";
 
 /** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */
 export const TURNSTILE_KEY_RE = /^[0-9A-Za-z_-]{20,64}$/;
@@ -299,6 +308,9 @@ export const RATELIMIT_FILLS = {
   "fermata:OAUTH_NETWORK_LIMIT": { placeholder: "{{fermata-oauth-network-limit}}", envs: ["staging", "production"] },
   // CAD-0004 (D-327): Cadence's per-Grant limit, from POLYPHONY_CADENCE_GRANT_LIMIT.
   "cadence:GRANT_LIMIT": { placeholder: "{{cadence-grant-limit}}", envs: ["staging", "production"] },
+  // OVT-0007: the chat's per-network and per-session limits, from POLYPHONY_OVERTURE_CHAT.
+  "overture:CHAT_IP_LIMIT": { placeholder: OVERTURE_CHAT_LIMIT_PLACEHOLDERS.per_network, envs: ["staging", "production"] },
+  "overture:CHAT_SESSION_LIMIT": { placeholder: OVERTURE_CHAT_LIMIT_PLACEHOLDERS.per_session, envs: ["staging", "production"] },
 };
 
 /** Each listed binding's numbers, read from its own deploy config (a { limit, period } result). */
@@ -309,7 +321,14 @@ const RATELIMIT_READERS = {
   },
   "fermata:OAUTH_NETWORK_LIMIT": (facts) => readFermataOAuthLimit(facts?.oauthLimit),
   "cadence:GRANT_LIMIT": (facts) => readCadenceGrantLimit(facts?.grantLimit),
+  "overture:CHAT_IP_LIMIT": (facts) => chatLimit(facts, "per_network"),
+  "overture:CHAT_SESSION_LIMIT": (facts) => chatLimit(facts, "per_session"),
 };
+
+function chatLimit(facts, member) {
+  const chat = readOvertureChat(facts?.overtureChat);
+  return chat.ok ? { ok: true, value: chat.value[member] } : chat;
+}
 const RATELIMIT_KEYS = new Set(["name", "namespace_id", "simple"]);
 const NAMESPACE_ID_RE = /^[1-9][0-9]{0,9}$/;
 
@@ -661,6 +680,24 @@ export function assetsDirectoryInside(directory) {
   return parts.length === 0 ? null : parts.join("/");
 }
 
+// Workers AI (OVT-0007, D-387): { binding } and nothing else, bound only in
+// staging and production. Wrangler's ai binding always calls Cloudflare and
+// bills, even in wrangler dev, so the local level never has one (D-13); local
+// dev and tests pass a fake model service as AI instead. checkWorker exempts
+// exactly this binding, missing at local, from the same-bindings rule.
+function checkAi(top, v, path, f, bindingNames) {
+  if (top) f.add(path, "ai-local", "the top level is local and never binds ai: Workers AI bills even in wrangler dev, so only staging and production bind it, and local dev and tests pass a fake AI (D-387, D-13)");
+  if (!isObject(v)) {
+    f.add(path, "ai-shape", "ai must be an object: { binding }");
+    return;
+  }
+  for (const k of Object.keys(v)) {
+    if (k !== "binding") f.add(`${path}.${k}`, "ai-shape", `${k} is not allowed: an ai binding is { binding } only (D-387)`);
+  }
+  if (typeof v.binding !== "string" || v.binding === "") f.add(`${path}.binding`, "ai-shape", "the ai block needs a binding name");
+  else bindingNames.add(`ai:${v.binding}`);
+}
+
 function checkAssets(v, path, f, bindingNames) {
   if (!isObject(v)) {
     f.add(path, "assets-shape", "assets must be an object: { directory, binding, run_worker_first, html_handling, not_found_handling }");
@@ -859,6 +896,7 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   if (has(level, "assets")) checkAssets(level.assets, `${prefix}assets`, f, bindingNames);
   if (has(level, "ratelimits")) checkRatelimits(component, env, level.ratelimits, `${prefix}ratelimits`, f, bindingNames, namespaces);
   if (has(level, "send_email")) checkSendEmail(env, level.send_email, `${prefix}send_email`, f, bindingNames);
+  if (has(level, "ai")) checkAi(top, level.ai, `${prefix}ai`, f, bindingNames);
   if (has(level, "triggers")) checkTriggers(level.triggers, `${prefix}triggers`, f);
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
     if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
@@ -948,6 +986,8 @@ export function checkWorker(component, config) {
     // D-18 (CAD-0005): Echo's binding is the one production leaves out, since no production Echo exists.
     const levelConfig = (l) => (l === "local" ? config : config.env[l]);
     if (missing.length === 1 && missing[0] === "production" && present.every((l) => isEchoBinding(levelConfig(l), b))) continue;
+    // D-387: Workers AI is bound in staging and production only, never at local (its own finding says so if it is).
+    if (b.startsWith("ai:") && missing.length === 1 && missing[0] === "local") continue;
     if (missing.length > 0) {
       f.add("", "binding-names", `binding ${b} is in ${present.join(", ")} but not in ${missing.join(", ")}; every environment declares the same bindings`);
     }
@@ -1048,6 +1088,14 @@ function fillVar(env, k, v, hosts, facts) {
     const site = readOvertureSite(facts?.overtureSite, facts?.repoCounts);
     if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
     return { ok: true, value: overtureSiteValue(site.vars, v) };
+  }
+  if (v === OVERTURE_CHAT_PLACEHOLDER) {
+    const chat = readOvertureChat(facts?.overtureChat);
+    if (!chat.ok) return { ok: false, reason: `vars.${k}: ${v}: ${chat.reason}` };
+    if (env !== "production") return { ok: true, value: overtureChatVar(chat.value.chat, OVERTURE_STAGING_SITEKEY) };
+    const problem = turnstileKeyProblem(facts?.overtureTurnstileSitekey, "production's chat Turnstile sitekey (the overture_turnstile_sitekey output)");
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: overtureChatVar(chat.value.chat, facts.overtureTurnstileSitekey) };
   }
   if (v === "{{tonic-frame}}") {
     const problem = tonicFrameProblem(facts?.tonicFrame);
