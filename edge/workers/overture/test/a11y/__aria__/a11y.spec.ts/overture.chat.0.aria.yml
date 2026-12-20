@@ -1,0 +1,50 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Ask about Example Owner" [level=1]
+  - paragraph: Ask about Example Owner's work, projects and skills. Answers come from public Tools. Nothing you type is stored.
+  - paragraph: ~/ask-example-owner
+  - text: Model
+  - combobox "Model"
+  - paragraph:
+    - text: Claude, GPT and Gemini can't be called here.
+    - link "Connect your own agent":
+      - /url: /
+    - text: to use them.
+  - region "Conversation":
+    - heading "Conversation" [level=2]
+    - paragraph: No questions yet. Ask one below.
+    - list
+  - text: Your question (required)
+  - textbox "Your question (required)"
+  - button "Send"
+  - status
+  - alert
+  - paragraph: Try asking
+  - list "Try asking":
+    - listitem:
+      - button "What is Example Owner working on?"
+    - listitem:
+      - button "Which talks has Example Owner given?"
+    - listitem:
+      - button "How can I get in touch with Example Owner?"
+  - paragraph: A quick check that you're human runs before your first question. The model can read only public Tools. Each model has a daily limit; when it runs out, connect your own agent. A chat session lasts 30 minutes.
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

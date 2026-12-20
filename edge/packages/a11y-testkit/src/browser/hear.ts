@@ -378,6 +378,8 @@ export async function hearChat(driver: ReaderDriver, page: Page, chat: ChatCase,
   const input = page.locator(chat.input);
   await input.focus();
   await input.fill(chat.prompt);
+  // A textarea's chat sends from its button: focus it before listening, so moving there is part of the baseline.
+  if (chat.send) await page.locator(chat.send).focus();
   const l = await driver.listen(page);
   // What was said before Enter (typing, the field) is the baseline, dropped.
   await quiet(l, QUIET_MS, SETTLE_LIMIT_MS);

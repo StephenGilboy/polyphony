@@ -1,7 +1,8 @@
 // Serving with no port (D-121): one context.route handler on a reserved
 // origin. Registered paths come from the Worker's own render functions and
-// headers module; /assets/ from its static assets folder; /__a11y/ from the
-// testkit's override stylesheets. Anything else is aborted and named: another
+// headers module (or a page's own headers); /assets/ from its static assets
+// folder; /__site/ from the site's stub scripts; /__a11y/ from the testkit's
+// override stylesheets; a chat's endpoints from the Worker's own handlers. Anything else is aborted and named: another
 // origin is an outside request (security 2), an unknown same-origin page an
 // unregistered page.
 
@@ -11,7 +12,7 @@ import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext } from "@playwright/test";
 import { TESTKIT_HELP, type Finding } from "../findings.ts";
-import { renderEntry, type Site } from "./site.ts";
+import { STUB_PREFIX, renderEntry, type Site } from "./site.ts";
 
 /** `.test` is reserved (RFC 2606), so this origin can never be a real site. */
 export const ORIGIN = "https://a11y.test";
@@ -62,10 +63,11 @@ async function fileUnder(dir: string, rel: string): Promise<Buffer | null> {
  */
 export async function serveSite(context: BrowserContext, site: Site, current: Served, mode: string, record: (f: Finding) => void, options: ServeOptions = {}): Promise<void> {
   const byPath = new Map(site.registry.map((e) => [e.path, e]));
-  const htmlHeaders = { ...site.headers, "content-type": "text/html; charset=utf-8" };
+  const htmlHeaders = (path: string) => ({ ...(site.pageHeaders?.[path] ?? site.headers), "content-type": "text/html; charset=utf-8" });
   const assetHeaders = { "x-content-type-options": "nosniff" };
   const forms = new Map(site.forms.map((f) => [f.action ?? f.path, f]));
-  const endpoints = new Map(site.chats.flatMap((c) => (c.endpoint ? [[c.endpoint.path, c.endpoint] as const] : [])));
+  const endpoints = new Map(site.chats.flatMap((c) => (c.endpoints ?? []).map((e) => [e.path, e] as const)));
+  const stubs = new Map(Object.entries(site.stubs ?? {}));
   await context.route("**/*", async (route) => {
     const request = route.request();
     let url: URL;
@@ -89,7 +91,9 @@ export async function serveSite(context: BrowserContext, site: Site, current: Se
         record({ check: "network", page: current.path, mode, rule: "unexpected-get", selector: path, help: TESTKIT_HELP, message: `${method} ${path}: a chat endpoint answers POST only` });
         return route.abort("blockedbyclient");
       }
-      return route.fulfill({ status: 200, headers: { ...site.headers, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" }, body: endpoint.respond(request.postData() ?? "") });
+      const type = endpoint.type === "stream" ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8";
+      const body = await endpoint.respond(request.postData() ?? "");
+      return route.fulfill({ status: 200, headers: { ...site.headers, "content-type": type, "cache-control": "no-store", ...(endpoint.cookie === undefined ? {} : { "set-cookie": endpoint.cookie }) }, body });
     }
     if (method === "POST") {
       const form = forms.get(path);
@@ -99,14 +103,16 @@ export async function serveSite(context: BrowserContext, site: Site, current: Se
       }
       const html = form.respond(path, new URLSearchParams(request.postData() ?? ""));
       options.onFormAnswer?.(path, html);
-      return route.fulfill({ status: 200, headers: { ...htmlHeaders, "cache-control": "no-store" }, body: html });
+      return route.fulfill({ status: 200, headers: { ...htmlHeaders(path), "cache-control": "no-store" }, body: html });
     }
-    if (path === current.path) return route.fulfill({ status: 200, headers: htmlHeaders, body: current.html });
+    if (path === current.path) return route.fulfill({ status: 200, headers: htmlHeaders(path), body: current.html });
     const entry = byPath.get(path);
     if (entry) {
       const model = site.samples[path]?.[0];
-      return route.fulfill({ status: 200, headers: htmlHeaders, body: renderEntry(entry, model) });
+      return route.fulfill({ status: 200, headers: htmlHeaders(path), body: renderEntry(entry, model) });
     }
+    const stub = path.startsWith(STUB_PREFIX) ? stubs.get(path) : undefined;
+    if (stub !== undefined) return route.fulfill({ status: 200, headers: { ...assetHeaders, "content-type": TYPES[".js"] ?? "text/javascript" }, body: stub });
     const asset =
       path === "/__a11y/vsr.js"
         ? await readFile(VSR)

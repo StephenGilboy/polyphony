@@ -234,12 +234,24 @@ export function textProblems(): TextProblem[] {
     while (e && /^inline|^contents$/.test(getComputedStyle(e).display)) e = e.parentElement;
     return e;
   };
+  // Text inside the visually hidden pattern (a box of 1 px or less that
+  // clips what overflows it) is read by screen readers and never seen: its
+  // text's boxes spill past the clip, but nothing of it shows, so it can't
+  // overlap anything a reader sees.
+  const visuallyHidden = (el: Element): boolean => {
+    for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      const clips = cs.overflowX === "hidden" || cs.overflowX === "clip" || cs.overflowY === "hidden" || cs.overflowY === "clip";
+      if (clips && (e.clientWidth <= 1 || e.clientHeight <= 1)) return true;
+    }
+    return false;
+  };
   const items: { block: Element; rect: DOMRect }[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (!(n.textContent ?? "").trim()) continue;
     const parent = n.parentElement;
-    if (!parent || !parent.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    if (!parent || !parent.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || visuallyHidden(parent)) continue;
     const block = blockOf(n);
     if (!block) continue;
     const range = document.createRange();

@@ -459,9 +459,10 @@ async function listenToChat(browser: Browser, site: Site, chat: ChatCase, engine
     }
     await page.clock.pauseAt(T0 + PAUSE_MARGIN_MS);
     await page.evaluate(listen.clearRecorder);
-    const response = chat.endpoint ? page.waitForResponse((r) => new URL(r.url()).pathname === chat.endpoint?.path) : null;
+    const streams = new Set((chat.endpoints ?? []).filter((e) => e.type === "stream").map((e) => e.path));
+    const response = streams.size > 0 ? page.waitForResponse((r) => streams.has(new URL(r.url()).pathname)) : null;
     await page.locator(chat.input).fill(chat.prompt);
-    await page.locator(chat.input).press("Enter");
+    await page.locator(chat.send ?? chat.input).press("Enter");
     // The answer's article is busy from the moment it appears: look before
     // any time passes, since an answer that arrives in one burst finishes at once.
     const first = await page.evaluate(articleState);

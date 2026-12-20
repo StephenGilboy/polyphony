@@ -1,0 +1,28 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name
+- main:
+  - heading "Ask about Example Owner" [level=1]
+  - paragraph: The chat isn't available right now.
+  - paragraph:
+    - link "Connect your own agent":
+      - /url: /
+    - text: to ask your questions there.
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

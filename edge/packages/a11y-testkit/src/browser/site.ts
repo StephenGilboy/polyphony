@@ -28,15 +28,28 @@ export interface FormCase {
   readonly action?: string;
 }
 
+/** One POST endpoint a chat calls, answered by the Worker's own handler with fixture data; served whole (one burst), POST only. */
+export interface ChatEndpoint {
+  readonly path: string;
+  /** "stream" answers text/event-stream (the answer); "json" answers application/json (a session, say). */
+  readonly type: "stream" | "json";
+  /** The request body in, the answer's body out. */
+  readonly respond: (body: string) => string | Promise<string>;
+  /** A Set-Cookie value the answer carries (a session cookie), if any. */
+  readonly cookie?: string;
+}
+
 /** A chat the suite asks one question and listens to (D-122). */
 export interface ChatCase {
   /** The registered page that holds the chat. */
   readonly path: string;
   /** A CSS selector for the question box. */
   readonly input: string;
+  /** A CSS selector for the send button, pressed with Enter, for a question box where Enter starts a new line (a textarea); left out, Enter in the question box sends. */
+  readonly send?: string;
   readonly prompt: string;
-  /** The Worker's stream handler with a fixture model answer; served whole (one burst), POST only. */
-  readonly endpoint?: { readonly path: string; readonly respond: (body: string) => string };
+  /** The endpoints the chat posts to, in the order it calls them; at least one is a stream (the answer). Left out, the page answers by itself. */
+  readonly endpoints?: readonly ChatEndpoint[];
   /** What the answer must sound like: each Tool line, then each paragraph. */
   readonly expect: { readonly tools: readonly string[]; readonly paragraphs: readonly string[] };
 }
@@ -61,12 +74,23 @@ export interface Site {
   readonly forms: readonly FormCase[];
   /** Every chat to listen to; may be empty, never left out. */
   readonly chats: readonly ChatCase[];
+  /** Registered paths served with their own headers instead of `headers` (a page with its own CSP, such as a chat's). */
+  readonly pageHeaders?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * Same-origin stand-ins for scripts a page loads from another origin in
+   * production (a human check, say), by path under /__site/, ending .js: the
+   * suite fetches nothing from outside, so a sample points such a script here.
+   */
+  readonly stubs?: Readonly<Record<string, string>>;
 }
 
 const KEYS: readonly (keyof Site)[] = ["registry", "samples", "htmlRoutes", "headers", "assetsDir", "accents", "accentStorageKey", "forms", "chats"];
-const OPTIONAL: readonly (keyof Site)[] = ["name"];
+const OPTIONAL: readonly (keyof Site)[] = ["name", "pageHeaders", "stubs"];
 const FORM_KEYS = ["path", "form", "invalid", "respond", "action"];
-const CHAT_KEYS = ["path", "input", "prompt", "endpoint", "expect"];
+const CHAT_KEYS = ["path", "input", "send", "prompt", "endpoints", "expect"];
+const ENDPOINT_KEYS = ["path", "type", "respond", "cookie"];
+/** Where a site's stub scripts live: same origin, apart from the testkit's own /__a11y/ and the site's /assets/. */
+export const STUB_PREFIX = "/__site/";
 
 /**
  * Refuses anything the testkit doesn't model, so no option can reach axe or
@@ -95,10 +119,27 @@ export function checkSuiteOptions(options: object): Site {
   const posts = site.forms.map((f) => f.action ?? f.path);
   const twice = posts.find((p, i) => posts.indexOf(p) !== i);
   if (twice !== undefined) throw new Error(`a11ySuite: two form cases post to ${twice}`);
+  const endpointPaths = new Set<string>();
   for (const c of site.chats) {
     const extra = Object.keys(c).filter((k) => !CHAT_KEYS.includes(k));
     if (extra.length > 0) throw new Error(`a11ySuite: chat on ${c.path} has unknown key ${extra.join(", ")}`);
     if (!registered.has(c.path)) throw new Error(`a11ySuite: chat on ${c.path} is not in the registry`);
+    if (c.endpoints === undefined) continue;
+    for (const e of c.endpoints) {
+      const extraE = Object.keys(e).filter((k) => !ENDPOINT_KEYS.includes(k));
+      if (extraE.length > 0) throw new Error(`a11ySuite: chat endpoint ${e.path} on ${c.path} has unknown key ${extraE.join(", ")}`);
+      if (e.type !== "stream" && e.type !== "json") throw new Error(`a11ySuite: chat endpoint ${e.path} on ${c.path} has type ${String(e.type)}`);
+      if (registered.has(e.path)) throw new Error(`a11ySuite: chat endpoint ${e.path} on ${c.path} is a registered page`);
+      if (endpointPaths.has(e.path)) throw new Error(`a11ySuite: chat endpoint ${e.path} is declared twice`);
+      endpointPaths.add(e.path);
+    }
+    if (!c.endpoints.some((e) => e.type === "stream")) throw new Error(`a11ySuite: chat on ${c.path} has endpoints but no stream to answer with`);
+  }
+  for (const p of Object.keys(site.pageHeaders ?? {})) {
+    if (!registered.has(p)) throw new Error(`a11ySuite: page headers for ${p}, which is not in the registry`);
+  }
+  for (const p of Object.keys(site.stubs ?? {})) {
+    if (!p.startsWith(STUB_PREFIX) || !p.endsWith(".js") || p.slice(STUB_PREFIX.length).includes("/")) throw new Error(`a11ySuite: stub ${p} must be a .js file directly under ${STUB_PREFIX}`);
   }
   return site;
 }

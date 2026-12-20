@@ -12,6 +12,8 @@ import {
   CLEAN_BODY,
   chatMarkup,
   chatScript,
+  HUMAN_STUB,
+  humanStubScript,
   chatStream,
   formMarkup,
   formScript,
@@ -103,20 +105,29 @@ const formCase = (path: string, defect: FormDefect, o: FormPageOptions = {}): Fo
 
 const PLAIN_FORM = { title: "Contact form without script - Fixture", heading: "Contact form without script", script: false } as const;
 
-const chatPage = (mode: ChatMode, title: string, heading: string, endpoint?: string): FixturePage => ({ assets, title, heading, body: chatMarkup(mode, endpoint), head: chatScript(assets) });
+const chatPage = (mode: ChatMode, title: string, heading: string, endpoint?: string, session?: string): FixturePage => ({
+  assets,
+  title,
+  heading,
+  body: chatMarkup(mode, endpoint, session),
+  head: chatScript(assets) + (session ? humanStubScript : ""),
+});
+
+/** The session endpoint: a session only for the stub's token, with a cookie, as a Worker's session handler answers. */
+const SESSION_ENDPOINT = { path: "/chat-session/start", type: "json", cookie: "fixture_session=1; Path=/; Secure; HttpOnly; SameSite=Strict", respond: (body: string) => JSON.stringify({ ok: (JSON.parse(body) as { token?: unknown }).token === "fixture-token" }) } as const;
 
 const chatCase = (path: string, endpoint?: string): ChatCase => ({
   path,
   input: "#question",
   prompt: "What does the fixture do?",
-  ...(endpoint ? { endpoint: { path: endpoint, respond: () => chatStream() } } : {}),
+  ...(endpoint ? { endpoints: [{ path: endpoint, type: "stream", respond: () => chatStream() }] } : {}),
   expect: { tools: [CHAT_TOOL], paragraphs: CHAT_PARAGRAPHS },
 });
 
 export const cleanSite: Site = {
   ...base,
   name: "clean",
-  htmlRoutes: ["/", "/view", "/form", "/form-plain", "/chat", "/chat-burst"],
+  htmlRoutes: ["/", "/view", "/form", "/form-plain", "/chat", "/chat-burst", "/chat-session"],
   registry: [
     page("/", "Clean page - Fixture"),
     { path: "/view", kind: "view", title: "Clean view - Fixture", render: renderView },
@@ -124,6 +135,7 @@ export const cleanSite: Site = {
     page("/form-plain", PLAIN_FORM.title),
     page("/chat", "Ask the fixture - Fixture"),
     page("/chat-burst", "Ask in one burst - Fixture"),
+    page("/chat-session", "Ask after a check - Fixture"),
   ],
   samples: {
     "/": [{ assets, title: "Clean page - Fixture", heading: "Clean page", body: CLEAN_BODY } satisfies FixturePage],
@@ -132,10 +144,12 @@ export const cleanSite: Site = {
     "/form-plain": [formPage("", "/form-plain", PLAIN_FORM)],
     "/chat": [chatPage("clean", "Ask the fixture - Fixture", "Ask the fixture")],
     "/chat-burst": [chatPage("clean", "Ask in one burst - Fixture", "Ask in one burst", "/chat-burst/answer")],
+    "/chat-session": [chatPage("clean", "Ask after a check - Fixture", "Ask after a check", "/chat-session/answer", SESSION_ENDPOINT.path)],
   },
   // /form answers on the page with form.js; /form-plain has no script, so the server answers with JavaScript on as well.
   forms: [formCase("/form", ""), formCase("/form-plain", "", PLAIN_FORM)],
-  chats: [chatCase("/chat"), chatCase("/chat-burst", "/chat-burst/answer")],
+  chats: [chatCase("/chat"), chatCase("/chat-burst", "/chat-burst/answer"), { ...chatCase("/chat-session", "/chat-session/answer"), send: 'form.ask button[type="submit"]', endpoints: [SESSION_ENDPOINT, { path: "/chat-session/answer", type: "stream", respond: () => chatStream() }] }],
+  stubs: { "/__site/human.js": HUMAN_STUB },
 };
 
 /** A one-page site holding the form with one defect; `action` other than "/" posts where no form case answers. */
@@ -147,6 +161,11 @@ function formSite(defect: FormDefect, action = "/"): Site {
 function chatSite(mode: ChatMode): Site {
   return { ...base, registry: [page("/", "Ask the fixture - Fixture")], samples: { "/": [chatPage(mode, "Ask the fixture - Fixture", "Ask the fixture")] }, chats: [chatCase("/")] };
 }
+
+/** A page with two visually hidden phrases side by side: their text spills past each 1 px box onto the other's, but neither is ever seen. */
+export const hiddenTextSite: Site = onePage({
+  body: '<p>Opened<span class="visually-hidden"> in a new tab, which a screen reader says</span><span class="visually-hidden"> and a second hidden phrase beside it</span>.</p>\n<p>The next paragraph.</p>',
+});
 
 /** A page whose name holds two-digit numbers, for the exact ARIA snapshot comparison. */
 export const numbersSite: Site = {
@@ -173,7 +192,7 @@ const bothPaths = (keys: readonly string[]) => [...withJs(keys), ...withoutJs(ke
 /** A page that asks a chat endpoint for something with GET (an image here; an EventSource would do the same). */
 const getsEndpoint: Site = {
   ...onePage({ body: '<p><img src="/ask/answer" alt="" width="1" height="1"></p>' }),
-  chats: [{ path: "/", input: "#question", prompt: "What does the fixture do?", endpoint: { path: "/ask/answer", respond: () => chatStream() }, expect: { tools: [CHAT_TOOL], paragraphs: CHAT_PARAGRAPHS } }],
+  chats: [{ path: "/", input: "#question", prompt: "What does the fixture do?", endpoints: [{ path: "/ask/answer", type: "stream", respond: () => chatStream() }], expect: { tools: [CHAT_TOOL], paragraphs: CHAT_PARAGRAPHS } }],
 };
 
 /** One defect each, run through only the check it tests (the full matrix runs on the clean site). */

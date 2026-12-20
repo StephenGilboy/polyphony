@@ -90,6 +90,31 @@ describe("form and chat cases", () => {
     expect(() => checkSuiteOptions({ ...cleanSite, chats: [{ ...chat, quiet: true } as typeof chat] })).toThrow(/unknown key quiet/);
   });
 
+  it("given a chat whose endpoints call a session first, then the suite accepts it, with a stub script and the chat page's own headers", () => {
+    const withSession = cleanSite.chats.find((c) => (c.endpoints ?? []).some((e) => e.type === "json"));
+    expect(withSession?.endpoints?.map((e) => e.type)).toEqual(["json", "stream"]);
+    expect(() => checkSuiteOptions({ ...cleanSite, pageHeaders: { "/chat-session": { "content-security-policy": "default-src 'self'" } } })).not.toThrow();
+  });
+
+  it("given chat endpoints the testkit can't serve, then the suite refuses them: an unknown key or type, a path twice, a registered page, no stream", () => {
+    const burst = cleanSite.chats.find((c) => c.path === "/chat-burst");
+    const stream = burst?.endpoints?.[0];
+    if (!burst || !stream) throw new Error("no endpoint chat");
+    const site = (endpoints: readonly unknown[]) => ({ ...cleanSite, chats: [{ ...burst, endpoints } as typeof burst] });
+    expect(() => checkSuiteOptions(site([{ ...stream, status: 500 }]))).toThrow(/unknown key status/);
+    expect(() => checkSuiteOptions(site([{ ...stream, type: "html" }]))).toThrow(/type html/);
+    expect(() => checkSuiteOptions(site([stream, stream]))).toThrow(/declared twice/);
+    expect(() => checkSuiteOptions(site([{ ...stream, path: "/chat" }]))).toThrow(/is a registered page/);
+    expect(() => checkSuiteOptions(site([{ ...stream, type: "json" }]))).toThrow(/no stream/);
+  });
+
+  it("given a stub script outside /__site/ or page headers for an unregistered path, then the suite refuses them", () => {
+    for (const path of ["/assets/human.js", "/__a11y/human.js", "/__site/human.css", "/__site/a/human.js"]) {
+      expect(() => checkSuiteOptions({ ...cleanSite, stubs: { [path]: "" } })).toThrow(/must be a \.js file directly under \/__site\//);
+    }
+    expect(() => checkSuiteOptions({ ...cleanSite, pageHeaders: { "/nowhere": {} } })).toThrow(/page headers for \/nowhere/);
+  });
+
   it("given a site without forms or chats, then the suite refuses it, so a Worker can't forget them", () => {
     const { forms: _f, ...noForms } = cleanSite;
     expect(() => checkSuiteOptions(noForms)).toThrow(/missing forms/);
