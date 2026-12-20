@@ -12,13 +12,25 @@ holds the deploy token.
 
   merge_reach.py check ROOT   print each problem, exit 1 if any: a reached
       file a fix PR may change, a bare (non-`node:`) import a root makes, a
-      relative import that resolves to nothing, or an import whose specifier
-      is not a string literal (outside KNOWN_DYNAMIC). Exit 0 when clean.
+      relative import that resolves to nothing or to a file that is neither
+      code nor JSON, or an import whose specifier is not a string literal
+      (outside KNOWN_DYNAMIC). Exit 0 when clean.
+  merge_reach.py reached ROOT print every reached file, one per line, then
+      each problem as `problem: ...`; exit 1 if there are problems. The merge
+      rules use it on a fix PR's trees (review-and-merge.sh), so a file a
+      story PR newly brought into reach is refused even before
+      FIX_ALLOWED_EXCEPT names it.
 
 Followed: static `import ... from`, `import "x"`, `export ... from`,
 `import("x")` and `require("x")` with literal relative specifiers, through
 every code file reached, wherever it lives. JSON imports are data, not code,
-and are not followed. Python stdlib only, run as `python3 -I`.
+and are not followed. Rust: a `cargo build|run ... -p <crate>` in a root
+(a JavaScript argument list or a shell line) reaches the `src/` of
+`crates/<crate>` and of each `path =` dependency, since those are compiled
+into what runs (`cargo build` builds no tests; `build.rs` and manifests are
+closed to fix PRs anyway). Not modelled: a `createRequire` bound to another name; no root
+uses one, and roots change only through owner-path PRs. Python stdlib only,
+run as `python3 -I`.
 """
 
 from __future__ import annotations
@@ -42,6 +54,12 @@ ROOTS = (
     "development/live",
 )
 CODE = (".ts", ".mts", ".cts", ".js", ".mjs", ".cjs")
+DATA = (".json",)
+SCANNED = CODE + (".sh",)
+# `cargo build|run` naming a package: `"-p", "x"` in a JS argument list, or
+# `-p x` / `--package x` on a shell line.
+CARGO = re.compile(r"""\bcargo\b[^\n;]*?(?:["']?(?:-p|--package)["']?\s*[,=]?\s*["']?)([A-Za-z0-9_-]+)""")
+PATH_DEP = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
 NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
 # Non-literal imports that are known to load only files under ROOTS (which
@@ -64,17 +82,49 @@ def _strip_comments(text: str) -> str:
     return re.sub(r"(?m)^\s*//.*$", "", text)
 
 
+def _crate_files(root: Path, name: str, problems: list[str], where: str) -> set[Path]:
+    """The src/ files of crates/<name> and of its path dependencies."""
+    out: set[Path] = set()
+    todo = [root / "crates" / name]
+    if not todo[0].is_dir():
+        problems.append(f"{where}: cargo package {name!r} is not a folder under crates/")
+        return out
+    done: set[Path] = set()
+    while todo:
+        d = todo.pop().resolve()
+        if d in done:
+            continue
+        done.add(d)
+        if (d / "src").is_dir():
+            out |= {f.resolve() for f in (d / "src").rglob("*") if f.is_file()}
+        manifest = d / "Cargo.toml"
+        if manifest.is_file():
+            for dep in PATH_DEP.findall(manifest.read_text(encoding="utf-8", errors="replace")):
+                todo.append(d / dep)
+    return out
+
+
 def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[str]]:
-    """Every code file the roots reach (repo-relative, posix), and the
-    imports that can't be followed."""
+    """Every file the roots reach (repo-relative, posix): code they import,
+    and the crates they build and run. Also the imports that can't be
+    followed."""
     root = root.resolve()
     stack: list[Path] = []
+    rust: set[Path] = set()
+    problems: list[str] = []
     for d in roots:
         base = root / d
-        if base.is_dir():
-            stack += sorted(f.resolve() for f in base.rglob("*") if f.suffix in CODE and f.is_file())
+        if not base.is_dir():
+            continue
+        for f in sorted(base.rglob("*")):
+            if not f.is_file() or f.suffix not in SCANNED:
+                continue
+            if f.suffix in CODE:
+                stack.append(f.resolve())
+            text = _strip_comments(f.read_text(encoding="utf-8", errors="replace")) if f.suffix in CODE else f.read_text(encoding="utf-8", errors="replace")
+            for name in CARGO.findall(text):
+                rust |= _crate_files(root, name, problems, f.relative_to(root).as_posix())
     seen: set[Path] = set()
-    problems: list[str] = []
     while stack:
         f = stack.pop()
         if f in seen:
@@ -96,7 +146,9 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
                 problems.append(f"{rel}: import {spec!r} resolves to no file")
             elif r.suffix in CODE:
                 stack.append(r)
-    return {f.relative_to(root).as_posix() for f in seen}, problems
+            elif r.suffix not in DATA:
+                problems.append(f"{rel}: import {spec!r} is neither code nor JSON, so it can't be followed")
+    return {f.relative_to(root).as_posix() for f in seen | rust}, problems
 
 
 def _rules():
@@ -119,9 +171,16 @@ def check(root: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] != "check":
-        print("usage: merge_reach.py check ROOT", file=sys.stderr)
+    if len(argv) != 3 or argv[1] not in ("check", "reached"):
+        print("usage: merge_reach.py check ROOT | reached ROOT", file=sys.stderr)
         return 2
+    if argv[1] == "reached":
+        files, problems = reach(Path(argv[2]))
+        for f in sorted(files):
+            print(f)
+        for p in problems:
+            print(f"problem: {p}")
+        return 1 if problems else 0
     problems = check(Path(argv[2]))
     for p in problems:
         print(p)

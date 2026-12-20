@@ -96,6 +96,10 @@ FIX_ALLOWED_EXCEPT = (
     "edge/workers/overture/src/domain/chat/turnstile.ts",
     "edge/workers/overture/src/domain/config.ts",
     "edge/workers/overture/src/domain/legal/facts.ts",
+    # The bootstrap builds and runs subject-id with the Subject pepper on
+    # Stephen's machine; counterpoint is compiled into it (a path dependency).
+    "crates/subject-id/src/*",
+    "crates/counterpoint/src/*",
 )
 
 
@@ -458,6 +462,25 @@ def check_fix_paths(changed: list[str], owner_paths: tuple[str, ...], notes_rel:
     return problems
 
 
+def check_fix_reach(changed: list[str], reached: str | None, reach_problems: str | None) -> list[str]:
+    """No changed path may be one the jobs holding secrets run, as
+    merge_reach.py found it on main's tree and the head's (FU-804, round 4):
+    that also covers a file a story PR newly brought into reach before
+    FIX_ALLOWED_EXCEPT names it. An import the walk can't follow refuses
+    too, and so does a reach that was never computed."""
+    if reached is None or reach_problems is None:
+        return ["the reach of the jobs that hold secrets was not computed; nothing can say what this fix PR may change"]
+    problems = [f"the reach of the jobs that hold secrets can't be followed, so no fix PR merges until it can: {p}" for p in reach_problems.split("\n") if p.strip()]
+    run = set(x for x in reached.split("\n") if x.strip())
+    hit = [f for f in changed if f in run]
+    if hit:
+        problems.append(
+            f"a fix PR may not change what the jobs that hold secrets run ({', '.join(hit[:3])}{'...' if len(hit) > 3 else ''}); "
+            "add it to merge_rules.FIX_ALLOWED_EXCEPT and change it in a story PR"
+        )
+    return problems
+
+
 def check_fix_order(commits: list[Commit], fu_rel: str | None, notes_rel: str) -> list[str]:
     """A code commit at or after the commit that adds the PR notes' latest
     Code review APPROVE was never reviewed. Paperwork: the notes, the
@@ -618,7 +641,9 @@ def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[st
     rel = None if fu_rel == "-" else fu_rel
     problems = check_pr_state(pr, repo)
     problems += check_followup(_read(d / "followup.md"), fu_id, rel)
-    problems += check_fix_paths(_paths(d / "changed"), _owner_paths(), notes_rel)
+    changed = _paths(d / "changed")
+    problems += check_fix_paths(changed, _owner_paths(), notes_rel)
+    problems += check_fix_reach(changed, _read(d / "reached"), _read(d / "reach-problems"))
     problems += check_fix_order(_commits(d), rel, notes_rel)
     problems += check_ci(load_pages((d / "checks.json").read_text(encoding="utf-8")))
     return problems

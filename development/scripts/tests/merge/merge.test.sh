@@ -1044,6 +1044,60 @@ import { readFileSync } from "node:fs";'
     expect_out 'development/live/x/index.mjs: an import whose specifier is not a string literal' \
         "bare import 'lodash'" "import './gone.mjs' resolves to no file"
     expect_not_out 'node:fs'
+
+    given "a bootstrap script that builds and runs a crate with cargo -p, a shell line doing the same, a path dependency, a crate that doesn't exist, and a .wasm import"
+    put development/scripts/bootstrap/lib/b.mjs 'run("cargo", ["build", "--locked", "-p", "demo", "--target-dir", t]);
+import w from "../../../../edge/workers/demo/src/m.wasm";'
+    put edge/workers/demo/src/m.wasm 'x'
+    put development/scripts/infra/x.sh 'cargo run --quiet --package other -- now
+cargo build -p ghost'
+    put crates/demo/Cargo.toml '[dependencies]
+dep = { path = "../dep" }'
+    put crates/demo/src/lib.rs 'pub fn f() {}'
+    put crates/demo/tests/t.rs '#[test] fn t() {}'
+    put crates/dep/src/lib.rs 'pub fn g() {}'
+    put crates/other/src/main.rs 'fn main() {}'
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "each crate's src (and its path dependency's) is named, its tests are not, and the missing crate and the .wasm import are refused"
+    expect_rc 1
+    expect_out '^crates/demo/src/lib.rs runs in a job' '^crates/dep/src/lib.rs runs in a job' '^crates/other/src/main.rs runs in a job' \
+        "cargo package 'ghost' is not a folder under crates/" "import '../../../../edge/workers/demo/src/m.wasm' is neither code nor JSON"
+    expect_not_out 'crates/demo/tests/t.rs'
+}
+
+security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused() {
+    new_world fix-reach
+    put_followup open
+    put development/scripts/deploy/lib/cli.mjs 'import { helper } from "../../../../edge/workers/demo/src/domain/helper.ts";'
+    put edge/workers/demo/src/domain/helper.ts 'export const helper = 1;'
+    commit_all "feat: a story split a helper the deploy imports (not in FIX_ALLOWED_EXCEPT)"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put edge/workers/demo/src/domain/helper.ts 'export const helper = 2;'
+    commit_all "fix(FU-801): change the helper"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "a reviewed fix PR that changes a file the deploy job imports, which FIX_ALLOWED_EXCEPT doesn't name"
+    fix_dry
+    then_ "the merge rules follow the imports themselves and refuse it"
+    expect_refused 'may not change what the jobs that hold secrets run' 'edge/workers/demo/src/domain/helper.ts'
+
+    new_world fix-reach-bare
+    put_followup open
+    put development/live/x/index.mjs 'import _ from "lodash";'
+    commit_all "feat: a live check with a bare import"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "main's live checks make an import the walk can't follow"
+    fix_dry
+    then_ "no fix PR merges until it can"
+    expect_refused "can't be followed, so no fix PR merges until it can" "bare import 'lodash'"
 }
 
 security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused() {
@@ -1249,6 +1303,7 @@ scenarios=(
     security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run
     security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
+    security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused

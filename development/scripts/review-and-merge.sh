@@ -126,6 +126,23 @@ if ((fix)); then
     [[ -z "$fu_rel" || "$(wc -l <<<"$fu_rel")" -eq 1 ]] || refuse "more than one follow-up file for $id at the head"
     [[ -z "$fu_rel" ]] || git show "$head_sha:$fu_rel" >"$facts/followup.md"
     [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$notes_rel")" ]] || problem "the branch does not change its PR notes $notes_rel (the PR title names $id)"
+    # What the jobs holding secrets run (lib/merge_reach.py), on main's tree
+    # and the head's: a fix PR may change none of it, even a file a story PR
+    # brought into reach that FIX_ALLOWED_EXCEPT doesn't name yet. The trees
+    # are read as data (git archive); nothing in them runs.
+    : >"$facts/reached"
+    : >"$facts/reach-problems"
+    for tree in "$base_tip" "$head_sha"; do
+        tdir="$work/tree-${tree:0:12}"
+        mkdir -p "$tdir"
+        git archive "$tree" | tar -x -C "$tdir" || refuse "cannot read the tree of ${tree:0:7}"
+        out="$("${PY[@]}" "$SCRIPTS/lib/merge_reach.py" reached "$tdir")" && rc=0 || rc=$?
+        ((rc <= 1)) || refuse "the reach of the jobs that hold secrets could not be read at ${tree:0:7}"
+        grep -v '^problem: ' <<<"$out" >>"$facts/reached" || true
+        { grep '^problem: ' <<<"$out" || true; } | sed "s/^problem: /at ${tree:0:7}: /" >>"$facts/reach-problems"
+        ((rc == 0)) || [[ -s "$facts/reach-problems" ]] || refuse "the reach check failed without naming a problem"
+        rm -rf "$tdir"
+    done
 else
     story_rel="$(git ls-tree --name-only "$base_tip" development/backlog/stories/ | grep -E "^development/backlog/stories/$id-[^/]+\.md$" || true)"
     [[ -n "$story_rel" && "$(wc -l <<<"$story_rel")" -eq 1 ]] || refuse "no story file for $id on main: unknown story id"
