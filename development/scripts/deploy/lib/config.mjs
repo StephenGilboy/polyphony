@@ -45,6 +45,8 @@ const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
 // of the production environment only (never production-plan or drift), read
 // by the deploy in-process to derive the claims pair, never by a child.
 const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
+// The dry run's public stand-in for it (dry-run.mjs's SECRET_STAND_INS, D-373), never a real seed.
+export const CLAIMS_SEED_STAND_IN = Buffer.alloc(32, 0x3c).toString("base64url");
 // Staging's next state passphrase, only for the minutes of a rotation
 // (OPS-0009): no root's command gets it, in any job.
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
@@ -225,6 +227,8 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   const bad = needed.map((n) => SHAPE[n]?.(env[n]) ?? null).filter((p) => p !== null);
   // D-388: a malformed seed refuses like a missing one, before anything runs, naming the variable only.
   if (JOBS[job].extra.includes(CLAIMS_SEED) && parsePepper(env[CLAIMS_SEED]) === null) bad.push(`${CLAIMS_SEED} isn't 32 bytes of unpadded base64url; run the bootstrap (D-388)`);
+  // The stand-in is in the repo, so anyone could derive its pair: never a real seed.
+  else if (JOBS[job].extra.includes(CLAIMS_SEED) && env[CLAIMS_SEED] === CLAIMS_SEED_STAND_IN) bad.push(`${CLAIMS_SEED} is the dry run's public stand-in, not the bootstrap's seed; run the bootstrap with --rotate claims (D-388)`);
   if (bad.length) return bad.map((p) => `refusing to run: ${p}`);
   if (JOBS[job].deployConfig) {
     const c = readDeployConfig(env);
