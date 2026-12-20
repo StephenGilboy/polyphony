@@ -13,10 +13,28 @@
       - paragraph: A new set of ten replaces the old one. The codes are shown once.
       - textbox "Code from your authenticator app or a backup code"
       - button "Make new backup codes"
+  - region "Authenticator":
+    - heading "Authenticator" [level=2]
+    - paragraph: Your authenticator is the one the setup script gave you. If you lose it, sign in, enter a backup code below and set up a new one here.
+    - form "Set up a new authenticator":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: Setting up a new authenticator takes a fresh code. The old one keeps working until you confirm the new one.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Set up a new authenticator"
   - paragraph: You have no connections.
   - region "Everyone else's connections":
     - heading "Everyone else's connections" [level=2]
     - paragraph: Nobody else has connections.
+  - region "Forget me":
+    - heading "Forget me" [level=2]
+    - paragraph: Every connection is revoked at once, and your email address, your sign-in links and when each connection was last used are deleted.
+    - paragraph: The Audit log keeps its entries for each connection and for this request, under an ID that isn't your address, until they are a year old.
+    - form "Forget me":
+      - group "Forget me":
+        - text: Forget me
+        - checkbox "Yes, revoke every connection and delete my email address (required)"
+        - text: Yes, revoke every connection and delete my email address (required)
+      - button "Forget me"
   - form "Sign out":
     - button "Sign out"
 - contentinfo:

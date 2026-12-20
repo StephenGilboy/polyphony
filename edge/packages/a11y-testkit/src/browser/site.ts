@@ -24,6 +24,8 @@ export interface FormCase {
   readonly invalid: Readonly<Record<string, string>>;
   /** The Worker's own pure validate-and-render: the HTML it answers a refused POST with. */
   readonly respond: (path: string, body: URLSearchParams) => string;
+  /** Where the form posts, when that isn't `path` (a page whose form posts to another route); left out, `path`. */
+  readonly action?: string;
 }
 
 /** One POST endpoint a chat calls, answered by the Worker's own handler with fixture data; served whole (one burst), POST only. */
@@ -84,7 +86,7 @@ export interface Site {
 
 const KEYS: readonly (keyof Site)[] = ["registry", "samples", "htmlRoutes", "headers", "assetsDir", "accents", "accentStorageKey", "forms", "chats"];
 const OPTIONAL: readonly (keyof Site)[] = ["name", "pageHeaders", "stubs"];
-const FORM_KEYS = ["path", "form", "invalid", "respond"];
+const FORM_KEYS = ["path", "form", "invalid", "respond", "action"];
 const CHAT_KEYS = ["path", "input", "send", "prompt", "endpoints", "expect"];
 const ENDPOINT_KEYS = ["path", "type", "respond", "cookie"];
 /** Where a site's stub scripts live: same origin, apart from the testkit's own /__a11y/ and the site's /assets/. */
@@ -112,7 +114,11 @@ export function checkSuiteOptions(options: object): Site {
     if (extra.length > 0) throw new Error(`a11ySuite: form on ${f.path} has unknown key ${extra.join(", ")}`);
     if (!registered.has(f.path)) throw new Error(`a11ySuite: form ${f.form} on ${f.path} is not in the registry`);
     if (Object.keys(f.invalid).length === 0) throw new Error(`a11ySuite: form ${f.form} on ${f.path} has no invalid values to submit`);
+    if (f.action !== undefined && !f.action.startsWith("/")) throw new Error(`a11ySuite: form ${f.form} on ${f.path} has action ${f.action}, not a path`);
   }
+  const posts = site.forms.map((f) => f.action ?? f.path);
+  const twice = posts.find((p, i) => posts.indexOf(p) !== i);
+  if (twice !== undefined) throw new Error(`a11ySuite: two form cases post to ${twice}`);
   const endpointPaths = new Set<string>();
   for (const c of site.chats) {
     const extra = Object.keys(c).filter((k) => !CHAT_KEYS.includes(k));

@@ -1,0 +1,16 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Set up your new authenticator" [level=1]
+  - paragraph: "Enter the code your authenticator app shows now for this site. The setup key isn't shown again: to see it, start again from your connections page."
+  - form "Confirm your new authenticator":
+    - text: Code from your new authenticator
+    - paragraph: The 6-digit code your app shows for this site now. Until you confirm, your old authenticator keeps working.
+    - textbox "Code from your new authenticator"
+    - button "Confirm"
+  - form "Back to your connections":
+    - button "Back to your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

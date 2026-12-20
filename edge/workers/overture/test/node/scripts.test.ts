@@ -75,11 +75,15 @@ function browser(storage: FakeStorage, clipboard?: { writeText(t: string): Promi
   const byId = new Map([url, button, status, picker].map((e) => [e.id, e]));
   const document = {
     documentElement: html,
+    listeners: new Map<string, ((e: { target: unknown }) => void)[]>(),
+    addEventListener(type: string, f: (e: { target: unknown }) => void) {
+      this.listeners.set(type, [...(this.listeners.get(type) ?? []), f]);
+    },
     getElementById: (id: string) => byId.get(id) ?? null,
     querySelectorAll: (sel: string) => (sel === "[data-accent-choice]" ? choices : []),
   };
   const context = createContext({ window: { localStorage: storage }, document, navigator: clipboard ? { clipboard } : {} });
-  return { context, html, url, button, status, picker, choices };
+  return { context, document, html, url, button, status, picker, choices };
 }
 
 const run = (b: ReturnType<typeof browser>, ...scripts: string[]) => {
@@ -116,6 +120,38 @@ describe("given the accent script runs before first paint", () => {
     const storage = new FakeStorage(new Map([[ACCENT_STORAGE_KEY, "sky"]]));
     run(browser(storage), ACCENT_JS);
     expect(storage.writes).toEqual([]);
+  });
+});
+
+describe("given a control takes focus (D-124, FU-803)", () => {
+  const focused = (selector: string) => {
+    const scrolls: unknown[] = [];
+    return { scrolls, target: { matches: (s: string) => s.split(", ").includes(selector), scrollIntoView: (o: unknown) => scrolls.push(o) } };
+  };
+  const focus = (b: ReturnType<typeof browser>, target: unknown) => {
+    for (const f of b.document.listeners.get("focusin") ?? []) f({ target });
+  };
+
+  it("then a text field, select or textarea is scrolled into view whole, to the nearest edge, so WebKit can't leave its rings off screen", () => {
+    const b = browser(new FakeStorage());
+    run(b, ACCENT_JS);
+    for (const tag of ["input", "select", "textarea"]) {
+      const f = focused(tag);
+      focus(b, f.target);
+      expect(f.scrolls, tag).toEqual([{ block: "nearest", inline: "nearest" }]);
+    }
+  });
+
+  it("then a link or button is left to the browser, and a target without matches is ignored", () => {
+    const b = browser(new FakeStorage());
+    run(b, ACCENT_JS);
+    for (const tag of ["a", "button"]) {
+      const f = focused(tag);
+      focus(b, f.target);
+      expect(f.scrolls, tag).toEqual([]);
+    }
+    expect(() => focus(b, null)).not.toThrow();
+    expect(() => focus(b, {})).not.toThrow();
   });
 });
 
