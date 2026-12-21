@@ -27,6 +27,8 @@ paths:
   - edge/packages/repertoire/src/node.ts
   - edge/packages/repertoire/src/load-node.ts
   - edge/packages/repertoire/package.json
+  - edge/packages/repertoire/README.md
+  - edge/packages/repertoire/vitest.config.ts
   - development/live/fermata/**
   - development/backlog/stories/REP-0007-repertoire-on-staging.md
   - development/backlog/stories/REP-0010-production-and-seed.md
