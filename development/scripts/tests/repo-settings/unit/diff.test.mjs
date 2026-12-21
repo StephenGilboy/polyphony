@@ -145,11 +145,12 @@ test("security: given the apply calls, none writes a secret value, and the agent
 });
 
 test("given the deploy jobs' credential map, each environment's expected secret names are exactly the job's", async () => {
-  const { secretNames } = await import("../../../deploy/lib/config.mjs");
+  const { optionalSecretNames, secretNames } = await import("../../../deploy/lib/config.mjs");
   const identity = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
   for (const [name, e] of Object.entries(desired().environments)) {
     if (name === "production-gate") { assert.deepEqual(e.secrets, [], name); continue; }
-    const want = [...secretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
+    // A job's optional secrets (REP-0007: staging's Library config) are listed too, so the drift check expects them.
+    const want = [...secretNames(name), ...optionalSecretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
     assert.deepEqual([...e.secrets].sort(), want, name);
   }
 });

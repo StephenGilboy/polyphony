@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { NEVER_PRODUCTION, storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
 import { ratelimitFill } from "../../environments/lib/rules.mjs";
-import { planGenerated, sourceFromMessage } from "./generated.mjs";
+import { planGenerated, repertoireConfigProblems, sourceFromMessage } from "./generated.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
 export function listComponents(workersDir) {
@@ -210,14 +210,20 @@ function call(guard, component, args, what) {
  * deployed with migrations too (D-356: full on staging, schema on
  * production). Returns
  * { deployed, skipped, lines }; throws on any failure or problem, before
- * any deploy when it's a migration or a storage check.
+ * any deploy when it's a migration or a storage check. repertoireConfig:
+ * readRepertoireConfig's result for the job's Library config (REP-0007), or
+ * undefined; a deployed Worker with a repertoire-config row and no sound
+ * config stops the run before anything else runs.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], mask = () => {} }) {
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
   ];
   for (const c of prepare) if (!held.includes(c)) lines.unshift(`${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}`);
+  // REP-0007: a Library config that is missing or refused stops the run before any name check, migration or deploy.
+  const configProblems = repertoireConfigProblems({ manifest, env, deployed: components, repertoireConfig, passphrase });
+  if (configProblems.length) throw new Error(`generated secrets: ${configProblems.join("; ")}`);
   // FU-450 first: every deployed or prepared Worker's bound ids must name its own storage before anything is
   // written, so a mis-wired id never gets a migration (or a deploy). Then migrations, for every deployed or
   // prepared Worker with D1 (D-256), then the prepared Workers' storage checks.
@@ -265,7 +271,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   // Never in a log line: Actions logs are public, so each fingerprint, and the derived claims pair's
   // values (D-388: only its kid may show), are masked before any deploy runs.

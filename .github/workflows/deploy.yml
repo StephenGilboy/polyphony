@@ -54,6 +54,8 @@ jobs:
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
+          # REP-0007: Repertoire's Library config (private terms, D-347): a secret, staging's job only.
+          POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
           POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}

@@ -28,6 +28,13 @@
 //                         POLYPHONY_OWNER_EMAIL (FER-0004), already checked
 //                         against the pepper and the Owner SubjectId by
 //                         config.mjs's checkJob (D-206)
+//   repertoire-config     Repertoire's Library config (REP-0007): the
+//                         Owner's POLYPHONY_REPERTOIRE_CONFIG secret composed
+//                         and judged by environments/lib/repertoire.mjs
+//                         (Repertoire's own loader); it holds the Owner's
+//                         private terms (D-347), so it is a Worker secret,
+//                         never a var, and only staging's is wired (production's
+//                         is REP-0010's)
 // Each environment's TOTP secret is random, from the bootstrap. Backup codes are
 // made only by Fermata, on the Owner's Grants page (FER-0008, D-355).
 // The claims pair (D-328, TON-0005, D-388) is the one pair not generated once:
@@ -40,11 +47,16 @@
 // by the next run of the same commit.
 // Sourced rows (FER-0007 PR 6a, FU-703, FU-605) are those whose value comes
 // from outside the deploy and can change under a Worker that holds it:
-// owner-totp, turnstile-secret, and the claims pair. Each Worker's tagged
-// version message carries `src:<fp>`, a fingerprint of its sourced values
-// (sourceFingerprint); when the live one is missing or differs, the Worker's
-// sourced rows are put again. owner-email is not sourced: it is low-entropy,
-// and a fingerprint of it would confirm a guess.
+// owner-totp, turnstile-secret, the claims pair and repertoire-config. Each
+// Worker's tagged version message carries `src:<fp>`, a fingerprint of its
+// sourced values (sourceFingerprint); when the live one is missing or
+// differs, the Worker's sourced rows are put again. owner-email is not
+// sourced: it is low-entropy, and a fingerprint of it would confirm a guess.
+// A Library config is low-entropy too (a guessed term list could be
+// confirmed), so a Worker holding a repertoire-config row gets a *keyed*
+// fingerprint instead (keyedSourceFingerprint, REP-0007): an HMAC under a key
+// derived from the environment's own secret, so a fingerprint read from a
+// version message confirms nothing. Every other Worker keeps the plain one.
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 import { turnstileKeyProblem } from "../../environments/lib/rules.mjs";
@@ -59,9 +71,13 @@ export const DERIVED_PAIR = "claims";
 export const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
 /** The kid of the Feed cursor key the deploy makes (fugue-cursor-keys): a later rotation adds another kid beside it. */
 export const FUGUE_CURSOR_KID = "cursor-1";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret", "fugue-cursor-keys"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret", "fugue-cursor-keys", "repertoire-config"];
 // turnstile-secret (CAD-0005, FU-497; per Worker since OVT-0007): the row's own Worker's production widget secret, from production's state; staging uses the committed test pair (D-267), so the row is production's only.
-const SOURCED = new Set(["owner-totp", "turnstile-secret"]);
+const SOURCED = new Set(["owner-totp", "turnstile-secret", "repertoire-config"]);
+// REP-0007: a Worker holding one of these gets a keyed fingerprint (its values may be low-entropy).
+const KEYED = new Set(["repertoire-config"]);
+/** The keyed fingerprint's key labels, by environment (REP-0007): staging's from its state passphrase; production's (from POLYPHONY_CLAIMS_SEED) is REP-0010's. */
+export const SOURCE_KEY_LABELS = Object.freeze({ staging: "polyphony/staging/source-fp/v1" });
 const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
 /** Whether a manifest row is made in env at all (turnstile-secret: production only). */
 export const rowIn = (r, env) => !(PRODUCTION_ONLY.has(r.kind) && env !== "production");
@@ -74,13 +90,60 @@ const SRC = /^[A-Za-z0-9_-]{11}$/;
  * of SHA-256 over the label, then each row's name and value in order. Every
  * value in it carries at least 128 bits (random, or derived from staging's
  * passphrase or production's claims seed), so 64 bits of its hash confirm
- * nothing. null for none.
+ * nothing. The exception is a Worker holding a repertoire-config row, whose
+ * Library config may be guessable: it gets keyedSourceFingerprint instead.
+ * null for none.
  */
 export function sourceFingerprint(entries) {
   if (entries.length === 0) return null;
   const h = createHash("sha256").update(SOURCE_LABEL);
   for (const [name, value] of entries) h.update(`\0${name}\0${value}`);
   return h.digest().subarray(0, 8).toString("base64url");
+}
+
+/**
+ * The keyed form (REP-0007), for a Worker holding a low-entropy sourced value
+ * (a Library config): the first 64 bits, base64url, of HMAC-SHA-256 under
+ * `key` over the same label and rows, so it has the same 11-character
+ * `src:` form and confirms nothing without the key. null for none.
+ */
+export function keyedSourceFingerprint(key, entries) {
+  if (entries.length === 0) return null;
+  if (!Buffer.isBuffer(key) || key.length < 32) throw new Error("keyedSourceFingerprint: a 32-byte key is required");
+  const h = createHmac("sha256", key).update(SOURCE_LABEL);
+  for (const [name, value] of entries) h.update(`\0${name}\0${value}`);
+  return h.digest().subarray(0, 8).toString("base64url");
+}
+
+/** The keyed fingerprint's key for env, or null with a problem (REP-0007): staging's is HKDF of its state passphrase; production's is REP-0010's. */
+export function sourceFingerprintKey(env, { passphrase } = {}) {
+  if (env !== "staging") return { key: null, problem: `a keyed source fingerprint has no key for ${env} yet: production's, from ${CLAIMS_SEED}, is REP-0010's` };
+  if (typeof passphrase !== "string" || passphrase === "") return { key: null, problem: "a keyed source fingerprint is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set" };
+  return { key: derive(passphrase, SOURCE_KEY_LABELS.staging, 32), problem: null };
+}
+
+/**
+ * The problems a run's Library configs have, before anything runs
+ * (REP-0007): for each deployed Worker with a repertoire-config row, the
+ * config's own refusals (member and rule only, from repertoire.mjs) or its
+ * absence, and the keyed fingerprint's key. repertoireConfig: readRepertoireConfig's
+ * result, or undefined when the job holds none. Never a value.
+ */
+export function repertoireConfigProblems({ manifest, env, deployed, repertoireConfig, passphrase }) {
+  const problems = [];
+  for (const [c, rows] of Object.entries(manifest.workers)) {
+    if (!deployed.includes(c)) continue;
+    for (const r of rows) {
+      if (r.kind !== "repertoire-config") continue;
+      const at = `${c}.${r.name}`;
+      if (env !== "staging") problems.push(`${at}: only staging's Library config is wired; production's (POLYPHONY_REPERTOIRE_CONFIG in the production jobs) is REP-0010's`);
+      else if (repertoireConfig === undefined || repertoireConfig === null) problems.push(`${at}: repertoire-config needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG secret (D-104, D-347; development/scripts/deploy/repertoire-config-set.sh sets it)`);
+      else if (!repertoireConfig.ok) for (const reason of repertoireConfig.reasons ?? [repertoireConfig.reason]) problems.push(`${at}: ${reason}`);
+      const k = sourceFingerprintKey(env, { passphrase });
+      if (env === "staging" && k.problem) problems.push(`${at}: ${k.problem}`);
+    }
+  }
+  return problems;
 }
 
 /** The `src:<fp>` a version message carries, or null. */
@@ -274,10 +337,10 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
  * masks: the derived pair's private and public values, for the deploy's
  * mask before anything runs. Nothing is put when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, repertoireConfig, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
-  const problems = manifestProblems({ manifest, env, deployed });
+  const problems = [...manifestProblems({ manifest, env, deployed }), ...repertoireConfigProblems({ manifest, env, deployed, repertoireConfig, passphrase })];
   if (problems.length) return { put: {}, problems, source: {}, masks: [] };
   const sourced = {};
   const masks = [];
@@ -286,6 +349,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
   const source = (c, n, v) => (sourced[c] ??= []).push([n, v]);
   const pairs = {};
   const claims = [];
+  const keyed = new Set();
   for (const [c, rows] of Object.entries(manifest.workers)) {
     for (const r of rows) {
       const at = `${c}.${r.name}`;
@@ -298,8 +362,11 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
       // PLAT-0021: a Worker this run doesn't deploy gets nothing planned (its rows wait for the run that deploys it).
       if (!deployed.includes(c)) continue;
       if (SOURCED.has(r.kind)) {
-        const v = sourcedValue(r, c, at, { ownerTotpSecret, turnstileSecrets }, problems);
+        if (KEYED.has(r.kind)) keyed.add(c);
+        const v = sourcedValue(r, c, at, { ownerTotpSecret, turnstileSecrets, repertoireConfig }, problems);
         if (v !== null) source(c, r.name, v);
+        // The composed Library config, whole, beside the job's per-term masks (REP-0007).
+        if (v !== null && KEYED.has(r.kind)) masks.push(v);
         continue;
       }
       if (has(c, r.name)) continue;
@@ -355,7 +422,9 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
   }
   // A Worker's sourced rows go again, all of them, when its live fingerprint is missing or differs.
   const fps = {};
-  for (const [c, entries] of Object.entries(sourced)) fps[c] = sourceFingerprint(entries);
+  // REP-0007: a Worker holding a low-entropy sourced value gets the keyed form; every other keeps the plain one.
+  const fpKey = keyed.size ? sourceFingerprintKey(env, { passphrase }).key : null;
+  for (const [c, entries] of Object.entries(sourced)) fps[c] = keyed.has(c) ? (fpKey === null ? null : keyedSourceFingerprint(fpKey, entries)) : sourceFingerprint(entries);
   const stale = (c) => Object.hasOwn(fps, c) && liveSource[c] !== fps[c];
   const pairRows = new Set(claims.flatMap((k) => k.users.map(([u]) => `${u.c}.${u.name}`)));
   for (const [c, entries] of Object.entries(sourced)) {
@@ -383,7 +452,9 @@ function derivedClaimsJwk(env, { passphrase, claimsSeed }, problems) {
 }
 
 // A sourced row's value, or null with a problem.
-function sourcedValue(r, c, at, { ownerTotpSecret, turnstileSecrets }, problems) {
+function sourcedValue(r, c, at, { ownerTotpSecret, turnstileSecrets, repertoireConfig }, problems) {
+  // repertoireConfigProblems has already named any gap.
+  if (r.kind === "repertoire-config") return repertoireConfig?.ok === true && typeof repertoireConfig.value === "string" ? repertoireConfig.value : null;
   if (r.kind === "turnstile-secret") {
     // The Worker's own widget's secret (D-46): never another Worker's.
     const secret = Object.hasOwn(turnstileSecrets ?? {}, c) ? turnstileSecrets[c] : undefined;
