@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, maskLines, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
@@ -14,6 +14,10 @@ function full(job) {
   for (const n of missingFor(job, {})) env[n] = `${SENTINEL}-${n}`;
   return env;
 }
+
+test("security: given a value holding a percent sign, CR or LF, its mask line is escaped as the runner decodes it, percent first (REP-0007)", () => {
+  assert.deepEqual(maskLines(["plain", "a%b", "a\rb", "a\nb", "%0D"]), ["::add-mask::plain", "::add-mask::a%25b", "::add-mask::a%0Db", "::add-mask::a%0Ab", "::add-mask::%250D"]);
+});
 
 test("security: given the staging-live job, it needs only staging's read-only state credential, passphrase and endpoint, and no API token", () => {
   const names = missingFor("staging-live", {});

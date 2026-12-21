@@ -5,9 +5,11 @@
 // present, headerEquals: [name, value] a request header that must hold
 // exactly that value, argv: a word the process's arguments must include (a
 // route only for, say, `cli.mjs with-workers-dev`), raw: true to answer a
-// string body as itself rather than as JSON (a page's HTML)}), the first match wins,
+// string body as itself rather than as JSON (a page's HTML), d1Batch: true to
+// answer a D1 batch with one success a statement}), the first match wins,
 // every call is appended to $STUB_API_LOG (method, URL, and whether an
-// Authorization header was sent, never its value), and any other request
+// Authorization header was sent, never its value; a d1Batch call's body goes
+// to $STUB_API_LOG.d1, one line a request), and any other request
 // fails, so a test can never reach the network.
 import { appendFileSync, readFileSync } from "node:fs";
 
@@ -27,6 +29,11 @@ globalThis.fetch = async (url, init = {}) => {
   );
   if (!hit) throw new Error(`stub fetch: unexpected ${method} ${u}`);
   const status = hit.status ?? 200;
+  if (hit.d1Batch) {
+    const { batch } = JSON.parse(init.body);
+    if (process.env.STUB_API_LOG) appendFileSync(`${process.env.STUB_API_LOG}.d1`, `${JSON.stringify(batch)}\n`);
+    hit.body = { success: true, result: batch.map(() => ({ success: true, results: [] })) };
+  }
   const respHeaders = Object.fromEntries(Object.entries(hit.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   if (hit.location) respHeaders.location = hit.location;
   return {
