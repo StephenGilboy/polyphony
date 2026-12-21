@@ -1340,6 +1340,12 @@ advisories_fixture() {
         GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "fixture db")
     # The tools step's fetch stamp (when, and the HEAD it fetched).
     python3 -I "$ws/development/scripts/advisories/advisories.py" stamp --root "$ws" >/dev/null || fail "could not stamp the database"
+    # The repo's own exceptions name real advisories, which this data doesn't
+    # hold, so the step would refuse each as unused (FU-853).
+    if grep -q '^\[\[ignore\]\]' "$ws/development/scripts/advisories/ignores.toml"; then
+        printf '# no ignores\n' >"$ws/development/scripts/advisories/ignores.toml"
+        commit_all "$ws" "fixture: no ignores"
+    fi
     advisories_records "$ws"
 }
 

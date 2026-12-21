@@ -17,3 +17,11 @@
 # reason = "only reachable through a feature we don't enable"
 # added = 2026-12-07
 # expires = 2027-01-15
+
+# FU-854 removes this once Guidepup takes a plist of 5.0.1 or later.
+[[ignore]]
+id = "GHSA-rwwr-mcmf-whxp"
+ecosystem = "npm"
+reason = "Recursion in plist's binary parser, which plist 4.0.0 doesn't have (added in 5.0.0; the advisory's range is all of <5.0.1). Only @guidepup/guidepup (dev-only screen-reader tests, never in a Worker) uses it, to read XML that macOS's own plutil and hdiutil print. Guidepup's newest release (0.41.1) still asks for plist ^4.0.0."
+added = 2026-12-21
+expires = 2027-01-31
