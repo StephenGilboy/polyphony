@@ -193,7 +193,7 @@ impl TryFrom<&str> for RequestState {
 const SCHEMES: [&str; 5] = ["mailto:", "javascript:", "data:", "file:", "tel:"];
 
 /// Whether `c` is a bidi control (embeddings, overrides, isolates).
-fn is_bidi_control(c: char) -> bool {
+pub(crate) fn is_bidi_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
@@ -375,6 +375,16 @@ pub struct FormRequest {
 }
 
 impl FormRequest {
+    /// Reads one form from its wire shape (a `FormRequest` as in an
+    /// input-required result), through every form rule: `InvalidForm` with
+    /// a fixed reason, or `MalformedToolResult` (position only) for text
+    /// that isn't the shape. For a Motif checking answers against the form
+    /// it built from its own state (CTR-0010 PR 2).
+    pub fn from_json(text: &str) -> Result<Self, crate::CounterpointError> {
+        let raw: RawFormRequest = serde_json::from_str(text)
+            .map_err(|e| crate::CounterpointError::malformed_tool_result(&e))?;
+        form(raw).map_err(|why| crate::CounterpointError::InvalidForm { why })
+    }
     /// The message the person reads.
     pub fn message(&self) -> &str {
         &self.message
@@ -683,6 +693,15 @@ impl TryFrom<RawInputRequired> for InputRequired {
         };
         check_input_required(&checked)?;
         Ok(checked)
+    }
+}
+
+impl JsonSchema for FormRequest {
+    fn schema_name() -> Cow<'static, str> {
+        RawFormRequest::schema_name()
+    }
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        RawFormRequest::json_schema(generator)
     }
 }
 

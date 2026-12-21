@@ -27,6 +27,7 @@ mod calls;
 mod claims;
 mod digest;
 mod elicitation;
+mod elicitation_answers;
 mod error;
 mod health;
 mod ids;
@@ -63,6 +64,10 @@ pub use elicitation::{
     MAX_FORM_OPTIONS, MAX_FORM_STRING_CHARS, MAX_FORM_TITLE_CHARS, MAX_INPUT_REQUESTS,
     MAX_INPUT_REQUIRED_BYTES, MAX_REQUEST_STATE_BYTES, RequestState, check_form_text,
     check_input_required, mcp_input_required,
+};
+pub use elicitation_answers::{
+    AnswerValue, Answers, ElicitAction, ElicitResponse, MAX_RETRY_BYTES, RetryInput, RetryRefusal,
+    check_answers, form_elicitation_declared, read_retry,
 };
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
 pub use health::{

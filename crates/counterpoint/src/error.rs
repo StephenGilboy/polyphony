@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::access_assertion::AccessRefusal;
 use crate::elicitation::FormRefusal;
+use crate::elicitation_answers::RetryRefusal;
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::lifetime::LifetimeRefusal;
 use crate::panels::PanelBlockRefusal;
@@ -427,6 +428,20 @@ pub enum CounterpointError {
     /// A Tool result read as input-required is of another kind.
     #[error("not an input-required result")]
     NotInputRequired,
+    /// A retried call's input, or one response handed back, breaks a rule
+    /// (CTR-0010). Holds a fixed reason only, never the input.
+    #[error("invalid retry: {why}")]
+    InvalidRetry {
+        /// Why it was refused.
+        why: RetryRefusal,
+    },
+    /// A retried call's `inputResponses` (or one response, or a `_meta`)
+    /// as JSON text is longer than `MAX_RETRY_BYTES`.
+    #[error("retry input too large ({len} bytes)")]
+    RetryTooLarge {
+        /// The text's length in bytes.
+        len: usize,
+    },
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.
