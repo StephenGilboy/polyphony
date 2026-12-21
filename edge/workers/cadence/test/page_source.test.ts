@@ -186,6 +186,13 @@ describe("security: the source read shares the page's limit, breaker rule and lo
     for (const text of [SECRET, SLUG, KEY]) expect(lines.join("\n")).not.toContain(text);
   });
 
+  it("logs a source it can't find as an ordinary not found, without its kind or arguments", async () => {
+    const w = await pages();
+    const { records, lines } = await logsOf(() => source(w, "nothing.here", ARGS));
+    expect(records.filter((r) => String(r.reason).startsWith("page")).map((r) => [r.outcome, r.reason])).toEqual([["ok", "page:source-read:not_found"]]);
+    for (const text of ["nothing.here", SLUG]) expect(lines.join("\n")).not.toContain(text);
+  });
+
   it("is on PublicChat's entrypoint, answering bytes", async () => {
     const w = await pages();
     const answer: unknown = await new PublicChat(createExecutionContext(), w.env as never).readSource("fugue.page", ARGS, 1_000, [], RID);
