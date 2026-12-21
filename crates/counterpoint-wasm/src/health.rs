@@ -5,10 +5,13 @@
 //! history and version bounds); a value of the wrong shape is
 //! `MalformedHealthValue` naming which. TypeScript decides nothing.
 
+use std::collections::BTreeMap;
+
 use counterpoint::{
-    CallFailure, CallGate, CounterpointError, HealthEvent, HealthPolicy, HealthPolicyFields,
-    IsolateBreakers, LockdownGate, MotifHealth, MotifId, MotifStatus, ProbeAnswer, ProbeOutcome,
-    Registry, ScopeClaims, ScopeSet, ToolManifest, ToolName, ToolSpec, Transition, UnixSeconds,
+    BoundMotifs, CallFailure, CallGate, CounterpointError, HealthEvent, HealthPolicy,
+    HealthPolicyFields, IsolateBreakers, LockdownGate, MotifHealth, MotifId, MotifStatus,
+    ProbeAnswer, ProbeOutcome, Registry, ScopeClaims, ScopeSet, SnapshotUse, ToolManifest,
+    ToolName, ToolSpec, Transition, UnixSeconds,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -184,8 +187,8 @@ pub fn motif_status_for(registry_json: &str, manifest_list: Vec<String>, scopes:
 /// {"registry": Registry, "read_at": UnixSeconds}, "breakers":
 /// IsolateBreakers}`. A gate that isn't of that shape, or breakers that
 /// don't load, are `MalformedHealthValue`. A snapshot that doesn't load
-/// counts as none, so the call check refuses it as `RegistryUnavailable` in
-/// its own place in the order (after Lockdown, routing and Scope).
+/// counts as none, so the call check refuses it as `RegistryUnavailable`
+/// right after Lockdown (D-392).
 fn gate(json: &str) -> Result<ParsedGate, CounterpointError> {
     let bad = || CounterpointError::MalformedHealthValue("call gate");
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| bad())?;
@@ -212,6 +215,80 @@ fn gate(json: &str) -> Result<ParsedGate, CounterpointError> {
         snapshot,
         breakers,
     })
+}
+
+/// How usable an isolate's snapshot read at `read_at` is at `now`, and
+/// whether a read is due, with the last read attempted at
+/// `last_attempt_at`, under the policy `policy_json` (CAD-0007). Leave a
+/// time out when there is none.
+#[wasm_bindgen]
+pub fn snapshot_use(
+    read_at: Option<f64>,
+    last_attempt_at: Option<f64>,
+    now: f64,
+    policy_json: &str,
+) -> String {
+    answer(used(read_at, last_attempt_at, now, policy_json))
+}
+
+fn used(
+    read_at: Option<f64>,
+    last_attempt_at: Option<f64>,
+    now: f64,
+    policy_json: &str,
+) -> Result<SnapshotUse, CounterpointError> {
+    let read_at = read_at.map(unix_seconds).transpose()?;
+    let last_attempt_at = last_attempt_at.map(unix_seconds).transpose()?;
+    let now = unix_seconds(now)?;
+    let p = policy(policy_json)?;
+    Ok(counterpoint::snapshot_use(
+        read_at,
+        last_attempt_at,
+        now,
+        &p,
+    ))
+}
+
+/// The Motifs `from_snapshot` left out.
+#[derive(Serialize)]
+struct Built {
+    left_out: Vec<MotifId>,
+}
+
+#[wasm_bindgen]
+impl Bound {
+    /// Replaces this routing table with the one built from the registry
+    /// `registry_json`, its stored manifest texts `manifests_json` (an
+    /// object of Motif id to text) and the Motif ids the env binds
+    /// `bound_json` (CAD-0007, D-392). Answers the Motifs left out; a
+    /// refusal changes nothing.
+    pub fn from_snapshot(
+        &mut self,
+        registry_json: &str,
+        manifests_json: &str,
+        bound_json: &str,
+    ) -> String {
+        answer(self.built(registry_json, manifests_json, bound_json))
+    }
+}
+
+impl Bound {
+    fn built(
+        &mut self,
+        registry_json: &str,
+        manifests_json: &str,
+        bound_json: &str,
+    ) -> Result<Built, CounterpointError> {
+        let registry: Registry = parse(registry_json, "registry")?;
+        let manifests: BTreeMap<MotifId, String> = parse(manifests_json, "manifests")?;
+        let bound = parse::<Vec<String>>(bound_json, "bound motifs")?
+            .into_iter()
+            .map(MotifId::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        let (motifs, left_out) = BoundMotifs::from_snapshot(&registry, &manifests, &bound);
+        self.0 = motifs;
+        Ok(Built { left_out })
+    }
 }
 
 /// A call gate as `gate` read it.

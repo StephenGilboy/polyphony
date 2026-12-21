@@ -16,6 +16,7 @@ import type { CallContext } from "./generated/call_context.ts";
 import type { ChatCallContext } from "./generated/chat_call_context.ts";
 import type { MotifHealth } from "./generated/motif_health.ts";
 import type { IsolateBreakers } from "./generated/motif_health_breakers.ts";
+import type { SnapshotUse } from "./generated/motif_health_snapshot_use.ts";
 import type { CallFailure } from "./generated/motif_health_call_failure.ts";
 import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.ts";
 import type { HealthPolicy } from "./generated/motif_health_policy.ts";
@@ -82,6 +83,9 @@ export type { RetryInput } from "./generated/elicit_retry_input.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
 export type { MotifHealth, MotifState, Reason } from "./generated/motif_health.ts";
 export type { IsolateBreaker, IsolateBreakers, OpenBreaker } from "./generated/motif_health_breakers.ts";
+export type { SnapshotUse } from "./generated/motif_health_snapshot_use.ts";
+/** How usable an isolate's registry snapshot is (CAD-0007). */
+export type SnapshotFreshness = SnapshotUse["freshness"];
 export type { CallFailure } from "./generated/motif_health_call_failure.ts";
 export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.ts";
 export type { HealthPolicy } from "./generated/motif_health_policy.ts";
@@ -231,6 +235,8 @@ export function lastUsedDue(lastWritten: number | undefined, now: number): Resul
 /** Bound Motifs at the Gateway: one accepted manifest per Motif binding. */
 export class BoundMotifs {
   readonly #accepted: [string, string][] = [];
+  /** The snapshot this table was built from (fromSnapshot), replayed after a reset. */
+  #snapshot: [string, string, string] | undefined;
   readonly #live: Live<raw.Bound>;
 
   /** This instance's handle, or undefined for a receiver the constructor didn't make. */
@@ -241,9 +247,39 @@ export class BoundMotifs {
   constructor() {
     this.#live = rt.live(() => {
       const bound = new raw.Bound();
+      const snap = this.#snapshot;
+      if (snap !== undefined) bound.from_snapshot(snap[0], snap[1], snap[2]);
       for (const [binding, manifest] of this.#accepted) bound.accept_manifest(binding, manifest);
       return bound;
     });
+  }
+
+  /**
+   * The routing table an isolate builds from its registry snapshot
+   * (CAD-0007, D-392): for each Motif id in `bound` (the Motifs the env
+   * binds), the stored text in `manifests` (Motif id to text) is accepted
+   * only when its digest equals the registry's and Counterpoint accepts it.
+   * Counterpoint decides; `leftOut` names the Motifs it left out, for the
+   * log. A Motif the registry holds no digest for is simply absent.
+   */
+  static fromSnapshot(registry: Registry, manifests: Readonly<Record<string, string>>, bound: readonly string[]): Result<{ motifs: BoundMotifs; leftOut: string[] }> {
+    const r = objectText(registry);
+    if (r === undefined || manifests === null || typeof manifests !== "object" || Array.isArray(manifests) || !Array.isArray(bound)) return fail(MALFORMED);
+    const entries = Object.entries(manifests) as [string, unknown][];
+    const ids = [...bound] as unknown[];
+    const problem = firstProblem(...entries.map(([m]) => rt.check(m)), ...ids.map((m) => rt.check(m)));
+    if (problem) return fail(problem);
+    // A text that can't go to Rust (over the manifest limit, not well-formed) counts as missing,
+    // so Rust leaves out only that Motif, as it would any text it can't accept.
+    const texts = entries.filter(([, t]) => !rt.check(t, "manifest"));
+    const m = json(Object.fromEntries(texts));
+    const b = json(ids);
+    if (m === undefined || b === undefined) return fail(MALFORMED);
+    const out = new BoundMotifs();
+    const built = rt.call<{ left_out: string[] }>(() => out.#live.get().from_snapshot(r, m, b));
+    if (!built.ok) return built;
+    out.#snapshot = [r, m, b];
+    return ok({ motifs: out, leftOut: built.value.left_out });
   }
 
   /** Binds a Tool manifest to the Motif its binding name stands for. A refusal binds nothing. */
@@ -360,6 +396,14 @@ function gateText(gate: CallGate): string | undefined {
     snapshot: snap === undefined ? null : { registry: snap.registry, read_at: snap.readAt },
     breakers: gate.breakers,
   });
+}
+
+/** How usable an isolate's registry snapshot read at `readAt` is at `now`, and whether a read is due, given the last read attempted at `lastAttemptAt` (CAD-0007). Pass null or undefined for a time there isn't. */
+export function snapshotUse(readAt: number | null | undefined, lastAttemptAt: number | null | undefined, now: number, policy: HealthPolicy): Result<SnapshotUse> {
+  const p = objectText(policy);
+  const time = (t: number | null | undefined) => t === null || t === undefined || isTime(t);
+  if (p === undefined || !time(readAt) || !time(lastAttemptAt) || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.snapshot_use(readAt ?? undefined, lastAttemptAt ?? undefined, now, p));
 }
 
 /** Folds one event into a Motif's health at `now`: its new health and the transition it made, if any. */

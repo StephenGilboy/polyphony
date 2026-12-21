@@ -2,10 +2,12 @@
 // one per environment, reached as env.REGISTRY.getByName(REGISTRY_OBJECT).
 // RPC methods only: no fetch(), no alarm, no route (security 3).
 //
-// State is one value in the SQLite-backed synchronous key-value API. Each
-// method reads it, computes the new registry in memory and writes it once,
-// with no await in between, so a call replaces the whole snapshot or leaves
-// it as it was (security 7). Every health decision is Counterpoint's: the
+// State is the registry value plus, per Motif, the text of its last
+// accepted manifest (`manifest:<motif>`, CAD-0007, D-392), in the
+// SQLite-backed synchronous key-value API. Each method reads, computes the
+// new registry in memory and writes inside one transactionSync, with no
+// await in between, so a call replaces the registry and its texts together
+// or leaves them as they were (security 7, D-392). Every health decision is Counterpoint's: the
 // object judges raw probe answers itself (judgeProbe) and folds them
 // (registryApply), so a caller can't hand it an outcome or a digest
 // (FU-254). Nothing is ever removed: an unbound Motif keeps its last state.
@@ -27,6 +29,8 @@ import { cadenceLog, logCadence } from "../log.ts";
 /** The one registry object's name in each environment's namespace. */
 export const REGISTRY_OBJECT = "registry";
 const KEY = "registry";
+/** The key of a Motif's last accepted manifest text. */
+const manifestKey = (motif: string): string => `manifest:${motif}`;
 const EMPTY: Registry = { version: 0, motifs: {}, history: [] };
 const ACTIONS = new Set(["Disable", "Enable"]);
 const VIAS = new Set(["Tool", "CommandLine"]);
@@ -47,9 +51,15 @@ function nowSecs(): number {
 }
 
 export class MotifRegistry extends DurableObject<Record<string, unknown>> {
-  /** The whole registry, in one call (acceptance 5). */
-  snapshot(): { registry: Registry } {
-    return { registry: this.#read() };
+  /** The whole registry and the text of each Motif's last accepted manifest, in one call (acceptance 5; CAD-0007). */
+  snapshot(): { registry: Registry; manifests: Record<string, string> } {
+    const registry = this.#read();
+    const manifests: Record<string, string> = {};
+    for (const motif of Object.keys(registry.motifs).sort()) {
+      const text = this.ctx.storage.kv.get(manifestKey(motif));
+      if (typeof text === "string") manifests[motif] = text;
+    }
+    return { registry, manifests };
   }
 
   /**
@@ -66,19 +76,31 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
     const before = this.#read();
     let registry = before;
     const transitions: { motif: string; transition: Transition }[] = [];
+    // Texts to store: only those Counterpoint just accepted whose digest is new, or whose text is missing (D-392).
+    const texts = new Map<string, string>();
     for (const binding of Object.keys(answers).sort()) {
       const motif = this.#boundMotif(binding);
-      const outcome = motif === undefined ? undefined : judgeProbe(motif, answers[binding] as ProbeAnswer, policy);
+      const answer = answers[binding] as ProbeAnswer;
+      const outcome = motif === undefined ? undefined : judgeProbe(motif, answer, policy);
       if (outcome !== undefined && !outcome.ok && outcome.error.type === "InvalidHealthPolicy") return this.#policyRefused();
       const applied = motif !== undefined && outcome?.ok ? registryApply(registry, motif, { Probe: outcome.value }, now, policy) : undefined;
       if (applied === undefined || !applied.ok) {
         this.#line(skippedBindingLine(binding));
         continue;
       }
+      const m = motif as string;
+      const accepted = outcome?.ok && typeof outcome.value === "object" && "Accepted" in outcome.value;
+      const text = accepted && typeof answer === "object" && answer !== null && "Answered" in answer ? answer.Answered.text : undefined;
+      if (text !== undefined && (registry.motifs[m]?.digest !== applied.value.registry.motifs[m]?.digest || this.ctx.storage.kv.get(manifestKey(m)) === undefined)) texts.set(m, text);
       registry = applied.value.registry;
-      if (applied.value.transition !== null) transitions.push({ motif: motif as string, transition: applied.value.transition });
+      if (applied.value.transition !== null) transitions.push({ motif: m, transition: applied.value.transition });
     }
-    if (registry.version !== before.version) this.#write(registry);
+    if (registry.version !== before.version || texts.size > 0) {
+      this.ctx.storage.transactionSync(() => {
+        if (registry.version !== before.version) this.#write(registry);
+        for (const [m, text] of texts) this.ctx.storage.kv.put(manifestKey(m), text);
+      });
+    }
     return { ok: true, transitions };
   }
 

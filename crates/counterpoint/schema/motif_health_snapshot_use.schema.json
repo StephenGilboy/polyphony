@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SnapshotUse",
+  "description": "What an isolate does with its snapshot now: how usable it is, and\nwhether to read the registry again.",
+  "type": "object",
+  "properties": {
+    "freshness": {
+      "description": "How usable the snapshot is.",
+      "$ref": "#/$defs/SnapshotFreshness"
+    },
+    "read_due": {
+      "description": "Whether a read of the registry is due: the snapshot isn't fresh and\nno read was attempted in the last `snapshot_fresh_secs` (a failed\nread keeps the old snapshot and waits a fresh period).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "freshness",
+    "read_due"
+  ],
+  "$defs": {
+    "SnapshotFreshness": {
+      "description": "How usable an isolate's registry snapshot is at a moment.",
+      "oneOf": [
+        {
+          "description": "Read less than `snapshot_fresh_secs` ago: use it as it is.",
+          "type": "string",
+          "const": "Fresh"
+        },
+        {
+          "description": "Older, but not older than `snapshot_max_age_secs`: still usable,\nand a new read is wanted.",
+          "type": "string",
+          "const": "Stale"
+        },
+        {
+          "description": "None, read after now, or older than `snapshot_max_age_secs`: Tool\ncalls are refused (`RegistryUnavailable`) and nothing is listed.",
+          "type": "string",
+          "const": "Unusable"
+        }
+      ]
+    }
+  }
+}

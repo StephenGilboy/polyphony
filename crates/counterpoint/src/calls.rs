@@ -10,7 +10,10 @@ use std::collections::btree_map::Entry;
 
 use crate::claims::{ClaimsFields, Issuer, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
-use crate::health::{HealthPolicy, IsolateBreakers, Registry, routable};
+use crate::health::{
+    HealthPolicy, IsolateBreakers, ManifestDigest, Registry, SnapshotFreshness, routable,
+    snapshot_use,
+};
 use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
 use crate::policy::check_held_scopes;
@@ -201,6 +204,41 @@ impl BoundMotifs {
         Self::default()
     }
 
+    /// The routing table an isolate builds from its registry snapshot
+    /// (CAD-0007, D-392): for each Motif in `bound` (the Motif ids the
+    /// isolate's env binds) that `registry` holds a digest for, the stored
+    /// text in `manifests` is accepted only when it parses, its
+    /// [`ManifestDigest`] equals the registry's, and
+    /// [`BoundMotifs::accept_manifest`] takes it. Each such Motif that
+    /// fails is left out and named in the second value, so the caller only
+    /// logs. A Motif with no digest (never accepted, D-160) is simply
+    /// absent: nothing names its Tools, so they are unknown to everyone.
+    pub fn from_snapshot(
+        registry: &Registry,
+        manifests: &BTreeMap<MotifId, String>,
+        bound: &[MotifId],
+    ) -> (Self, Vec<MotifId>) {
+        let mut out = Self::new();
+        let mut left_out = Vec::new();
+        let mut ids: Vec<&MotifId> = bound.iter().collect();
+        ids.sort();
+        ids.dedup();
+        for motif in ids {
+            let Some(judged) = registry.motif(motif).and_then(|h| h.digest()) else {
+                continue;
+            };
+            let accepted = manifests
+                .get(motif)
+                .and_then(|text| ToolManifest::from_json(text).ok())
+                .filter(|m| &ManifestDigest::of(m) == judged)
+                .is_some_and(|m| out.accept_manifest(motif.clone(), m).is_ok());
+            if !accepted {
+                left_out.push(motif.clone());
+            }
+        }
+        (out, left_out)
+    }
+
     /// Binds `manifest` to the Motif id `binding` (from
     /// [`motif_for_binding`]), refusing, in this order:
     /// - a binding or a manifest named `cadence` (`ReservedMotif`, D-61),
@@ -372,11 +410,14 @@ impl BoundMotifs {
     /// every later one:
     ///
     /// 1. Lockdown: `LockedDown`.
-    /// 2. A Tool [`BoundMotifs::route`] doesn't find: `UnknownTool`.
-    /// 3. A Scope the token doesn't hold: `ScopeNotGranted` for a Public
+    /// 2. No snapshot: `RegistryUnavailable`, since the routing table comes
+    ///    from the snapshot and there is nothing to route against (D-392).
+    /// 3. A Tool [`BoundMotifs::route`] doesn't find: `UnknownTool`.
+    /// 4. A Scope the token doesn't hold: `ScopeNotGranted` for a Public
     ///    Scope, `UnknownTool` otherwise (D-196), the same in every state.
-    /// 4. Availability: no snapshot, one read after `now`, or one older than
-    ///    `snapshot_max_age_secs` is `RegistryUnavailable`; a Motif absent
+    /// 5. Availability: a snapshot [`snapshot_use`] calls unusable (read
+    ///    after `now`, or older than `snapshot_max_age_secs`) is
+    ///    `RegistryUnavailable`; a Motif absent
     ///    from the snapshot (D-160) or not routable, or whose breaker in this
     ///    isolate doesn't let the call through, is `MotifUnavailable`, with
     ///    no state or reason.
@@ -394,18 +435,17 @@ impl BoundMotifs {
         if gate.lockdown == LockdownGate::LockedDown {
             return Err(CounterpointError::LockedDown);
         }
+        // With no snapshot there is nothing to route against (D-392): the
+        // same answer for every name and token.
+        let (registry, read_at) = gate
+            .snapshot
+            .ok_or(CounterpointError::RegistryUnavailable)?;
         let (motif, spec) = self.route(tool)?;
         if !ctx.token_scopes.allows(spec.required_scope()) {
             return Err(missing_scope(spec));
         }
-        let (registry, read_at) = gate
-            .snapshot
-            .ok_or(CounterpointError::RegistryUnavailable)?;
-        let fresh = now
-            .get()
-            .checked_sub(read_at.get())
-            .is_some_and(|age| age <= p.snapshot_max_age_secs());
-        if !fresh {
+        let usable = snapshot_use(Some(read_at), None, now, p).freshness;
+        if usable == SnapshotFreshness::Unusable {
             return Err(CounterpointError::RegistryUnavailable);
         }
         let up = registry.motif(motif).is_some_and(|h| routable(h.state()));
