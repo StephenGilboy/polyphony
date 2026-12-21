@@ -4,8 +4,12 @@
 
 #[cfg(test)]
 mod elicitation_entry_points {
+    use counterpoint::MAX_RETRY_BYTES;
     use counterpoint::{MAX_INPUT_REQUIRED_BYTES, ToolResult, mcp_input_required as render};
-    use counterpoint_wasm::{check_input_required, mcp_input_required};
+    use counterpoint_wasm::{
+        check_answers, check_input_required, form_elicitation_declared, mcp_input_required,
+        read_retry,
+    };
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -37,6 +41,13 @@ mod elicitation_entry_points {
         fn any_input_gives_an_envelope_and_nothing_panics(s in any::<String>()) {
             prop_assert!(envelope(&check_input_required(&s))["ok"].is_boolean());
             prop_assert!(envelope(&mcp_input_required(&s))["ok"].is_boolean());
+        }
+
+        #[test]
+        fn the_retry_exports_give_an_envelope_for_any_input(a in any::<String>(), b in any::<String>()) {
+            prop_assert!(envelope(&read_retry(&a, &b))["ok"].is_boolean());
+            prop_assert!(envelope(&check_answers(&a, &b))["ok"].is_boolean());
+            prop_assert!(envelope(&form_elicitation_declared(&a))["ok"].is_boolean());
         }
 
         #[test]
@@ -97,6 +108,47 @@ mod elicitation_entry_points {
         assert_eq!(
             v["error"]["detail"]["len"],
             json!(MAX_INPUT_REQUIRED_BYTES + 1)
+        );
+    }
+
+    #[test]
+    fn a_retry_is_read_and_its_answer_checked_against_the_form() {
+        let r = envelope(&read_retry(
+            "req-1",
+            r#"{"confirm":{"action":"accept","content":{"confirm":true,"extra":1}},"x":{"role":"a"}}"#,
+        ));
+        assert_eq!(r["ok"], json!(true));
+        let response = r["value"]["responses"]["confirm"].to_string();
+        let form: Value = serde_json::from_str(&form("Publish")).unwrap();
+        let form = form["requests"]["confirm"].to_string();
+        let a = envelope(&check_answers(&form, &response));
+        assert_eq!(
+            a["value"],
+            json!({"outcome": "accepted", "values": {"confirm": true}})
+        );
+    }
+
+    #[test]
+    fn form_elicitation_is_declared_only_by_a_form_capability() {
+        let caps = |e: &str| {
+            format!(r#"{{"io.modelcontextprotocol/clientCapabilities":{{"elicitation":{e}}}}}"#)
+        };
+        assert_eq!(
+            envelope(&form_elicitation_declared(&caps("{}")))["value"],
+            json!(true)
+        );
+        assert_eq!(
+            envelope(&form_elicitation_declared(&caps(r#"{"url":{}}"#)))["value"],
+            json!(false)
+        );
+        assert_eq!(
+            envelope(&form_elicitation_declared("not json"))["value"],
+            json!(false)
+        );
+        let big = " ".repeat(MAX_RETRY_BYTES + 1);
+        assert_eq!(
+            envelope(&form_elicitation_declared(&big))["error"]["type"],
+            json!("RetryTooLarge")
         );
     }
 }
