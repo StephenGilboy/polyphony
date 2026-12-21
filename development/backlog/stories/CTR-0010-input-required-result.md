@@ -15,6 +15,7 @@ paths:
   - crates/counterpoint/src/panels/answer.rs
   - crates/counterpoint/src/panels.rs
   - crates/counterpoint/src/elicitation.rs
+  - crates/counterpoint/src/elicitation_answers.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/src/error.rs
   - crates/counterpoint/tests/elicitation*.rs
