@@ -11,7 +11,7 @@ mod panels_plan_properties {
         CONTRACT_VERSION, HealthEvent, HealthPolicy, HealthPolicyFields, ManifestDigest, MotifId,
         MotifState, OwnerAction, OwnerVia, PageBlock, PageBlocks, PagePlace, PagePlan,
         PanelVocabulary, PlanItem, ProbeOutcome, Reason, Registry, Scope, ScopeSet, ToolManifest,
-        UnixSeconds, Viewer, plan_page,
+        UnixSeconds, Viewer, plan_page, plan_page_source,
     };
     use proptest::prelude::*;
     use serde_json::json;
@@ -233,6 +233,19 @@ mod panels_plan_properties {
                         }
                     }
                 }
+            }
+        }
+
+        /// CAD-0011: a source is planned exactly when an ordinary Panel of the
+        /// same Motif and Scope would be shown, and no other kind ever is.
+        #[test]
+        fn a_source_is_planned_exactly_when_its_motifs_panel_would_be_shown(w in world(), slug in "[a-z0-9]{1,8}", b in block()) {
+            let args = json!({"slug": slug});
+            let ordinary = PageBlock::Panel { kind: "fugue.read".into(), args: args.clone() };
+            let planned = plan_page_source("fugue.page", &args.to_string(), &viewer(&w), &w.live, &w.registry);
+            prop_assert_eq!(planned.is_some(), shown(&ordinary, &w));
+            if let PageBlock::Panel { kind, args } = b {
+                prop_assert_eq!(plan_page_source(&kind, &args.to_string(), &viewer(&w), &w.live, &w.registry), None);
             }
         }
 
