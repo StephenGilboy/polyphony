@@ -54,9 +54,10 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
     // FUG-0011: Responses open in local and staging, closed in production; the
-    // issuer and Owner SubjectId are the deploy's placeholders (local: .dev.vars).
+    // issuer, Owner SubjectId and config are the deploy's placeholders (local: .dev.vars).
     const responses = { FUGUE_RESPONSES: env === "production" ? "closed" : "open" };
-    const deployed = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}" };
+    // FUG-0011 PR 3: FUGUE_CONFIG is the deploy's {{fugue-config}} (local: .dev.vars).
+    const deployed = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FUGUE_CONFIG: "{{fugue-config}}" };
     expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...responses, ...deployed });
     // Exactly D1 `DB`, R2 `POSTS` and the Queue producer `MODERATION` (FUG-0005), named for <env>; nothing else.
     const level = env ?? "local";

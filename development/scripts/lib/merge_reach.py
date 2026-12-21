@@ -23,7 +23,14 @@ holds the deploy token.
 
 Followed: static `import ... from`, `import "x"`, `export ... from`,
 `import("x")` and `require("x")` with literal relative specifiers, through
-every code file reached, wherever it lives. JSON imports are data, not code,
+every code file reached, wherever it lives. A bare `@polyphony/<name>`
+specifier is followed to the workspace package of that name under
+`edge/packages/` or `edge/workers/`, through the string its package.json
+`exports` maps that subpath to (FUG-0011 PR 3: the deploy reads Fugue's
+config with Fugue's own loader, which imports @polyphony/wasm-runtime); any
+other bare specifier, or a workspace one without such an entry, is refused.
+An import into a KNOWN_BUILT folder (git-ignored WASM glue) reaches the src/
+of the crate it is built from, whether or not the build is present. JSON imports are data, not code,
 and are not followed. Rust: a `cargo build|run ... -p <crate>` in a root
 (a JavaScript argument list or a shell line) reaches the `src/` of
 `crates/<crate>` and of each `path =` dependency, since those are compiled
@@ -36,6 +43,8 @@ run as `python3 -I`.
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -67,6 +76,64 @@ NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
 KNOWN_DYNAMIC = {
     "development/live/lib/runner.mjs": "development/live/<folder>/index.mjs, each a root",
 }
+# Git-ignored build output a reached file imports, as `folder: crate`: the
+# WASM glue check.sh's edge-wasm step builds from crates/<crate> (setup.sh
+# --workers runs it in the jobs that deploy). The folder is absent from a
+# fresh checkout or a `git archive` tree, so an import into it is never
+# followed as a file: it reaches the crate's src/ and its path dependencies'
+# instead, like a `cargo -p` (FUG-0011 PR 3).
+KNOWN_BUILT = {
+    "edge/packages/fugue/wasm": "fugue-wasm",
+}
+
+
+WORKSPACE = "@polyphony/"
+
+
+def _workspace(root: Path) -> dict[str, Path | None]:
+    """Each workspace package's name -> its folder (edge/packages/*,
+    edge/workers/*); None for a name two packages claim, so neither is
+    followed."""
+    out: dict[str, Path | None] = {}
+    for manifest in sorted([*root.glob("edge/packages/*/package.json"), *root.glob("edge/workers/*/package.json")]):
+        try:
+            name = json.loads(manifest.read_text(encoding="utf-8")).get("name")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(name, str) and name.startswith(WORKSPACE):
+            out[name] = None if name in out else manifest.parent
+    return out
+
+
+def _resolve_workspace(packages: dict[str, Path | None], spec: str) -> Path | None:
+    """`@polyphony/<name>[/sub]` -> the file its package.json `exports` maps
+    `.` (or `./sub`) to, when that is a plain string naming a file in the
+    package; None otherwise."""
+    parts = spec.split("/")
+    name, sub = "/".join(parts[:2]), "/".join(parts[2:])
+    folder = packages.get(name)
+    if folder is None:
+        return None
+    try:
+        exports = json.loads((folder / "package.json").read_text(encoding="utf-8")).get("exports")
+    except (OSError, ValueError, AttributeError):
+        return None
+    target = exports.get(f"./{sub}" if sub else ".") if isinstance(exports, dict) else None
+    if not isinstance(target, str) or not target.startswith("./"):
+        return None
+    p = (folder / target).resolve()
+    return p if p.is_file() and p.is_relative_to(folder.resolve()) else None
+
+
+def _built_crate(root: Path, f: Path, spec: str) -> str | None:
+    """The crate a relative import's KNOWN_BUILT folder is built from, or
+    None when the import points anywhere else."""
+    target = Path(os.path.normpath(f.parent / spec))
+    try:
+        folder = target.parent.relative_to(root).as_posix()
+    except ValueError:
+        return None
+    return KNOWN_BUILT.get(folder)
 
 
 def _resolve(f: Path, spec: str) -> Path | None:
@@ -125,6 +192,7 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             for name in CARGO.findall(text):
                 rust |= _crate_files(root, name, problems, f.relative_to(root).as_posix())
     seen: set[Path] = set()
+    packages = _workspace(root)
     while stack:
         f = stack.pop()
         if f in seen:
@@ -138,8 +206,21 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             spec = m.group(2)
             if spec.startswith("node:"):
                 continue
+            if spec.startswith(WORKSPACE):
+                w = _resolve_workspace(packages, spec)
+                if w is None:
+                    problems.append(f"{rel}: workspace import {spec!r} names no package export that is a file")
+                elif w.suffix in CODE:
+                    stack.append(w)
+                else:
+                    problems.append(f"{rel}: workspace import {spec!r} is not code, so it can't be followed")
+                continue
             if not spec.startswith("."):
                 problems.append(f"{rel}: bare import {spec!r} can't be followed")
+                continue
+            built = _built_crate(root, f, spec)
+            if built is not None:
+                rust |= _crate_files(root, built, problems, rel)
                 continue
             r = _resolve(f, spec)
             if r is None:

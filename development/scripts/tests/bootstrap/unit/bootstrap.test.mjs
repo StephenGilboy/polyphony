@@ -8,6 +8,19 @@ import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
+test("given the token specs, both deploy tokens can make and change Queues, and the plan and drift tokens read them (FUG-0011 PR 3: Fugue's Queue)", () => {
+  const s = tokenSpecs();
+  const names = (k) => s[k].permissions.map((p) => p.name);
+  for (const k of ["polyphony-deploy-staging", "polyphony-deploy-production"]) {
+    assert.ok(names(k).includes("Queues Write"), k);
+    assert.equal(s[k].permissions.find((p) => p.name === "Queues Write").scope, "account", k);
+  }
+  for (const k of ["polyphony-plan-readonly-production", "polyphony-drift-readonly"]) {
+    assert.ok(names(k).includes("Queues Read"), k);
+    assert.ok(!names(k).includes("Queues Write"), k);
+  }
+});
+
 test("given AWS's published SigV4 example (GET object), the signature matches", () => {
   // docs.aws.amazon.com, "Signature Calculations for the Authorization Header", GET Object example.
   const h = signV4({

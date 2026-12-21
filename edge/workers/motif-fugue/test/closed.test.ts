@@ -83,6 +83,7 @@ describe("security: given Responses closed, when any readers' Tool is called", (
     const m = readerFugue(new FakeQueue(), { FUGUE_RESPONSES: "closed" });
     const { line, raw } = await asReaderLogged(m, "fugue.respond", response({ text: "A distinctive kohlrabi thought." }));
     expect(line["reason"]).toBe("closed");
+    expect(line["outcome"]).toBe("refused");
     expect(line["subject"] ?? null).toBeNull();
     expect(line["grant_id"] ?? null).toBeNull();
     expect(raw).not.toContain("kohlrabi");
@@ -124,6 +125,16 @@ describe("security: FUGUE_RESPONSES is open only when it says exactly open", () 
   });
 });
 
+/** A ToolResult with each latest page's cursor replaced by a marker that says one was there. */
+function withoutCursor(r: { kind: string }): unknown {
+  return JSON.parse(JSON.stringify(r), (key, value: unknown) => {
+    if (key !== "text" || typeof value !== "string" || !value.includes('"cursor"')) return value;
+    const answer = JSON.parse(value) as { body?: { cursor?: unknown } };
+    if (answer.body !== undefined && typeof answer.body.cursor === "string" && answer.body.cursor.length > 0) answer.body.cursor = "<a cursor>";
+    return JSON.stringify(answer);
+  });
+}
+
 describe("given Responses closed, reading and the Owner's Tools", () => {
   it("answer the same as with Responses open", async () => {
     await publishAnswerable();
@@ -134,7 +145,8 @@ describe("given Responses closed, reading and the Owner's Tools", () => {
       const a = await call(open, tool, args);
       const b = await call(closed, tool, args);
       expect(b.kind, tool).toBe("ok");
-      expect(b, tool).toEqual(a);
+      // fugue.latest's cursor carries the second it was made, so two calls can straddle a second under load: compare without it, and check both carry one.
+      expect(withoutCursor(b), tool).toEqual(withoutCursor(a));
     }
     const owner = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] }));
     const past = { published: "2026-01-01T10:00:00Z", updated: "2026-01-02T09:30:00Z" };

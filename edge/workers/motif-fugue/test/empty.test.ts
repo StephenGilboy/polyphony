@@ -63,6 +63,11 @@ describe("security: given an index missing above floor 0 (lost, not never publis
     expect(await call(fugueWith(), "fugue.read", { slug: "first-post" })).toEqual(UNAVAILABLE);
   });
 
+  it("when fugue.search is called, then unavailable, never no hits", async () => {
+    await lose();
+    expect(await call(fugueWith(), "fugue.search", { words: "first" })).toEqual(UNAVAILABLE);
+  });
+
   it("then the log names index-missing", async () => {
     await lose();
     const { line } = await callLogged(fugueWith(), "fugue.latest");
