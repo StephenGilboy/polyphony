@@ -47,9 +47,9 @@ security:
   - "Given a Post index presented as a Page index or the reverse (same key, other tag), when verified, then it is refused"
   - "Given fugue.page with both or neither of slug and slot, or an unknown Slot, when called, then it answers invalid_arguments and reads nothing"
 tasks:
-  - "PR 1: the Page and its rules (fugue.page Panel kind as page source; fugue-core Page, check_page, printer, Block and Panel diff; wasm/TS)"
-  - "PR 2a: the signed Page index and Slots (pure and wasm)"
-  - "PR 2b: migration, the six Owner Tools, the deploy D1 check list (Stephen's merge: deploy path)"
+  - "PR 1: the Page and its rules (fugue.page Panel kind as page source; fugue-core Page, check_page, printer, Block and Panel diff)"
+  - "PR 2a: the signed Page index and Slots (pure Rust)"
+  - "PR 2b: the wasm and TS bindings for Page drafts, diffs and the Page index, migration, the six Owner Tools, the deploy D1 check list (Stephen's merge: deploy path)"
   - "PR 3: the public fugue.page Tool, Cadence test lists, staging live check"
 ---
 
