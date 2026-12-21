@@ -18,6 +18,13 @@ export const AUTHORITY_TIMEOUT_MS = 5_000;
  */
 export const REGISTRY_READ_TIMEOUT_MS = 2_000;
 
+/**
+ * The most different reads one page read makes (CAD-0011): a page's Panels
+ * past it are failed without a call, so one Page can't fan out without
+ * bound. Eight answers also bound what one isolate holds at once.
+ */
+export const MAX_PAGE_READS = 8;
+
 /** The least time between two fetches of the Access team's certs, when an assertion names a key Cadence hasn't seen. */
 export const CERTS_REFETCH_MS = 60_000;
 

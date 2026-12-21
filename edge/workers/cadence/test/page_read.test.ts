@@ -12,7 +12,7 @@ import { PublicChat } from "../src/index.ts";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { logsOf } from "./helpers.ts";
 import { answered, disable, manifestOf, probe, resetClock } from "./registry/states.ts";
-import { GOOD, LATEST, MANIFESTS, PROFILE, RID, SECRET, SLUG, after, ends, err, ok, own, page, panel, post, read, world } from "./page_read_world.ts";
+import { GOOD, LATEST, MANIFESTS, ONLINE, PROFILE, RID, SECRET, SLUG, after, ends, err, ok, own, page, panel, post, read, world } from "./page_read_world.ts";
 
 afterEach(resetClock);
 
@@ -84,7 +84,7 @@ describe("given a Page with Panels of two Motifs", () => {
 
 describe("given a Motif that isn't taking calls", () => {
   it("when it is Disabled, then its Panel fails at once, uncontacted, and its state is in the answer", async () => {
-    const w = await world({}, probe(MANIFESTS), probe(MANIFESTS), disable("fugue"));
+    const w = await world({}, ...ONLINE, disable("fugue"));
     const a = await read(w, page(LATEST, PROFILE));
     expect(ends(a)).toEqual(["failed:motif_unavailable", "answered:ok"]);
     expect(a.motifs).toEqual({ fugue: "Disabled", tonic: "Online" });
@@ -93,7 +93,7 @@ describe("given a Motif that isn't taking calls", () => {
 
   it("when it is Offline, then the same, saying Offline", async () => {
     const down = { ...MANIFESTS, MOTIF_FUGUE: "TransportFailed" as const };
-    const w = await world({}, probe(MANIFESTS), probe(MANIFESTS), probe(down), probe(down), probe(down));
+    const w = await world({}, ...ONLINE, probe(down), probe(down), probe(down));
     const a = await read(w, page(LATEST));
     expect(ends(a)).toEqual(["failed:motif_unavailable"]);
     expect(a.motifs).toEqual({ fugue: "Offline" });

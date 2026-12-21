@@ -1,5 +1,6 @@
 // CAD-0011 PR 1, security: what a Page, a Motif or a stopped site can make
 // the page read do. Boundaries B25 (composed pages), B3 (Motifs) and B5.
+import { env as workerEnv } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { snapshotFor } from "../src/shell/registry/snapshot.ts";
@@ -103,6 +104,7 @@ describe("security: bad requests and a Cadence that can't serve", () => {
   it.each<[string, Record<string, unknown>, unknown]>([
     ["an unknown environment", { POLYPHONY_ENVIRONMENT: "prod" }, { problem: "unavailable" }],
     ["no issuer", { CADENCE_ISSUER: undefined }, { problem: "unavailable" }],
+    ["no signing key", { CADENCE_SIGNING_KEY: undefined }, { problem: "unavailable" }],
     ["no Health policy", { CADENCE_HEALTH_POLICY: undefined }, { lockdown: "off", problem: "unavailable" }],
   ])("given %s, then the page read is unavailable and no Motif is contacted", async (_, overrides, want) => {
     const w = await world(overrides);
@@ -110,8 +112,9 @@ describe("security: bad requests and a Cadence that can't serve", () => {
     expect(w.calls()).toBe(0);
   });
 
-  it("given no signing key, then the plan and states come back and every read is failed", async () => {
-    const w = await world({ CADENCE_SIGNING_KEY: undefined });
+  it("given a signing key the verifying keys don't hold, then the plan and states come back and every read is failed", async () => {
+    const jwk = JSON.parse(workerEnv["CADENCE_SIGNING_KEY"] as string) as Record<string, string>;
+    const w = await world({ CADENCE_SIGNING_KEY: JSON.stringify({ ...jwk, kid: "another-key" }) });
     const a = await read(w, page(PROFILE, LATEST));
     expect(ends(a)).toEqual(["failed:unavailable", "failed:unavailable"]);
     expect(a.motifs).toEqual({ tonic: "Online", fugue: "Online" });
@@ -192,6 +195,20 @@ describe("security: the page's own limit (D-327, D-394)", () => {
   });
 });
 
+describe("security: a read is only made when it can be", () => {
+  it("given the page's time ran out while its limit was asked, then the reads are failed and no Motif is contacted", async () => {
+    const w = await world({ GRANT_LIMIT: { limit: async () => (advance(1_000), { success: true }) } });
+    expect(ends(await read(w, page(PROFILE, LATEST), 500))).toEqual(["failed:deadline", "failed:deadline"]);
+    expect(w.calls()).toBe(0);
+  });
+
+  it("given a Motif whose manifest was never accepted, then its Panel is failed, not refused, so no Copy is deleted", async () => {
+    const w = await world({}, probe({ ...MANIFESTS, MOTIF_FUGUE: "TransportFailed" }));
+    expect(ends(await read(w, page(LATEST, PROFILE)))).toEqual(["failed:unrouted", "answered:ok"]);
+    expect(w.fugue.calls).toEqual([]);
+  });
+});
+
 describe("security: a hostile Motif answer", () => {
   it.each<[string, () => Promise<string>, string]>([
     ["throws with internal detail", async () => Promise.reject(new Error(SECRET)), "failed:transport"],
@@ -239,10 +256,11 @@ describe("security: the page read and the breaker /mcp shares (D-60, D-394)", ()
     expect(w.fugue.calls.length).toBe(before);
   });
 
-  it("given one read that throws beside one that is answered, then the page counts as an answer", async () => {
+  it("given one read that throws beside one that is answered, in either order, then the page counts as an answer", async () => {
     const w = await world();
     w.fugue.answer = (tool) => (tool === "fugue.latest" ? throws() : ok(GOOD[tool]));
     for (let i = 0; i < OPEN_AFTER * 2; i++) expect(ends(await read(w, page(LATEST, post("a"))))).toEqual(["failed:transport", "answered:ok"]);
+    for (let i = 0; i < OPEN_AFTER * 2; i++) expect(ends(await read(w, page(post("a"), LATEST)))).toEqual(["answered:ok", "failed:transport"]);
   });
 
   it("given a breaker past its cool-down, then a page's timeout neither closes nor reopens it", async () => {
@@ -299,6 +317,28 @@ describe("security: the page never harms the registry read /mcp shares", () => {
     expect(await call).toContain("called");
     expect(w.reads.count).toBe(1);
     await Promise.all(w.waits);
+  });
+
+  it("given pages that each give up before the read does, then none abandons it and an MCP call still gets it", async () => {
+    const w = await gated();
+    for (let i = 0; i < 3; i++) expect(await read(w, page(PROFILE), 30)).toEqual({ lockdown: "off", problem: "unavailable" });
+    const call = mcp(await harness(w.env), "echo.say", ALL);
+    await after(20, "");
+    w.open();
+    expect(await call).toContain("called");
+    expect([w.reads.count, w.waits.length]).toEqual([1, 1]);
+  });
+
+  it("given the snapshot fails outright under Lockdown, then the answer is still Lockdown", async () => {
+    const w = await gated();
+    w.env.FERMATA = { lockdownState: async () => "on" };
+    const ctx = {
+      waitUntil: () => {
+        throw new Error(SECRET);
+      },
+    };
+    expect(await read({ env: w.env, ctx }, page(PROFILE))).toEqual({ lockdown: "on" });
+    w.open();
   });
 
   it("given a read another request started, when a page joins it, then the page hands nothing over and that request still gets its snapshot", async () => {

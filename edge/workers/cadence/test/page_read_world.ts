@@ -49,12 +49,15 @@ export const MANIFESTS = {
   MOTIF_TONIC: answered(manifestOf("tonic", ["tonic.profile"])),
 };
 
+/** The probe runs that take a new Motif to Online. */
+export const ONLINE: readonly Step[] = [probe(MANIFESTS), probe(MANIFESTS), probe(MANIFESTS)];
+
 /** Echo, Tonic and Fugue Online in one registry (or put through `steps`). */
 export async function world(overrides: Record<string, unknown> = {}, ...steps: Step[]) {
   const [echo, tonic, fugue] = [motif(), motif(), motif()];
   echo.s.answer = () => JSON.stringify({ kind: "ok", content: [{ type: "text", text: "called" }] });
   const env = envWith({ MOTIF_ECHO: echo.binding, MOTIF_FUGUE: fugue.binding, MOTIF_TONIC: tonic.binding }, overrides);
-  const reg = await registryWith(env, ...(steps.length > 0 ? steps : [probe(MANIFESTS), probe(MANIFESTS)]));
+  const reg = await registryWith(env, ...(steps.length > 0 ? steps : ONLINE));
   if (!Object.hasOwn(overrides, "REGISTRY")) env.REGISTRY = reg.ns;
   const waits: Promise<unknown>[] = [];
   const ctx = { waitUntil: (p: Promise<unknown>) => void waits.push(p) };
