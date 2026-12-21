@@ -15,6 +15,10 @@
 //! `verify_strict`, then the very same rest. Post versions need no signature
 //! of their own: [`accept_post_version`](crate::accept_post_version) binds
 //! each one to the hash this index lists.
+//!
+//! The signed Page index (FUG-0014) has the same envelope under its own tag,
+//! `fugue-page-index-v1`, signed with the same key pair: the tag keeps a
+//! Post index and a Page index from ever reading as each other.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,10 +31,13 @@ use counterpoint::KeyId;
 use crate::error::{FugueError, Rule, field, index};
 use crate::ids::{Environment, Generation};
 use crate::index::{PostIndex, accept_post_index};
-use crate::limits::{MAX_INDEX_BYTES, MAX_KEY_ID_BYTES};
+use crate::limits::{MAX_INDEX_BYTES, MAX_KEY_ID_BYTES, MAX_PAGE_INDEX_BYTES};
+use crate::page_index::{PageIndex, accept_page_index};
 
 /// The type tag that starts every signed Post index.
 pub const INDEX_ENVELOPE_TAG: &str = "fugue-post-index-v1";
+/// The type tag that starts every signed Page index (FUG-0014).
+pub const PAGE_INDEX_ENVELOPE_TAG: &str = "fugue-page-index-v1";
 /// An Ed25519 signature in unpadded base64url.
 const SIGNATURE_CHARS: usize = 86;
 
@@ -41,6 +48,16 @@ pub const MAX_SIGNED_INDEX_BYTES: usize = INDEX_ENVELOPE_TAG.len()
     + MAX_KEY_ID_BYTES
     + 1
     + (4 * MAX_INDEX_BYTES).div_ceil(3)
+    + 1
+    + SIGNATURE_CHARS;
+
+/// The most bytes in a signed Page index, counted as for
+/// [`MAX_SIGNED_INDEX_BYTES`].
+pub const MAX_SIGNED_PAGE_INDEX_BYTES: usize = PAGE_INDEX_ENVELOPE_TAG.len()
+    + 1
+    + MAX_KEY_ID_BYTES
+    + 1
+    + (4 * MAX_PAGE_INDEX_BYTES).div_ceil(3)
     + 1
     + SIGNATURE_CHARS;
 
@@ -158,7 +175,23 @@ impl SignedIndexParts {
 /// id, a non-empty canonical base64url payload and an 86-character canonical
 /// base64url signature (`malformed_envelope`).
 pub fn split_signed_index(text: &str) -> Result<SignedIndexParts, FugueError> {
-    if text.len() > MAX_SIGNED_INDEX_BYTES {
+    split_tagged(text, INDEX_ENVELOPE_TAG, MAX_SIGNED_INDEX_BYTES)
+}
+
+/// Checks a signed Page index's shape as [`split_signed_index`] does a Post
+/// index's, with the `fugue-page-index-v1` tag and
+/// [`MAX_SIGNED_PAGE_INDEX_BYTES`]. A signed Post index is
+/// `malformed_envelope` here, and a signed Page index there.
+pub fn split_signed_page_index(text: &str) -> Result<SignedIndexParts, FugueError> {
+    split_tagged(text, PAGE_INDEX_ENVELOPE_TAG, MAX_SIGNED_PAGE_INDEX_BYTES)
+}
+
+fn split_tagged(
+    text: &str,
+    expected_tag: &str,
+    max_bytes: usize,
+) -> Result<SignedIndexParts, FugueError> {
+    if text.len() > max_bytes {
         return Err(FugueError::new("$", Rule::TooLarge));
     }
     let malformed = || FugueError::new("$", Rule::MalformedEnvelope);
@@ -169,7 +202,7 @@ pub fn split_signed_index(text: &str) -> Result<SignedIndexParts, FugueError> {
     let [tag, kid, payload, signature] = segments.as_slice() else {
         return Err(malformed());
     };
-    if *tag != INDEX_ENVELOPE_TAG {
+    if *tag != expected_tag {
         return Err(malformed());
     }
     let kid = KeyId::try_from(*kid).map_err(|_| malformed())?;
@@ -248,12 +281,21 @@ pub fn verify_signed_index(
     floor: Option<Generation>,
 ) -> Result<PostIndex, Vec<FugueError>> {
     let parts = split_signed_index(text).map_err(|e| vec![e])?;
+    verify_parts(keys, text, &parts)?;
+    check_payload(&parts, keys, expected, floor)
+}
+
+/// The strict Ed25519 signature check over a split envelope's signed text.
+fn verify_parts(
+    keys: &IndexVerifyingKeys,
+    text: &str,
+    parts: &SignedIndexParts,
+) -> Result<(), Vec<FugueError>> {
     let key = keys.get(&parts.kid).map_err(|e| vec![e])?;
     let signature = ed25519_dalek::Signature::from_bytes(&parts.signature);
     let input = text.as_bytes().get(..parts.input_len).unwrap_or_default();
     key.verify_strict(input, &signature)
-        .map_err(|_| vec![FugueError::new("$", Rule::BadSignature)])?;
-    check_payload(&parts, keys, expected, floor)
+        .map_err(|_| vec![FugueError::new("$", Rule::BadSignature)])
 }
 
 /// The bytes a Post index's signature covers, for `index_bytes` under key id
@@ -266,7 +308,70 @@ pub fn signing_input(kid: &KeyId, index_bytes: &[u8]) -> String {
     )
 }
 
-/// The signed Post index from a signing input and a signature over it.
+/// The floor rule for a Page index, as [`index_at_least`] for a Post index;
+/// the Page index keeps a floor of its own.
+pub fn page_index_at_least(index: &PageIndex, floor: Option<Generation>) -> Result<(), FugueError> {
+    match floor {
+        Some(f) if index.generation() < f => Err(FugueError::with_sample(
+            "$.generation",
+            Rule::IndexWentBack,
+            &index.generation().get().to_string(),
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn check_page_payload(
+    parts: &SignedIndexParts,
+    keys: &IndexVerifyingKeys,
+    expected: Environment,
+    floor: Option<Generation>,
+) -> Result<PageIndex, Vec<FugueError>> {
+    keys.get(&parts.kid).map_err(|e| vec![e])?;
+    let index = accept_page_index(&parts.payload, expected)?;
+    page_index_at_least(&index, floor).map_err(|e| vec![e])?;
+    Ok(index)
+}
+
+/// Accepts a signed Page index **after** the shell has verified its
+/// signature, as [`accept_signed_post_index`] does a Post index: the tag,
+/// a known key id, a Page index for `expected` ([`accept_page_index`]) and
+/// the Page index's own floor.
+pub fn accept_signed_page_index(
+    keys: &IndexVerifyingKeys,
+    text: &str,
+    expected: Environment,
+    floor: Option<Generation>,
+) -> Result<PageIndex, Vec<FugueError>> {
+    let parts = split_signed_page_index(text).map_err(|e| vec![e])?;
+    check_page_payload(&parts, keys, expected, floor)
+}
+
+/// Verifies and accepts a signed Page index natively, as
+/// [`verify_signed_index`] does a Post index.
+pub fn verify_signed_page_index(
+    keys: &IndexVerifyingKeys,
+    text: &str,
+    expected: Environment,
+    floor: Option<Generation>,
+) -> Result<PageIndex, Vec<FugueError>> {
+    let parts = split_signed_page_index(text).map_err(|e| vec![e])?;
+    verify_parts(keys, text, &parts)?;
+    check_page_payload(&parts, keys, expected, floor)
+}
+
+/// The bytes a Page index's signature covers:
+/// `fugue-page-index-v1.<kid>.<payload>`.
+pub fn page_signing_input(kid: &KeyId, index_bytes: &[u8]) -> String {
+    format!(
+        "{PAGE_INDEX_ENVELOPE_TAG}.{}.{}",
+        kid.as_str(),
+        STRICT.encode(index_bytes)
+    )
+}
+
+/// The signed index (Post or Page) from a signing input and a signature
+/// over it.
 pub fn assemble(signing_input: &str, signature: &[u8; 64]) -> String {
     format!("{signing_input}.{}", STRICT.encode(signature))
 }
