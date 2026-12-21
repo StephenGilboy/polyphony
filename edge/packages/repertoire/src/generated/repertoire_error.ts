@@ -66,5 +66,7 @@ export interface RepertoireError {
     | "credential_shape"
     | "long_opaque_run"
     | "private_term"
-    | "not_canonical";
+    | "not_canonical"
+    | "already_withdrawn"
+    | "audience_not_offered";
 }

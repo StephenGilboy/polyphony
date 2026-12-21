@@ -51,8 +51,8 @@ describe("parity with native Counterpoint, one case list per export", () => {
 });
 
 describe("the view contract at the edge", () => {
-  it("speaks Contract version 0.2.0", () => {
-    expect(CONTRACT_VERSION).toBe("0.2.0");
+  it("speaks Contract version 0.2.1", () => {
+    expect(CONTRACT_VERSION).toBe("0.2.1");
   });
 
   it("gives the checked resource and the view in Counterpoint's generated types", () => {

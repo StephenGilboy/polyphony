@@ -47,6 +47,7 @@ mod audience;
 mod client;
 mod config;
 mod credentials;
+mod curation;
 mod error;
 mod flags;
 mod fold;
@@ -70,6 +71,11 @@ pub use client::{ClientLabel, ClientName};
 pub use config::{
     Host, Licence, PrivateTerm, RepertoireConfig, ShelfName, SourceLabel, Theme, check_config,
 };
+pub use curation::{
+    APPROVAL_FRAMING, ApprovalForm, AudienceChange, DeclineReason, FormChoice, FormField, FormItem,
+    FormProperties, FormRefusal, FormSchema, ObjectWord, PROPOSAL_FRAMING, WIDEN_FRAMING,
+    WidenForm, approval_form, audience_change, framed_proposal, link_free, rewiden, widen_form,
+};
 pub use error::{RepertoireError, Rule};
 pub use flags::{SECURITY_WORDS, security_change, touches};
 pub use fold::fold;
@@ -82,8 +88,8 @@ pub use lesson::{
     withdraw,
 };
 pub use reading::{
-    IndexRow, RecordState, SearchAudiences, SearchMatch, SearchScope, SearchTable, index_row,
-    licence_line, render_library, search_scope, search_words, viewer_for,
+    IndexRow, RecordState, SearchAudiences, SearchMatch, SearchScope, SearchTable, duplicate_words,
+    index_row, licence_line, render_library, search_scope, search_words, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};

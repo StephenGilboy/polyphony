@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RetryInput",
+  "description": "The wire shape of a read retry, for the exported schema.",
+  "type": "object",
+  "properties": {
+    "request_state": {
+      "description": "The request state the client sent back.",
+      "type": "string"
+    },
+    "responses": {
+      "description": "The form answers, by key.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ElicitResponse"
+      }
+    }
+  },
+  "required": [
+    "request_state",
+    "responses"
+  ],
+  "$defs": {
+    "AnswerValue": {
+      "description": "One answered value: a boolean, a whole number or text; null stands for any other JSON value, which makes the field Invalid.",
+      "type": [
+        "boolean",
+        "integer",
+        "string",
+        "null"
+      ]
+    },
+    "ElicitAction": {
+      "description": "What the person did with a form.",
+      "oneOf": [
+        {
+          "description": "Submitted the form.",
+          "type": "string",
+          "const": "accept"
+        },
+        {
+          "description": "Said no.",
+          "type": "string",
+          "const": "decline"
+        },
+        {
+          "description": "Closed it without choosing.",
+          "type": "string",
+          "const": "cancel"
+        }
+      ]
+    },
+    "ElicitResponse": {
+      "description": "The wire shape of one response, for the exported schema.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "What the person did.",
+          "$ref": "#/$defs/ElicitAction"
+        },
+        "content": {
+          "description": "The values sent, by field name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AnswerValue"
+          }
+        }
+      },
+      "required": [
+        "action",
+        "content"
+      ]
+    }
+  }
+}

@@ -3,14 +3,24 @@
 // Fugue's config, its index verifying keys and its two secrets are deploy
 // config, never committed (D-104); until they are set, every call is
 // refused. Fugue serves local, staging and production, but is held from
-// every deploy (development/scripts/deploy/held.json) until FU-360
-// provisions its storage and secrets.
+// every deploy (development/scripts/deploy/held.json) until FUG-0011's
+// release; staging prepares its storage meanwhile (prepare_storage).
+//
+// Readers' Responses (FUG-0011, D-389): FUGUE_RESPONSES is `open` in local
+// and staging and `closed` in production until moderation, the Owner's
+// Response Tools and retention are live (FUG-0015). The issuer and the
+// Owner's SubjectId are the deploy's {{mcp-url}} and {{owner-subject-id}},
+// as Fermata's are; local takes both from .dev.vars. FUGUE_CONFIG is the
+// deploy's {{fugue-config}}: POLYPHONY_FUGUE_CONFIG composed with the
+// licence, the site's source and the protected names
+// (development/scripts/environments/lib/fugue.mjs); local takes it from
+// .dev.vars. The secrets are made by the deploy (secrets.json).
 //
 // Storage (FUG-0003): D1 `DB` (the migrations in migrations/) and R2
 // `POSTS` (`index/current`, `posts/<sha256>`). FUG-0005 adds the producer
 // `MODERATION` (each stored Response's reference, for FUG-0006's consumer). Local uses a synthetic id;
-// staging and production name placeholders the guard refuses to deploy
-// until FU-360 fills them from OpenTofu's outputs.
+// staging and production name the storage module's resources
+// (polyphony-fugue-<env>); the guard fills the D1 id from OpenTofu's outputs.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-motif-fugue-local",
@@ -18,7 +28,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "vars": { "POLYPHONY_ENVIRONMENT": "local", "FUGUE_RESPONSES": "open" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -28,14 +38,20 @@
     }
   ],
   "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-local" }],
-  "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-moderation-local" }] },
+  "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-local" }] },
   "env": {
     "staging": {
       "name": "polyphony-motif-fugue-staging",
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "FUGUE_RESPONSES": "open",
+        "CADENCE_ISSUER": "{{mcp-url}}",
+        "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
+        "FUGUE_CONFIG": "{{fugue-config}}"
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -45,14 +61,20 @@
         }
       ],
       "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-staging" }],
-      "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-moderation-staging" }] }
+      "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-staging" }] }
     },
     "production": {
       "name": "polyphony-motif-fugue-production",
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "production",
+        "FUGUE_RESPONSES": "closed",
+        "CADENCE_ISSUER": "{{mcp-url}}",
+        "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
+        "FUGUE_CONFIG": "{{fugue-config}}"
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -62,7 +84,7 @@
         }
       ],
       "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-production" }],
-      "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-moderation-production" }] }
+      "queues": { "producers": [{ "binding": "MODERATION", "queue": "polyphony-fugue-production" }] }
     }
   }
 }

@@ -47,11 +47,12 @@ test("given the held list's prepare_storage, staging prepares those held Workers
   assert.throws(() => componentsFor("staging", all, list, { workers: ["fermata"], prepare_storage: "fermata" }), /prepare_storage/);
 });
 
-test("given the repo, Fermata is released to staging (FU-470, D-318) and production (CAD-0005): deployed in both, so its migrations run as a deployed Worker's, and nothing is prepared", () => {
+test("given the repo, Fermata is released to staging (FU-470, D-318) and production (CAD-0005): deployed in both, so its migrations run as a deployed Worker's, and it is never prepared", () => {
   const held = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/held.json"), "utf8"));
   const all = readdirSync(join(REPO, "edge/workers"));
   const list = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8"));
-  assert.deepEqual(componentsFor("staging", all, list, held).prepare, []);
+  // FUG-0011 PR 3: staging prepares held Fugue's storage; Fermata isn't held, so never prepared.
+  assert.ok(!componentsFor("staging", all, list, held).prepare.includes("fermata"));
   assert.ok(componentsFor("staging", all, list, held).components.includes("fermata"));
   assert.ok(componentsFor("production", all, list, held).components.includes("fermata"));
   assert.deepEqual(componentsFor("production", all, list, held).prepare, []);

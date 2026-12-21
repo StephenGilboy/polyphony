@@ -743,6 +743,24 @@ mod library {
         }
 
         #[test]
+        fn given_more_groups_than_the_cap_then_invalid_viewer_and_at_the_cap_it_reads() {
+            // #402 review: the Groups cap (MAX_VIEWER_GROUPS) is held by the
+            // caller check itself, within the caller's byte cap.
+            let at: Vec<u64> = (1..=repertoire_wasm::MAX_VIEWER_GROUPS as u64).collect();
+            let over: Vec<u64> = (1..=repertoire_wasm::MAX_VIEWER_GROUPS as u64 + 1).collect();
+            let at_cap = value(&search_scope(&caller(OTHER_ID, &at)));
+            assert_eq!(at_cap["table"], "all");
+            assert_eq!(
+                at_cap["audiences"].as_array().map(Vec::len),
+                Some(1 + 2 * repertoire_wasm::MAX_VIEWER_GROUPS)
+            );
+            assert_eq!(
+                error(&search_scope(&caller(OTHER_ID, &over))),
+                json!({"type": "InvalidViewer"})
+            );
+        }
+
+        #[test]
         fn given_the_owner_subject_as_a_caller_supplied_value_then_it_is_still_only_equality() {
             // The owner value is the Worker's own; a Subject that merely
             // looks like an owner word is never the Owner.

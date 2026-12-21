@@ -3,7 +3,8 @@
 //! structured content (FU-011), an answer is one text content holding one
 //! JSON object.
 //!
-//! The checks run in a fixed order, cheapest and most general first: the
+//! The checks run in a fixed order, cheapest and most general first: an
+//! input-required result (never shown on a Panel, CTR-0010), the
 //! result's kind, one text, its bytes, its nesting, its JSON (no repeated
 //! key), an object, its top-level members, then the not-found shape where
 //! the kind has one, then the items. The first that fails is the answer's
@@ -63,6 +64,10 @@ pub enum PanelAnswerRefusal {
     ItemsNotArray,
     /// More items than the kind's `max_items`.
     TooManyItems,
+    /// The Tool asked for the person's input (CTR-0010): a Panel never
+    /// shows a form. A Motif fault, not a withdrawal: the shell treats it
+    /// as a failed read, so a saved Copy is kept.
+    InputRequired,
 }
 
 /// An accepted Panel answer: the answer's JSON, with its items array (if the
@@ -121,9 +126,13 @@ pub fn check_panel_answer(
     result: &ToolResult,
 ) -> Result<PanelAnswer, PanelAnswerRefusal> {
     use PanelAnswerRefusal as R;
+    if let ToolResult::InputRequired(_) = result {
+        return Err(R::InputRequired);
+    }
     let (spec, max_items, show, max_bytes) = kind.read_spec().ok_or(R::ReadsNothing)?;
     let text = match result {
         ToolResult::Err { .. } => return Err(R::ErrResult),
+        ToolResult::InputRequired(_) => return Err(R::InputRequired),
         ToolResult::Ok { content } => match content.as_slice() {
             [Content::Text { text }] => text,
             _ => return Err(R::NotOneText),

@@ -39,6 +39,7 @@
   "vars": { "POLYPHONY_ENVIRONMENT": "local" },
   "services": [
     { "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-local", "entrypoint": "EchoMotif" },
+    { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-local", "entrypoint": "FugueMotif" },
     { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-local", "entrypoint": "TonicMotif" },
     { "binding": "FERMATA", "service": "polyphony-fermata-local", "entrypoint": "TokenAuthority" }
   ],
@@ -68,6 +69,7 @@
       },
       "services": [
         { "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-staging", "entrypoint": "EchoMotif" },
+        { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-staging", "entrypoint": "FugueMotif" },
         { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-staging", "entrypoint": "TonicMotif" },
         { "binding": "FERMATA", "service": "polyphony-fermata-staging", "entrypoint": "TokenAuthority" }
       ],
@@ -94,6 +96,7 @@
         "CADENCE_HEALTH_POLICY": "{{cadence-health-policy}}"
       },
       "services": [
+        { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-production", "entrypoint": "FugueMotif" },
         { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-production", "entrypoint": "TonicMotif" },
         { "binding": "FERMATA", "service": "polyphony-fermata-production", "entrypoint": "TokenAuthority" }
       ],

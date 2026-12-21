@@ -11,6 +11,7 @@ import { SAMPLE_HOSTS, storageKey } from "../../../../../edge/packages/testkit/s
 import { deployConfigFor } from "../../../environments/lib/rules.mjs";
 import { liveComponentsFor, readConfigs, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
+import { FUGUE_OWN } from "./fugue-fixture.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const D1 = "11111111-2222-4333-8444-555555555555";
@@ -33,7 +34,7 @@ const CHAT_CAPS = Object.fromEntries(CALLABLE_CODES.map((c, i) => [c, { requests
 const OVERTURE_CHAT = JSON.stringify({ session_seconds: 1802, limits: { message_chars: 2002, history_turns: 12, history_chars: 12002, tool_result_chars: 4002, tool_calls: 3, output_tokens: 1002 }, caps: CHAT_CAPS, per_network: { limit: 19, period: 60 }, per_session: { limit: 9, period: 60 } });
 const OVERTURE_SITEKEY = ["0x4AAAAAAA", "FixtureChat", "key02"].join("");
 const factsFor = (env, components) => ({
-  ownerSubjectId: "FixtureOwnerSubject".padEnd(43, "_"),
+  ownerSubjectId: `${"FixtureOwnerSubject".padEnd(42, "_")}A`, // a well-formed SubjectId: Fugue checks its shape
   lifetimes: JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 }),
   signInLimits: JSON.stringify({ per_email: { count: 4, window_seconds: 1200 }, per_network: { limit: 37, period: 60 } }),
   oauthLimit: JSON.stringify({ limit: 43, period: 60 }),
@@ -50,6 +51,8 @@ const factsFor = (env, components) => ({
   liveComponents: JSON.stringify(liveComponentsFor(components)),
   contentLicence: "CC BY-NC-SA 4.0",
   licenceHolder: "Robin Fixture",
+  licenceRequestPointer: "Ask your agent to get in touch; reason: licence request.",
+  fugueConfig: JSON.stringify(FUGUE_OWN),
   access: env === "staging" ? { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` } : undefined,
   storage: storageFor(components),
 });

@@ -234,7 +234,7 @@ mod behaviour {
     #[test]
     fn given_a_stored_proposal_then_its_summary_is_exactly_the_listed_fields() {
         let stored = proposed(&proposal(), RANDOM);
-        let out = value(&proposal_summary(CONFIG, &stored, "[]", "local"));
+        let out = value(&proposal_summary(CONFIG, &stored, "[]", "[]", "local"));
         assert_eq!(
             out,
             json!({
@@ -245,6 +245,7 @@ mod behaviour {
                 "client": {"kind": "name", "label": "Planning laptop"},
                 "proposed": TODAY,
                 "security_change": false,
+                "likely_duplicates": [],
             })
         );
     }
@@ -275,7 +276,7 @@ mod behaviour {
             let out = value(&propose(CONFIG, &p.to_string(), &records, &ctx));
             assert_eq!(out["security_change"], flag, "case {i}");
             let stored = out["stored"].as_str().unwrap();
-            let summary = value(&proposal_summary(CONFIG, stored, &records, "local"));
+            let summary = value(&proposal_summary(CONFIG, stored, &records, "[]", "local"));
             assert_eq!(summary["security_change"], flag, "case {i}");
         }
     }
@@ -286,14 +287,16 @@ mod behaviour {
     fn given_the_config_or_records_change_between_calls_then_the_summary_flag_follows() {
         let stored = proposed(&proposal(), RANDOM);
         let flag = |config: &str, records: &str| {
-            value(&proposal_summary(config, &stored, records, "local"))["security_change"].clone()
+            value(&proposal_summary(config, &stored, records, "[]", "local"))["security_change"]
+                .clone()
         };
         assert_eq!(flag(CONFIG, "[]"), false);
         assert_eq!(flag(&ci_is_security(), "[]"), true);
         let plain = lesson(8, json!(["ci"]));
         let linked = proposed(&linking(8, "contradicts"), "0000000000000001");
         let linked_flag = |records: &str| {
-            value(&proposal_summary(CONFIG, &linked, records, "local"))["security_change"].clone()
+            value(&proposal_summary(CONFIG, &linked, records, "[]", "local"))["security_change"]
+                .clone()
         };
         assert_eq!(linked_flag("[]"), true);
         assert_eq!(linked_flag(&list(&[&plain])), false);
@@ -334,7 +337,7 @@ mod security {
     fn given_a_stored_proposal_when_summarised_then_no_title_text_or_review_note_is_in_it() {
         let stored = proposed(&marked(), RANDOM);
         assert!(stored.contains(MARK));
-        let out = proposal_summary(CONFIG, &stored, "[]", "local");
+        let out = proposal_summary(CONFIG, &stored, "[]", "[]", "local");
         assert_eq!(parse(&out)["ok"], true, "{out}");
         assert!(!out.contains(MARK), "{out}");
         for key in [
@@ -393,14 +396,14 @@ mod security {
         let stored = proposed(&s, RANDOM);
         for out in [
             my_proposal(&stored, "production"),
-            proposal_summary(&deployed_config(), &stored, "[]", "production"),
+            proposal_summary(&deployed_config(), &stored, "[]", "[]", "production"),
         ] {
             assert_eq!(error(&out), synthetic_rule("stored", "$"));
             assert!(!out.contains(MARK), "{out}");
         }
         assert_eq!(parse(&my_proposal(&stored, "staging"))["ok"], true);
         assert_eq!(
-            error(&proposal_summary(CONFIG, &stored, "[]", "production")),
+            error(&proposal_summary(CONFIG, &stored, "[]", "[]", "production")),
             synthetic_rule("config", "$")
         );
     }
@@ -441,7 +444,7 @@ mod security {
         for b in &bad {
             for out in [
                 my_proposal(b, "local"),
-                proposal_summary(CONFIG, b, "[]", "local"),
+                proposal_summary(CONFIG, b, "[]", "[]", "local"),
             ] {
                 assert_eq!(error(&out), stored_invalid(), "{b}");
                 assert!(!out.contains(MARK), "{out}");
@@ -468,7 +471,7 @@ mod security {
             );
             let stored = proposed(&proposal(), RANDOM);
             assert_eq!(
-                error(&proposal_summary(CONFIG, &stored, &bad, "local")),
+                error(&proposal_summary(CONFIG, &stored, &bad, "[]", "local")),
                 json!({"type": "StoredInvalid", "detail": {"argument": "records", "index": at}})
             );
         }
@@ -544,14 +547,14 @@ mod security {
                 "{name}"
             );
         }
-        let base = [CONFIG, stored.as_str(), "[]", "local"];
-        for (i, name) in ["config", "stored", "records", "environment"]
+        let base = [CONFIG, stored.as_str(), "[]", "[]", "local"];
+        for (i, name) in ["config", "stored", "records", "duplicates", "environment"]
             .iter()
             .enumerate()
         {
             let mut args = base.map(str::to_owned);
             args[i] = " ".repeat(cap("proposal_summary", name) + 1);
-            let out = proposal_summary(&args[0], &args[1], &args[2], &args[3]);
+            let out = proposal_summary(&args[0], &args[1], &args[2], &args[3], &args[4]);
             assert_eq!(out, oversized("proposal_summary", name), "{name}");
         }
     }
@@ -605,10 +608,11 @@ mod security {
                 propose(CONFIG, &p, "[]", &s),
                 my_proposal(&s, "local"),
                 my_proposal("{}", &s),
-                proposal_summary(&s, "{}", "[]", "local"),
-                proposal_summary(CONFIG, &s, "[]", "local"),
-                proposal_summary(CONFIG, "{}", &s, "local"),
-                proposal_summary(CONFIG, "{}", "[]", &s),
+                proposal_summary(&s, "{}", "[]", "[]", "local"),
+                proposal_summary(CONFIG, &s, "[]", "[]", "local"),
+                proposal_summary(CONFIG, "{}", &s, "[]", "local"),
+                proposal_summary(CONFIG, "{}", "[]", &s, "local"),
+                proposal_summary(CONFIG, "{}", "[]", "[]", &s),
             ] {
                 let v: Value = serde_json::from_str(&out).unwrap();
                 prop_assert!(v["ok"].is_boolean(), "{}", out);

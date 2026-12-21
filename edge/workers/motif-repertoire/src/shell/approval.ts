@@ -1,0 +1,231 @@
+// The Owner's two confirming round trips (REP-0005 PR 3), over CTR-0010's
+// input-required result: repertoire.approve's Approval form and
+// audience_set's widening form. What each reads, in what order, and which
+// call judges it; no rule lives here. The forms are repertoire-core's, every
+// check of a form, a retry or its answers is Counterpoint's, and every write
+// is one guarded D1 batch with its log row (storage.ts).
+//
+// First call: the request's _meta must declare form elicitation
+// (Counterpoint's formElicitationDeclared), else NO_FORMS. The core builds
+// the form, Counterpoint checks it, and an Approval request row (a random
+// 128-bit handle, the form's requestState) binds it to the Subject, Grant
+// and Tool, what it showed and an expiry from config.
+//
+// Retry: readRetry, then the claim (one UPDATE ... RETURNING bound to the
+// same Subject, Grant and Tool, unused and unexpired), so a handle is used
+// once and never by anyone else. The answers are checked against the form
+// the row kept, never one rebuilt from the retry. Then each write re-reads
+// what it changes, has the core hash it again, and is guarded on exactly
+// those bytes, so a decline, a withdraw or a second form in between aborts
+// it and nothing is published twice.
+import { type ElicitResponse, type FormRequest, checkAnswers, checkInputRequired, formElicitationDeclared, readRetry } from "@polyphony/counterpoint";
+import { approval, approvalForm, audienceChange, checkConfig, indexRow, publish, rewiden } from "@polyphony/repertoire";
+import {
+  ANSWERS_INVALID,
+  APPROVE_KEY,
+  EXPIRED_SWEEP,
+  type FormItem,
+  NO_FORMS,
+  type PublishedItem,
+  type RequestRefs,
+  type SkippedItem,
+  WIDEN_FIELD,
+  WIDEN_KEY,
+  approvedAnswer,
+  formClosedAnswer,
+  formGone,
+  formRefused,
+  formRequest,
+  inputRequired,
+  notWidenedAnswer,
+  sameReferences,
+  storedRefs,
+} from "../domain/approval.ts";
+import { LESSON_CHANGED, NOT_OPEN, NO_LESSON, STORED_ROW, audienceAnswer, curationFailure } from "../domain/curation.ts";
+import { TOOL_APPROVE, TOOL_AUDIENCE_SET } from "../domain/manifest.ts";
+import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
+import { contextFor, linkedRecords, randomHandle } from "./curation-context.ts";
+import type { ToolContext } from "./reading.ts";
+import type { Audiences } from "./storage.ts";
+
+/** Whether the request's _meta declares form elicitation (Counterpoint's rule); no _meta, or one that isn't JSON, does not. */
+function formsShown(ctx: ToolContext): boolean {
+  if (ctx.input.meta === null) return false;
+  let meta: unknown;
+  try {
+    meta = JSON.parse(ctx.input.meta);
+  } catch {
+    return false;
+  }
+  const declared = formElicitationDeclared(meta);
+  return declared.ok && declared.value;
+}
+
+/**
+ * Answers `form` as an input-required result under `key`, once
+ * Counterpoint's checkInputRequired passes it, and opens its Approval
+ * request. Nothing is stored for a form that fails the check.
+ */
+async function ask(ctx: ToolContext, tool: string, key: string, form: FormRequest, refs: RequestRefs, minutes: number): Promise<ToolOutcome> {
+  const handle = randomHandle();
+  const result = inputRequired(key, form, handle);
+  const checked = checkInputRequired(JSON.stringify(result));
+  if (!checked.ok) return formRefused(checked.error);
+  await ctx.store.openApprovalRequest(handle, ctx.who, tool, JSON.stringify(refs), ctx.now + minutes * 60, ctx.now, EXPIRED_SWEEP);
+  return outcome(result, "input_required");
+}
+
+type Claimed = { readonly ok: true; readonly refs: RequestRefs; readonly response: ElicitResponse | undefined } | { readonly ok: false; readonly out: ToolOutcome };
+
+/**
+ * Reads a retry and claims its Approval request for this Subject, Grant
+ * and Tool: the row's refs and the response under `key` (none when the
+ * client sent no answer for it). Anything else is formGone, its reason in
+ * the log only.
+ */
+async function claim(ctx: ToolContext, tool: string, key: string, requestState: string): Promise<Claimed> {
+  const retry = readRetry(requestState, ctx.input.inputResponses ?? "{}");
+  if (!retry.ok) return { ok: false, out: formGone(`retry:${retry.error.type}`) };
+  const handle = retry.value.request_state;
+  const refsText = await ctx.store.claimApprovalRequest(handle, ctx.who, tool, ctx.now);
+  if (refsText === undefined) return { ok: false, out: formGone(await ctx.store.unclaimedReason(handle, ctx.who, tool, ctx.now)) };
+  const refs = storedRefs(refsText);
+  if (refs === undefined) return { ok: false, out: STORED_ROW };
+  return { ok: true, refs, response: retry.value.responses[key] };
+}
+
+type Checked = { readonly ok: true; readonly values: Readonly<Record<string, unknown>> } | { readonly ok: false; readonly ask: true } | { readonly ok: false; readonly ask: false; readonly out: ToolOutcome };
+
+/** The response checked against the stored form: accepted values, ask again (no answer, or one missing), or a final answer. */
+function answersTo(form: FormRequest, response: ElicitResponse | undefined, closed: (how: "declined" | "cancelled") => ToolOutcome): Checked {
+  if (response === undefined) return { ok: false, ask: true };
+  const answers = checkAnswers(form, response);
+  if (!answers.ok) return { ok: false, ask: false, out: ANSWERS_INVALID };
+  switch (answers.value.outcome) {
+    case "accepted":
+      return { ok: true, values: answers.value.values };
+    case "missing":
+      return { ok: false, ask: true };
+    case "invalid":
+      return { ok: false, ask: false, out: ANSWERS_INVALID };
+    default:
+      return { ok: false, ask: false, out: closed(answers.value.outcome) };
+  }
+}
+
+/** repertoire.approve: the Approval form (first call) or the Owner's answer to it (retry). */
+export async function approveTool(ctx: ToolContext, references: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
+  const requestState = ctx.input.requestState;
+  if (requestState === null) return askApproval(ctx, references, audiences);
+  const claimed = await claim(ctx, TOOL_APPROVE, APPROVE_KEY, requestState);
+  if (!claimed.ok) return claimed.out;
+  if (claimed.refs.kind !== "approve" || !sameReferences(claimed.refs.items, references)) return formGone("other_refs");
+  const checked = answersTo(claimed.refs.form, claimed.response, formClosedAnswer);
+  if (!checked.ok) return checked.ask ? askApproval(ctx, references, audiences) : checked.out;
+  const published: PublishedItem[] = [];
+  const skipped: SkippedItem[] = [];
+  for (const item of claimed.refs.items) {
+    const done = await approveOne(ctx, item, checked.values, audiences);
+    if (typeof done === "string") skipped.push({ reference: item.reference, reason: done });
+    else if ("id" in done) published.push(done);
+    else return done;
+  }
+  return approvedAnswer(published, skipped);
+}
+
+/** The Approval form for open Proposals `references`, each read as stored with the Lessons it links to. */
+async function askApproval(ctx: ToolContext, references: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
+  if (!formsShown(ctx)) return NO_FORMS;
+  const config = checkConfig(ctx.config, ctx.environment);
+  if (!config.ok) return failure(config.error);
+  const stored: string[] = [];
+  const records = new Set<string>();
+  for (const reference of references) {
+    const s = await ctx.store.openProposal(reference);
+    if (s === undefined) return outcome(NOT_OPEN, "not_open");
+    const linked = await linkedRecords(ctx, s, audiences);
+    if (!linked.ok) return linked.out;
+    stored.push(s);
+    for (const r of linked.records) records.add(r);
+  }
+  const form = approvalForm(ctx.config, stored, [...records], ctx.environment);
+  if (!form.ok) return failure(form.error);
+  const request = formRequest(form.value);
+  return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request }, config.value.approval_expiry_minutes);
+}
+
+/**
+ * One Proposal of an accepted Approval form: published (the Lesson), or
+ * why not. Re-read now, its bytes must hash (the core's) to what the form
+ * showed; the security tick is the Owner's own from the form, and a flag
+ * the form had no box for is never ticked for them.
+ */
+async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Record<string, unknown>>, audiences: Audiences): Promise<PublishedItem | SkippedItem["reason"] | ToolOutcome> {
+  if (values[item.publish] !== true) return "not_ticked";
+  const audience = values[item.audience];
+  if (typeof audience !== "string") return "not_ticked";
+  const securityTicked = typeof item.security === "string" && values[item.security] === true;
+  const stored = await ctx.store.openProposal(item.reference);
+  if (stored === undefined) return "changed";
+  const linked = await linkedRecords(ctx, stored, audiences);
+  if (!linked.ok) return linked.out;
+  const again = approvalForm(ctx.config, [stored], linked.records, ctx.environment);
+  if (!again.ok || again.value.items[0]?.stored_sha256 !== item.stored_sha256) return "changed";
+  const approved = approval(ctx.config, stored, audience, linked.records, ctx.environment);
+  if (!approved.ok) return failure(approved.error);
+  if (approved.value.security_change && !securityTicked) return "security_unconfirmed";
+  const lesson = publish(ctx.config, stored, audience, approved.value.hash, linked.records, securityTicked, contextFor(ctx));
+  if (!lesson.ok) return "refused";
+  const row = indexRow(lesson.value.stored_record, ctx.environment);
+  if (!row.ok) return failure(row.error);
+  if (row.value.id !== lesson.value.id) return outcome(INTERNAL, "id_changed");
+  const written = await ctx.store.approveProposal(item.reference, stored, lesson.value.stored_record, row.value, ctx.who);
+  if (written === "changed") return "changed";
+  return { reference: item.reference, id: lesson.value.id, audience };
+}
+
+/**
+ * audience_set widening Lesson `id` to `audience`: the widening form (first
+ * call, from the core's audience_change) or the Owner's answer (retry).
+ * Read is the stored Record the first call already read.
+ */
+export async function widenTool(ctx: ToolContext, id: string, audience: string, audiences: Audiences, read: string | undefined): Promise<ToolOutcome> {
+  const requestState = ctx.input.requestState;
+  if (requestState === null) return askWiden(ctx, id, audience, read);
+  const claimed = await claim(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, requestState);
+  if (!claimed.ok) return claimed.out;
+  const refs = claimed.refs;
+  if (refs.kind !== "widen" || refs.lesson !== id || refs.audience !== audience) return formGone("other_refs");
+  const checked = answersTo(refs.form, claimed.response, (how) => notWidenedAnswer(id, how));
+  if (!checked.ok) return checked.ask ? askWiden(ctx, id, audience, await ctx.store.record(id, audiences)) : checked.out;
+  if (checked.values[WIDEN_FIELD] !== true) return notWidenedAnswer(id, "not_ticked");
+  // Re-read now: the core says again what the change is, and its hash of
+  // the bytes must be the one the form was made from.
+  const now = await ctx.store.record(id, audiences);
+  if (now === undefined) return outcome(NO_LESSON, "not_found");
+  const change = audienceChange(now, audience, ctx.environment);
+  if (!change.ok) return curationFailure(change.error);
+  if (change.value.change !== "widens" || change.value.form.record_sha256 !== refs.record_sha256) return LESSON_CHANGED;
+  const widened = rewiden(now, audience, refs.hash, ctx.environment);
+  if (!widened.ok) return curationFailure(widened.error);
+  const row = indexRow(widened.value.stored_record, ctx.environment);
+  if (!row.ok) return failure(row.error);
+  if (row.value.id !== id) return outcome(INTERNAL, "id_changed");
+  const written = await ctx.store.rewriteLesson(id, now, widened.value.stored_record, row.value, ctx.who, "audience_set", audience);
+  return written === "changed" ? LESSON_CHANGED : audienceAnswer(id, audience, true);
+}
+
+/** The widening form for the Lesson's stored Record as read. */
+async function askWiden(ctx: ToolContext, id: string, audience: string, read: string | undefined): Promise<ToolOutcome> {
+  if (read === undefined) return outcome(NO_LESSON, "not_found");
+  if (!formsShown(ctx)) return NO_FORMS;
+  const config = checkConfig(ctx.config, ctx.environment);
+  if (!config.ok) return failure(config.error);
+  const change = audienceChange(read, audience, ctx.environment);
+  if (!change.ok) return curationFailure(change.error);
+  if (change.value.change !== "widens") return LESSON_CHANGED;
+  const f = change.value.form;
+  const request = formRequest(f);
+  const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, form: request };
+  return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs, config.value.approval_expiry_minutes);
+}

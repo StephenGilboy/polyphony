@@ -6,7 +6,8 @@
 // adds the production job's run before its first apply (checkRelease), with
 // production's real values: each Worker filled, bundled and its generated
 // secrets planned, writing nothing.
-import { manifestProblems, planGenerated, rowIn } from "./generated.mjs";
+import { CLAIMS_SEED, manifestProblems, planGenerated, rowIn } from "./generated.mjs";
+import { CLAIMS_SEED_STAND_IN } from "./config.mjs";
 import { storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 
@@ -18,11 +19,11 @@ const STAND_IN = {
   kv: "0".repeat(32),
 };
 /**
- * Stand-ins for production's four secrets the dry run reads, before the
+ * Stand-ins for production's five secrets the dry run reads, before the
  * approval (D-373): production-plan holds none of them, so the dry run reads
  * these in their place. Well-formed (readDeployConfig and planGenerated read
  * them), never a sample value (SAMPLE_DEPLOY_CONFIG's are refused), never in a
- * filled config (the fill takes none of the four) and never written: their
+ * filled config (the fill takes none of the five) and never written: their
  * generated values are dropped with the rest. Each is named in the run's
  * lines; the real ones are checked after the approval, in production.
  */
@@ -31,10 +32,12 @@ export const SECRET_STAND_INS = Object.freeze({
   POLYPHONY_OWNER_TOTP_SECRET: "DRYRUNSTANDINDRYRUNSTANDINDRYRUN",
   POLYPHONY_OWNER_EMAIL: "stand-in.owner@dry-run.invalid",
   POLYPHONY_ACCESS_OWNER_IDENTITY: "stand-in.access@dry-run.invalid",
+  // D-388: production's claims seed, 32 fixed bytes, so the claims pair is planned by name only.
+  [CLAIMS_SEED]: CLAIMS_SEED_STAND_IN,
 });
 
 /**
- * env with SECRET_STAND_INS in place of the four secrets, for the dry run
+ * env with SECRET_STAND_INS in place of the five secrets, for the dry run
  * before approval -> { vars, lines, problems }. A real value already set is a
  * problem: production-plan must hold none of them.
  */

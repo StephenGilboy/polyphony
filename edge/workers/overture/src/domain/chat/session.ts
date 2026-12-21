@@ -6,10 +6,15 @@
 // `__Host-` binds it to this host over https with Path=/; SameSite=Strict
 // keeps it off every cross-site request; it is never renewed, so a session
 // ends at its expiry and Turnstile is asked for again.
+//
+// Both base64url parts must be canonical (FU-833): 16 bytes leave 4 unused
+// bits in the id's last character and 32 bytes leave 2 in the mac's, and
+// `atob` ignores them, so without the last-character class each mac had
+// four spellings that verify. Only the spelling the Worker issued is read.
 
 export const SESSION_COOKIE = "__Host-overture-chat";
-const ID = /^[A-Za-z0-9_-]{22}$/;
-const MAC = /^[A-Za-z0-9_-]{43}$/;
+const ID = /^[A-Za-z0-9_-]{21}[AQgw]$/;
+const MAC = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const EXPIRY = /^[1-9][0-9]{0,11}$/;
 
 export interface ChatSession {

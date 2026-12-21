@@ -155,9 +155,9 @@ export interface LatestAnswer {
  */
 export interface LatestPage {
   /**
-   * The cursor to send next time.
+   * The cursor to send next time; absent before anything was published.
    */
-  cursor: string;
+  cursor?: string | null;
   /**
    * The items, newest first.
    */

@@ -440,6 +440,8 @@ mod entry_points {
                 "backup_set_size": BACKUP_SET_SIZE,
                 "backup_code_chars": BACKUP_CODE_CHARS,
                 "max_probe_timeout_ms": counterpoint::MAX_PROBE_TIMEOUT_MS,
+                "max_input_required_bytes": counterpoint::MAX_INPUT_REQUIRED_BYTES,
+                "max_retry_bytes": counterpoint::MAX_RETRY_BYTES,
             })
         );
     }

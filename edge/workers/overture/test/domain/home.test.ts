@@ -85,11 +85,17 @@ describe("given a visitor opens /", () => {
     expect(html).not.toMatch(/style=/);
   });
 
-  it("then until the connection and chat pages exist, the chat offer is text in the same place and nothing links to them (FU-482)", () => {
+  it("then once the chat is released (OVT-0007) the chat offer links to /chat, and until the connection page exists nothing links to /connect (FU-482)", () => {
     expect(CONNECT_PAGE).toBe(false);
-    expect(CHAT).toBe(false);
-    expect(html).not.toMatch(/href="\/(connect|chat)"/);
-    expect(sectionOf(html, "Connect your agent")).toMatch(/No agent\?/);
+    expect(CHAT).toBe(true);
+    expect(sectionOf(html, "Connect your agent")).toContain('href="/chat"');
+    expect(html).not.toMatch(/href="\/connect"/);
+  });
+
+  it("then with neither page, the chat offer is text in the same place and nothing links to them", () => {
+    const off = renderHtml(page({}, { connectPage: false, chat: false }));
+    expect(off).not.toMatch(/href="\/(connect|chat)"/);
+    expect(sectionOf(off, "Connect your agent")).toMatch(/No agent\?/);
   });
 
   it("then once they exist, the chat offer links to /chat beside the URL and the steps link to /connect", () => {

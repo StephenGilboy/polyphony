@@ -7,9 +7,9 @@ import { ACCENTS } from "./accents.ts";
 import type { ChatPanel } from "./chat-page.ts";
 import type { Showcase, ShowcaseFact, SiteConfig, SiteLink } from "./config.ts";
 
-/** Whether /connect (OVT-0004) and /chat (OVT-0006) exist yet; each story flips its flag and registers its page (FU-482). */
+/** Whether /connect (OVT-0004) and /chat (OVT-0006, released by OVT-0007) exist yet; each story flips its flag and registers its page (FU-482). */
 export const CONNECT_PAGE = false;
-export const CHAT = false;
+export const CHAT = true;
 
 export interface AssetRef {
   readonly href: string;

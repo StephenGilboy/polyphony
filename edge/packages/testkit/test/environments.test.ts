@@ -190,10 +190,10 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("security: then production's Overture serves exactly the home page, the legal pages, their twins and the page shell's assets, and no chat, connect page or discovery file (CAD-0005, D-369)", () => {
+  it("security: then production's Overture serves exactly the home page, the legal pages, their twins, the page shell's assets and the chat, and no connect page or discovery file (CAD-0005, D-369, OVT-0007)", () => {
     assert.deepEqual(
       value(routesFor("overture", "production", H)).map((r) => r.pattern),
-      ["owner-fixture.net/connect/assets*", "owner-fixture.net/", "owner-fixture.net/index.md", "owner-fixture.net/privacy", "owner-fixture.net/privacy.md", "owner-fixture.net/terms", "owner-fixture.net/terms.md"],
+      ["owner-fixture.net/connect/assets*", "owner-fixture.net/chat*", "owner-fixture.net/", "owner-fixture.net/index.md", "owner-fixture.net/privacy", "owner-fixture.net/privacy.md", "owner-fixture.net/terms", "owner-fixture.net/terms.md"],
     );
   });
 
