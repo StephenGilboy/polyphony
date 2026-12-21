@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageIndex",
+  "description": "The signed list of published Pages for one environment. Only\n[`accept_page_index`] makes one.",
+  "type": "object",
+  "properties": {
+    "environment": {
+      "description": "The environment it was signed for.",
+      "$ref": "#/$defs/Environment"
+    },
+    "generation": {
+      "description": "One more than the last signed Page index's.",
+      "$ref": "#/$defs/Generation"
+    },
+    "pages": {
+      "description": "The published Pages.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PageIndexEntry"
+      }
+    },
+    "unpublished": {
+      "description": "What is kept of every Page listed once and then unpublished; never\ndropped, so a republished Page can't go back a revision.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PageUnpublishedEntry"
+      }
+    }
+  },
+  "required": [
+    "environment",
+    "generation",
+    "pages",
+    "unpublished"
+  ],
+  "$defs": {
+    "ContentHash": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Environment": {
+      "description": "Where a Post index is served: its signature covers this, so an index for\nstaging can't be served in production (D-112).",
+      "oneOf": [
+        {
+          "description": "A developer's machine.",
+          "type": "string",
+          "const": "local"
+        },
+        {
+          "description": "Staging.",
+          "type": "string",
+          "const": "staging"
+        },
+        {
+          "description": "Production.",
+          "type": "string",
+          "const": "production"
+        }
+      ]
+    },
+    "Generation": {
+      "description": "A Post index's generation: one more than the last signed index's, from 1\nto [`MAX_GENERATION`](crate::limits::MAX_GENERATION).",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "PageIndexEntry": {
+      "description": "One published Page: its slug, the hash of its current version's bytes,\nthat version's revision, and the Slot it holds, if any.",
+      "type": "object",
+      "properties": {
+        "revision": {
+          "description": "The revision.",
+          "$ref": "#/$defs/Revision"
+        },
+        "slot": {
+          "description": "The Slot it holds; absent for none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slug": {
+          "description": "The slug.",
+          "$ref": "#/$defs/PostSlug"
+        },
+        "version": {
+          "description": "The SHA-256 of the current version's bytes.",
+          "$ref": "#/$defs/ContentHash"
+        }
+      },
+      "required": [
+        "slug",
+        "version",
+        "revision"
+      ]
+    },
+    "PageUnpublishedEntry": {
+      "description": "What the Page index keeps of an unpublished Page: its last revision.",
+      "type": "object",
+      "properties": {
+        "revision": {
+          "description": "The last revision it was listed at.",
+          "$ref": "#/$defs/Revision"
+        },
+        "slug": {
+          "description": "The slug.",
+          "$ref": "#/$defs/PostSlug"
+        }
+      },
+      "required": [
+        "slug",
+        "revision"
+      ]
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Revision": {
+      "description": "A Post's revision: a whole number from 1 to 2^53 − 1.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Slot": {
+      "description": "A named place on the site that one published Page fills. The list is\nclosed: `home` only.",
+      "oneOf": [
+        {
+          "description": "The site's home page, `/`.",
+          "type": "string",
+          "const": "home"
+        }
+      ]
+    }
+  }
+}

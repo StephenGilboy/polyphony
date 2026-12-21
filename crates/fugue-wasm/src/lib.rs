@@ -37,6 +37,7 @@ mod keys;
 mod listing;
 mod moderation;
 mod owner_index;
+mod pages;
 mod publishing;
 mod reading;
 mod responses;
@@ -63,6 +64,12 @@ pub use owner_index::{
     NextIndex, NextIndexStatus, OwnerRun, assemble_signed_index, index_signing_input,
     next_index_status, publish_first_index, publish_index, restore_draft,
     restore_draft_without_index, unpublish_index,
+};
+pub use pages::{
+    NextPageIndexHandle, NextPageIndexStatus, PageIndexHandle, accept_signed_page_index_handle,
+    check_page_draft_text, next_page_index_status, page_index_signing_input, page_index_status,
+    page_publish_diff, page_publish_diff_without_index, publish_first_page_index,
+    publish_page_index, split_signed_page_index, unpublish_page_index,
 };
 pub use publishing::{
     Index, TextMarkdown, accept_post, check_note, check_post, first_index_entry,

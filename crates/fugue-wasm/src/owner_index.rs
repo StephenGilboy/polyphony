@@ -74,7 +74,7 @@ pub fn index_signing_input(next: &NextIndex, kid: &str) -> String {
 #[wasm_bindgen]
 pub struct OwnerRun(Result<RunState, BindingError>);
 
-struct RunState {
+pub(crate) struct RunState {
     environment: Environment,
     now: UnixSeconds,
     own: String,
@@ -108,13 +108,17 @@ impl OwnerRun {
 }
 
 impl OwnerRun {
-    fn get(&self) -> Result<&RunState, BindingError> {
+    pub(crate) fn get(&self) -> Result<&RunState, BindingError> {
         self.0.as_ref().map_err(Clone::clone)
     }
 }
 
 impl RunState {
-    fn with_rules<T>(&self, f: impl FnOnce(&OwnerRules<'_>) -> T) -> T {
+    pub(crate) fn environment(&self) -> Environment {
+        self.environment
+    }
+
+    pub(crate) fn with_rules<T>(&self, f: impl FnOnce(&OwnerRules<'_>) -> T) -> T {
         let own: Vec<&str> = if self.own.is_empty() {
             Vec::new()
         } else {
@@ -130,7 +134,7 @@ impl RunState {
 }
 
 /// The generation the Owner read: 0 for none.
-fn replaces(n: f64) -> Result<Option<Generation>, BindingError> {
+pub(crate) fn replaces(n: f64) -> Result<Option<Generation>, BindingError> {
     match whole(n, "replaces")? {
         0 => Ok(None),
         g => Generation::new(g)
