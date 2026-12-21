@@ -4,7 +4,7 @@
 // imported through the Tool; the core checks them (both nets) and the
 // Worker stores exactly what it answered.
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, reset, textOf, withdrawn } from "./fixtures/world.ts";
 
@@ -180,18 +180,5 @@ describe("repertoire.proposal", () => {
     expect(s?.security_change).toBe(false);
     const { text } = body<{ text: string }>(await curate(TOOL_PROPOSAL, { reference: s?.reference }));
     expect(text).toContain("\nSecurity change: no\n");
-  });
-});
-
-describe("Tools built later in the chain", () => {
-  it.each([
-    [TOOL_APPROVE, { references: ["P-aaaaaaaaaa"] }],
-    [TOOL_AUDIENCE_SET, { id: "L-0000000001", audience: "owner" }],
-    [TOOL_DECLINE, { reference: "P-aaaaaaaaaa", reason: "wrong" }],
-    [TOOL_WITHDRAW, { id: "L-0000000001", reason: "mistaken" }],
-  ])("%s answers unavailable and writes nothing", async (tool, args) => {
-    const mark = await logMark();
-    expect(await curate(tool, args)).toEqual({ kind: "err", code: "unavailable", message: "unavailable" });
-    expect(await logSince(mark)).toEqual([]);
   });
 });
