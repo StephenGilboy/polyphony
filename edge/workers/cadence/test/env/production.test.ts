@@ -47,6 +47,24 @@ describe("security: given production's bindings (Fugue and Tonic, D-18, D-379, F
   });
 });
 
+describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
+  it("probes production's Motifs, Fugue and Tonic (FUG-0011 PR 4), and stores them in the environment's one registry, with no Echo", async () => {
+    const env = workerEnv as Record<string, unknown>;
+    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_FUGUE", "MOTIF_TONIC"]);
+    const one = (env.REGISTRY as { getByName(n: string): { snapshot(): Promise<{ registry: Registry }> } }).getByName(REGISTRY_OBJECT);
+    const before = (await one.snapshot()).registry.version;
+    const { errors } = await logsOf(() => cadence.scheduled(createScheduledController({ cron: "* * * * *" }), env, createExecutionContext()));
+    expect(errors).toEqual([]);
+    const after = (await one.snapshot()).registry;
+    expect(after.version).toBeGreaterThan(before);
+    expect(Object.keys(after.motifs).sort()).toEqual(["fugue", "tonic"]);
+    for (const m of ["fugue", "tonic"]) {
+      expect(after.motifs[m], m).toMatchObject({ state: "Degraded", reason: "ProbeRecovered" });
+      expect(typeof after.motifs[m]?.digest, m).toBe("string");
+    }
+  });
+});
+
 /** One tools/call through production's Cadence with a token production's Fermata stand-in grants. */
 const call = (name: string, args: Record<string, unknown>) =>
   worker.fetch(
@@ -64,6 +82,9 @@ const call = (name: string, args: Record<string, unknown>) =>
 
 describe("given a reader's Grant with Fugue's Public Scopes in production (FUG-0011, D-389)", () => {
   it("when fugue.respond is called, then Fugue refuses it as closed (its unavailable answer, which Cadence passes on as its generic Tool error), through the real binding", async () => {
+    // Cadence routes from the registry the probe fills (D-392), so this runs after the scheduled run above, as in production.
+    const one = ((workerEnv as Record<string, unknown>).REGISTRY as { getByName(n: string): { snapshot(): Promise<{ manifests: Record<string, string> }> } }).getByName(REGISTRY_OBJECT);
+    expect(Object.keys((await one.snapshot()).manifests)).toContain("fugue");
     const { result: r, records } = await logsOf(async () => call("fugue.respond", { slug: "any-post", text: "Hello" }));
     expect(r.status).toBe(200);
     const text = await r.text();
@@ -71,23 +92,5 @@ describe("given a reader's Grant with Fugue's Public Scopes in production (FUG-0
     expect(JSON.parse(text)["result"]).toMatchObject({ isError: true, content: [{ type: "text", text: "The tool failed." }] });
     expect(text).not.toContain("Hello");
     expect(records.find((x) => x["worker"] === "cadence" && x["tool"] === "fugue.respond")).toMatchObject({ motif: "fugue", outcome: "tool_error", reason: "tools-call:motif:unavailable" });
-  });
-});
-
-describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
-  it("probes production's Motifs, Fugue and Tonic (FUG-0011 PR 4), and stores them in the environment's one registry, with no Echo", async () => {
-    const env = workerEnv as Record<string, unknown>;
-    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_FUGUE", "MOTIF_TONIC"]);
-    const one = (env.REGISTRY as { getByName(n: string): { snapshot(): Promise<{ registry: Registry }> } }).getByName(REGISTRY_OBJECT);
-    const before = (await one.snapshot()).registry.version;
-    const { errors } = await logsOf(() => cadence.scheduled(createScheduledController({ cron: "* * * * *" }), env, createExecutionContext()));
-    expect(errors).toEqual([]);
-    const after = (await one.snapshot()).registry;
-    expect(after.version).toBeGreaterThan(before);
-    expect(Object.keys(after.motifs).sort()).toEqual(["fugue", "tonic"]);
-    for (const m of ["fugue", "tonic"]) {
-      expect(after.motifs[m], m).toMatchObject({ state: "Degraded", reason: "ProbeRecovered" });
-      expect(typeof after.motifs[m]?.digest, m).toBe("string");
-    }
   });
 });
