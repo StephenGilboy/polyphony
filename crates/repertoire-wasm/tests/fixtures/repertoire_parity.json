@@ -8,25 +8,25 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "local"
       ],
       "entry": "check_config",
-      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"max_open_proposals\":200,\"max_import_batch\":20,\"synthetic\":true}}",
+      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"max_open_proposals\":200,\"max_import_batch\":20,\"approval_expiry_minutes\":15,\"synthetic\":true}}",
       "name": "a synthetic config, locally"
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "staging"
       ],
       "entry": "check_config",
-      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"max_open_proposals\":200,\"max_import_batch\":20,\"synthetic\":true}}",
+      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"max_open_proposals\":200,\"max_import_batch\":20,\"approval_expiry_minutes\":15,\"synthetic\":true}}",
       "name": "a synthetic config on staging"
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "production"
       ],
       "entry": "check_config",
@@ -35,16 +35,16 @@
     },
     {
       "args": [
-        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
         "production"
       ],
       "entry": "check_config",
-      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"max_open_proposals\":200,\"max_import_batch\":20}}",
+      "envelope": "{\"ok\":true,\"value\":{\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"],\"security_themes\":[\"security-checks\"],\"source_labels\":[\"Example project\"],\"evidence_hosts\":[\"github.com\",\"example.org\"],\"private_terms\":[\"Project Placeholder\"],\"content_licence\":\"Example licence 1.0\",\"shelf_expiry_days\":180,\"max_open_proposals\":200,\"max_import_batch\":20,\"approval_expiry_minutes\":15}}",
       "name": "a deployed config in production"
     },
     {
       "args": [
-        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
+        "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
         "staging"
       ],
       "entry": "check_config",
@@ -53,7 +53,7 @@
     },
     {
       "args": [
-        "{\"themes\": [\"ci\"],\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\"themes\": [\"ci\"],\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "staging"
       ],
       "entry": "check_config",
@@ -71,7 +71,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "Production"
       ],
       "entry": "check_config",
@@ -80,7 +80,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "\"staging\""
       ],
       "entry": "check_config",
@@ -91,7 +91,7 @@
       "args": [
         {
           "over_cap": "check_config.config",
-          "prefix": "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n"
+          "prefix": "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n"
         },
         "local"
       ],
@@ -101,7 +101,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         {
           "over_cap": "check_config.environment",
           "prefix": "production"
@@ -113,7 +113,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "local"
       ],
       "entry": "themes",
@@ -122,7 +122,7 @@
     },
     {
       "args": [
-        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
         "production"
       ],
       "entry": "themes",
@@ -131,7 +131,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "production"
       ],
       "entry": "themes",
@@ -140,7 +140,7 @@
     },
     {
       "args": [
-        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
+        "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
         "staging"
       ],
       "entry": "themes",
@@ -161,7 +161,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         {
           "over_cap": "themes.environment",
           "prefix": ""
@@ -411,7 +411,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"subject\":\"chat\",\"owner\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"groups\":[]}",
         "[\"L-0000000001\",\"L-0000000002\"]",
         "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
@@ -424,7 +424,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"subject\":\"chat\",\"owner\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"groups\":[]}",
         "[\"L-0000000001\"]",
         "[]",
@@ -437,7 +437,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"subject\":\"chat\",\"owner\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"groups\":[]}",
         "L-0000000001",
         "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
@@ -450,7 +450,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"subject\":\"chat\",\"owner\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"groups\":[]}",
         "L-0000000002",
         "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000002\\\",\\\"text\\\":{\\\"title\\\":\\\"Owner lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"8f7a5ebce8437538f39fc2347f50e772e626ef4429bf5b5988858d145bc73015\\\",\\\"security_change\\\":false}\",\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000003\\\",\\\"text\\\":{\\\"title\\\":\\\"Group lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"group:G-0000000007\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"318617a2a5ef432366d7f6af9b76ef98eef67dc935fc9ea04006e1f6077f31f8\\\",\\\"security_change\\\":false}\"]",
@@ -463,7 +463,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"shelf\":\"gate-work\",\"title\":\"Gate timings\",\"text\":\"The suites step takes most of the time.\",\"themes\":[\"ci\"]}",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
       ],
@@ -473,7 +473,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"shelf\":\"gate-work\",\"title\":\"Next\",\"text\":\"Then call antiphon.send.\"}",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
       ],
@@ -483,7 +483,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"shelf\":\"gate-work\",\"title\":\"Gate timings\",\"text\":\"The suites step takes most of the time.\",\"themes\":[\"ci\"]}",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"production\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
       ],
@@ -493,7 +493,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"shelf\":\"gate-work\",\"title\":\"Gate timings\",\"text\":\"The suites step takes most of the time.\",\"themes\":[\"ci\"]}",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000FF\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
       ],
@@ -503,7 +503,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"shelf\":\"gate-work\",\"title\":\"Gate timings\",\"text\":\"The suites step takes most of the time.\",\"themes\":[\"ci\"]}",
         {
           "over_cap": "add_sketch.context",
@@ -545,7 +545,7 @@
       "args": [
         "2026-06-24",
         "2026-12-21",
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "local"
       ],
       "entry": "sketch_expired",
@@ -556,7 +556,7 @@
       "args": [
         "2026-06-23",
         "2026-12-21",
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "local"
       ],
       "entry": "sketch_expired",
@@ -567,7 +567,7 @@
       "args": [
         "2026-02-30",
         "2026-12-21",
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "local"
       ],
       "entry": "sketch_expired",
@@ -576,7 +576,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"review_note\":\"Worth a look.\"}",
         "[]",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
@@ -587,7 +587,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"security-checks\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"review_note\":\"Worth a look.\"}",
         "[]",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
@@ -598,7 +598,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"supersedes\":[{\"id\":\"L-0000000001\",\"kind\":\"contradicts\"}],\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"review_note\":\"Worth a look.\"}",
         "[]",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
@@ -609,7 +609,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"guess\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"review_note\":\"Worth a look.\"}",
         "[]",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"local\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
@@ -620,7 +620,7 @@
     },
     {
       "args": [
-        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
         "{\"synthetic\":true,\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"review_note\":\"Worth a look.\"}",
         "[]",
         "{\"client_id\":\"c_9\",\"client_name\":\"Planning laptop\",\"environment\":\"production\",\"random\":\"00000000000000ff\",\"today\":\"2026-12-21\",\"tool_names\":[\"antiphon.send\"]}"
@@ -631,7 +631,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"review_note\":\"Worth a look.\"}",
         {
           "over_cap": "propose.records",
@@ -675,7 +675,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "[]",
         "[\"L-0000000001\"]",
@@ -687,7 +687,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "[]",
         "[\"L-0000000001\",\"L-0000000002\",\"L-0000000003\",\"L-0000000004\"]",
@@ -699,7 +699,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[{\"id\":\"L-0000000001\",\"kind\":\"contradicts\"}],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\"]",
         "[]",
@@ -711,7 +711,7 @@
     },
     {
       "args": [
-        "{\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\",\"synthetic\":true}}",
         "[]",
         "[]",
@@ -732,7 +732,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "[]",
         "local"
@@ -743,7 +743,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"ci\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"ci\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[{\"id\":\"L-0000000001\",\"kind\":\"contradicts\"}],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "[\"{\\\"state\\\":\\\"published\\\",\\\"id\\\":\\\"L-0000000001\\\",\\\"text\\\":{\\\"title\\\":\\\"Public lesson\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[{\\\"described\\\":\\\"A private run log.\\\"}],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"public\\\"},\\\"published\\\":\\\"2026-12-19\\\",\\\"hash\\\":\\\"71ffefcd255afd876168a703119f0a65157b2569d6ab2865e321943cad66fea3\\\",\\\"security_change\\\":false}\"]",
         "local"
@@ -774,7 +774,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "[\"{\\\"reference\\\":\\\"P-000000007z\\\",\\\"client\\\":{\\\"kind\\\":\\\"name\\\",\\\"label\\\":\\\"Planning laptop\\\"},\\\"proposed\\\":\\\"2026-12-21\\\",\\\"proposal\\\":{\\\"text\\\":{\\\"title\\\":\\\"Baseline first\\\",\\\"what_happened\\\":\\\"The local gate took 40 minutes.\\\",\\\"what_we_learned\\\":\\\"Record a baseline first.\\\",\\\"applies_when\\\":\\\"when a check is about to be removed\\\",\\\"themes\\\":[\\\"ci\\\"],\\\"basis\\\":\\\"measured\\\",\\\"evidence\\\":[],\\\"source_label\\\":\\\"Example project\\\",\\\"happened\\\":\\\"2026-12\\\",\\\"supersedes\\\":[],\\\"audience\\\":\\\"owner\\\"},\\\"review_note\\\":\\\"Worth a look.\\\"}}\"]",
         "[]",
         "local"
@@ -785,7 +785,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "[]",
         "[]",
         "local"
@@ -879,7 +879,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "public",
         "[]",
@@ -891,7 +891,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[{\"id\":\"L-0000000001\",\"kind\":\"contradicts\"}],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "owner",
         "[]",
@@ -903,7 +903,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "everyone",
         "[]",
@@ -915,7 +915,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "public",
         "8ff083dffdc9b7f90a04e56fa8775ae6cd51fb4f8f34b7dd9484271f32e864a2",
@@ -929,7 +929,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "public",
         "735958745064471d2eef6775bef97e1c3d0756740b4a327deb530bc10dc12af3",
@@ -943,7 +943,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[{\"id\":\"L-0000000001\",\"kind\":\"contradicts\"}],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "public",
         "0ac3ba1d308c980cbdbad9e52e3d49a9704d6062f791d11ffd51c646c5477653",
@@ -957,7 +957,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[{\"id\":\"L-0000000001\",\"kind\":\"contradicts\"}],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "public",
         "0ac3ba1d308c980cbdbad9e52e3d49a9704d6062f791d11ffd51c646c5477653",
@@ -971,7 +971,7 @@
     },
     {
       "args": [
-        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"synthetic\": true\n}\n",
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
         "{\"reference\":\"P-000000007z\",\"client\":{\"kind\":\"name\",\"label\":\"Planning laptop\"},\"proposed\":\"2026-12-21\",\"proposal\":{\"text\":{\"title\":\"Baseline first\",\"what_happened\":\"The local gate took 40 minutes.\",\"what_we_learned\":\"Record a baseline first.\",\"applies_when\":\"when a check is about to be removed\",\"themes\":[\"ci\"],\"basis\":\"measured\",\"evidence\":[],\"source_label\":\"Example project\",\"happened\":\"2026-12\",\"supersedes\":[],\"audience\":\"owner\"},\"review_note\":\"Worth a look.\"}}",
         "public",
         "8ff083dffdc9b7f90a04e56fa8775ae6cd51fb4f8f34b7dd9484271f32e864a2",

@@ -71,6 +71,9 @@ pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
 pub const MAX_OPEN_PROPOSALS: i64 = 10_000;
 /// The highest `max_import_batch` a config may set.
 pub const MAX_IMPORT_BATCH: i64 = 50;
+/// The longest an Approval request (one form's requestState) may stay
+/// open, in minutes (REP-0005 PR 3; MCP's "short expiry").
+pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
 /// The most Proposals one Approval form holds (REP-0005: "up to ten").
 pub const MAX_FORM_PROPOSALS: usize = 10;
 /// The most likely duplicates shown beside one Proposal (REP-0005).

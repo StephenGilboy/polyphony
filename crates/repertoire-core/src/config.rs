@@ -12,10 +12,10 @@ use serde::Serialize;
 use crate::error::{Problems, RepertoireError, Rule, field, index};
 use crate::json::{J, array, int, object, read, string};
 use crate::limits::{
-    MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES, MAX_IMPORT_BATCH, MAX_LICENCE_CHARS,
-    MAX_OPEN_PROPOSALS, MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_EXPIRY_DAYS,
-    MAX_SHELF_NAME_CHARS, MAX_SOURCE_LABEL_CHARS, MAX_SOURCE_LABELS, MAX_THEME_CHARS,
-    MAX_VOCABULARY,
+    MAX_APPROVAL_EXPIRY_MINUTES, MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES,
+    MAX_IMPORT_BATCH, MAX_LICENCE_CHARS, MAX_OPEN_PROPOSALS, MAX_PRIVATE_TERM_CHARS,
+    MAX_PRIVATE_TERMS, MAX_SHELF_EXPIRY_DAYS, MAX_SHELF_NAME_CHARS, MAX_SOURCE_LABEL_CHARS,
+    MAX_SOURCE_LABELS, MAX_THEME_CHARS, MAX_VOCABULARY,
 };
 use crate::synthetic::Synthetic;
 use crate::text::Line;
@@ -128,6 +128,7 @@ pub struct RepertoireConfig {
     shelf_expiry_days: i64,
     max_open_proposals: i64,
     max_import_batch: i64,
+    approval_expiry_minutes: i64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
@@ -170,6 +171,11 @@ impl RepertoireConfig {
     pub fn max_import_batch(&self) -> i64 {
         self.max_import_batch
     }
+    /// Minutes an Approval request (one approval or widening form) stays
+    /// open before its retry is refused (REP-0005 PR 3).
+    pub fn approval_expiry_minutes(&self) -> i64 {
+        self.approval_expiry_minutes
+    }
 }
 
 impl std::fmt::Debug for RepertoireConfig {
@@ -187,6 +193,7 @@ impl std::fmt::Debug for RepertoireConfig {
             .field("shelf_expiry_days", &self.shelf_expiry_days)
             .field("max_open_proposals", &self.max_open_proposals)
             .field("max_import_batch", &self.max_import_batch)
+            .field("approval_expiry_minutes", &self.approval_expiry_minutes)
             .field("synthetic", &self.synthetic)
             .finish()
     }
@@ -208,6 +215,7 @@ const REQUIRED: &[&str] = &[
     "shelf_expiry_days",
     "max_open_proposals",
     "max_import_batch",
+    "approval_expiry_minutes",
 ];
 const OPTIONAL: &[&str] = &["synthetic"];
 const KNOWN: &[&str] = &[
@@ -220,6 +228,7 @@ const KNOWN: &[&str] = &[
     "shelf_expiry_days",
     "max_open_proposals",
     "max_import_batch",
+    "approval_expiry_minutes",
     "synthetic",
 ];
 
@@ -279,6 +288,15 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
     let max_import_batch = obj
         .get("max_import_batch")
         .and_then(|v| int(p, v, "$.max_import_batch", 1, MAX_IMPORT_BATCH));
+    let approval_expiry_minutes = obj.get("approval_expiry_minutes").and_then(|v| {
+        int(
+            p,
+            v,
+            "$.approval_expiry_minutes",
+            1,
+            MAX_APPROVAL_EXPIRY_MINUTES,
+        )
+    });
     let synthetic = match obj.get("synthetic") {
         None => false,
         Some(J::Bool(b)) => *b,
@@ -310,6 +328,7 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
         shelf_expiry_days: shelf_expiry_days?,
         max_open_proposals: max_open_proposals?,
         max_import_batch: max_import_batch?,
+        approval_expiry_minutes: approval_expiry_minutes?,
         synthetic,
     })
 }
