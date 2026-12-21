@@ -7,6 +7,7 @@
 // Worker's own OWNER_SUBJECT_ID, with no Groups until REP-0011; the Viewer
 // it gives is worked out in Rust, never here (plan drift 4, FU-789).
 import { type CallerWire, framedLessons, framedLookup, indexRow, searchScope, searchWords, themes } from "@polyphony/repertoire";
+import type { CallInput } from "../domain/input.ts";
 import type { Served } from "../domain/config.ts";
 import { type ToolOutcome, UNKNOWN_THEME, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../domain/tools.ts";
 import { type Audiences, type LogWho, READ_INCOMING_CAP, type RepertoireStore, SEARCH_INCOMING_CAP } from "./storage.ts";
@@ -14,7 +15,8 @@ import { type Audiences, type LogWho, READ_INCOMING_CAP, type RepertoireStore, S
 /**
  * What every Tool gets: the time read once, the environment, the Library
  * config text, the caller, who the verified claims name (Subject, Grant,
- * request id: for the curation log and the client label) and the store.
+ * request id: for the curation log and the client label), the store, and
+ * the call's elicitation input.
  */
 export type ToolContext = {
   readonly now: number;
@@ -23,6 +25,8 @@ export type ToolContext = {
   readonly caller: CallerWire;
   readonly who: LogWho;
   readonly store: RepertoireStore;
+  /** The call's `_meta`, requestState and inputResponses as Cadence passed them (CTR-0010), or nulls. */
+  readonly input: CallInput;
 };
 
 /** The server's day, `YYYY-MM-DD`, from the time read once for the call. */

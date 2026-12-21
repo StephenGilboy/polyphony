@@ -14,10 +14,13 @@
 //   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
 //      (only ever after valid claims) or refused;
 //   5. the Tool's arguments, else invalid_arguments; then the Tool runs.
+// The optional _meta, requestState and inputResponses (CTR-0010) are shape
+// checked with the call (step 1) and read only by the Tool that asks a form.
 // Nothing before step 5 reads D1. The Owner SubjectId is read from the
 // Worker's own OWNER_SUBJECT_ID only, and judged by the core when a Tool
 // needs it: an unset, unfilled or malformed value answers unavailable.
 import {
+  type AnyToolResult,
   CONTRACT_VERSION,
   type ParsedManifest,
   type ToolManifest,
@@ -44,6 +47,7 @@ import {
   refusedFor,
   toolAnswer,
 } from "../domain/call.ts";
+import { type CallInput, callInput } from "../domain/input.ts";
 import { type Served, environmentOf, ownerValue, parseIssuer, parseKeyConfig, parseRepertoireConfig } from "../domain/config.ts";
 import { type Counts, NO_COUNTS, type ToolOutcome } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
@@ -120,11 +124,15 @@ export function manifestJson<A>(domain: MotifDomain<A>): string {
 }
 
 type Who = { claims: VerifiedClaims | null };
-type Answered = { answer: CallAnswer; counts: Counts };
+/** A call's answer, a Tool's input-required form included (CTR-0010): the template's CallAnswer with any Tool result. */
+type MotifAnswer = Omit<CallAnswer, "result"> & { readonly result: AnyToolResult };
+type Answered = { answer: MotifAnswer; counts: Counts };
 
-async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<Answered> {
+async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, extra: readonly unknown[], now: number, who: Who): Promise<Answered> {
   const plain = (answer: CallAnswer): Answered => ({ answer, counts: NO_COUNTS });
   if (!callShapeOk(signed, tool, argsJson)) return plain(INVALID);
+  const input: CallInput | undefined = callInput(extra[0], extra[1], extra[2]);
+  if (input === undefined) return plain(INVALID);
   const s = signed as string;
   const t = tool as string;
   const environment = environmentOf(env.POLYPHONY_ENVIRONMENT);
@@ -149,11 +157,21 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
     // client label (REP-0005): never anything from the arguments.
     who: { subject: verified.value.claims.subject, grant: verified.value.claims.grant, request: verified.value.claims.request },
     store: config.store,
+    // The call's _meta, requestState and inputResponses, exactly as passed:
+    // only Counterpoint reads them, and the Tool trusts none of them.
+    input,
   };
   const ran = await domain.runTool(args.value, ctx);
   // A Tool's own refusal (a curation call from anyone but the Owner) is the
   // same fixed "refused" as Counterpoint's, and logged as refused.
-  const answered = ran.result === REFUSAL ? refusedFor(ran.reason ?? "refused") : { ...toolAnswer(ran.result), reason: ran.reason };
+  // An input-required form (approve, widening) is an ok call in the log.
+  const result = ran.result;
+  const answered: MotifAnswer =
+    result === REFUSAL
+      ? refusedFor(ran.reason ?? "refused")
+      : result.kind === "input_required"
+        ? { result, outcome: "ok", reason: ran.reason, kid: null }
+        : { ...toolAnswer(result), reason: ran.reason };
   return { answer: answered, counts: ran.counts };
 }
 
@@ -162,11 +180,12 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
  * line through the shared logger (OPS-0004): request_id, worker,
  * environment, outcome, subject, grant_id, motif, tool, reason, kid,
  * duration_ms and counts (Lessons answered, Records given to the core). Never
- * the claims, the arguments, an id asked for, Lesson text or a key. An
+ * the claims, the arguments, an id asked for, Lesson text or a key, nor a
+ * form, its answers or its requestState. An
  * exception is a refusal to the caller and an "error" line with only its
  * class.
  */
-export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown): Promise<string> {
+export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, ...extra: unknown[]): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = domain.manifest(CONTRACT_VERSION);
@@ -175,7 +194,7 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   let a: Answered;
   let thrown: { readonly e: unknown } | undefined;
   try {
-    a = await answer(domain, env, signed, tool, argsJson, now, who);
+    a = await answer(domain, env, signed, tool, argsJson, extra, now, who);
   } catch (e) {
     a = { answer: refusedFor("exception"), counts: NO_COUNTS };
     thrown = { e };

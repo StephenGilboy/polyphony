@@ -13,7 +13,9 @@ use repertoire_core::{
     ProposalRef, Record, RepertoireConfig, Rule, StoredProposal, WIDEN_FRAMING, WithdrawalReason,
     approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
     index_row,
-    limits::{MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS},
+    limits::{
+        MAX_APPROVAL_EXPIRY_MINUTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS,
+    },
     link_free, publish, read_record, read_stored_proposal, rewiden, widen_form, withdraw,
 };
 use serde_json::{Value, json};
@@ -144,7 +146,12 @@ mod caps_in_config {
         let c = config();
         assert_eq!(c.max_open_proposals(), 200);
         assert_eq!(c.max_import_batch(), 20);
-        for key in ["max_open_proposals", "max_import_batch"] {
+        assert_eq!(c.approval_expiry_minutes(), 15);
+        for key in [
+            "max_open_proposals",
+            "max_import_batch",
+            "approval_expiry_minutes",
+        ] {
             let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
             if let Some(o) = v.as_object_mut() {
                 o.remove(key);
@@ -162,6 +169,7 @@ mod caps_in_config {
         for (key, ceiling) in [
             ("max_open_proposals", MAX_OPEN_PROPOSALS),
             ("max_import_batch", MAX_IMPORT_BATCH),
+            ("approval_expiry_minutes", MAX_APPROVAL_EXPIRY_MINUTES),
         ] {
             assert!(with_config(key, json!(1)).is_ok());
             assert!(with_config(key, json!(ceiling)).is_ok());

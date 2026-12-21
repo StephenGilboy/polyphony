@@ -13,9 +13,14 @@ export class RepertoireMotif extends WorkerEntrypoint<Env> {
     return manifestJson(domain);
   }
 
-  /** Calls a Tool with signed Scope claims; a ToolResult as JSON text. */
-  async call(signedClaims: string, tool: string, argsJson: string): Promise<string> {
-    return handleCall(domain, this.env, signedClaims, tool, argsJson);
+  /**
+   * Calls a Tool with signed Scope claims; a ToolResult as JSON text. A
+   * client's request `_meta` (JSON text) and, on a retried call, its
+   * `requestState` and `inputResponses` (JSON text) follow, each exactly as
+   * Cadence received it (CTR-0010; CAD-0012 passes them through).
+   */
+  async call(signedClaims: string, tool: string, argsJson: string, metaJson?: string | null, requestState?: string | null, inputResponsesJson?: string | null): Promise<string> {
+    return handleCall(domain, this.env, signedClaims, tool, argsJson, metaJson, requestState, inputResponsesJson);
   }
 }
 

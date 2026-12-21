@@ -19,6 +19,7 @@ export type Line60 = string;
  * out the private terms, so a log line never holds them.
  */
 export interface RepertoireConfig {
+  approval_expiry_minutes: number;
   content_licence: Line200;
   evidence_hosts: Host[];
   max_import_batch: number;

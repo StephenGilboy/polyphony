@@ -1,5 +1,6 @@
-// The Owner's curation Tools' flows (REP-0005 PR 2a): import, the open
-// Proposals list and one Proposal framed. What each reads, in what order,
+// The Owner's curation Tools' flows (REP-0005): import, the open Proposals
+// list, one Proposal framed, decline, withdraw and audience_set; approve
+// and widening's forms are approval.ts's. What each reads, in what order,
 // and which package call judges it. No rule lives here: every decision is
 // repertoire-core's (through @polyphony/repertoire), every answer is mapped
 // by domain/curation.ts, and every write is one guarded D1 batch with its
@@ -9,9 +10,7 @@
 // Counterpoint has checked repertoire:curate, and the core's search_scope
 // must answer every Audience, which it does for the Owner alone. Nothing is
 // read from D1 before that.
-import { CONTRACT_VERSION } from "@polyphony/counterpoint";
 import {
-  type ContextWire,
   type DeclineReason,
   type WithdrawalReason,
   approvalForm,
@@ -23,14 +22,12 @@ import {
   indexRow,
   propose,
   proposalSummary,
-  proposalView,
   searchScope,
   withdraw,
 } from "@polyphony/repertoire";
 import { type Args } from "../domain/args.ts";
 import {
   LESSON_CHANGED,
-  NOT_BUILT,
   NO_LESSON,
   NOT_OPEN,
   PROPOSALS_PAGE,
@@ -49,40 +46,13 @@ import {
   tooManyOpen,
   withdrawnAnswer,
 } from "../domain/curation.ts";
-import { TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW, repertoireManifest } from "../domain/manifest.ts";
+import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../domain/manifest.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
 
-/**
- * The Tool names the injection net refuses in a Proposal. A Motif can't see
- * Cadence's full served list, so this is Repertoire's own manifest, the
- * names an imported Proposal is likeliest to aim at; the generic call-shape
- * rules still catch any `<word>.<word>(`. Cadence's list is a follow-up.
- */
-const NET_TOOL_NAMES: readonly string[] = repertoireManifest(CONTRACT_VERSION).tools.map((t) => t.name);
-
-/** 16 lower-case hex digits from crypto.getRandomValues, fresh per Proposal (the package README's rule). */
-function randomBits(): string {
-  return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/**
- * The context propose needs, from the verified claims and the Worker's own
- * values only: the client is the calling Grant (Cadence sends no client
- * label yet, FU-824), never an argument.
- */
-function contextFor(ctx: ToolContext): ContextWire {
-  return { client_id: ctx.who.grant, client_name: null, environment: ctx.environment, random: randomBits(), today: dayOf(ctx.now), tool_names: [...NET_TOOL_NAMES] };
-}
-
-/** The stored Records of the Lessons a stored Proposal links to (the Owner sees every Audience), for the core's flag. */
-async function linkedRecords(ctx: ToolContext, stored: string, audiences: Audiences): Promise<{ ok: true; records: string[] } | { ok: false; out: ToolOutcome }> {
-  const view = proposalView(stored, ctx.environment);
-  if (!view.ok) return { ok: false, out: failure(view.error) };
-  const ids = view.value.proposal.text.supersedes.map((s) => s.id);
-  return { ok: true, records: await ctx.store.records(ids, audiences) };
-}
+import { approveTool, widenTool } from "./approval.ts";
+import { contextFor, linkedRecords } from "./curation-context.ts";
 
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
@@ -189,14 +159,16 @@ async function withdrawTool(ctx: ToolContext, id: string, reason: string, audien
 /**
  * repertoire.audience_set: the core says whether the change narrows (store
  * its Record at once, guarded) or widens (the Owner confirms the exact text
- * again in a form: PR 3, so unavailable until then).
+ * again in the widening form, approval.ts).
  */
 async function audienceSetTool(ctx: ToolContext, id: string, audience: string, audiences: Audiences): Promise<ToolOutcome> {
+  // A retry answers a widening form: its Approval request is claimed first.
+  if (ctx.input.requestState !== null) return widenTool(ctx, id, audience, audiences, undefined);
   const read = await ctx.store.record(id, audiences);
   if (read === undefined) return outcome(NO_LESSON, "not_found");
   const change = audienceChange(read, audience, ctx.environment);
   if (!change.ok) return curationFailure(change.error);
-  if (change.value.change !== "narrows") return NOT_BUILT;
+  if (change.value.change !== "narrows") return widenTool(ctx, id, audience, audiences, read);
   if (!change.value.changed) return audienceAnswer(id, audience, false);
   return (await rewrite(ctx, id, read, change.value.stored_record, "audience_set", audience)) ?? audienceAnswer(id, audience, true);
 }
@@ -228,7 +200,7 @@ export async function curationTool(args: CurationArgs, ctx: ToolContext): Promis
       return withdrawTool(ctx, args.id, args.reason, audiences);
     case TOOL_AUDIENCE_SET:
       return audienceSetTool(ctx, args.id, args.audience, audiences);
-    default:
-      return NOT_BUILT;
+    case TOOL_APPROVE:
+      return approveTool(ctx, args.references, audiences);
   }
 }

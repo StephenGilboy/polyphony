@@ -14,6 +14,7 @@ const NO_LESSON = { kind: "err", code: "not_found", message: "no Lesson with tha
 const ALREADY_WITHDRAWN = { kind: "err", code: "invalid_arguments", message: "That Lesson is already withdrawn." };
 const CHANGED = { kind: "err", code: "unavailable", message: "The Lesson changed while this ran. Nothing was written; try again." };
 const WHO = { subject: "s-test", grant: "g-test", request: "r-test" };
+const NO_FORMS = { kind: "err", code: "unavailable", message: "This needs a client that shows forms, such as Claude Code. Nothing was written." };
 
 async function importOne(title = "Baseline the gate first"): Promise<string> {
   return body<{ imported: { reference: string }[] }>(await curate(TOOL_IMPORT, { proposals: [importText({ title })] })).imported[0]?.reference ?? "";
@@ -138,10 +139,10 @@ describe("repertoire.audience_set", () => {
     expect(await logSince(mark)).toEqual([]);
   });
 
-  it("given a widening (owner to public), then it is unavailable until the confirming form is built (PR 3) and nothing is written", async () => {
+  it("given a widening (owner to public) from a client that shows no forms, then it is refused and nothing is written (PR 3 builds the form)", async () => {
     const l = await lesson({ n: 1, audience: "owner" });
     const mark = await logMark();
-    expect(await curate(TOOL_AUDIENCE_SET, { id: l.id, audience: "public" })).toEqual({ kind: "err", code: "unavailable", message: "unavailable" });
+    expect(await curate(TOOL_AUDIENCE_SET, { id: l.id, audience: "public" })).toEqual(NO_FORMS);
     expect((await lessonRow(l.id))?.record).toBe(l.record);
     expect(await logSince(mark)).toEqual([]);
   });
@@ -202,10 +203,12 @@ describe("security: the Lesson write guard checks both the state and the exact b
   });
 });
 
-describe("Tools built later in the chain", () => {
-  it("approve answers unavailable and writes nothing", async () => {
+describe("approve from a client that shows no forms", () => {
+  it("is refused and writes nothing (approval.test.ts has the form)", async () => {
+    const reference = await importOne();
     const mark = await logMark();
-    expect(await curate(TOOL_APPROVE, { references: ["P-aaaaaaaaaa"] })).toEqual({ kind: "err", code: "unavailable", message: "unavailable" });
+    expect(await curate(TOOL_APPROVE, { references: [reference] })).toEqual(NO_FORMS);
+    expect(await proposalRows()).toMatchObject([{ reference, state: "open" }]);
     expect(await logSince(mark)).toEqual([]);
   });
 });

@@ -14,7 +14,7 @@
 //     stored);
 //   - anything else is `internal`, with a fixed message.
 // The shell never chooses between these.
-import type { ToolResult } from "@polyphony/counterpoint";
+import type { AnyToolResult, ToolResult } from "@polyphony/counterpoint";
 import { INVALID_ARGUMENTS } from "./call.ts";
 
 /** A binding result as the shell hands it over: the value, or an error by type (and the argument it names, if any). */
@@ -30,7 +30,7 @@ export type Counts = { readonly items: number; readonly hits: number; readonly a
 export const NO_COUNTS: Counts = Object.freeze({ items: 0, hits: 0, appended: 0, synced: 0 });
 
 /** A Tool's answer, why it isn't ok (a fixed word, for the log only), and its counts. */
-export type ToolOutcome = { readonly result: ToolResult; readonly reason: string | null; readonly counts: Counts };
+export type ToolOutcome = { readonly result: AnyToolResult; readonly reason: string | null; readonly counts: Counts };
 
 export const UNAVAILABLE: ToolResult = Object.freeze({ kind: "err", code: "unavailable", message: "unavailable" });
 export const INTERNAL: ToolResult = Object.freeze({ kind: "err", code: "internal", message: "internal" });
@@ -40,7 +40,7 @@ export function okAnswer(value: unknown): ToolResult {
   return { kind: "ok", content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
-export function outcome(result: ToolResult, reason: string | null, counts: Counts = NO_COUNTS): ToolOutcome {
+export function outcome(result: AnyToolResult, reason: string | null, counts: Counts = NO_COUNTS): ToolOutcome {
   return { result, reason, counts };
 }
 

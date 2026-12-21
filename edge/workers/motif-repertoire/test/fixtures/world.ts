@@ -51,13 +51,13 @@ export async function callLogged(tool: string, args: unknown = {}, claims: Parti
 }
 
 /** The ok answer's text. */
-export function textOf(r: ToolResult): string {
-  if (r.kind !== "ok") throw new Error(`not ok: ${r.code}`);
+export function textOf(r: AnyResult): string {
+  if (r.kind !== "ok") throw new Error(`not ok: ${r.kind === "err" ? r.code : r.kind}`);
   return (r.content[0] as { text: string }).text;
 }
 
 /** The ok answer's JSON. */
-export function body<T = Record<string, unknown>>(r: ToolResult): T {
+export function body<T = Record<string, unknown>>(r: AnyResult): T {
   return JSON.parse(textOf(r)) as T;
 }
 
@@ -206,3 +206,32 @@ export async function put(record: string): Promise<void> {
 
 /** A Lesson id nobody stored. */
 export const MISSING_ID = "L-00000000zz";
+
+/** A request _meta declaring form elicitation, as Claude Code sends it (CTR-0010's HUMAN check). */
+export const FORM_META = JSON.stringify({ "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {}, url: {} } } });
+
+/** What a call carries besides its arguments (CTR-0010): _meta, requestState, inputResponses, as text. */
+export type CallExtra = { readonly meta?: string | null; readonly requestState?: unknown; readonly inputResponses?: string | null };
+
+/** A Tool result, an input-required one included. */
+export type AnyResult = ToolResult | { kind: "input_required"; request_state: string; requests: Record<string, { message: string; fields: Record<string, { type: string; default?: unknown }>; required?: string[] }> };
+
+/** Calls a curation Tool as the Owner (or `claims`) with the call's extra input, over the real binding. */
+export async function curateWith(tool: string, args: unknown, extra: CallExtra, claims: Partial<TestClaims> = {}): Promise<AnyResult> {
+  const rpc = motif as unknown as { call(...a: unknown[]): Promise<string> };
+  const signed = await sign(repertoireClaims(curateClaims(claims)));
+  return JSON.parse(await rpc.call(signed, tool, JSON.stringify(args), extra.meta ?? null, extra.requestState ?? null, extra.inputResponses ?? null)) as AnyResult;
+}
+
+/** The Approval requests stored now. */
+export async function approvalRequests(): Promise<{ handle: string; subject: string; grant_id: string; tool: string; expires: number; used: number }[]> {
+  const { results } = await DB.prepare("SELECT handle, subject, grant_id, tool, expires, used FROM approval_requests ORDER BY handle LIMIT 500").all<{
+    handle: string;
+    subject: string;
+    grant_id: string;
+    tool: string;
+    expires: number;
+    used: number;
+  }>();
+  return results;
+}
