@@ -9,14 +9,19 @@
 import { type CallerWire, framedLessons, framedLookup, indexRow, searchScope, searchWords, themes } from "@polyphony/repertoire";
 import type { Served } from "../domain/config.ts";
 import { type ToolOutcome, UNKNOWN_THEME, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../domain/tools.ts";
-import { type Audiences, READ_INCOMING_CAP, type RepertoireStore, SEARCH_INCOMING_CAP } from "./storage.ts";
+import { type Audiences, type LogWho, READ_INCOMING_CAP, type RepertoireStore, SEARCH_INCOMING_CAP } from "./storage.ts";
 
-/** What every Tool gets: the time read once, the environment, the Library config text, the caller and the store. */
+/**
+ * What every Tool gets: the time read once, the environment, the Library
+ * config text, the caller, who the verified claims name (Subject, Grant,
+ * request id: for the curation log and the client label) and the store.
+ */
 export type ToolContext = {
   readonly now: number;
   readonly environment: Served;
   readonly config: string;
   readonly caller: CallerWire;
+  readonly who: LogWho;
   readonly store: RepertoireStore;
 };
 

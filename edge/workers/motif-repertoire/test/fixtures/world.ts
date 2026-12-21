@@ -16,6 +16,8 @@ export const DB = (env as unknown as { DB: D1Database }).DB;
 export const store = new RepertoireStore(DB);
 export const TOOLS = repertoireManifest(CONTRACT_VERSION).tools.map((t) => t.name);
 export const TABLES = ["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public"] as const;
+/** The curation tables a test may empty (REP-0005); curation_log is append-only, so tests count its rows from a mark. */
+export const CURATION_TABLES = ["proposals", "approval_requests", "write_guard"] as const;
 export const ENVIRONMENT = "staging" as const;
 export const TODAY = "2026-12-21";
 
@@ -61,7 +63,65 @@ export function body<T = Record<string, unknown>>(r: ToolResult): T {
 
 /** Empties every table. */
 export async function reset(): Promise<void> {
-  for (const t of TABLES) await DB.prepare(`DELETE FROM ${t}`).bind().run();
+  for (const t of [...TABLES, ...CURATION_TABLES]) await DB.prepare(`DELETE FROM ${t}`).bind().run();
+}
+
+/** The Owner's curation claims: the Owner's Subject with repertoire:curate (`over` changes them). */
+export function curateClaims(over: Partial<TestClaims> = {}): Partial<TestClaims> {
+  return { subject: TEST_OWNER, scopes: ["repertoire:curate"], grant: "g-owner-curation", ...over };
+}
+
+/** Calls a curation Tool as the Owner with repertoire:curate (or `claims`). */
+export async function curate(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
+  return call(tool, args, curateClaims(claims));
+}
+
+/** The highest curation_log id now: count a call's rows from it. */
+export async function logMark(): Promise<number> {
+  return (await DB.prepare("SELECT COALESCE(MAX(id), 0) AS m FROM curation_log").first<{ m: number }>())?.m ?? 0;
+}
+
+export type LogRow = { subject: string; grant_id: string; request: string; action: string; target: string; detail: string | null };
+
+/** The curation_log rows written after `mark`, oldest first. */
+export async function logSince(mark: number): Promise<LogRow[]> {
+  const { results } = await DB.prepare("SELECT subject, grant_id, request, action, target, detail FROM curation_log WHERE id > ? ORDER BY id LIMIT 500").bind(mark).all<LogRow>();
+  return results;
+}
+
+/** Proposal rows by state. */
+export async function proposalRows(): Promise<{ reference: string; state: string; stored: string }[]> {
+  const { results } = await DB.prepare("SELECT reference, state, stored FROM proposals ORDER BY reference LIMIT 1000").all<{ reference: string; state: string; stored: string }>();
+  return results;
+}
+
+export type ImportSpec = {
+  readonly title?: string;
+  readonly learned?: string;
+  readonly themes?: readonly string[];
+  readonly happened?: string;
+  readonly audience?: string;
+  readonly synthetic?: boolean;
+  readonly supersedes?: readonly { id: string; kind: string }[];
+};
+
+/** A Proposal as the Owner imports it: JSON text, the shape propose reads. */
+export function importText(spec: ImportSpec = {}): string {
+  return JSON.stringify({
+    title: spec.title ?? "Record a baseline before removing a check",
+    what_happened: spec.happened ?? "The local gate took 40 minutes.",
+    what_we_learned: spec.learned ?? "Record a baseline first.",
+    applies_when: "when a check is about to be removed",
+    themes: spec.themes ?? ["ci"],
+    basis: "measured",
+    evidence: [],
+    source_label: "Example project",
+    happened: "2026-12",
+    supersedes: spec.supersedes ?? [],
+    ...(spec.audience === undefined ? {} : { audience: spec.audience }),
+    ...(spec.synthetic === undefined ? {} : { synthetic: spec.synthetic }),
+    review_note: "Worth a look.",
+  });
 }
 
 /** Rows in each table. */

@@ -3,21 +3,44 @@
 import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../src/domain/args.ts";
-import { READ_DESCRIPTION, SEARCH_DESCRIPTION, THEMES_DESCRIPTION, TOOL_READ, TOOL_SEARCH, TOOL_THEMES, repertoireManifest } from "../src/domain/manifest.ts";
+import {
+  CURATION_TOOLS,
+  READ_DESCRIPTION,
+  SEARCH_DESCRIPTION,
+  THEMES_DESCRIPTION,
+  TOOL_APPROVE,
+  TOOL_AUDIENCE_SET,
+  TOOL_DECLINE,
+  TOOL_IMPORT,
+  TOOL_PROPOSAL,
+  TOOL_PROPOSALS,
+  TOOL_READ,
+  TOOL_SEARCH,
+  TOOL_THEMES,
+  TOOL_WITHDRAW,
+  repertoireManifest,
+} from "../src/domain/manifest.ts";
 import { INTERNAL, UNAVAILABLE, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../src/domain/tools.ts";
 
-const caps = { id: 16, words: 12 };
+const caps = { id: 16, words: 12, proposal: 40 };
 
 describe("manifest", () => {
-  it("is a ToolManifest Counterpoint accepts, for motif repertoire, every Tool needing repertoire:read", () => {
+  it("is a ToolManifest Counterpoint accepts, for motif repertoire: the reading Tools need repertoire:read, the seven curation Tools repertoire:curate (REP-0005)", () => {
     const m = repertoireManifest(CONTRACT_VERSION);
     expect(m.motif).toBe("repertoire");
     expect(parseManifest(JSON.stringify(m)).ok).toBe(true);
-    expect(m.tools.map((t) => t.name)).toEqual([TOOL_THEMES, TOOL_SEARCH, TOOL_READ]);
+    expect(m.tools.map((t) => t.name)).toEqual([TOOL_THEMES, TOOL_SEARCH, TOOL_READ, TOOL_PROPOSALS, TOOL_PROPOSAL, TOOL_IMPORT, TOOL_APPROVE, TOOL_DECLINE, TOOL_WITHDRAW, TOOL_AUDIENCE_SET]);
+    expect(CURATION_TOOLS).toEqual([TOOL_PROPOSALS, TOOL_PROPOSAL, TOOL_IMPORT, TOOL_APPROVE, TOOL_DECLINE, TOOL_WITHDRAW, TOOL_AUDIENCE_SET]);
     for (const t of m.tools) {
-      expect(t.required_scope).toBe("repertoire:read");
+      expect(t.required_scope).toBe(CURATION_TOOLS.includes(t.name) ? "repertoire:curate" : "repertoire:read");
       expect((t.input_schema as { additionalProperties?: unknown }).additionalProperties).toBe(false);
     }
+  });
+
+  it("marks approve, withdraw and audience_set destructive, and the two reading curation Tools read-only", () => {
+    const hints = Object.fromEntries(repertoireManifest(CONTRACT_VERSION).tools.map((t) => [t.name, t.annotations ?? null]));
+    for (const t of [TOOL_APPROVE, TOOL_WITHDRAW, TOOL_AUDIENCE_SET]) expect(hints[t]).toEqual({ destructiveHint: true });
+    for (const t of [TOOL_PROPOSALS, TOOL_PROPOSAL]) expect(hints[t]).toEqual({ readOnlyHint: true });
   });
 
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
@@ -37,7 +60,7 @@ describe("arguments", () => {
   it("read takes exactly an id within its cap", () => {
     expect(parseArgs(TOOL_READ, '{"id":"L-0000000001"}', caps)).toEqual({ ok: true, value: { tool: TOOL_READ, id: "L-0000000001" } });
     for (const bad of ["{}", '{"id":1}', `{"id":"${"x".repeat(17)}"}`, '{"id":"\\ud800"}', "[]", "null"]) expect(parseArgs(TOOL_READ, bad, caps).ok, bad).toBe(false);
-    expect(parseArgs(TOOL_READ, '{"id":"L-0000000001"}', { id: undefined, words: 12 }).ok).toBe(false);
+    expect(parseArgs(TOOL_READ, '{"id":"L-0000000001"}', { ...caps, id: undefined }).ok).toBe(false);
   });
 
   it("search takes words within their cap and, optionally, a non-empty list of distinct Theme strings", () => {
@@ -45,13 +68,50 @@ describe("arguments", () => {
     expect(parseArgs(TOOL_SEARCH, '{"words":"gate","themes":["ci","testing"]}', caps)).toEqual({ ok: true, value: { tool: TOOL_SEARCH, words: "gate", themes: ["ci", "testing"] } });
     for (const bad of ["{}", '{"words":1}', `{"words":"${"x".repeat(13)}"}`, '{"words":"\\ud800"}', '{"words":"x","themes":[]}', '{"words":"x","themes":"ci"}', '{"words":"x","themes":[1]}', '{"words":"x","themes":["ci","ci"]}', '{"words":"x","themes":null}', '{"words":"x","extra":1}'])
       expect(parseArgs(TOOL_SEARCH, bad, caps).ok, bad).toBe(false);
-    expect(parseArgs(TOOL_SEARCH, '{"words":"x"}', { id: 16, words: undefined }).ok).toBe(false);
+    expect(parseArgs(TOOL_SEARCH, '{"words":"x"}', { ...caps, words: undefined }).ok).toBe(false);
   });
 
   it.each(["viewer", "owner", "audience", "groups", "subject"])("security: refuses a %s argument, so the Viewer never comes from arguments (FU-789)", (key) => {
     expect(parseArgs(TOOL_READ, JSON.stringify({ id: "L-0000000001", [key]: "owner" }), caps).ok).toBe(false);
     expect(parseArgs(TOOL_THEMES, JSON.stringify({ [key]: { owner: {} } }), caps).ok).toBe(false);
     expect(parseArgs(TOOL_SEARCH, JSON.stringify({ words: "x", [key]: "owner" }), caps).ok).toBe(false);
+  });
+
+  it("proposals takes nothing, or a reference to start after", () => {
+    expect(parseArgs(TOOL_PROPOSALS, "{}", caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSALS, after: null } });
+    expect(parseArgs(TOOL_PROPOSALS, '{"after":"P-0000000001"}', caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSALS, after: "P-0000000001" } });
+    for (const bad of ['{"after":1}', '{"after":null}', `{"after":"${"x".repeat(33)}"}`, '{"x":1}']) expect(parseArgs(TOOL_PROPOSALS, bad, caps).ok, bad).toBe(false);
+  });
+
+  it("proposal and decline take a reference; decline a reason word too", () => {
+    expect(parseArgs(TOOL_PROPOSAL, '{"reference":"P-0000000001"}', caps)).toEqual({ ok: true, value: { tool: TOOL_PROPOSAL, reference: "P-0000000001" } });
+    expect(parseArgs(TOOL_DECLINE, '{"reference":"P-0000000001","reason":"wrong"}', caps)).toEqual({ ok: true, value: { tool: TOOL_DECLINE, reference: "P-0000000001", reason: "wrong" } });
+    for (const bad of ["{}", '{"reference":1}', `{"reference":"${"x".repeat(33)}"}`, '{"reference":"\\ud800"}']) expect(parseArgs(TOOL_PROPOSAL, bad, caps).ok, bad).toBe(false);
+    for (const bad of ['{"reference":"P-0000000001"}', '{"reference":"P-0000000001","reason":1}', `{"reference":"P-0000000001","reason":"${"x".repeat(33)}"}`]) expect(parseArgs(TOOL_DECLINE, bad, caps).ok, bad).toBe(false);
+  });
+
+  it("import takes a non-empty list of Proposal texts, each within propose's cap, passed on unchanged", () => {
+    const one = '{"title":"x"}';
+    expect(parseArgs(TOOL_IMPORT, JSON.stringify({ proposals: [one, one] }), caps)).toEqual({ ok: true, value: { tool: TOOL_IMPORT, proposals: [one, one] } });
+    for (const bad of ['{"proposals":[]}', "{}", '{"proposals":"x"}', '{"proposals":[{"title":"x"}]}', `{"proposals":["${"x".repeat(41)}"]}`, '{"proposals":["\\ud800"]}'])
+      expect(parseArgs(TOOL_IMPORT, bad, caps).ok, bad).toBe(false);
+    expect(parseArgs(TOOL_IMPORT, JSON.stringify({ proposals: [one] }), { ...caps, proposal: undefined }).ok).toBe(false);
+  });
+
+  it("approve takes one to ten distinct references; withdraw an id and a reason; audience_set an id and an Audience word", () => {
+    const refs = (n: number) => Array.from({ length: n }, (_, i) => `P-${String(i).padStart(10, "0")}`);
+    expect(parseArgs(TOOL_APPROVE, JSON.stringify({ references: refs(10) }), caps)).toEqual({ ok: true, value: { tool: TOOL_APPROVE, references: refs(10) } });
+    for (const bad of [{ references: [] }, { references: refs(11) }, { references: ["P-0000000001", "P-0000000001"] }, { references: [1] }, {}]) expect(parseArgs(TOOL_APPROVE, JSON.stringify(bad), caps).ok).toBe(false);
+    expect(parseArgs(TOOL_WITHDRAW, '{"id":"L-0000000001","reason":"mistaken"}', caps)).toEqual({ ok: true, value: { tool: TOOL_WITHDRAW, id: "L-0000000001", reason: "mistaken" } });
+    expect(parseArgs(TOOL_AUDIENCE_SET, '{"id":"L-0000000001","audience":"owner"}', caps)).toEqual({ ok: true, value: { tool: TOOL_AUDIENCE_SET, id: "L-0000000001", audience: "owner" } });
+    for (const bad of ['{"id":"L-0000000001"}', '{"reason":"mistaken"}', `{"id":"${"x".repeat(17)}","reason":"mistaken"}`]) expect(parseArgs(TOOL_WITHDRAW, bad, caps).ok, bad).toBe(false);
+    for (const bad of ['{"id":"L-0000000001"}', '{"id":"L-0000000001","audience":1}']) expect(parseArgs(TOOL_AUDIENCE_SET, bad, caps).ok, bad).toBe(false);
+  });
+
+  it.each(["viewer", "owner", "subject", "grant", "client_id"])("security: no curation Tool takes a %s argument, so who calls comes only from the claims", (key) => {
+    expect(parseArgs(TOOL_PROPOSALS, JSON.stringify({ [key]: "x" }), caps).ok).toBe(false);
+    expect(parseArgs(TOOL_IMPORT, JSON.stringify({ proposals: ["{}"], [key]: "x" }), caps).ok).toBe(false);
+    expect(parseArgs(TOOL_PROPOSAL, JSON.stringify({ reference: "P-0000000001", [key]: "x" }), caps).ok).toBe(false);
   });
 
   it("refuses a Tool it doesn't know", () => {

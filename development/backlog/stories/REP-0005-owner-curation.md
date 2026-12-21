@@ -41,7 +41,7 @@ security:
   - "Given a Lesson withdrawn between a widen form and its retry, when the retry arrives, then the tombstone stays and nothing is published"
   - "Given the approval form, then its message holds no URL scheme (Evidence links appear as host and path), and the publish and security choices default to false"
   - "Given a fixture marked synthetic, when imported or approved in a deployed environment, then it is refused (D-349)"
-  - "Given a Grant without repertoire:curate, including the Owner's Agent Grant, when any curation Tool is called, then it is refused"
+  - "Given a Grant without repertoire:curate, including the Owner's Agent Grant, when any curation Tool is called, then it is refused: Counterpoint answers not_found, as for any Tool it hides from a Grant without its Private Scope"
   - "Given an approval form answer whose requestState is not a live handle the Worker issued, or one issued to another Subject, Grant or Tool, for other references, expired or already used, when received, then nothing is published, so a replay never publishes twice"
   - "Given claims for a Subject that is not the Owner, when any curation Tool is called, then the Worker refuses it even if the Scopes match"
 tasks:

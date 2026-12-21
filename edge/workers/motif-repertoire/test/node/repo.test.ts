@@ -34,11 +34,16 @@ describe("template drift", () => {
   });
 });
 
-describe("the first migration", () => {
+describe("the migrations", () => {
   it("is pinned: a later story adds a migration, never edits this one", () => {
     const sql = readFileSync(join(worker, "migrations", "0001_repertoire.sql"));
     // To change Repertoire's storage, add migrations/0002_*.sql; this hash never changes.
     expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0001_SHA256);
+  });
+
+  it("the curation migration (REP-0005) is pinned too: a later story adds 0003, never edits this one", () => {
+    const sql = readFileSync(join(worker, "migrations", "0002_curation.sql"));
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0002_SHA256);
   });
 });
 
@@ -84,3 +89,4 @@ describe("security: the Viewer is worked out only in Rust (plan drift 4, FU-789)
 });
 
 const MIGRATION_0001_SHA256 = "d73821491fb905eefee97cd8650a836a843ca4c49aefdb352873a682e7e4b418";
+const MIGRATION_0002_SHA256 = "244eaa2e494873c767dc6b6a981f0fb1af93f69ab6742cc89e1d8c25e52b51c9";
