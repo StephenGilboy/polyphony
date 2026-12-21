@@ -4,8 +4,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::access_assertion::AccessRefusal;
-use crate::elicitation::FormRefusal;
-use crate::elicitation_answers::RetryRefusal;
+use crate::elicitation::{FormRefusal, RetryRefusal};
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::lifetime::LifetimeRefusal;
 use crate::panels::PanelBlockRefusal;
