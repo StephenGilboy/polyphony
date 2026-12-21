@@ -1,7 +1,8 @@
 // One Motif call (CAD-0002; shared with PublicChat, OVT-0003): sign the
 // claims Counterpoint already computed, call the Motif over its binding
 // within the timeout with (claims, tool, arguments) and what the request
-// offers about its client (CAD-0012: its narrowed _meta), and map its
+// offers about its client (CAD-0012: its narrowed _meta, and on a retried
+// call its requestState and inputResponses, untouched), and map its
 // answer. A signing failure, a timeout or a thrown call is the generic
 // failure; only the log line says which. The caller also gets what the
 // isolate breaker counts (CAD-0007): Timeout, Transport for a thrown call
@@ -38,7 +39,7 @@ export async function callMotif(
   const argsJson = JSON.stringify(args ?? {});
   let text: string;
   try {
-    text = await within(rpc.call(signed.value, prepared.name, argsJson, offer.metaJson, null, null), timeoutMs, "motif call");
+    text = await within(rpc.call(signed.value, prepared.name, argsJson, offer.metaJson, offer.requestState, offer.inputResponsesJson), timeoutMs, "motif call");
   } catch (e) {
     const timedOut = e instanceof Error && e.message === "motif call timed out";
     log.outcome = timedOut ? "motif_timeout" : "motif_error";
