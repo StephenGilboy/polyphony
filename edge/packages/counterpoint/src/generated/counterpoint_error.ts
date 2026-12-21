@@ -551,6 +551,24 @@ export type CounterpointError =
     }
   | {
       type: "NotInputRequired";
+    }
+  | {
+      detail: {
+        /**
+         * Why it was refused.
+         */
+        why: "bad_request_state" | "not_json" | "not_object";
+      };
+      type: "InvalidRetry";
+    }
+  | {
+      detail: {
+        /**
+         * The text's length in bytes.
+         */
+        len: number;
+      };
+      type: "RetryTooLarge";
     };
 export type ToolName = string;
 export type Scope = string;

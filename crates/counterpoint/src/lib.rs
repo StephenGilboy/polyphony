@@ -58,6 +58,10 @@ pub use calls::{
 pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
 pub use digest::Sha256Digest;
 pub use elicitation::{
+    AnswerValue, Answers, ElicitAction, ElicitResponse, MAX_RETRY_BYTES, RetryInput, RetryRefusal,
+    check_answers, form_elicitation_declared, read_retry,
+};
+pub use elicitation::{
     ChoiceOption, FieldName, FormField, FormRefusal, FormRequest, InputKey, InputRequired,
     MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_FIELDS, MAX_FORM_INTEGER, MAX_FORM_MESSAGE_CHARS,
     MAX_FORM_OPTIONS, MAX_FORM_STRING_CHARS, MAX_FORM_TITLE_CHARS, MAX_INPUT_REQUESTS,

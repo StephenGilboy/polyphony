@@ -145,7 +145,7 @@ describe("given Responses closed, reading and the Owner's Tools", () => {
       const a = await call(open, tool, args);
       const b = await call(closed, tool, args);
       expect(b.kind, tool).toBe("ok");
-      // fugue.latest's cursor carries the second it was made, so two calls can straddle a second under load: compare without it, and check both carry one.
+      // fugue.latest's cursor carries the second it was made, so two calls can straddle a second under load: compare with each cursor replaced by a marker. Equality then also shows that b carried a cursor wherever a did.
       expect(withoutCursor(b), tool).toEqual(withoutCursor(a));
     }
     const owner = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] }));

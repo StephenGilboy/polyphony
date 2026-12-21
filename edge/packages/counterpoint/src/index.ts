@@ -51,7 +51,10 @@ import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
 import type { ToolResult as AnyToolResult } from "./generated/tool_result.ts";
-import type { InputRequired } from "./generated/input_required.ts";
+import type { FormRequest, InputRequired } from "./generated/input_required.ts";
+import type { Answers } from "./generated/elicit_answers.ts";
+import type { ElicitResponse } from "./generated/elicit_response.ts";
+import type { RetryInput } from "./generated/elicit_retry_input.ts";
 import type { UiResource } from "./generated/ui_resource.ts";
 import { utf8Length } from "@polyphony/wasm-runtime";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
@@ -74,6 +77,9 @@ export type { AnyToolResult };
  */
 export type ToolResult = Exclude<AnyToolResult, { kind: "input_required" }>;
 export type { InputRequired, FormRequest, FormField, ChoiceOption } from "./generated/input_required.ts";
+export type { Answers, AnswerValue } from "./generated/elicit_answers.ts";
+export type { ElicitResponse } from "./generated/elicit_response.ts";
+export type { RetryInput } from "./generated/elicit_retry_input.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
 export type { MotifHealth, MotifState, Reason } from "./generated/motif_health.ts";
 export type { IsolateBreaker, IsolateBreakers, OpenBreaker } from "./generated/motif_health_breakers.ts";
@@ -135,6 +141,8 @@ export const MAX_PANEL_ANSWER_BYTES: number = rt.limits.max_panel_answer_bytes;
 export const MAX_PROBE_TIMEOUT_MS: number = rt.limits.max_probe_timeout_ms;
 /** The most bytes of an input-required Tool result's JSON (CTR-0010): checkInputRequired and mcpInputRequired refuse a longer text before copying it into WASM. */
 export const MAX_INPUT_REQUIRED_BYTES: number = rt.limits.max_input_required_bytes;
+/** The most bytes of a retried call's inputResponses as JSON (CTR-0010), and of one response or a request's _meta handed to checkAnswers or formElicitationDeclared. */
+export const MAX_RETRY_BYTES: number = rt.limits.max_retry_bytes;
 
 const encoder = new TextEncoder();
 
@@ -1378,4 +1386,45 @@ export function checkInputRequired(text: string): Result<InputRequired> {
 export function mcpInputRequired(text: string): Result<McpInputRequired> {
   const problem = rt.check(text, "inputRequired");
   return problem ? fail(problem) : rt.call(() => raw.mcp_input_required(text));
+}
+
+/**
+ * Reads a retried call's requestState and inputResponses (CTR-0010), the
+ * latter as the JSON text it arrived in: the form answers by key, keys
+ * that aren't input keys and entries that aren't form answers dropped (the
+ * spec's "ignore what it does not recognise"). RetryTooLarge over
+ * MAX_RETRY_BYTES, before it is copied into WASM; else InvalidRetry with a
+ * fixed reason. The request state is attacker-controlled: the Motif finds
+ * its own record by it and checks the caller, expiry and single use there.
+ */
+export function readRetry(requestState: string, inputResponses: string): Result<RetryInput> {
+  const problem = firstProblem(rt.check(requestState), rt.check(inputResponses, "retry"));
+  return problem ? fail(problem) : rt.call(() => raw.read_retry(requestState, inputResponses));
+}
+
+/**
+ * Checks one response (as readRetry gave it) against the form it answers
+ * (CTR-0010): `accepted` with only the form's fields, each of its type and
+ * within its bounds; `declined`; `cancelled`; `missing` (ask again) or
+ * `invalid`, naming the fields. Pass the form the Motif built from its own
+ * stored state, never one rebuilt from the retry. An optional field left
+ * out is absent, never its default.
+ */
+export function checkAnswers(form: FormRequest, response: ElicitResponse): Result<Answers> {
+  const [f, r] = [objectText(form), objectText(response)];
+  if (f === undefined || r === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(f, "inputRequired"), rt.check(r, "retry"));
+  return problem ? fail(problem) : rt.call(() => raw.check_answers(f, r));
+}
+
+/**
+ * Whether a request's `_meta` declares form-mode elicitation (CTR-0010):
+ * its clientCapabilities' elicitation is `{}` or has a `form` object. For
+ * Cadence to apply before it passes an input-required result on (CAD-0012).
+ */
+export function formElicitationDeclared(meta: unknown): Result<boolean> {
+  const text = meta === undefined ? "null" : json(meta);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(text, "retry");
+  return problem ? fail(problem) : rt.call(() => raw.form_elicitation_declared(text));
 }

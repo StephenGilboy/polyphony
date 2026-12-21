@@ -4,7 +4,7 @@
 // imported through the Tool; the core checks them (both nets) and the
 // Worker stores exactly what it answered.
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, reset, textOf, withdrawn } from "./fixtures/world.ts";
 
@@ -60,6 +60,22 @@ describe("repertoire.import", () => {
     expect(r).toEqual({ kind: "err", code: "invalid_arguments", message: "An import takes at most 20 Proposals. Nothing was stored." });
     expect(await proposalRows()).toEqual([]);
     expect(await logSince(mark)).toEqual([]);
+  });
+
+  it("given a batch of exactly max_import_batch, then all of it is stored", async () => {
+    expect(await imported(Array.from({ length: 20 }, (_, i) => importText({ title: `Lesson number ${i}` })))).toHaveLength(20);
+    expect(await proposalRows()).toHaveLength(20);
+  });
+
+  it("given two imports at the same time that together would pass max_open_proposals, then at most one is stored, never both", async () => {
+    for (let i = 0; i < 199; i++) {
+      await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, '{}', 0, '[]', 'open', NULL, '2026-12-21')").bind(`P-filler${String(i).padStart(4, "0")}`).run();
+    }
+    const mark = await logMark();
+    const answers = await Promise.all([curate(TOOL_IMPORT, { proposals: [importText()] }), curate(TOOL_IMPORT, { proposals: [importText({ title: "Another lesson entirely" })] })]);
+    expect(answers.filter((a) => a.kind === "ok")).toHaveLength(1);
+    expect(await proposalRows()).toHaveLength(200);
+    expect(await logSince(mark)).toHaveLength(1);
   });
 
   it("given a batch that would pass max_open_proposals, then it is refused whole and none is stored (D-345)", async () => {
@@ -153,6 +169,13 @@ describe("repertoire.proposals", () => {
     expect(second.open.map((s) => s.reference)).toEqual(made.slice(20));
     expect(second.next).toBeUndefined();
   });
+
+  it("given exactly twenty open, then one page lists them all with no `next`", async () => {
+    await imported(Array.from({ length: 20 }, (_, i) => importText({ title: `Lesson number ${i}` })));
+    const page = body<{ open: Summary[]; next?: string }>(await curate(TOOL_PROPOSALS, {}));
+    expect(page.open).toHaveLength(20);
+    expect(page.next).toBeUndefined();
+  });
 });
 
 describe("repertoire.proposal", () => {
@@ -180,18 +203,5 @@ describe("repertoire.proposal", () => {
     expect(s?.security_change).toBe(false);
     const { text } = body<{ text: string }>(await curate(TOOL_PROPOSAL, { reference: s?.reference }));
     expect(text).toContain("\nSecurity change: no\n");
-  });
-});
-
-describe("Tools built later in the chain", () => {
-  it.each([
-    [TOOL_APPROVE, { references: ["P-aaaaaaaaaa"] }],
-    [TOOL_AUDIENCE_SET, { id: "L-0000000001", audience: "owner" }],
-    [TOOL_DECLINE, { reference: "P-aaaaaaaaaa", reason: "wrong" }],
-    [TOOL_WITHDRAW, { id: "L-0000000001", reason: "mistaken" }],
-  ])("%s answers unavailable and writes nothing", async (tool, args) => {
-    const mark = await logMark();
-    expect(await curate(tool, args)).toEqual({ kind: "err", code: "unavailable", message: "unavailable" });
-    expect(await logSince(mark)).toEqual([]);
   });
 });
