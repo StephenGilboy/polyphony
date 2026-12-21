@@ -1,6 +1,6 @@
 ---
 id: FU-172
-picked_up_by: "FUG-0012"
+picked_up_by: "CAD-0011"
 status: "open"
 ---
 

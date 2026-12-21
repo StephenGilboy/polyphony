@@ -45,7 +45,7 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | FUG-0007 | Stephen's Tools: Responses, featuring, muting, Notes and the daily Digest | top | FUG-0006, CTR-0005 |
 | FUG-0008 | Views: the post view and the responses view as MCP Apps | top | FUG-0009, MUI-0001, CTR-0008 |
 | FUG-0009 | Retention, the daily purge and Fugue's side of Forget me | top | FUG-0007 |
-| FUG-0012 | Cadence's PublicChat methods for Fugue: a read-only reader for pages and the click-only writes | top | FUG-0005, OVT-0003, CTR-0005 |
+| FUG-0012 | Cadence's PublicChat methods for Fugue's click-only writes (page reads moved to CAD-0011) | top | FUG-0005, OVT-0003, CTR-0005 |
 | FUG-0010 | Overture's reading pages, feeds and robots.txt | top | FUG-0012, OVT-0007, OVT-0008 |
 | FUG-0014 | Pages: Owner-written Pages with Slots and Panel Blocks, and `fugue.page` (D-383) | top | FUG-0004, CTR-0009 |
 | FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 |
