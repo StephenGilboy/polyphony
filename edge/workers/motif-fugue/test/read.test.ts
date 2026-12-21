@@ -50,6 +50,12 @@ describe("acceptance: the manifest", () => {
       "fugue.restore_version": "fugue:write",
       "fugue.post_versions": "fugue:read_private",
       "fugue.withdraw_version": "fugue:write",
+      "fugue.draft_page": "fugue:write",
+      "fugue.show_page_draft": "fugue:read_private",
+      "fugue.discard_page_draft": "fugue:write",
+      "fugue.publish_page": "fugue:write",
+      "fugue.unpublish_page": "fugue:write",
+      "fugue.pages": "fugue:read_private",
       "fugue.respond": "fugue:respond",
       "fugue.react": "fugue:respond",
       "fugue.vote": "fugue:respond",
@@ -57,7 +63,7 @@ describe("acceptance: the manifest", () => {
       "fugue.withdraw": "fugue:respond",
     });
     const destructive = MANIFEST.tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name);
-    expect(destructive.sort()).toEqual(["fugue.discard_draft", "fugue.publish_post", "fugue.unpublish_post", "fugue.withdraw", "fugue.withdraw_version"]);
+    expect(destructive.sort()).toEqual(["fugue.discard_draft", "fugue.discard_page_draft", "fugue.publish_page", "fugue.publish_post", "fugue.unpublish_page", "fugue.unpublish_post", "fugue.withdraw", "fugue.withdraw_version"]);
     for (const t of MANIFEST.tools) {
       expect((t.input_schema as { additionalProperties?: unknown }).additionalProperties).toBe(false);
     }
