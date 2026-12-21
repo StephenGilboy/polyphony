@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -326,4 +327,15 @@ test("security: given the production job with the dry run's public stand-in as i
   const p = checkJob("production", { ...agreeing("production"), POLYPHONY_CLAIMS_SEED: CLAIMS_SEED_STAND_IN });
   assert.match(p.join("\n"), /refusing to run: POLYPHONY_CLAIMS_SEED is the dry run's public stand-in/);
   assert.ok(!p.join("\n").includes(CLAIMS_SEED_STAND_IN));
+});
+
+test("given production's Overture site with a counted showcase fact, the start check reads the repository's counts rather than the environment (production-plan threw 'counts is not a function')", () => {
+  const site = JSON.stringify({ description: "A fixture site.", examples: ["What does Robin build?"], jurisdiction: "Fixture County", contact: "https://contact.example.net/robin", showcase: { heading: "Built here", text: "Robin built this.", facts: [{ count: "pull-requests", label: "pull requests" }] } });
+  for (const job of ["staging", "production-plan", "production"]) {
+    let p;
+    assert.doesNotThrow(() => { p = checkJob(job, { ...agreeing(job), POLYPHONY_OVERTURE_SITE: site }, { placeholders: new Set(OVERTURE_SITE_PLACEHOLDERS) }); }, job);
+    // A shallow clone can't count, and says so; anything else about the site is a regression.
+    const about = p.filter((x) => x.includes("POLYPHONY_OVERTURE_SITE"));
+    assert.ok(about.every((x) => x.includes("counts can't be read here")), about.join("; "));
+  }
 });

@@ -149,7 +149,8 @@ const SHAPE = {
   POLYPHONY_CADENCE_HEALTH_POLICY: cadenceHealthPolicyProblem,
   POLYPHONY_TONIC_FRAME: tonicFrameProblem,
   [MCP_SERVER_NAME_VAR]: mcpServerNameProblem,
-  [OVERTURE_SITE_VAR]: overtureSiteProblem,
+  // Only the variable: its second parameter reads the repository's counts, not the environment.
+  [OVERTURE_SITE_VAR]: (raw) => overtureSiteProblem(raw),
   [OVERTURE_CHAT_VAR]: overtureChatProblem,
   // Judged with its composed sources, read from the same environment (FUG-0011).
   [FUGUE_CONFIG_VAR]: fugueConfigProblem,
