@@ -50,7 +50,7 @@ import {
   withdrawnAnswer,
 } from "../domain/curation.ts";
 import { TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW, repertoireManifest } from "../domain/manifest.ts";
-import { type ToolOutcome, failure, outcome } from "../domain/tools.ts";
+import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
 
@@ -171,6 +171,8 @@ async function declineTool(ctx: ToolContext, reference: string, reason: string):
 async function rewrite(ctx: ToolContext, id: string, read: string, record: string, action: "withdraw" | "audience_set", detail: string): Promise<ToolOutcome | null> {
   const row = indexRow(record, ctx.environment);
   if (!row.ok) return failure(row.error);
+  // The core keeps a Lesson's id through withdraw and audience_change; a row for another id is never written.
+  if (row.value.id !== id) return outcome(INTERNAL, "id_changed");
   const written = await ctx.store.rewriteLesson(id, read, record, row.value, ctx.who, action, detail);
   return written === "changed" ? LESSON_CHANGED : null;
 }

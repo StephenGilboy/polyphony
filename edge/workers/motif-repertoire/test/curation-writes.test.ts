@@ -3,6 +3,7 @@
 // batch with its log row: a row that changed after it was read aborts the
 // whole batch, so nothing is written and nothing is logged.
 import { beforeEach, describe, expect, it } from "vitest";
+import type { IndexRow } from "@polyphony/repertoire";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_SEARCH, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
 import { DB, MISSING_ID, VISITOR, body, call, curate, importText, lesson, logMark, logSince, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
 
@@ -174,6 +175,29 @@ describe("races on one Lesson", () => {
     // A narrowing built from the published bytes, arriving after the withdraw.
     expect(await store.rewriteLesson(l.id, l.record, l.record, { id: l.id, audience: "owner", state: "published", public: false, search_text: "x", themes: [], supersedes: [] }, WHO, "audience_set", "owner")).toBe("changed");
     expect((await lessonRow(l.id))?.record).toBe(t.record);
+    expect(await logSince(mark)).toEqual([]);
+  });
+});
+
+describe("security: the Lesson write guard checks both the state and the exact bytes", () => {
+  const ownerRow = (id: string): IndexRow => ({ id, audience: "owner", state: "published", public: false, search_text: "x", themes: [], supersedes: [] });
+
+  it("given a Lesson narrowed after it was read (still published, other bytes), then a write built from the stale bytes answers changed and writes and logs nothing", async () => {
+    const l = await lesson({ n: 1, audience: "public" });
+    expect(body(await curate(TOOL_AUDIENCE_SET, { id: l.id, audience: "owner" }))).toMatchObject({ changed: true });
+    const narrowed = (await lessonRow(l.id))?.record;
+    const mark = await logMark();
+    expect(await store.rewriteLesson(l.id, l.record, l.record, ownerRow(l.id), WHO, "withdraw", "mistaken")).toBe("changed");
+    expect((await lessonRow(l.id))?.record).toBe(narrowed);
+    expect(await logSince(mark)).toEqual([]);
+  });
+
+  it("given a Lesson whose state is no longer published but whose bytes are those read, then the write answers changed and writes and logs nothing", async () => {
+    const l = await lesson({ n: 1, audience: "public" });
+    await DB.prepare("UPDATE lessons SET state = 'withdrawn' WHERE id = ?").bind(l.id).run();
+    const mark = await logMark();
+    expect(await store.rewriteLesson(l.id, l.record, l.record, ownerRow(l.id), WHO, "audience_set", "owner")).toBe("changed");
+    expect(await lessonRow(l.id)).toMatchObject({ record: l.record, state: "withdrawn", audience: "public" });
     expect(await logSince(mark)).toEqual([]);
   });
 });
