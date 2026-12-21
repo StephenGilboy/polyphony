@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { devConfigs } from "../dev/run.ts";
+import { TEST_HEALTH_POLICY_TEXT } from "../registry/fixtures.ts";
 
 const worker = resolve(import.meta.dirname, "..", "..");
 
@@ -29,5 +30,12 @@ describe("the dev session's configs", () => {
     expect(ev.CADENCE_ISSUER).toBe(cv.CADENCE_ISSUER);
     expect(ev.CADENCE_VERIFYING_KEYS).toBe(cv.CADENCE_VERIFYING_KEYS);
     expect(JSON.parse(cv.CADENCE_SIGNING_KEY ?? "{}").kid).toBe(JSON.parse(cv.CADENCE_VERIFYING_KEYS ?? "{}").keys[0].kid);
+  });
+
+  it("give Cadence its registry, a Health policy and a probe schedule, since it routes from the registry (CAD-0007)", () => {
+    expect(c.cadence.durable_objects).toEqual({ bindings: [{ name: "REGISTRY", class_name: "MotifRegistry" }] });
+    expect(c.cadence.exports).toEqual({ MotifRegistry: { type: "durable-object", storage: "sqlite" } });
+    expect(c.cadence.triggers).toEqual({ crons: ["* * * * *"] });
+    expect((c.cadence.vars as Record<string, string>).CADENCE_HEALTH_POLICY).toBe(TEST_HEALTH_POLICY_TEXT);
   });
 });

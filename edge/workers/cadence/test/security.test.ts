@@ -262,7 +262,7 @@ describe("security: the log", () => {
 });
 
 describe("security: Motif manifests Cadence refuses", () => {
-  it("leaves out a Motif naming another Motif's Tools, and one claiming the reserved id cadence, logging each once", async () => {
+  it("leaves out a Motif naming another Motif's Tools, and one claiming the reserved id cadence: the probe refused them, and no request reaches them (CAD-0007)", async () => {
     const env = freshEnv({ MOTIF_CROSS: "TEST_CROSS", MOTIF_CADENCE: "TEST_RESERVED", MOTIF_IMPOSTOR: "TEST_RESERVED" });
     const h = await harness(env);
     const { records } = await logsOf(async () => {
@@ -273,8 +273,7 @@ describe("security: Motif manifests Cadence refuses", () => {
         await client.close();
       }
     });
-    const refused = records.filter((r) => r.outcome === "motif_refused").map((r) => String(r.reason).split(":")[0]);
-    expect(refused.sort()).toEqual(["MOTIF_CADENCE", "MOTIF_CROSS", "MOTIF_IMPOSTOR"]);
+    expect(records.filter((r) => r.outcome === "motif_left_out")).toEqual([]);
     const client = await connect(h, "2026-07-28", "all");
     expect(await client.callTool({ name: "echo.say", arguments: { text: "still Echo" } })).toMatchObject({ content: [{ text: "still Echo" }] });
     await client.close();

@@ -18,21 +18,28 @@
 //      Scopes of the bound Motifs (D-379); a malformed one, or one the
 //      TokenAuthority refuses, gets the one 401 invalid_token (CAD-0003); when Fermata can't answer (thrown,
 //      timed out, ill-shaped), 503, never a 401 or a pass (D-291);
-//   7. tools/call: Counterpoint's claims for the body's Tool name, before the
-//      SDK runs, so 403 insufficient_scope and the unknown-Tool error are
-//      HTTP answers and no Motif is contacted for either;
+//   7. tools/list and tools/call: this isolate's registry snapshot
+//      (shell/registry/snapshot.ts, CAD-0007): no usable Health policy is
+//      503; a list needs a usable snapshot (else 503) and shows the Tools of
+//      routable Motifs only (visibleToolsAvailable); a call goes through
+//      Counterpoint's one ordered check (checkCall, D-60) against the
+//      snapshot's routing table before the SDK runs: no snapshot or one too
+//      old is 503 for every name; 403 insufficient_scope and the unknown-Tool
+//      error are HTTP answers, the same in every state; a Motif that can't
+//      take calls now gets the fixed "temporarily unavailable" Tool result;
+//      no Motif is contacted for any of these;
 //   8. the MCP SDK (createMcpHandler, 2026-07-28 with the stateless 2025-era
 //      fallback) with a fresh server per request that lists only the visible
 //      Tools; its tools/call signs the claims already computed and calls the
 //      Motif over its binding with (claims, tool, arguments) only.
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
-import { type CallContext, type ToolSpec, liveScopes, publicScopes } from "@polyphony/counterpoint";
+import { type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
 import { metadataUrl, protectedResourceMetadata } from "../domain/auth/metadata.ts";
-import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken, plain, refusedToken } from "../domain/errors.ts";
+import { type Answer, HEADER_MISMATCH, INTERNAL, MOTIF_UNAVAILABLE_RESULT, RPC, callRefusal, missingToken, plain, refusedToken, registryUnavailable } from "../domain/errors.ts";
 import { type LimitOutcome, tooManyRequests } from "../domain/grant_limit.ts";
 import { reportDue } from "../domain/last_used.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
@@ -46,7 +53,9 @@ import { keysFor } from "./keys.ts";
 import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog } from "./log.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
 import { type PreparedCall, callMotif } from "./call_motif.ts";
-import { boundMotifIds, motifsFor } from "./motifs.ts";
+import { boundMotifIds } from "./motifs.ts";
+import { breakersFor, recordCall } from "./breakers.ts";
+import { snapshotFor } from "./registry/snapshot.ts";
 
 export type CadenceOptions = {
   /** The TokenAuthority, or none (every request past the gates then gets 503). */
@@ -134,7 +143,11 @@ async function readBody(request: Request, max: number): Promise<Body> {
 type Prepared = {
   readonly tools: ToolSpec[] | null;
   readonly call: PreparedCall | null;
+  /** The Tool Counterpoint found but whose Motif can't take calls now: answered with the fixed result, no Motif contacted. */
+  readonly unavailable?: string;
 };
+
+
 
 export function createCadence(options: CadenceOptions): Cadence {
   const gate = accessGate(options.fetchCerts ?? fetchTeamCerts);
@@ -217,24 +230,46 @@ export function createCadence(options: CadenceOptions): Cadence {
     // From here the call counts as a use, whatever its answer (D-09).
     used.grant = who.grant;
 
-    const motifs = await motifsFor(env, started);
     const ctx: CallContext = { issuer: config.value.issuer, subject: who.subject, grant: who.grant, token_scopes: who.scopes, request: log.request_id };
     const now = Math.floor(started / 1000);
     let prepared: Prepared = { tools: null, call: null };
-    if (message.method === "tools/list") {
-      const visible = motifs.bound.visibleTools(who.scopes);
-      if (!visible.ok) return refuse({ ...INTERNAL, reason: `visible:${visible.error.type}` }, message.id);
-      prepared = { tools: visible.value, call: null };
-    } else if (message.method === "tools/call" && message.toolName !== undefined) {
-      const claims = motifs.bound.claimsForCall(ctx, message.toolName, now);
-      if (!claims.ok) {
-        const answer = callRefusal(claims.error, resourceMetadata);
-        return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
+    let bindingOf: ReadonlyMap<string, string> = new Map();
+    /** What a call's outcome is folded under: the policy and the snapshot version that allowed it. */
+    let allowedBy: { policy: HealthPolicy; version: number } | null = null;
+    if (message.method === "tools/list" || (message.method === "tools/call" && message.toolName !== undefined)) {
+      // This isolate's registry snapshot (CAD-0007): at most one registry read, and only when Counterpoint says one is due.
+      const view = await snapshotFor(env, started);
+      if (!view.ok) return refuse(plain(503, view.reason));
+      bindingOf = view.routing.bindingOf;
+      if (message.method === "tools/list") {
+        // Listing needs a usable snapshot; the answer says nothing more than Fermata's 503 does.
+        if (view.snapshot === null || view.freshness === "Unusable") return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "registry_unavailable") };
+        const visible = visibleToolsAvailable(view.routing.manifests, view.snapshot.registry, who.scopes);
+        if (!visible.ok) return refuse({ ...INTERNAL, reason: `visible:${visible.error.type}` }, message.id);
+        prepared = { tools: visible.value, call: null };
+      } else if (message.toolName !== undefined) {
+        // D-60's one ordered check (CTR-0007, D-392): Lockdown (already answered by Fermata's token check), no snapshot,
+        // unknown Tool, Scope, then availability. The same answer in every state for a caller without the Scope.
+        const gate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: breakersFor(env) };
+        const claims = view.routing.motifs.checkCall(ctx, message.toolName, now, gate, view.policy);
+        if (!claims.ok && registryUnavailable(claims.error)) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "registry_unavailable") };
+        if (!claims.ok && claims.error.type === "MotifUnavailable") {
+          // Counterpoint routed the Tool before it refused, so both may be named.
+          const routed = view.routing.motifs.route(message.toolName);
+          if (routed.ok) log.motif = routed.value.motif;
+          log.tool = message.toolName;
+          prepared = { tools: null, call: null, unavailable: message.toolName };
+        } else if (!claims.ok) {
+          const answer = callRefusal(claims.error, resourceMetadata);
+          return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
+        } else {
+          // Counterpoint matched the Tool to a bound Motif, so both may be named now.
+          log.motif = claims.value.audience;
+          log.tool = message.toolName;
+          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
+          if (view.snapshot !== null) allowedBy = { policy: view.policy, version: view.snapshot.registry.version };
+        }
       }
-      // Counterpoint matched the Tool to a bound Motif, so both may be named now.
-      log.motif = claims.value.audience;
-      log.tool = message.toolName;
-      prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
     }
 
     const signer = keys.signer;
@@ -243,12 +278,19 @@ export function createCadence(options: CadenceOptions): Cadence {
       const server = new Server({ name: config.value.serverName, version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });
       server.setRequestHandler("tools/list", async () => ({ tools: mcpTools(prepared.tools ?? []) }));
       server.setRequestHandler("tools/call", async (req) => {
+        if (prepared.unavailable !== undefined && req.params.name === prepared.unavailable) {
+          log.outcome = "refused";
+          log.reason = "motif_unavailable";
+          return MOTIF_UNAVAILABLE_RESULT;
+        }
         const call = prepared.call;
         // Only the Tool the body named, whose claims Counterpoint already gave.
         if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
-        const binding = motifs.bindingOf.get(call.motif);
+        const binding = bindingOf.get(call.motif);
         if (binding === undefined) return GENERIC_FAILURE;
-        return callMotif(env, binding, call, req.params.arguments, log, signer, motifTimeoutMs);
+        const { result, failure } = await callMotif(env, binding, call, req.params.arguments, log, signer, motifTimeoutMs);
+        if (failure !== "not_called" && allowedBy !== null) recordCall(env, call.motif, failure, Math.floor(Date.now() / 1000), allowedBy.version, allowedBy.policy);
+        return result;
       });
       return server;
     };

@@ -61,6 +61,7 @@ mod panels_vocabulary {
             names,
             [
                 "fugue.latest",
+                "fugue.page",
                 "fugue.read",
                 "site.chat",
                 "site.mcp_url",
@@ -75,6 +76,7 @@ mod panels_vocabulary {
             ("tonic.profile", "tonic", "tonic:read", 1, 1),
             ("fugue.latest", "fugue", "fugue:read", 100, 10),
             ("fugue.read", "fugue", "fugue:read", 1, 1),
+            ("fugue.page", "fugue", "fugue:read", 1, 1),
         ] {
             let k = shipped().kind(name).unwrap();
             assert_eq!(k.motif().as_str(), motif);
@@ -148,6 +150,58 @@ mod panels_vocabulary {
         assert_eq!(cap("tonic.profile"), Some(524_288));
         assert_eq!(cap("fugue.latest"), Some(1_048_576));
         assert_eq!(cap("fugue.read"), Some(20_971_520));
+        assert_eq!(cap("fugue.page"), Some(20_971_520));
+    }
+
+    // FUG-0014 acceptance 9: fugue.page joins the list as the page source,
+    // read by slug or by Slot, and answers "nothing here" as fugue.read does.
+    #[test]
+    fn fugue_page_is_the_page_source_read_by_slug_or_slot() {
+        let k = shipped().kind("fugue.page").unwrap();
+        assert!(k.is_page_source());
+        assert_eq!(k.arg_names().collect::<Vec<_>>(), ["slot", "slug"]);
+        assert!(k.check_args(&json!({"slug": "about"})).is_ok());
+        assert!(k.check_args(&json!({"slot": "home"})).is_ok());
+        assert!(k.check_args(&json!({"slot": "a".repeat(17)})).is_err());
+        assert_eq!(k.items_path(), None);
+        let read = shipped().kind("fugue.read").unwrap();
+        assert_eq!(
+            k.answer_members().collect::<Vec<_>>(),
+            read.answer_members().collect::<Vec<_>>()
+        );
+        assert_eq!(k.not_found_at(), read.not_found_at());
+        assert_eq!(
+            k.not_found_members().collect::<Vec<_>>(),
+            read.not_found_members().collect::<Vec<_>>()
+        );
+        for other in shipped().kinds().filter(|k| k.name() != "fugue.page") {
+            assert!(!other.is_page_source(), "{}", other.name());
+        }
+    }
+
+    #[test]
+    fn given_a_site_kind_marked_as_a_page_source_when_built_then_it_fails() {
+        assert_eq!(
+            refusal(|v| kind_at(v, 0)["source"] = json!(true)),
+            (Some("site.chat".to_owned()), "site kind as a page source")
+        );
+    }
+
+    #[test]
+    fn given_a_page_source_that_isnt_a_boolean_when_built_then_it_is_malformed() {
+        assert_eq!(
+            refusal(|v| kind_at(v, 1)["source"] = json!("yes")),
+            (None, "malformed vocabulary")
+        );
+        let mut v = base();
+        kind_at(&mut v, 1)["source"] = json!(false);
+        assert!(
+            !load(&v)
+                .unwrap()
+                .kind("tonic.profile")
+                .unwrap()
+                .is_page_source()
+        );
     }
 
     // acceptance 8: a kind's arguments are exactly its read Tool's

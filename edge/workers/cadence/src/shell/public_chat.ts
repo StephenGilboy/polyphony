@@ -14,14 +14,20 @@
 //      Unavailable (fail closed);
 //   4. the per-Grant limit for the chat Grant (CAD-0004): Unavailable when
 //      it refuses or can't answer;
-//   5. Counterpoint's chat claims for the Tool name: a Tool the chat may
-//      not call is Unknown tool. whether it exists or not, and no Motif is
-//      contacted;
-//   6. the shared callMotif, exactly as /mcp calls a Motif.
+//   5. this isolate's registry snapshot (CAD-0007): no usable Health
+//      policy is Unavailable; a list needs a usable snapshot (else
+//      Unavailable) and shows routable Motifs' Tools only;
+//   6. Counterpoint's one ordered chat check (chatCheckCall, D-60) against
+//      the snapshot's routing table: a Tool the chat may not call is
+//      Unknown tool. whether it exists or not; no snapshot or one too old,
+//      or a Motif that can't take calls now, is Unavailable; no Motif is
+//      contacted for any of these;
+//   7. the shared callMotif, exactly as /mcp calls a Motif.
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { chatModelScopes } from "@polyphony/counterpoint";
+import { chatModelScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
+import { registryUnavailable } from "../domain/errors.ts";
 import { CHAT_GRANT, UNAVAILABLE, UNKNOWN_TOOL, chatArgs, chatOpen, chatRequestId } from "../domain/chat.ts";
 import { MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { mcpTools } from "../domain/listing.ts";
@@ -31,7 +37,9 @@ import { checkGrantLimit } from "./grant_limit.ts";
 import { keysFor } from "./keys.ts";
 import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
 import { configFor } from "./mcp.ts";
-import { motifsFor, within } from "./motifs.ts";
+import { breakersFor, recordCall } from "./breakers.ts";
+import { snapshotFor } from "./registry/snapshot.ts";
+import { within } from "./within.ts";
 
 export type PublicChatOptions = {
   /** The Motif (and Lockdown) timeout; MOTIF_TIMEOUT_MS otherwise. Tests shorten it. */
@@ -126,8 +134,10 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         if (!g.ok) return refuse(log, g), LIST_UNAVAILABLE;
         const scopes = chatScopes();
         if (scopes === null) return refuse(log, { outcome: "internal", reason: "scopes" }), LIST_UNAVAILABLE;
-        const motifs = await motifsFor(env, started);
-        const visible = motifs.bound.visibleTools(scopes);
+        const view = await snapshotFor(env, started);
+        if (!view.ok) return refuse(log, { outcome: "refused", reason: view.reason }), LIST_UNAVAILABLE;
+        if (view.snapshot === null || view.freshness === "Unusable") return refuse(log, { outcome: "refused", reason: "registry_unavailable" }), LIST_UNAVAILABLE;
+        const visible = visibleToolsAvailable(view.routing.manifests, view.snapshot.registry, scopes);
         if (!visible.ok) return refuse(log, { outcome: "internal", reason: `visible:${visible.error.type}` }), LIST_UNAVAILABLE;
         return JSON.stringify({ tools: mcpTools(visible.value) });
       });
@@ -147,16 +157,25 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         if (!keys.ok) return refuse(log, { outcome: "refused", reason: keys.reason }), UNAVAILABLE;
         const scopes = chatScopes();
         if (scopes === null) return refuse(log, { outcome: "internal", reason: "scopes" }), UNAVAILABLE;
-        const motifs = await motifsFor(env, started);
+        const view = await snapshotFor(env, started);
+        if (!view.ok) return refuse(log, { outcome: "refused", reason: view.reason }), UNAVAILABLE;
         const ctx = { issuer: config.value.issuer, grant: CHAT_GRANT, request: log.request_id, token_scopes: scopes };
-        const claims = motifs.bound.chatClaimsForCall(ctx, tool, Math.floor(started / 1000));
+        // D-60's one ordered check (D-392): Lockdown was answered above (off), so the gate holds it off.
+        const callGate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: breakersFor(env) };
+        const claims = view.routing.motifs.chatCheckCall(ctx, tool, Math.floor(started / 1000), callGate, view.policy);
+        if (!claims.ok && (registryUnavailable(claims.error) || claims.error.type === "MotifUnavailable")) {
+          return refuse(log, { outcome: "refused", reason: claims.error.type === "MotifUnavailable" ? "motif_unavailable" : "registry_unavailable" }), UNAVAILABLE;
+        }
         if (!claims.ok) return refuse(log, { outcome: "refused", reason: `claims:${claims.error.type}` }), UNKNOWN_TOOL;
         // Counterpoint matched the Tool to a bound Motif, so both may be named now.
         log.motif = claims.value.audience;
         log.tool = tool;
-        const binding = motifs.bindingOf.get(claims.value.audience);
+        const binding = view.routing.bindingOf.get(claims.value.audience);
         if (binding === undefined) return refuse(log, { outcome: "internal", reason: "binding" }), GENERIC_FAILURE;
-        return callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, log, keys.signer, timeoutMs);
+        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, log, keys.signer, timeoutMs);
+        // Shared with /mcp: one isolate's breakers per env object, whichever door the call came through.
+        if (failure !== "not_called" && view.snapshot !== null) recordCall(env, claims.value.audience, failure, Math.floor(Date.now() / 1000), view.snapshot.registry.version, view.policy);
+        return result;
       });
       return JSON.stringify(result);
     },

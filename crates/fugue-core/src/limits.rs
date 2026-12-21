@@ -56,6 +56,14 @@ pub const MAX_REVISION: i64 = (1 << 53) - 1;
 /// dropped (a republished Post must not be new to the Feed), so this is a
 /// ceiling on Posts ever unpublished, separate from [`MAX_INDEX_POSTS`].
 pub const MAX_INDEX_UNPUBLISHED: usize = 10_000;
+/// The most Pages one Page index lists (FUG-0014).
+pub const MAX_INDEX_PAGES: usize = 1_000;
+/// The most unpublished records one Page index keeps: like
+/// [`MAX_INDEX_UNPUBLISHED`], never dropped, so a republished Page can't go
+/// back a revision.
+pub const MAX_INDEX_PAGES_UNPUBLISHED: usize = 1_000;
+/// The most characters in a Slot's name (FUG-0014).
+pub const MAX_SLOT_CHARS: usize = 16;
 /// The largest Post index generation: 2^53 − 1, like [`MAX_REVISION`], so the
 /// wasm binding and D1 read it exactly.
 pub const MAX_GENERATION: i64 = (1 << 53) - 1;
@@ -211,6 +219,23 @@ pub const MAX_POST_BYTES: usize = object(
         + field("blocks", array(MAX_BLOCKS, BLOCK)),
 );
 
+/// The most bytes of one Panel Block's JSON in a Page (FUG-0014): its kind
+/// word, the Panel kind's name and its arguments. Counterpoint bounds every
+/// argument far below this; a Page is refused by its whole cap first.
+const PANEL_BLOCK: usize = 4 * 1024;
+
+/// The most bytes in a Page document's JSON (FUG-0014), derived from the
+/// limits above: a Post without summary and Tags, each Block either one of
+/// the Post's or a Panel Block.
+pub const MAX_PAGE_BYTES: usize = object(
+    field("slug", SLUG)
+        + field("title", text(MAX_TITLE_CHARS))
+        + field("published", TIMESTAMP)
+        + field("updated", TIMESTAMP)
+        + field("revision", INT)
+        + field("blocks", array(MAX_BLOCKS, max(BLOCK, PANEL_BLOCK))),
+);
+
 /// The most bytes in a Note's JSON, derived from the limits above. A Note
 /// holding more than one Block is refused by its shape, not by this cap.
 pub const MAX_NOTE_BYTES: usize = object(
@@ -253,6 +278,33 @@ pub const MAX_INDEX_BYTES: usize = object(
                         + field("feed_revision", INT)
                         + field("feed_at", TIMESTAMP),
                 ),
+            ),
+        ),
+);
+
+/// The most bytes in a Page index's JSON (FUG-0014), derived from the
+/// limits above: `generation`, every listed Page with its Slot, and every
+/// unpublished record.
+pub const MAX_PAGE_INDEX_BYTES: usize = object(
+    field("environment", 2 + 10)
+        + field("generation", INT)
+        + field(
+            "pages",
+            array(
+                MAX_INDEX_PAGES,
+                object(
+                    field("slug", SLUG)
+                        + field("version", HASH)
+                        + field("revision", INT)
+                        + field("slot", 2 + MAX_SLOT_CHARS),
+                ),
+            ),
+        )
+        + field(
+            "unpublished",
+            array(
+                MAX_INDEX_PAGES_UNPUBLISHED,
+                object(field("slug", SLUG) + field("revision", INT)),
             ),
         ),
 );
@@ -404,7 +456,10 @@ const _: () = assert!(MAX_DEPTH >= 5);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MAX_NOTE_BYTES < MAX_POST_BYTES);
 const _: () = assert!(MAX_POST_BYTES < 32 * 1024 * 1024);
+const _: () = assert!(MAX_PAGE_BYTES <= MAX_POST_BYTES);
 const _: () = assert!(MAX_INDEX_BYTES < 32 * 1024 * 1024);
+const _: () = assert!(MAX_PAGE_INDEX_BYTES < MAX_INDEX_BYTES);
+const _: () = assert!(MAX_SLOT_CHARS <= MAX_SLUG_CHARS);
 const _: () = assert!(MAX_CONFIG_BYTES < 64 * 1024);
 const _: () = assert!(MAX_GENERATION < (1 << 53));
 const _: () = assert!(MAX_SEQ < (1 << 53));

@@ -75,7 +75,7 @@ describe("tools/call", () => {
 });
 
 describe("Motifs Cadence won't bind", () => {
-  it("leaves a Motif with an incompatible Contract out of tools/list and logs it once", async () => {
+  it("leaves a Motif with an incompatible Contract out of tools/list: the probe refused it, and no request asks it again (CAD-0007)", async () => {
     const env = freshEnv({ MOTIF_STALE: "TEST_STALE" });
     const h = await harness(env);
     const { records } = await logsOf(async () => {
@@ -85,25 +85,10 @@ describe("Motifs Cadence won't bind", () => {
         await client.close();
       }
     });
-    const refused = records.filter((r) => r.outcome === "motif_refused");
-    expect(refused).toEqual([{ request_id: null, worker: "cadence", environment: "staging", outcome: "motif_refused", reason: "MOTIF_STALE:IncompatibleContract" }]);
-  });
-
-  it("asks again for a manifest it couldn't fetch, rather than leaving the Motif out for good", async () => {
-    const env = freshEnv({ MOTIF_FLAKY: "TEST_FAILING_MANIFEST" });
-    const h = await harness(env);
-    const first = await connect(h, "2026-07-28", "all");
-    expect((await first.listTools()).tools.map((t) => t.name)).not.toContain("flaky.ping");
-    await first.close();
-    const realNow = Date.now;
-    Date.now = () => realNow() + 31_000;
-    try {
-      const later = await connect(h, "2026-07-28", "all");
-      expect((await later.listTools()).tools.map((t) => t.name)).toContain("flaky.ping");
-      await later.close();
-    } finally {
-      Date.now = realNow;
-    }
+    // The refusal is the probe's (registry_probe_failed or a transition line in a probe run), never a request's.
+    expect(records.filter((r) => r.outcome === "motif_left_out")).toEqual([]);
+    const stale = await post(h, modernCall("stale.ping").body, { ...modernCall("stale.ping").headers, authorization: "Bearer polyphony-testkit-synthetic-claims.all" });
+    expect(await stale.json()).toEqual({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Unknown tool" } });
   });
 });
 

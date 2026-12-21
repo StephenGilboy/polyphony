@@ -66,6 +66,8 @@ mod moderation;
 pub mod net;
 mod note;
 mod owner;
+mod page;
+mod page_index;
 mod post;
 mod public;
 mod rate;
@@ -120,6 +122,15 @@ pub use owner::{
     Draft, IndexChange, NextIndex, OwnerRules, SYNTHETIC_SLUG_PREFIX, SignableIndex, check_draft,
     date_findings, next_post_index, restored_draft, secret_findings, stored_version,
 };
+pub use page::{
+    PageDiff, PageDraft, PageItem, SitePage, check_page, check_page_draft, page_diff,
+    page_document, page_item_markdown, stored_page_version,
+};
+pub use page_index::{
+    NextPageIndex, PageIndex, PageIndexChange, PageIndexEntry, PageUnpublishedEntry,
+    SignablePageIndex, Slot, SlotChange, SlotChoice, accept_page_index, next_page_index,
+    page_publish_diff, planned_slot_changes, slot_changes,
+};
 pub use post::{Post, check_post};
 pub use public::{
     ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, HOW_TO_ANSWER, LatestItem, LatestPage,
@@ -147,9 +158,10 @@ pub use search::{
 };
 pub use sender::{Confirmation, IpKey, Sender, SenderKey, SenderKind, ip_key, sender_key};
 pub use signed::{
-    INDEX_ENVELOPE_TAG, IndexVerifyingKeys, MAX_SIGNED_INDEX_BYTES, SignedIndexParts,
-    accept_signed_post_index, assemble, index_at_least, signing_input, split_signed_index,
-    verify_signed_index,
+    INDEX_ENVELOPE_TAG, IndexVerifyingKeys, MAX_SIGNED_INDEX_BYTES, MAX_SIGNED_PAGE_INDEX_BYTES,
+    PAGE_INDEX_ENVELOPE_TAG, SignedIndexParts, accept_signed_page_index, accept_signed_post_index,
+    assemble, index_at_least, page_index_at_least, page_signing_input, signing_input,
+    split_signed_index, split_signed_page_index, verify_signed_index, verify_signed_page_index,
 };
 pub use tally::{
     Change, Reaction, Tallies, Vote, check_reaction, check_vote, poll_tallies, reaction_tallies,

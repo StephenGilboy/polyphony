@@ -126,6 +126,19 @@
       }
     },
     {
+      "blocks": "{\"blocks\":[{\"type\":\"own\"},{\"args\":{\"slot\":\"home\"},\"kind\":\"fugue.page\",\"type\":\"panel\"}],\"place\":\"path\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "at": 1,
+            "why": "SourceKind"
+          },
+          "type": "InvalidPanelBlock"
+        },
+        "ok": false
+      }
+    },
+    {
       "blocks": "{\"blocks\":[{\"args\":{},\"kind\":\"fugue.latest\",\"tool\":\"fugue.write\",\"type\":\"panel\"}],\"place\":\"home\"}",
       "out": {
         "error": {

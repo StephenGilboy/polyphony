@@ -11,11 +11,12 @@ export const MOTIF_TIMEOUT_MS = 10_000;
 /** How long Cadence waits for Fermata's answer about a token; past it the request is 503, never a pass (D-291). */
 export const AUTHORITY_TIMEOUT_MS = 5_000;
 
-/** How long Cadence waits for a Motif's manifest. */
-export const MANIFEST_TIMEOUT_MS = 5_000;
-
-/** How long after a failed manifest fetch Cadence asks again (a failure is never cached for good, D-60). */
-export const MANIFEST_RETRY_MS = 30_000;
+/**
+ * How long one request waits for the registry's snapshot when a read is due
+ * (CAD-0007): each waiter on its own clock, so none hangs on a read another
+ * request started. Past it the request goes on with the copy it has.
+ */
+export const REGISTRY_READ_TIMEOUT_MS = 2_000;
 
 /** The least time between two fetches of the Access team's certs, when an assertion names a key Cadence hasn't seen. */
 export const CERTS_REFETCH_MS = 60_000;
