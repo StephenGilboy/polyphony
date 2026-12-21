@@ -1,0 +1,13 @@
+{
+  "themes": ["deploys", "testing"],
+  "security_themes": [],
+  "source_labels": ["Sample project"],
+  "evidence_hosts": ["example.org"],
+  "private_terms": [],
+  "content_licence": "Sample licence 1.0",
+  "shelf_expiry_days": 180,
+  "max_open_proposals": 50,
+  "max_import_batch": 10,
+  "approval_expiry_minutes": 15,
+  "synthetic": true
+}
