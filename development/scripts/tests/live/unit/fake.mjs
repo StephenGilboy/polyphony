@@ -37,7 +37,7 @@ const json = (status, body, headers = {}) => new Response(JSON.stringify(body), 
 const html = (status, headers = {}) => new Response("<html><body>not here</body></html>", { status, headers: { "content-type": "text/html", ...headers } });
 const TOOLS = { jsonrpc: "2.0", id: 1, result: { tools: [{ name: "echo.say", inputSchema: { type: "object" } }] } };
 const TONIC = ["tonic.contact", "tonic.profile", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.skills", "tonic.work_history"];
-const FUGUE = ["fugue.latest", "fugue.my_responses", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
+const FUGUE = ["fugue.latest", "fugue.my_responses", "fugue.page", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
 /** Each Motif's Public scopes (Counterpoint's policy), for the metadata a fake staging offers (D-379). */
 const MOTIF_SCOPES = { echo: ["echo:read"], tonic: ["tonic:read"], fugue: ["fugue:read", "fugue:respond"] };
 /** Words a Fugue answer in the fake carries, which must never reach the report. */
@@ -66,7 +66,7 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0 } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0, fugueHome = false } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
@@ -210,6 +210,15 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       if (m("fugue-latest-cursor-number")) return answer({ items, cursor: 7 });
       // fugue-core sets a cursor whenever a Post index exists, even when its newest page holds only unpublished entries (`fugueIndex` with no Posts).
       return answer(fugueIndex ? { items, cursor: "c1" } : { items: [] });
+    }
+    if (name === "fugue.page") {
+      // FUG-0014: exactly one of slug and slot; the home Page (`fugueHome`) or the not-found answer.
+      if (!m("fugue-page-both-answered") && (args.slug === undefined) === (args.slot === undefined)) return { result: { content: [{ type: "text", text: "invalid arguments" }], isError: true } };
+      if (m("fugue-page-tool-error")) return failed;
+      if (!fugueHome) return notFound;
+      const blocks = [{ type: "block", block: { kind: "text", text: FUGUE_ANSWER_MARK } }, { type: "panel", kind: "fugue.latest", args: {} }];
+      const panels = { place: m("fugue-page-placed-path") ? "path" : "home", blocks: [{ type: "own" }, { type: "panel", kind: "fugue.latest", args: {} }] };
+      return answer({ slug: "welcome", title: FUGUE_ANSWER_MARK, published: "2026-12-20T00:00:00Z", updated: "2026-12-20T00:00:00Z", revision: 1, ...(m("fugue-page-no-slot") ? {} : { slot: "home" }), blocks, panels });
     }
     if (name === "fugue.my_responses") return answer({ responses: responses.map((r) => ({ reference: r.reference, post: r.post, sent: 1, state: "received" })) });
     if (name === "fugue.respond") {

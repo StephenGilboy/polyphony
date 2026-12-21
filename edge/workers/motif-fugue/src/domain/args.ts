@@ -4,9 +4,9 @@
 // (`limits()`): words or a slug over their cap are invalid arguments, read
 // nothing and never reach WASM. A cursor over its cap is passed on: the
 // core reads one as missing and starts again.
-import { limits } from "@polyphony/fugue";
+import { type PageAddress, type PublicSlot, limits } from "@polyphony/fugue";
 import { type ParsedArgs, argsObject, utf8Length } from "./call.ts";
-import { TOOL_LATEST, TOOL_MY_RESPONSES, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE, TOOL_WITHDRAW } from "./manifest.ts";
+import { TOOL_LATEST, TOOL_MY_RESPONSES, TOOL_PAGE, TOOL_REACT, TOOL_READ, TOOL_RESPOND, TOOL_SEARCH, TOOL_VOTE, TOOL_WITHDRAW } from "./manifest.ts";
 import { type OwnerArgs, isOwnerTool, parseOwnerArgs } from "./owner.ts";
 
 export type Args =
@@ -14,6 +14,8 @@ export type Args =
   | { readonly tool: typeof TOOL_LATEST; readonly cursor: string | undefined }
   | { readonly tool: typeof TOOL_SEARCH; readonly words: string }
   | { readonly tool: typeof TOOL_READ; readonly slug: string }
+  /** `at`: exactly one of a slug and a Slot (FUG-0014). */
+  | { readonly tool: typeof TOOL_PAGE; readonly at: PageAddress }
   /** `slug`: the Post it answers; `response`: the Response document for the core, `\r\n` already `\n` (FU-222). */
   | { readonly tool: typeof TOOL_RESPOND; readonly slug: string; readonly response: string }
   /** `text`: the Reaction document for the core, `{"reaction"}`. */
@@ -23,6 +25,13 @@ export type Args =
   | { readonly tool: typeof TOOL_MY_RESPONSES }
   /** `reference`: one of the sender's Responses, as fugue.my_responses gave it. */
   | { readonly tool: typeof TOOL_WITHDRAW; readonly reference: string };
+
+/**
+ * The Slots fugue.page takes: the core's closed list (fugue-core `Slot`,
+ * the generated `Slot` type). A word outside it reads nothing; the core
+ * refuses it again.
+ */
+const SLOTS: readonly string[] = ["home"] satisfies readonly PublicSlot[];
 
 /** A Response reference's most bytes: `crypto.randomUUID()`'s 36 characters, the binding's `my_responses` row cap. */
 const REFERENCE_BYTES = 36;
@@ -58,6 +67,13 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
     case TOOL_READ: {
       const slug = args["slug"];
       return members(args, ["slug"], ["slug"]) && fits(slug, caps.public_post?.slug) ? { ok: true, value: { tool, slug } } : { ok: false };
+    }
+    case TOOL_PAGE: {
+      if (!members(args, ["slug", "slot"], [])) return { ok: false };
+      const { slug, slot } = args;
+      if (slug !== undefined && slot === undefined) return fits(slug, caps.public_page?.slug) ? { ok: true, value: { tool, at: { slug } } } : { ok: false };
+      if (slot !== undefined && slug === undefined) return typeof slot === "string" && SLOTS.includes(slot) ? { ok: true, value: { tool, at: { slot } } } : { ok: false };
+      return { ok: false };
     }
     case TOOL_RESPOND:
       return respondArgs(args, caps.accept_response?.slug, caps.accept_response?.text);

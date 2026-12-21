@@ -18,6 +18,7 @@ import {
   type PostIndex,
   type Result,
   indexAtLeast,
+  pageIndexAtLeast,
   verifyPageIndex,
   verifyPostIndex,
 } from "@polyphony/fugue";
@@ -79,19 +80,27 @@ export function postKey(version: string): string {
   return `posts/${version}`;
 }
 
-/** The index as this call may serve it. */
-export type IndexRead =
-  | { readonly kind: "ok"; readonly index: PostIndex; readonly floorUpdateFailed: boolean }
+/** The index as this call may serve it: the Post index, or with `I` the Page index (FUG-0014). */
+export type IndexRead<I = PostIndex> =
+  | { readonly kind: "ok"; readonly index: I; readonly floorUpdateFailed: boolean }
   | { readonly kind: "none" }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "unavailable"; readonly reason: string };
 
 /** No stored index at `floor`: never published (floor 0), or lost (above it), which is unavailable. */
-function missingAt(floor: number): IndexRead {
+function missingAt(floor: number): IndexRead<never> {
   return floor === 0 ? { kind: "none" } : { kind: "unavailable", reason: "index-missing" };
 }
 
-type Cached = { readonly text: string; readonly index: PostIndex };
+type Cached<I> = { readonly text: string; readonly index: I };
+
+/** How one kind of signed index is verified and floor-checked, for the cached read. */
+type IndexKind<I> = {
+  readonly w: Writing;
+  readonly verify: (text: string, floor: number) => Promise<Result<I>>;
+  readonly atLeast: (index: I, floor: number) => Result<null>;
+  readonly generation: (index: I) => number;
+};
 
 export type NoteRowRead = { id: string; body: string; body_sha256: string; published: boolean };
 
@@ -103,7 +112,8 @@ function isGeneration(x: unknown): x is number {
 export class FugueStore {
   readonly db: D1Database;
   readonly posts: R2Bucket;
-  #cached: Cached | undefined;
+  #cached: Cached<PostIndex> | undefined;
+  #cachedPages: Cached<PageIndex> | undefined;
 
   constructor(db: D1Database, posts: R2Bucket) {
     this.db = db;
@@ -154,34 +164,69 @@ export class FugueStore {
    * floor. A fresh accept raises the floor.
    */
   async currentIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<IndexRead> {
+    return this.#currentOf(
+      {
+        w: "post",
+        verify: (text, floor) => verifyPostIndex(text, keys, environment, floor),
+        atLeast: indexAtLeast,
+        generation: (i) => i.index.generation,
+      },
+      () => this.#cached,
+      (c) => {
+        this.#cached = c;
+      },
+    );
+  }
+
+  /** The Page index this call may serve (fugue.page, FUG-0014): as currentIndex, under the Page index's own key, floor and cache. */
+  async currentPageIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<IndexRead<PageIndex>> {
+    return this.#currentOf(
+      {
+        w: "page",
+        verify: (text, floor) => verifyPageIndex(text, keys, environment, floor),
+        atLeast: pageIndexAtLeast,
+        generation: (i) => i.index.generation,
+      },
+      () => this.#cachedPages,
+      (c) => {
+        this.#cachedPages = c;
+      },
+    );
+  }
+
+  async #currentOf<I>(kind: IndexKind<I>, cache: () => Cached<I> | undefined, setCache: (c: Cached<I> | undefined) => void): Promise<IndexRead<I>> {
+    const read = async (): Promise<string | undefined> => {
+      const o = await this.posts.get(STORES[kind.w].index);
+      return o === null ? undefined : o.text();
+    };
     let text: string | undefined;
     try {
-      text = await this.indexText();
+      text = await read();
     } catch {
       return { kind: "unavailable", reason: "storage" };
     }
-    const floor = await this.floor();
+    const floor = await this.floor(kind.w);
     if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
     // "none" only before anything was published (floor 0, FUG-0011); a missing index above it was lost.
     if (text === undefined) return missingAt(floor);
-    const cached = this.#cached;
+    const cached = cache();
     if (cached !== undefined && cached.text === text) {
-      if (indexAtLeast(cached.index, floor).ok) return { kind: "ok", index: cached.index, floorUpdateFailed: false };
-      this.#cached = undefined;
+      if (kind.atLeast(cached.index, floor).ok) return { kind: "ok", index: cached.index, floorUpdateFailed: false };
+      setCache(undefined);
       try {
-        text = await this.indexText();
+        text = await read();
       } catch {
         return { kind: "unavailable", reason: "storage" };
       }
       if (text === undefined) return missingAt(floor);
     }
-    const verified = await verifyPostIndex(text, keys, environment, floor);
+    const verified = await kind.verify(text, floor);
     if (!verified.ok) {
-      if (this.#cached?.text === text) this.#cached = undefined;
+      if (cache()?.text === text) setCache(undefined);
       return { kind: "refused", reason: `index:${reasonOf(verified.error)}` };
     }
-    this.#cached = { text, index: verified.value };
-    const raised = await this.raiseFloor(verified.value.index.generation);
+    setCache({ text, index: verified.value });
+    const raised = await this.raiseFloor(kind.generation(verified.value), kind.w);
     return { kind: "ok", index: verified.value, floorUpdateFailed: !raised };
   }
 

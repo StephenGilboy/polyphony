@@ -13,15 +13,18 @@
 
 use counterpoint::KeyId;
 use fugue_core::{
-    ContentHash, NextPageIndex, PageDiff, PageIndex, PageIndexChange, PostSlug, SignablePageIndex,
-    SitePage, SlotChange, SlotChoice, accept_signed_page_index, check_page_draft,
-    page_publish_diff as core_page_publish_diff, page_signing_input as core_page_signing_input,
+    ContentHash, NextPageIndex, PageAddress, PageDiff, PageIndex, PageIndexChange, PostSlug,
+    PublicAnswer, PublicPage, SignablePageIndex, SitePage, SlotChange, SlotChoice,
+    accept_signed_page_index, check_page_draft, listed_page,
+    page_index_at_least as core_page_index_at_least, page_publish_diff as core_page_publish_diff,
+    page_signing_input as core_page_signing_input, public_page as core_public_page,
     split_signed_page_index as core_page_split, stored_page_version,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
 
+use crate::config::Config;
 use crate::drafts::CheckedDraft;
 use crate::envelope::{BindingError, answer, shape};
 use crate::owner_index::{OwnerRun, replaces};
@@ -367,4 +370,83 @@ pub fn unpublish_page_index(
             slug: self::slug(slug)?,
         })
     })
+}
+
+// ------------------------------------------------------------ fugue.page (PR 3)
+
+/// Whether a Page index the shell holds is still at least the Page index's
+/// own `floor`: `null`, or `index_went_back`. Run it on every call that
+/// serves a cached Page index.
+#[wasm_bindgen]
+pub fn page_index_at_least(index: &PageIndexHandle, floor: f64) -> String {
+    answer((|| -> Result<(), BindingError> {
+        let f = self::floor(floor)?;
+        Ok(core_page_index_at_least(index.get()?, f)?)
+    })())
+}
+
+/// `fugue.page`'s address from its arguments as the shell passes them,
+/// `""` for one not given: exactly one of a slug and a Slot's name.
+/// Anything else is `slug` or `slot` shape, which the shell has already
+/// answered `invalid_arguments`.
+fn address(entry: &str, slug: &str, slot: &str) -> Result<PageAddress, BindingError> {
+    fit(entry, "slug", slug)?;
+    fit(entry, "slot", slot)?;
+    let given = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+    let (slug, slot) = (given(slug), given(slot));
+    PageAddress::parse(slug.as_deref(), slot.as_deref()).ok_or_else(|| {
+        shape(if slot.is_some() && slug.is_none() {
+            "slot"
+        } else {
+            "slug"
+        })
+    })
+}
+
+/// The Page the index lists at an address: its slug and the version whose
+/// stored text the shell reads, nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ListedPage {
+    /// The slug.
+    pub slug: String,
+    /// The listed version: the SHA-256 of its stored bytes.
+    pub version: String,
+}
+
+/// Which stored Page version `fugue.page` reads for `slug` or `slot`: the
+/// listed one, or `null` when the index lists nothing there.
+#[wasm_bindgen]
+pub fn page_listing(index: &PageIndexHandle, slug: &str, slot: &str) -> String {
+    answer((|| -> Result<Option<ListedPage>, BindingError> {
+        let at = address("page_listing", slug, slot)?;
+        Ok(listed_page(index.get()?, &at).map(|e| ListedPage {
+            slug: e.slug().as_str().to_owned(),
+            version: e.version().as_str().to_owned(),
+        }))
+    })())
+}
+
+/// `fugue.page`'s public answer for the Page the index lists at `slug` or
+/// `slot`, from `page_text`, which must be that listed version. Refused
+/// (`not_listed`, `hash_mismatch`, `slug_mismatch`, `revision_mismatch`)
+/// with no sample; the shell then answers the one not-found answer.
+#[wasm_bindgen]
+pub fn public_page(
+    index: &PageIndexHandle,
+    slug: &str,
+    slot: &str,
+    page_text: &str,
+    config: &Config,
+) -> String {
+    answer((|| -> Result<PublicAnswer<PublicPage>, BindingError> {
+        let at = address("public_page", slug, slot)?;
+        fit("public_page", "page_text", page_text)?;
+        let frame = config.get()?.frame();
+        Ok(core_public_page(
+            index.get()?,
+            &at,
+            page_text.as_bytes(),
+            frame,
+        )?)
+    })())
 }

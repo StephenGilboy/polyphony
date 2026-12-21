@@ -10,6 +10,7 @@ export const MOTIF = "fugue";
 export const TOOL_LATEST = "fugue.latest";
 export const TOOL_SEARCH = "fugue.search";
 export const TOOL_READ = "fugue.read";
+export const TOOL_PAGE = "fugue.page";
 export const TOOL_DRAFT_POST = "fugue.draft_post";
 export const TOOL_DRAFTS = "fugue.drafts";
 export const TOOL_SHOW_DRAFT = "fugue.show_draft";
@@ -92,6 +93,20 @@ export function fugueManifest(contract: string): ToolManifest {
           type: "object",
           properties: { slug: { type: "string", description: "The Post's slug, as fugue.latest or fugue.search gave it." } },
           required: ["slug"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:read",
+      },
+      {
+        name: TOOL_PAGE,
+        description:
+          "One of the site's published Pages: by its slug, or by the Slot it fills (home is the home page). Give exactly one of slug and slot. Its title, Blocks and Panels, in order.",
+        input_schema: {
+          type: "object",
+          properties: {
+            slug: { type: "string", description: "The Page's slug, as its address /pages/<slug> shows it." },
+            slot: { type: "string", enum: ["home"], description: "The Slot whose Page you want: home." },
+          },
           additionalProperties: false,
         },
         required_scope: "fugue:read",

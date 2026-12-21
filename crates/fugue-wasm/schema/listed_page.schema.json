@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nullable_ListedPage",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/ListedPage"
+    },
+    {
+      "type": "null"
+    }
+  ],
+  "$defs": {
+    "ListedPage": {
+      "description": "The Page the index lists at an address: its slug and the version whose\nstored text the shell reads, nothing else.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "description": "The slug.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The listed version: the SHA-256 of its stored bytes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "version"
+      ]
+    }
+  }
+}
