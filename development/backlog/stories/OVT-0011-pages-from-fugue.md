@@ -41,6 +41,7 @@ tasks:
 The Owner's own words on the site come from Fugue Pages he writes from his agent, and the home page never goes blank when Fugue is away (D-383, D-384).
 
 ## Notes
+- **From CAD-0011's plan (2026-12-21):** the Page comes from `readSource("fugue.page", ...)` on every request, also when its Copy is fresh, so Lockdown and a Disabled Fugue always win over the Copy (D-384). A Motif bound but not yet probed (up to a minute after a first deploy) gives `not_found`: don't cache that 404.
 - **Order in production:** (1) FUG-0014 reaches production through FUG-0011, (2) the Owner's agent publishes the home Page there, (3) Overture deploys the version that stops reading the three keys. A read-only pre-flight before (3) confirms a published Page holds Slot `home` in that environment and refuses the deploy otherwise.
 
 ## Out of scope
