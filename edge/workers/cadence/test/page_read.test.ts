@@ -75,7 +75,7 @@ describe("given a Page with Panels of two Motifs", () => {
     const w = await world();
     w.tonic.answer = () => after(1_500, ok(GOOD["tonic.profile"]));
     const started = Date.now();
-    const a = await read(w, page(PROFILE), 60_000, createPublicChat({ motifTimeoutMs: 150 }));
+    const a = await read(w, page(PROFILE), 60_000, [], createPublicChat({ motifTimeoutMs: 150 }));
     expect(Date.now() - started).toBeLessThan(700);
     expect(ends(a)).toEqual(["failed:deadline"]);
     expect(MOTIF_TIMEOUT_MS).toBe(10_000);
@@ -157,7 +157,7 @@ describe("PublicChat's entrypoint", () => {
   it("reads a page over its own env and context", async () => {
     const w = await world();
     const entry = new PublicChat(createExecutionContext(), w.env as never);
-    expect(ends(JSON.parse(await entry.readPage(page(PROFILE), 1_000, RID)))).toEqual(["answered:ok"]);
+    expect(ends(JSON.parse(new TextDecoder().decode(await entry.readPage(page(PROFILE), 1_000, [], RID))))).toEqual(["answered:ok"]);
   });
 });
 
