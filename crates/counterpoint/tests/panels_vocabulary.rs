@@ -195,7 +195,13 @@ mod panels_vocabulary {
         );
         let mut v = base();
         kind_at(&mut v, 1)["source"] = json!(false);
-        assert!(!load(&v).unwrap().kind("tonic.profile").unwrap().is_page_source());
+        assert!(
+            !load(&v)
+                .unwrap()
+                .kind("tonic.profile")
+                .unwrap()
+                .is_page_source()
+        );
     }
 
     // acceptance 8: a kind's arguments are exactly its read Tool's
