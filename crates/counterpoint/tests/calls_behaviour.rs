@@ -196,9 +196,8 @@ mod acceptance {
     #[test]
     fn given_a_manifest_whose_contract_is_not_compatible_when_accepted_then_incompatible_contract()
     {
-        assert_eq!(
-            CONTRACT_VERSION,
-            version("0.2.0"),
+        assert!(
+            CONTRACT_VERSION.is_compatible_with(&version("0.2.0")),
             "the pinned cases assume 0.2.x"
         );
         for theirs in ["0.1.0", "1.1.0", "0.0.1", "1.0.0"] {

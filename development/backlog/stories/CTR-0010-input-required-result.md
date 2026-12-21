@@ -13,6 +13,7 @@ paths:
   - crates/counterpoint/src/result.rs
   - crates/counterpoint/src/version.rs
   - crates/counterpoint/src/panels/answer.rs
+  - crates/counterpoint/src/panels.rs
   - crates/counterpoint/src/elicitation.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/src/error.rs
@@ -20,6 +21,9 @@ paths:
   - crates/counterpoint/tests/contract.rs
   - crates/counterpoint/tests/schema_export.rs
   - crates/counterpoint/tests/panels_answer.rs
+  - crates/counterpoint/tests/panels_parity.rs
+  - crates/counterpoint/tests/calls_behaviour.rs
+  - crates/counterpoint/tests/view_contract.rs
   - crates/counterpoint/schema/**
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
