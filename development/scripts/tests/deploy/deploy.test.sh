@@ -453,11 +453,14 @@ repo_with_pepper_row() {
     rm -rf "$copy"
     mkdir -p "$copy"
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
-    # The built Fugue WASM and the package's workspace links are git-ignored;
-    # the deploy's config check loads them.
-    mkdir -p "$copy/edge/packages/fugue/node_modules"
-    cp -R "$ROOT/edge/packages/fugue/wasm" "$copy/edge/packages/fugue/"
-    cp -P -R "$ROOT/edge/packages/fugue/node_modules/@polyphony" "$copy/edge/packages/fugue/node_modules/"
+    # Fugue's and Repertoire's built WASM and the packages' workspace links are
+    # git-ignored; the deploy's config check and staging's seed load them.
+    local pkg
+    for pkg in fugue repertoire; do
+        mkdir -p "$copy/edge/packages/$pkg/node_modules"
+        cp -R "$ROOT/edge/packages/$pkg/wasm" "$copy/edge/packages/$pkg/"
+        cp -P -R "$ROOT/edge/packages/$pkg/node_modules/@polyphony" "$copy/edge/packages/$pkg/node_modules/"
+    done
     printf '{\n  "workers": { "motif-echo": [{ "name": "SUBJECT_PEPPER", "kind": "subject-pepper" }] }\n}\n' >"$copy/development/scripts/deploy/secrets.json"
     printf '%s\n' "$copy"
 }
