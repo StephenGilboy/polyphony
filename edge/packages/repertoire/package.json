@@ -6,7 +6,8 @@
   "exports": {
     ".": {
       "workerd": "./src/worker.ts",
-      "worker": "./src/worker.ts"
+      "worker": "./src/worker.ts",
+      "node": "./src/node.ts"
     }
   },
   "scripts": {

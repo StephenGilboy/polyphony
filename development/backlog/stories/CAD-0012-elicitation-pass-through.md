@@ -20,6 +20,8 @@ paths:
   - edge/workers/cadence/test/helpers.ts
   - edge/workers/cadence/test/dev/**
   - edge/workers/cadence/test/node/dev.test.ts
+  - edge/workers/cadence/vitest.config.ts
+  - edge/workers/cadence/test/security.test.ts
   - development/backlog/followups/FU-0838-*.md
   - development/backlog/followups/FU-0090-*.md
   - GLOSSARY.md

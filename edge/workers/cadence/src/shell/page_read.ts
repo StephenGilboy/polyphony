@@ -210,7 +210,8 @@ async function oneRead(page: Page, r: Read, scopes: string, keys: Keys): Promise
   if (binding === undefined) return { end: "unrouted" };
   const time = page.left();
   if (time === 0) return { end: "deadline", sent: false };
-  const sent = await sendCall(env, binding, { name: r.read.tool, motif: claims.value.audience, claims: claims.value }, r.read.args, keys.signer, time);
+  // No client is behind a page, so the Motif is told of no forms (CAD-0012).
+  const sent = await sendCall(env, binding, { name: r.read.tool, motif: claims.value.audience, claims: claims.value }, r.read.args, keys.signer, time, null);
   if (sent.got === "answer") return { end: "answer", kind: r.kind, text: sent.text };
   if (sent.got === "not_signed") return { end: "internal" };
   return sent.failure === "Timeout" ? { end: "deadline", sent: true } : { end: "transport" };

@@ -7,7 +7,13 @@ import { motifForBinding } from "@polyphony/counterpoint";
 
 /** A Motif as Cadence calls it over a service binding. */
 export type MotifRpc = {
-  call(signedClaims: string, tool: string, argsJson: string): Promise<string>;
+  /**
+   * The last three (CAD-0012, FU-838) are the request's _meta narrowed to
+   * its client capabilities, and on a retried call its requestState and
+   * inputResponses, each JSON text or null. A Motif that asks no forms
+   * declares only the first three and ignores the rest.
+   */
+  call(signedClaims: string, tool: string, argsJson: string, metaJson: string | null, requestState: string | null, inputResponsesJson: string | null): Promise<string>;
 };
 
 /**

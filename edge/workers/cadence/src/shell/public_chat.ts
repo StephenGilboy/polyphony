@@ -22,7 +22,8 @@
 //      Unknown tool. whether it exists or not; no snapshot or one too old,
 //      or a Motif that can't take calls now, is Unavailable; no Motif is
 //      contacted for any of these;
-//   7. the shared callMotif, exactly as /mcp calls a Motif.
+//   7. the shared callMotif, exactly as /mcp calls a Motif, but offering
+//      no forms: the chat can't show one (CAD-0012).
 // readPage (CAD-0011) is Overture's page read: other rules, in page_read.ts.
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
@@ -32,6 +33,8 @@ import { registryUnavailable } from "../domain/errors.ts";
 import { CHAT_GRANT, UNAVAILABLE, UNKNOWN_TOOL, chatArgs, chatOpen, chatRequestId } from "../domain/chat.ts";
 import { MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { mcpTools } from "../domain/listing.ts";
+import { isFormResult } from "../domain/elicitation/answer.ts";
+import { NO_FORMS } from "../domain/elicitation/offer.ts";
 import { GENERIC_FAILURE, type McpCallResult } from "../domain/result.ts";
 import { callMotif } from "./call_motif.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
@@ -172,10 +175,11 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         log.tool = tool;
         const binding = view.routing.bindingOf.get(claims.value.audience);
         if (binding === undefined) return refuse(log, { outcome: "internal", reason: "binding" }), GENERIC_FAILURE;
-        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, log, keys.signer, timeoutMs);
+        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, NO_FORMS, log, keys.signer, timeoutMs);
         // Shared with /mcp: one isolate's breakers per env object, whichever door the call came through.
         if (failure !== "not_called" && view.snapshot !== null) recordCall(env, claims.value.audience, failure, Math.floor(Date.now() / 1000), view.snapshot.registry.version, view.policy);
-        return result;
+        // NO_FORMS means a form is never shown here; the check keeps the chat's answer a text result whatever changes.
+        return isFormResult(result) ? GENERIC_FAILURE : result;
       });
       return JSON.stringify(result);
     },

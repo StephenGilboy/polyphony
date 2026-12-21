@@ -8,7 +8,7 @@ Import it by name, in the Worker only:
 import { lessons, lookup, propose, publish } from "@polyphony/repertoire";
 ```
 
-Its `exports` has the `workerd` and `worker` conditions only; there is no Node entry. The raw bindings (`wasm/`, built by the gate's `edge-wasm` step and git-ignored) are never imported by path: the edge lint refuses it.
+Its `exports` has the `workerd` and `worker` conditions, and a `node` one (REP-0007) that loads the same WASM from disk for the deploy's scripts (judging the Owner's Library config) and staging's seed; there is no default. The raw bindings (`wasm/`, built by the gate's `edge-wasm` step and git-ignored) are never imported by path: the edge lint refuses it.
 
 Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error }`, where `error` is the binding's `BindingError` (generated from its JSON Schema), `MalformedInput` (a wrong JS type or a lone surrogate) or `Internal` (the module trapped; it was reset and the next call works). The core's own problem type is `RepertoireError`, inside a `Refused` error. Nothing throws and nothing logs.
 

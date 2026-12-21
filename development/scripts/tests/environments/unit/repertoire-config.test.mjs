@@ -1,0 +1,130 @@
+// REP-0007 PR 1: Repertoire's Library config on its way to the staging
+// deploy. POLYPHONY_REPERTOIRE_CONFIG (a GitHub environment secret: it holds
+// the Owner's private terms, D-347) is composed with content_licence from
+// POLYPHONY_CONTENT_LICENCE and judged by Repertoire's own loader (the
+// `node` entry of @polyphony/repertoire) for the environment, before any
+// Worker deploys. Every problem names a member and a rule, never a value, and
+// every private term is handed out on its own for ::add-mask::.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../../environments/lib/repertoire.mjs";
+import { checkConfig } from "../../../../../edge/packages/repertoire/src/node.ts";
+import { LIBRARY, PLANTED, LICENCE, library } from "./repertoire-fixture.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const SOURCES = { contentLicence: LICENCE };
+
+/** Every string a result could print. */
+const printed = (r) => JSON.stringify({ reason: r.reason, reasons: r.reasons });
+
+test("Repertoire's package has a node entry beside the Worker ones, and no default", () => {
+  const pkg = JSON.parse(readFileSync(join(REPO, "edge/packages/repertoire/package.json"), "utf8"));
+  assert.deepEqual(Object.keys(pkg.exports), ["."]);
+  assert.deepEqual(Object.keys(pkg.exports["."]), ["workerd", "worker", "node"]);
+  assert.equal(pkg.exports["."].node, "./src/node.ts");
+});
+
+test("given the Owner's Library config and the content licence, the composed config is what Repertoire's loader accepts for staging", () => {
+  const r = readRepertoireConfig(library(), SOURCES, "staging");
+  assert.equal(r.ok, true, r.reason);
+  const v = JSON.parse(r.value);
+  assert.equal(v.content_licence, LICENCE, "content_licence comes from POLYPHONY_CONTENT_LICENCE");
+  assert.deepEqual(v.private_terms, LIBRARY.private_terms);
+  assert.equal(checkConfig(r.value, "staging").ok, true, "the Worker's loader takes the same text");
+});
+
+test("the composed source is POLYPHONY_CONTENT_LICENCE, read from a process environment", () => {
+  assert.deepEqual(REPERTOIRE_SOURCES, { contentLicence: "POLYPHONY_CONTENT_LICENCE" });
+  assert.deepEqual(repertoireSourcesFrom({ POLYPHONY_CONTENT_LICENCE: LICENCE, OTHER: "x" }), { contentLicence: LICENCE });
+  assert.equal(repertoireConfigProblem(library(), { POLYPHONY_CONTENT_LICENCE: LICENCE }), null);
+});
+
+test("only staging's Library config is wired here; production's is REP-0010's", () => {
+  assert.deepEqual(REPERTOIRE_CONFIG_ENVIRONMENTS, ["staging"]);
+});
+
+test("given POLYPHONY_REPERTOIRE_CONFIG missing, not JSON, or not an object, it is refused naming the variable", () => {
+  for (const raw of [undefined, "", "not json", "[]", "null", "\"text\""]) {
+    const r = readRepertoireConfig(raw, SOURCES, "staging");
+    assert.equal(r.ok, false, String(raw));
+    assert.match(r.reason, new RegExp(REPERTOIRE_CONFIG_VAR), String(raw));
+  }
+});
+
+test("given a config naming content_licence, or no POLYPHONY_CONTENT_LICENCE, it is refused naming the source", () => {
+  const named = readRepertoireConfig(library({ content_licence: "Other licence" }), SOURCES, "staging");
+  assert.equal(named.ok, false);
+  assert.match(named.reason, /names content_licence, which the deploy composes: it is POLYPHONY_CONTENT_LICENCE/);
+  for (const contentLicence of [undefined, ""]) {
+    const r = readRepertoireConfig(library(), { contentLicence }, "staging");
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /POLYPHONY_CONTENT_LICENCE is not set/);
+  }
+});
+
+test("given a config Repertoire's loader refuses, every member and rule is named, all at once", () => {
+  const r = readRepertoireConfig(library({ themes: ["Not A Slug"], max_import_batch: 0, evidence_hosts: ["10.0.0.1"] }), SOURCES, "staging");
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.some((x) => /Repertoire refuses themes\[0\] \(not_a_slug\)/.test(x)), r.reason);
+  assert.ok(r.reasons.some((x) => /Repertoire refuses max_import_batch/.test(x)), r.reason);
+  assert.ok(r.reasons.some((x) => /Repertoire refuses evidence_hosts\[0\]/.test(x)), r.reason);
+  const missing = readRepertoireConfig(JSON.stringify({ themes: ["testing"] }), SOURCES, "staging");
+  assert.equal(missing.ok, false);
+  assert.ok(missing.reasons.length >= 2, "each missing required member is its own line (D-104)");
+});
+
+test("given a synthetic config, staging takes it and production refuses it (the production rule, pinned here; REP-0010 deploys it)", () => {
+  assert.equal(readRepertoireConfig(library({ synthetic: true }), SOURCES, "staging").ok, true);
+  const p = readRepertoireConfig(library({ synthetic: true }), SOURCES, "production");
+  assert.equal(p.ok, false);
+  assert.match(p.reason, /Repertoire refuses/);
+  assert.equal(readRepertoireConfig(library(), SOURCES, "production").ok, true, "a real config is deployable in production");
+});
+
+test("given staging's seed vocabulary, a staging config lacking a seeded Theme or Source label is refused, naming it", () => {
+  const seed = stagingSeedVocabulary();
+  assert.ok(seed.themes.length > 0 && seed.source_labels.length > 0);
+  assert.equal(readRepertoireConfig(library(), SOURCES, "staging", { required: seed }).ok, true, "the fixture holds the seed's vocabulary");
+  const noTheme = readRepertoireConfig(library({ themes: LIBRARY.themes.filter((t) => t !== seed.themes[0]), security_themes: [] }), SOURCES, "staging", { required: seed });
+  assert.equal(noTheme.ok, false);
+  assert.match(noTheme.reason, new RegExp(`lacks the Theme "${seed.themes[0]}", which staging's seed uses`));
+  const noLabel = readRepertoireConfig(library({ source_labels: ["Other project"] }), SOURCES, "staging", { required: seed });
+  assert.equal(noLabel.ok, false);
+  assert.match(noLabel.reason, /lacks the Source label "Sample project"/);
+});
+
+test("staging's seed config is synthetic, holds no private terms, and Repertoire's loader takes it on staging only", () => {
+  const text = readFileSync(join(REPO, "development/live/repertoire/staging-seed/config.json"), "utf8");
+  const v = JSON.parse(text);
+  assert.equal(v.synthetic, true);
+  assert.deepEqual(v.private_terms, []);
+  assert.equal(checkConfig(text, "staging").ok, true);
+  assert.equal(checkConfig(text, "production").ok, false);
+});
+
+test("security: given a planted private term, no refusal of any kind prints it", () => {
+  const cases = [
+    readRepertoireConfig(library({ themes: ["Not A Slug"] }), SOURCES, "staging"),
+    readRepertoireConfig(library({ content_licence: "x" }), SOURCES, "staging"),
+    readRepertoireConfig(library({ private_terms: [PLANTED, PLANTED] }), SOURCES, "staging"),
+    readRepertoireConfig(library({ private_terms: [`${PLANTED}${"x".repeat(400)}`] }), SOURCES, "staging"),
+    readRepertoireConfig(library({ private_terms: [PLANTED], [PLANTED]: 1 }), SOURCES, "staging"),
+    readRepertoireConfig(library(), {}, "staging"),
+    readRepertoireConfig(library({ synthetic: true }), SOURCES, "production"),
+    readRepertoireConfig(library({ themes: ["testing"] }), SOURCES, "staging", { required: stagingSeedVocabulary() }),
+  ];
+  for (const r of cases) {
+    assert.equal(r.ok, false);
+    assert.ok(!printed(r).includes(PLANTED), printed(r));
+  }
+});
+
+test("security: every private term is handed out for ::add-mask:: on its own, whatever else is wrong with the config", () => {
+  assert.deepEqual(repertoireMasks(library()), LIBRARY.private_terms);
+  assert.deepEqual(repertoireMasks(library({ themes: ["Not A Slug"], content_licence: "x" })), LIBRARY.private_terms, "a refused config still masks its terms");
+  assert.deepEqual(repertoireMasks(library({ private_terms: [`${PLANTED}\nsecond line`, 7, PLANTED] })), [PLANTED, "second line"], "each line of a term, once; nothing for a non-string");
+  for (const raw of [undefined, "", "not json", "[]", JSON.stringify({ private_terms: "one" })]) assert.deepEqual(repertoireMasks(raw), [], String(raw));
+});

@@ -42,12 +42,13 @@ import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resol
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
-import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv } from "./config.mjs";
+import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
 import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 import { runFugueD1Check } from "../checks/fugue-d1.mjs";
+import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
 const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
@@ -61,7 +62,8 @@ const WORKERS = join(REPO, "edge/workers");
 const GUARD = join(REPO, "development/scripts/environments/wrangler.mjs");
 const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));
 const mask = (v) => {
-  if (process.env.GITHUB_ACTIONS === "true") for (const line of String(v).split("\n")) if (line) console.log(`::add-mask::${line}`);
+  // One mask a line, each escaped as the runner decodes it (maskLines).
+  if (process.env.GITHUB_ACTIONS === "true") for (const line of maskLines(String(v).split("\n").filter(Boolean))) console.log(line);
 };
 const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITHUB_REPOSITORY });
 
@@ -343,7 +345,13 @@ const commands = {
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
     // Production's claims seed (D-388), read here like the TOTP secret; held back from genv and every child.
     const claimsSeed = env === "production" ? process.env[CLAIMS_SEED] : undefined;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
+    // Staging's Library config (REP-0007), held back from genv and every child too: its private terms are
+    // masked one by one (deploy_init did so first; again here), then it is judged by Repertoire's own loader.
+    // Production's is REP-0010's, so a production run never reads one.
+    const rawLibrary = env === "staging" ? process.env[REPERTOIRE_CONFIG_VAR] : undefined;
+    for (const t of repertoireMasks(rawLibrary)) mask(t);
+    const repertoireConfig = typeof rawLibrary === "string" && rawLibrary !== "" ? readRepertoireConfig(rawLibrary, repertoireSourcesFrom(process.env), env, { required: stagingSeedVocabulary() }) : undefined;
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

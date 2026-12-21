@@ -4,6 +4,7 @@ import { env as workerEnv } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { snapshotFor } from "../src/shell/registry/snapshot.ts";
+import { GOOD_FORM } from "./elicitation/form_motif.ts";
 import { harness, logsOf, modernCall, post as mcpPost } from "./helpers.ts";
 import { TEST_HEALTH_POLICY } from "./registry/fixtures.ts";
 import { FRESH_MS, MAX_AGE_MS, advance, answered, manifestOf, probe, resetClock } from "./registry/states.ts";
@@ -222,6 +223,17 @@ describe("security: a hostile Motif answer", () => {
     expect(ends(JSON.parse(result))).toEqual([want]);
     expect(result).not.toContain(SECRET);
     expect(lines.join("\n")).not.toContain(SECRET);
+  });
+});
+
+describe("security: a Motif that asks a form of a page read (CAD-0012)", () => {
+  it("given a form as its answer, then the Panel is failed, none of its text is answered or logged, and the Motif was offered no client", async () => {
+    const w = await world();
+    w.tonic.answer = () => GOOD_FORM;
+    const { result, lines } = await logsOf(() => readText(w, page(PROFILE)));
+    expect(ends(JSON.parse(result))[0]).toMatch(/^failed:/);
+    expect(w.tonic.calls.map((c) => c.rest)).toEqual([[null, null, null]]);
+    for (const text of ["state-marker", "form-marker"]) expect([result, ...lines].join("\n")).not.toContain(text);
   });
 });
 

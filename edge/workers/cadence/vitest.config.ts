@@ -177,7 +177,7 @@ build("motif-fugue", fugueOut);
 export default defineConfig({
   test: {
     projects: [
-      workers("staging", "staging", ["test/*.test.ts", "test/auth/*.test.ts", "test/registry/*.test.ts"]),
+      workers("staging", "staging", ["test/*.test.ts", "test/auth/*.test.ts", "test/registry/*.test.ts", "test/elicitation/*.test.ts"]),
       workers("registry", "staging", ["test/registry/probe/*.test.ts"], true),
       workers("local", undefined, ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),

@@ -37,6 +37,8 @@ required_names() {
       for (const job of Object.keys(JOBS)) for (const n of requiredNames(job)) out.add(n);
       // Required only when a Worker in the run uses the placeholder (FER-0004), but always listed.
       for (const n of Object.keys(CONDITIONAL_VARS ?? {})) out.add(n);
+      // Optional job secrets (REP-0007: the Repertoire Library config) are listed too.
+      for (const job of Object.keys(JOBS)) for (const n of JOBS[job].optional ?? []) out.add(n);
       for (const n of out) console.log("env " + n);
     ' "$root"
     sed -nE 's/^variable "([a-z0-9_]+)".*/root \1/p' "$root"/infra/roots/*/*.tf | sort -u

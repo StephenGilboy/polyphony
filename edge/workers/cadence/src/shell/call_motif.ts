@@ -1,13 +1,17 @@
 // One Motif call (CAD-0002; shared with PublicChat, OVT-0003). sendCall
 // signs the claims Counterpoint already computed and calls the Motif over
-// its binding within the timeout with (claims, tool, arguments) only; every
-// door sends through it. callMotif maps its answer for a client. A signing failure, a timeout or a thrown call is the generic
+// its binding within the timeout with (claims, tool, arguments) and what the
+// request offers about its client (CAD-0012: its narrowed _meta; a page read
+// offers nothing); every door sends through it. callMotif maps its answer
+// for a client. A signing failure, a timeout or a thrown call is the generic
 // failure; only the log line says which. The caller also gets what the
 // isolate breaker counts (CAD-0007): Timeout, Transport for a thrown call
 // (a Motif's own throw and a transport failure can't be told apart, plan
 // drift 7), null for any answer, and "not_called" when no call was made.
 import { type CallFailure, type CounterpointError, type ScopeClaims, signClaims } from "@polyphony/counterpoint";
-import { GENERIC_FAILURE, type McpCallResult, mapMotifAnswer } from "../domain/result.ts";
+import { type McpFormResult, mapAnswer } from "../domain/elicitation/answer.ts";
+import type { Offer } from "../domain/elicitation/offer.ts";
+import { GENERIC_FAILURE, type McpCallResult } from "../domain/result.ts";
 import type { RequestLog } from "./log.ts";
 import type { MotifRpc } from "./motifs.ts";
 import { within } from "./within.ts";
@@ -21,13 +25,13 @@ export type Sent =
   | { readonly got: "failure"; readonly failure: CallFailure & ("Timeout" | "Transport") }
   | { readonly got: "not_signed"; readonly error: CounterpointError };
 
-export async function sendCall(env: Record<string, unknown>, binding: string, prepared: PreparedCall, args: unknown, signer: Parameters<typeof signClaims>[1], timeoutMs: number): Promise<Sent> {
+export async function sendCall(env: Record<string, unknown>, binding: string, prepared: PreparedCall, args: unknown, signer: Parameters<typeof signClaims>[1], timeoutMs: number, metaJson: string | null): Promise<Sent> {
   const signed = await signClaims(prepared.claims, signer);
   if (!signed.ok) return { got: "not_signed", error: signed.error };
   const rpc = env[binding] as MotifRpc;
   const argsJson = JSON.stringify(args ?? {});
   try {
-    return { got: "answer", text: await within(rpc.call(signed.value, prepared.name, argsJson), timeoutMs, "motif call") };
+    return { got: "answer", text: await within(rpc.call(signed.value, prepared.name, argsJson, metaJson, null, null), timeoutMs, "motif call") };
   } catch (e) {
     return { got: "failure", failure: e instanceof Error && e.message === "motif call timed out" ? "Timeout" : "Transport" };
   }
@@ -38,11 +42,12 @@ export async function callMotif(
   binding: string,
   prepared: PreparedCall,
   args: unknown,
+  offer: Offer,
   log: RequestLog,
   signer: Parameters<typeof signClaims>[1],
   timeoutMs: number,
-): Promise<{ result: McpCallResult; failure: CallFailure | null | "not_called" }> {
-  const sent = await sendCall(env, binding, prepared, args, signer, timeoutMs);
+): Promise<{ result: McpCallResult | McpFormResult; failure: CallFailure | null | "not_called" }> {
+  const sent = await sendCall(env, binding, prepared, args, signer, timeoutMs, offer.metaJson);
   if (sent.got === "not_signed") {
     log.outcome = "internal";
     log.reason = `sign:${sent.error.type}`;
@@ -53,7 +58,8 @@ export async function callMotif(
     log.reason = log.outcome;
     return { result: GENERIC_FAILURE, failure: sent.failure };
   }
-  const mapped = mapMotifAnswer(sent.text);
+  // An input-required answer, shown or refused, is an answer: the breaker counts it like any other (failure null).
+  const mapped = mapAnswer(sent.text, offer.formsAllowed);
   log.outcome = mapped.outcome;
   log.reason = mapped.reason;
   return { result: mapped.result, failure: null };
