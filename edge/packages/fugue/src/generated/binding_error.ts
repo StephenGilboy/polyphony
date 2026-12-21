@@ -168,7 +168,10 @@ export interface FugueError {
     | "run_credential"
     | "date_in_future"
     | "synthetic_slug"
-    | "not_canonical";
+    | "not_canonical"
+    | "interactive_on_page"
+    | "unknown_panel_kind"
+    | "panel_source";
   /**
    * The first characters of the offending value, escaped.
    */

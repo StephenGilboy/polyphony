@@ -65,6 +65,7 @@ mod panels_parity {
             json!({"place": "home", "blocks": [panel("fugue.read", json!({"slug": "a".repeat(65)}))]}),
             json!({"place": "home", "blocks": [panel("fugue.read", json!({"slug": "Hello"}))]}),
             json!({"place": "home", "blocks": [panel("fugue.latest", json!([]))]}),
+            json!({"place": "path", "blocks": [own, panel("fugue.page", json!({"slot": "home"}))]}),
             json!({"place": "home", "blocks": [{"type": "panel", "kind": "fugue.latest", "args": {}, "tool": "fugue.write"}]}),
             json!({"place": "nowhere", "blocks": []}),
             json!({"place": "home", "blocks": vec![own; 201]}),

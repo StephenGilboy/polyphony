@@ -1868,6 +1868,11 @@
           "const": "UnknownKind"
         },
         {
+          "description": "A page source kind (D-393): a Page never holds another Page.",
+          "type": "string",
+          "const": "SourceKind"
+        },
+        {
           "description": "The arguments are not a JSON object.",
           "type": "string",
           "const": "ArgsNotObject"

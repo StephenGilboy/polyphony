@@ -9,24 +9,40 @@ branch: story/CAD-0012-elicitation-pass-through
 model_tier: top
 paths:
   - edge/workers/cadence/src/shell/mcp.ts
+  - edge/workers/cadence/src/shell/call_motif.ts
+  - edge/workers/cadence/src/shell/motifs.ts
+  - edge/workers/cadence/src/shell/public_chat.ts
+  - edge/workers/cadence/src/shell/log.ts
+  - edge/workers/cadence/src/domain/result.ts
   - edge/workers/cadence/src/domain/elicitation/**
   - edge/workers/cadence/src/shell/elicitation/**
   - edge/workers/cadence/test/elicitation/**
+  - edge/workers/cadence/test/helpers.ts
+  - edge/workers/cadence/test/dev/**
+  - edge/workers/cadence/test/node/dev.test.ts
+  - development/backlog/followups/FU-0838-*.md
+  - development/backlog/followups/FU-0090-*.md
+  - GLOSSARY.md
 depends_on: [CAD-0007, CTR-0010, CAD-0003]
 decisions: [D-24, D-92, D-112, D-113]
 blocked_by_oq: []
 acceptance:
-  - "HUMAN, first: against staging's Echo (or a stub Motif), a real Claude Code session completes a form elicitation round trip through Cadence; if no client the Owner uses can, the builder stops and asks the Owner before building on"
-  - "Given a client whose request declares elicitation in _meta io.modelcontextprotocol/clientCapabilities (an empty object meaning form mode), when a Motif answers input-required, then Cadence returns it to the client unchanged except for Cadence's own envelope"
+  - "HUMAN, before PR 2 merges: on PR 2's branch, `pnpm run dev -- --form-stub` (Cadence and a dev-only form stub in Echo's place), a real Claude Code session completes a form round trip through Cadence: the form shows, and the retry reaches the stub with the answer and its request state; if it fails, the builder stops and tells the Owner. (The client half passed in CTR-0010 with Claude Code 2.1.345; the staging check is REP-0007's HUMAN step.)"
+  - "Given a client whose 2026-07-28 request declares elicitation in _meta io.modelcontextprotocol/clientCapabilities (an empty object meaning form mode), when a Motif answers input-required, then Cadence returns Counterpoint's rendering of it (mcpInputRequired) as the call's result; the Motif's form and request state reach the client exactly as Counterpoint checked them"
   - "Given a client that does not declare elicitation, when a Motif answers input-required, then Cadence answers the Tool as refused with a plain reason and the Motif's form never reaches the client"
-  - "Given the client's retried call with inputResponses and the requestState, when Cadence routes it, then it goes to the same Motif and Tool with fresh claims for the caller, and the requestState and answers pass through unchanged"
+  - "Given the client's retried call with inputResponses and the requestState, when Cadence routes it, then it goes to the same Motif and Tool with fresh claims for the caller, and the requestState and the inputResponses, re-serialised from the request Cadence parsed, reach the Motif as call arguments 5 and 6 (FU-838), unchecked and unfiltered by Cadence"
+  - "Given any tools/call, the Motif receives as argument 4 a _meta holding only the request's io.modelcontextprotocol/clientCapabilities, or null when there is none; never the client's name, trace or other keys"
+  - "Given a 2025-era request (read from its protocol-version claim) or a public chat call, then the Motif receives null for _meta, requestState and inputResponses, and when it answers input-required the Tool is refused with the same plain reason as for a client that does not declare elicitation"
+  - "An input-required answer, shown or refused, counts as an answer for the isolate's breaker, never a failure"
 security:
   - "Given a retried call carrying a requestState another Motif issued, when routed, then it goes only to the Motif of the Tool named in the call, Cadence gives the requestState no trust of its own, and that Motif's signature check refuses it"
-  - "Given a Motif's form schema that CTR-0010's check refuses, when returned, then Cadence refuses it and the client sees a refusal, never the form"
+  - "Given a Motif's form schema that CTR-0010's check refuses, when returned, then Cadence refuses it and the client sees a refusal, never the form, and the log says form:<reason>, never the form's text"
   - "Cadence never logs a form's content, the inputResponses or the requestState"
   - "Given a retried call from a different Subject than the one the Motif asked, when it reaches the Motif, then the fresh claims name the new caller, so the Motif's Subject-bound requestState refuses it"
+  - "Given a capability check that errors (malformed or oversized _meta), then forms are not allowed for that request"
 tasks:
-  - Cadence's capability read, pass-through in mcp.ts's tools/call step and retried-call routing, using CTR-0010's checks; the spec research recorded in the plan (REP-0005's plan, PR 413, already summarises MCP 2026-07-28 Multi Round-Trip Requests)
+  - "PR 1: answer mapping (mapMotifAnswer to mcpInputRequired), capability and era read, chat refusal, log outcomes"
+  - "PR 2: retry arguments from Cadence's own parsed body, dev form stub and HUMAN steps, FU-838 and FU-090 closed, Glossary"
 ---
 
 ## Intent

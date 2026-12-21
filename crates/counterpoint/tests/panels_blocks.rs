@@ -356,6 +356,23 @@ mod panels_blocks {
         );
     }
 
+    // FUG-0014 acceptance 9: Pages never nest (D-393).
+    #[test]
+    fn given_a_page_source_kind_as_a_panel_block_then_it_is_refused() {
+        assert_eq!(
+            refused(vec![
+                PageBlock::Own,
+                panel("fugue.latest", json!({})),
+                panel("fugue.page", json!({"slot": "home"})),
+            ]),
+            (2, PanelBlockRefusal::SourceKind)
+        );
+        assert_eq!(
+            one("fugue.page", json!({"slug": "about"})),
+            PanelBlockRefusal::SourceKind
+        );
+    }
+
     #[test]
     fn the_refusal_never_echoes_the_pages_text() {
         let e = check_page_blocks(&page(vec![panel("secret.thing", json!({}))])).unwrap_err();
