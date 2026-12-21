@@ -31,7 +31,10 @@
 //   8. the MCP SDK (createMcpHandler, 2026-07-28 with the stateless 2025-era
 //      fallback) with a fresh server per request that lists only the visible
 //      Tools; its tools/call signs the claims already computed and calls the
-//      Motif over its binding with (claims, tool, arguments) only.
+//      Motif over its binding with (claims, tool, arguments) and, on a
+//      2026-07-28 request, only the client's declared capabilities; a
+//      Motif's form goes back only to a client that declared forms
+//      (CAD-0012), every other caller gets a plain refusal.
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
 import { type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
@@ -45,6 +48,7 @@ import { reportDue } from "../domain/last_used.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
 import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/request.ts";
+import { elicitationOffer } from "../domain/elicitation/offer.ts";
 import { GENERIC_FAILURE } from "../domain/result.ts";
 import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
 import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
@@ -288,7 +292,9 @@ export function createCadence(options: CadenceOptions): Cadence {
         if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
         const binding = bindingOf.get(call.motif);
         if (binding === undefined) return GENERIC_FAILURE;
-        const { result, failure } = await callMotif(env, binding, call, req.params.arguments, log, signer, motifTimeoutMs);
+        // What the Motif learns of the client (CAD-0012): only a 2026-07-28 request's capabilities, read from Cadence's own parse.
+        const offer = elicitationOffer(message.body["params"], server.getNegotiatedProtocolVersion());
+        const { result, failure } = await callMotif(env, binding, call, req.params.arguments, offer, log, signer, motifTimeoutMs);
         if (failure !== "not_called" && allowedBy !== null) recordCall(env, call.motif, failure, Math.floor(Date.now() / 1000), allowedBy.version, allowedBy.policy);
         return result;
       });
