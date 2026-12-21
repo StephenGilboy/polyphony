@@ -14,6 +14,7 @@ export const TEST_CONFIG = JSON.stringify({
   shelf_expiry_days: 180,
   max_open_proposals: 200,
   max_import_batch: 20,
+  approval_expiry_minutes: 15,
   synthetic: true,
 });
 
