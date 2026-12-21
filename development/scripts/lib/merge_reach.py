@@ -84,6 +84,7 @@ KNOWN_DYNAMIC = {
 # instead, like a `cargo -p` (FUG-0011 PR 3).
 KNOWN_BUILT = {
     "edge/packages/fugue/wasm": "fugue-wasm",
+    "edge/packages/repertoire/wasm": "repertoire-wasm",
 }
 
 

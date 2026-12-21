@@ -192,8 +192,8 @@ test("security: given a root's command, the Subject pepper and the Owner TOTP se
   }
 });
 
-test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret and production's claims seed", () => {
-  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
+test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed and staging's Library config (REP-0007)", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
   const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t" };
   const out = childEnv(env);
   for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
