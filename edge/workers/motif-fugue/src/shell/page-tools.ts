@@ -3,7 +3,7 @@
 // rule lives here: the Page draft check, the diff with its Slot changes,
 // the next Page index and every Slot move are fugue-core's, and every
 // answer is built by domain/owner.ts, domain/publishing.ts or
-// domain/pages.ts. The same storage helpers as Posts, pointed at the Page
+// domain/page-tools.ts. The same storage helpers as Posts, pointed at the Page
 // tables, the Page index's key and its own floor.
 //
 // A publish or an unpublish follows shell/publishing.ts's seven steps:
@@ -39,7 +39,7 @@ import {
   showDraftAnswer,
   unavailableAnswer,
 } from "../domain/owner.ts";
-import { pagePublishedAnswer, pageUnpublishedAnswer, pagesAnswer } from "../domain/pages.ts";
+import { pagePublishedAnswer, pageUnpublishedAnswer, pagesAnswer } from "../domain/page-tools.ts";
 import { cannotPublish, nextRefusedAnswer, refusalAnswer, staleAnswer } from "../domain/publishing.ts";
 import { reasonOf } from "../domain/tools.ts";
 import { MAX_DRAFTS_LISTED } from "./drafts.ts";

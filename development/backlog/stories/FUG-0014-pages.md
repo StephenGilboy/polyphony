@@ -22,6 +22,7 @@ paths:
   - edge/workers/cadence/test/fugue.test.ts
   - development/scripts/deploy/checks/fugue-d1.mjs
   - development/live/fugue/**
+  - development/scripts/tests/live/unit/fugue.test.mjs
   - GLOSSARY.md
 depends_on: [FUG-0004, CTR-0009]
 decisions: [D-393, D-383, D-382, D-376, D-111, D-112, D-117, D-121, D-347]

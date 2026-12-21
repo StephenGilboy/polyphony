@@ -35,7 +35,7 @@ import {
 import type { OwnerAnswer } from "./domain/owner.ts";
 import { NO_COUNTS, type ToolOutcome, outcome } from "./domain/tools.ts";
 import { discardDraft, draftPost, drafts, showDraft } from "./shell/drafts.ts";
-import { discardPageDraft, draftPage, pages, publishPage, showPageDraft, unpublishPage } from "./shell/pages.ts";
+import { discardPageDraft, draftPage, pages, publishPage, showPageDraft, unpublishPage } from "./shell/page-tools.ts";
 import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./shell/publishing.ts";
 import { type Env, type MotifDomain, handleCall, manifestJson } from "./shell/motif.ts";
 import { type ToolContext, latest, read, search, storageFailure } from "./shell/reading.ts";
