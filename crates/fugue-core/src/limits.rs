@@ -211,6 +211,23 @@ pub const MAX_POST_BYTES: usize = object(
         + field("blocks", array(MAX_BLOCKS, BLOCK)),
 );
 
+/// The most bytes of one Panel Block's JSON in a Page (FUG-0014): its kind
+/// word, the Panel kind's name and its arguments. Counterpoint bounds every
+/// argument far below this; a Page is refused by its whole cap first.
+const PANEL_BLOCK: usize = 4 * 1024;
+
+/// The most bytes in a Page document's JSON (FUG-0014), derived from the
+/// limits above: a Post without summary and Tags, each Block either one of
+/// the Post's or a Panel Block.
+pub const MAX_PAGE_BYTES: usize = object(
+    field("slug", SLUG)
+        + field("title", text(MAX_TITLE_CHARS))
+        + field("published", TIMESTAMP)
+        + field("updated", TIMESTAMP)
+        + field("revision", INT)
+        + field("blocks", array(MAX_BLOCKS, max(BLOCK, PANEL_BLOCK))),
+);
+
 /// The most bytes in a Note's JSON, derived from the limits above. A Note
 /// holding more than one Block is refused by its shape, not by this cap.
 pub const MAX_NOTE_BYTES: usize = object(
@@ -404,6 +421,7 @@ const _: () = assert!(MAX_DEPTH >= 5);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MAX_NOTE_BYTES < MAX_POST_BYTES);
 const _: () = assert!(MAX_POST_BYTES < 32 * 1024 * 1024);
+const _: () = assert!(MAX_PAGE_BYTES <= MAX_POST_BYTES);
 const _: () = assert!(MAX_INDEX_BYTES < 32 * 1024 * 1024);
 const _: () = assert!(MAX_CONFIG_BYTES < 64 * 1024);
 const _: () = assert!(MAX_GENERATION < (1 << 53));

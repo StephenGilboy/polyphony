@@ -167,7 +167,7 @@ fn fields(served: Option<&Post>, draft: &Post) -> Vec<FieldChange> {
 
 /// The Blocks both lists keep, as pairs of places: a longest common
 /// subsequence. Both lists hold at most [`MAX_BLOCKS`].
-fn kept(a: &[Block], b: &[Block]) -> Vec<(usize, usize)> {
+fn kept<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
     let (n, m) = (a.len().min(MAX_BLOCKS), b.len().min(MAX_BLOCKS));
     // lengths[i][j]: the LCS of a[i..] and b[j..].
     let mut lengths = vec![vec![0usize; m + 1]; n + 1];
@@ -198,13 +198,14 @@ fn kept(a: &[Block], b: &[Block]) -> Vec<(usize, usize)> {
 
 /// The changes in one gap between kept Blocks: removed and added Blocks
 /// paired in order as changed, the rest removed or added.
-fn gap(
-    a: &[Block],
-    b: &[Block],
+fn gap<T>(
+    a: &[T],
+    b: &[T],
     was: std::ops::Range<usize>,
     at: std::ops::Range<usize>,
+    show: &impl Fn(&T) -> String,
 ) -> Vec<BlockChange> {
-    let print = |list: &[Block], k: usize| list.get(k).map(block_markdown).unwrap_or_default();
+    let print = |list: &[T], k: usize| list.get(k).map(show).unwrap_or_default();
     let (removed, added) = (was.len(), at.len());
     (0..removed.max(added))
         .map(|k| {
@@ -238,19 +239,28 @@ pub fn post_diff(served: Option<&Post>, draft: &Post) -> PostDiff {
     };
     let empty: &[Block] = &[];
     let a = served.map_or(empty, Post::blocks);
-    let b = draft.blocks();
+    PostDiff {
+        status,
+        fields: fields(served, draft),
+        blocks: block_changes(a, draft.blocks(), &block_markdown),
+    }
+}
+
+/// What changed from the served list `a` to the draft's `b`, each item
+/// printed by `show`. Posts and Pages (FUG-0014) share it.
+pub(crate) fn block_changes<T: PartialEq>(
+    a: &[T],
+    b: &[T],
+    show: &impl Fn(&T) -> String,
+) -> Vec<BlockChange> {
     let mut blocks = Vec::new();
     let (mut i, mut j) = (0, 0);
     for (ki, kj) in kept(a, b)
         .into_iter()
         .chain(std::iter::once((a.len(), b.len())))
     {
-        blocks.extend(gap(a, b, i..ki, j..kj));
+        blocks.extend(gap(a, b, i..ki, j..kj, show));
         (i, j) = (ki + 1, kj + 1);
     }
-    PostDiff {
-        status,
-        fields: fields(served, draft),
-        blocks,
-    }
+    blocks
 }

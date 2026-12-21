@@ -46,6 +46,10 @@ struct Entry {
     max_items: Option<u32>,
     show: Option<u32>,
     max_bytes: Option<u64>,
+    /// Whether the kind is a page source (D-393): it reads a whole Page,
+    /// so it is never a Panel Block in one.
+    #[serde(default)]
+    source: bool,
 }
 
 /// An answer's shape as the file writes it.
@@ -111,6 +115,7 @@ pub struct PanelKind {
     motif: MotifId,
     args: BTreeMap<String, ArgSpec>,
     read: Option<ReadSpec>,
+    source: bool,
 }
 
 impl PanelKind {
@@ -122,6 +127,12 @@ impl PanelKind {
     /// Its Motif: `site` for Overture's own kinds.
     pub fn motif(&self) -> &MotifId {
         &self.motif
+    }
+
+    /// Whether the kind is a page source (D-393): it reads a whole Page,
+    /// so no Page may hold it as a Panel Block, and no plan keeps it.
+    pub fn is_page_source(&self) -> bool {
+        self.source
     }
 
     /// Whether the kind calls nothing (a `site.*` kind).
@@ -295,6 +306,9 @@ impl PanelVocabulary {
                 let k = self
                     .kind(kind)
                     .ok_or_else(|| refused(PanelBlockRefusal::UnknownKind))?;
+                if k.is_page_source() {
+                    return Err(refused(PanelBlockRefusal::SourceKind));
+                }
                 k.check_args(args).map_err(refused)?;
             }
         }
@@ -342,11 +356,15 @@ fn build(e: Entry) -> Result<PanelKind, CounterpointError> {
         if !e.args.is_empty() {
             return Err(fail("site kind with arguments"));
         }
+        if e.source {
+            return Err(fail("site kind as a page source"));
+        }
         return Ok(PanelKind {
             name: kind_name.clone(),
             motif,
             args: e.args,
             read: None,
+            source: false,
         });
     }
     if is_reserved(&motif) {
@@ -407,6 +425,7 @@ fn build(e: Entry) -> Result<PanelKind, CounterpointError> {
             show,
             max_bytes,
         }),
+        source: e.source,
     })
 }
 
