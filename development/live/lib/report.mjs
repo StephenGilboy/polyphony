@@ -1,6 +1,7 @@
 // The live checks' report (OPS-0003): the only way the suite writes anything.
 // One line per scenario on stdout (`live-check: ok|FAIL <id>: <title> -
-// <detail>`), a `::error title=<id>::` annotation per failure, and a Markdown
+// <detail>`), a `::error title=<id>::` annotation per failure, a
+// `::warning` one per pass whose detail says WARNING:, and a Markdown
 // table appended to the step summary. Every write goes through the redactor:
 // the secrets it was given (CI's Access pair, the TOTP secret, the workers.dev
 // subdomain) by value, and anything shaped like an email, a JWT or an Access
@@ -73,6 +74,8 @@ export function createOutput({ secrets = [], io }) {
       for (const r of results) {
         line(`live-check: ${r.ok ? "ok" : "FAIL"} ${r.id}: ${oneLine(r.title)} - ${oneLine(r.detail)}`);
         if (!r.ok) io.stdout(`::error title=${escProp(r.id)}::${escData(redact(`${r.title} - ${r.detail}`))}`);
+        // A pass that didn't prove everything (no chat session, a capped model) says WARNING; show it on the run too.
+        else if (/\bWARNING:/.test(r.detail)) io.stdout(`::warning title=${escProp(r.id)}::${escData(redact(r.detail))}`);
       }
       const failed = results.filter((r) => !r.ok);
       // Redact before escaping: escaping `|` first would split a secret that contains it.

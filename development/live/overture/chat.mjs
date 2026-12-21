@@ -13,6 +13,11 @@
 // per-session limit the Owner sets (POLYPHONY_OVERTURE_CHAT.per_session).
 // The rest of OVT-0005's and OVT-0006's attacks need a fake model or a clock
 // and stay unit-proved. Details are status codes and fixed words only.
+// Staging's daily model caps are small, and every run spends from them, so
+// a busy day uses one up: a model refused "cap" (429 before the call, or an
+// error event mid-answer) is staging working as configured, not a fault.
+// The Tool question then passes with a WARNING naming the capped model, and
+// fails only for anything else (FU-846).
 import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, pass, send } from "../fermata/scenarios.mjs";
 
 /** Cloudflare's always-pass test sitekey, the only one staging's chat takes (D-267). */
@@ -129,7 +134,7 @@ export const chatScenarios = [
   },
   {
     id: "overture.chat-tool-question",
-    title: "Given a staging chat session, when each callable model is asked a question that needs a Tool, then each answers 200 as an event stream with text and done and no error, and at least one of them calls a Tool (a model may answer without one)",
+    title: "Given a staging chat session, when each callable model is asked a question that needs a Tool, then each answers 200 as an event stream with text and done and no error, and at least one of them calls a Tool (a model may answer without one; a model whose daily cap is used up is a WARNING)",
     boundary: "B17",
     environments: ["staging"],
     needs: ["access"],
@@ -140,24 +145,36 @@ export const chatScenarios = [
       if (s.failed) return fail(`no session: ${s.failed}`);
       const good = [];
       const bad = [];
+      const capped = [];
       let tools = 0;
       for (const { id: model, code } of await callableModels()) {
         const res = await turn(ctx, { model, message: TOOL_QUESTION, history: [] }, { cookie: s.cookie, timeoutMs: ANSWER_TIMEOUT_MS });
+        // The model's daily cap is used up: before the call (429 cap) or between its calls (only "cap" error events).
+        if (res.status === 429 && errorOf(res) === "cap") {
+          capped.push(`${code} (429 cap)`);
+          continue;
+        }
         const kinds = res.status === 200 ? eventKinds(res.body) : [];
+        const errors = res.status === 200 ? errorCodes(res.body) : [];
+        tools += kinds.filter((k) => k === "tool").length;
+        if (res.status === 200 && errors.length > 0 && errors.every((e) => e === "cap") && /^text\/event-stream\b/.test(res.header("content-type") ?? "")) {
+          capped.push(`${code} (cap mid-answer, ${kinds.filter((k) => k === "tool").length} tool)`);
+          continue;
+        }
         const missing = res.status !== 200 ? [`status ${res.status} (${errorOf(res)})`] : [];
         if (res.status === 200) {
           if (!/^text\/event-stream\b/.test(res.header("content-type") ?? "")) missing.push("not an event stream");
-          tools += kinds.filter((k) => k === "tool").length;
           if (!kinds.includes("text")) missing.push("no text");
           if (kinds.at(-1) !== "done") missing.push("no done at the end");
-          const errors = errorCodes(res.body);
           if (errors.length) missing.push(`an error event (${errors.join(", ")})`);
         }
         (missing.length ? bad : good).push(`${code}: ${missing.length ? missing.join(", ") : `${kinds.filter((k) => k === "tool").length} tool, ${kinds.filter((k) => k === "text").length} text, done`}`);
       }
-      // A model may answer without looking anything up (FU-827; FU-828 for the chat itself); the run still proves the Tool path once.
-      if (tools === 0) bad.push("no model called a Tool");
-      return bad.length ? fail(bad.join("; ")) : pass(good.join("; "));
+      // A model may answer without looking anything up (FU-827; FU-828 for the chat itself); the run still proves the Tool path once,
+      // unless a capped model kept it from trying, which is a WARNING like the capped model itself.
+      const warnings = capped.length ? [`WARNING: today's staging cap is used up for ${capped.join(", ")}, so ${capped.length === 1 ? "that model" : "those models"} didn't answer`] : [];
+      if (tools === 0) (capped.length ? warnings : bad).push(capped.length ? "WARNING: no Tool call was proved this run" : "no model called a Tool");
+      return bad.length ? fail([...bad, ...warnings].join("; ")) : pass([...good, ...warnings].join("; "));
     }),
   },
   {
