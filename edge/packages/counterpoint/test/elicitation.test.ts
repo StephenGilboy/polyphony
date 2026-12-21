@@ -5,19 +5,28 @@
 // then the edge's own refusals (size before copying, proven by watching the
 // raw exports) and what a Panel read gets for a form.
 import {
+  type ElicitResponse,
+  type FormRequest,
   type InputRequired,
   type McpInputRequired,
   type AnyToolResult,
   MAX_INPUT_REQUIRED_BYTES,
+  MAX_RETRY_BYTES,
+  checkAnswers,
   checkInputRequired,
+  formElicitationDeclared,
   checkPanelAnswer,
   mcpInputRequired,
+  readRetry,
 } from "@polyphony/counterpoint";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import parity from "./fixtures/elicitation_parity.json";
 import { errorOf, value } from "./helpers";
 
 type Case = { result: string; out: unknown };
+type RetryCase = { request_state: string; responses: string; out: unknown };
+type AnswerCase = { form: string; response: string; out: unknown };
+type DeclaredCase = { meta: unknown; out: unknown };
 
 // Every call that crosses into WASM, by export, with its text's length.
 const seen = vi.hoisted(() => ({ calls: [] as { fn: string; len: number }[] }));
@@ -29,6 +38,10 @@ vi.mock("../wasm/counterpoint_wasm.js", async (importOriginal) => {
     check_input_required(text: string): string {
       seen.calls.push({ fn: "check_input_required", len: text.length });
       return actual.check_input_required(text);
+    },
+    read_retry(state: string, text: string): string {
+      seen.calls.push({ fn: "read_retry", len: text.length });
+      return actual.read_retry(state, text);
     },
     mcp_input_required(text: string): string {
       seen.calls.push({ fn: "mcp_input_required", len: text.length });
@@ -56,6 +69,56 @@ describe("parity with native Counterpoint", () => {
     const cases = parity.mcp_input_required as Case[];
     expect(cases.length).toBeGreaterThan(5);
     for (const c of cases) expect(plain(mcpInputRequired(c.result))).toEqual(c.out);
+  });
+});
+
+describe("parity with native Counterpoint: the retried call", () => {
+  it("readRetry gives Rust's answer for every case", () => {
+    const cases = parity.read_retry as RetryCase[];
+    expect(cases.length).toBeGreaterThan(3);
+    for (const c of cases) expect(plain(readRetry(c.request_state, c.responses))).toEqual(c.out);
+  });
+
+  it("checkAnswers gives Rust's answer for every case", () => {
+    const cases = parity.check_answers as AnswerCase[];
+    expect(cases.length).toBeGreaterThan(5);
+    // JSON.parse turns 3.0 into 3, so that case can't come from a value
+    // here; readRetry already turned it into null (Rust's case above).
+    for (const c of cases.filter((c) => JSON.stringify(JSON.parse(c.response)) === c.response)) {
+      const out = checkAnswers(JSON.parse(c.form) as FormRequest, JSON.parse(c.response) as ElicitResponse);
+      expect(plain(out)).toEqual(c.out);
+    }
+  });
+
+  it("formElicitationDeclared gives Rust's answer for every case", () => {
+    for (const c of parity.form_elicitation_declared as DeclaredCase[]) {
+      expect(plain(formElicitationDeclared(c.meta))).toEqual(c.out);
+    }
+  });
+});
+
+describe("the retried call at the edge", () => {
+  it("refuses inputResponses over MAX_RETRY_BYTES before copying them into WASM", () => {
+    const big = " ".repeat(MAX_RETRY_BYTES + 1);
+    seen.calls.length = 0;
+    expect(errorOf(readRetry("s", big))).toEqual({ type: "RetryTooLarge", detail: { len: MAX_RETRY_BYTES + 1 } });
+    expect(seen.calls).toEqual([]);
+  });
+
+  it("reads a retry and checks its answer against the Motif's own form", () => {
+    const sent = value(checkInputRequired(JSON.stringify(form("Publish"))));
+    const retry = value(readRetry("req-1", JSON.stringify({ confirm: { action: "accept", content: { confirm: true, admin: true } } })));
+    const response = retry.responses.confirm;
+    const own = sent.requests.confirm;
+    if (response === undefined || own === undefined) throw new Error("missing");
+    expect(value(checkAnswers(own, response))).toEqual({ outcome: "accepted", values: { confirm: true } });
+  });
+
+  it("says no form capability for anything but a form or empty elicitation object", () => {
+    const caps = (e: unknown) => ({ "io.modelcontextprotocol/clientCapabilities": { elicitation: e } });
+    expect(value(formElicitationDeclared(caps({})))).toBe(true);
+    expect(value(formElicitationDeclared(caps({ url: {} })))).toBe(false);
+    expect(value(formElicitationDeclared(undefined))).toBe(false);
   });
 });
 

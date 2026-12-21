@@ -1,5 +1,6 @@
-//! CTR-0010 parity fixtures: the cases of `checkInputRequired` and
-//! `mcpInputRequired`, each with the answer native Counterpoint gives, as
+//! CTR-0010 parity fixtures: the cases of `checkInputRequired`,
+//! `mcpInputRequired`, `readRetry`, `checkAnswers` and
+//! `formElicitationDeclared`, each with the answer native Counterpoint gives, as
 //! the JSON envelope the WASM wrapper answers with. Committed under
 //! `edge/packages/counterpoint/test/fixtures/elicitation_parity.json`; the
 //! TS suite runs each case through its export and requires the same JSON.
@@ -20,7 +21,8 @@ mod elicitation_parity {
     use std::path::{Path, PathBuf};
 
     use counterpoint::{
-        CounterpointError, MAX_FORM_INTEGER, MAX_INPUT_REQUESTS, ToolResult, mcp_input_required,
+        CounterpointError, ElicitResponse, FormRequest, MAX_FORM_INTEGER, MAX_INPUT_REQUESTS,
+        ToolResult, check_answers, form_elicitation_declared, mcp_input_required, read_retry,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -79,6 +81,79 @@ mod elicitation_parity {
         ]
     }
 
+    fn retry_cases() -> Vec<Value> {
+        let cases: Vec<(&str, String)> = vec![
+            ("req-1", json!({"confirm": {"action": "accept", "content": {"confirm": true, "Bad": 1, "n": 3.0}}, "x": {"role": "a"}}).to_string()),
+            ("req-1", json!({"confirm": {"action": "decline"}}).to_string()),
+            ("req-1", "[]".to_owned()),
+            ("req-1", "{".to_owned()),
+            ("bad state", "{}".to_owned()),
+        ];
+        cases
+            .into_iter()
+            .map(|(s, t)| json!({"request_state": s, "responses": t, "out": envelope(read_retry(s, &t))}))
+            .collect()
+    }
+
+    fn answer_cases() -> Vec<Value> {
+        let form = json!({
+            "message": "Publish this Lesson?",
+            "fields": {
+                "confirm": {"type": "boolean", "title": "Publish"},
+                "audience": {"type": "choice", "title": "Audience", "options": [
+                    {"value": "public", "title": "Everyone"}, {"value": "owner", "title": "Only me"}
+                ]},
+                "note": {"type": "string", "title": "Note", "max_length": 10},
+                "count": {"type": "integer", "title": "N", "minimum": 1, "maximum": 5}
+            },
+            "required": ["confirm"]
+        })
+        .to_string();
+        let responses = [
+            json!({"action": "accept", "content": {"confirm": true, "audience": "owner", "note": "hi", "count": 2, "extra": 1}}),
+            json!({"action": "accept", "content": {"confirm": false}}),
+            json!({"action": "accept"}),
+            json!({"action": "accept", "content": {"confirm": true, "count": 3.0}}),
+            json!({"action": "accept", "content": {"confirm": true, "audience": "all"}}),
+            json!({"action": "decline"}),
+            json!({"action": "cancel", "content": {"confirm": true}}),
+            json!({"action": "maybe"}),
+        ];
+        let mut out: Vec<Value> = responses
+            .iter()
+            .map(|r| {
+                let t = r.to_string();
+                let a = FormRequest::from_json(&form)
+                    .and_then(|f| ElicitResponse::from_json(&t).map(|r| check_answers(&f, &r)));
+                json!({"form": form, "response": t, "out": envelope(a)})
+            })
+            .collect();
+        let bad_form =
+            json!({"message": "see www.x.y", "fields": {"a": {"type": "boolean", "title": "A"}}})
+                .to_string();
+        let t = json!({"action": "decline"}).to_string();
+        let a = FormRequest::from_json(&bad_form)
+            .and_then(|f| ElicitResponse::from_json(&t).map(|r| check_answers(&f, &r)));
+        out.push(json!({"form": bad_form, "response": t, "out": envelope(a)}));
+        out
+    }
+
+    fn declared_cases() -> Vec<Value> {
+        let caps =
+            |e: Value| json!({"io.modelcontextprotocol/clientCapabilities": {"elicitation": e}});
+        [
+            caps(json!({})),
+            caps(json!({"form": {}})),
+            caps(json!({"form": {}, "url": {}})),
+            caps(json!({"url": {}})),
+            caps(json!(true)),
+            json!({}),
+        ]
+        .into_iter()
+        .map(|m| json!({"meta": m, "out": envelope::<bool>(Ok(form_elicitation_declared(&m)))}))
+        .collect()
+    }
+
     fn fixtures() -> String {
         let check: Vec<Value> = texts()
             .into_iter()
@@ -95,7 +170,13 @@ mod elicitation_parity {
                 json!({"result": t, "out": out})
             })
             .collect();
-        let v = json!({"check_input_required": check, "mcp_input_required": render});
+        let v = json!({
+            "check_input_required": check,
+            "mcp_input_required": render,
+            "read_retry": retry_cases(),
+            "check_answers": answer_cases(),
+            "form_elicitation_declared": declared_cases(),
+        });
         let mut text = serde_json::to_string_pretty(&v).unwrap();
         text.push('\n');
         text

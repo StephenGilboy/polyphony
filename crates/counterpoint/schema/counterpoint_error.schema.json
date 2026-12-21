@@ -1564,6 +1564,60 @@
       "required": [
         "type"
       ]
+    },
+    {
+      "description": "A retried call's input, or one response handed back, breaks a rule\n(CTR-0010). Holds a fixed reason only, never the input.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "why": {
+              "description": "Why it was refused.",
+              "$ref": "#/$defs/RetryRefusal"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidRetry"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A retried call's `inputResponses` (or one response, or a `_meta`)\nas JSON text is longer than `MAX_RETRY_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The text's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "RetryTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
     }
   ],
   "$defs": {
@@ -1847,6 +1901,26 @@
           "description": "An integer argument outside its bounds.",
           "type": "string",
           "const": "ArgOutOfRange"
+        }
+      ]
+    },
+    "RetryRefusal": {
+      "description": "Why a retried call's input was refused: a fixed reason, never its text.",
+      "oneOf": [
+        {
+          "description": "The request state is empty, over its limit or not printable ASCII.",
+          "type": "string",
+          "const": "bad_request_state"
+        },
+        {
+          "description": "The responses aren't JSON.",
+          "type": "string",
+          "const": "not_json"
+        },
+        {
+          "description": "The responses (or one response handed to the binding) aren't a JSON\nobject of the answer shape.",
+          "type": "string",
+          "const": "not_object"
         }
       ]
     },
