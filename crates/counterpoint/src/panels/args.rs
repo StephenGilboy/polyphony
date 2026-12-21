@@ -14,6 +14,8 @@ use serde_json::Value;
 pub enum PanelBlockRefusal {
     /// No listed Panel kind has exactly this name.
     UnknownKind,
+    /// A page source kind (D-393): a Page never holds another Page.
+    SourceKind,
     /// The arguments are not a JSON object.
     ArgsNotObject,
     /// An argument the kind doesn't list (another Tool's, or an extra field).

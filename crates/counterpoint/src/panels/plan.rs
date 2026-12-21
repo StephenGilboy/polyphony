@@ -201,7 +201,9 @@ impl PanelVocabulary {
                     own = own.saturating_add(1);
                 }
                 PageBlock::Panel { kind, args } => {
-                    let Some(kind) = self.kind(kind) else {
+                    // A page source is never planned (D-393): skipped as if
+                    // never written, like an unknown kind.
+                    let Some(kind) = self.kind(kind).filter(|k| !k.is_page_source()) else {
                         continue;
                     };
                     let Ok(args) = kind.check_args(args) else {
