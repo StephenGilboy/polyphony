@@ -394,9 +394,11 @@ pub struct ApprovalForm {
 /// Group), and `security_<n>` (default `false`) only when flagged.
 ///
 /// Refused: no Proposals (`too_few`), too many (`too_many`), one twice
-/// (`duplicate_entry`), or a message that would hold `://` or a `www.`
-/// token (`link_outside_evidence`; only a stored value written past the nets can
-/// cause it).
+/// (`duplicate_entry`), or a Proposal whose part of the message fails
+/// [`link_free`], CTR-0010's form link check (`link_outside_evidence`,
+/// naming the Proposal). The nets already refuse `://` and `www.`, but not a
+/// scheme such as `data:` at a token start, so the Worker runs this at
+/// import too and refuses such a Proposal there.
 pub fn approval_form(
     config: &RepertoireConfig,
     proposals: &[&StoredProposal],
