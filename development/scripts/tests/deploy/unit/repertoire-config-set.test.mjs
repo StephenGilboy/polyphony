@@ -38,7 +38,7 @@ const files = (text) => (f) => {
 const run = ({ argv = ["staging", "config.json"], text = `${library()}\n`, gh = fakeGh(), loaderBuilt = true, repo = R } = {}) => ({ ...runSet({ argv, gh: gh.gh, readFile: files(text), loaderBuilt, repo }), calls: gh.calls });
 const sets = (calls) => calls.filter((c) => c.args[0] === "secret");
 
-test("given a sound config file, it sets staging's POLYPHONY_REPERTOIRE_CONFIG from stdin, the file's own text without content_licence", () => {
+test("given a sound config file, it sets staging's POLYPHONY_REPERTOIRE_CONFIG from stdin, as one line without content_licence", () => {
   const r = run();
   assert.equal(r.code, 0, r.lines.join("\n"));
   const s = sets(r.calls);
@@ -46,6 +46,22 @@ test("given a sound config file, it sets staging's POLYPHONY_REPERTOIRE_CONFIG f
   assert.deepEqual(s[0].args, ["secret", "set", "POLYPHONY_REPERTOIRE_CONFIG", "--repo", R, "--env", "staging"]);
   assert.equal(s[0].input, library(), "the value goes on stdin, the trailing newline dropped");
   assert.match(r.lines.join("\n"), /is set in staging/);
+});
+
+test("given an indented, multi-line config file, it is set as one line holding the same config (so no brace becomes a mask)", () => {
+  const pretty = `${JSON.stringify(JSON.parse(library()), null, 2)}\n`;
+  assert.ok(pretty.split("\n").length > 10);
+  const r = run({ text: pretty });
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  const [s] = sets(r.calls);
+  assert.doesNotMatch(s.input, /\n/);
+  assert.deepEqual(JSON.parse(s.input), JSON.parse(library()));
+});
+
+test("given a gh call failing with an HTTP status, it names the status and nothing else of gh's output", () => {
+  const r = run({ gh: fakeGh({ "secret set": { status: 1, stdout: "", stderr: `HTTP 403: ${PLANTED}` } }) });
+  assert.match(r.lines.join("\n"), /failed \(HTTP 403\)/);
+  assert.ok(!r.lines.join("\n").includes(PLANTED));
 });
 
 test("given --check, it judges and sets nothing", () => {

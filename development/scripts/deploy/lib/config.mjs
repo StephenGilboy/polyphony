@@ -199,6 +199,15 @@ export function derivedMasks(job, env, loadMasks) {
   return optionalSecretNames(job).includes(REPERTOIRE_CONFIG) ? loadMasks(env[REPERTOIRE_CONFIG]) : [];
 }
 
+/**
+ * ::add-mask:: lines for values: the runner percent-decodes a command's
+ * data, so `%`, CR and LF are escaped (%25, %0D, %0A) to mask the value as
+ * it is spelled.
+ */
+export function maskLines(values) {
+  return values.map((v) => `::add-mask::${String(v).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}`);
+}
+
 /** Every name the job reads: its secrets and its variables. */
 export function requiredNames(job) {
   return [...new Set([...secretNames(job), ...JOBS[job].vars])];
@@ -286,9 +295,10 @@ async function main(argv) {
       return 0;
     }
     if (cmd === "masks") {
-      // Loaded here, not at the top: it loads Repertoire's WASM, which only this command needs.
+      // Loaded only for a job that may hold the Library config: it loads Repertoire's WASM.
+      if (!optionalSecretNames(job).includes(REPERTOIRE_CONFIG)) return 0;
       const { repertoireMasks } = await import("../../environments/lib/repertoire.mjs");
-      for (const v of derivedMasks(job, process.env, repertoireMasks)) console.log(`::add-mask::${v}`);
+      for (const line of maskLines(derivedMasks(job, process.env, repertoireMasks))) console.log(line);
       return 0;
     }
     if (cmd === "check") {

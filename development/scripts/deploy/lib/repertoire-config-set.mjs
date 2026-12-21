@@ -62,13 +62,13 @@ export function runSet({ argv, gh, readFile, loaderBuilt, repo: defaultRepo, see
   let licence;
   if (ghOk && repo && REPO.test(repo)) {
     const e = gh(["api", `repos/${repo}/environments/${env}`, "--jq", ".name"]);
-    if (e.status !== 0) gaps.push(`the ${env} environment can't be read in ${repo} (it is missing, or your login can't read it)`);
+    if (e.status !== 0) gaps.push(`the ${env} environment can't be read in ${repo} (it is missing, or your login can't read it)${httpStatus(e.stderr)}`);
     else {
       for (const [k, name] of Object.entries(REPERTOIRE_SOURCES)) {
         const r = gh(["api", `repos/${repo}/environments/${env}/variables/${name}`, "--jq", ".value"]);
         if (r.status === 0 && r.stdout.replace(/\n$/, "") !== "") {
           if (k === "contentLicence") licence = r.stdout.replace(/\n$/, "");
-        } else gaps.push(`${env}: ${name} ${/HTTP 404/.test(String(r.stderr ?? "")) ? "is not set (run the bootstrap with it in your config)" : "can't be read with this login"}`);
+        } else gaps.push(`${env}: ${name} ${/HTTP 404/.test(String(r.stderr ?? "")) ? "is not set (run the bootstrap with it in your config)" : `can't be read with this login${httpStatus(r.stderr)}`}`);
       }
     }
   }
@@ -80,14 +80,22 @@ export function runSet({ argv, gh, readFile, loaderBuilt, repo: defaultRepo, see
   }
   if (!loaderBuilt) gaps.push("Repertoire's config loader isn't built (development/scripts/check.sh --only fetch --only tools --only edge-wasm)");
   if (gaps.length) return report(gaps, "nothing was set");
-  // The secret holds the file's own text; the deploy composes content_licence in, so the check composes it here too.
+  // The deploy composes content_licence in, so the check composes it here too.
   const raw = text.replace(/\r?\n$/, "");
   const r = readRepertoireConfig(raw, { contentLicence: licence }, env, { required: seedVocabulary() });
   if (!r.ok) return report(r.reasons.map((g) => `${env}: ${g}`), "nothing was set");
   if (check) return { code: 0, lines: [`repertoire-config-set: ${env}'s Library config is sound (--check: nothing set)`] };
-  const s = gh(["secret", "set", REPERTOIRE_CONFIG_VAR, "--repo", repo, "--env", env], raw);
-  if (s.status !== 0) return report([`gh secret set ${REPERTOIRE_CONFIG_VAR} --env ${env} failed`], "it may not be set; run this again");
+  // Stored as one line: the deploy (like GitHub's runner) masks each line of a secret, so an indented file
+  // would mask every `{` and `}` in staging's log (code review round 1). Judged sound above, so it parses.
+  const s = gh(["secret", "set", REPERTOIRE_CONFIG_VAR, "--repo", repo, "--env", env], JSON.stringify(JSON.parse(raw)));
+  if (s.status !== 0) return report([`gh secret set ${REPERTOIRE_CONFIG_VAR} --env ${env} failed${httpStatus(s.stderr)}`], "it may not be set; run this again");
   return { code: 0, lines: [`repertoire-config-set: ${env}'s Library config is sound; ${REPERTOIRE_CONFIG_VAR} is set in ${env}`] };
+}
+
+/** gh's HTTP status alone (never the rest of its stderr, which could echo input): " (HTTP 403)", or "". */
+function httpStatus(stderr) {
+  const m = /HTTP (\d{3})/.exec(String(stderr ?? ""));
+  return m ? ` (HTTP ${m[1]})` : "";
 }
 
 function report(gaps, after) {

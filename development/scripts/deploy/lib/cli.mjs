@@ -42,7 +42,7 @@ import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resol
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
-import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv } from "./config.mjs";
+import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
 import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
@@ -62,7 +62,8 @@ const WORKERS = join(REPO, "edge/workers");
 const GUARD = join(REPO, "development/scripts/environments/wrangler.mjs");
 const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));
 const mask = (v) => {
-  if (process.env.GITHUB_ACTIONS === "true") for (const line of String(v).split("\n")) if (line) console.log(`::add-mask::${line}`);
+  // One mask a line, each escaped as the runner decodes it (maskLines).
+  if (process.env.GITHUB_ACTIONS === "true") for (const line of maskLines(String(v).split("\n").filter(Boolean))) console.log(line);
 };
 const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITHUB_REPOSITORY });
 

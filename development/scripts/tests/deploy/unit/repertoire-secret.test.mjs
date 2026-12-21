@@ -11,6 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac, hkdfSync } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KINDS, SOURCE_KEY_LABELS, SOURCE_LABEL, keyedSourceFingerprint, planGenerated, readManifest, repertoireConfigProblems, sourceFingerprint, sourceFingerprintKey, sourceFromMessage } from "../../../deploy/lib/generated.mjs";
@@ -228,6 +229,24 @@ test("security: the staging job's first step masks each private term on its own 
   const init = common.slice(common.indexOf("deploy_init() {"), common.indexOf("\n}\n", common.indexOf("deploy_init() {")));
   assert.ok(init.indexOf('config.mjs" masks "$job"') > init.indexOf('config.mjs" secret-names "$job"'), "after the whole values");
   assert.ok(init.indexOf('config.mjs" masks "$job"') < init.indexOf('config.mjs" check "$job"'), "before the check prints anything");
+});
+
+/** Runs config.mjs <cmd> <job> as deploy_init does, with env; its stdout lines. */
+function configCli(cmd, job, env) {
+  const r = spawnSync(process.execPath, [join(REPO, "development/scripts/deploy/lib/config.mjs"), cmd, job], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.split("\n").filter(Boolean);
+}
+
+test("security: given a planted Library config, the staging job's mask step prints ::add-mask:: for every term and nothing else, and secret-names names the config", () => {
+  const env = { [REPERTOIRE_CONFIG_VAR]: library({ private_terms: [PLANTED, "100% Brightwater", "two\nlines"] }) };
+  const out = configCli("masks", "staging", env);
+  assert.deepEqual(out, [`::add-mask::${PLANTED}`, "::add-mask::100%25 Brightwater", "::add-mask::two", "::add-mask::lines"], "each term (each line of one), % escaped as the runner decodes it");
+  assert.ok(configCli("secret-names", "staging", env).includes(REPERTOIRE_CONFIG_VAR), "the whole value is masked line by line too");
+  for (const job of ["production", "production-plan", "staging-live"]) {
+    assert.deepEqual(configCli("masks", job, env), [], `${job}: holds no Library config`);
+    assert.ok(!configCli("secret-names", job, env).includes(REPERTOIRE_CONFIG_VAR), job);
+  }
 });
 
 test("security: deploy.yml hands POLYPHONY_REPERTOIRE_CONFIG to the staging job only, as a secret", () => {
