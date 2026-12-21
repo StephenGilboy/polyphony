@@ -423,6 +423,7 @@ export type CounterpointError =
          */
         why:
           | "UnknownKind"
+          | "SourceKind"
           | "ArgsNotObject"
           | "UnknownArg"
           | "MissingArg"
@@ -475,6 +476,7 @@ export type CounterpointError =
          */
         why:
           | "UnknownKind"
+          | "SourceKind"
           | "ArgsNotObject"
           | "UnknownArg"
           | "MissingArg"

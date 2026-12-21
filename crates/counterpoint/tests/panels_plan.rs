@@ -176,6 +176,7 @@ mod panels_plan {
                 panel("fugue.read", json!({"slug": "Hello"})),
                 panel("fugue.latest", json!({"tool": "fugue.write"})),
                 panel("tonic.profile", json!([])),
+                panel("fugue.page", json!({"slot": "home"})),
                 PageBlock::Own,
             ],
             PagePlace::Path,

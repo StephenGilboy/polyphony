@@ -16,6 +16,29 @@
       "max_bytes": 1048576
     },
     {
+      "kind": "fugue.page",
+      "motif": "fugue",
+      "tool": "fugue.page",
+      "scope": "fugue:read",
+      "args": {
+        "slot": { "type": "string", "max_chars": 16, "charset": "slug", "required": false },
+        "slug": { "type": "string", "max_chars": 64, "charset": "slug", "required": false }
+      },
+      "answer": {
+        "members": ["about", "body", "licence", "source"],
+        "required": ["about", "body", "licence", "source"],
+        "not_found": {
+          "at": ["body"],
+          "members": ["message"],
+          "found": ["blocks", "slug", "title"]
+        }
+      },
+      "max_items": 1,
+      "show": 1,
+      "max_bytes": 20971520,
+      "source": true
+    },
+    {
       "kind": "fugue.read",
       "motif": "fugue",
       "tool": "fugue.read",
