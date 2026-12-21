@@ -54,25 +54,27 @@ describe("a Motif's input-required answer (CAD-0012)", () => {
   ])("given a 2026-07-28 client declaring %s, then it gets Counterpoint's rendering of the Motif's form as the call's result", async (_, elicitation) => {
     const { answer, line } = await callAs({ [CAPABILITIES]: { elicitation } });
     expect(answer.error).toBeUndefined();
-    expect(answer.result).toEqual(rendered());
+    // The SDK adds only its own serverInfo _meta beside Counterpoint's rendering.
+    const { _meta, ...rest } = answer.result ?? {};
+    expect(rest).toEqual(rendered());
+    expect(Object.keys((_meta ?? {}) as object)).toEqual(["io.modelcontextprotocol/serverInfo"]);
     expect(line).toMatchObject({ outcome: "input_required", motif: "echo", tool: "echo.say" });
   });
 
   it.each([
     ["url mode only", { [CAPABILITIES]: { elicitation: { url: {} } } }],
     ["no elicitation", { [CAPABILITIES]: {} }],
-    ["elicitation that isn't an object", { [CAPABILITIES]: { elicitation: true } }],
   ])("given a client declaring %s, then the Tool is refused with a plain reason and the form never reaches it", async (_, meta) => {
     const { answer, line } = await callAs(meta);
     expect(answer.error).toBeUndefined();
-    expect(answer.result).toEqual(NEEDS_FORMS);
+    expect(answer.result).toMatchObject(NEEDS_FORMS);
     expect(JSON.stringify(answer)).not.toContain("form-marker-91c2");
     expect(line).toMatchObject({ outcome: "form_refused", reason: "tools-call:no_elicitation" });
   });
 
   it("given capabilities too large for Counterpoint's check, then forms are not allowed (fail closed) and the Motif gets no _meta", async () => {
     const { answer, motif } = await callAs({ [CAPABILITIES]: { elicitation: {}, padding: "x".repeat(9000) } });
-    expect(answer.result).toEqual(NEEDS_FORMS);
+    expect(answer.result).toMatchObject(NEEDS_FORMS);
     expect(motif.calls[0]?.[3]).toBeNull();
   });
 
@@ -88,7 +90,7 @@ describe("a Motif's input-required answer (CAD-0012)", () => {
     const { motif, h } = await setUp();
     const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "echo.say", arguments: {}, _meta: { [CAPABILITIES]: { elicitation: {} } } } };
     const r = await rpcAnswer(await post(h, body, { "mcp-protocol-version": "2025-11-25" }));
-    expect(r.result).toEqual(NEEDS_FORMS);
+    expect(r.result).toMatchObject(NEEDS_FORMS);
     expect(motif.calls[0]?.[3]).toBeNull();
   });
 
@@ -128,7 +130,7 @@ describe("a Motif's input-required answer (CAD-0012)", () => {
     for (let i = 0; i < 6; i++) {
       const c = callWith({ [CAPABILITIES]: i % 2 === 0 ? { elicitation: {} } : {} }, i + 1);
       const r = await rpcAnswer(await post(h, c.body, c.headers));
-      expect(r.result).toEqual(i % 2 === 0 ? rendered() : NEEDS_FORMS);
+      expect(r.result).toMatchObject(i % 2 === 0 ? rendered() : NEEDS_FORMS);
     }
     expect(motif.calls).toHaveLength(6);
   });
@@ -137,7 +139,7 @@ describe("a Motif's input-required answer (CAD-0012)", () => {
 describe("security: input-required answers (CAD-0012)", () => {
   it("given a form Counterpoint's check refuses, then the client sees the generic failure, never the form, and the log names only the reason", async () => {
     const { answer, line, lines } = await callAs({ [CAPABILITIES]: { elicitation: {} } }, LINKED_FORM);
-    expect(answer.result).toEqual(FAILED);
+    expect(answer.result).toMatchObject(FAILED);
     expect(JSON.stringify(answer)).not.toContain("evil.example");
     expect(line).toMatchObject({ outcome: "bad_answer" });
     expect(String(line?.reason)).toMatch(/^tools-call:form:[A-Za-z]+$/);

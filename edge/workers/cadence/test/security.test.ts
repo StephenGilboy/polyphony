@@ -13,7 +13,7 @@ type Counting = { callCount(): Promise<number> };
 const counter = (env: Record<string, unknown>, name: string) => env[name] as Counting;
 
 describe("security: a Motif sees only Cadence's signed claims", () => {
-  it("forwards no client header: the Motif is called with (signed claims, Tool, arguments) and nothing else", async () => {
+  it("forwards no client header: the Motif is called with (signed claims, Tool, arguments), the client's capabilities and two empty retry slots (CAD-0012), and nothing else", async () => {
     const env = freshEnv({ MOTIF_INSPECT: "TEST_INSPECTING" });
     const h = await harness(env);
     const client = await connect(h, "2026-07-28", "all", {
@@ -25,11 +25,13 @@ describe("security: a Motif sees only Cadence's signed claims", () => {
     const r = (await client.callTool({ name: "inspect.call", arguments: { text: "hi" } })) as { content: { text: string }[] };
     await client.close();
     const args = JSON.parse(r.content[0]?.text ?? "[]") as unknown[];
-    expect(args).toHaveLength(3);
+    expect(args).toHaveLength(6);
     expect(String(args[0]).startsWith(`scope-claims-v1.${TEST_KEY.kid}.`)).toBe(true);
     expect(args[1]).toBe("inspect.call");
     expect(args[2]).toBe(JSON.stringify({ text: "hi" }));
-    expect(JSON.stringify(args)).not.toMatch(/forged|10\.0\.0\.1|someone-else/);
+    expect(Object.keys(JSON.parse(String(args[3])) as object)).toEqual(["io.modelcontextprotocol/clientCapabilities"]);
+    expect(args.slice(4)).toEqual([null, null]);
+    expect(JSON.stringify(args)).not.toMatch(/forged|10\.0\.0\.1|someone-else|cadence-test/);
   });
 });
 
