@@ -9,7 +9,8 @@
 // Refusals name variables, never values.
 //
 // Usage: config.mjs names <job>             the names the job reads, one a line
-//        config.mjs secret-names <job>      the secrets among them (to mask)
+//        config.mjs secret-names <job>      the secrets among them, and the job's optional ones (to mask)
+//        config.mjs masks <job>             ::add-mask:: lines for values derived from them (REP-0007)
 //        config.mjs check <job>             exit 1 naming what is missing
 //        config.mjs exec <job> <root> -- <command> [args...]
 import { spawnSync } from "node:child_process";
@@ -48,6 +49,13 @@ const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
 const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
 // The dry run's public stand-in for it (dry-run.mjs's SECRET_STAND_INS, D-373), never a real seed.
 export const CLAIMS_SEED_STAND_IN = Buffer.alloc(32, 0x3c).toString("base64url");
+// Staging's Library config for Repertoire (REP-0007; D-104, D-347): an
+// optional secret of the staging job, needed only by a run that deploys a
+// Worker holding a repertoire-config row (generated.mjs judges that). It
+// carries the Owner's private terms, so it is held back from every child and
+// each term is masked on its own before anything prints. Production's is
+// REP-0010's. Spelled as environments/lib/repertoire.mjs spells it (pinned by test).
+const REPERTOIRE_CONFIG = "POLYPHONY_REPERTOIRE_CONFIG";
 // Staging's next state passphrase, only for the minutes of a rotation
 // (OPS-0009): no root's command gets it, in any job.
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
@@ -70,7 +78,7 @@ const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...DEPLOY_CONFIG_VARS.filter((
  * infra command (rootEnv drops every job secret anyway). The process that
  * needs one reads it itself and passes it on only in a 0600 file.
  */
-export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED];
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED, REPERTOIRE_CONFIG];
 
 /** A copy of env without the held-back secrets, for a child process. */
 export function childEnv(env) {
@@ -84,12 +92,14 @@ export function childEnv(env) {
  * roots: each root's state credential and passphrase secret names;
  * ids: whether the job holds the account and zone ids; extra: other secrets;
  * vars: environment variables (and identity secrets) the job needs;
- * deployConfig: the job deploys Workers, so the full D-104 config must read.
+ * deployConfig: the job deploys Workers, so the full D-104 config must read;
+ * optional: secrets the job may hold, masked like the rest but not required
+ * (a run that needs one says so itself).
  */
 export const JOBS = {
   // Staging's Owner TOTP secret, like production's: random, from the
   // bootstrap, shown once, never derived (FER-0012, D-374).
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
@@ -174,6 +184,21 @@ export function secretNames(job) {
   return [...out];
 }
 
+/** The optional secrets a job may hold (masked, held back, never required). */
+export function optionalSecretNames(job) {
+  if (!JOBS[job]) throw new Error(`unknown job: ${job}`);
+  return [...(JOBS[job].optional ?? [])];
+}
+
+/**
+ * The values derived from a job's secrets that must be masked on their own
+ * (REP-0007): each private term of the Library config, since GitHub redacts
+ * only the whole value. loadMasks: repertoire.mjs's repertoireMasks.
+ */
+export function derivedMasks(job, env, loadMasks) {
+  return optionalSecretNames(job).includes(REPERTOIRE_CONFIG) ? loadMasks(env[REPERTOIRE_CONFIG]) : [];
+}
+
 /** Every name the job reads: its secrets and its variables. */
 export function requiredNames(job) {
   return [...new Set([...secretNames(job), ...JOBS[job].vars])];
@@ -256,8 +281,14 @@ async function main(argv) {
       return 0;
     }
     if (cmd === "secret-names") {
-      for (const n of secretNames(job)) console.log(n);
+      for (const n of [...secretNames(job), ...optionalSecretNames(job)]) console.log(n);
       for (const n of IDENTITY_SECRETS) if (JOBS[job].vars.includes(n)) console.log(n);
+      return 0;
+    }
+    if (cmd === "masks") {
+      // Loaded here, not at the top: it loads Repertoire's WASM, which only this command needs.
+      const { repertoireMasks } = await import("../../environments/lib/repertoire.mjs");
+      for (const v of derivedMasks(job, process.env, repertoireMasks)) console.log(`::add-mask::${v}`);
       return 0;
     }
     if (cmd === "check") {
@@ -291,7 +322,7 @@ async function main(argv) {
 }
 
 function usage() {
-  console.error("usage: config.mjs names|secret-names|check <job> | exec <job> <root> -- <command> [args...]");
+  console.error("usage: config.mjs names|secret-names|masks|check <job> | exec <job> <root> -- <command> [args...]");
   return 2;
 }
 

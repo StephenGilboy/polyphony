@@ -26,6 +26,10 @@ deploy_init() {
             [[ -n "$line" ]] && printf '::add-mask::%s\n' "$line"
         done <<<"${!n}"
     done < <(node "$DEPLOY_LIB/config.mjs" secret-names "$job")
+    # A value derived from a secret (each of the Library config's private
+    # terms, REP-0007) is masked on its own too: GitHub redacts only a whole
+    # value, so a term printed alone would show.
+    node "$DEPLOY_LIB/config.mjs" masks "$job"
     node "$DEPLOY_LIB/config.mjs" check "$job"
 }
 

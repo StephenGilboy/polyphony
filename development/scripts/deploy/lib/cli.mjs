@@ -48,6 +48,7 @@ import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKe
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 import { runFugueD1Check } from "../checks/fugue-d1.mjs";
+import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
 const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
@@ -343,7 +344,13 @@ const commands = {
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
     // Production's claims seed (D-388), read here like the TOTP secret; held back from genv and every child.
     const claimsSeed = env === "production" ? process.env[CLAIMS_SEED] : undefined;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
+    // Staging's Library config (REP-0007), held back from genv and every child too: its private terms are
+    // masked one by one (deploy_init did so first; again here), then it is judged by Repertoire's own loader.
+    // Production's is REP-0010's, so a production run never reads one.
+    const rawLibrary = env === "staging" ? process.env[REPERTOIRE_CONFIG_VAR] : undefined;
+    for (const t of repertoireMasks(rawLibrary)) mask(t);
+    const repertoireConfig = typeof rawLibrary === "string" && rawLibrary !== "" ? readRepertoireConfig(rawLibrary, repertoireSourcesFrom(process.env), env, { required: stagingSeedVocabulary() }) : undefined;
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
