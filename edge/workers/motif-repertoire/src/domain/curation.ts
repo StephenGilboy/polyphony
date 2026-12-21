@@ -23,9 +23,6 @@ export const NOTHING_TO_REVIEW = Object.freeze({ open: [], note: "Nothing to rev
  */
 export const NOT_OWNER: ToolOutcome = Object.freeze(outcome(REFUSAL, "not_owner"));
 
-/** A curation step PR 3 builds (approve, and audience_set's widening form): unavailable, nothing written. */
-export const NOT_BUILT: ToolOutcome = Object.freeze(outcome(UNAVAILABLE, "not_built"));
-
 /** The core's Viewer answer for a curation caller: anything but every Audience ("all", the Owner) is refused. */
 export function ownerOnly(audiences: "all" | readonly string[]): ToolOutcome | null {
   return audiences === "all" ? null : NOT_OWNER;

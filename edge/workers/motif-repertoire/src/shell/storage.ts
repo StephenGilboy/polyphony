@@ -240,6 +240,67 @@ export class RepertoireStore {
       logStatement(db, who, action, id, detail),
     ]);
   }
+
+  /**
+   * Opens one Approval request (REP-0005 PR 3): first deletes up to
+   * `sweep` expired requests (the Worker has no cron), then stores the
+   * handle bound to the Subject, Grant and Tool that asked, with what the
+   * form showed (`refs`) and its expiry. Not a curation write: nothing is
+   * logged until an answer publishes.
+   */
+  async openApprovalRequest(handle: string, who: LogWho, tool: string, refs: string, expires: number, now: number, sweep: number): Promise<void> {
+    const db = this.db;
+    await db.batch([
+      db.prepare("DELETE FROM approval_requests WHERE handle IN (SELECT handle FROM approval_requests WHERE expires <= ?1 ORDER BY expires LIMIT ?2)").bind(now, sweep),
+      db.prepare("INSERT INTO approval_requests (handle, subject, grant_id, tool, refs, expires, used) VALUES (?, ?, ?, ?, ?, ?, 0)").bind(handle, who.subject, who.grant, tool, refs, expires),
+    ]);
+  }
+
+  /**
+   * Claims Approval request `handle` for this Subject, Grant and Tool: one
+   * conditional UPDATE ... RETURNING, so of two retries at once only one
+   * gets the row, and a request for anyone else is never spent. Its `refs`,
+   * or none.
+   */
+  async claimApprovalRequest(handle: string, who: LogWho, tool: string, now: number): Promise<string | undefined> {
+    const row = await this.db
+      .prepare("UPDATE approval_requests SET used = 1 WHERE handle = ?1 AND used = 0 AND expires > ?2 AND subject = ?3 AND grant_id = ?4 AND tool = ?5 RETURNING refs")
+      .bind(handle, now, who.subject, who.grant, tool)
+      .first<{ refs: unknown }>();
+    return row !== null && typeof row.refs === "string" ? row.refs : undefined;
+  }
+
+  /** Why `handle` could not be claimed, for the log only: unknown, used, expired, or issued to another Subject, Grant or Tool. */
+  async unclaimedReason(handle: string, who: LogWho, tool: string, now: number): Promise<string> {
+    const row = await this.db
+      .prepare("SELECT subject, grant_id, tool, expires, used FROM approval_requests WHERE handle = ? LIMIT 1")
+      .bind(handle)
+      .first<{ subject: unknown; grant_id: unknown; tool: unknown; expires: unknown; used: unknown }>();
+    if (row === null) return "handle_unknown";
+    if (row.subject !== who.subject) return "handle_other_subject";
+    if (row.grant_id !== who.grant) return "handle_other_grant";
+    if (row.tool !== tool) return "handle_other_tool";
+    if (row.used !== 0) return "handle_used";
+    if (typeof row.expires !== "number" || row.expires <= now) return "handle_expired";
+    return "handle_raced";
+  }
+
+  /**
+   * Publishes open Proposal `reference` as `record` (its index row
+   * `indexed`) in one guarded batch: the guard is that the Proposal is still
+   * open with exactly the `stored` bytes the Worker read and hashed, then it
+   * is marked approved, the Lesson stored and the approval logged. `changed`
+   * when it was declined, approved or altered meanwhile: nothing written.
+   */
+  async approveProposal(reference: string, stored: string, record: string, indexed: Indexed, who: LogWho): Promise<"done" | "changed"> {
+    const db = this.db;
+    return this.guarded([
+      db.prepare("INSERT INTO write_guard (ok) SELECT count(*) FROM proposals WHERE reference = ?1 AND state = 'open' AND stored = ?2").bind(reference, stored),
+      db.prepare("UPDATE proposals SET state = 'approved' WHERE reference = ?1").bind(reference),
+      ...recordStatements(db, record, indexed),
+      logStatement(db, who, "approve", reference, indexed.id),
+    ]);
+  }
 }
 
 /** The statement every guarded batch ends with: the guard table is empty between batches. */
