@@ -10,14 +10,35 @@
 // must answer every Audience, which it does for the Owner alone. Nothing is
 // read from D1 before that.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
-import { type ContextWire, approvalForm, checkConfig, duplicateWords, framedProposal, propose, proposalSummary, proposalView, searchScope } from "@polyphony/repertoire";
+import {
+  type ContextWire,
+  type DeclineReason,
+  type WithdrawalReason,
+  approvalForm,
+  audienceChange,
+  checkConfig,
+  decline,
+  duplicateWords,
+  framedProposal,
+  indexRow,
+  propose,
+  proposalSummary,
+  proposalView,
+  searchScope,
+  withdraw,
+} from "@polyphony/repertoire";
 import { type Args } from "../domain/args.ts";
 import {
+  LESSON_CHANGED,
   NOT_BUILT,
+  NO_LESSON,
   NOT_OPEN,
   PROPOSALS_PAGE,
   STORED_ROW,
+  audienceAnswer,
   batchTooLarge,
+  curationFailure,
+  declinedAnswer,
   importAnswer,
   importFormRefused,
   importRefused,
@@ -26,8 +47,9 @@ import {
   proposalsAnswer,
   storedDuplicates,
   tooManyOpen,
+  withdrawnAnswer,
 } from "../domain/curation.ts";
-import { TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, repertoireManifest } from "../domain/manifest.ts";
+import { TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW, repertoireManifest } from "../domain/manifest.ts";
 import { type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
@@ -129,6 +151,54 @@ async function proposalTool(ctx: ToolContext, reference: string, audiences: Audi
   return proposalAnswer(framedProposal(ctx.config, stored, linked.records, ctx.environment), linked.records.length);
 }
 
+/**
+ * repertoire.decline: the core checks the reason against D-345's set and
+ * the stored bytes; one guarded batch closes the Proposal only if it is
+ * still open with those bytes. A Proposal closed meanwhile answers as one
+ * that was never open.
+ */
+async function declineTool(ctx: ToolContext, reference: string, reason: string): Promise<ToolOutcome> {
+  const stored = await ctx.store.openProposal(reference);
+  if (stored === undefined) return outcome(NOT_OPEN, "not_open");
+  const declined = decline(stored, reason as DeclineReason, ctx.environment);
+  if (!declined.ok) return curationFailure(declined.error);
+  const written = await ctx.store.declineProposal(reference, stored, declined.value.reason, ctx.who);
+  if (written === "changed") return outcome(NOT_OPEN, "changed");
+  return declinedAnswer(reference, declined.value.reason);
+}
+
+/** Stores a Lesson's new Record over the exact bytes read, guarded; the index row is the core's. */
+async function rewrite(ctx: ToolContext, id: string, read: string, record: string, action: "withdraw" | "audience_set", detail: string): Promise<ToolOutcome | null> {
+  const row = indexRow(record, ctx.environment);
+  if (!row.ok) return failure(row.error);
+  const written = await ctx.store.rewriteLesson(id, read, record, row.value, ctx.who, action, detail);
+  return written === "changed" ? LESSON_CHANGED : null;
+}
+
+/** repertoire.withdraw: the core's tombstone (D-344) stored over the published Record, guarded so a tombstone is never written twice. */
+async function withdrawTool(ctx: ToolContext, id: string, reason: string, audiences: Audiences): Promise<ToolOutcome> {
+  const read = await ctx.store.record(id, audiences);
+  if (read === undefined) return outcome(NO_LESSON, "not_found");
+  const tombstone = withdraw(read, reason as WithdrawalReason, dayOf(ctx.now), ctx.environment);
+  if (!tombstone.ok) return curationFailure(tombstone.error);
+  return (await rewrite(ctx, id, read, tombstone.value.stored_record, "withdraw", reason)) ?? withdrawnAnswer(id);
+}
+
+/**
+ * repertoire.audience_set: the core says whether the change narrows (store
+ * its Record at once, guarded) or widens (the Owner confirms the exact text
+ * again in a form: PR 3, so unavailable until then).
+ */
+async function audienceSetTool(ctx: ToolContext, id: string, audience: string, audiences: Audiences): Promise<ToolOutcome> {
+  const read = await ctx.store.record(id, audiences);
+  if (read === undefined) return outcome(NO_LESSON, "not_found");
+  const change = audienceChange(read, audience, ctx.environment);
+  if (!change.ok) return curationFailure(change.error);
+  if (change.value.change !== "narrows") return NOT_BUILT;
+  if (!change.value.changed) return audienceAnswer(id, audience, false);
+  return (await rewrite(ctx, id, read, change.value.stored_record, "audience_set", audience)) ?? audienceAnswer(id, audience, true);
+}
+
 /** The curation Tools' Args. */
 export type CurationArgs = Exclude<Args, { tool: "repertoire.themes" | "repertoire.search" | "repertoire.read" }>;
 
@@ -150,6 +220,12 @@ export async function curationTool(args: CurationArgs, ctx: ToolContext): Promis
       return proposalsTool(ctx, args.after, audiences);
     case TOOL_PROPOSAL:
       return proposalTool(ctx, args.reference, audiences);
+    case TOOL_DECLINE:
+      return declineTool(ctx, args.reference, args.reason);
+    case TOOL_WITHDRAW:
+      return withdrawTool(ctx, args.id, args.reason, audiences);
+    case TOOL_AUDIENCE_SET:
+      return audienceSetTool(ctx, args.id, args.audience, audiences);
     default:
       return NOT_BUILT;
   }

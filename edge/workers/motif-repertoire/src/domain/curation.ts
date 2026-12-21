@@ -23,12 +23,58 @@ export const NOTHING_TO_REVIEW = Object.freeze({ open: [], note: "Nothing to rev
  */
 export const NOT_OWNER: ToolOutcome = Object.freeze(outcome(REFUSAL, "not_owner"));
 
-/** A curation Tool a later PR of the chain builds (decline and withdraw in 2b, approve and audience_set in 3): unavailable, nothing read or written. */
+/** A curation step PR 3 builds (approve, and audience_set's widening form): unavailable, nothing written. */
 export const NOT_BUILT: ToolOutcome = Object.freeze(outcome(UNAVAILABLE, "not_built"));
 
 /** The core's Viewer answer for a curation caller: anything but every Audience ("all", the Owner) is refused. */
 export function ownerOnly(audiences: "all" | readonly string[]): ToolOutcome | null {
   return audiences === "all" ? null : NOT_OWNER;
+}
+
+/** A Lesson id with no Lesson behind it (the caller is the Owner, who sees every Audience). */
+export const NO_LESSON: ToolResult = Object.freeze({ kind: "err", code: "not_found", message: "no Lesson with that id" });
+
+/** withdraw or audience_set on a tombstone (the core's AlreadyWithdrawn, D-344): nothing written. */
+export const ALREADY_WITHDRAWN: ToolOutcome = Object.freeze(
+  outcome({ kind: "err", code: "invalid_arguments", message: "That Lesson is already withdrawn." }, "already_withdrawn"),
+);
+
+/** A guarded write on a Lesson whose row changed after it was read: the batch rolled back, nothing written or logged. */
+export const LESSON_CHANGED: ToolOutcome = Object.freeze(
+  outcome({ kind: "err", code: "unavailable", message: "The Lesson changed while this ran. Nothing was written; try again." }, "changed"),
+);
+
+/** The arguments a curation write's core call may refuse by their word alone: the Owner's own choice, so invalid_arguments. */
+const CHOICE_ARGUMENTS: ReadonlySet<string> = new Set(["reason", "audience"]);
+
+/**
+ * A binding error from decline, withdraw or audience_change: a tombstone is
+ * ALREADY_WITHDRAWN, a reason or Audience word the core refuses is
+ * invalid_arguments naming only the argument, anything else as every
+ * binding error is mapped.
+ */
+export function curationFailure(error: { readonly type: string; readonly detail?: unknown }): ToolOutcome {
+  if (error.type === "AlreadyWithdrawn") return ALREADY_WITHDRAWN;
+  const argument = (error.detail as { argument?: unknown } | undefined)?.argument;
+  if (typeof argument === "string" && CHOICE_ARGUMENTS.has(argument)) {
+    return outcome({ kind: "err", code: "invalid_arguments", message: `${argument}: not one the Tool takes` }, reasonOf(error));
+  }
+  return failure(error);
+}
+
+/** repertoire.decline: the core's Declined answer, as stored and logged. */
+export function declinedAnswer(reference: string, reason: string): ToolOutcome {
+  return outcome(okAnswer({ declined: reference, reason }), null, { items: 1, hits: 0, appended: 1, synced: 0 });
+}
+
+/** repertoire.withdraw: the Lesson's id, now a tombstone. */
+export function withdrawnAnswer(id: string): ToolOutcome {
+  return outcome(okAnswer({ withdrawn: id }), null, { items: 1, hits: 1, appended: 1, synced: 0 });
+}
+
+/** repertoire.audience_set: the Lesson, the Audience it now has, and whether that changed anything. */
+export function audienceAnswer(id: string, audience: string, changed: boolean): ToolOutcome {
+  return outcome(okAnswer({ id, audience, changed }), null, { items: 1, hits: 1, appended: changed ? 1 : 0, synced: 0 });
 }
 
 /** An import larger than the config's max_import_batch (D-345): refused whole, nothing read. */
@@ -92,7 +138,10 @@ export function proposalAnswer(r: CoreResult, records: number): ToolOutcome {
   return outcome(okAnswer(r.value), null, { items: 1, hits: records, appended: 0, synced: 0 });
 }
 
-/** The duplicate ids kept at import, as JSON text the Worker wrote: a list of strings, else none (the row is not as written). */
+/** The most likely duplicates a Proposal lists (the core's MAX_LIKELY_DUPLICATES). */
+export const MAX_DUPLICATES = 3;
+
+/** The duplicate ids kept at import, as JSON text the Worker wrote: a list of at most three strings, else none (the row is not as written). */
 export function storedDuplicates(text: string): string[] | undefined {
   let v: unknown;
   try {
@@ -100,7 +149,7 @@ export function storedDuplicates(text: string): string[] | undefined {
   } catch {
     return undefined;
   }
-  return Array.isArray(v) && v.every((x) => typeof x === "string") ? v : undefined;
+  return Array.isArray(v) && v.length <= MAX_DUPLICATES && v.every((x) => typeof x === "string") ? v : undefined;
 }
 
 /** A stored row that isn't as the Worker wrote it: unavailable, never a partial answer. */

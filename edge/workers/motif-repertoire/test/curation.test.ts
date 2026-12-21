@@ -62,6 +62,22 @@ describe("repertoire.import", () => {
     expect(await logSince(mark)).toEqual([]);
   });
 
+  it("given a batch of exactly max_import_batch, then all of it is stored", async () => {
+    expect(await imported(Array.from({ length: 20 }, (_, i) => importText({ title: `Lesson number ${i}` })))).toHaveLength(20);
+    expect(await proposalRows()).toHaveLength(20);
+  });
+
+  it("given two imports at the same time that together would pass max_open_proposals, then at most one is stored, never both", async () => {
+    for (let i = 0; i < 199; i++) {
+      await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, '{}', 0, '[]', 'open', NULL, '2026-12-21')").bind(`P-filler${String(i).padStart(4, "0")}`).run();
+    }
+    const mark = await logMark();
+    const answers = await Promise.all([curate(TOOL_IMPORT, { proposals: [importText()] }), curate(TOOL_IMPORT, { proposals: [importText({ title: "Another lesson entirely" })] })]);
+    expect(answers.filter((a) => a.kind === "ok")).toHaveLength(1);
+    expect(await proposalRows()).toHaveLength(200);
+    expect(await logSince(mark)).toHaveLength(1);
+  });
+
   it("given a batch that would pass max_open_proposals, then it is refused whole and none is stored (D-345)", async () => {
     for (let i = 0; i < 199; i++) {
       await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, '{}', 0, '[]', 'open', NULL, '2026-12-21')").bind(`P-filler${String(i).padStart(4, "0")}`).run();
@@ -152,6 +168,13 @@ describe("repertoire.proposals", () => {
     const second = body<{ open: Summary[]; next?: string }>(await curate(TOOL_PROPOSALS, { after: first.next }));
     expect(second.open.map((s) => s.reference)).toEqual(made.slice(20));
     expect(second.next).toBeUndefined();
+  });
+
+  it("given exactly twenty open, then one page lists them all with no `next`", async () => {
+    await imported(Array.from({ length: 20 }, (_, i) => importText({ title: `Lesson number ${i}` })));
+    const page = body<{ open: Summary[]; next?: string }>(await curate(TOOL_PROPOSALS, {}));
+    expect(page.open).toHaveLength(20);
+    expect(page.next).toBeUndefined();
   });
 });
 

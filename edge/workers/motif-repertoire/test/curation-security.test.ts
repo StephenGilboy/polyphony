@@ -89,6 +89,12 @@ describe("security: no proposed text reaches the model or the log except framed 
     }
   });
 
+  it.each(["{}", "[1]", "not json", '["L-0000000001","L-0000000002","L-0000000003","L-0000000004"]'])("given a duplicates column that isn't a list of up to three ids (%s), when listed, then the answer is unavailable", async (duplicates) => {
+    const reference = body<{ imported: { reference: string }[] }>(await curate(TOOL_IMPORT, { proposals: [importText()] })).imported[0]?.reference ?? "";
+    await DB.prepare("UPDATE proposals SET duplicates = ? WHERE reference = ?").bind(duplicates, reference).run();
+    expect(await curate(TOOL_PROPOSALS, {})).toMatchObject({ kind: "err", code: "unavailable" });
+  });
+
   it("given a stored Proposal off the core's spelling in D1, when it is listed or viewed, then the answer is unavailable, never its text", async () => {
     const reference = body<{ imported: { reference: string }[] }>(await curate(TOOL_IMPORT, { proposals: [importText()] })).imported[0]?.reference ?? "";
     await DB.prepare("UPDATE proposals SET stored = ' ' || stored WHERE reference = ?").bind(reference).run();

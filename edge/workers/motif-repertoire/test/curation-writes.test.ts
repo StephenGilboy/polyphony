@@ -23,8 +23,7 @@ async function lessonRow(id: string): Promise<{ record: string; audience: string
 }
 
 async function visitorFinds(words: string): Promise<string[]> {
-  const answer = JSON.parse(textOf(await call(TOOL_SEARCH, { words }, VISITOR))) as { items?: { id: string }[] };
-  return (answer.items ?? []).map((i) => i.id);
+  return body<{ found: { id: string }[] }>(await call(TOOL_SEARCH, { words }, VISITOR)).found.map((f) => f.id);
 }
 
 async function searchRows(table: "lesson_search" | "lesson_search_public", id: string): Promise<number> {

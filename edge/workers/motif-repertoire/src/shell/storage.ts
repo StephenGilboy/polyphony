@@ -6,6 +6,7 @@
 // bound as one JSON parameter (json_each), never compared here.
 
 import type { IndexRow, SearchScope } from "@polyphony/repertoire";
+import { MAX_DUPLICATES } from "../domain/curation.ts";
 
 // The parts of workerd's D1 binding Repertoire uses, declared here rather
 // than pulling in @cloudflare/workers-types.
@@ -208,10 +209,38 @@ export class RepertoireStore {
     }
     return this.guarded(statements);
   }
-}
 
-/** The most likely duplicates a Proposal lists (the core's MAX_LIKELY_DUPLICATES). */
-export const MAX_DUPLICATES = 3;
+  /**
+   * Declines open Proposal `reference` in one guarded batch: the guard is
+   * that it is still open with exactly the `stored` bytes the Worker read,
+   * then the state and reason, then the log row. `changed` when it was
+   * declined, approved or altered meanwhile: nothing written or logged.
+   */
+  async declineProposal(reference: string, stored: string, reason: string, who: LogWho): Promise<"done" | "changed"> {
+    const db = this.db;
+    return this.guarded([
+      db.prepare("INSERT INTO write_guard (ok) SELECT count(*) FROM proposals WHERE reference = ?1 AND state = 'open' AND stored = ?2").bind(reference, stored),
+      db.prepare("UPDATE proposals SET state = 'declined', decline_reason = ?2 WHERE reference = ?1").bind(reference, reason),
+      logStatement(db, who, "decline", reference, reason),
+    ]);
+  }
+
+  /**
+   * Stores `record` (its index row `indexed`) in place of published Lesson
+   * `id` in one guarded batch: the guard is that the Lesson is still
+   * published with exactly the `read` bytes, then recordStatements, then
+   * the log row. `changed` when it was withdrawn or rewritten meanwhile, so
+   * a tombstone is never written over: nothing written or logged.
+   */
+  async rewriteLesson(id: string, read: string, record: string, indexed: Indexed, who: LogWho, action: "withdraw" | "audience_set", detail: string): Promise<"done" | "changed"> {
+    const db = this.db;
+    return this.guarded([
+      db.prepare("INSERT INTO write_guard (ok) SELECT count(*) FROM lessons WHERE id = ?1 AND state = 'published' AND record = ?2").bind(id, read),
+      ...recordStatements(db, record, indexed),
+      logStatement(db, who, action, id, detail),
+    ]);
+  }
+}
 
 /** The statement every guarded batch ends with: the guard table is empty between batches. */
 export const GUARD_END = "DELETE FROM write_guard";
