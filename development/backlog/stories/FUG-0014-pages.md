@@ -35,7 +35,7 @@ acceptance:
   - "fugue.page reads the published Page by slug or by Slot under fugue:read, with its Blocks as structured content and complete text content"
   - "a missing, draft or unpublished Page answers the same not-found"
   - "publishing a Page into a taken Slot moves the Slot to it, and at most one published Page holds a Slot; the Page that held it stays published under its slug; publishing the listed version again with another Slot changes only the Slot, with no new revision; slot none clears it without unpublishing; unpublishing frees it"
-  - "before any Page is published (no stored Page index, or one listing nothing), fugue.page by slug and by Slot answers the same not-found as a missing Page, byte for byte, and fugue.pages answers its exact empty answer"
+  - "before any Page is published (no stored Page index, or one listing nothing), fugue.page by slug and by Slot answers the same not-found as a missing Page, byte for byte; with no stored Page index fugue.pages answers its exact empty answer and the fixed text, and with one listing nothing the same plus the generation to replace"
   - "a slug is lowercase letters, digits and single hyphens, bounded in length"
   - "each environment has its own Pages, and staging's are synthetic"
   - "fugue.page joins Counterpoint's Panel list as the page source, with its Tool and bounds, and CTR-0009's vocabulary tests cover it; a source kind is refused as a Panel Block in any Page, so Pages never nest (D-393)"

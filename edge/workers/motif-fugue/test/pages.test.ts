@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, count, fugueClaims, fugueWith, postText, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
-import { REFUSED, sign } from "./helpers.ts";
+import { REFUSED, logsOf, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -98,7 +98,7 @@ describe("security: only the Owner, with the Tool's Scope, reaches a Page Tool",
     expect(await r2Keys()).toEqual([]);
   });
 
-  it("given a Slot word outside the list, a repeated or extra member, or a page that isn't an object, then invalid_arguments and nothing is read or written", async () => {
+  it("given a Slot word outside the list, an extra member, or a page that isn't an object, then invalid_arguments and nothing is read or written", async () => {
     const m = fugue();
     const version = await draft(m, "welcome");
     expect(await asOwner(m, "fugue.publish_page", { slug: "welcome", version, replaces: 0, slot: "sidebar" })).toEqual(INVALID);
@@ -175,15 +175,92 @@ describe("security: a Page index Fugue didn't sign, a Post index, or an older Pa
     expect((await DB.prepare("SELECT generation FROM index_state WHERE id = 1").first<{ generation: number }>())?.generation).toBe(0);
   });
 
-  it("given a Page index swapped in by another writer between read and swap, then replaces_stale and the other index stays", async () => {
+  it("given a stale replaces after a Post publish, then replaces_stale: a Post publish never moves the Page index", async () => {
     const m = fugue();
     await publish(m, "welcome", 0, "home");
     const version = await draft(m, "about");
     const other = await pageIndexText();
-    // A Post publish never touches the Page index.
     await putIndex(await signIndex(JSON.stringify({ environment: "staging", generation: 1, posts: [], unpublished: [] })));
     expect(await pageIndexText()).toBe(other);
     expect(body(await asOwner(m, "fugue.publish_page", { slug: "about", version, replaces: 0 }))).toEqual({ done: false, refusal: "replaces_stale", generation: 1 });
+  });
+
+  it("given two first Page publishes racing from the same read, then exactly one index is written and the other is replaces_stale", async () => {
+    const a = fugue();
+    const b = fugue();
+    const va = await draft(a, "welcome");
+    const vb = await draft(b, "about");
+    const answers = await Promise.all([
+      asOwner(a, "fugue.publish_page", { slug: "welcome", version: va, replaces: 0, slot: "home" }),
+      asOwner(b, "fugue.publish_page", { slug: "about", version: vb, replaces: 0, slot: "home" }),
+    ]);
+    const done = answers.map((r) => body<{ done: boolean; refusal?: string }>(r));
+    expect(done.filter((d) => d.done)).toHaveLength(1);
+    expect(done.filter((d) => !d.done).map((d) => d.refusal)).toEqual(["replaces_stale"]);
+    // The winner's Page text is under pages/<its version>; the loser's bytes may be
+    // there too (content-addressed, written before the swap), but no index lists them.
+    const winner = done[0]?.done === true ? va : vb;
+    expect(await r2Keys()).toContain(`pages/${winner}`);
+    expect(await pageFloor()).toBe(1);
+    const listed = body<{ pages: { slug: string }[]; generation: number }>(await asOwner(fugue(), "fugue.pages", {}));
+    expect(listed.generation).toBe(1);
+    expect(listed.pages.map((p) => p.slug)).toEqual([winner === va ? "welcome" : "about"]);
+  });
+});
+
+describe("security: a Page draft row that isn't what draft_page stores is never shown", () => {
+  it("given a planted row the core refuses, one that isn't canonical, or one under another slug, when shown, then unavailable and its text never comes back", async () => {
+    const m = fugue();
+    const poll = { kind: "poll", id: "pick", question: "Planted question?", choices: [{ id: "a", label: "A" }, { id: "b", label: "B" }] };
+    const refused = JSON.stringify(page("welcome", 1, "Words.", [poll]));
+    await plant("welcome", refused, await sha256(refused));
+    const r = await asOwner(m, "fugue.show_page_draft", { slug: "welcome" });
+    expect(r).toEqual(UNAVAILABLE);
+    expect(JSON.stringify(r)).not.toContain("Planted question");
+    // Valid, but with its keys in an order the core never prints.
+    const reordered = JSON.stringify({ blocks: page("welcome").blocks, ...page("welcome"), slug: "welcome" });
+    await plant("welcome", reordered, await sha256(reordered));
+    expect(await asOwner(m, "fugue.show_page_draft", { slug: "welcome" })).toEqual(UNAVAILABLE);
+    await draft(m, "about");
+    await DB.prepare("UPDATE page_drafts SET slug = 'moved' WHERE slug = 'about'").run();
+    expect(await asOwner(m, "fugue.show_page_draft", { slug: "moved" })).toEqual(UNAVAILABLE);
+  });
+});
+
+describe("security: the run's own signing key never goes into a Page", () => {
+  it("given a Page holding the signing key's private part, when drafted, then run_credential by path and rule, nothing stored, never echoed or logged", async () => {
+    const d = INDEX_KEY.jwk.d ?? "";
+    let r: ToolResult | undefined;
+    const lines = await logsOf(async () => {
+      r = await asOwner(fugue(), "fugue.draft_page", { page: page("welcome", 1, `Key ${d}.`) });
+    });
+    expect(body(r as ToolResult)).toEqual({ stored: false, findings: [{ path: "$.blocks[0].text", rule: "run_credential" }] });
+    expect(JSON.stringify(r)).not.toContain(d);
+    expect(lines.join("\n")).not.toContain(d);
+    expect(await count("page_drafts")).toBe(0);
+  });
+
+  it("given a planted Page draft holding the signing key's private part, when published, then run_credential and nothing is written", async () => {
+    const d = INDEX_KEY.jwk.d ?? "";
+    // The core's canonical print with a placeholder in a Code Block, then d
+    // put in its place: a row only a D1 write could make.
+    const plain = fugueWith({ FUGUE_INDEX_SIGNING_KEY: undefined });
+    const placeholder = "placeholder for the key";
+    await asOwner(plain, "fugue.draft_page", { page: page("welcome", 1, "Words.", [{ kind: "code", text: placeholder }]) });
+    const row = await DB.prepare("SELECT body FROM page_drafts WHERE slug = 'welcome'").first<{ body: string }>();
+    expect(row?.body).toContain(placeholder);
+    const planted = (row?.body ?? "").replace(placeholder, d);
+    const version = await sha256(planted);
+    await plant("welcome", planted, version);
+    let r: ToolResult | undefined;
+    const lines = await logsOf(async () => {
+      r = await asOwner(fugue(), "fugue.publish_page", { slug: "welcome", version, replaces: 0, slot: "home" });
+    });
+    expect(body(r as ToolResult)).toEqual({ done: false, refusal: "refused", findings: [{ path: "$.blocks[2].text", rule: "run_credential" }] });
+    expect(JSON.stringify(r)).not.toContain(d);
+    expect(lines.join("\n")).not.toContain(d);
+    expect(await r2Keys()).toEqual([]);
+    expect(await pageFloor()).toBe(0);
   });
 });
 
@@ -196,6 +273,21 @@ describe("acceptance: before any Page is published", () => {
       kind: "ok",
       content: [
         { type: "text", text: JSON.stringify({ pages: [], drafts: [], slots: { home: null } }) },
+        { type: "text", text: "No Pages yet." },
+      ],
+    });
+  });
+});
+
+describe("acceptance: once every Page is unpublished", () => {
+  it("then fugue.pages answers the empty Pages, drafts and Slots with the generation to replace, and the fixed text", async () => {
+    const m = fugue();
+    await publish(m, "welcome", 0, "home");
+    expect(body(await asOwner(m, "fugue.unpublish_page", { slug: "welcome", replaces: 1 }))).toMatchObject({ done: true, generation: 2 });
+    expect(await asOwner(m, "fugue.pages", {})).toEqual({
+      kind: "ok",
+      content: [
+        { type: "text", text: JSON.stringify({ generation: 2, pages: [], drafts: [], slots: { home: null } }) },
         { type: "text", text: "No Pages yet." },
       ],
     });
