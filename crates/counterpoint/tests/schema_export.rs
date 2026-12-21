@@ -188,7 +188,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 42 }),
+            Ok(Outcome { checked: 43 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -225,8 +225,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 42 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 42 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 43 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 43 }));
     }
 
     #[test]
@@ -286,14 +286,14 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 42 schema files; review and commit them"),
+            error.contains("rewrote 43 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 42 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 42 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 43 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 43 }));
     }
 
     /// CTR-0003: errors travel to TypeScript adjacently tagged, so the
