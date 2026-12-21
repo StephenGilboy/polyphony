@@ -8,20 +8,11 @@ import { mcpInputRequired } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { createPublicChat } from "../../src/shell/public_chat.ts";
 import { connect, freshEnv, harness, logsOf, post } from "../helpers.ts";
-import { CAPABILITIES, GOOD_FORM, LINKED_FORM, callWith, formMotif } from "./form_motif.ts";
+import { CAPABILITIES, GOOD_FORM, LINKED_FORM, callWith, formMotif, rpcAnswer } from "./form_motif.ts";
 
 const NEEDS_FORMS = { content: [{ type: "text", text: "This tool needs a client that can show forms." }], isError: true };
 const FAILED = { content: [{ type: "text", text: "The tool failed." }], isError: true };
 const MARKERS = ["form-marker-91c2", "state-marker-7f3a", "evil.example"];
-
-type RpcAnswer = { result?: Record<string, unknown>; error?: { code: number } };
-
-/** A JSON-RPC answer, whether it came as JSON or as one SSE message. */
-async function rpcAnswer(r: Response): Promise<RpcAnswer> {
-  const text = await r.text();
-  const data = text.startsWith("{") ? text : (text.split("\n").find((l) => l.startsWith("data: ")) ?? "").slice(6);
-  return JSON.parse(data) as RpcAnswer;
-}
 
 async function setUp(answer?: string) {
   const motif = formMotif(answer);

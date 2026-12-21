@@ -1,8 +1,10 @@
 // The local manual check's set-up (CAD-0002): `pnpm run dev` serves Cadence
 // on the dev entry with Echo beside it, local only.
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { devConfigs } from "../dev/run.ts";
+import { FORM_STUB_FLAG, devArgs, devConfigs } from "../dev/run.ts";
+import { readJsonc } from "../../../../../development/scripts/environments/lib/jsonc.mjs";
 import { TEST_HEALTH_POLICY_TEXT } from "../registry/fixtures.ts";
 
 const worker = resolve(import.meta.dirname, "..", "..");
@@ -37,5 +39,44 @@ describe("the dev session's configs", () => {
     expect(c.cadence.exports).toEqual({ MotifRegistry: { type: "durable-object", storage: "sqlite" } });
     expect(c.cadence.triggers).toEqual({ crons: ["* * * * *"] });
     expect((c.cadence.vars as Record<string, string>).CADENCE_HEALTH_POLICY).toBe(TEST_HEALTH_POLICY_TEXT);
+  });
+});
+
+describe("the dev session's Grant limit (CAD-0004, found in CAD-0012)", () => {
+  it("gives Cadence the local GRANT_LIMIT binding from its own wrangler.jsonc, so a Tool call isn't refused as limit_unavailable", () => {
+    const read = readJsonc(readFileSync(resolve(worker, "wrangler.jsonc"), "utf8")) as { ok: true; value: { ratelimits: { name: string }[] } };
+    expect(read.ok).toBe(true);
+    expect(devConfigs().cadence.ratelimits).toEqual(read.value.ratelimits);
+    expect(read.value.ratelimits.map((r) => r.name)).toEqual(["GRANT_LIMIT"]);
+  });
+});
+
+describe("the dev session's form stub (CAD-0012)", () => {
+  it("is off unless asked: Echo serves its own src/index.ts", () => {
+    expect(devArgs([]).formStub).toBe(false);
+    expect(devConfigs().echo.main).toBe(resolve(worker, "..", "motif-echo", "src", "index.ts"));
+  });
+
+  it("with --form-stub, serves the stub under Echo's name, and changes nothing else", () => {
+    const plain = devConfigs();
+    const stub = devConfigs({ formStub: true });
+    expect(stub.echo.main).toBe(resolve(worker, "test", "dev", "form_stub_entry.ts"));
+    expect({ ...stub.echo, main: null }).toEqual({ ...plain.echo, main: null });
+    expect(stub.cadence).toEqual(plain.cadence);
+  });
+
+  it.each([
+    [["--", "--form-stub", "--port", "8788"]],
+    [["--port", "8788", "--form-stub"]],
+    [["--form-stub", "--form-stub", "--port", "8788"]],
+  ])("never hands the flag to wrangler (%j)", (argv) => {
+    const a = devArgs(argv);
+    expect(a.formStub).toBe(true);
+    expect(a.wrangler).toEqual(["--port", "8788"]);
+    expect(a.wrangler).not.toContain(FORM_STUB_FLAG);
+  });
+
+  it("passes wrangler flags through untouched when the stub is off", () => {
+    expect(devArgs(["--", "--port", "8788"])).toEqual({ formStub: false, wrangler: ["--port", "8788"] });
   });
 });
