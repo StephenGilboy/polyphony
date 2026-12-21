@@ -15,7 +15,9 @@ use crate::config::FeedConfig;
 use crate::credentials;
 use crate::document::post_document;
 use crate::error::{FugueError, Rule, field, index};
-use crate::ids::{ContentHash, Environment, Generation, PostSlug, Revision, UnixSeconds};
+use crate::ids::{
+    ContentHash, Environment, Generation, PostSlug, Revision, Timestamp, UnixSeconds,
+};
 use crate::index::{
     IndexEntry, PostIndex, PreviousEntry, PushToFeed, accept_post_index, index_entry,
     next_index_generation, unpublish_entry,
@@ -67,7 +69,7 @@ impl Draft {
     }
 }
 
-fn no_sample(e: FugueError) -> FugueError {
+pub(crate) fn no_sample(e: FugueError) -> FugueError {
     FugueError {
         sample: None,
         hint: None,
@@ -93,49 +95,54 @@ fn strings(post: &Post) -> Vec<(String, String, bool)> {
         out.push((index("$.tags", i), tag.as_str().to_owned(), false));
     }
     for (i, block) in post.blocks().iter().enumerate() {
-        let at = index("$.blocks", i);
-        let mut push = |name: &str, s: &str, url: bool| {
-            out.push((field(&at, name), s.to_owned(), url));
-        };
-        match block {
-            Block::Text { text } | Block::Quote { text, .. } => {
-                let (texts, urls) = shown_strings(text);
-                texts.iter().for_each(|s| push("text", s, false));
-                urls.iter().for_each(|s| push("text", s, true));
-                if let Block::Quote {
-                    attribution: Some(a),
-                    ..
-                } = block
-                {
-                    push("attribution", a.as_str(), false);
-                }
+        block_strings(&index("$.blocks", i), block, &mut out);
+    }
+    out
+}
+
+/// Every string one Block shows, under its path `at`, with whether it is a
+/// link URL. Posts and Pages (FUG-0014) share it.
+pub(crate) fn block_strings(at: &str, block: &Block, out: &mut Vec<(String, String, bool)>) {
+    let mut push = |name: &str, s: &str, url: bool| {
+        out.push((field(at, name), s.to_owned(), url));
+    };
+    match block {
+        Block::Text { text } | Block::Quote { text, .. } => {
+            let (texts, urls) = shown_strings(text);
+            texts.iter().for_each(|s| push("text", s, false));
+            urls.iter().for_each(|s| push("text", s, true));
+            if let Block::Quote {
+                attribution: Some(a),
+                ..
+            } = block
+            {
+                push("attribution", a.as_str(), false);
             }
-            Block::Code { language, text } => {
-                if let Some(l) = language {
-                    push("language", l.as_str(), false);
-                }
-                push("text", text.as_str(), false);
+        }
+        Block::Code { language, text } => {
+            if let Some(l) = language {
+                push("language", l.as_str(), false);
             }
-            Block::Prompt { id, question } => {
-                push("id", id.as_str(), false);
-                push("question", question.as_str(), false);
-            }
-            Block::Poll {
-                id,
-                question,
-                choices,
-            } => {
-                push("id", id.as_str(), false);
-                push("question", question.as_str(), false);
-                for (k, c) in choices.iter().enumerate() {
-                    let c_at = index(&field(&at, "choices"), k);
-                    out.push((field(&c_at, "id"), c.id.as_str().to_owned(), false));
-                    out.push((field(&c_at, "label"), c.label.as_str().to_owned(), false));
-                }
+            push("text", text.as_str(), false);
+        }
+        Block::Prompt { id, question } => {
+            push("id", id.as_str(), false);
+            push("question", question.as_str(), false);
+        }
+        Block::Poll {
+            id,
+            question,
+            choices,
+        } => {
+            push("id", id.as_str(), false);
+            push("question", question.as_str(), false);
+            for (k, c) in choices.iter().enumerate() {
+                let c_at = index(&field(at, "choices"), k);
+                out.push((field(&c_at, "id"), c.id.as_str().to_owned(), false));
+                out.push((field(&c_at, "label"), c.label.as_str().to_owned(), false));
             }
         }
     }
-    out
 }
 
 /// The credential net over every string the Post shows, at most one
@@ -144,8 +151,16 @@ fn strings(post: &Post) -> Vec<(String, String, bool)> {
 /// long opaque runs everywhere but link URLs (`long_opaque_run`). Code
 /// Blocks are checked like any other Block.
 pub fn secret_findings(post: &Post, own_credentials: &[&str]) -> Vec<FugueError> {
+    net_findings(strings(post), own_credentials)
+}
+
+/// The credential net over `strings` (path, string, whether a link URL).
+pub(crate) fn net_findings(
+    strings: Vec<(String, String, bool)>,
+    own_credentials: &[&str],
+) -> Vec<FugueError> {
     let mut out: Vec<FugueError> = Vec::new();
-    for (path, s, url) in strings(post) {
+    for (path, s, url) in strings {
         if out.iter().any(|e| e.path == path) {
             continue;
         }
@@ -166,18 +181,25 @@ pub fn secret_findings(post: &Post, own_credentials: &[&str]) -> Vec<FugueError>
 /// The date rule: neither the published nor the updated time is later than
 /// `now` plus the skew (`date_in_future`).
 pub fn date_findings(post: &Post, now: UnixSeconds, skew_secs: u64) -> Vec<FugueError> {
-    let latest = now.get().saturating_add(skew_secs);
-    [
-        ("$.published", post.published()),
-        ("$.updated", post.updated()),
-    ]
-    .into_iter()
-    .filter(|(_, t)| t.to_unix_seconds().get() > latest)
-    .map(|(path, _)| FugueError::new(path, Rule::DateInFuture))
-    .collect()
+    dates_findings(post.published(), post.updated(), now, skew_secs)
 }
 
-fn slug_findings(slug: &PostSlug, environment: Environment) -> Vec<FugueError> {
+/// The date rule for a published and an updated time.
+pub(crate) fn dates_findings(
+    published: &Timestamp,
+    updated: &Timestamp,
+    now: UnixSeconds,
+    skew_secs: u64,
+) -> Vec<FugueError> {
+    let latest = now.get().saturating_add(skew_secs);
+    [("$.published", published), ("$.updated", updated)]
+        .into_iter()
+        .filter(|(_, t)| t.to_unix_seconds().get() > latest)
+        .map(|(path, _)| FugueError::new(path, Rule::DateInFuture))
+        .collect()
+}
+
+pub(crate) fn slug_findings(slug: &PostSlug, environment: Environment) -> Vec<FugueError> {
     if environment == Environment::Production && slug.as_str().starts_with(SYNTHETIC_SLUG_PREFIX) {
         vec![FugueError::new("$.slug", Rule::SyntheticSlug)]
     } else {

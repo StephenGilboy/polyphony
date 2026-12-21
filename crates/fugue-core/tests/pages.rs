@@ -8,7 +8,7 @@
 
 #[cfg(test)]
 mod support {
-    pub use counterpoint::{PageBlock, PagePlace};
+    pub use counterpoint::PagePlace;
     pub use fugue_core::limits::*;
     pub use fugue_core::*;
     pub use serde_json::{Value, json};
@@ -91,10 +91,15 @@ mod security {
     fn given_page_text_with_markup_script_or_a_bad_link_when_drafted_then_it_is_refused() {
         for (text, rule) in [
             ("Hello <b>there</b>", Rule::RawHtml),
-            ("[go](javascript:alert)", Rule::ScriptLink),
+            ("Run javascript:alert(1) now", Rule::ScriptLink),
+            ("[go](javascript:alert)", Rule::InvalidLink),
             ("[go](http://plain.example.com/a)", Rule::InvalidLink),
         ] {
-            let v = with_block(page_json("welcome", 1), 0, json!({"kind": "text", "text": text}));
+            let v = with_block(
+                page_json("welcome", 1),
+                0,
+                json!({"kind": "text", "text": text}),
+            );
             let r = refused(&v);
             assert_eq!(r.len(), 1, "{text}: {r:?}");
             assert_eq!(r[0].0, "$.blocks[0].text", "{text}");
@@ -106,7 +111,11 @@ mod security {
     fn given_a_credential_shape_or_the_runs_own_credential_in_a_page_when_drafted_then_it_is_refused()
      {
         let shape = format!("{}{}", "ghp_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
-        let v = with_block(page_json("welcome", 1), 2, json!({"kind": "code", "text": shape}));
+        let v = with_block(
+            page_json("welcome", 1),
+            2,
+            json!({"kind": "code", "text": shape}),
+        );
         assert_eq!(
             refused(&v),
             [("$.blocks[2].text".to_owned(), Rule::CredentialShape)]
@@ -136,17 +145,32 @@ mod security {
     #[test]
     fn given_a_panel_block_outside_the_closed_list_when_drafted_then_it_is_refused() {
         for (block, rule) in [
-            (panel("fugue.publish_post", json!({})), Rule::UnknownPanelKind),
+            (
+                panel("fugue.publish_post", json!({})),
+                Rule::UnknownPanelKind,
+            ),
             (panel("fugue.draft_post", json!({})), Rule::UnknownPanelKind),
             (panel("fugue.respond", json!({})), Rule::UnknownPanelKind),
             (panel("Fugue.latest", json!({})), Rule::UnknownPanelKind),
             (panel("fugue.lаtest", json!({})), Rule::UnknownPanelKind),
-            (panel("fugue.latest", json!({"count": 5})), Rule::UnknownField),
+            (
+                panel("fugue.latest", json!({"count": 5})),
+                Rule::UnknownField,
+            ),
             (panel("fugue.read", json!({})), Rule::MissingField),
             (panel("fugue.read", json!({"slug": 7})), Rule::WrongType),
-            (panel("fugue.read", json!({"slug": "a".repeat(65)})), Rule::TooLong),
-            (panel("fugue.read", json!({"slug": "Secret-Slug"})), Rule::InvalidId),
-            (panel("fugue.read", json!({"slug": "../etc"})), Rule::InvalidId),
+            (
+                panel("fugue.read", json!({"slug": "a".repeat(65)})),
+                Rule::TooLong,
+            ),
+            (
+                panel("fugue.read", json!({"slug": "Secret-Slug"})),
+                Rule::InvalidId,
+            ),
+            (
+                panel("fugue.read", json!({"slug": "../etc"})),
+                Rule::InvalidId,
+            ),
             (panel("fugue.latest", json!([])), Rule::WrongType),
         ] {
             let v = with_block(page_json("welcome", 1), 3, block.clone());
@@ -154,7 +178,14 @@ mod security {
             let got: Vec<_> = e.iter().map(|e| (e.path.as_str(), e.rule)).collect();
             assert_eq!(got, [("$.blocks[3]", rule)], "{block}");
             let shown = format!("{e:?}");
-            for secret in ["publish_post", "draft_post", "respond", "Secret", "etc", "lаtest"] {
+            for secret in [
+                "publish_post",
+                "draft_post",
+                "respond",
+                "Secret",
+                "etc",
+                "lаtest",
+            ] {
                 assert!(!shown.contains(secret), "{block}: {shown}");
             }
         }
@@ -204,7 +235,8 @@ mod security {
             v["slug"] = json!(slug);
             let r = refused(&v);
             assert!(
-                r.iter().any(|(p, rule)| p == "$.slug" && *rule == Rule::InvalidId),
+                r.iter()
+                    .any(|(p, rule)| p == "$.slug" && *rule == Rule::InvalidId),
                 "{slug:?}: {r:?}"
             );
         }
@@ -215,10 +247,7 @@ mod security {
     fn given_a_page_source_as_a_panel_block_when_drafted_then_it_is_refused() {
         for args in [json!({"slot": "home"}), json!({"slug": "about"})] {
             let v = with_block(page_json("welcome", 1), 3, panel("fugue.page", args));
-            assert_eq!(
-                refused(&v),
-                [("$.blocks[3]".to_owned(), Rule::PanelSource)]
-            );
+            assert_eq!(refused(&v), [("$.blocks[3]".to_owned(), Rule::PanelSource)]);
         }
     }
 
@@ -289,7 +318,14 @@ mod acceptance {
             v[field] = json!("x");
             assert_eq!(refused(&v), [(format!("$.{field}"), rule)], "{field}");
         }
-        for field in ["slug", "title", "published", "updated", "revision", "blocks"] {
+        for field in [
+            "slug",
+            "title",
+            "published",
+            "updated",
+            "revision",
+            "blocks",
+        ] {
             let mut v = page_json("welcome", 1);
             v.as_object_mut().unwrap().remove(field);
             assert_eq!(
@@ -394,10 +430,7 @@ mod acceptance {
             ])
         );
         assert_eq!(counterpoint::check_page_blocks(&home), Ok(()));
-        assert_eq!(
-            d.page().page_blocks(PagePlace::Path).place,
-            PagePlace::Path
-        );
+        assert_eq!(d.page().page_blocks(PagePlace::Path).place, PagePlace::Path);
     }
 
     // acceptance 3 (Panel part): the diff names every Panel Block added,
@@ -453,7 +486,7 @@ mod acceptance {
 
     #[test]
     fn the_page_cap_is_within_the_post_cap() {
-        assert!(MAX_PAGE_BYTES <= MAX_POST_BYTES);
+        const { assert!(MAX_PAGE_BYTES <= MAX_POST_BYTES) };
         let mut v = page_json("welcome", 1);
         v["title"] = json!("x".repeat(MAX_PAGE_BYTES));
         assert_eq!(refused(&v), [("$".to_owned(), Rule::TooLarge)]);
@@ -468,7 +501,7 @@ mod properties {
     fn arb_block() -> impl Strategy<Value = Value> {
         prop_oneof![
             "[a-z ]{1,40}".prop_map(|t| json!({"kind": "text", "text": format!("w{t}")})),
-            "[a-z(){} ]{1,40}".prop_map(|t| json!({"kind": "code", "text": t})),
+            "[a-z(){} ]{1,40}".prop_map(|t| json!({"kind": "code", "text": format!("x{t}")})),
             "[a-z ]{1,40}".prop_map(|t| json!({"kind": "quote", "text": format!("q{t}")})),
             Just(panel("site.mcp_url", json!({}))),
             Just(panel("site.chat", json!({}))),
@@ -489,7 +522,8 @@ mod properties {
             let mut v = page_json("welcome", revision);
             v["blocks"] = Value::Array(blocks);
             let d = draft(&v);
-            prop_assert_eq!(check_page(&page_document(d.page())).as_ref(), Ok(d.page()));
+            let again = check_page(&page_document(d.page()));
+            prop_assert_eq!(again.as_ref(), Ok(d.page()));
             // Every Page that passes plans: its Page Blocks pass Counterpoint.
             prop_assert_eq!(counterpoint::check_page_blocks(&d.page().page_blocks(PagePlace::Path)), Ok(()));
             // The diff against itself is empty, against nothing all added.

@@ -270,6 +270,12 @@ pub enum Rule {
     SyntheticSlug,
     /// Stored bytes that aren't the Post's canonical document (FUG-0004).
     NotCanonical,
+    /// A Poll or Prompt Block on a Page (D-393): they belong to Posts.
+    InteractiveOnPage,
+    /// A Panel Block whose kind isn't in Counterpoint's closed list (D-382).
+    UnknownPanelKind,
+    /// A page source kind as a Panel Block (D-393): Pages never nest.
+    PanelSource,
 }
 
 impl Rule {
@@ -371,6 +377,9 @@ impl Rule {
             Self::DateInFuture => "date_in_future",
             Self::SyntheticSlug => "synthetic_slug",
             Self::NotCanonical => "not_canonical",
+            Self::InteractiveOnPage => "interactive_on_page",
+            Self::UnknownPanelKind => "unknown_panel_kind",
+            Self::PanelSource => "panel_source",
         }
     }
 

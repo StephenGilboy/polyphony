@@ -14,7 +14,8 @@ use crate::block::Block;
 use crate::markdown::to_subset_markdown;
 use crate::post::Post;
 
-fn block(b: &Block) -> Value {
+/// One Block as the document writes it. Posts and Pages share it.
+pub(crate) fn block_value(b: &Block) -> Value {
     let mut o = Map::new();
     let mut put = |k: &str, v: Value| {
         o.insert(k.to_owned(), v);
@@ -75,7 +76,7 @@ pub fn post_document(post: &Post) -> Vec<u8> {
         "published": post.published().as_str(),
         "updated": post.updated().as_str(),
         "revision": post.revision().get(),
-        "blocks": post.blocks().iter().map(block).collect::<Vec<_>>(),
+        "blocks": post.blocks().iter().map(block_value).collect::<Vec<_>>(),
     });
     // A `Value` always serializes; the fallback is never reached.
     serde_json::to_vec(&doc).unwrap_or_default()

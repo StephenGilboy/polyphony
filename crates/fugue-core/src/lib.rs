@@ -66,6 +66,7 @@ mod moderation;
 pub mod net;
 mod note;
 mod owner;
+mod page;
 mod post;
 mod public;
 mod rate;
@@ -119,6 +120,10 @@ pub use note::{Note, check_note};
 pub use owner::{
     Draft, IndexChange, NextIndex, OwnerRules, SYNTHETIC_SLUG_PREFIX, SignableIndex, check_draft,
     date_findings, next_post_index, restored_draft, secret_findings, stored_version,
+};
+pub use page::{
+    PageDiff, PageDraft, PageItem, SitePage, check_page, check_page_draft, page_diff,
+    page_document, page_item_markdown, stored_page_version,
 };
 pub use post::{Post, check_post};
 pub use public::{
