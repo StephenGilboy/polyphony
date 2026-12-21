@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::access_assertion::AccessRefusal;
+use crate::elicitation::{FormRefusal, RetryRefusal};
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::lifetime::LifetimeRefusal;
 use crate::panels::PanelBlockRefusal;
@@ -398,6 +399,48 @@ pub enum CounterpointError {
     /// inputs) is not of its shape. Holds our own reason only, never input.
     #[error("malformed panel value: {0}")]
     MalformedPanelValue(&'static str),
+    /// An input-required Tool result's form or request state breaks a rule
+    /// (CTR-0010). Holds a fixed reason only, never the form's text.
+    #[error("invalid form: {why}")]
+    InvalidForm {
+        /// Why it was refused.
+        why: FormRefusal,
+    },
+    /// An input-required Tool result's JSON is longer than
+    /// `MAX_INPUT_REQUIRED_BYTES`.
+    #[error("input-required result too large ({len} bytes)")]
+    InputRequiredTooLarge {
+        /// The text's length in bytes.
+        len: usize,
+    },
+    /// A Tool result is not JSON of its shape. Holds the position only,
+    /// never the parser's message.
+    #[error("malformed tool result ({category:?} at line {line} column {column})")]
+    MalformedToolResult {
+        /// Line of the error, from 1.
+        line: usize,
+        /// Column of the error, from 1.
+        column: usize,
+        /// What kind of JSON error it was.
+        category: JsonErrorCategory,
+    },
+    /// A Tool result read as input-required is of another kind.
+    #[error("not an input-required result")]
+    NotInputRequired,
+    /// A retried call's input, or one response handed back, breaks a rule
+    /// (CTR-0010). Holds a fixed reason only, never the input.
+    #[error("invalid retry: {why}")]
+    InvalidRetry {
+        /// Why it was refused.
+        why: RetryRefusal,
+    },
+    /// A retried call's `inputResponses` (or one response, or a `_meta`)
+    /// as JSON text is longer than `MAX_RETRY_BYTES`.
+    #[error("retry input too large ({len} bytes)")]
+    RetryTooLarge {
+        /// The text's length in bytes.
+        len: usize,
+    },
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.
@@ -443,6 +486,17 @@ impl CounterpointError {
     pub(crate) fn malformed_page_blocks(error: &serde_json::Error) -> Self {
         let (line, column, category) = position(error);
         Self::MalformedPageBlocks {
+            line,
+            column,
+            category,
+        }
+    }
+
+    /// A serde_json error reading a Tool result, keeping its position and
+    /// category only.
+    pub(crate) fn malformed_tool_result(error: &serde_json::Error) -> Self {
+        let (line, column, category) = position(error);
+        Self::MalformedToolResult {
             line,
             column,
             category,

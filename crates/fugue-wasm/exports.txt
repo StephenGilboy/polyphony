@@ -29,6 +29,7 @@ index_at_least:
 index_entry: slug version post_text push
 index_signing_input: kid
 is_owner: subject
+latest_empty:
 latest_page: cursor environment page
 latest_query: cursor environment
 limit_message: answer_word

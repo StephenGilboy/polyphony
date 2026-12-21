@@ -50,11 +50,18 @@ export const CONFIG = {
     sorter_harassment_drops: true,
   },
   flood: { flood_on: 31, flood_off: 20 },
-  owner: { subject: `${"O".repeat(42)}A`, date_skew_secs: 300 },
+  // The Owner's SubjectId is OWNER_SUBJECT_ID, never FUGUE_CONFIG (FUG-0011).
+  owner: { date_skew_secs: 300 },
   feed: { page_size: 3, cursor_lifetime_secs: 3600, cursor_future_skew_secs: 60, push_edits_default: false },
   retention: { held_days: 30, collected_days: 60, handled_days: 10, duplicate_key_hours: 24, drop_count_days: 7 },
 };
 export const CONFIG_TEXT = JSON.stringify(CONFIG);
+
+/** The Owner's synthetic SubjectId: the OWNER_SUBJECT_ID binding (FUG-0011). */
+export const OWNER_SUBJECT = `${"O".repeat(42)}A`;
+
+/** The config text the shell loads: FUGUE_CONFIG with OWNER_SUBJECT_ID put in (for tests that call loadConfig themselves). */
+export const LOADED_CONFIG_TEXT = JSON.stringify({ ...CONFIG, owner: { ...CONFIG.owner, subject: OWNER_SUBJECT } });
 
 /** Unpadded base64url of 32 ASCII bytes. */
 export function secret(ascii32: string): string {
@@ -76,6 +83,7 @@ export function jwks(...keys: { kid: string; x: string }[]): string {
 export function fugueBindings(): Record<string, string> {
   return {
     FUGUE_CONFIG: CONFIG_TEXT,
+    OWNER_SUBJECT_ID: OWNER_SUBJECT,
     FUGUE_INDEX_VERIFYING_KEYS: jwks({ kid: INDEX_KEY.kid, x: INDEX_KEY.jwk.x }),
     FUGUE_DUPLICATE_KEY_SECRET: DUPLICATE_KEY_SECRET,
     FUGUE_CURSOR_KEYS: JSON.stringify(CURSOR_KEYS),

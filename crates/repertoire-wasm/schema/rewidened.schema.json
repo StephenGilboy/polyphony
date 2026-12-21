@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rewidened",
+  "description": "A widened Lesson: the bytes to store in its place.",
+  "type": "object",
+  "properties": {
+    "stored_record": {
+      "description": "The bytes `Record::to_bytes` wrote, as text; store exactly these.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stored_record"
+  ]
+}

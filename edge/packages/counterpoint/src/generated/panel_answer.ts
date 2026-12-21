@@ -28,7 +28,8 @@ export type PanelAnswerRefusal =
   | "not_found"
   | "body_shape"
   | "items_not_array"
-  | "too_many_items";
+  | "too_many_items"
+  | "input_required";
 
 /**
  * An accepted Panel answer: the answer's JSON, with its items array (if the

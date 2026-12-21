@@ -12,7 +12,7 @@ const FORM = '<form method="post"><input id="email" name="email" type="email"><d
 const GRANTS_FORM = '<form method="post" action="/oauth/grants"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k" data-action="grants"></div></form>';
 
 /** The fake Fermata on `host`: (Request) -> Response. */
-export function honestFermata({ host, bad = null, mark = "body-or-header-secret-text" }) {
+export function honestFermata({ host, bad = null, mark = "body-or-header-secret-text", scopes = ["echo:read", "tonic:read"] }) {
   const ORIGIN = `https://${host}`;
   const ISSUER = `${ORIGIN}/oauth`;
   const HOST = host;
@@ -69,8 +69,8 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
         client_id_metadata_document_supported: true,
         authorization_response_iss_parameter_supported: true,
-        // Staging offers its deployed Motifs' Public scopes, Echo's and Tonic's (D-379); "dormant-scope" offers one of a Motif not deployed.
-        scopes_supported: bad === "private-scope" ? ["echo:read", "tonic:read", "fugue:write", "offline_access"] : bad === "dormant-scope" ? ["antiphon:send", "echo:read", "tonic:read", "offline_access"] : ["echo:read", "tonic:read", "offline_access"],
+        // Staging offers its deployed Motifs' Public scopes, by default Echo's and Tonic's (D-379); "dormant-scope" offers one of a Motif not deployed.
+        scopes_supported: bad === "private-scope" ? [...scopes, "fugue:write", "offline_access"] : bad === "dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : [...scopes, "offline_access"],
       };
       return json(200, doc);
     }

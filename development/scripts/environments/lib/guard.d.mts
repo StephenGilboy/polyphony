@@ -36,6 +36,8 @@ export function planWranglerCall(
       serverName: string | undefined;
       siteName: string | undefined;
       turnstileSitekey: string | undefined;
+      licenceRequestPointer: string;
+      fugueConfig: string | undefined;
       storage: StorageFacts | undefined;
     }
   | { ok: false; reason: string };

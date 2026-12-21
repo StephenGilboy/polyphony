@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FramedProposal",
+  "description": "A Proposal framed for a model: `PROPOSAL_FRAMING` first, then the\nsecurity-change flag, the proposer's review note labelled as theirs,\nthen the proposed text as labelled data.",
+  "type": "object",
+  "properties": {
+    "text": {
+      "description": "The framed text.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "text"
+  ]
+}

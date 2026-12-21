@@ -72,6 +72,7 @@ jobs:
           POLYPHONY_TONIC_FRAME: ${{ vars.POLYPHONY_TONIC_FRAME }}
           POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}
           POLYPHONY_OVERTURE_CHAT: ${{ vars.POLYPHONY_OVERTURE_CHAT }}
+          POLYPHONY_FUGUE_CONFIG: ${{ vars.POLYPHONY_FUGUE_CONFIG }}
           POLYPHONY_MCP_SERVER_NAME: ${{ vars.POLYPHONY_MCP_SERVER_NAME }}
         run: development/scripts/deploy/staging.sh
 
@@ -162,6 +163,7 @@ jobs:
           POLYPHONY_TONIC_FRAME: ${{ vars.POLYPHONY_TONIC_FRAME }}
           POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}
           POLYPHONY_OVERTURE_CHAT: ${{ vars.POLYPHONY_OVERTURE_CHAT }}
+          POLYPHONY_FUGUE_CONFIG: ${{ vars.POLYPHONY_FUGUE_CONFIG }}
           POLYPHONY_FERMATA_LIFETIMES: ${{ vars.POLYPHONY_FERMATA_LIFETIMES }}
           POLYPHONY_FERMATA_SIGN_IN_LIMITS: ${{ vars.POLYPHONY_FERMATA_SIGN_IN_LIMITS }}
           POLYPHONY_FERMATA_OAUTH_LIMIT: ${{ vars.POLYPHONY_FERMATA_OAUTH_LIMIT }}
@@ -234,6 +236,8 @@ jobs:
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
           TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
+          # D-388: production's claims seed, in this job only (never production-plan or drift).
+          POLYPHONY_CLAIMS_SEED: ${{ secrets.POLYPHONY_CLAIMS_SEED }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
@@ -250,6 +254,7 @@ jobs:
           POLYPHONY_TONIC_FRAME: ${{ vars.POLYPHONY_TONIC_FRAME }}
           POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}
           POLYPHONY_OVERTURE_CHAT: ${{ vars.POLYPHONY_OVERTURE_CHAT }}
+          POLYPHONY_FUGUE_CONFIG: ${{ vars.POLYPHONY_FUGUE_CONFIG }}
           # CAD-0005: what production's Fermata and Cadence fill (D-06, D-367).
           POLYPHONY_FERMATA_LIFETIMES: ${{ vars.POLYPHONY_FERMATA_LIFETIMES }}
           POLYPHONY_FERMATA_SIGN_IN_LIMITS: ${{ vars.POLYPHONY_FERMATA_SIGN_IN_LIMITS }}

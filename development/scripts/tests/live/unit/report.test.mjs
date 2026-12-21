@@ -91,6 +91,19 @@ test("security: the summary goes through the redactor too", () => {
 
 // INFRA-0007: a secret learned after the output exists (a captured Sign-in link).
 
+test("given a pass whose detail says WARNING:, the output adds a ::warning annotation for it, and none for a plain pass (FU-846)", () => {
+  const s = sink();
+  const out = createOutput({ secrets: [], io: s.io });
+  out.results("staging", "component:x", [
+    { id: "x.capped", title: "Given e, then f", ok: true, detail: "m1: done; WARNING: m2 capped" },
+    { id: "x.good", title: "Given a, then b", ok: true, detail: "fine" },
+  ]);
+  const text = s.out.stdout.join("\n");
+  assert.match(text, /^::warning title=x\.capped::m1: done; WARNING: m2 capped$/m);
+  assert.doesNotMatch(text, /::(warning|error) title=x\.good/);
+  assert.match(text, /^live-check: staging: passed \(2 scenarios\)$/m);
+});
+
 test("security: a value added with addSecret after createOutput is redacted on stdout, stderr, ::error lines and the step summary", () => {
   const got = { stdout: [], stderr: [], summary: [] };
   const out = createOutput({ secrets: [], io: { stdout: (x) => got.stdout.push(x), stderr: (x) => got.stderr.push(x), appendSummary: (x) => got.summary.push(x) } });

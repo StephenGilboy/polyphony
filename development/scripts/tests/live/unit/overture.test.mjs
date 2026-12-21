@@ -84,7 +84,9 @@ test("given a run within five minutes of another (the test token already redeeme
 test("given staging misbehaving one way, the chat check that covers it fails saying so", async () => {
   const cases = [
     ["chat-token-replays", "overture.chat-session", /replayed token answered 200/],
-    ["chat-no-tool", "overture.chat-tool-question", /no tool event/],
+    ["chat-replay-sets-session", "overture.chat-session", /replayed token answered 403 \(human\) with a session cookie/],
+    ["chat-no-tool", "overture.chat-tool-question", /no model called a Tool/],
+    ["chat-model-error", "overture.chat-tool-question", /qwen-27b: no text, no done at the end, an error event \(failed\)/],
     ["chat-any-cookie", "overture.chat-refusals", /forged cookie: 400|forged cookie: 200/],
     ["overture-unconfigured", "overture.chat-page", /answered 503/],
   ];
@@ -93,6 +95,42 @@ test("given staging misbehaving one way, the chat check that covers it fails say
     assert.equal(r.ok, false, `${misbehave}: ${r.detail}`);
     assert.match(r.detail, why, misbehave);
   }
+});
+
+// FU-846: staging's small daily caps get used up on a busy day; a capped model is a WARNING, not a failure.
+test("given a model whose daily cap is used up (429 cap or a cap event mid-answer), the Tool question passes with a WARNING naming it", async () => {
+  for (const [misbehave, why] of [
+    ["chat-capped", /glm-flash: 1 tool, 1 text, done; WARNING: today's staging cap is used up for qwen-27b \(429 cap\), so that model didn't answer$/],
+    ["chat-capped-mid-answer", /glm-flash: 1 tool, 1 text, done; WARNING: today's staging cap is used up for qwen-27b \(cap mid-answer, 1 tool\), so that model didn't answer$/],
+  ]) {
+    const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave })));
+    assert.equal(r.ok, true, `${misbehave}: ${r.detail}`);
+    assert.match(r.detail, why, misbehave);
+  }
+});
+
+test("given every model capped, or the only uncapped one answering without a Tool, the Tool question passes with a WARNING that no Tool call was proved", async () => {
+  const all = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-all-capped" })));
+  assert.equal(all.ok, true, all.detail);
+  assert.equal(all.detail, "WARNING: today's staging cap is used up for glm-flash (429 cap), qwen-27b (429 cap), so those models didn't answer; WARNING: no Tool call was proved this run");
+  const skips = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-one-capped-other-skips" })));
+  assert.equal(skips.ok, true, skips.detail);
+  assert.match(skips.detail, /^qwen-27b: 0 tool, 1 text, done; WARNING: .*glm-flash \(429 cap\).*; WARNING: no Tool call was proved this run$/);
+});
+
+test("given a model capped and another failing, or a 429 that isn't the cap, the Tool question still fails, naming what wasn't the cap", async () => {
+  const other = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-capped-other-fails" })));
+  assert.equal(other.ok, false, other.detail);
+  assert.match(other.detail, /^glm-flash: status 500 \(failed\); WARNING: today's staging cap is used up for qwen-27b \(429 cap\)/);
+  const limited = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-limited" })));
+  assert.equal(limited.ok, false, limited.detail);
+  assert.match(limited.detail, /^qwen-27b: status 429 \(limited\)$/);
+});
+
+test("given one model answering without a Tool while another calls one, the Tool question still passes and shows which", async () => {
+  const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-one-skips-tool" })));
+  assert.equal(r.ok, true, r.detail);
+  assert.match(r.detail, /glm-flash: 0 tool, 1 text, done/);
 });
 
 test("given Overture not deployed, the chat checks target nothing", () => {

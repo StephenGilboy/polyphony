@@ -13,7 +13,9 @@
 //! links, Access tokens and Grants, and the Subject kind (FER-0001), and
 //! the Owner code rules (TOTP window, replay, lockout; FER-0007), and the
 //! retention table (D-39, OVT-0009), and the Panel rules (the closed list
-//! of Panel kinds and the checks on a Page's Panel Blocks; CTR-0009).
+//! of Panel kinds and the checks on a Page's Panel Blocks; CTR-0009), and
+//! the input-required Tool result: form elicitation requests and their
+//! checks (CTR-0010).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -24,6 +26,7 @@ mod access_assertion;
 mod calls;
 mod claims;
 mod digest;
+mod elicitation;
 mod error;
 mod health;
 mod ids;
@@ -54,6 +57,17 @@ pub use calls::{
 };
 pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
 pub use digest::Sha256Digest;
+pub use elicitation::{
+    AnswerValue, Answers, ElicitAction, ElicitResponse, MAX_RETRY_BYTES, RetryInput, RetryRefusal,
+    check_answers, form_elicitation_declared, read_retry,
+};
+pub use elicitation::{
+    ChoiceOption, FieldName, FormField, FormRefusal, FormRequest, InputKey, InputRequired,
+    MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_FIELDS, MAX_FORM_INTEGER, MAX_FORM_MESSAGE_CHARS,
+    MAX_FORM_OPTIONS, MAX_FORM_STRING_CHARS, MAX_FORM_TITLE_CHARS, MAX_INPUT_REQUESTS,
+    MAX_INPUT_REQUIRED_BYTES, MAX_REQUEST_STATE_BYTES, RequestState, check_form_text,
+    check_input_required, mcp_input_required,
+};
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
 pub use health::{
     CallFailure, HealthEvent, HealthPolicy, HealthPolicyFields, HistoryEntry, IsolateBreaker,

@@ -70,8 +70,8 @@ pub use publishing::{
     unpublish_entry,
 };
 pub use reading::{
-    AnswersWire, FeaturedRowsWire, acknowledgement, feature, featured_list, not_found, public_note,
-    public_post,
+    AnswersWire, FeaturedRowsWire, acknowledgement, feature, featured_list, latest_empty,
+    not_found, public_note, public_post,
 };
 pub use responses::{
     AcceptedResponse, CallSender, CallWire, CountsWire, SenderWire, accept_response, call_sender,

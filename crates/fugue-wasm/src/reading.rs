@@ -2,10 +2,11 @@
 //! public frame, and featuring.
 
 use fugue_core::{
-    Acknowledgement, FeaturedList, FeaturedResponse, NotFound, PollId, PostAnswers, PublicAnswer,
-    PublicNote, PublicPost, Rule, acknowledgement as core_acknowledgement, feature as core_feature,
-    featured, not_found as core_not_found, public_note as core_public_note,
-    public_post as core_public_post, reaction_tallies, served_poll_tallies,
+    Acknowledgement, FeaturedList, FeaturedResponse, LatestPage, NotFound, PollId, PostAnswers,
+    PublicAnswer, PublicNote, PublicPost, Rule, acknowledgement as core_acknowledgement,
+    feature as core_feature, featured, latest_empty as core_latest_empty,
+    not_found as core_not_found, public_note as core_public_note, public_post as core_public_post,
+    reaction_tallies, served_poll_tallies,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -111,6 +112,16 @@ pub fn not_found(config: &Config) -> String {
         config
             .get()
             .map(|c| -> PublicAnswer<NotFound> { core_not_found(c.frame()) }),
+    )
+}
+
+/// The latest page before anything was ever published: no items, no cursor (FUG-0011).
+#[wasm_bindgen]
+pub fn latest_empty(config: &Config) -> String {
+    answer(
+        config
+            .get()
+            .map(|c| -> PublicAnswer<LatestPage> { core_latest_empty(c.frame()) }),
     )
 }
 

@@ -8,6 +8,7 @@
 // shown to fail against it. Every value here is synthetic.
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
+import { readFileSync } from "node:fs";
 import { honestFermata } from "../fermata-fake.mjs";
 
 export const STAGING = "staging.example.test";
@@ -26,10 +27,21 @@ export const VERSIONS = {
 // What a leaky fake puts in bodies and headers: an email, a JWT and the secrets.
 export const LEAK = `owner@example.test eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl ${CI_SECRET} ${CI_ID} ${SUBDOMAIN} ${TOTP} deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`;
 
+/** `res` with Access's cookie added after the Worker's own, as Cloudflare sends both. */
+const withAccessCookie = (res, access) => {
+  const headers = new Headers(res.headers);
+  headers.append("set-cookie", access["set-cookie"]);
+  return new Response(res.body, { status: res.status, headers });
+};
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const html = (status, headers = {}) => new Response("<html><body>not here</body></html>", { status, headers: { "content-type": "text/html", ...headers } });
 const TOOLS = { jsonrpc: "2.0", id: 1, result: { tools: [{ name: "echo.say", inputSchema: { type: "object" } }] } };
 const TONIC = ["tonic.contact", "tonic.profile", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.skills", "tonic.work_history"];
+const FUGUE = ["fugue.latest", "fugue.my_responses", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
+/** Each Motif's Public scopes (Counterpoint's policy), for the metadata a fake staging offers (D-379). */
+const MOTIF_SCOPES = { echo: ["echo:read"], tonic: ["tonic:read"], fugue: ["fugue:read", "fugue:respond"] };
+/** Words a Fugue answer in the fake carries, which must never reach the report. */
+export const FUGUE_ANSWER_MARK = "fugue-answer-text-never-reported";
 /** Words a Tonic answer in the fake carries, which must never reach the report. */
 export const TONIC_ANSWER_MARK = "tonic-answer-text-never-reported";
 
@@ -54,11 +66,15 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"] } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null, motifs = ["echo", "tonic"], fuguePosts = [], fugueIndex = fuguePosts.length > 0 } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
-  const fermata = honestFermata({ host: STAGING });
+  const scopes = motifs.flatMap((id) => MOTIF_SCOPES[id] ?? [`${id}:read`]);
+  const fermata = honestFermata({ host: STAGING, scopes: m("fugue-scope-unlisted") ? scopes.filter((s) => s !== "fugue:respond") : scopes });
+  // FUG-0011 PR 4: Fugue behind Cadence, its Posts (`fuguePosts`: { slug, poll }) and the Responses each sender sent.
+  const responses = [];
+  let nextReference = 1;
   // INFRA-0007: the capture store, holding `captured` (lists of links) until CI takes them.
   const store = [...captured];
 
@@ -77,6 +93,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if ((h["content-type"] ?? "").split(";")[0].trim() !== "application/json") return new Response("Unsupported media type.\n", { status: 415 });
     const text = (await bodyOf(init)).text;
     if (url.pathname === "/chat/session") {
+      if (redeemed && m("chat-replay-sets-session")) return json(403, { error: "human", message: "refused" }, { "set-cookie": `__Host-overture-chat=v1.${"R".repeat(22)}.4102444800.${"R".repeat(43)}; HttpOnly; Secure; SameSite=Strict; Path=/`, ...overture });
       if (text !== JSON.stringify({ turnstile: "XXXX.DUMMY.TOKEN.XXXX" }) || (redeemed && !m("chat-token-replays"))) return refuse(403, "human");
       redeemed = true;
       const id = `v1.${crypto.randomUUID().replaceAll("-", "").slice(0, 22)}.4102444800.${"S".repeat(43)}`;
@@ -92,9 +109,20 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       turn = null;
     }
     if (turn === null || !Array.isArray(turn.history) || turn.history.some((e) => e.role !== "user" && e.role !== "assistant")) return new Response("Bad request.\n", { status: 400 });
-    if (!["glm-flash", "qwen-27b", "nemotron-super"].includes(turn.model)) return refuse(400, "model");
-    const events = m("chat-no-tool") ? ["text", "done"] : ["tool", "text", "done"];
-    return new Response(events.map((e) => `event: ${e}\ndata: {}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
+    // The Worker takes the Workers AI id, never the code word (callableModel, FU-825).
+    // Nemotron 3 Super is parked (FU-829): the Worker refuses it like any model it doesn't list.
+    if (!["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3.8-27b"].includes(turn.model)) return refuse(400, "model");
+    // As on real staging (FU-827): a model may answer without a Tool, and a turn can end in an error event.
+    const glm = turn.model === "@cf/zai-org/glm-4.7-flash";
+    const qwen = turn.model === "@cf/qwen/qwen3.8-27b";
+    // A model's daily cap used up (FU-846): refused 429 cap before the call, or a "cap" error event between its calls.
+    if ((qwen && (m("chat-capped") || m("chat-capped-other-fails"))) || m("chat-all-capped") || (glm && m("chat-one-capped-other-skips"))) return refuse(429, "cap");
+    // Not a cap: a network/session limit, or a model failing outright, still fails the check.
+    if (qwen && m("chat-limited")) return refuse(429, "limited");
+    if (glm && m("chat-capped-other-fails")) return refuse(500, "failed");
+    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) || (qwen && m("chat-one-capped-other-skips")) ? ["text", "done"] : qwen && (m("chat-model-error") || m("chat-capped-mid-answer")) ? ["tool", "error"] : ["tool", "text", "done"];
+    const data = (e) => (e === "error" ? JSON.stringify({ error: m("chat-capped-mid-answer") ? "cap" : "failed", message: "refused" }) : "{}");
+    return new Response(events.map((e) => `event: ${e}\ndata: ${data(e)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
   }
 
   async function mailCapture(url, init, h) {
@@ -131,7 +159,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
       authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
       // Cadence offers its bound Motifs' Public scopes (D-379): `motifs`, Echo and Tonic as staging binds them.
-      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : m("metadata-dormant-scope") ? ["antiphon:send", ...motifs.map((id) => `${id}:read`)] : motifs.map((id) => `${id}:read`),
+      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : m("metadata-dormant-scope") ? ["antiphon:send", ...scopes] : scopes,
       bearer_methods_supported: ["header"],
     };
     const headers = m("metadata-sniffable") ? { "cache-control": "public, max-age=300" } : { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
@@ -150,6 +178,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // until a Profile is published, then an answer carrying its version.
     if (call?.method === "tools/list") return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: { tools: listed().map((name) => ({ name, inputSchema: { type: "object" } })) } });
     const name = call?.params?.name;
+    if (call?.method === "tools/call" && motifs.includes("fugue") && typeof name === "string" && name.startsWith("fugue.")) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, ...fugue(name, call.params.arguments ?? {}) });
     if (call?.method === "tools/call" && (TONIC.includes(name) || (m("unknown-tool-answered") && name === "tonic.no_such_tool") || (m("owner-tool-answered") && name === "tonic.profile_versions"))) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: tonicResult() });
     const said = call?.params?.arguments?.text;
     const reply = m("echo-wrong-answer") ? said : said === "Marco" ? "Polo" : said;
@@ -161,7 +190,48 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
 
   function listed() {
     const tonic = m("tonic-tools-missing") ? TONIC.slice(1) : TONIC;
-    return ["echo.hello", "echo.say", ...tonic, ...(m("private-tool-listed") ? ["fugue.write_post"] : [])];
+    const fugueTools = motifs.includes("fugue") ? [...(m("fugue-tools-missing") ? FUGUE.slice(1) : FUGUE), ...(m("fugue-owner-listed") ? ["fugue.drafts"] : [])] : [];
+    return ["echo.hello", "echo.say", ...tonic, ...fugueTools, ...(m("private-tool-listed") ? ["fugue.write_post"] : [])];
+  }
+
+  // Fugue's answers as Cadence passes them on: a public answer's JSON text, Cadence's fixed texts for its errors.
+  function fugue(name, args) {
+    const answer = (body) => ({ result: { content: [{ type: "text", text: JSON.stringify({ about: FUGUE_ANSWER_MARK, body, licence: { name: "CC", notice: FUGUE_ANSWER_MARK, requests: "x", url: "https://example.test/l" }, source: "https://example.test/src" }) }] } });
+    const failed = { result: { content: [{ type: "text", text: "The tool failed." }], isError: true } };
+    const notFound = answer({ message: `Not here. ${FUGUE_ANSWER_MARK}` });
+    const post = fuguePosts.find((p) => p.slug === (args.post ?? args.slug));
+    if (!FUGUE.includes(name)) return m("fugue-owner-answered") && name === "fugue.drafts" ? answer({ drafts: [] }) : { error: { code: m("fugue-owner-other-code") && name === "fugue.drafts" ? -32601 : -32602, message: "unknown tool" } };
+    if (name === "fugue.latest") {
+      if (m("fugue-latest-tool-error")) return failed;
+      const items = fuguePosts.map((p) => ({ kind: "post", slug: p.slug, title: FUGUE_ANSWER_MARK, summary: FUGUE_ANSWER_MARK, feed_at: "2026-12-20T00:00:00Z" }));
+      if (m("fugue-items-no-cursor")) return answer({ items });
+      if (m("fugue-latest-extra")) return answer({ items, generation: 3 });
+      if (m("fugue-latest-cursor-empty")) return answer({ items, cursor: "" });
+      if (m("fugue-latest-cursor-number")) return answer({ items, cursor: 7 });
+      // fugue-core sets a cursor whenever a Post index exists, even when its newest page holds only unpublished entries (`fugueIndex` with no Posts).
+      return answer(fugueIndex ? { items, cursor: "c1" } : { items: [] });
+    }
+    if (name === "fugue.my_responses") return answer({ responses: responses.map((r) => ({ reference: r.reference, post: r.post, sent: 1, state: "received" })) });
+    if (name === "fugue.respond") {
+      if (m("fugue-closed")) return failed;
+      if (post === undefined) {
+        if (m("fugue-unlisted-stored")) responses.push({ reference: `ref-${nextReference++}`, post: args.post });
+        return notFound;
+      }
+      if (!m("fugue-respond-drops")) responses.push({ reference: `ref-${nextReference++}`, post: args.post });
+      if (m("fugue-respond-twice")) responses.push({ reference: `ref-${nextReference++}`, post: args.post });
+      return answer({ message: `Received. ${FUGUE_ANSWER_MARK}` });
+    }
+    if (name === "fugue.withdraw") {
+      const i = responses.findIndex((r) => r.reference === args.reference);
+      if (i >= 0 && !m("fugue-withdraw-keeps")) responses.splice(i, 1);
+      return answer({ message: `Withdrawn. ${FUGUE_ANSWER_MARK}` });
+    }
+    if (post === undefined) return notFound;
+    if (name === "fugue.react") return m("fugue-react-fails") ? failed : answer({ verified: { useful: 1 }, web: {} });
+    if (name === "fugue.read") return answer({ slug: post.slug, title: FUGUE_ANSWER_MARK, blocks: post.poll ? [{ kind: "poll", id: "p1", question: FUGUE_ANSWER_MARK, choices: [{ id: "c1", label: "yes" }] }] : [], polls: {}, reactions: {}, featured: [] });
+    if (name === "fugue.vote") return m("fugue-vote-fails") || args.poll !== "p1" ? failed : answer({ verified: { c1: 1 }, web: {} });
+    return answer({ hits: [] });
   }
   function tonicResult() {
     if (m("tonic-other-error")) return { content: [{ type: "text", text: "Internal error: kv unavailable" }], isError: true };
@@ -218,7 +288,9 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const overture = { "x-content-type-options": "nosniff" };
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
     // OVT-0007: staging's chat, wired (fakeChat below plays Overture's chat routes).
-    if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : chat(url, init, h, overture);
+    // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
+    const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };
+    if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : withAccessCookie(await chat(url, init, h, overture), access);
     if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
@@ -278,4 +350,15 @@ export function sink() {
     io: { stdout: (s) => out.stdout.push(s), stderr: (s) => out.stderr.push(s), appendSummary: (s) => out.summary.push(s) },
     all: () => [...out.stdout, ...out.stderr, ...out.summary].join("\n"),
   };
+}
+
+/**
+ * Fugue's manifest as { name, scope } pairs, read from its source: the
+ * manifest module loads Counterpoint's WASM, which plain node can't import
+ * here. Every Tool entry names a TOOL_ constant and then its required_scope.
+ */
+export function fugueTools() {
+  const src = readFileSync(new URL("../../../../../edge/workers/motif-fugue/src/domain/manifest.ts", import.meta.url), "utf8");
+  const names = Object.fromEntries([...src.matchAll(/export const (TOOL_\w+) = "([^"]+)";/g)].map((m) => [m[1], m[2]]));
+  return [...src.matchAll(/name: (TOOL_\w+),[\s\S]*?required_scope: "([^"]+)"/g)].map((m) => ({ name: names[m[1]], scope: m[2] }));
 }

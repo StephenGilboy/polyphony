@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE, sessionCookieOf, sessionLive, setCookie, signedPart } from "../../src/domain/chat/session.ts";
 
 const ID = "A".repeat(22);
-const MAC = "b".repeat(43);
+const MAC = `${"b".repeat(42)}c`;
 const VALUE = `v1.${ID}.1900000000.${MAC}`;
 
 describe("given a new chat session", () => {
@@ -32,6 +32,9 @@ describe("given a Cookie header", () => {
     ["another version", `${SESSION_COOKIE}=v2.${ID}.1900000000.${MAC}`],
     ["a short id", `${SESSION_COOKIE}=v1.${ID.slice(1)}.1900000000.${MAC}`],
     ["a short mac", `${SESSION_COOKIE}=v1.${ID}.1900000000.${MAC.slice(1)}`],
+    // FU-833: the unused low bits of the last character set (atob would ignore them).
+    ["a mac whose last character sets unused bits", `${SESSION_COOKIE}=v1.${ID}.1900000000.${MAC.slice(0, -1)}d`],
+    ["an id whose last character sets unused bits", `${SESSION_COOKIE}=v1.${ID.slice(0, -1)}B.1900000000.${MAC}`],
     ["a padded mac", `${SESSION_COOKIE}=v1.${ID}.1900000000.${MAC.slice(1)}=`],
     ["a leading-zero expiry", `${SESSION_COOKIE}=v1.${ID}.01900000000.${MAC}`],
     ["a negative expiry", `${SESSION_COOKIE}=v1.${ID}.-1.${MAC}`],

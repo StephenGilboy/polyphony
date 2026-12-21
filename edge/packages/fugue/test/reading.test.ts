@@ -8,6 +8,7 @@ import {
   type PostIndex,
   createIndexVerifyingKeys,
   indexAtLeast,
+  latestEmpty,
   latestPage,
   latestQuery,
   noteSearchRow,
@@ -270,6 +271,16 @@ describe("acceptance: the search sync", () => {
 });
 
 // ------------------------------------------------------------------ latest
+
+describe("acceptance: nothing published yet (FUG-0011)", () => {
+  it("gives an empty page in the frame, with no cursor", async () => {
+    const w = await world();
+    const empty = value(latestEmpty(w.config));
+    expect(empty.body).toEqual({ items: [] });
+    expect(Object.hasOwn(empty.body, "cursor")).toBe(false);
+    expect(empty).toMatchObject({ about: expect.any(String), source: expect.any(String), licence: expect.any(Object) });
+  });
+});
 
 describe("acceptance: the latest page carries each item's own words", () => {
   it("gives a Post's title and summary and a Note's text, tagged by kind", async () => {

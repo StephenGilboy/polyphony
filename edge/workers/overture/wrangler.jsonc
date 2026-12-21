@@ -1,6 +1,6 @@
 // Overture, the public site (D-80). Its routes are the route table's, on
 // the deploy's host and zone (D-44, D-260); production's are the home page,
-// the legal pages and /connect/assets (CAD-0005, D-369). Every request runs the Worker
+// the legal pages, /connect/assets (CAD-0005, D-369) and /chat (OVT-0007). Every request runs the Worker
 // first, so its one headers module answers everything, and the assets
 // binding serves only what the Worker asks for (FU-100's assets rule).
 // The site config is deploy config (D-104): local holds a neutral sample;
@@ -10,8 +10,8 @@
 //
 // The chat (OVT-0005, OVT-0006, wired by OVT-0007): every level declares
 // the same bindings and exports, so production carries the chat's wiring
-// from the day staging does; production routes no /chat* path until the
-// chat's release, so nothing reaches it there. ChatGuard is Overture's own
+// from the day staging does, and routes /chat* from the chat's release
+// (OVT-0007 PR 4). ChatGuard is Overture's own
 // SQLite Durable Object (exports, the same map at every level). PUBLIC_CHAT
 // is Cadence's PublicChat entrypoint in the same environment. CHAT_IP_LIMIT
 // (per network) and CHAT_SESSION_LIMIT (per session) are Rate Limiting
@@ -115,6 +115,7 @@
       "upload_source_maps": false,
       "routes": [
         { "pattern": "{{host}}/connect/assets*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },

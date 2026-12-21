@@ -1,0 +1,43 @@
+// A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
+// only over a service binding from Cadence. The issuer, the verifying keys
+// and the Owner's Library config are deploy config, never committed
+// (D-104): on staging the guard fills CADENCE_ISSUER's {{mcp-url}} with
+// Cadence's MCP URL, and the deploy puts CADENCE_VERIFYING_KEYS from the
+// claims pair (deploy/secrets.json; CAD-0002). Until they are set, every
+// call is refused. OWNER_SUBJECT_ID is the plain deploy variable
+// {{owner-subject-id}}, as Fermata reads it; unfilled, every reading Tool
+// that needs the caller answers unavailable. Repertoire serves local,
+// staging and production, but is held from every deploy
+// (development/scripts/deploy/held.json) until REP-0007 provisions it.
+//
+// Storage (REP-0003): D1 `DB` (migrations/). Local uses a synthetic id;
+// staging and production name placeholders the guard refuses to deploy
+// until REP-0007 fills them.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-motif-repertoire-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-local", "database_id": "00000000-0000-4000-8000-000000ae0003", "migrations_dir": "migrations" }],
+  "env": {
+    "staging": {
+      "name": "polyphony-motif-repertoire-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "CADENCE_ISSUER": "{{mcp-url}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
+      "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-staging", "database_id": "{{repertoire-d1-id-staging}}", "migrations_dir": "migrations" }]
+    },
+    "production": {
+      "name": "polyphony-motif-repertoire-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
+      "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-production", "database_id": "{{repertoire-d1-id-production}}", "migrations_dir": "migrations" }]
+    }
+  }
+}
