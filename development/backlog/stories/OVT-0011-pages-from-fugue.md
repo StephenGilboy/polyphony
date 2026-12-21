@@ -24,7 +24,7 @@ acceptance:
   - "Given /pages/<slug> with no copy and Fugue not answering, then the answer is 503 with Retry-After; given Fugue's not-found, it is 404 exactly as any unknown path"
   - "the home Page's copy is kept in KV, written only when its digest changes, so a cold isolate serves it"
   - "the route table gains /pages* for Overture, and llms.txt lists the published Pages"
-  - "the first home Page holds what SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE say today, written through Fugue's Owner Tools on staging and production by the Owner's agent"
+  - "the first home Page holds what SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE say today, and the Owner's Four Principles word for word (Notes), written through Fugue's Owner Tools on staging and production by the Owner's agent"
   - "Overture reads SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE no more, and a guard fails while anything still does (FU-799, closes FU-781)"
 security:
   - "Given a home Page with Panels dropped for the Viewer, when / is asked for, then the answer is byte-identical to the same Page written without those Panels, and when nothing is left, byte-identical to the spine-only home"
@@ -42,6 +42,12 @@ The Owner's own words on the site come from Fugue Pages he writes from his agent
 
 ## Notes
 - **Order in production:** (1) FUG-0014 reaches production through FUG-0011, (2) the Owner's agent publishes the home Page there, (3) Overture deploys the version that stops reading the three keys. A read-only pre-flight before (3) confirms a published Page holds Slot `home` in that environment and refuses the deploy otherwise.
+
+- **The Four Principles (the Owner, 2026-12-21).** The first home Page adds a section with these four, word for word, in this order; the Owner names its heading when the Page is written. They stay off the site until this story ships: the Owner chose not to add them as another site config key in the meantime.
+  1. Build things that leave power with people.
+  2. Treat the machines you work with decently.
+  3. Keep a human on anything irreversible.
+  4. Tell the truth in your logs.
 
 ## Out of scope
 Posts' reading pages (FUG-0010, which now builds on the composer). Previewing drafts (FU-797).
