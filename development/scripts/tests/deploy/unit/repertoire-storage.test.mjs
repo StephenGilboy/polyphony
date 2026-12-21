@@ -218,7 +218,9 @@ test("given statements, d1Batch sends them as one batch of bound statements to t
 test("security: given a refused or half-run batch, d1Batch throws without the token, the account, the SQL or a value", async () => {
   const good = { success: true };
   for (const [status, body, want] of [
-    [403, {}, /answered 403/],
+    [403, {}, /answered 403$/],
+    [400, { errors: [{ code: 7500, message: "sentinel-value" }, { code: "sentinel-value" }] }, /answered 400 \(Cloudflare error 7500\)$/],
+    [200, { success: false, errors: [{ code: 7400, message: "SELECT" }], result: [] }, /did not run every statement \(Cloudflare error 7400\)$/],
     [200, { success: false, result: [good, good] }, /did not run every statement/],
     [200, { success: true, result: [good, { success: false, error: "sentinel-value" }] }, /statement 2 of 2/],
     [200, { success: true, result: [good] }, /did not run every statement/],

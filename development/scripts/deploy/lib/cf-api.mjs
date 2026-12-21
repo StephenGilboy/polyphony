@@ -50,7 +50,8 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     /**
      * Runs [sql, params] pairs on a D1 database as one batch (D1's query
      * endpoint), each value bound. Throws unless every statement succeeded;
-     * the error names the statement's place, never its text or a value.
+     * the error names the statement's place and Cloudflare's numeric error
+     * codes, never its text or a value.
      */
     async d1Batch(id, statements) {
       const path = `/d1/database/${enc(id)}/query`;
@@ -59,12 +60,14 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ batch: statements.map(([sql, params]) => ({ sql, params })) }),
       });
-      if (!res.ok) throw new Error(`Cloudflare API POST /accounts/<account>${path} answered ${res.status}`);
-      const body = await res.json();
+      const body = await res.json().catch(() => null);
+      const codes = (Array.isArray(body?.errors) ? body.errors : []).map((e) => e?.code).filter(Number.isInteger);
+      const said = codes.length > 0 ? ` (Cloudflare error ${codes.join(", ")})` : "";
+      if (!res.ok) throw new Error(`Cloudflare API POST /accounts/<account>${path} answered ${res.status}${said}`);
       const results = Array.isArray(body?.result) ? body.result : [];
       const failed = results.findIndex((r) => r?.success !== true);
       if (body?.success !== true || results.length !== statements.length || failed >= 0) {
-        throw new Error(`Cloudflare API POST /accounts/<account>${path} did not run every statement${failed >= 0 ? ` (statement ${failed + 1} of ${statements.length})` : ""}`);
+        throw new Error(`Cloudflare API POST /accounts/<account>${path} did not run every statement${failed >= 0 ? ` (statement ${failed + 1} of ${statements.length})` : ""}${said}`);
       }
     },
     /** true when the token may list notification policies; false when Cloudflare refuses it (401, 403). */
