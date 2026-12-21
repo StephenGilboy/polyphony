@@ -1,5 +1,5 @@
 // Cadence's log lines, through @polyphony/logging (OPS-0004 PR 4b, D-305):
-// one line per request plus the Motif loader's and the registry's lines, a
+// one line per request plus the routing table's and the registry's lines, a
 // closed list of outcomes and the logger's narrow fields only. Never a token,
 // the Access assertion, a CF-Access-* header, claims, Tool arguments, an
 // error's message or anything else a client chose: the reason is built from
@@ -9,7 +9,7 @@
 import { type Logger, logger } from "@polyphony/logging";
 
 /** Lines for something Cadence can't serve past: through `problem`, so Workers Issues groups them. */
-export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_refused", "motif_manifest_failed", "registry_policy_unusable", "registry_unavailable", "limit_unavailable", "last_used_failed"] as const;
+export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_left_out", "registry_read_failed", "registry_policy_unusable", "registry_unavailable", "limit_unavailable", "last_used_failed"] as const;
 /** Every other outcome. */
 export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped", "registry_probe_failed", "motif_transition", "limited", "lockdown"] as const;
 

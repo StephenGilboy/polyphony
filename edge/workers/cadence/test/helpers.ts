@@ -5,8 +5,11 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { type AccessTestKey, TEST_ACCESS_TEAM, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
+import { type ProbeAnswer, boundProbeAnswer } from "@polyphony/counterpoint";
+import { runInDurableObject } from "cloudflare:test";
 import { env as workerEnv } from "cloudflare:workers";
 import { type CadenceOptions, createCadence } from "../src/shell/mcp.ts";
+import { MotifRegistry } from "../src/shell/registry/durable_object.ts";
 
 export const URL_MCP = "https://polyphony.test/mcp";
 
@@ -37,7 +40,52 @@ export async function assertion(overrides: Record<string, unknown> = {}): Promis
 /** A Rate Limiting stand-in that always has room. */
 export const ALLOW_ALL = Object.freeze({ limit: async (_options: { key: string }) => ({ success: true }) });
 
-/** An env for one test: the Worker's env without the TEST_* bindings, plus Motifs under MOTIF_* names. */
+/** What Cadence reads of a registry object: its snapshot. */
+export type SnapshotStub = { snapshot(): Promise<unknown> };
+export type RegistryNamespace = { getByName(name: string): SnapshotStub };
+
+const registries = workerEnv.REGISTRY as unknown as RegistryNamespace;
+
+/** Each MOTIF_* binding's raw probe answer, as the probe run takes it (no timeout: no test Motif's manifest hangs). */
+async function probeAnswers(env: Record<string, unknown>): Promise<Record<string, ProbeAnswer>> {
+  const out: Record<string, ProbeAnswer> = {};
+  for (const b of Object.keys(env).sort()) {
+    const rpc = env[b] as { manifest?: unknown } | null | undefined;
+    if (!b.startsWith("MOTIF_") || rpc === null || rpc === undefined || typeof rpc.manifest !== "function") continue;
+    try {
+      const text = await (rpc as { manifest(): Promise<unknown> }).manifest();
+      out[b] = typeof text === "string" ? boundProbeAnswer({ Answered: { text, latency_ms: 1 } }) : "TransportFailed";
+    } catch {
+      out[b] = "TransportFailed";
+    }
+  }
+  return out;
+}
+
+/**
+ * A registry object of the test's own, filled by one probe run over `env`'s
+ * Motifs the first time Cadence reads it (CAD-0007): each Motif's manifest is
+ * fetched once and judged by the real MotifRegistry with `env` as its
+ * bindings, so a test's MOTIF_* set is what the registry knows. Probe answers
+ * go straight to recordProbeRun, so the seeding writes no transition lines
+ * into a test's logs.
+ */
+export function seededRegistry(env: Record<string, unknown>, runs = 1): RegistryNamespace {
+  let seeded: Promise<SnapshotStub> | undefined;
+  const stub = () =>
+    (seeded ??= (async () => {
+      const s = registries.getByName(crypto.randomUUID());
+      const answers = await probeAnswers(env);
+      await runInDurableObject(s, (_instance: MotifRegistry, state) => {
+        const r = new MotifRegistry(state, env);
+        for (let i = 0; i < runs; i++) r.recordProbeRun(answers);
+      });
+      return s;
+    })());
+  return { getByName: () => ({ snapshot: async () => (await stub()).snapshot() }) };
+}
+
+/** An env for one test: the Worker's env without the TEST_* bindings, plus Motifs under MOTIF_* names, and a registry seeded from them (seededRegistry) unless `overrides` names one. */
 export function freshEnv(motifs: Record<string, string> = {}, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const base = workerEnv as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -47,7 +95,9 @@ export function freshEnv(motifs: Record<string, string> = {}, overrides: Record<
   // pool's real GRANT_LIMIT would refuse every second call: tests get a limiter that always allows,
   // and grant_limit.test.ts passes its own (CAD-0004).
   out["GRANT_LIMIT"] = ALLOW_ALL;
-  return { ...out, ...overrides };
+  const env = { ...out, ...overrides };
+  if (!Object.hasOwn(overrides, "REGISTRY")) env["REGISTRY"] = seededRegistry(env);
+  return env;
 }
 
 export type Harness = {

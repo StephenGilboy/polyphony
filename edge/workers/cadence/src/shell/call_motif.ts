@@ -6,7 +6,8 @@
 import { type ScopeClaims, signClaims } from "@polyphony/counterpoint";
 import { GENERIC_FAILURE, type McpCallResult, mapMotifAnswer } from "../domain/result.ts";
 import type { RequestLog } from "./log.ts";
-import { type MotifRpc, within } from "./motifs.ts";
+import type { MotifRpc } from "./motifs.ts";
+import { within } from "./within.ts";
 
 /** A call Counterpoint allowed: the Tool's name, its Motif and the claims to sign. */
 export type PreparedCall = { readonly name: string; readonly motif: string; readonly claims: ScopeClaims };

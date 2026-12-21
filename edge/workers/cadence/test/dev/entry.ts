@@ -3,7 +3,11 @@
 // deploy builds src/index.ts, and Oxlint refuses the testkit in src/.
 // Bearer tokens are testkit tokens (`testToken("owner")` and so on).
 import { testAuthority } from "@polyphony/testkit/authority";
+import worker from "../../src/index.ts";
 import { type WaitUntil, createCadence } from "../../src/shell/mcp.ts";
+
+// The registry Cadence routes from (CAD-0007), and its probe run on /__scheduled.
+export { MotifRegistry } from "../../src/index.ts";
 
 export const DEV_GRANTS = {
   owner: { scopes: "echo:read" },
@@ -16,4 +20,5 @@ export default {
   fetch(request: Request, env: Record<string, unknown>, ctx: WaitUntil): Promise<Response> {
     return cadence.fetch(request, env, ctx);
   },
+  scheduled: worker.scheduled,
 };
