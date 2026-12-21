@@ -1,7 +1,8 @@
 // The few Cloudflare API reads the deploy needs (INFRA-0004): a Worker's live
 // tag, bound resources' real names (FU-105), the workers.dev subdomain and a
 // Worker's live version ids (its preview URL, OPS-0003), and whether the job's
-// token can read notification policies (OPS-0004's pre-flight).
+// token can read notification policies (OPS-0004's pre-flight). And its one
+// write: a batch of bound statements on a D1 database (staging's seed, REP-0007).
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
 import { liveSourceFrom, liveTagFrom } from "./workers.mjs";
@@ -45,6 +46,26 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
     },
     async d1Name(id) {
       return (await get(`/d1/database/${enc(id)}`))?.result?.name ?? null;
+    },
+    /**
+     * Runs [sql, params] pairs on a D1 database as one batch (D1's query
+     * endpoint), each value bound. Throws unless every statement succeeded;
+     * the error names the statement's place, never its text or a value.
+     */
+    async d1Batch(id, statements) {
+      const path = `/d1/database/${enc(id)}/query`;
+      const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ batch: statements.map(([sql, params]) => ({ sql, params })) }),
+      });
+      if (!res.ok) throw new Error(`Cloudflare API POST /accounts/<account>${path} answered ${res.status}`);
+      const body = await res.json();
+      const results = Array.isArray(body?.result) ? body.result : [];
+      const failed = results.findIndex((r) => r?.success !== true);
+      if (body?.success !== true || results.length !== statements.length || failed >= 0) {
+        throw new Error(`Cloudflare API POST /accounts/<account>${path} did not run every statement${failed >= 0 ? ` (statement ${failed + 1} of ${statements.length})` : ""}`);
+      }
     },
     /** true when the token may list notification policies; false when Cloudflare refuses it (401, 403). */
     async canReadNotificationPolicies() {
