@@ -155,10 +155,15 @@ export function capValues(outcomes: readonly ReadOutcome[], maxBytes: number): R
 /** One kept Panel that has a read, as the page read answers it. */
 export type PanelReadAnswer = { readonly section: number; readonly key: string } & ReadOutcome;
 
-/** What the page read answers. With no `plan`, no Motif was contacted. */
+/** Why a page or a source wasn't planned at all: no Motif was contacted. */
+export type NotServed = { readonly problem: "bad_request" | "unavailable"; readonly lockdown?: "off" } | { readonly lockdown: "on" | "unknown" };
+
+/** What readSource answers: a source that is hidden, unknown or malformed is the one `not_found`; otherwise its Motif's state, also when its Copy was fresh. */
+export type SourceReadAnswer = NotServed | { readonly lockdown: "off"; readonly plan: "not_found" } | ({ readonly lockdown: "off"; readonly state: MotifState; readonly key: string } & ReadOutcome);
+
+/** What readPage answers. */
 export type PageReadAnswer =
-  | { readonly problem: "bad_request" | "unavailable"; readonly lockdown?: "off" }
-  | { readonly lockdown: "on" | "unknown" }
+  | NotServed
   | {
       readonly lockdown: "off";
       readonly plan: PagePlan;
