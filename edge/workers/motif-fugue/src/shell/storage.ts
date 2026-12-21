@@ -1,5 +1,7 @@
 // Fugue's storage (FUG-0003): R2 `POSTS` (`index/current`, the signed Post
-// index, and `posts/<sha256>`, each Post version's text) and D1 `DB` (the
+// index, and `posts/<sha256>`, each Post version's text; FUG-0014's
+// `pages/index/current`, the signed Page index, and `pages/<sha256>`, each
+// Page version's text) and D1 `DB` (the
 // tables in migrations/). Every query is parameterised and every read has
 // a LIMIT. Nothing here decides what is published: every value read goes
 // to fugue-core (through @polyphony/fugue), which checks it again.
@@ -12,14 +14,17 @@ import {
   type Environment,
   type FeedEntryWire,
   type IndexVerifyingKeys,
+  type PageIndex,
   type PostIndex,
+  type Result,
   indexAtLeast,
+  verifyPageIndex,
   verifyPostIndex,
 } from "@polyphony/fugue";
 
 /** The index as the Owner's Tools build on it: verified, with the stored object's etag for the swap. */
-export type OwnerIndexRead =
-  | { readonly kind: "ok"; readonly index: PostIndex; readonly etag: string; readonly floor: number }
+export type OwnerIndexRead<I = PostIndex> =
+  | { readonly kind: "ok"; readonly index: I; readonly etag: string; readonly floor: number }
   | { readonly kind: "none"; readonly floor: number }
   | { readonly kind: "unavailable"; readonly reason: string };
 import { reasonOf } from "../domain/tools.ts";
@@ -52,6 +57,22 @@ export interface Queue {
 }
 
 export const INDEX_KEY = "index/current";
+/** The signed Page index (FUG-0014): its own key and floor, beside the Post index. */
+export const PAGE_INDEX_KEY = "pages/index/current";
+
+/** What the Owner writes: a Post or a Page (FUG-0014). */
+export type Writing = "post" | "page";
+
+/** Where each kind of writing lives. Fixed names only: nothing here comes from a caller. */
+const STORES = {
+  post: { index: INDEX_KEY, floor: "index_state", drafts: "post_drafts", history: "post_history" },
+  page: { index: PAGE_INDEX_KEY, floor: "page_index_state", drafts: "page_drafts", history: "page_history" },
+} as const;
+
+/** The R2 key of a Page version's text (64 hex characters, so never `index/current`). */
+export function pageKey(version: string): string {
+  return `pages/${version}`;
+}
 
 /** The R2 key of a Post version's text. */
 export function postKey(version: string): string {
@@ -106,9 +127,9 @@ export class FugueStore {
    * yet. Undefined, never "no floor", for a missing row, a D1 error or a
    * value that isn't a generation: the caller fails closed.
    */
-  async floor(): Promise<number | undefined> {
+  async floor(w: Writing = "post"): Promise<number | undefined> {
     try {
-      const row = await this.db.prepare("SELECT generation FROM index_state WHERE id = 1 LIMIT 1").first<{ generation: unknown }>();
+      const row = await this.db.prepare(`SELECT generation FROM ${STORES[w].floor} WHERE id = 1 LIMIT 1`).first<{ generation: unknown }>();
       return row !== null && isGeneration(row.generation) ? row.generation : undefined;
     } catch {
       return undefined;
@@ -116,9 +137,9 @@ export class FugueStore {
   }
 
   /** Raises the floor to `generation` (never lowers it). False if the write failed. */
-  async raiseFloor(generation: number): Promise<boolean> {
+  async raiseFloor(generation: number, w: Writing = "post"): Promise<boolean> {
     try {
-      await this.db.prepare("UPDATE index_state SET generation = max(generation, ?1) WHERE id = 1").bind(generation).run();
+      await this.db.prepare(`UPDATE ${STORES[w].floor} SET generation = max(generation, ?1) WHERE id = 1`).bind(generation).run();
       return true;
     } catch {
       return false;
@@ -377,25 +398,46 @@ export class FugueStore {
    * no Owner Tool acts on it.
    */
   async ownerIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<OwnerIndexRead> {
+    return this.#ownerRead("post", (text, floor) => verifyPostIndex(text, keys, environment, floor));
+  }
+
+  /** The Page index a Page publish builds on (FUG-0014): read and verified exactly as `ownerIndex`, against the Page index's own floor. */
+  async ownerPageIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<OwnerIndexRead<PageIndex>> {
+    return this.#ownerRead("page", (text, floor) => verifyPageIndex(text, keys, environment, floor));
+  }
+
+  async #ownerRead<I>(w: Writing, verify: (text: string, floor: number) => Promise<Result<I>>): Promise<OwnerIndexRead<I>> {
     let o: { text(): Promise<string>; readonly etag: string } | null;
     let text: string | undefined;
     try {
-      o = await this.posts.get(INDEX_KEY);
+      o = await this.posts.get(STORES[w].index);
       text = o === null ? undefined : await o.text();
     } catch {
       return { kind: "unavailable", reason: "storage" };
     }
-    const floor = await this.floor();
+    const floor = await this.floor(w);
     if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
     if (o === null || text === undefined) return floor === 0 ? { kind: "none", floor } : { kind: "unavailable", reason: "index-missing" };
-    const verified = await verifyPostIndex(text, keys, environment, floor);
+    const verified = await verify(text, floor);
     if (!verified.ok) return { kind: "unavailable", reason: `index:${reasonOf(verified.error)}` };
     return { kind: "ok", index: verified.value, etag: o.etag, floor };
   }
 
+
   /** Stores a Post version's text under its hash; always written, so a racing withdraw can't leave a listed version missing. */
   async putPost(version: string, text: string): Promise<void> {
     await this.posts.put(postKey(version), text);
+  }
+
+  /** Stores a Page version's text under its hash (FUG-0014), always, as `putPost`. */
+  async putPage(version: string, text: string): Promise<void> {
+    await this.posts.put(pageKey(version), text);
+  }
+
+  /** A Page version's stored text, or undefined. */
+  async pageText(version: string): Promise<string | undefined> {
+    const o = await this.posts.get(pageKey(version));
+    return o === null ? undefined : o.text();
   }
 
   /**
@@ -403,22 +445,22 @@ export class FugueStore {
    * one read (`etag`), or, with none read, only if there still is none
    * (create-only, `If-None-Match: *`). False when another write won.
    */
-  async swapIndex(text: string, etag: string | undefined): Promise<boolean> {
+  async swapIndex(text: string, etag: string | undefined, w: Writing = "post"): Promise<boolean> {
     const onlyIf = etag === undefined ? new Headers({ "If-None-Match": "*" }) : { etagMatches: etag };
-    return (await this.posts.put(INDEX_KEY, text, { onlyIf })) !== null;
+    return (await this.posts.put(STORES[w].index, text, { onlyIf })) !== null;
   }
 
   /** Records that `version` of `slug` was listed by `generation` at `at` (unsigned history, D-232). */
-  async recordListed(slug: string, version: string, at: number, generation: number): Promise<void> {
+  async recordListed(slug: string, version: string, at: number, generation: number, w: Writing = "post"): Promise<void> {
     await this.db
-      .prepare("INSERT INTO post_history (slug, version, published_at, generation) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING")
+      .prepare(`INSERT INTO ${STORES[w].history} (slug, version, published_at, generation) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING`)
       .bind(slug, version, at, generation)
       .run();
   }
 
   /** Drops `slug`'s draft only if it is still `version` (a newer draft stays). */
-  async dropDraftIf(slug: string, version: string): Promise<void> {
-    await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 AND body_sha256 = ?2").bind(slug, version).run();
+  async dropDraftIf(slug: string, version: string, w: Writing = "post"): Promise<void> {
+    await this.db.prepare(`DELETE FROM ${STORES[w].drafts} WHERE slug = ?1 AND body_sha256 = ?2`).bind(slug, version).run();
   }
 
   /** `slug`'s history rows, newest first, at most `limit`. */
@@ -445,10 +487,10 @@ export class FugueStore {
   // ------------------------------------------------- the Owner's drafts (FUG-0004)
 
   /** Stores `body` (the core's canonical text) as `slug`'s draft, replacing any earlier one. */
-  async putDraft(slug: string, body: string, version: string, at: number): Promise<void> {
+  async putDraft(slug: string, body: string, version: string, at: number, w: Writing = "post"): Promise<void> {
     await this.db
       .prepare(
-        "INSERT INTO post_drafts (slug, body, body_sha256, updated_at) VALUES (?1, ?2, ?3, ?4) " +
+        `INSERT INTO ${STORES[w].drafts} (slug, body, body_sha256, updated_at) VALUES (?1, ?2, ?3, ?4) ` +
           "ON CONFLICT (slug) DO UPDATE SET body = excluded.body, body_sha256 = excluded.body_sha256, updated_at = excluded.updated_at",
       )
       .bind(slug, body, version, at)
@@ -456,23 +498,23 @@ export class FugueStore {
   }
 
   /** `slug`'s stored draft text, or undefined. The stored hash is never trusted: the core hashes the text again. */
-  async draft(slug: string): Promise<string | undefined> {
-    const r = await this.db.prepare("SELECT body FROM post_drafts WHERE slug = ?1 LIMIT 1").bind(slug).first<{ body: unknown }>();
+  async draft(slug: string, w: Writing = "post"): Promise<string | undefined> {
+    const r = await this.db.prepare(`SELECT body FROM ${STORES[w].drafts} WHERE slug = ?1 LIMIT 1`).bind(slug).first<{ body: unknown }>();
     return r !== null && typeof r.body === "string" ? r.body : undefined;
   }
 
   /** At most `limit` drafts' slugs, stored versions and times, by slug. */
-  async drafts(limit: number): Promise<{ slug: string; version: string; updated_at: number }[]> {
+  async drafts(limit: number, w: Writing = "post"): Promise<{ slug: string; version: string; updated_at: number }[]> {
     const r = await this.db
-      .prepare("SELECT slug, body_sha256 AS version, updated_at FROM post_drafts ORDER BY slug LIMIT ?1")
+      .prepare(`SELECT slug, body_sha256 AS version, updated_at FROM ${STORES[w].drafts} ORDER BY slug LIMIT ?1`)
       .bind(limit)
       .all<{ slug: string; version: string; updated_at: number }>();
     return r.results;
   }
 
   /** Deletes `slug`'s draft. Whether there was one. */
-  async discardDraft(slug: string): Promise<boolean> {
-    const r = await this.db.prepare("DELETE FROM post_drafts WHERE slug = ?1 RETURNING slug").bind(slug).all<{ slug: string }>();
+  async discardDraft(slug: string, w: Writing = "post"): Promise<boolean> {
+    const r = await this.db.prepare(`DELETE FROM ${STORES[w].drafts} WHERE slug = ?1 RETURNING slug`).bind(slug).all<{ slug: string }>();
     return r.results.length > 0;
   }
 

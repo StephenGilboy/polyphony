@@ -27,6 +27,9 @@ export const FUGUE_D1_CHECK = Object.freeze({
     "post_drafts",
     "post_history",
     "sends",
+    "page_drafts",
+    "page_history",
+    "page_index_state",
   ]),
   indexes: Object.freeze([
     "feed_log_post",

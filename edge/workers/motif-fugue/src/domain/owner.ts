@@ -6,11 +6,17 @@
 // draft is fugue-core's (checkDraft, postDiff, isOwner); the shell only
 // reads and writes D1 and R2.
 import type { ToolResult } from "@polyphony/counterpoint";
-import type { BindingError, CheckedDraft, PostDiff, PushToFeed, Result } from "@polyphony/fugue";
+import type { BindingError, CheckedDraft, PageDiff, PostDiff, PushToFeed, Result, SlotWord } from "@polyphony/fugue";
 import { type CallAnswer, MAX_ARGS_BYTES, type ParsedArgs, refusedFor, utf8Length } from "./call.ts";
 import {
   OWNER_TOOLS,
   TOOL_DISCARD_DRAFT,
+  TOOL_DISCARD_PAGE_DRAFT,
+  TOOL_DRAFT_PAGE,
+  TOOL_PAGES,
+  TOOL_PUBLISH_PAGE,
+  TOOL_SHOW_PAGE_DRAFT,
+  TOOL_UNPUBLISH_PAGE,
   TOOL_DRAFTS,
   TOOL_DRAFT_POST,
   TOOL_POST_VERSIONS,
@@ -23,14 +29,14 @@ import {
 import { INTERNAL, UNAVAILABLE, okAnswer, reasonOf } from "./tools.ts";
 
 /**
- * The largest arguments fugue.draft_post takes: 256 KiB of UTF-8, Cadence's
+ * The largest arguments fugue.draft_post and fugue.draft_page take: 256 KiB of UTF-8, Cadence's
  * own request cap (nothing larger can reach Fugue). Every other Tool keeps
  * the template's 64 KiB. Tool names are public, so the bound reveals nothing.
  */
 export const MAX_DRAFT_ARGS_BYTES = 256 * 1024;
 
 export function maxArgsBytes(tool: unknown): number {
-  return tool === TOOL_DRAFT_POST ? MAX_DRAFT_ARGS_BYTES : MAX_ARGS_BYTES;
+  return tool === TOOL_DRAFT_POST || tool === TOOL_DRAFT_PAGE ? MAX_DRAFT_ARGS_BYTES : MAX_ARGS_BYTES;
 }
 
 /**
@@ -55,7 +61,15 @@ export type OwnerArgs =
   | { readonly tool: typeof TOOL_SHOW_DRAFT | typeof TOOL_DISCARD_DRAFT | typeof TOOL_POST_VERSIONS; readonly slug: string }
   | { readonly tool: typeof TOOL_PUBLISH_POST; readonly slug: string; readonly version: string; readonly replaces: number; readonly push: PushToFeed }
   | { readonly tool: typeof TOOL_UNPUBLISH_POST; readonly slug: string; readonly replaces: number }
-  | { readonly tool: typeof TOOL_RESTORE_VERSION | typeof TOOL_WITHDRAW_VERSION; readonly slug: string; readonly version: string };
+  | { readonly tool: typeof TOOL_RESTORE_VERSION | typeof TOOL_WITHDRAW_VERSION; readonly slug: string; readonly version: string }
+  /** `text`: the Page document, serialised once for the core (never parsed here), as fugue.draft_post's. */
+  | { readonly tool: typeof TOOL_DRAFT_PAGE; readonly text: string }
+  | { readonly tool: typeof TOOL_PAGES }
+  | { readonly tool: typeof TOOL_DISCARD_PAGE_DRAFT; readonly slug: string }
+  /** `slot`: undefined keeps the Page's Slot (no argument). */
+  | { readonly tool: typeof TOOL_SHOW_PAGE_DRAFT; readonly slug: string; readonly slot: SlotWord | undefined }
+  | { readonly tool: typeof TOOL_PUBLISH_PAGE; readonly slug: string; readonly version: string; readonly replaces: number; readonly slot: SlotWord | undefined }
+  | { readonly tool: typeof TOOL_UNPUBLISH_PAGE; readonly slug: string; readonly replaces: number };
 
 function plainObject(v: unknown): v is Readonly<Record<string, unknown>> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
@@ -126,9 +140,40 @@ export function parseOwnerArgs(tool: string, argsJson: string, slugCap: number |
       const { slug, version } = args;
       return only(args, ["slug", "version"]) && slugFits(slug, slugCap) && isVersion(version) ? { ok: true, value: { tool, slug, version } } : { ok: false };
     }
+    case TOOL_DRAFT_PAGE: {
+      const page = args["page"];
+      if (!only(args, ["page"]) || !plainObject(page)) return { ok: false };
+      return { ok: true, value: { tool, text: JSON.stringify(page) } };
+    }
+    case TOOL_PAGES:
+      return only(args, []) ? { ok: true, value: { tool } } : { ok: false };
+    case TOOL_DISCARD_PAGE_DRAFT: {
+      const slug = args["slug"];
+      return only(args, ["slug"]) && slugFits(slug, slugCap) ? { ok: true, value: { tool, slug } } : { ok: false };
+    }
+    case TOOL_SHOW_PAGE_DRAFT: {
+      const { slug, slot } = args;
+      if (!within(args, ["slug", "slot"], ["slot"]) || !slugFits(slug, slugCap) || !isSlotWord(slot)) return { ok: false };
+      return { ok: true, value: { tool, slug, slot } };
+    }
+    case TOOL_PUBLISH_PAGE: {
+      const { slug, version, replaces, slot } = args;
+      if (!within(args, ["slug", "version", "replaces", "slot"], ["slot"])) return { ok: false };
+      if (!slugFits(slug, slugCap) || !isVersion(version) || !isGeneration(replaces) || !isSlotWord(slot)) return { ok: false };
+      return { ok: true, value: { tool, slug, version, replaces, slot } };
+    }
+    case TOOL_UNPUBLISH_PAGE: {
+      const { slug, replaces } = args;
+      return only(args, ["slug", "replaces"]) && slugFits(slug, slugCap) && isGeneration(replaces) ? { ok: true, value: { tool, slug, replaces } } : { ok: false };
+    }
     default:
       return { ok: false };
   }
+}
+
+/** A Slot argument: absent, or exactly one of the words fugue-core reads (`home`, `none`); anything else reads nothing. */
+function isSlotWord(slot: unknown): slot is SlotWord | undefined {
+  return slot === undefined || slot === "home" || slot === "none";
 }
 
 function slugFits(slug: unknown, slugCap: number | undefined): slug is string {
@@ -184,12 +229,12 @@ export type OwnerAnswer = { readonly result: ToolResult; readonly reason: string
 const NOT_FOUND_ANSWER = okAnswer({ done: false, refusal: "not_found" });
 
 /** The diff, or null with `served_unavailable` when the published Post couldn't be read to diff against. */
-function against(diff: PostDiff | null): { diff: PostDiff | null; served_unavailable?: true } {
+function against(diff: PostDiff | PageDiff | null): { diff: PostDiff | PageDiff | null; served_unavailable?: true } {
   return diff === null ? { diff: null, served_unavailable: true } : { diff };
 }
 
 /** fugue.draft_post: stored, with its diff (`reason` says why there is none, for the log). */
-export function draftAnswer(draft: CheckedDraft, diff: PostDiff | null, reason: string | null): OwnerAnswer {
+export function draftAnswer(draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null): OwnerAnswer {
   return { result: okAnswer({ stored: true, slug: draft.slug, version: draft.version, ...against(diff) }), reason };
 }
 
@@ -207,21 +252,28 @@ const VERSION_SHAPE = /^[0-9a-f]{64}$/;
 export type DraftRow = { readonly slug: string; readonly version: string; readonly updated_at: number };
 
 /**
+ * Draft rows as they may be listed. A row planted in D1 could put any text
+ * in front of the Owner's agent: only a slug's shape and a version's shape
+ * are ever listed.
+ */
+export function listedDrafts(rows: readonly DraftRow[]): DraftRow[] {
+  return rows
+    .filter((r) => SLUG_SHAPE.test(r.slug) && VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.updated_at))
+    .map((r) => ({ slug: r.slug, version: r.version, updated_at: r.updated_at }));
+}
+
+/**
  * fugue.drafts: the stored drafts' slugs, versions and times, by slug;
  * `more` when there are more than listed. Versions are as stored:
  * fugue.show_draft and publishing check the text again.
  */
 export function draftsAnswer(rows: readonly DraftRow[], more: boolean): OwnerAnswer {
-  // A row planted in D1 could put any text in front of the Owner's agent:
-  // only a slug's shape and a version's shape are ever listed.
-  const drafts = rows
-    .filter((r) => SLUG_SHAPE.test(r.slug) && VERSION_SHAPE.test(r.version) && Number.isSafeInteger(r.updated_at))
-    .map((r) => ({ slug: r.slug, version: r.version, updated_at: r.updated_at }));
+  const drafts = listedDrafts(rows);
   return { result: okAnswer(more ? { drafts, more: true } : { drafts }), reason: null };
 }
 
 /** fugue.show_draft: the draft checked again, with its diff. */
-export function showDraftAnswer(draft: CheckedDraft, diff: PostDiff | null, reason: string | null): OwnerAnswer {
+export function showDraftAnswer(draft: CheckedDraft, diff: PostDiff | PageDiff | null, reason: string | null): OwnerAnswer {
   return { result: okAnswer({ slug: draft.slug, version: draft.version, ...against(diff) }), reason };
 }
 
