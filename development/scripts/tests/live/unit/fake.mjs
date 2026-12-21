@@ -115,8 +115,13 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // As on real staging (FU-827): a model may answer without a Tool, and a turn can end in an error event.
     const glm = turn.model === "@cf/zai-org/glm-4.7-flash";
     const qwen = turn.model === "@cf/qwen/qwen3.8-27b";
-    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) ? ["text", "done"] : qwen && m("chat-model-error") ? ["tool", "error"] : ["tool", "text", "done"];
-    const data = (e) => (e === "error" ? JSON.stringify({ error: "cap", message: "refused" }) : "{}");
+    // A model's daily cap used up (FU-846): refused 429 cap before the call, or a "cap" error event between its calls.
+    if ((qwen && (m("chat-capped") || m("chat-capped-other-fails"))) || m("chat-all-capped") || (glm && m("chat-one-capped-other-skips"))) return refuse(429, "cap");
+    // Not a cap: a network/session limit, or a model failing outright, still fails the check.
+    if (qwen && m("chat-limited")) return refuse(429, "limited");
+    if (glm && m("chat-capped-other-fails")) return refuse(500, "failed");
+    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) || (qwen && m("chat-one-capped-other-skips")) ? ["text", "done"] : qwen && (m("chat-model-error") || m("chat-capped-mid-answer")) ? ["tool", "error"] : ["tool", "text", "done"];
+    const data = (e) => (e === "error" ? JSON.stringify({ error: m("chat-capped-mid-answer") ? "cap" : "failed", message: "refused" }) : "{}");
     return new Response(events.map((e) => `event: ${e}\ndata: ${data(e)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
   }
 
