@@ -56,6 +56,14 @@ pub const MAX_REVISION: i64 = (1 << 53) - 1;
 /// dropped (a republished Post must not be new to the Feed), so this is a
 /// ceiling on Posts ever unpublished, separate from [`MAX_INDEX_POSTS`].
 pub const MAX_INDEX_UNPUBLISHED: usize = 10_000;
+/// The most Pages one Page index lists (FUG-0014).
+pub const MAX_INDEX_PAGES: usize = 1_000;
+/// The most unpublished records one Page index keeps: like
+/// [`MAX_INDEX_UNPUBLISHED`], never dropped, so a republished Page can't go
+/// back a revision.
+pub const MAX_INDEX_PAGES_UNPUBLISHED: usize = 1_000;
+/// The most characters in a Slot's name (FUG-0014).
+pub const MAX_SLOT_CHARS: usize = 16;
 /// The largest Post index generation: 2^53 − 1, like [`MAX_REVISION`], so the
 /// wasm binding and D1 read it exactly.
 pub const MAX_GENERATION: i64 = (1 << 53) - 1;
@@ -274,6 +282,33 @@ pub const MAX_INDEX_BYTES: usize = object(
         ),
 );
 
+/// The most bytes in a Page index's JSON (FUG-0014), derived from the
+/// limits above: `generation`, every listed Page with its Slot, and every
+/// unpublished record.
+pub const MAX_PAGE_INDEX_BYTES: usize = object(
+    field("environment", 2 + 10)
+        + field("generation", INT)
+        + field(
+            "pages",
+            array(
+                MAX_INDEX_PAGES,
+                object(
+                    field("slug", SLUG)
+                        + field("version", HASH)
+                        + field("revision", INT)
+                        + field("slot", 2 + MAX_SLOT_CHARS),
+                ),
+            ),
+        )
+        + field(
+            "unpublished",
+            array(
+                MAX_INDEX_PAGES_UNPUBLISHED,
+                object(field("slug", SLUG) + field("revision", INT)),
+            ),
+        ),
+);
+
 const RESPONSE_KIND: usize = 2 + 10;
 
 /// The most bytes in a Response's JSON, derived from the limits above.
@@ -423,6 +458,8 @@ const _: () = assert!(MAX_NOTE_BYTES < MAX_POST_BYTES);
 const _: () = assert!(MAX_POST_BYTES < 32 * 1024 * 1024);
 const _: () = assert!(MAX_PAGE_BYTES <= MAX_POST_BYTES);
 const _: () = assert!(MAX_INDEX_BYTES < 32 * 1024 * 1024);
+const _: () = assert!(MAX_PAGE_INDEX_BYTES < MAX_INDEX_BYTES);
+const _: () = assert!(MAX_SLOT_CHARS <= MAX_SLUG_CHARS);
 const _: () = assert!(MAX_CONFIG_BYTES < 64 * 1024);
 const _: () = assert!(MAX_GENERATION < (1 << 53));
 const _: () = assert!(MAX_SEQ < (1 << 53));

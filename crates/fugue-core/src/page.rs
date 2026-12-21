@@ -9,7 +9,8 @@
 //! path and a rule; a Panel Block's refusal never echoes what it wrote.
 
 use counterpoint::{
-    PageBlock, PageBlocks, PagePlace, PanelArgs, PanelBlockRefusal, PanelVocabulary,
+    CounterpointError, PageBlock, PageBlocks, PagePlace, PanelArgs, PanelBlockRefusal,
+    PanelVocabulary, check_page_blocks,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -228,8 +229,27 @@ pub fn check_page(bytes: &[u8]) -> Result<SitePage, Vec<FugueError>> {
     let mut p = Problems::new();
     let page = page_fields(&mut p, &root);
     match page {
-        Some(page) if p.is_empty() => Ok(page),
+        Some(page) if p.is_empty() => {
+            // Counterpoint's own check over the Page Blocks as planned, so a
+            // rule added there alone still reaches a draft and a publish.
+            check_page_blocks(&page.page_blocks(PagePlace::Path))
+                .map_err(|e| vec![counterpoint_refusal(&e)])?;
+            Ok(page)
+        }
         _ => Err(p.into_vec()),
+    }
+}
+
+/// Counterpoint's refusal of a Page's Blocks as Fugue's finding: the Block's
+/// path and a fixed rule, never a value.
+fn counterpoint_refusal(e: &CounterpointError) -> FugueError {
+    match e {
+        CounterpointError::InvalidPanelBlock { at, why } => FugueError::new(
+            index("$.blocks", usize::try_from(*at).unwrap_or(usize::MAX)),
+            panel_rule(*why),
+        ),
+        CounterpointError::TooManyPageBlocks { .. } => FugueError::new("$.blocks", Rule::TooMany),
+        _ => FugueError::new("$.blocks", Rule::UnknownPanelKind),
     }
 }
 
@@ -417,6 +437,10 @@ pub struct PageDiff {
     pub fields: Vec<FieldChange>,
     /// The Blocks and Panels added, removed or changed, each printed.
     pub blocks: Vec<BlockChange>,
+    /// The Slots publishing it would move (FUG-0014 PR 2a): empty from
+    /// [`page_diff`], filled by
+    /// [`page_publish_diff`](crate::page_publish_diff).
+    pub slots: Vec<crate::page_index::SlotChange>,
 }
 
 fn page_fields_changed(served: Option<&SitePage>, draft: &SitePage) -> Vec<FieldChange> {
@@ -460,5 +484,6 @@ pub fn page_diff(served: Option<&SitePage>, draft: &SitePage) -> PageDiff {
         status,
         fields: page_fields_changed(served, draft),
         blocks: block_changes(a, draft.blocks(), &page_item_markdown),
+        slots: Vec::new(),
     }
 }
