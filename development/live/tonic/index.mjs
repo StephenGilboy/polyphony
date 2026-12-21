@@ -16,8 +16,10 @@ import { rpcOf } from "../cadence/index.mjs";
 
 /** Tonic's Tools (edge/packages/tonic/src/domain/manifest.ts; the unit test pins them). */
 export const TONIC_TOOLS = Object.freeze(["tonic.contact", "tonic.profile", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.skills", "tonic.work_history"]);
-/** Every Tool a Public Grant may see on staging: Echo's and Tonic's (the unit test pins both against the manifests). */
-export const PUBLIC_TOOLS = Object.freeze(["echo.hello", "echo.say", ...TONIC_TOOLS]);
+/** Fugue's Public Tools (FUG-0011: Fugue is deployed on staging; edge/workers/motif-fugue/src/domain/manifest.ts, the unit test pins them). */
+export const FUGUE_PUBLIC_TOOLS = Object.freeze(["fugue.latest", "fugue.my_responses", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"]);
+/** Every Tool a Public Grant may see on staging: Echo's, Tonic's and Fugue's Public ones (the unit test pins them against the manifests). */
+export const PUBLIC_TOOLS = Object.freeze(["echo.hello", "echo.say", ...TONIC_TOOLS, ...FUGUE_PUBLIC_TOOLS]);
 // A Profile version: SHA-256 of the canonical bytes, 43 base64url characters (profileVersionFromDigest).
 const VERSION_RE = /^[A-Za-z0-9_-]{43}$/;
 const CADENCE_METADATA = "/.well-known/oauth-protected-resource/mcp";
@@ -44,14 +46,14 @@ const jsonOf = (res) => {
 };
 
 /** A 2026-07-28 request to /mcp with the method and name headers Cadence reads. */
-function mcp(ctx, token, method, params, name) {
+export function mcp(ctx, token, method, params, name) {
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "polyphony-live-checks", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} } } });
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}`, "mcp-protocol-version": "2026-07-28", "mcp-method": method, ...(name === undefined ? {} : { "mcp-name": name }) };
   return ctx.http.request(ctx.url("/mcp"), { method: "POST", headers, body, withAccess: true });
 }
 
 /** Signs in once for the run, then sends one MCP request; its JSON-RPC message, with the body registered as a secret first. */
-async function signedCall(ctx, method, params, name) {
+export async function signedCall(ctx, method, params, name) {
   const signed = await signInOnce(ctx);
   if (!signed.ok) return { ok: false, detail: `the sign-in failed: ${signed.detail}` };
   const res = await mcp(ctx, signed.accessToken, method, params, name);

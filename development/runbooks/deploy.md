@@ -75,7 +75,7 @@ Prevent self-review stops Stephen approving a run he started (a direct push, a m
 
 A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging) and says so; the list must name only Workers that exist, or the deploy stops.
 
-Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage or secrets don't exist yet: Fugue, until FU-360 provisions its D1 database and R2 bucket, fills its database ids and delivers its secrets. The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
+Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage, secrets or config don't exist yet: today Antiphon (Fugue left the list in FUG-0011 PR 4, see "Fugue's release" below). The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
 
 ## D1 migrations, prepared storage and Fermata (FER-0004)
 
@@ -115,6 +115,24 @@ The bootstrap makes `POLYPHONY_CLAIMS_SEED` once (32 random bytes, never shown) 
 Overture's site config is the variable `POLYPHONY_OVERTURE_SITE` in `staging` and `production` (FU-480, D-104): one JSON object, your words, set in the bootstrap config's `variables.<env>` and written by the next bootstrap run: `{"description":"...","examples":["...", ...],"jurisdiction":"...","contact":"https://...","links":[{"label":"...","href":"https://..."}],"hsts":"on"}`. `links` and `hsts` may be left out (no links; HSTS on, D-262). The site's name, the Owner's display name and the licence come from the identity config as before. The job refuses to start without it, or with a value Overture would refuse (`refusing to run: POLYPHONY_OVERTURE_SITE: Overture refuses <member>`), whenever it deploys Overture; the guard writes each member into Overture's vars. Without it Overture answers 503 on every page but the page shell's assets (FU-740).
 
 A bump of `@cloudflare/workers-oauth-provider` is its own reviewed change: its PR reads the library's CHANGELOG for upgrade notes, and one that asks for an atomic cutover (as 1.4.2's did from 1.4.1 or earlier) deploys Fermata in one step, never as a gradual rollout.
+
+## Fugue's release (FUG-0011)
+
+FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`) at every level, so its merge deploys Fugue to staging, and its production run to production. Fugue has no route (D-02): it is reached only through Cadence.
+
+**Before you merge PR 4.** `POLYPHONY_FUGUE_CONFIG` is set for `staging` and `production` (`development/self-hosting.md`), and `development/scripts/deploy/fugue-config-check.sh` reports no gap for either. `development/scripts/numbers.sh index followups --open --release FUG-0011` lists nothing. No other production approval is waiting (approvals strand when newer commits pass staging), and `main` merges hold until this run finishes.
+
+**Staging, after the merge.** The job applies Fugue's D1 migrations, deploys Fugue before Cadence, and writes the claims pair to Cadence, Tonic, Echo and Fugue (Fugue's verifier is new, so the whole pair is rewritten, D-332). Readers' Responses are open on staging (`FUGUE_RESPONSES` `open`). `staging-live` then runs `fugue.scope-advertised`; the nightly adds `fugue.tools-listed`, `fugue.owner-tools-hidden`, `fugue.latest` and `fugue.responses` (`development/live/fugue/`). Until you publish a staging Post, `fugue.responses` sends one Response to a slug no Post has and expects Fugue's not-found answer; once a Post exists, it sends a Response, lists it, withdraws it, reacts, and votes if the Post has a Poll. The Response is gone afterwards, but the check's own Reaction (and Vote) stays on that Post's counts: one each, the same every night, from the nightly's sign-in.
+
+**Production.** Approve the run as usual. It applies Fugue's migrations, deploys Fugue before Cadence, and rewrites the claims pair to Cadence, Tonic and Fugue, so Tonic calls that land during the rewrite fail (as in "Production's claims pair"). Readers' Tools are closed (`FUGUE_RESPONSES` `closed`, D-389). The smoke check `production.metadata` now expects `fugue:read` and `fugue:respond` beside `tonic:read` in both metadata documents. If the run stops after Fugue but before Cadence, nothing reaches Fugue yet (the old Cadence has no binding to it) and Tonic may refuse until a re-run: approve a re-run of the same commit.
+
+**Your reconnect.** Your MCP client's Owner Grant was made before Fugue's Scopes were live, and a Grant holds only the Scopes live when it was made (D-379). Remove the production server (`stephen-gilboy`) from your client and add it again, sign in with your TOTP code, and the consent screen lists `fugue:write` and `fugue:read_private`. Until then Fugue's Owner Tools answer the unknown-Tool error for you too.
+
+**Your own check, after the reconnect.** The production smoke check sends no credential, so it can't call Fugue's Tools; this is the part only you can do:
+
+1. `fugue.latest` answers no items and no cursor (nothing published yet).
+2. `fugue.respond` (any slug) answers `The tool failed.`: that is Responses closed. Cadence passes no Motif's own text (CAD-0002), so the closed wording "Responses aren't open on this blog yet." shows only in Fugue's log as `tools-call:motif:unavailable` (FU-821 gives each code its own fixed text).
+3. Draft a Post with `fugue.draft_post`, publish it with `fugue.publish_post` (`replaces` 0 for the first), and `fugue.latest` lists it, for your Grant and for a Public one.
 
 ## The Owner check and the Subject pepper
 

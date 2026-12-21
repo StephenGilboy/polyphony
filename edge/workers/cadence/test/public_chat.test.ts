@@ -220,7 +220,7 @@ describe("PublicChat (OVT-0003)", () => {
   });
 
   it("given no bound Motif offers a Tool the chat may read, then listTools() answers no Tools", async () => {
-    const env = freshEnv({}, { MOTIF_ECHO: undefined, MOTIF_TONIC: undefined });
+    const env = freshEnv({}, { MOTIF_ECHO: undefined, MOTIF_FUGUE: undefined, MOTIF_TONIC: undefined });
     expect(parse(await chat().listTools(env))).toEqual({ tools: [] });
   });
 
