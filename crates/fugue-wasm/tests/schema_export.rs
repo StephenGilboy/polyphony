@@ -24,7 +24,7 @@ mod schema_export {
     use fugue_wasm::{
         AcceptedResponse, AnswersWire, AppendWire, BindingError, CallSender, CallWire,
         CheckedDraft, CountsWire, CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire,
-        GateAnswer, IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire,
+        GateAnswer, IndexKeyWire, IndexKeysStatus, IndexedNoteWire, Limits, ListedPage, LoggedWire,
         MyResponseWire, NextIndexStatus, NextPageIndexStatus, NoteStateWire, PageQueryWire,
         PageWire, RetentionFactsWire, SearchHitWire, SenderWire, SplitIndex, StoredPostWire,
         TailWire, TallyCountsWire, TextMarkdown,
@@ -74,6 +74,7 @@ mod schema_export {
                 render::<NextPageIndexStatus>(),
             ),
             ("page_diff.schema.json", render::<fugue_core::PageDiff>()),
+            ("listed_page.schema.json", render::<Option<ListedPage>>()),
             ("note_states.schema.json", render::<Vec<NoteStateWire>>()),
             ("search_hits.schema.json", render::<Vec<SearchHitWire>>()),
             ("search_sync.schema.json", render::<SearchSync>()),

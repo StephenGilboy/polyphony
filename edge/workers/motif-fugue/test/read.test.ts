@@ -41,6 +41,7 @@ describe("acceptance: the manifest", () => {
       "fugue.latest": "fugue:read",
       "fugue.search": "fugue:read",
       "fugue.read": "fugue:read",
+      "fugue.page": "fugue:read",
       "fugue.draft_post": "fugue:write",
       "fugue.drafts": "fugue:read_private",
       "fugue.show_draft": "fugue:read_private",

@@ -44,6 +44,7 @@ const ARGS: Record<string, unknown> = {
   "fugue.latest": {},
   "fugue.search": { words: "kohlrabi" },
   "fugue.read": { slug: "first-post" },
+  "fugue.page": { slot: "home" },
   "fugue.draft_post": { post: JSON.parse(FIRST) as unknown },
   "fugue.drafts": {},
   "fugue.show_draft": { slug: "first-post" },

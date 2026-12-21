@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { connect, freshEnv, harness, logsOf, modernCall, post } from "./helpers.ts";
 
 /** Fugue's Public Tools: reading (fugue:read) and responding (fugue:respond). */
-const PUBLIC_TOOLS = ["fugue.latest", "fugue.my_responses", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
+const PUBLIC_TOOLS = ["fugue.latest", "fugue.my_responses", "fugue.page", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
 
 /** Fugue's Owner Tools (fugue:write, fugue:read_private): never listed or callable on a Public Grant. */
 const OWNER_TOOLS = [

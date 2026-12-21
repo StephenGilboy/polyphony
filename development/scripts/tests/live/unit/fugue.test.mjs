@@ -18,7 +18,7 @@ import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, FUGUE_ANSWER_MA
 const DEPLOYED = { components: [...STAGING_COMPONENTS.components, "motif-fugue", "mail-capture"], stagingOnly: [], held: [] };
 const MOTIFS = ["echo", "tonic", "fugue"];
 const MAIL = { POLYPHONY_LIVE_SIGN_IN_MAIL: "1" };
-const IDS = ["fugue.scope-advertised", "fugue.tools-listed", "fugue.owner-tools-hidden", "fugue.latest", "fugue.responses"];
+const IDS = ["fugue.scope-advertised", "fugue.tools-listed", "fugue.owner-tools-hidden", "fugue.latest", "fugue.responses", "fugue.page"];
 const POSTS = [{ slug: "first-post", poll: true }];
 
 async function run(world, { over = MAIL, components = DEPLOYED, select = "component:fugue" } = {}) {
@@ -32,7 +32,7 @@ const ok = (text, id) => line(text, id).startsWith(`live-check: ok ${id}:`);
 
 test("given the Tool lists, Fugue's Public Tools are exactly its manifest's Tools with a Public scope, and the Owner Tool called needs a Private one", () => {
   const tools = fugueTools();
-  assert.equal(tools.length, 23, "every Tool in Fugue's manifest was read");
+  assert.equal(tools.length, 24, "every Tool in Fugue's manifest was read");
   assert.ok(tools.every((t) => typeof t.name === "string" && t.name.startsWith("fugue.")));
   assert.deepEqual([...FUGUE_PUBLIC_TOOLS].sort(), tools.filter((t) => PUBLIC_SCOPES.includes(t.scope)).map((t) => t.name).sort());
   assert.equal(tools.find((t) => t.name === OWNER_TOOL)?.scope, "fugue:read_private", "the Owner Tool the nightly calls only reads");
@@ -73,6 +73,25 @@ test("given a published Post without a Poll, no Vote is sent", async () => {
   assert.ok(!w.seen.some((q) => q.headers["mcp-name"] === "fugue.vote"));
 });
 
+test("given no staging home Page, fugue.page by the Slot home passes on Fugue's not-found answer; given one, on the Page placed home", async () => {
+  const none = await run(world());
+  assert.ok(ok(none.text, "fugue.page"), none.text);
+  assert.match(line(none.text, "fugue.page"), /no staging home Page/);
+  const home = await run(world({ fugueHome: true }));
+  assert.equal(home.code, 0, home.text);
+  assert.match(line(home.text, "fugue.page"), /the home Page: 2 Block\(s\), placed home$/);
+  assert.ok(!home.all.includes(FUGUE_ANSWER_MARK), "answer text never reaches the report");
+  assert.ok(!home.all.includes("welcome"), "the home Page's slug never reaches the report");
+});
+
+for (const misbehave of ["fugue-page-placed-path", "fugue-page-no-slot"]) {
+  test(`security: given a home Page where ${misbehave}, fugue.page fails and the report names it`, async () => {
+    const r = await run(world({ misbehave, fugueHome: true }));
+    assert.equal(r.code, 1, r.text);
+    assert.match(line(r.text, "fugue.page"), /^live-check: FAIL /, r.text);
+  });
+}
+
 test("security: answer text and Response references never reach the report", async () => {
   const r = await run(world({ fuguePosts: POSTS }));
   assert.equal(r.code, 0, r.text);
@@ -98,6 +117,8 @@ for (const [misbehave, id, posts] of [
   ["fugue-withdraw-keeps", "fugue.responses", POSTS],
   ["fugue-react-fails", "fugue.responses", POSTS],
   ["fugue-vote-fails", "fugue.responses", POSTS],
+  ["fugue-page-both-answered", "fugue.page", []],
+  ["fugue-page-tool-error", "fugue.page", []],
 ]) {
   test(`security: given a world where ${misbehave}${posts.length ? " with a Post" : ""}, ${id} fails and the report names it`, async () => {
     const r = await run(world({ misbehave, fuguePosts: posts }));
