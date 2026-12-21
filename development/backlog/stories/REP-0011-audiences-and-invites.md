@@ -4,13 +4,13 @@ context: Library
 epic: REP
 title: Audiences - Groups, one-person Audiences, Invites and members, and Forget me
 type: edge
-wave: null   # after REP-0005
+wave: null   # after REP-0004 (Owner-only first version, 2026-12-20)
 branch: story/REP-0011-audiences-and-invites
 model_tier: top
 paths:
   - edge/workers/motif-repertoire/**
   - crates/repertoire-core/**
-depends_on: [REP-0005]
+depends_on: [REP-0004]
 decisions: [D-11, D-91, D-99, D-345, D-352]
 blocked_by_oq: []
 acceptance:

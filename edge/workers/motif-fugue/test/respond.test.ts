@@ -4,7 +4,7 @@
 // (test/fixtures/respond.ts). Limits come in PR 2.
 import { acknowledgement, loadConfig } from "@polyphony/fugue";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG_TEXT } from "./fixtures/config.ts";
+import { LOADED_CONFIG_TEXT } from "./fixtures/config.ts";
 import {
   CHAT_SUBJECT,
   FakeQueue,
@@ -25,7 +25,7 @@ const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid argu
 const INTERNAL = { kind: "err", code: "internal", message: "internal" };
 
 function ackResult() {
-  const config = loadConfig(CONFIG_TEXT);
+  const config = loadConfig(LOADED_CONFIG_TEXT);
   if (!config.ok) throw new Error("test config refused");
   const ack = acknowledgement(config.value);
   if (!ack.ok) throw new Error("no acknowledgement");

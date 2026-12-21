@@ -9,11 +9,15 @@
 //      (64 KiB; 256 KiB for fugue.draft_post), else invalid_arguments
 //      (needs no claims, reveals only the bound);
 //   2. the environment (local, staging and production) and the
-//      configuration (issuer, verifying keys, Fugue's config, index keys and
-//      secrets), else refused;
+//      configuration (issuer, verifying keys, Fugue's config with the
+//      Owner's SubjectId from OWNER_SUBJECT_ID, index keys and secrets),
+//      else refused;
 //   3. Counterpoint verifies the claims for this Motif, else refused;
 //   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
-//      (only ever after valid claims) or refused; an Owner Tool also needs
+//      (only ever after valid claims) or refused; while readers' Responses
+//      are closed (FUGUE_RESPONSES not exactly `open`, FUG-0011), a readers'
+//      Tool then gets the fixed closed answer, before any sender is parsed
+//      and with no Subject in the log; an Owner Tool also needs
 //      the core to name the claims' Subject the configured Owner, else
 //      refused (FUG-0004); a readers' Tool also needs the core to accept
 //      the claims' Subject as a sender (the chat Subject waits for FU-772),
@@ -64,10 +68,12 @@ import {
   parseFugueConfig,
   parseIssuer,
   parseKeyConfig,
+  responsesOpen,
+  withOwnerSubject,
 } from "../domain/config.ts";
 import { RESPOND_TOOLS } from "../domain/manifest.ts";
 import { callShapeWithin, isOwnerTool, ownCredentialOf, ownerRefusal } from "../domain/owner.ts";
-import { senderRefusal } from "../domain/respond.ts";
+import { closedRefusal, senderRefusal } from "../domain/respond.ts";
 import { type Counts, NO_COUNTS, type ToolOutcome } from "../domain/tools.ts";
 import type { ToolContext } from "./reading.ts";
 import { type D1Database, FugueStore, type Queue, type R2Bucket } from "./storage.ts";
@@ -80,6 +86,10 @@ export interface Env {
   readonly CADENCE_ISSUER?: string;
   readonly CADENCE_VERIFYING_KEYS?: string;
   readonly FUGUE_CONFIG?: string;
+  /** The Owner's SubjectId (FUG-0011): the plain var every Motif takes it from; put into the config's owner.subject. */
+  readonly OWNER_SUBJECT_ID?: string;
+  /** Readers' Responses: open only when exactly `open` (FUG-0011, D-389). */
+  readonly FUGUE_RESPONSES?: string;
   readonly FUGUE_INDEX_VERIFYING_KEYS?: string;
   readonly FUGUE_DUPLICATE_KEY_SECRET?: string;
   readonly FUGUE_CURSOR_KEYS?: string;
@@ -128,7 +138,9 @@ async function buildConfig<A>(domain: MotifDomain<A>, env: Env): Promise<Config>
   // the two secrets. Each problem is named in the log, never its value.
   const configText = parseFugueConfig(env.FUGUE_CONFIG);
   if (!configText.ok) return { ok: false, reason: `config:${configText.problem}` };
-  const config = loadConfig(configText.value);
+  const owned = withOwnerSubject(configText.value, env.OWNER_SUBJECT_ID);
+  if (!owned.ok) return { ok: false, reason: `config:${owned.problem}` };
+  const config = loadConfig(owned.value);
   if (!config.ok) return { ok: false, reason: `config:fugue-config:${config.error.type}` };
   const indexEntries = parseKeyConfig(env.FUGUE_INDEX_VERIFYING_KEYS);
   if (!indexEntries.ok) return { ok: false, reason: `config:index-keys:${indexEntries.problem}` };
@@ -179,8 +191,10 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
   if (!config.ok) return plain(refusedFor(config.reason));
   const verified = await verifyClaims(s, config.keys, domain.motif, now);
   if (!verified.ok) return plain(claimsRefusal(verified.error));
-  who.claims = verified.value;
   const allowed = authorizeCall(config.manifest, t, verified.value);
+  // Closed is decided before the claims are kept for the log line, so it can't carry the Subject.
+  if (allowed.ok && RESPOND_TOOLS.includes(t) && !responsesOpen(env.FUGUE_RESPONSES)) return plain(closedRefusal());
+  who.claims = verified.value;
   if (!allowed.ok) return plain(authorizationRefusal(allowed.error));
   if (isOwnerTool(t)) {
     const refused = ownerRefusal(isOwner(verified.value.claims.subject, config.config));

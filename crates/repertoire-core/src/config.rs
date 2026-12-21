@@ -1,7 +1,7 @@
 //! The Owner's Library config (D-349, D-104): the Theme vocabulary and which
 //! Themes touch security, the Source labels, the Evidence host allowlist,
-//! the private terms the shareable net refuses, the content licence and the
-//! Shelf expiry. Every field is required and nothing has a default that
+//! the private terms the shareable net refuses, the content licence, the
+//! Shelf expiry and the Proposal caps (D-345 "numbers in config"). Every field is required and nothing has a default that
 //! names anyone; the repository holds only synthetic samples.
 
 use std::collections::BTreeSet;
@@ -12,9 +12,10 @@ use serde::Serialize;
 use crate::error::{Problems, RepertoireError, Rule, field, index};
 use crate::json::{J, array, int, object, read, string};
 use crate::limits::{
-    MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES, MAX_LICENCE_CHARS,
-    MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_EXPIRY_DAYS, MAX_SHELF_NAME_CHARS,
-    MAX_SOURCE_LABEL_CHARS, MAX_SOURCE_LABELS, MAX_THEME_CHARS, MAX_VOCABULARY,
+    MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES, MAX_IMPORT_BATCH, MAX_LICENCE_CHARS,
+    MAX_OPEN_PROPOSALS, MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_EXPIRY_DAYS,
+    MAX_SHELF_NAME_CHARS, MAX_SOURCE_LABEL_CHARS, MAX_SOURCE_LABELS, MAX_THEME_CHARS,
+    MAX_VOCABULARY,
 };
 use crate::synthetic::Synthetic;
 use crate::text::Line;
@@ -125,6 +126,8 @@ pub struct RepertoireConfig {
     private_terms: Vec<PrivateTerm>,
     content_licence: Licence,
     shelf_expiry_days: i64,
+    max_open_proposals: i64,
+    max_import_batch: i64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
@@ -158,6 +161,15 @@ impl RepertoireConfig {
     pub fn shelf_expiry_days(&self) -> i64 {
         self.shelf_expiry_days
     }
+    /// The most Proposals open at once; `import` refuses a batch that would
+    /// pass it (D-345, REP-0005).
+    pub fn max_open_proposals(&self) -> i64 {
+        self.max_open_proposals
+    }
+    /// The most Proposals one `import` takes (REP-0005).
+    pub fn max_import_batch(&self) -> i64 {
+        self.max_import_batch
+    }
 }
 
 impl std::fmt::Debug for RepertoireConfig {
@@ -173,6 +185,8 @@ impl std::fmt::Debug for RepertoireConfig {
             )
             .field("content_licence", &self.content_licence)
             .field("shelf_expiry_days", &self.shelf_expiry_days)
+            .field("max_open_proposals", &self.max_open_proposals)
+            .field("max_import_batch", &self.max_import_batch)
             .field("synthetic", &self.synthetic)
             .finish()
     }
@@ -192,6 +206,8 @@ const REQUIRED: &[&str] = &[
     "private_terms",
     "content_licence",
     "shelf_expiry_days",
+    "max_open_proposals",
+    "max_import_batch",
 ];
 const OPTIONAL: &[&str] = &["synthetic"];
 const KNOWN: &[&str] = &[
@@ -202,6 +218,8 @@ const KNOWN: &[&str] = &[
     "private_terms",
     "content_licence",
     "shelf_expiry_days",
+    "max_open_proposals",
+    "max_import_batch",
     "synthetic",
 ];
 
@@ -255,6 +273,12 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
     let shelf_expiry_days = obj
         .get("shelf_expiry_days")
         .and_then(|v| int(p, v, "$.shelf_expiry_days", 1, MAX_SHELF_EXPIRY_DAYS));
+    let max_open_proposals = obj
+        .get("max_open_proposals")
+        .and_then(|v| int(p, v, "$.max_open_proposals", 1, MAX_OPEN_PROPOSALS));
+    let max_import_batch = obj
+        .get("max_import_batch")
+        .and_then(|v| int(p, v, "$.max_import_batch", 1, MAX_IMPORT_BATCH));
     let synthetic = match obj.get("synthetic") {
         None => false,
         Some(J::Bool(b)) => *b,
@@ -284,6 +308,8 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
         private_terms: private_terms?,
         content_licence: content_licence?,
         shelf_expiry_days: shelf_expiry_days?,
+        max_open_proposals: max_open_proposals?,
+        max_import_batch: max_import_batch?,
         synthetic,
     })
 }

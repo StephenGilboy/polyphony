@@ -3,7 +3,7 @@ import { parseManifest } from "@polyphony/counterpoint";
 import { createIndexVerifyingKeys, limits, loadConfig, publicPost, verifyPostIndex } from "@polyphony/fugue";
 import { bytesOfHex } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG, CONFIG_TEXT, INDEX_KEY } from "./fixtures/config.ts";
+import { CONFIG, LOADED_CONFIG_TEXT, INDEX_KEY } from "./fixtures/config.ts";
 import {
   MANIFEST,
   PROMPT_AND_POLL,
@@ -84,7 +84,7 @@ describe("acceptance: given a signed index and two Posts, when fugue.read is cal
     if (!keys.ok) throw new Error("keys");
     const signed = await signIndex(indexJson(1, [await listed(FIRST, "first-post", 1), await listed(SECOND, "second-post", 1)]));
     const index = await verifyPostIndex(signed, keys.value, "staging", 0);
-    const config = loadConfig(CONFIG_TEXT);
+    const config = loadConfig(LOADED_CONFIG_TEXT);
     if (!index.ok || !config.ok) throw new Error("fixture");
     const expected = publicPost(index.value, "first-post", FIRST, { polls: {}, reactions: { verified: {}, web: {} }, featured: [] }, config.value);
     if (!expected.ok) throw new Error(JSON.stringify(expected.error));

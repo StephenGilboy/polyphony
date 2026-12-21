@@ -50,6 +50,8 @@ owner_subject "-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" owner@example.net >/
 # A clean environment for one job: every name the job reads holds a sentinel
 # (hosts and the Owner's identity hold usable, non-secret fixture values).
 STAGING_TOTP="JBSWY3DPEHPK3PXP""KRUGS4ZANFZSAYJA"
+# Production's claims seed (D-388): 32 bytes of unpadded base64url, made here so no file holds one.
+CLAIMS_SEED="$(node -e 'process.stdout.write(Buffer.alloc(32, 0x41).toString("base64url"))')"
 job_env() {
     local job="$1" n
     for n in $(compgen -e); do
@@ -60,6 +62,8 @@ job_env() {
     while IFS= read -r n; do export "$n=$SENTINEL-$n"; done < <(node "$DEPLOY/lib/config.mjs" names "$job")
     # FER-0012 (D-374): staging's Owner TOTP secret is the bootstrap's, base32 as Fermata needs it (made up; two halves for gitleaks).
     [[ "$job" == staging ]] && export POLYPHONY_OWNER_TOTP_SECRET="$STAGING_TOTP"
+    # FUG-0011 (D-388): production's claims seed is the bootstrap's, 32 bytes as the deploy needs it.
+    [[ "$job" == production ]] && export POLYPHONY_CLAIMS_SEED="$CLAIMS_SEED"
     export POLYPHONY_STAGING_HOST=staging.example.net POLYPHONY_STAGING_ZONE=example.net
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
@@ -70,6 +74,8 @@ job_env() {
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_HEALTH_POLICY="$CADENCE_HEALTH_POLICY"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
+    # FUG-0011 PR 3: Fugue's config, made up (staging prepares Fugue, so its job needs it).
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FUGUE_CONFIG="$FUGUE_CONFIG"
     # FU-480: Overture's site config, made up.
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
     # OVT-0007: Overture's chat config, made up.
@@ -246,7 +252,7 @@ chmod +x "$FAKEBIN/pnpm"
 use_fake_pnpm() {
     export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log" FAKE_D1="$SCRATCH/fermata-d1.sqlite" FAKE_D1_STUB="$HERE/stub/d1.mjs" FAKE_REPO_ROOT="$ROOT"
     : >"$FAKE_PNPM_LOG"
-    rm -f "$FAKE_D1"
+    rm -f "$FAKE_D1" "${FAKE_D1%.sqlite}-fugue.sqlite"
 }
 
 # The live hook starts the suite with an allowlisted environment (OPS-0003),
@@ -344,9 +350,10 @@ hook_routes() {
 ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
+FUGUE_D1_ID="11111111-2222-4333-8444-66666666f011"
 FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
 TONIC_KV_ID="fedcba9876543210fedcba9876543210"
-STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{},"queues":{}}}'
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
 # Staging's capture address (INFRA-0007), from the mail_capture_address output.
@@ -372,6 +379,8 @@ CADENCE_HEALTH_POLICY='{"open_after_failures":3,"close_after_successes":2,"probe
 FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
+# FUG-0011 PR 3: Fugue's own members, made up; the deploy composes the rest.
+FUGUE_CONFIG='{"notes":{"note_max_chars":281},"frame":{"about":"Fugue answers with the published Posts of Fixture Owner.","licence":{"url":"https://licence.example.net/fixture-1.0","notice":"Free to read and share; other uses need permission."}},"readers":{"response_max_chars":601,"display_name_max_chars":41,"featured_max_chars":121},"limits":{"post_per_hour":3,"post_per_day":7,"total_per_hour":5,"total_per_day":11,"ip_per_hour":13,"ip_per_day":17,"tally_per_hour":19,"daily_stored_cap":23},"moderation":{"drop_set":["S1","S2","S3","S4","S10"],"spam_drop_at":80,"spam_collect_below":30,"on_topic_min":60,"constructive_min":50,"mute_after_drops":3,"daily_call_cap":29,"sorter_harassment_drops":true},"flood":{"flood_on":31,"flood_off":20},"feed":{"page_size":4,"cursor_lifetime_secs":3601,"cursor_future_skew_secs":61,"push_edits_default":false},"retention":{"held_days":30,"collected_days":60,"handled_days":10,"duplicate_key_hours":24,"drop_count_days":7},"owner":{"date_skew_secs":301}}'
 OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture Owner build?"],"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
 # OVT-0007 PR 3: Overture's chat config, made up (every callable model capped; distinct numbers so a wrong fill shows).
 OVERTURE_CHAT='{"session_seconds":1803,"limits":{"message_chars":2003,"history_turns":13,"history_chars":12003,"tool_result_chars":4003,"tool_calls":3,"output_tokens":1003},"caps":{"glm-flash":{"requests":301,"tokens":70001},"qwen-27b":{"requests":302,"tokens":70002},"nemotron-super":{"requests":303,"tokens":70003}},"per_network":{"limit":23,"period":60},"per_session":{"limit":11,"period":60}}'
@@ -398,7 +407,7 @@ production_routes() {
     done
     out+=",$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
     out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
-    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID")"
+    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID")"
     local h='https://example\\.net'
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"],\"scopes_supported\":[\"tonic:read\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\",\"scopes_supported\":[\"tonic:read\",\"offline_access\"]},\"headers\":{\"content-type\":\"application/json\"}}"
@@ -409,12 +418,16 @@ production_routes() {
     out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    # OVT-0007 PR 4: production's chat, released: the page with a real (non-test) sitekey and the chat CSP; no session, no turn; the dummy token refused.
+    out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/turn$\",\"status\":401,\"body\":{\"error\":\"session\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/session$\",\"status\":403,\"body\":{\"error\":\"human\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/chat$\",\"raw\":true,\"body\":\"<textarea id=\\u0022chat-question\\u0022></textarea><div data-sitekey=\\u00220x4AAAAAAAstubbed-real\\u0022></div>\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\",\"content-security-policy\":\"default-src 'none'; script-src 'self' https://challenges.cloudflare.com\"}}"
     out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
     printf '%s' "$out"
 }
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, and Tonic's KV (FU-450).
 fermata_storage() {
-    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -438,6 +451,11 @@ repo_with_pepper_row() {
     rm -rf "$copy"
     mkdir -p "$copy"
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
+    # The built Fugue WASM and the package's workspace links are git-ignored;
+    # the deploy's config check loads them.
+    mkdir -p "$copy/edge/packages/fugue/node_modules"
+    cp -R "$ROOT/edge/packages/fugue/wasm" "$copy/edge/packages/fugue/"
+    cp -P -R "$ROOT/edge/packages/fugue/node_modules/@polyphony" "$copy/edge/packages/fugue/node_modules/"
     printf '{\n  "workers": { "motif-echo": [{ "name": "SUBJECT_PEPPER", "kind": "subject-pepper" }] }\n}\n' >"$copy/development/scripts/deploy/secrets.json"
     printf '%s\n' "$copy"
 }
@@ -788,6 +806,38 @@ security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_a
     done
 }
 
+# FUG-0011 PR 1 (D-388): the production job needs the bootstrap's claims seed before anything runs.
+security_given_production_without_its_claims_seed_or_a_malformed_one_then_it_refuses_before_anything_is_applied_or_deployed() {
+    local out case
+    for case in "no seed" "padded seed" "short seed"; do
+        given "the production job with $case"
+        job_env production
+        use_fake_pnpm
+        api "$(gh_routes)"
+        export EXPECTED_DIGEST=0000
+        case "$case" in
+            "no seed") unset POLYPHONY_CLAIMS_SEED ;;
+            "padded seed") export POLYPHONY_CLAIMS_SEED="$CLAIMS_SEED=" ;;
+            "short seed") export POLYPHONY_CLAIMS_SEED="${CLAIMS_SEED:0:42}" ;;
+        esac
+        when "production.sh runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses naming the variable only, before tofu, the promotion check or wrangler runs"
+        grep -q 'refusing to run: .*POLYPHONY_CLAIMS_SEED' <<<"$out" || { show "$out"; fail "the refusal doesn't name the seed"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+        [[ ! -s "$FAKE_PNPM_LOG" ]] || fail "wrangler ran"
+        [[ ! -s "$STUB_API_LOG" ]] || fail "an API was called"
+        no_sentinel "$out"
+        if grep -qF "${CLAIMS_SEED:0:42}" < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "a value appears in the output"; fi
+    done
+    given "the production job with its seed"
+    job_env production
+    when "its script starts (common.sh's deploy_init)"
+    out="$(run bash -c 'source "$1"; deploy_init production' _ "$DEPLOY/lib/common.sh")" || { show "$out"; fail "it refused"; }
+    then_ "the seed is masked before anything else is printed"
+    grep -qxF "::add-mask::$CLAIMS_SEED" <<<"$out" || fail "the seed isn't masked"
+}
+
 security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs() {
     local out job first
     for job in staging production; do
@@ -849,8 +899,8 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" "$envlog"; then fail "a held-back value reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" "$envlog"; then fail "a held-back value reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"
 }
@@ -968,7 +1018,7 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
 
 given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo, Fermata and Cadence, not yet on staging; Fugue, Tonic and Overture, held) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo, Fermata and Cadence, not yet on staging; Fugue, Tonic and Overture, held, Fugue's storage prepared) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
@@ -1065,9 +1115,11 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       }
       if (text.includes("{{")) fail("a placeholder reached wrangler");
     ' "$FAKE_PNPM_CONFIGS" "$ACCESS_TEAM" "$ACCESS_AUD" || fail "unexpected generated configs"
-    then_ "it names Fugue as held and never calls wrangler or the Workers API for it (FUG-0003)"
-    grep -q 'motif-fugue: held (FU-360); not deployed to staging' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
-    if grep -q 'motif-fugue' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran for Fugue"; fi
+    then_ "it names Fugue as held with its storage prepared: its migrations and storage check run, and nothing deploys it or writes its secrets (FUG-0011 PR 3)"
+    grep -q 'motif-fugue: held; storage prepared (migrations applied, storage check passed); not deployed to staging' <<<"$out" || { show "$out"; fail "Fugue's prepared line missing"; }
+    grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's migrations weren't applied"; }
+    grep -q "argv=exec wrangler d1 execute DB --env staging --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's storage check didn't run"; }
+    if grep -qE 'argv=exec wrangler (deploy|secret|versions).*motif-fugue' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler deployed Fugue or wrote its secrets"; fi
     if grep -q 'motif-fugue' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "the Workers API was read for Fugue"; fi
     grep -q 'staging: done' <<<"$out" || { show "$out"; fail "no done line"; }
     then_ "the Access facts are masked before anything could print them, and appear nowhere else"
@@ -1190,6 +1242,8 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     : >"$FAKE_PNPM_CONFIGS"
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-production.log"
     : >"$FAKE_PNPM_BULK"
+    export FAKE_PNPM_ENV="$SCRATCH/pnpm-production.env"
+    : >"$FAKE_PNPM_ENV"
     # The bootstrap's TOTP secret, base32 as Fermata needs it (made up; built in two halves for gitleaks).
     local totp="GEZDGNBVGY3TQOJQ""MFRGGZDFMZTWQ2LK"
     export POLYPHONY_OWNER_TOTP_SECRET="$totp"
@@ -1230,7 +1284,23 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
       if (!fermata || !overture || fermata === overture) { console.log("    expected a Turnstile secret in Fermata'"'"'s and in Overture'"'"'s bulk file"); process.exit(1); }
       if (fermata.TURNSTILE_SECRET !== process.argv[2] + "-turnstile-secret" || overture.CHAT_TURNSTILE_SECRET !== process.argv[2] + "-chat-turnstile") { console.log("    a Worker got another widget'"'"'s secret"); process.exit(1); }
     ' "$FAKE_PNPM_BULK" "$SENTINEL" || fail "the Turnstile secrets went to the wrong Workers"
-    unset FAKE_PNPM_BULK
+    then_ "production's claims pair is derived from the seed (D-388): Cadence's private half and Tonic's public set share one kid, and every half is masked before it could print"
+    node -e '
+      const files = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+      const priv = files.find((f) => "CADENCE_SIGNING_KEY" in f), pub = files.find((f) => !("CADENCE_SIGNING_KEY" in f) && "CADENCE_VERIFYING_KEYS" in f);
+      if (!priv || !pub) { console.log("    expected the claims pair in Cadence'"'"'s and Tonic'"'"'s bulk files"); process.exit(1); }
+      const k = JSON.parse(priv.CADENCE_SIGNING_KEY), s = JSON.parse(pub.CADENCE_VERIFYING_KEYS).keys[0];
+      if (k.kid !== s.kid || k.x !== s.x || !/^claims-[0-9a-f]{8}$/.test(k.kid)) { console.log("    Cadence and Tonic got different halves"); process.exit(1); }
+      const out = require("fs").readFileSync(process.argv[2], "utf8");
+      for (const v of [k.d, priv.CADENCE_SIGNING_KEY, pub.CADENCE_VERIFYING_KEYS]) if (!out.includes("::add-mask::" + v + "\n")) { console.log("    a half of the claims pair was not masked"); process.exit(1); }
+      if (out.split("\n").some((l) => !l.startsWith("::add-mask::") && l.includes(k.d))) { console.log("    the private half was printed"); process.exit(1); }
+    ' "$FAKE_PNPM_BULK" <(printf '%s\n' "$out") || fail "the claims pair wasn't derived, matched or masked"
+    then_ "the seed never reaches wrangler's environment, by name or by value"
+    [[ -s "$FAKE_PNPM_ENV" ]] || fail "wrangler didn't run"
+    if grep -E '^POLYPHONY_CLAIMS_SEED=' "$FAKE_PNPM_ENV" >/dev/null; then fail "the seed's name reached wrangler"; fi
+    if grep -qF "$CLAIMS_SEED" "$FAKE_PNPM_ENV" "$FAKE_PNPM_LOG"; then fail "the seed reached wrangler's environment or arguments"; fi
+    if grep -qF "$CLAIMS_SEED" <<<"$(grep -v '^::add-mask::' <<<"$out")"; then fail "the seed was printed"; fi
+    unset FAKE_PNPM_BULK FAKE_PNPM_ENV
     grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's D1 id wasn't filled from production's storage output"
     if grep -q 'polyphony-motif-echo-production' "$FAKE_PNPM_CONFIGS"; then fail "a production config binds Echo"; fi
     then_ "the live checks' unauthenticated subset runs: the smoke checks and production-routes pass, and no access scenario runs"
@@ -1389,6 +1459,7 @@ scenarios=(
     security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_and_production_refuse_before_anything_is_applied_or_deployed
+    security_given_production_without_its_claims_seed_or_a_malformed_one_then_it_refuses_before_anything_is_applied_or_deployed
     security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
     security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_or_totp
     security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed

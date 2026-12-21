@@ -66,6 +66,17 @@ pub const MAX_SEARCH_CHARS: usize = MAX_TITLE_CHARS;
 pub const MAX_SEARCH_WORDS: usize = 8;
 /// The longest Shelf expiry, in days.
 pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
+/// The highest `max_open_proposals` a config may set (D-345: the number
+/// itself is the Owner's, in config).
+pub const MAX_OPEN_PROPOSALS: i64 = 10_000;
+/// The highest `max_import_batch` a config may set.
+pub const MAX_IMPORT_BATCH: i64 = 50;
+/// The most Proposals one Approval form holds (REP-0005: "up to ten").
+pub const MAX_FORM_PROPOSALS: usize = 10;
+/// The most likely duplicates shown beside one Proposal (REP-0005).
+pub const MAX_LIKELY_DUPLICATES: usize = 3;
+/// The most words from a Proposal's title one duplicate search uses.
+pub const MAX_DUPLICATE_WORDS: usize = 8;
 
 /// The most bytes one character of a JSON string can take: a character
 /// outside the Basic Multilingual Plane written as an escaped surrogate

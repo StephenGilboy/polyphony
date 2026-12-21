@@ -42,7 +42,9 @@ mod wire;
 
 pub use caps::{Limits, limits, oversized};
 pub use config::ThemesAnswer;
-pub use curation::{Approval, Published, WithdrawnRecord};
+pub use curation::{
+    Approval, AudienceChangeAnswer, Declined, FramedProposal, Published, Rewidened, WithdrawnRecord,
+};
 pub use envelope::BindingError;
 pub use proposals::{MyProposal, ProposalSummary, Proposed};
 pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
@@ -202,15 +204,89 @@ pub fn my_proposal(stored: &str, environment: &str) -> String {
 
 /// A stored Proposal as the Owner's list shows it ([`ProposalSummary`]):
 /// no title, text or review note. The security-change flag is recomputed
-/// from `config` and `records` at this call.
+/// from `config` and `records` at this call; `duplicates` is a JSON array
+/// of up to three Lesson ids the Worker found with [`duplicate_words`].
 #[wasm_bindgen]
-pub fn proposal_summary(config: &str, stored: &str, records: &str, environment: &str) -> String {
+pub fn proposal_summary(
+    config: &str,
+    stored: &str,
+    records: &str,
+    duplicates: &str,
+    environment: &str,
+) -> String {
     answer(proposals::proposal_summary(
+        config,
+        stored,
+        records,
+        duplicates,
+        environment,
+    ))
+}
+
+/// The FTS5 MATCH string that finds a stored Proposal's likely duplicates
+/// (`SearchWordsAnswer`): words from its title and its Themes, each quoted,
+/// joined by `OR`. Run it against the whole full-text table, `LIMIT 3`,
+/// ordered by rank then id (REP-0005).
+#[wasm_bindgen]
+pub fn duplicate_words(stored: &str, environment: &str) -> String {
+    answer(curation::duplicate_words(stored, environment))
+}
+
+/// A stored Proposal framed for a model ([`FramedProposal`]): the
+/// Proposal framing line first, then the security-change flag over
+/// `config` and `records`, the proposer's review note labelled as theirs,
+/// then the proposed text as labelled data (REP-0005).
+#[wasm_bindgen]
+pub fn framed_proposal(config: &str, stored: &str, records: &str, environment: &str) -> String {
+    answer(curation::framed_proposal(
         config,
         stored,
         records,
         environment,
     ))
+}
+
+/// Declines a stored Proposal ([`Declined`]): its reference and the
+/// Owner's reason, `not_a_lesson`, `duplicate`, `not_shareable`, `wrong`
+/// or `not_now`; any other word is refused under `reason`.
+#[wasm_bindgen]
+pub fn decline(stored: &str, reason: &str, environment: &str) -> String {
+    answer(curation::decline(stored, reason, environment))
+}
+
+/// The Approval form for one to ten stored Proposals (`ApprovalForm`):
+/// each one's exact text in `message` (framing first, Evidence links
+/// without a scheme), and only choices in `requested_schema` (publish and
+/// security boxes default `false`, an Audience of `public` or `owner`
+/// defaulting to the suggestion). `proposals` is a JSON array of stored
+/// Proposals as kept; `records` the stored Lessons they link to, for the
+/// security flag. Each item carries the SHA-256 of its stored bytes.
+#[wasm_bindgen]
+pub fn approval_form(config: &str, proposals: &str, records: &str, environment: &str) -> String {
+    answer(curation::approval_form(
+        config,
+        proposals,
+        records,
+        environment,
+    ))
+}
+
+/// What setting a published Lesson's Audience to `audience` (`public` or
+/// `owner`) needs ([`AudienceChangeAnswer`]): narrowing (or no change)
+/// answers the Record to store at once; widening answers the form the
+/// Owner confirms, with the hash [`rewiden`] takes. A tombstone is
+/// `AlreadyWithdrawn`; a Group or person Audience `audience_not_offered`.
+#[wasm_bindgen]
+pub fn audience_change(record: &str, audience: &str, environment: &str) -> String {
+    answer(curation::audience_change(record, audience, environment))
+}
+
+/// Writes a published Lesson under the wider `audience` if `confirmed` is
+/// the hash its widening form carried ([`Rewidened`]); else
+/// `hash_mismatch` under `confirmed`. A tombstone is `AlreadyWithdrawn`.
+#[wasm_bindgen]
+pub fn rewiden(record: &str, audience: &str, confirmed: &str, environment: &str) -> String {
+    answer(curation::rewiden(record, audience, confirmed, environment))
 }
 
 /// A stored Proposal in full, for the Owner's app-only view

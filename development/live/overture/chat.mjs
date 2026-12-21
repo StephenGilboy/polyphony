@@ -25,7 +25,9 @@ export const ANSWER_TIMEOUT_MS = 90_000;
 const JSON_TYPE = { "content-type": "application/json" };
 // Overture's callable models, read when a check runs, never at load: the
 // suite also loads in trees without edge/ (the deploy tests' repo copies).
-const callableCodes = async () => (await import("../../../edge/workers/overture/src/domain/chat/models.ts")).CALLABLE_CODES;
+// A turn names its model by the Workers AI id, as the page sends it
+// (`callableModel`); the code word is only the cap's key (FU-825).
+const callableModels = async () => (await import("../../../edge/workers/overture/src/domain/chat/models.ts")).CHAT_MODELS.filter((m) => m.callable);
 const overtureDeployed = (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []);
 
 const origin = (ctx) => new URL(ctx.url("/")).origin;
@@ -48,10 +50,12 @@ async function takeSession(ctx) {
     return { failed: "the session request failed" };
   }
   if (first.status === 403 && errorOf(first) === "human") return { skipped: true };
-  const m = new RegExp(`^${COOKIE}=([^;]+);`).exec(first.header("set-cookie") ?? "");
+  // Each Set-Cookie on its own: Access adds its CF_Authorization cookie beside the session's (FU-825).
+  const sessionCookie = (res) => (res.cookies?.() ?? [res.header("set-cookie") ?? ""]).find((c) => c.startsWith(`${COOKIE}=`)) ?? null;
+  const attrs = sessionCookie(first) ?? "";
+  const m = new RegExp(`^${COOKIE}=([^;]+);`).exec(attrs);
   if (first.status !== 200 || m === null) return { failed: `the session answered ${first.status} (${errorOf(first)})${m === null ? " with no session cookie" : ""}` };
   const cookie = m[1];
-  const attrs = first.header("set-cookie") ?? "";
   const missing = ["HttpOnly", "Secure", "SameSite=Strict", "Path=/"].filter((a) => !attrs.includes(a));
   if (missing.length) return { failed: `the session cookie lacks ${missing.join(", ")}` };
   let replay;
@@ -60,8 +64,11 @@ async function takeSession(ctx) {
   } catch {
     return { failed: "the replayed token's request failed" };
   }
-  const replayRefused = replay.status === 403 && errorOf(replay) === "human" && replay.header("set-cookie") === null;
-  return { cookie, replayRefused, replay: `${replay.status} (${errorOf(replay)})` };
+  // Staging sits behind Access, which answers a service token with its own
+  // CF_Authorization cookie, so "no cookie" means no session cookie (FU-825).
+  const replayCookie = sessionCookie(replay) !== null;
+  const replayRefused = replay.status === 403 && errorOf(replay) === "human" && !replayCookie;
+  return { cookie, replayRefused, replay: `${replay.status} (${errorOf(replay)})${replayCookie ? " with a session cookie" : ""}` };
 }
 
 const SKIPPED = "WARNING: didn't run: the test token was redeemed in the last five minutes (another run), so this run got no chat session";
@@ -73,6 +80,18 @@ const turn = (ctx, body, { cookie, headers = {}, timeoutMs } = {}) =>
 /** The kinds of an SSE body's events, in order. */
 export function eventKinds(body) {
   return [...body.matchAll(/^event: ([a-z]+)$/gm)].map((m) => m[1]);
+}
+
+/** The codes of an SSE body's error events (a refusal body's `error`), in order; "unreadable" for one that isn't JSON. */
+export function errorCodes(body) {
+  return [...body.matchAll(/^event: error\ndata: (.*)$/gm)].map((m) => {
+    try {
+      const code = JSON.parse(m[1])?.error;
+      return typeof code === "string" && /^[a-z_]{1,32}$/.test(code) ? code : "unreadable";
+    } catch {
+      return "unreadable";
+    }
+  });
 }
 
 export const chatScenarios = [
@@ -110,7 +129,7 @@ export const chatScenarios = [
   },
   {
     id: "overture.chat-tool-question",
-    title: "Given a staging chat session, when each callable model is asked a question that needs a Tool, then each answers 200 as an event stream with a tool event, text and done, and no error",
+    title: "Given a staging chat session, when each callable model is asked a question that needs a Tool, then each answers 200 as an event stream with text and done and no error, and at least one of them calls a Tool (a model may answer without one)",
     boundary: "B17",
     environments: ["staging"],
     needs: ["access"],
@@ -121,19 +140,23 @@ export const chatScenarios = [
       if (s.failed) return fail(`no session: ${s.failed}`);
       const good = [];
       const bad = [];
-      for (const model of await callableCodes()) {
+      let tools = 0;
+      for (const { id: model, code } of await callableModels()) {
         const res = await turn(ctx, { model, message: TOOL_QUESTION, history: [] }, { cookie: s.cookie, timeoutMs: ANSWER_TIMEOUT_MS });
         const kinds = res.status === 200 ? eventKinds(res.body) : [];
         const missing = res.status !== 200 ? [`status ${res.status} (${errorOf(res)})`] : [];
         if (res.status === 200) {
           if (!/^text\/event-stream\b/.test(res.header("content-type") ?? "")) missing.push("not an event stream");
-          if (!kinds.includes("tool")) missing.push("no tool event");
+          tools += kinds.filter((k) => k === "tool").length;
           if (!kinds.includes("text")) missing.push("no text");
           if (kinds.at(-1) !== "done") missing.push("no done at the end");
-          if (kinds.includes("error")) missing.push("an error event");
+          const errors = errorCodes(res.body);
+          if (errors.length) missing.push(`an error event (${errors.join(", ")})`);
         }
-        (missing.length ? bad : good).push(`${model}: ${missing.length ? missing.join(", ") : `${kinds.filter((k) => k === "tool").length} tool, ${kinds.filter((k) => k === "text").length} text, done`}`);
+        (missing.length ? bad : good).push(`${code}: ${missing.length ? missing.join(", ") : `${kinds.filter((k) => k === "tool").length} tool, ${kinds.filter((k) => k === "text").length} text, done`}`);
       }
+      // A model may answer without looking anything up (FU-827; FU-828 for the chat itself); the run still proves the Tool path once.
+      if (tools === 0) bad.push("no model called a Tool");
       return bad.length ? fail(bad.join("; ")) : pass(good.join("; "));
     }),
   },
@@ -145,7 +168,7 @@ export const chatScenarios = [
     needs: ["access"],
     targets: overtureDeployed,
     run: guarded(async (ctx) => {
-      const ask = { model: (await callableCodes())[0], message: "Hello", history: [] };
+      const ask = { model: (await callableModels())[0].id, message: "Hello", history: [] };
       const checks = [];
       const expect = async (what, res, status, error) => {
         const r = await res;

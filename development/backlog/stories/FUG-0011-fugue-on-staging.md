@@ -12,6 +12,12 @@ paths:
   - edge/workers/motif-fugue/src/**
   - edge/workers/motif-fugue/test/**
   - edge/workers/cadence/wrangler.jsonc
+  - edge/workers/cadence/vitest.config.ts
+  - edge/workers/cadence/test/**
+  - edge/workers/fermata/test/node/repo.test.ts
+  - edge/workers/fermata/test/fixtures/config.ts
+  - development/scripts/lib/merge_reach.py
+  - development/scripts/lib/merge_rules.py
   - infra/**
   - .github/workflows/deploy.yml
   - development/self-hosting.md

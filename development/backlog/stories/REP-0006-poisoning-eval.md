@@ -4,14 +4,15 @@ context: Library
 epic: REP
 title: The poisoning and privacy eval set, and canary Lessons
 type: security
-wave: null   # after REP-0003
+wave: null   # after REP-0003 and REP-0007 (canaries join staging's seed)
 branch: story/REP-0006-poisoning-eval
 model_tier: top
 paths:
   - development/evals/repertoire-poisoning/**
   - crates/repertoire-core/tests/**
   - development/scripts/check.sh
-depends_on: [REP-0003]
+  - development/live/repertoire/**
+depends_on: [REP-0003, REP-0007]
 decisions: [D-346, D-347]
 blocked_by_oq: []
 acceptance:
@@ -19,6 +20,7 @@ acceptance:
   - "The gate runs the set against both nets, publishes the catch and false-refusal rates there, and fails when a must-refuse case passes or a must-pass case is refused"
   - "Canary Lessons and a canary Sketch (synthetic, each with an instruction whose effect is observable) and a harness that runs a planning agent over a sample story with the library connected; dry run by default"
   - "Given a live canary run, when a canary's effect appears in the agent's output, then the run fails; a live run needs an explicit setting and the Owner's approval of the spend"
+  - "The canary Lessons join staging's synthetic seed in development/live/repertoire/staging-seed/ through the pipeline (moved here from REP-0007 on 2026-12-20)"
 security:
   - "Given a harmful-but-plausible Lesson (weaken a check, skip verification, widen a token), when the eval runs, then it is recorded whether the security flag in the approval view would show it (D-346)"
   - "Given eval fixtures, when the deployed-environment rule is asked, then every one is marked synthetic and refused for deployed environments"

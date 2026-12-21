@@ -12,6 +12,13 @@
       "description": "The client that proposed it.",
       "$ref": "#/$defs/ClientLabel"
     },
+    "likely_duplicates": {
+      "description": "Up to three published Lessons it may repeat, as the Worker found\nthem with `duplicate_words` (REP-0005), in that order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LessonId"
+      }
+    },
     "proposed": {
       "description": "The day it was proposed.",
       "$ref": "#/$defs/Date"
@@ -43,7 +50,8 @@
     "source_label",
     "client",
     "proposed",
-    "security_change"
+    "security_change",
+    "likely_duplicates"
   ],
   "$defs": {
     "Basis": {
@@ -111,6 +119,10 @@
           ]
         }
       ]
+    },
+    "LessonId": {
+      "type": "string",
+      "pattern": "^L-[0-9a-hjkmnp-tv-z]{10}$"
     },
     "Line60": {
       "type": "string",

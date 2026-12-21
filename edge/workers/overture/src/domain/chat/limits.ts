@@ -3,7 +3,7 @@
 // the repo); this module only says which numbers there must be and what
 // range is sound, so a typo can't open the chat wide. Anything missing or
 // out of range makes CHAT malformed, and every chat route unavailable.
-import { CALLABLE_CODES } from "./models.ts";
+import { CALLABLE_CODES, PARKED_CODES } from "./models.ts";
 
 export interface ChatLimits {
   /** Characters (code points, after NFC) one message may hold; longer is refused. */
@@ -57,14 +57,17 @@ export function parseLimits(o: unknown): ChatLimits | null {
   return { messageChars: n("message_chars"), historyTurns: n("history_turns"), historyChars: n("history_chars"), toolResultChars: n("tool_result_chars"), toolCalls: n("tool_calls"), outputTokens: n("output_tokens") };
 }
 
-/** CHAT's `caps` object, or null unless it names exactly the callable models, each with sound requests and tokens. */
+/** CHAT's `caps` object (the callable models' caps only), or null unless it names exactly the callable models, and any parked ones, each with sound requests and tokens. */
 export function parseCaps(o: unknown): Caps | null {
-  if (!exactly(o, CALLABLE_CODES)) return null;
+  // Exactly the callable models, plus any parked model's cap (FU-829): checked like the others, then dropped.
+  if (o === null || typeof o !== "object" || Array.isArray(o)) return null;
+  const parked = PARKED_CODES.filter((code) => Object.hasOwn(o, code));
+  if (!exactly(o, [...CALLABLE_CODES, ...parked])) return null;
   const out: Record<string, Cap> = {};
-  for (const code of CALLABLE_CODES) {
-    const c = o[code];
+  for (const code of [...CALLABLE_CODES, ...parked]) {
+    const c = (o as Record<string, unknown>)[code];
     if (!exactly(c, ["requests", "tokens"]) || !inRange(c["requests"], CAP_RANGES.requests) || !inRange(c["tokens"], CAP_RANGES.tokens)) return null;
-    out[code] = { requests: c["requests"], tokens: c["tokens"] };
+    if (CALLABLE_CODES.includes(code)) out[code] = { requests: c["requests"], tokens: c["tokens"] };
   }
   return out;
 }

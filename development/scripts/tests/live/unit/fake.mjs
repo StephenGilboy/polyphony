@@ -26,6 +26,12 @@ export const VERSIONS = {
 // What a leaky fake puts in bodies and headers: an email, a JWT and the secrets.
 export const LEAK = `owner@example.test eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl ${CI_SECRET} ${CI_ID} ${SUBDOMAIN} ${TOTP} deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`;
 
+/** `res` with Access's cookie added after the Worker's own, as Cloudflare sends both. */
+const withAccessCookie = (res, access) => {
+  const headers = new Headers(res.headers);
+  headers.append("set-cookie", access["set-cookie"]);
+  return new Response(res.body, { status: res.status, headers });
+};
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const html = (status, headers = {}) => new Response("<html><body>not here</body></html>", { status, headers: { "content-type": "text/html", ...headers } });
 const TOOLS = { jsonrpc: "2.0", id: 1, result: { tools: [{ name: "echo.say", inputSchema: { type: "object" } }] } };
@@ -77,6 +83,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if ((h["content-type"] ?? "").split(";")[0].trim() !== "application/json") return new Response("Unsupported media type.\n", { status: 415 });
     const text = (await bodyOf(init)).text;
     if (url.pathname === "/chat/session") {
+      if (redeemed && m("chat-replay-sets-session")) return json(403, { error: "human", message: "refused" }, { "set-cookie": `__Host-overture-chat=v1.${"R".repeat(22)}.4102444800.${"R".repeat(43)}; HttpOnly; Secure; SameSite=Strict; Path=/`, ...overture });
       if (text !== JSON.stringify({ turnstile: "XXXX.DUMMY.TOKEN.XXXX" }) || (redeemed && !m("chat-token-replays"))) return refuse(403, "human");
       redeemed = true;
       const id = `v1.${crypto.randomUUID().replaceAll("-", "").slice(0, 22)}.4102444800.${"S".repeat(43)}`;
@@ -92,9 +99,15 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       turn = null;
     }
     if (turn === null || !Array.isArray(turn.history) || turn.history.some((e) => e.role !== "user" && e.role !== "assistant")) return new Response("Bad request.\n", { status: 400 });
-    if (!["glm-flash", "qwen-27b", "nemotron-super"].includes(turn.model)) return refuse(400, "model");
-    const events = m("chat-no-tool") ? ["text", "done"] : ["tool", "text", "done"];
-    return new Response(events.map((e) => `event: ${e}\ndata: {}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
+    // The Worker takes the Workers AI id, never the code word (callableModel, FU-825).
+    // Nemotron 3 Super is parked (FU-829): the Worker refuses it like any model it doesn't list.
+    if (!["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3.8-27b"].includes(turn.model)) return refuse(400, "model");
+    // As on real staging (FU-827): a model may answer without a Tool, and a turn can end in an error event.
+    const glm = turn.model === "@cf/zai-org/glm-4.7-flash";
+    const qwen = turn.model === "@cf/qwen/qwen3.8-27b";
+    const events = m("chat-no-tool") || (glm && m("chat-one-skips-tool")) ? ["text", "done"] : qwen && m("chat-model-error") ? ["tool", "error"] : ["tool", "text", "done"];
+    const data = (e) => (e === "error" ? JSON.stringify({ error: "cap", message: "refused" }) : "{}");
+    return new Response(events.map((e) => `event: ${e}\ndata: ${data(e)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", ...overture } });
   }
 
   async function mailCapture(url, init, h) {
@@ -218,7 +231,9 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const overture = { "x-content-type-options": "nosniff" };
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
     // OVT-0007: staging's chat, wired (fakeChat below plays Overture's chat routes).
-    if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : chat(url, init, h, overture);
+    // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
+    const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };
+    if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : withAccessCookie(await chat(url, init, h, overture), access);
     if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));

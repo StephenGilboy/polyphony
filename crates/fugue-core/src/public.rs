@@ -244,13 +244,16 @@ pub enum LatestItem {
     },
 }
 
-/// The latest page: items newest first and the cursor for next time.
+/// The latest page: items newest first and the cursor for next time. No
+/// cursor only before anything was ever published (FUG-0011), when there is
+/// nothing a cursor could stand after.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct LatestPage {
     /// The items, newest first.
     items: Vec<LatestItem>,
-    /// The cursor to send next time.
-    cursor: String,
+    /// The cursor to send next time; absent before anything was published.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cursor: Option<String>,
 }
 
 impl LatestPage {
@@ -258,10 +261,24 @@ impl LatestPage {
     pub fn items(&self) -> &[LatestItem] {
         &self.items
     }
-    /// The cursor to send next time.
-    pub fn cursor(&self) -> &str {
-        &self.cursor
+    /// The cursor to send next time, if there is one.
+    pub fn cursor(&self) -> Option<&str> {
+        self.cursor.as_deref()
     }
+}
+
+/// The latest page before anything was ever published (no Post index yet,
+/// floor 0): no items and no cursor, in the frame (FUG-0011). A missing
+/// index above floor 0 is not this: it was lost, and the shell answers
+/// unavailable.
+pub fn latest_empty(frame: &PublicFrame) -> PublicAnswer<LatestPage> {
+    PublicAnswer::new(
+        LatestPage {
+            items: Vec::new(),
+            cursor: None,
+        },
+        frame,
+    )
 }
 
 /// The latest page's public answer. Every Post entry needs its Post in
@@ -318,7 +335,7 @@ pub fn latest_page(
     Ok(PublicAnswer::new(
         LatestPage {
             items,
-            cursor: page.cursor.clone(),
+            cursor: Some(page.cursor.clone()),
         },
         config.frame(),
     ))

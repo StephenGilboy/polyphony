@@ -495,6 +495,62 @@ export type CounterpointError =
   | {
       detail: string;
       type: "MalformedPanelValue";
+    }
+  | {
+      detail: {
+        /**
+         * Why it was refused.
+         */
+        why:
+          | "request_count"
+          | "bad_name"
+          | "empty_message"
+          | "message_too_long"
+          | "field_count"
+          | "bad_title"
+          | "description_too_long"
+          | "link"
+          | "control_character"
+          | "string_bounds"
+          | "integer_bounds"
+          | "default_out_of_range"
+          | "option_count"
+          | "duplicate_option"
+          | "default_not_an_option"
+          | "unknown_required"
+          | "bad_request_state"
+          | "too_large";
+      };
+      type: "InvalidForm";
+    }
+  | {
+      detail: {
+        /**
+         * The text's length in bytes.
+         */
+        len: number;
+      };
+      type: "InputRequiredTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * What kind of JSON error it was.
+         */
+        category: "Syntax" | "Data" | "Eof";
+        /**
+         * Column of the error, from 1.
+         */
+        column: number;
+        /**
+         * Line of the error, from 1.
+         */
+        line: number;
+      };
+      type: "MalformedToolResult";
+    }
+  | {
+      type: "NotInputRequired";
     };
 export type ToolName = string;
 export type Scope = string;

@@ -11,6 +11,7 @@ import {
   type PostText,
   type SenderWire,
   feedAppend,
+  latestEmpty,
   latestPage,
   latestQuery,
   limits,
@@ -141,7 +142,11 @@ async function page(ctx: ToolContext, cursor: string | undefined, index: PostInd
 export async function latest(ctx: ToolContext, cursor: string | undefined): Promise<ToolOutcome> {
   let index = await ctx.store.currentIndex(ctx.indexKeys, ctx.environment);
   if (index.kind === "unavailable") return outcome(UNAVAILABLE, index.reason, counts());
-  if (index.kind === "none") return outcome(UNAVAILABLE, "index-missing", counts());
+  // Nothing ever published (FUG-0011): an empty blog, not a broken one.
+  if (index.kind === "none") {
+    const a = latestAnswer(latestEmpty(ctx.config));
+    return outcome(a.result, a.reason, counts());
+  }
   if (index.kind === "refused") return outcome(UNAVAILABLE, index.reason, counts());
   const appended = await appendPending(ctx, index.index);
   let p = await page(ctx, cursor, index.index);

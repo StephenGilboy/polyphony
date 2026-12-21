@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Declined",
+  "description": "A declined Proposal: its reference and the Owner's reason, to store\nbeside it. Nothing else changes.",
+  "type": "object",
+  "properties": {
+    "reason": {
+      "description": "Why (D-345's closed set).",
+      "$ref": "#/$defs/DeclineReason"
+    },
+    "reference": {
+      "description": "The Proposal's reference.",
+      "$ref": "#/$defs/ProposalRef"
+    }
+  },
+  "required": [
+    "reference",
+    "reason"
+  ],
+  "$defs": {
+    "DeclineReason": {
+      "description": "Why the Owner declined a Proposal (D-345's closed set).",
+      "oneOf": [
+        {
+          "description": "It isn't a lesson.",
+          "type": "string",
+          "const": "not_a_lesson"
+        },
+        {
+          "description": "It repeats a Lesson already in the Library.",
+          "type": "string",
+          "const": "duplicate"
+        },
+        {
+          "description": "It can't be shared (D-347).",
+          "type": "string",
+          "const": "not_shareable"
+        },
+        {
+          "description": "It is wrong, or its words need changing: decline it and import it\nagain with other words.",
+          "type": "string",
+          "const": "wrong"
+        },
+        {
+          "description": "Not now.",
+          "type": "string",
+          "const": "not_now"
+        }
+      ]
+    },
+    "ProposalRef": {
+      "type": "string",
+      "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    }
+  }
+}

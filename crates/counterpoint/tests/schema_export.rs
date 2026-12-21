@@ -22,12 +22,12 @@ mod schema_export {
 
     use counterpoint::{
         AccessIdentity, BackupDecision, BackupFound, CallFailure, CodeDecision, CounterpointError,
-        ForgetAllowed, HealthEvent, HealthPolicy, IsolateBreakers, Lifetimes, LinkState,
-        LockdownRequest, LockdownState, LockdownSwitch, LockdownVerdict, MotifHealth, MotifStatus,
-        OwnerAttempt, OwnerCodeKind, OwnerTotpSource, PageBlocks, PagePlan, PanelAnswerCheck,
-        PanelOutcome, PanelOutcomeInput, PanelPolicyFields, ProbeAnswer, Registry, RetentionRecord,
-        Scope, ScopeClaims, ScopeRequest, ScopeSet, SnapshotUse, SubjectKind, SubjectRetention,
-        ToolManifest, ToolName, ToolResult, UiResource, ViewerTier,
+        ForgetAllowed, HealthEvent, HealthPolicy, InputRequired, IsolateBreakers, Lifetimes,
+        LinkState, LockdownRequest, LockdownState, LockdownSwitch, LockdownVerdict, MotifHealth,
+        MotifStatus, OwnerAttempt, OwnerCodeKind, OwnerTotpSource, PageBlocks, PagePlan,
+        PanelAnswerCheck, PanelOutcome, PanelOutcomeInput, PanelPolicyFields, ProbeAnswer,
+        Registry, RetentionRecord, Scope, ScopeClaims, ScopeRequest, ScopeSet, SnapshotUse,
+        SubjectKind, SubjectRetention, ToolManifest, ToolName, ToolResult, UiResource, ViewerTier,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -49,6 +49,7 @@ mod schema_export {
                 render::<CounterpointError>(),
             ),
             ("forget_allowed.schema.json", render::<ForgetAllowed>()),
+            ("input_required.schema.json", render::<InputRequired>()),
             ("lifetimes.schema.json", render::<Lifetimes>()),
             ("link_state.schema.json", render::<LinkState>()),
             ("lockdown_request.schema.json", render::<LockdownRequest>()),

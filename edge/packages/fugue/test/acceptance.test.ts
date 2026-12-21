@@ -66,6 +66,7 @@ const PUBLIC_NAMES = [
   "indexAtLeast",
   "indexEntry",
   "isOwner",
+  "latestEmpty",
   "latestPage",
   "latestQuery",
   "limitMessage",

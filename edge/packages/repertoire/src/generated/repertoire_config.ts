@@ -21,6 +21,8 @@ export type Line60 = string;
 export interface RepertoireConfig {
   content_licence: Line200;
   evidence_hosts: Host[];
+  max_import_batch: number;
+  max_open_proposals: number;
   private_terms: Line80[];
   security_themes: Theme[];
   shelf_expiry_days: number;

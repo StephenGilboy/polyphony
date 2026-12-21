@@ -125,6 +125,11 @@
           "description": "More items than the kind's `max_items`.",
           "type": "string",
           "const": "too_many_items"
+        },
+        {
+          "description": "The Tool asked for the person's input (CTR-0010): a Panel never\nshows a form. A Motif fault, not a withdrawal: the shell treats it\nas a failed read, so a saved Copy is kept.",
+          "type": "string",
+          "const": "input_required"
         }
       ]
     }

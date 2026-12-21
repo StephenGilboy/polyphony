@@ -26,9 +26,10 @@ mod parity {
         publish as core_publish,
     };
     use repertoire_wasm::{
-        add_sketch, approval, check_config, framed_lessons, framed_lookup, index_row, lessons,
+        add_sketch, approval, approval_form, audience_change, check_config, decline,
+        duplicate_words, framed_lessons, framed_lookup, framed_proposal, index_row, lessons,
         limits, lookup, my_proposal, oversized, proposal_summary, proposal_view, propose, publish,
-        search_scope, search_words, sketch_expired, sketches, themes, withdraw,
+        rewiden, search_scope, search_words, sketch_expired, sketches, themes, withdraw,
     };
     use serde_json::{Value, json};
 
@@ -160,6 +161,18 @@ mod parity {
         let out: Value =
             serde_json::from_str(&approval(CONFIG, stored, audience, records, "local")).unwrap();
         out["value"]["hash"].as_str().unwrap().to_owned()
+    }
+
+    /// The hash the widening form for Lesson 2 (Owner only) to the public
+    /// carries.
+    fn widen_hash() -> String {
+        let out: Value = serde_json::from_str(&audience_change(
+            &stored(2, "Owner lesson", Audience::Owner, false),
+            "public",
+            "local",
+        ))
+        .unwrap();
+        out["value"]["form"]["hash"].as_str().unwrap().to_owned()
     }
 
     /// Lesson 1 withdrawn, by the export.
@@ -654,7 +667,24 @@ mod parity {
             (
                 "a proposal summary",
                 "proposal_summary",
-                vec![t(CONFIG), t(stored_proposal(PROPOSAL)), t("[]"), t("local")],
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("[]"),
+                    t(json!([lesson_id(1)]).to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a summary with four likely duplicates",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("[]"),
+                    t(json!([lesson_id(1), lesson_id(2), lesson_id(3), lesson_id(4)]).to_string()),
+                    t("local"),
+                ],
             ),
             (
                 "a summary contradicting an unflagged Lesson passed",
@@ -663,6 +693,7 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -677,7 +708,108 @@ mod parity {
                         1,
                     ))),
                     t("[]"),
+                    t("[]"),
                     t("production"),
+                ],
+            ),
+            (
+                "the duplicate words of a proposal",
+                "duplicate_words",
+                vec![t(stored_proposal(PROPOSAL)), t("local")],
+            ),
+            (
+                "a proposal framed for a model",
+                "framed_proposal",
+                vec![t(CONFIG), t(stored_proposal(PROPOSAL)), t("[]"), t("local")],
+            ),
+            (
+                "a proposal contradicting a flagged lesson, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG.replace(
+                        r#""security_themes": ["security-checks"]"#,
+                        r#""security_themes": ["ci"]"#,
+                    )),
+                    t(stored_proposal(&contradicting())),
+                    t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal declined as wrong",
+                "decline",
+                vec![t(stored_proposal(PROPOSAL)), t("wrong"), t("local")],
+            ),
+            (
+                "a proposal declined with an unknown reason",
+                "decline",
+                vec![t(stored_proposal(PROPOSAL)), t("spam"), t("local")],
+            ),
+            (
+                "an approval form for one proposal",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([stored_proposal(PROPOSAL)]).to_string()),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form for no proposals",
+                "approval_form",
+                vec![t(CONFIG), t("[]"), t("[]"), t("local")],
+            ),
+            (
+                "a public lesson narrowed to the owner",
+                "audience_change",
+                vec![
+                    t(stored(1, "Public lesson", Audience::Public, false)),
+                    t("owner"),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson widened to the public",
+                "audience_change",
+                vec![
+                    t(stored(2, "Owner lesson", Audience::Owner, false)),
+                    t("public"),
+                    t("local"),
+                ],
+            ),
+            (
+                "a tombstone's audience changed",
+                "audience_change",
+                vec![t(tombstone()), t("owner"), t("local")],
+            ),
+            (
+                "a lesson moved to a group",
+                "audience_change",
+                vec![
+                    t(stored(1, "Public lesson", Audience::Public, false)),
+                    t(format!("group:{}", GroupId::from_random(7))),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson rewidened with the hash the owner saw",
+                "rewiden",
+                vec![
+                    t(stored(2, "Owner lesson", Audience::Owner, false)),
+                    t("public"),
+                    t(widen_hash()),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson rewidened with another hash",
+                "rewiden",
+                vec![
+                    t(stored(2, "Owner lesson", Audience::Owner, false)),
+                    t("public"),
+                    t("0000000000000000000000000000000000000000000000000000000000000000"),
+                    t("local"),
                 ],
             ),
             (
@@ -883,7 +1015,15 @@ mod parity {
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
             ("propose", [c, p, r, x]) => propose(s(c), s(p), s(r), s(x)),
             ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
-            ("proposal_summary", [c, st, r, e]) => proposal_summary(s(c), s(st), s(r), s(e)),
+            ("proposal_summary", [c, st, r, d, e]) => {
+                proposal_summary(s(c), s(st), s(r), s(d), s(e))
+            }
+            ("duplicate_words", [st, e]) => duplicate_words(s(st), s(e)),
+            ("framed_proposal", [c, st, r, e]) => framed_proposal(s(c), s(st), s(r), s(e)),
+            ("decline", [st, why, e]) => decline(s(st), s(why), s(e)),
+            ("approval_form", [c, ps, r, e]) => approval_form(s(c), s(ps), s(r), s(e)),
+            ("audience_change", [rec, a, e]) => audience_change(s(rec), s(a), s(e)),
+            ("rewiden", [rec, a, h, e]) => rewiden(s(rec), s(a), s(h), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
             ("proposal_view", [st, e]) => proposal_view(s(st), s(e)),
             ("approval", [c, st, a, r, e]) => approval(s(c), s(st), s(a), s(r), s(e)),

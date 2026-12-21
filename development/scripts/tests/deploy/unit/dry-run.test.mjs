@@ -16,11 +16,13 @@ import { componentsFor, listComponents, repoComponentsFor } from "../../../deplo
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const repoManifest = () => readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
 const manifest = (workers) => readManifest({ workers });
+// A generate-once pair (FU-743 guards it). The derived claims pair is exempt in both environments (D-328, D-388; below).
 const CLAIMS = {
-  cadence: [{ name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" }],
-  "motif-tonic": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
-  "motif-echo": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+  cadence: [{ name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "signer" }],
+  "motif-tonic": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "signer" }],
+  "motif-echo": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "signer" }],
 };
+const DERIVED = Object.fromEntries(Object.entries(CLAIMS).map(([c, rows]) => [c, rows.map((r) => ({ ...r, pair: "claims" }))]));
 const ALL = listComponents(join(REPO, "edge/workers"));
 
 test("given main's deploy lists and secrets manifest, production resolves with no problem, and Echo's row is not deployed there", () => {
@@ -35,11 +37,11 @@ test("given main, staging resolves with no problem too", () => {
   assert.deepEqual(resolveRelease({ env: "staging", ...repoComponentsFor(REPO, "staging"), manifest: repoManifest() }).problems, []);
 });
 
-test("FU-743: given the claims holder held while a verifier is deployed, the release is refused, naming the pair, holder and verifier", () => {
+test("FU-743: given a generate-once pair's holder held while a verifier is deployed, the release is refused, naming the pair, holder and verifier", () => {
   const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo"] }, { workers: ["motif-fugue", "cadence"] });
   const r = resolveRelease({ env: "production", ...lists, manifest: manifest(CLAIMS) });
   assert.equal(r.problems.length, 1);
-  assert.match(r.problems[0], /pair claims/);
+  assert.match(r.problems[0], /pair signer/);
   assert.match(r.problems[0], /cadence\.CADENCE_SIGNING_KEY/);
   assert.match(r.problems[0], /motif-tonic\.CADENCE_VERIFYING_KEYS/);
   assert.match(r.problems[0], /held/);
@@ -56,14 +58,25 @@ test("FU-743: the deploy's own secret plan refuses it too, even when the held ho
   const m = manifest(CLAIMS);
   const r = planGenerated({ manifest: m, env: "production", existing: { cadence: ["CADENCE_SIGNING_KEY"] }, deployed: ["motif-tonic"] });
   assert.deepEqual(r.put, {});
-  assert.match(r.problems.join("\n"), /pair claims: .*motif-tonic\.CADENCE_VERIFYING_KEYS.*cadence\.CADENCE_SIGNING_KEY.*not deployed/);
+  assert.match(r.problems.join("\n"), /pair signer: .*motif-tonic\.CADENCE_VERIFYING_KEYS.*cadence\.CADENCE_SIGNING_KEY.*not deployed/);
+});
+
+// FUG-0011 PR 1 (D-388): production's claims pair is derived, so a verifier deployed without its holder gets the pair the holder signs with.
+test("given production's derived claims pair, a verifier deployed while Cadence is held is no FU-743 problem, and it gets the seed's pair", () => {
+  const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo"] }, { workers: ["motif-fugue", "cadence"] });
+  assert.deepEqual(resolveRelease({ env: "production", ...lists, manifest: manifest(DERIVED) }).problems, []);
+  const claimsSeed = Buffer.alloc(32, 9).toString("base64url");
+  const r = planGenerated({ manifest: manifest(DERIVED), env: "production", existing: {}, deployed: ["motif-tonic"], claimsSeed });
+  assert.deepEqual(r.problems, []);
+  const full = planGenerated({ manifest: manifest(DERIVED), env: "production", existing: {}, deployed: ["motif-tonic", "cadence"], claimsSeed });
+  assert.equal(r.put["motif-tonic"].CADENCE_VERIFYING_KEYS, full.put["motif-tonic"].CADENCE_VERIFYING_KEYS);
 });
 
 test("given a pair with no private row or two, the manifest rules and the secret plan refuse it by name, and nothing is made", () => {
   const none = manifest({ "motif-tonic": CLAIMS["motif-tonic"] });
-  const two = manifest({ ...CLAIMS, "motif-tonic": [{ name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" }] });
+  const two = manifest({ ...CLAIMS, "motif-tonic": [{ name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "signer" }] });
   for (const [m, n] of [[none, 0], [two, 2]]) {
-    const want = `pair claims: needs exactly one ed25519-private row, has ${n}`;
+    const want = `pair signer: needs exactly one ed25519-private row, has ${n}`;
     assert.deepEqual(manifestProblems({ manifest: m, env: "production", deployed: ["cadence", "motif-tonic"] }), [want]);
     const r = planGenerated({ manifest: m, env: "production", existing: {}, deployed: ["cadence", "motif-tonic"] });
     assert.deepEqual(r.put, {});
@@ -89,7 +102,7 @@ test("security: given production, a staging-only derived kind is unknown to the 
   const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo"] }, { workers: ["motif-fugue", "cadence"] });
   const r = resolveRelease({ env: "production", ...lists, manifest: manifest({ ...CLAIMS }) });
   assert.equal(r.problems.length, 1);
-  assert.ok(r.problems.some((p) => /pair claims/.test(p)));
+  assert.ok(r.problems.some((p) => /pair signer/.test(p)));
 });
 
 test("given no deploy list, the secret plan and the manifest rules refuse to guess", () => {

@@ -1,0 +1,208 @@
+// Repertoire's test world (REP-0003): the Motif over a real service binding,
+// real local D1, claims for repertoire:read, and synthetic Lessons made
+// through the binding itself (propose, approval, publish, withdraw under
+// the synthetic config), never hand-written JSON. They are stored with the
+// Worker's own storeRecord, as REP-0007's seed will.
+import { CONTRACT_VERSION } from "@polyphony/counterpoint";
+import { type ContextWire, approval, indexRow, propose, publish, withdraw } from "@polyphony/repertoire";
+import type { TestClaims } from "@polyphony/testkit/claims";
+import { env } from "cloudflare:workers";
+import { repertoireManifest } from "../../src/domain/manifest.ts";
+import { type D1Database, RepertoireStore } from "../../src/shell/storage.ts";
+import { type MotifRpc, binding, claimsNow, logsOf, result, sign } from "../helpers.ts";
+import { TEST_CONFIG, TEST_OWNER, TEST_VISITOR } from "./config.ts";
+
+export const DB = (env as unknown as { DB: D1Database }).DB;
+export const store = new RepertoireStore(DB);
+export const TOOLS = repertoireManifest(CONTRACT_VERSION).tools.map((t) => t.name);
+export const TABLES = ["lessons", "links", "lesson_themes", "lesson_search", "lesson_search_public"] as const;
+/** The curation tables a test may empty (REP-0005); curation_log is append-only, so tests count its rows from a mark. */
+export const CURATION_TABLES = ["proposals", "approval_requests", "write_guard"] as const;
+export const ENVIRONMENT = "staging" as const;
+export const TODAY = "2026-12-21";
+
+export type ToolResult = ReturnType<typeof result>;
+
+/** Who calls: the Owner, a Visitor, or the public chat (the claims' Subject; Cadence signs it). */
+export const OWNER = { subject: TEST_OWNER } as const;
+export const VISITOR = { subject: TEST_VISITOR } as const;
+export const CHAT = { subject: "chat" } as const;
+
+export function repertoireClaims(over: Partial<TestClaims> = {}): TestClaims {
+  return claimsNow({ audience: "repertoire", scopes: ["repertoire:read"], subject: TEST_VISITOR, ...over });
+}
+
+/** Repertoire over a real service binding. */
+export const motif: MotifRpc = binding("RepertoireMotif");
+
+/** Calls `tool` with fresh repertoire:read claims (a Visitor's, or `claims`) and `args` (a value, or text as given). */
+export async function call(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
+  const text = typeof args === "string" ? args : JSON.stringify(args);
+  return result(await motif.call(await sign(repertoireClaims(claims)), tool, text));
+}
+
+/** The same call, with the log lines it wrote. */
+export async function callLogged(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<{ r: ToolResult; lines: string[] }> {
+  let r: ToolResult | undefined;
+  const lines = await logsOf(async () => {
+    r = await call(tool, args, claims);
+  });
+  return { r: r as ToolResult, lines };
+}
+
+/** The ok answer's text. */
+export function textOf(r: ToolResult): string {
+  if (r.kind !== "ok") throw new Error(`not ok: ${r.code}`);
+  return (r.content[0] as { text: string }).text;
+}
+
+/** The ok answer's JSON. */
+export function body<T = Record<string, unknown>>(r: ToolResult): T {
+  return JSON.parse(textOf(r)) as T;
+}
+
+/** Empties every table. */
+export async function reset(): Promise<void> {
+  for (const t of [...TABLES, ...CURATION_TABLES]) await DB.prepare(`DELETE FROM ${t}`).bind().run();
+}
+
+/** The Owner's curation claims: the Owner's Subject with repertoire:curate (`over` changes them). */
+export function curateClaims(over: Partial<TestClaims> = {}): Partial<TestClaims> {
+  return { subject: TEST_OWNER, scopes: ["repertoire:curate"], grant: "g-owner-curation", ...over };
+}
+
+/** Calls a curation Tool as the Owner with repertoire:curate (or `claims`). */
+export async function curate(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
+  return call(tool, args, curateClaims(claims));
+}
+
+/** The highest curation_log id now: count a call's rows from it. */
+export async function logMark(): Promise<number> {
+  return (await DB.prepare("SELECT COALESCE(MAX(id), 0) AS m FROM curation_log").first<{ m: number }>())?.m ?? 0;
+}
+
+export type LogRow = { subject: string; grant_id: string; request: string; action: string; target: string; detail: string | null };
+
+/** The curation_log rows written after `mark`, oldest first. */
+export async function logSince(mark: number): Promise<LogRow[]> {
+  const { results } = await DB.prepare("SELECT subject, grant_id, request, action, target, detail FROM curation_log WHERE id > ? ORDER BY id LIMIT 500").bind(mark).all<LogRow>();
+  return results;
+}
+
+/** Proposal rows by state. */
+export async function proposalRows(): Promise<{ reference: string; state: string; stored: string }[]> {
+  const { results } = await DB.prepare("SELECT reference, state, stored FROM proposals ORDER BY reference LIMIT 1000").all<{ reference: string; state: string; stored: string }>();
+  return results;
+}
+
+export type ImportSpec = {
+  readonly title?: string;
+  readonly learned?: string;
+  readonly themes?: readonly string[];
+  readonly happened?: string;
+  readonly audience?: string;
+  readonly synthetic?: boolean;
+  readonly supersedes?: readonly { id: string; kind: string }[];
+};
+
+/** A Proposal as the Owner imports it: JSON text, the shape propose reads. */
+export function importText(spec: ImportSpec = {}): string {
+  return JSON.stringify({
+    title: spec.title ?? "Record a baseline before removing a check",
+    what_happened: spec.happened ?? "The local gate took 40 minutes.",
+    what_we_learned: spec.learned ?? "Record a baseline first.",
+    applies_when: "when a check is about to be removed",
+    themes: spec.themes ?? ["ci"],
+    basis: "measured",
+    evidence: [],
+    source_label: "Example project",
+    happened: "2026-12",
+    supersedes: spec.supersedes ?? [],
+    ...(spec.audience === undefined ? {} : { audience: spec.audience }),
+    ...(spec.synthetic === undefined ? {} : { synthetic: spec.synthetic }),
+    review_note: "Worth a look.",
+  });
+}
+
+/** Rows in each table. */
+export async function rowCounts(): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const t of TABLES) out[t] = (await DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())?.n ?? 0;
+  return out;
+}
+
+function ok<T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T {
+  if (!r.ok) throw new Error(`binding refused: ${JSON.stringify(r.error)}`);
+  return r.value;
+}
+
+function context(n: number): ContextWire {
+  return { client_id: "c_9", client_name: "Planning laptop", environment: ENVIRONMENT, random: n.toString(16).padStart(16, "0"), today: TODAY, tool_names: [] };
+}
+
+export type LessonSpec = {
+  /** Distinct per Lesson: the id comes from it. */
+  readonly n: number;
+  readonly audience: string;
+  readonly title?: string;
+  readonly learned?: string;
+  readonly themes?: readonly string[];
+  /** Stored Records of the Lessons it supersedes. */
+  readonly supersedes?: readonly { id: string; record: string }[];
+};
+
+/** A Proposal's stored text, made through the binding's propose (never stored by the Worker: for tamper tests). */
+export function proposal(n: number, title: string): string {
+  const text = JSON.stringify({
+    title,
+    what_happened: "The local gate took 40 minutes.",
+    what_we_learned: "Record a baseline first.",
+    applies_when: "when a check is about to be removed",
+    themes: ["ci"],
+    basis: "measured",
+    evidence: [],
+    source_label: "Example project",
+    happened: "2026-12",
+    supersedes: [],
+    review_note: "Worth a look.",
+  });
+  return ok(propose(TEST_CONFIG, text, [], context(n))).stored;
+}
+
+/** A Lesson made through the binding (propose, approval, publish), stored with storeRecord: its id and stored Record. */
+export async function lesson(spec: LessonSpec): Promise<{ id: string; record: string }> {
+  const linked = (spec.supersedes ?? []).map((s) => s.record);
+  const proposal = JSON.stringify({
+    title: spec.title ?? `Lesson ${spec.n}`,
+    what_happened: "The local gate took 40 minutes.",
+    what_we_learned: spec.learned ?? "Record a baseline first.",
+    applies_when: "when a check is about to be removed",
+    themes: spec.themes ?? ["ci"],
+    basis: "measured",
+    evidence: [],
+    source_label: "Example project",
+    happened: "2026-12",
+    supersedes: (spec.supersedes ?? []).map((s) => ({ id: s.id, kind: "replaces" })),
+    review_note: "Worth a look.",
+  });
+  const proposed = ok(propose(TEST_CONFIG, proposal, linked, context(spec.n)));
+  const approved = ok(approval(TEST_CONFIG, proposed.stored, spec.audience, linked, ENVIRONMENT));
+  const published = ok(publish(TEST_CONFIG, proposed.stored, spec.audience, approved.hash, linked, approved.security_change, context(spec.n)));
+  await put(published.stored_record);
+  return { id: published.id, record: published.stored_record };
+}
+
+/** Withdraws a stored Lesson: its tombstone stored in place of the Record. */
+export async function withdrawn(l: { id: string; record: string }): Promise<{ id: string; record: string }> {
+  const t = ok(withdraw(l.record, "mistaken", TODAY, ENVIRONMENT));
+  await put(t.stored_record);
+  return { id: l.id, record: t.stored_record };
+}
+
+/** Stores one Record exactly as given, with the core's index row. */
+export async function put(record: string): Promise<void> {
+  await store.storeRecord(record, ok(indexRow(record, ENVIRONMENT)));
+}
+
+/** A Lesson id nobody stored. */
+export const MISSING_ID = "L-00000000zz";

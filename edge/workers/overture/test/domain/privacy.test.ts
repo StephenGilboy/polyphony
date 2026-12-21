@@ -56,9 +56,13 @@ describe("given the facts each component holds", () => {
     expect(RETENTION.map((r) => r.record).filter((r) => !listed.has(r))).toEqual([]);
   });
 
-  it("then Overture, which says it collects nothing, serves no route that takes input: the chat is off and its pages refuse POST", () => {
-    expect(FACTS.overture.collects).toEqual([]);
-    expect(CHAT).toBe(false);
+  it("then with the chat released (OVT-0007), Overture says what the chat collects, that questions go to Workers AI and aren't stored, and its pages still refuse POST", () => {
+    expect(CHAT).toBe(true);
+    expect(FACTS.overture.collects.join(" ")).toMatch(/questions you type into the chat/);
+    expect(FACTS.overture.collects.join(" ")).toMatch(/chat session cookie/);
+    expect(FACTS.overture.kept.join(" ")).toMatch(/not stored: each question is sent to Cloudflare Workers AI/);
+    expect(FACTS.overture.kept.join(" ")).toMatch(/Cloudflare Turnstile checks you/);
+    expect(FACTS.overture.processors).toMatch(/Workers AI/);
     for (const path of ["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"]) expect(route("POST", new URL(`https://example.com${path}`), "https://example.com")).toEqual({ kind: "method-not-allowed" });
   });
 });
