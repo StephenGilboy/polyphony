@@ -72,6 +72,14 @@ describe("the retried call (CAD-0012)", () => {
     expect(motif.calls[0]?.slice(3)).toEqual([JSON.stringify({ [CAPABILITIES]: {} }), STATE, JSON.stringify(RESPONSES)]);
   });
 
+  it("given a retry whose capabilities are too large for Counterpoint's check, then no _meta goes on but the state and answers still do", async () => {
+    const motif = formMotif(OK);
+    const h = await setUp(motif);
+    const caps = { [CAPABILITIES]: { elicitation: {}, padding: "x".repeat(9000) } };
+    await post(h, retry({ requestState: STATE, inputResponses: RESPONSES }, caps).body, retry({}).headers);
+    expect(motif.calls[0]?.slice(3)).toEqual([null, STATE, JSON.stringify(RESPONSES)]);
+  });
+
   it("given a 2025-era request carrying a state and answers, then the Motif gets neither (a 2025-era client is never shown a form)", async () => {
     const motif = formMotif(OK);
     const h = await setUp(motif);
