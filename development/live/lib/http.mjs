@@ -60,7 +60,8 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     } catch {
       text = "";
     }
-    return { status: res.status, header: (name) => res.headers.get(name), body: text };
+    // `cookies` lists each Set-Cookie on its own: `header("set-cookie")` joins them (FU-825).
+    return { status: res.status, header: (name) => res.headers.get(name), cookies: () => res.headers.getSetCookie(), body: text };
   }
   /** A request whose host is staging's own, with or without the pair. */
   return { request, stagingOnly: (url) => stagingOnly(new URL(url)) };

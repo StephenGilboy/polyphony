@@ -3,14 +3,14 @@
 // acceptance in the story's words (D-32). Every value is synthetic: the
 // index key is the testkit's other key, and the Owner a made-up Subject.
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG, INDEX_KEY } from "./fixtures/config.ts";
+import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, POSTS, type ToolResult, body, count, floor, fugueClaims, fugueWith, postText, publish, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
 import { OWNER_TOOLS } from "../src/domain/manifest.ts";
 import { REFUSED, logsOf, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
-const OWNER = CONFIG.owner.subject;
+const OWNER = OWNER_SUBJECT;
 const OWNER_SCOPES = ["fugue:read", "fugue:read_private", "fugue:write"];
 const NOT_FOUND = { kind: "err", code: "not_found", message: "not found" };
 const UNAVAILABLE = { kind: "err", code: "unavailable", message: "unavailable" };

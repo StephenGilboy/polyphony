@@ -15,8 +15,9 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS,
-    MAX_SKETCH_INPUT_BYTES, MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES,
+    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES,
+    MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES, MAX_STORED_PROPOSAL_BYTES,
+    MAX_STORED_SKETCH_BYTES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -95,6 +96,16 @@ const TICK_BYTES: usize = "false".len();
 /// The longest Withdrawal reason, `duplicate`.
 const REASON_BYTES: usize = "duplicate".len();
 
+/// The longest decline reason, `not_shareable`.
+const DECLINE_REASON_BYTES: usize = "not_shareable".len();
+
+/// A list of likely duplicates: Lesson ids as [`IDS_BYTES`], three at most.
+const DUPLICATES_BYTES: usize = 2 + MAX_LIKELY_DUPLICATES * (ID_CHARS + 4);
+
+/// A list of stored Proposals for one form, as [`RECORDS_BYTES`] for
+/// Records, at most [`MAX_FORM_PROPOSALS`].
+const FORM_PROPOSALS_BYTES: usize = 2 + MAX_FORM_PROPOSALS * (2 * MAX_STORED_PROPOSAL_BYTES + 4);
+
 /// What an argument over its cap answers.
 #[derive(Clone, Copy)]
 enum Over {
@@ -120,7 +131,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 68] = [
+const CAPS: [Cap; 89] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -199,6 +210,12 @@ const CAPS: [Cap; 68] = [
     ("proposal_summary", "records", RECORDS_BYTES, Over::List),
     (
         "proposal_summary",
+        "duplicates",
+        DUPLICATES_BYTES,
+        Over::List,
+    ),
+    (
+        "proposal_summary",
         "environment",
         ENVIRONMENT_BYTES,
         Over::Environment,
@@ -273,6 +290,76 @@ const CAPS: [Cap; 68] = [
     ("framed_lookup", "today", DAY_BYTES, Over::Date),
     (
         "framed_lookup",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    (
+        "duplicate_words",
+        "stored",
+        MAX_STORED_PROPOSAL_BYTES,
+        Over::Stored,
+    ),
+    (
+        "duplicate_words",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("framed_proposal", "config", MAX_CONFIG_BYTES, Over::Core),
+    (
+        "framed_proposal",
+        "stored",
+        MAX_STORED_PROPOSAL_BYTES,
+        Over::Stored,
+    ),
+    ("framed_proposal", "records", RECORDS_BYTES, Over::List),
+    (
+        "framed_proposal",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("decline", "stored", MAX_STORED_PROPOSAL_BYTES, Over::Stored),
+    ("decline", "reason", DECLINE_REASON_BYTES, Over::Wire),
+    (
+        "decline",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("approval_form", "config", MAX_CONFIG_BYTES, Over::Core),
+    (
+        "approval_form",
+        "proposals",
+        FORM_PROPOSALS_BYTES,
+        Over::List,
+    ),
+    ("approval_form", "records", RECORDS_BYTES, Over::List),
+    (
+        "approval_form",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("audience_change", "record", MAX_RECORD_BYTES, Over::Stored),
+    (
+        "audience_change",
+        "audience",
+        AUDIENCE_BYTES,
+        Over::Audience,
+    ),
+    (
+        "audience_change",
+        "environment",
+        ENVIRONMENT_BYTES,
+        Over::Environment,
+    ),
+    ("rewiden", "record", MAX_RECORD_BYTES, Over::Stored),
+    ("rewiden", "audience", AUDIENCE_BYTES, Over::Audience),
+    ("rewiden", "confirmed", HASH_BYTES, Over::Wire),
+    (
+        "rewiden",
         "environment",
         ENVIRONMENT_BYTES,
         Over::Environment,

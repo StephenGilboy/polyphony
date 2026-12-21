@@ -750,15 +750,11 @@ mod view_contract {
     // ---------------------------------------------------- Contract version
 
     #[test]
-    fn given_the_contract_version_then_it_is_0_2_0() {
-        assert_eq!(
-            CONTRACT_VERSION,
-            ContractVersion {
-                major: 0,
-                minor: 2,
-                patch: 0
-            }
-        );
+    fn given_the_contract_version_then_it_is_in_the_0_2_class() {
+        // CTR-0010 made it 0.2.1 (tests/contract.rs pins the exact value);
+        // the view fields belong to the whole 0.2 class.
+        let ContractVersion { major, minor, .. } = CONTRACT_VERSION;
+        assert_eq!((major, minor), (0, 2));
     }
 
     #[test]

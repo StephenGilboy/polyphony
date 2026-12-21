@@ -53,7 +53,12 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.route).toBeUndefined();
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
-    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local" });
+    // FUG-0011: Responses open in local and staging, closed in production; the
+    // issuer, Owner SubjectId and config are the deploy's placeholders (local: .dev.vars).
+    const responses = { FUGUE_RESPONSES: env === "production" ? "closed" : "open" };
+    // FUG-0011 PR 3: FUGUE_CONFIG is the deploy's {{fugue-config}} (local: .dev.vars).
+    const deployed = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FUGUE_CONFIG: "{{fugue-config}}" };
+    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...responses, ...deployed });
     // Exactly D1 `DB`, R2 `POSTS` and the Queue producer `MODERATION` (FUG-0005), named for <env>; nothing else.
     const level = env ?? "local";
     expect(config.d1_databases.map((d) => [d.binding, d.database_name, d.migrations_dir])).toEqual([["DB", `polyphony-fugue-${level}`, "migrations"]]);
@@ -62,7 +67,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.kv_namespaces).toEqual([]);
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);
-    expect((config.queues.producers ?? []).map((q) => [q.binding, q.queue])).toEqual([["MODERATION", `polyphony-fugue-moderation-${level}`]]);
+    expect((config.queues.producers ?? []).map((q) => [q.binding, q.queue])).toEqual([["MODERATION", `polyphony-fugue-${level}`]]);
     expect(config.queues.consumers ?? []).toEqual([]);
   });
 });

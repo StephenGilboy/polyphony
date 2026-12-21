@@ -118,14 +118,14 @@ fn lesson(out: &mut String, v: &View, today: Date) {
 
 /// A labelled field: the label at the margin, then every line of the text
 /// indented by two spaces.
-fn field(out: &mut String, label: &str, text: &str) {
+pub(crate) fn field(out: &mut String, label: &str, text: &str) {
     let _ = write!(out, "\n{label}:");
     for line in text.lines() {
         let _ = write!(out, "\n  {line}");
     }
 }
 
-fn links(links: &[Supersede]) -> String {
+pub(crate) fn links(links: &[Supersede]) -> String {
     links
         .iter()
         .map(|s| format!("{} ({})", s.id, kind_word(s.kind)))
@@ -141,7 +141,7 @@ fn kind_word(k: SupersedeKind) -> &'static str {
     }
 }
 
-fn basis_word(b: Basis) -> &'static str {
+pub(crate) fn basis_word(b: Basis) -> &'static str {
     match b {
         Basis::Measured => "measured",
         Basis::Observed => "observed",

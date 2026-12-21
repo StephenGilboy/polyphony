@@ -3,13 +3,13 @@
 // the story's words (D-32). Every value is synthetic; the signing key is
 // the testkit's other key, and the Owner is a made-up Subject.
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG, INDEX_KEY } from "./fixtures/config.ts";
+import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, type ToolResult, body, count, fugueClaims, fugueWith, motif, postText, publish, reset } from "./fixtures/world.ts";
 import { REFUSED, logsOf, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
-const OWNER = CONFIG.owner.subject;
+const OWNER = OWNER_SUBJECT;
 const STRANGER_SUBJECT = `${"S".repeat(42)}A`;
 const OWNER_SCOPES = ["fugue:read", "fugue:read_private", "fugue:write"];
 const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };

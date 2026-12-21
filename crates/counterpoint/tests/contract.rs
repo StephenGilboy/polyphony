@@ -374,20 +374,24 @@ mod acceptance {
     }
 
     #[test]
-    fn given_the_crate_version_when_read_as_the_contract_version_then_it_is_0_2_0() {
+    fn given_the_crate_version_when_read_as_the_contract_version_then_it_is_0_2_1() {
         assert_eq!(
             CONTRACT_VERSION,
             ContractVersion {
                 major: 0,
                 minor: 2,
-                patch: 0
+                patch: 1
             }
         );
-        assert_eq!(CONTRACT_VERSION.to_string(), "0.2.0");
+        assert_eq!(CONTRACT_VERSION.to_string(), "0.2.1");
         assert_eq!(
             serde_json::to_string(&CONTRACT_VERSION).unwrap(),
-            r#""0.2.0""#
+            r#""0.2.1""#
         );
+        // CTR-0010: a patch in the same class as 0.2.0, both ways.
+        let v020 = ContractVersion::try_from("0.2.0").unwrap();
+        assert!(CONTRACT_VERSION.is_compatible_with(&v020));
+        assert!(v020.is_compatible_with(&CONTRACT_VERSION));
     }
 
     #[test]
@@ -461,6 +465,10 @@ mod acceptance {
             json!({"kind": "ok", "content": [{"type": "image", "data": "x"}]}),
             json!({"kind": "ok", "content": [{"type": "text", "text": "x", "extra": 1}]}),
             json!({"content": []}),
+            // CTR-0010: an input-required result with an extra field or a
+            // form that breaks a rule.
+            json!({"kind": "input_required", "requests": {"a": {"message": "m", "fields": {"f": {"type": "boolean", "title": "T"}}}}, "request_state": "s", "extra": 1}),
+            json!({"kind": "input_required", "requests": {}, "request_state": "s"}),
         ] {
             assert!(
                 serde_json::from_value::<ToolResult>(bad.clone()).is_err(),

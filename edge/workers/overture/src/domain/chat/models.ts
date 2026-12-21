@@ -53,6 +53,18 @@ export const CHAT_MODELS: readonly ChatModel[] = [
     options: NO_THINKING,
     confirmed: { tokenizer: "Qwen/Qwen3.8-27B tokenizer.json: BPE, ByteLevel, NFC normalizer; chat_template.jinja reads enable_thinking", output: OUTPUT },
   },
+  { callable: false, code: "claude", label: "Claude", provider: "Anthropic" },
+  { callable: false, code: "gpt", label: "GPT", provider: "OpenAI" },
+  { callable: false, code: "gemini", label: "Gemini", provider: "Google" },
+];
+
+/**
+ * Models taken off the list for now: not shown, never called. Each was
+ * callable, so the deployed CHAT may still carry its cap; Overture accepts
+ * and ignores that cap, so parking or unparking a model needs no config
+ * change. Nemotron 3 Super ended every staging turn "failed" (FU-829).
+ */
+export const PARKED_MODELS: readonly CallableModel[] = [
   {
     callable: true,
     id: "@cf/nvidia/nemotron-3-120b-a12b",
@@ -64,10 +76,10 @@ export const CHAT_MODELS: readonly ChatModel[] = [
       output: OUTPUT,
     },
   },
-  { callable: false, code: "claude", label: "Claude", provider: "Anthropic" },
-  { callable: false, code: "gpt", label: "GPT", provider: "OpenAI" },
-  { callable: false, code: "gemini", label: "Gemini", provider: "Google" },
 ];
+
+/** The parked models' code words: a cap for one is allowed in CHAT and ignored. */
+export const PARKED_CODES: readonly string[] = PARKED_MODELS.map((m) => m.code);
 
 /** The default choice: the fast model. */
 export const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";

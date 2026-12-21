@@ -21,12 +21,6 @@
     },
     {
       "kind": "route",
-      "subject": "overture /chat (prefix): staging only",
-      "why": "The public chat waits for OVT-0007 and its own production approval.",
-      "ref": "D-369"
-    },
-    {
-      "kind": "route",
       "subject": "overture /llms.txt (exact): staging only",
       "why": "The discovery files stay on staging until their stories.",
       "ref": "D-369"
@@ -80,8 +74,14 @@
       "ref": "D-280"
     },
     {
+      "kind": "var",
+      "subject": "motif-fugue FUGUE_RESPONSES: committed literals differ",
+      "why": "Readers' Responses are open on staging and closed on production until moderation, the Owner's Response Tools and retention are live (FUG-0015).",
+      "ref": "D-389"
+    },
+    {
       "kind": "pair",
-      "subject": "claims verifiers: staging cadence, motif-echo, motif-tonic; production cadence, motif-tonic",
+      "subject": "claims verifiers: staging cadence, motif-echo, motif-fugue, motif-tonic; production cadence, motif-fugue, motif-tonic",
       "why": "Echo verifies Cadence's claims on staging only; a verifier not deployed gets no key half.",
       "ref": "FU-741"
     },
@@ -108,6 +108,12 @@
       "subject": "GITHUB_TOKEN: production only",
       "why": "Production checks that a full check passed on the commit before it deploys.",
       "ref": "D-363"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "POLYPHONY_CLAIMS_SEED: production only",
+      "why": "Production's claims pair is derived from a production-only seed the bootstrap made; staging's comes from its state passphrase.",
+      "ref": "D-388"
     },
     {
       "kind": "deploy-config",

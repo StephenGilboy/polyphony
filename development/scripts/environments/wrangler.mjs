@@ -94,6 +94,9 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   liveComponents: plan.liveComponents,
   contentLicence: plan.contentLicence,
   licenceHolder: plan.licenceHolder,
+  // FUG-0011 PR 3: Fugue's config and the licence's request pointer it composes in.
+  licenceRequestPointer: plan.licenceRequestPointer,
+  fugueConfig: plan.fugueConfig,
   storage: plan.storage,
 });
 if (!generated.ok) refuse(generated.reason);

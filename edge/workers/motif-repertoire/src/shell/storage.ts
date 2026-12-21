@@ -1,0 +1,368 @@
+// Repertoire's storage (REP-0003; curation REP-0005): D1 `DB` (migrations/). Every query is
+// parameterised and every read has a LIMIT. Nothing here decides anything:
+// what a row's Audience, state, text, Themes and links are comes from
+// repertoire-core's index_row, and every Record read goes back to the core,
+// which checks it again. Audience filters are the core's search_scope,
+// bound as one JSON parameter (json_each), never compared here.
+
+import type { IndexRow, SearchScope } from "@polyphony/repertoire";
+import { MAX_DUPLICATES } from "../domain/curation.ts";
+
+// The parts of workerd's D1 binding Repertoire uses, declared here rather
+// than pulling in @cloudflare/workers-types.
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
+
+export interface D1Database {
+  prepare(sql: string): D1PreparedStatement;
+  batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
+}
+
+/** What index_row gave for one stored Record: the binding's generated IndexRow. */
+export type Indexed = IndexRow;
+
+/**
+ * The Audiences a load may return, from the core's search_scope: `"all"`
+ * (the Owner: no filter) or the Audience words, bound as one JSON array.
+ * The binding's generated type, never a copy.
+ */
+export type Audiences = SearchScope["audiences"];
+
+/** The most incoming-link Records repertoire.read loads: 1 + 5 + 58 = MAX_RECORDS_PER_CALL (64). */
+export const READ_INCOMING_CAP = 58;
+
+/** The most hits one search page holds. */
+export const SEARCH_PAGE = 8;
+
+/** The most incoming-link Records loaded for each search hit: 8 + 8 * 5 + 8 * 2 = MAX_RECORDS_PER_CALL (64). */
+export const SEARCH_INCOMING_CAP = 2;
+
+/**
+ * The two full-text tables, by the name the core's search_scope gives.
+ * The SQL names one of these constants, never text from anywhere else.
+ */
+const SEARCH_TABLES = { public: "lesson_search_public", all: "lesson_search" } as const;
+export type SearchTable = keyof typeof SEARCH_TABLES;
+
+/** One search hit: a Lesson id and its stored Record. */
+export type Hit = { readonly id: string; readonly record: string };
+
+/** The "all Audiences" branch is taken only on the core's `"all"`; otherwise the words are one bound JSON parameter. */
+function audienceParams(audiences: Audiences): [number, string] {
+  return audiences === "all" ? [1, "[]"] : [0, JSON.stringify(audiences)];
+}
+
+const AUDIENCE_FILTER = "(?1 = 1 OR l.audience IN (SELECT value FROM json_each(?2)))";
+
+/** One RepertoireStore per env object, never a module-level variable. */
+export class RepertoireStore {
+  constructor(private readonly db: D1Database) {}
+
+  /**
+   * The stored Record of Lesson `id`, exactly as stored, when its Audience
+   * is one `audiences` names; otherwise none, so a hidden Lesson is never
+   * read (the core checks the Record's own Audience again).
+   */
+  async record(id: string, audiences: Audiences): Promise<string | undefined> {
+    const [all, words] = audienceParams(audiences);
+    const row = await this.db
+      .prepare(`SELECT l.record AS record FROM lessons l WHERE l.id = ?3 AND ${AUDIENCE_FILTER} LIMIT 1`)
+      .bind(all, words, id)
+      .first<{ record: unknown }>();
+    return row !== null && typeof row.record === "string" ? row.record : undefined;
+  }
+
+  /** The stored Records of `ids` whose Audience `audiences` names, each once, in no promised order. */
+  async records(ids: readonly string[], audiences: Audiences): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const [all, words] = audienceParams(audiences);
+    const unique = [...new Set(ids)];
+    const { results } = await this.db
+      .prepare(`SELECT l.record AS record FROM lessons l WHERE l.id IN (SELECT value FROM json_each(?3)) AND ${AUDIENCE_FILTER} ORDER BY l.id LIMIT ?4`)
+      .bind(all, words, JSON.stringify(unique), unique.length)
+      .all<{ record: unknown }>();
+    return results.flatMap((r) => (typeof r.record === "string" ? [r.record] : []));
+  }
+
+  /**
+   * The stored Records of the Lessons that supersede `id` and whose Audience
+   * `audiences` names: the lowest `from_id`s first, at most `cap`. A hidden
+   * linker is filtered out in SQL, before the cap, so it never takes a slot.
+   */
+  async linkers(id: string, audiences: Audiences, cap: number): Promise<string[]> {
+    const [all, words] = audienceParams(audiences);
+    const { results } = await this.db
+      .prepare(
+        "SELECT l.record AS record FROM links k JOIN lessons l ON l.id = k.from_id " +
+          "WHERE k.to_id = ?3 AND (?1 = 1 OR k.from_audience IN (SELECT value FROM json_each(?2))) AND " +
+          AUDIENCE_FILTER +
+          " ORDER BY k.from_id LIMIT ?4",
+      )
+      .bind(all, words, id, cap)
+      .all<{ record: unknown }>();
+    return results.flatMap((r) => (typeof r.record === "string" ? [r.record] : []));
+  }
+
+  /**
+   * One page of search hits: rows of the full-text `table` (the core's
+   * choice) that `match` (the core's quoted MATCH string) finds, joined to
+   * their `lessons` row by rowid (a full-text row with no Lesson is never a
+   * hit), whose Audience `audiences` names and, given `themes`, that have
+   * one of those Themes: both filters run before LIMIT, so hidden rows
+   * never shorten or reorder the page. Best rank first, then id.
+   */
+  async search(table: SearchTable, match: string, audiences: Audiences, themes: readonly string[] | null): Promise<Hit[]> {
+    const [all, words] = audienceParams(audiences);
+    const name = SEARCH_TABLES[table];
+    const { results } = await this.db
+      .prepare(
+        `SELECT l.id AS id, l.record AS record FROM ${name} s JOIN lessons l ON l.rowid = s.rowid ` +
+          `WHERE ${name} MATCH ?3 AND ${AUDIENCE_FILTER} ` +
+          "AND (?4 IS NULL OR l.id IN (SELECT t.id FROM lesson_themes t WHERE t.theme IN (SELECT value FROM json_each(?4)))) " +
+          "ORDER BY s.rank, l.id LIMIT ?5",
+      )
+      .bind(all, words, match, themes === null ? null : JSON.stringify(themes), SEARCH_PAGE)
+      .all<{ id: unknown; record: unknown }>();
+    return results.flatMap((r) => (typeof r.id === "string" && typeof r.record === "string" ? [{ id: r.id, record: r.record }] : []));
+  }
+
+  /**
+   * Stores one Record and replaces every row it had: recordStatements'
+   * statements run as one batch of their own. For tests and REP-0007's
+   * seed; a curation Tool never calls this, it splices recordStatements
+   * into its own guarded batch (REP-0005 plan, round 3), so the guard and
+   * the write are one transaction.
+   */
+  async storeRecord(record: string, indexed: Indexed): Promise<void> {
+    await this.db.batch(recordStatements(this.db, record, indexed));
+  }
+
+  /**
+   * Runs one guarded curation write: `statements` (the first of them the
+   * guard, an `INSERT INTO write_guard`) then `GUARD_END`, as one D1 batch,
+   * one transaction. `changed` when the guard's CHECK failed, so nothing in
+   * the batch was written; any other failure is thrown, so a D1 outage
+   * never reads as "someone changed it".
+   */
+  async guarded(statements: readonly D1PreparedStatement[]): Promise<"done" | "changed"> {
+    try {
+      await this.db.batch([...statements, this.db.prepare(GUARD_END)]);
+      return "done";
+    } catch (e) {
+      if (isGuardFailure(e)) return "changed";
+      throw e;
+    }
+  }
+
+  /**
+   * Up to three published Lessons a Proposal may repeat: the core's MATCH
+   * string (duplicate_words) against the full-text table of every Audience
+   * (the caller is always the Owner), best rank first, then id. A tombstone
+   * is in no full-text table, so it is never one.
+   */
+  async duplicates(match: string): Promise<string[]> {
+    const { results } = await this.db
+      .prepare("SELECT l.id AS id FROM lesson_search s JOIN lessons l ON l.rowid = s.rowid WHERE lesson_search MATCH ?1 ORDER BY s.rank, l.id LIMIT ?2")
+      .bind(match, MAX_DUPLICATES)
+      .all<{ id: unknown }>();
+    return results.flatMap((r) => (typeof r.id === "string" ? [r.id] : []));
+  }
+
+  /** Up to `limit` open Proposals after `after` (or from the start), in reference order: each one's stored bytes and the duplicate ids found at import. */
+  async openProposals(after: string | null, limit: number): Promise<OpenProposal[]> {
+    const { results } = await this.db
+      .prepare("SELECT reference, stored, duplicates FROM proposals WHERE state = 'open' AND (?1 IS NULL OR reference > ?1) ORDER BY reference LIMIT ?2")
+      .bind(after, limit)
+      .all<{ reference: unknown; stored: unknown; duplicates: unknown }>();
+    return results.flatMap((r) =>
+      typeof r.reference === "string" && typeof r.stored === "string" && typeof r.duplicates === "string" ? [{ reference: r.reference, stored: r.stored, duplicates: r.duplicates }] : [],
+    );
+  }
+
+  /** The stored bytes of open Proposal `reference`; none when it is unknown, declined or approved. */
+  async openProposal(reference: string): Promise<string | undefined> {
+    const row = await this.db.prepare("SELECT stored FROM proposals WHERE reference = ? AND state = 'open' LIMIT 1").bind(reference).first<{ stored: unknown }>();
+    return row !== null && typeof row.stored === "string" ? row.stored : undefined;
+  }
+
+  /**
+   * Stores imported Proposals open, each with its log row, in one guarded
+   * batch: the guard is that the open Proposals after it stay within
+   * `maxOpen` (D-345), read inside the same transaction, so two imports at
+   * once can't pass it together. `changed` means it would pass: nothing
+   * stored, nothing logged.
+   */
+  async importProposals(rows: readonly NewProposal[], maxOpen: number, who: LogWho): Promise<"done" | "changed"> {
+    const db = this.db;
+    const statements = [db.prepare("INSERT INTO write_guard (ok) SELECT (SELECT count(*) FROM proposals WHERE state = 'open') + ?1 <= ?2").bind(rows.length, maxOpen)];
+    for (const p of rows) {
+      statements.push(
+        db
+          .prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, ?, ?, ?, 'open', NULL, ?)")
+          .bind(p.reference, p.stored, p.securityChange ? 1 : 0, JSON.stringify(p.duplicates), p.day),
+      );
+      statements.push(logStatement(db, who, "import", p.reference, null));
+    }
+    return this.guarded(statements);
+  }
+
+  /**
+   * Declines open Proposal `reference` in one guarded batch: the guard is
+   * that it is still open with exactly the `stored` bytes the Worker read,
+   * then the state and reason, then the log row. `changed` when it was
+   * declined, approved or altered meanwhile: nothing written or logged.
+   */
+  async declineProposal(reference: string, stored: string, reason: string, who: LogWho): Promise<"done" | "changed"> {
+    const db = this.db;
+    return this.guarded([
+      db.prepare("INSERT INTO write_guard (ok) SELECT count(*) FROM proposals WHERE reference = ?1 AND state = 'open' AND stored = ?2").bind(reference, stored),
+      db.prepare("UPDATE proposals SET state = 'declined', decline_reason = ?2 WHERE reference = ?1").bind(reference, reason),
+      logStatement(db, who, "decline", reference, reason),
+    ]);
+  }
+
+  /**
+   * Stores `record` (its index row `indexed`) in place of published Lesson
+   * `id` in one guarded batch: the guard is that the Lesson is still
+   * published with exactly the `read` bytes, then recordStatements, then
+   * the log row. `changed` when it was withdrawn or rewritten meanwhile, so
+   * a tombstone is never written over: nothing written or logged.
+   */
+  async rewriteLesson(id: string, read: string, record: string, indexed: Indexed, who: LogWho, action: "withdraw" | "audience_set", detail: string): Promise<"done" | "changed"> {
+    const db = this.db;
+    return this.guarded([
+      db.prepare("INSERT INTO write_guard (ok) SELECT count(*) FROM lessons WHERE id = ?1 AND state = 'published' AND record = ?2").bind(id, read),
+      ...recordStatements(db, record, indexed),
+      logStatement(db, who, action, id, detail),
+    ]);
+  }
+
+  /**
+   * Opens one Approval request (REP-0005 PR 3): first deletes up to
+   * `sweep` expired requests (the Worker has no cron), then stores the
+   * handle bound to the Subject, Grant and Tool that asked, with what the
+   * form showed (`refs`) and its expiry. Not a curation write: nothing is
+   * logged until an answer publishes.
+   */
+  async openApprovalRequest(handle: string, who: LogWho, tool: string, refs: string, expires: number, now: number, sweep: number): Promise<void> {
+    const db = this.db;
+    await db.batch([
+      db.prepare("DELETE FROM approval_requests WHERE handle IN (SELECT handle FROM approval_requests WHERE expires <= ?1 ORDER BY expires LIMIT ?2)").bind(now, sweep),
+      db.prepare("INSERT INTO approval_requests (handle, subject, grant_id, tool, refs, expires, used) VALUES (?, ?, ?, ?, ?, ?, 0)").bind(handle, who.subject, who.grant, tool, refs, expires),
+    ]);
+  }
+
+  /**
+   * Claims Approval request `handle` for this Subject, Grant and Tool: one
+   * conditional UPDATE ... RETURNING, so of two retries at once only one
+   * gets the row, and a request for anyone else is never spent. Its `refs`,
+   * or none.
+   */
+  async claimApprovalRequest(handle: string, who: LogWho, tool: string, now: number): Promise<string | undefined> {
+    const row = await this.db
+      .prepare("UPDATE approval_requests SET used = 1 WHERE handle = ?1 AND used = 0 AND expires > ?2 AND subject = ?3 AND grant_id = ?4 AND tool = ?5 RETURNING refs")
+      .bind(handle, now, who.subject, who.grant, tool)
+      .first<{ refs: unknown }>();
+    return row !== null && typeof row.refs === "string" ? row.refs : undefined;
+  }
+
+  /** Why `handle` could not be claimed, for the log only: unknown, used, expired, or issued to another Subject, Grant or Tool. */
+  async unclaimedReason(handle: string, who: LogWho, tool: string, now: number): Promise<string> {
+    const row = await this.db
+      .prepare("SELECT subject, grant_id, tool, expires, used FROM approval_requests WHERE handle = ? LIMIT 1")
+      .bind(handle)
+      .first<{ subject: unknown; grant_id: unknown; tool: unknown; expires: unknown; used: unknown }>();
+    if (row === null) return "handle_unknown";
+    if (row.subject !== who.subject) return "handle_other_subject";
+    if (row.grant_id !== who.grant) return "handle_other_grant";
+    if (row.tool !== tool) return "handle_other_tool";
+    if (row.used !== 0) return "handle_used";
+    if (typeof row.expires !== "number" || row.expires <= now) return "handle_expired";
+    return "handle_raced";
+  }
+
+  /**
+   * Publishes open Proposal `reference` as `record` (its index row
+   * `indexed`) in one guarded batch: the guard is that the Proposal is still
+   * open with exactly the `stored` bytes the Worker read and hashed, then it
+   * is marked approved, the Lesson stored and the approval logged. `changed`
+   * when it was declined, approved or altered meanwhile: nothing written.
+   */
+  async approveProposal(reference: string, stored: string, record: string, indexed: Indexed, who: LogWho): Promise<"done" | "changed"> {
+    const db = this.db;
+    return this.guarded([
+      db.prepare("INSERT INTO write_guard (ok) SELECT count(*) FROM proposals WHERE reference = ?1 AND state = 'open' AND stored = ?2").bind(reference, stored),
+      db.prepare("UPDATE proposals SET state = 'approved' WHERE reference = ?1").bind(reference),
+      ...recordStatements(db, record, indexed),
+      logStatement(db, who, "approve", reference, indexed.id),
+    ]);
+  }
+}
+
+/** The statement every guarded batch ends with: the guard table is empty between batches. */
+export const GUARD_END = "DELETE FROM write_guard";
+
+/**
+ * Whether `e` is a write_guard CHECK failure (the guard's named constraint
+ * in D1's error text), and nothing else: a key clash or an outage is not.
+ */
+export function isGuardFailure(e: unknown): boolean {
+  const texts: string[] = [];
+  for (let x: unknown = e, depth = 0; x instanceof Error && depth < 4; x = x.cause, depth++) texts.push(x.message);
+  return texts.some((t) => t.includes("CHECK constraint failed: write_guard_ok"));
+}
+
+/** An open Proposal as listed: its reference, stored bytes, and the duplicate ids found at import (JSON text). */
+export type OpenProposal = { readonly reference: string; readonly stored: string; readonly duplicates: string };
+
+/** A Proposal to store open: the core's propose answer, and the core-checked flag and duplicates. */
+export type NewProposal = { readonly reference: string; readonly stored: string; readonly securityChange: boolean; readonly duplicates: readonly string[]; readonly day: string };
+
+/** Who a curation write is for, from the verified claims: the Subject, the Grant and the request id. */
+export type LogWho = { readonly subject: string; readonly grant: string; readonly request: string };
+
+export type CurationAction = "import" | "approve" | "decline" | "withdraw" | "audience_set";
+
+/** One row of Repertoire's Audit log, for a write in the same batch. */
+export function logStatement(db: D1Database, who: LogWho, action: CurationAction, target: string, detail: string | null): D1PreparedStatement {
+  return db.prepare("INSERT INTO curation_log (request, subject, grant_id, action, target, detail) VALUES (?, ?, ?, ?, ?, ?)").bind(who.request, who.subject, who.grant, action, target, detail);
+}
+
+/**
+ * The statements that store one Record and replace every row it had
+ * (REP-0003 round 2, finding 2): delete the id's rows from both full-text
+ * tables, `lesson_themes` and `links` (by `from_id`); upsert `lessons`
+ * keeping its rowid; then insert exactly what `indexed` names (the public
+ * full-text row only when the core says `public`). Re-running them is
+ * safe, a Lesson narrowed to `owner` leaves the public table, and a
+ * tombstone leaves both. Run as one batch, alone (storeRecord) or inside a
+ * guarded one.
+ */
+export function recordStatements(db: D1Database, record: string, indexed: Indexed): D1PreparedStatement[] {
+  const id = indexed.id;
+  const rowid = "(SELECT rowid FROM lessons WHERE id = ?)";
+  const statements: D1PreparedStatement[] = [
+    db.prepare(`DELETE FROM lesson_search WHERE rowid = ${rowid}`).bind(id),
+    db.prepare(`DELETE FROM lesson_search_public WHERE rowid = ${rowid}`).bind(id),
+    db.prepare("DELETE FROM lesson_themes WHERE id = ?").bind(id),
+    db.prepare("DELETE FROM links WHERE from_id = ?").bind(id),
+    db
+      .prepare(
+        "INSERT INTO lessons (id, record, audience, state) VALUES (?, ?, ?, ?) " +
+          "ON CONFLICT (id) DO UPDATE SET record = excluded.record, audience = excluded.audience, state = excluded.state",
+      )
+      .bind(id, record, indexed.audience, indexed.state),
+  ];
+  const text = indexed.search_text;
+  if (typeof text === "string") {
+    statements.push(db.prepare(`INSERT INTO lesson_search (rowid, id, text) VALUES (${rowid}, ?, ?)`).bind(id, id, text));
+    if (indexed.public) statements.push(db.prepare(`INSERT INTO lesson_search_public (rowid, id, text) VALUES (${rowid}, ?, ?)`).bind(id, id, text));
+  }
+  for (const theme of new Set(indexed.themes)) statements.push(db.prepare("INSERT INTO lesson_themes (id, theme) VALUES (?, ?)").bind(id, theme));
+  for (const to of new Set(indexed.supersedes)) statements.push(db.prepare("INSERT INTO links (from_id, to_id, from_audience) VALUES (?, ?, ?)").bind(id, to, indexed.audience));
+  return statements;
+}

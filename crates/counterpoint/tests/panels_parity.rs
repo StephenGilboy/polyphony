@@ -249,6 +249,13 @@ mod panels_parity {
         json!({"body": body, "licence": {"name": "n"}, "about": "a", "source": "https://example.com"})
     }
 
+    fn input_required(title: &str) -> String {
+        json!({"kind": "input_required", "request_state": "s", "requests": {"confirm": {
+            "message": "Confirm?", "fields": {"ok": {"type": "boolean", "title": title}}
+        }}})
+        .to_string()
+    }
+
     fn answer_cases() -> Vec<Value> {
         let post = framed(
             json!({"slug": "hello-world", "title": "Hello", "blocks": [], "how_to_answer": "h"}),
@@ -278,6 +285,11 @@ mod panels_parity {
             ("site.chat", ok_text(&profile)),
             ("Tonic.profile", ok_text(&profile)),
             ("tonic.profile", "{".to_owned()),
+            // CTR-0010: a form is refused as input_required; a form that
+            // fails the form rules isn't a Tool result (MalformedPanelValue).
+            // Both are failed reads, never a withdrawal.
+            ("fugue.read", input_required("Publish")),
+            ("fugue.read", input_required("see https://x.example")),
         ];
         cases
             .into_iter()
@@ -593,6 +605,7 @@ mod panels_parity {
             "body_shape",
             "items_not_array",
             "too_many_items",
+            "input_required",
         ] {
             assert!(
                 answers

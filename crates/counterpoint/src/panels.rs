@@ -23,7 +23,7 @@ mod outcome;
 mod page;
 mod plan;
 mod policy;
-mod unique;
+pub(crate) mod unique;
 mod vocabulary;
 
 pub use answer::{

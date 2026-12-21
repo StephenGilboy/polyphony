@@ -1,0 +1,673 @@
+{
+  "check_answers": [
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "accepted",
+          "values": {
+            "audience": "owner",
+            "confirm": true,
+            "count": 2,
+            "note": "hi"
+          }
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{\"audience\":\"owner\",\"confirm\":true,\"count\":2,\"extra\":1,\"note\":\"hi\"}}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "accepted",
+          "values": {
+            "confirm": false
+          }
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{\"confirm\":false}}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "fields": [
+            "confirm"
+          ],
+          "outcome": "missing"
+        }
+      },
+      "response": "{\"action\":\"accept\"}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "fields": [
+            "count"
+          ],
+          "outcome": "invalid"
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{\"confirm\":true,\"count\":3.0}}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "fields": [
+            "audience"
+          ],
+          "outcome": "invalid"
+        }
+      },
+      "response": "{\"action\":\"accept\",\"content\":{\"audience\":\"all\",\"confirm\":true}}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "declined"
+        }
+      },
+      "response": "{\"action\":\"decline\"}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "ok": true,
+        "value": {
+          "outcome": "cancelled"
+        }
+      },
+      "response": "{\"action\":\"cancel\",\"content\":{\"confirm\":true}}"
+    },
+    {
+      "form": "{\"fields\":{\"audience\":{\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":5,\"minimum\":1,\"title\":\"N\",\"type\":\"integer\"},\"note\":{\"max_length\":10,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "not_object"
+          },
+          "type": "InvalidRetry"
+        },
+        "ok": false
+      },
+      "response": "{\"action\":\"maybe\"}"
+    },
+    {
+      "form": "{\"fields\":{\"a\":{\"title\":\"A\",\"type\":\"boolean\"}},\"message\":\"see www.x.y\"}",
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "response": "{\"action\":\"decline\"}"
+    }
+  ],
+  "check_input_required": [
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "request_state": "req-1",
+          "requests": {
+            "confirm": {
+              "fields": {
+                "audience": {
+                  "default": "owner",
+                  "options": [
+                    {
+                      "title": "Everyone",
+                      "value": "public"
+                    },
+                    {
+                      "title": "Only me",
+                      "value": "owner"
+                    }
+                  ],
+                  "title": "Audience",
+                  "type": "choice"
+                },
+                "confirm": {
+                  "default": false,
+                  "title": "Publish",
+                  "type": "boolean"
+                },
+                "count": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "title": "How many",
+                  "type": "integer"
+                },
+                "note": {
+                  "max_length": 80,
+                  "title": "Note",
+                  "type": "string"
+                }
+              },
+              "message": "Publish this Lesson?",
+              "required": [
+                "confirm"
+              ]
+            }
+          }
+        }
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"audience\":{\"default\":\"owner\",\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"default\":false,\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":9007199254740991,\"minimum\":1,\"title\":\"How many\",\"type\":\"integer\"},\"note\":{\"max_length\":80,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"see www.example.com\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "control_character"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"bad‮text\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "integer_bounds"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"maximum\":9007199254740992,\"title\":\"N\",\"type\":\"integer\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "type": "NotInputRequired"
+        },
+        "ok": false
+      },
+      "result": "{\"content\":[{\"text\":\"hi\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "bad_request_state"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"bad state\",\"requests\":{\"a\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "request_count"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"s\",\"requests\":{\"k0\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k1\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k2\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k3\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k4\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Eof",
+            "column": 1,
+            "line": 1
+          },
+          "type": "MalformedToolResult"
+        },
+        "ok": false
+      },
+      "result": "{"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Data",
+            "column": 0,
+            "line": 0
+          },
+          "type": "MalformedToolResult"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"s\",\"requests\":{\"c\":{\"message\":\"m\",\"fields\":{\"a\":{\"type\":\"boolean\",\"title\":\"see www.x.y\"},\"a\":{\"type\":\"boolean\",\"title\":\"Ok\"}}}}}"
+    },
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "request_state": "req-1",
+          "requests": {
+            "confirm": {
+              "fields": {
+                "confirm": {
+                  "title": "a.www.b x-mailto:y a+tel:1",
+                  "type": "boolean"
+                }
+              },
+              "message": "Publish this Lesson?",
+              "required": [
+                "confirm"
+              ]
+            }
+          }
+        }
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"a.www.b x-mailto:y a+tel:1\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"_www.b\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"(data:x\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    }
+  ],
+  "form_elicitation_declared": [
+    {
+      "meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": {}
+        }
+      },
+      "out": {
+        "ok": true,
+        "value": true
+      }
+    },
+    {
+      "meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": {
+            "form": {}
+          }
+        }
+      },
+      "out": {
+        "ok": true,
+        "value": true
+      }
+    },
+    {
+      "meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": {
+            "form": {},
+            "url": {}
+          }
+        }
+      },
+      "out": {
+        "ok": true,
+        "value": true
+      }
+    },
+    {
+      "meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": {
+            "url": {}
+          }
+        }
+      },
+      "out": {
+        "ok": true,
+        "value": false
+      }
+    },
+    {
+      "meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": true
+        }
+      },
+      "out": {
+        "ok": true,
+        "value": false
+      }
+    },
+    {
+      "meta": {},
+      "out": {
+        "ok": true,
+        "value": false
+      }
+    }
+  ],
+  "mcp_input_required": [
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "inputRequests": {
+            "confirm": {
+              "method": "elicitation/create",
+              "params": {
+                "message": "Publish this Lesson?",
+                "mode": "form",
+                "requestedSchema": {
+                  "properties": {
+                    "audience": {
+                      "default": "owner",
+                      "oneOf": [
+                        {
+                          "const": "public",
+                          "title": "Everyone"
+                        },
+                        {
+                          "const": "owner",
+                          "title": "Only me"
+                        }
+                      ],
+                      "title": "Audience",
+                      "type": "string"
+                    },
+                    "confirm": {
+                      "default": false,
+                      "title": "Publish",
+                      "type": "boolean"
+                    },
+                    "count": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "title": "How many",
+                      "type": "integer"
+                    },
+                    "note": {
+                      "maxLength": 80,
+                      "title": "Note",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "confirm"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "requestState": "req-1",
+          "resultType": "input_required"
+        }
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"audience\":{\"default\":\"owner\",\"options\":[{\"title\":\"Everyone\",\"value\":\"public\"},{\"title\":\"Only me\",\"value\":\"owner\"}],\"title\":\"Audience\",\"type\":\"choice\"},\"confirm\":{\"default\":false,\"title\":\"Publish\",\"type\":\"boolean\"},\"count\":{\"maximum\":9007199254740991,\"minimum\":1,\"title\":\"How many\",\"type\":\"integer\"},\"note\":{\"max_length\":80,\"title\":\"Note\",\"type\":\"string\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"see www.example.com\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "control_character"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"bad‮text\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "integer_bounds"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"maximum\":9007199254740992,\"title\":\"N\",\"type\":\"integer\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "type": "NotInputRequired"
+        },
+        "ok": false
+      },
+      "result": "{\"content\":[{\"text\":\"hi\",\"type\":\"text\"}],\"kind\":\"ok\"}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "bad_request_state"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"bad state\",\"requests\":{\"a\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "request_count"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"s\",\"requests\":{\"k0\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k1\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k2\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k3\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"},\"k4\":{\"fields\":{\"confirm\":{\"title\":\"T\",\"type\":\"boolean\"}},\"message\":\"m\"}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Eof",
+            "column": 1,
+            "line": 1
+          },
+          "type": "MalformedToolResult"
+        },
+        "ok": false
+      },
+      "result": "{"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "category": "Data",
+            "column": 0,
+            "line": 0
+          },
+          "type": "MalformedToolResult"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"s\",\"requests\":{\"c\":{\"message\":\"m\",\"fields\":{\"a\":{\"type\":\"boolean\",\"title\":\"see www.x.y\"},\"a\":{\"type\":\"boolean\",\"title\":\"Ok\"}}}}}"
+    },
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "inputRequests": {
+            "confirm": {
+              "method": "elicitation/create",
+              "params": {
+                "message": "Publish this Lesson?",
+                "mode": "form",
+                "requestedSchema": {
+                  "properties": {
+                    "confirm": {
+                      "title": "a.www.b x-mailto:y a+tel:1",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "confirm"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "requestState": "req-1",
+          "resultType": "input_required"
+        }
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"a.www.b x-mailto:y a+tel:1\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"_www.b\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "link"
+          },
+          "type": "InvalidForm"
+        },
+        "ok": false
+      },
+      "result": "{\"kind\":\"input_required\",\"request_state\":\"req-1\",\"requests\":{\"confirm\":{\"fields\":{\"confirm\":{\"title\":\"(data:x\",\"type\":\"boolean\"}},\"message\":\"Publish this Lesson?\",\"required\":[\"confirm\"]}}}"
+    }
+  ],
+  "read_retry": [
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "request_state": "req-1",
+          "responses": {
+            "confirm": {
+              "action": "accept",
+              "content": {
+                "confirm": true,
+                "n": null
+              }
+            }
+          }
+        }
+      },
+      "request_state": "req-1",
+      "responses": "{\"confirm\":{\"action\":\"accept\",\"content\":{\"Bad\":1,\"confirm\":true,\"n\":3.0}},\"x\":{\"role\":\"a\"}}"
+    },
+    {
+      "out": {
+        "ok": true,
+        "value": {
+          "request_state": "req-1",
+          "responses": {
+            "confirm": {
+              "action": "decline",
+              "content": {}
+            }
+          }
+        }
+      },
+      "request_state": "req-1",
+      "responses": "{\"confirm\":{\"action\":\"decline\"}}"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "not_object"
+          },
+          "type": "InvalidRetry"
+        },
+        "ok": false
+      },
+      "request_state": "req-1",
+      "responses": "[]"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "not_json"
+          },
+          "type": "InvalidRetry"
+        },
+        "ok": false
+      },
+      "request_state": "req-1",
+      "responses": "{"
+    },
+    {
+      "out": {
+        "error": {
+          "detail": {
+            "why": "bad_request_state"
+          },
+          "type": "InvalidRetry"
+        },
+        "ok": false
+      },
+      "request_state": "bad state",
+      "responses": "{}"
+    }
+  ]
+}

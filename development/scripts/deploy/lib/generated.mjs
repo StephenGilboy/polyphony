@@ -4,6 +4,11 @@
 // deploy makes; a secret already present is never put again (Worker secrets
 // are write-only, so presence is all we can see).
 //   random32              32 random bytes, base64url (a pepper)
+//   fugue-cursor-keys     Fugue's Feed cursor keys (FUG-0011, FU-360): the
+//                         current key only, {"current":{"kid","secret"},
+//                         "accepted":[]}, its secret 32 random bytes in
+//                         base64url and its kid FUGUE_CURSOR_KID; made once,
+//                         like a pepper (rotating it is FU-218's step)
 //   ed25519-private       one key pair per `pair`: the private JWK, with its
 //                         kid, to its holder ({kty,crv,kid,x,d})
 //   ed25519-public        the same pair's public key to each verifier, as a
@@ -25,15 +30,17 @@
 //                         config.mjs's checkJob (D-206)
 // Each environment's TOTP secret is random, from the bootstrap. Backup codes are
 // made only by Fermata, on the Owner's Grants page (FER-0008, D-355).
-// Staging's claims pair (D-328, TON-0005) is the one pair not generated once:
-// it is derived from staging's state passphrase and written to the holder and
-// each verifier the run deploys whenever the run changes any of them (D-332),
-// so rotating the passphrase rotates it on the next deploy that changes one,
-// and a run that stopped halfway (its Worker left untagged) is put right by
-// the next run of the same commit.
+// The claims pair (D-328, TON-0005, D-388) is the one pair not generated once:
+// staging's is derived from staging's state passphrase, production's from the
+// bootstrap's production-only POLYPHONY_CLAIMS_SEED, each under its own label,
+// and written to the holder and each verifier the run deploys whenever the run
+// changes any of them (D-332), so rotating the passphrase or the seed rotates
+// it on the next deploy that changes one, a Motif added later gets the same
+// pair, and a run that stopped halfway (its Worker left untagged) is put right
+// by the next run of the same commit.
 // Sourced rows (FER-0007 PR 6a, FU-703, FU-605) are those whose value comes
 // from outside the deploy and can change under a Worker that holds it:
-// owner-totp, turnstile-secret, and staging's claims pair. Each Worker's tagged
+// owner-totp, turnstile-secret, and the claims pair. Each Worker's tagged
 // version message carries `src:<fp>`, a fingerprint of its sourced values
 // (sourceFingerprint); when the live one is missing or differs, the Worker's
 // sourced rows are put again. owner-email is not sourced: it is low-entropy,
@@ -44,9 +51,15 @@ import { turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 
 // Staging's old TOTP label is retired (FER-0012, D-374): never reuse it (retired-totp-label.test.mjs).
 export const LABELS = { claims: "polyphony/staging/claims/v1" };
-/** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
-export const DERIVED_STAGING_PAIR = "claims";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
+/** Production's labels (D-388): never staging's, so the same bytes can't make both environments' keys. */
+export const PRODUCTION_LABELS = Object.freeze({ claims: "polyphony/production/claims/v1" });
+/** The pair each environment derives (D-328, D-388): staging's from its state passphrase, production's from POLYPHONY_CLAIMS_SEED; every other pair is generated once. */
+export const DERIVED_PAIR = "claims";
+/** Production's claims seed (D-388): 32 random bytes, unpadded base64url, from the bootstrap; held back from every child process. */
+export const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
+/** The kid of the Feed cursor key the deploy makes (fugue-cursor-keys): a later rotation adds another kid beside it. */
+export const FUGUE_CURSOR_KID = "cursor-1";
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret", "fugue-cursor-keys"];
 // turnstile-secret (CAD-0005, FU-497; per Worker since OVT-0007): the row's own Worker's production widget secret, from production's state; staging uses the committed test pair (D-267), so the row is production's only.
 const SOURCED = new Set(["owner-totp", "turnstile-secret"]);
 const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
@@ -59,8 +72,9 @@ const SRC = /^[A-Za-z0-9_-]{11}$/;
 /**
  * A Worker's sourced values as one fingerprint: the first 64 bits, base64url,
  * of SHA-256 over the label, then each row's name and value in order. Every
- * value in it carries at least 128 bits (random or derived from staging's
- * passphrase), so 64 bits of its hash confirm nothing. null for none.
+ * value in it carries at least 128 bits (random, or derived from staging's
+ * passphrase or production's claims seed), so 64 bits of its hash confirm
+ * nothing. null for none.
  */
 export function sourceFingerprint(entries) {
   if (entries.length === 0) return null;
@@ -140,6 +154,21 @@ export function deriveStagingClaimsJwk(passphrase) {
   return createPrivateKey({ key: der, format: "der", type: "pkcs8" }).export({ format: "jwk" });
 }
 
+/** A claims seed as the bootstrap writes it: 32 bytes of unpadded base64url, the Subject pepper's shape -> its bytes, or null (D-388). */
+export const parseClaimsSeed = parsePepper;
+
+/** The refusal for a missing or malformed claims seed: names the variable, never a value (D-388). */
+export const CLAIMS_SEED_PROBLEM = `production's claims pair is derived from ${CLAIMS_SEED}, which is not set or isn't 32 bytes of unpadded base64url; run the bootstrap (D-388)`;
+
+/** Production's claims key pair as a private JWK: HKDF of the seed's 32 bytes under PRODUCTION_LABELS.claims, as the Ed25519 seed (D-388). */
+export function deriveProductionClaimsJwk(seedText) {
+  const bytes = parseClaimsSeed(seedText);
+  if (bytes === null) throw new Error(CLAIMS_SEED_PROBLEM);
+  const seed = Buffer.from(hkdfSync("sha256", bytes, Buffer.alloc(0), PRODUCTION_LABELS.claims, 32));
+  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  return createPrivateKey({ key: der, format: "der", type: "pkcs8" }).export({ format: "jwk" });
+}
+
 export const randomTotpSecret = () => base32Encode(randomBytes(20));
 
 /** A pair's key id: the pair name and 8 hex of SHA-256 over the public x (CAD-0002). */
@@ -201,8 +230,8 @@ const defaultGen = {
  *     deployed is refused, whatever the holder already holds. Secrets are
  *     listed only for deployed Workers, so the run can't see a held
  *     holder's private half and would make a new pair no one signs with.
- *     Staging's derived claims pair (D-328) is the same every run, so it is
- *     exempt.
+ *     The derived claims pair (D-328 staging, D-388 production) is the same
+ *     every run, so it is exempt.
  */
 export function manifestProblems({ manifest, env, deployed, absent = {} }) {
   if (!Array.isArray(deployed)) throw new Error("manifestProblems: deployed (the components this run deploys) is required");
@@ -223,7 +252,7 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
     }
     const holder = p.priv[0];
     const pubs = p.pub.filter((v) => deployed.includes(v.c));
-    if (pubs.length === 0 || deployed.includes(holder.c) || (env === "staging" && name === DERIVED_STAGING_PAIR)) continue;
+    if (pubs.length === 0 || deployed.includes(holder.c) || name === DERIVED_PAIR) continue;
     const list = pubs.map((v) => `${v.c}.${v.name}`).join(", ");
     problems.push(`pair ${name}: ${list} ${pubs.length > 1 ? "are" : "is"} deployed to ${env}, but its holder ${holder.c}.${holder.name} is not deployed (${absent[holder.c] ?? "not in this run"}); a new pair would have no signer, so deploy the holder in the same run (FU-743)`);
   }
@@ -232,23 +261,26 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
 
 /**
  * existing: { component: [secret names present] }. deployed: the
- * components this run deploys; on staging the claims pair (D-328) is written
+ * components this run deploys; the claims pair (D-328, D-388) is written
  * to each of them that holds or verifies it, whenever the run changes any of
  * them; required, and a Worker it doesn't name gets nothing planned
  * (PLAT-0021). current: the deployed components whose live version already carries
  * this run's tag. When every holder and verifier among them is current and
  * already has its secret, the pair is not written again, so a run that
  * changes nothing deploys nothing; the pair can only differ after a
- * passphrase rotation, and then all of them still hold the same old one. Returns
- * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
- * when there is any problem.
+ * passphrase or seed rotation, and then all of them still hold the same old
+ * one. claimsSeed: production's POLYPHONY_CLAIMS_SEED (D-388). Returns
+ * { put: { component: { NAME: value } }, problems: [..], source, masks };
+ * masks: the derived pair's private and public values, for the deploy's
+ * mask before anything runs. Nothing is put when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = manifestProblems({ manifest, env, deployed });
-  if (problems.length) return { put: {}, problems, source: {} };
+  if (problems.length) return { put: {}, problems, source: {}, masks: [] };
   const sourced = {};
+  const masks = [];
   const has = (c, n) => (existing[c] ?? []).includes(n);
   const add = (c, n, v) => ((put[c] ??= {})[n] = v);
   const source = (c, n, v) => (sourced[c] ??= []).push([n, v]);
@@ -272,6 +304,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
       }
       if (has(c, r.name)) continue;
       if (r.kind === "random32") add(c, r.name, g.random(32).toString("base64url"));
+      else if (r.kind === "fugue-cursor-keys") add(c, r.name, JSON.stringify({ current: { kid: FUGUE_CURSOR_KID, secret: g.random(32).toString("base64url") }, accepted: [] }));
       else if (r.kind === "subject-pepper") {
         if (!parsePepper(subjectPepper)) {
           problems.push(`${at}: subject-pepper needs the environment's POLYPHONY_SUBJECT_PEPPER, 32 bytes of unpadded base64url from the bootstrap (D-206)`);
@@ -294,18 +327,16 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
     // FU-741: a verifier this run doesn't deploy (Echo off production, D-280; a held Worker) gets no half
     // now, and its absence is no problem; it would be the day it joins this environment's deploy.
     const pubs = p.pub.filter((v) => deployed.includes(v.c));
-    if (env === "staging" && name === DERIVED_STAGING_PAIR) {
-      // D-328, D-332: the same pair every run, from staging's passphrase, so writing it again is always safe.
-      if (typeof passphrase !== "string" || passphrase === "") {
-        problems.push(`pair ${name}: staging's ${name} pair is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set (D-328)`);
-        continue;
-      }
+    if (name === DERIVED_PAIR) {
+      // D-328, D-388, D-332: the same pair every run, from staging's passphrase or production's seed, so writing it again is always safe.
+      const jwk = derivedClaimsJwk(env, { passphrase, claimsSeed }, problems);
+      if (jwk === null) continue;
       // Sourced too: every user's fingerprint covers its half, and a stale one (after a
-      // passphrase rotation, all of them) writes the pair to every user this run deploys.
-      const jwk = deriveStagingClaimsJwk(passphrase);
+      // passphrase or seed rotation, all of them) writes the pair to every user this run deploys.
       const kid = pairKid(name, jwk.x);
       const values = [[holder, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d })], ...p.pub.map((v) => [v, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] })])];
       const users = values.filter(([u]) => deployed.includes(u.c));
+      masks.push(jwk.d, ...users.map(([, v]) => v));
       for (const [u, v] of users) source(u.c, u.name, v);
       claims.push({ users, ok: (stale) => users.every(([u]) => current.includes(u.c) && has(u.c, u.name) && !stale(u.c)) });
       continue;
@@ -332,7 +363,23 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
   }
   // The claims pair goes to every user this run deploys at once (D-332), when any is new, changed or stale.
   for (const k of claims) if (!k.ok(stale)) for (const [u, v] of k.users) add(u.c, u.name, v);
-  return problems.length ? { put: {}, problems, source: {} } : { put, problems, source: fps };
+  return problems.length ? { put: {}, problems, source: {}, masks: [] } : { put, problems, source: fps, masks };
+}
+
+// The environment's derived claims pair as a private JWK, or null with a problem naming the variable (D-328, D-388).
+function derivedClaimsJwk(env, { passphrase, claimsSeed }, problems) {
+  if (env === "production") {
+    if (parseClaimsSeed(claimsSeed) === null) {
+      problems.push(`pair ${DERIVED_PAIR}: ${CLAIMS_SEED_PROBLEM}`);
+      return null;
+    }
+    return deriveProductionClaimsJwk(claimsSeed);
+  }
+  if (typeof passphrase !== "string" || passphrase === "") {
+    problems.push(`pair ${DERIVED_PAIR}: staging's ${DERIVED_PAIR} pair is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set (D-328)`);
+    return null;
+  }
+  return deriveStagingClaimsJwk(passphrase);
 }
 
 // A sourced row's value, or null with a problem.

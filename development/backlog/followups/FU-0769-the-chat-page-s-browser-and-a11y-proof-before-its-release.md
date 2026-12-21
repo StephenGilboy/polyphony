@@ -1,7 +1,7 @@
 ---
 id: FU-769
 picked_up_by: "OVT-0007 (PR 1 registers /chat in the testkit and commits its snapshots; the release PR closes this with a nightly run, D-380)"
-status: "open"
+status: "done: OVT-0007 PR 4. Nightly a11y run 50644486003 (workflow_dispatch on main 480d4c5, 2026-12-20, after FU-808 and FU-810) passed every /chat test: chat.spec.ts (5), axe, the keyboard walk, layout, the ARIA snapshot and the chat announcements in Overture and the testkit (32 in all). Its one red is `/` in WebKit at 320 px (an accent button reported focus-obscured), not the chat's"
 release: OVT-0007
 ---
 

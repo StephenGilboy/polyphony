@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Answers",
+  "description": "An answer checked against its form.",
+  "oneOf": [
+    {
+      "description": "Accepted: the form's fields that were answered, each of its type and\nwithin its bounds. Nothing the form didn't ask; an optional field\nleft out is absent (never its default).",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "const": "accepted"
+        },
+        "values": {
+          "description": "The values, by field name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AnswerValue"
+          }
+        }
+      },
+      "required": [
+        "outcome",
+        "values"
+      ]
+    },
+    {
+      "description": "The person declined.",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "const": "declined"
+        }
+      },
+      "required": [
+        "outcome"
+      ]
+    },
+    {
+      "description": "The person closed the form.",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "const": "cancelled"
+        }
+      },
+      "required": [
+        "outcome"
+      ]
+    },
+    {
+      "description": "Accepted, but required fields are absent: ask again.",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "The absent required fields, in name order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outcome": {
+          "type": "string",
+          "const": "missing"
+        }
+      },
+      "required": [
+        "outcome",
+        "fields"
+      ]
+    },
+    {
+      "description": "Accepted, but values are of the wrong type or outside their bounds.",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "The fields at fault, in name order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outcome": {
+          "type": "string",
+          "const": "invalid"
+        }
+      },
+      "required": [
+        "outcome",
+        "fields"
+      ]
+    }
+  ],
+  "$defs": {
+    "AnswerValue": {
+      "description": "One answered value: a boolean, a whole number or text; null stands for any other JSON value, which makes the field Invalid.",
+      "type": [
+        "boolean",
+        "integer",
+        "string",
+        "null"
+      ]
+    }
+  }
+}

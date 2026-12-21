@@ -24,6 +24,15 @@ pub struct ContractVersion {
 
 /// The Contract version this build of Counterpoint speaks: the crate's own
 /// version, read at compile time.
+///
+/// While the Contract is `0.y`, each minor version is its own compatibility
+/// class, so a minor bump makes every Worker refuse the others until all
+/// are redeployed. A change takes a minor bump when it adds to what the
+/// manifest says (an older Cadence refuses the new fields); a change that
+/// adds nothing to the manifest and that an older peer already fails
+/// closed on is a patch. 0.2.1 (CTR-0010) added the `input_required` Tool
+/// result: an older Cadence answers it with the generic failure, and an
+/// older Motif never sends it.
 pub const CONTRACT_VERSION: ContractVersion = ContractVersion {
     major: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MAJOR"))),
     minor: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MINOR"))),

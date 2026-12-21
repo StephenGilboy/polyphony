@@ -21,6 +21,7 @@
 mod access;
 mod calls;
 mod claims;
+mod elicitation;
 mod envelope;
 mod health;
 mod lifetime;
@@ -39,6 +40,9 @@ pub use calls::{
     motif_for_binding,
 };
 pub use claims::{Keys, assemble, signing_input, split};
+pub use elicitation::{
+    check_answers, check_input_required, form_elicitation_declared, mcp_input_required, read_retry,
+};
 pub use health::{
     breaker_allows, breaker_step, fold, judge_probe, motif_status_for, registry_apply,
     visible_tools_available,
@@ -96,11 +100,13 @@ struct Limits {
     backup_set_size: usize,
     backup_code_chars: usize,
     max_probe_timeout_ms: u32,
+    max_input_required_bytes: usize,
+    max_retry_bytes: usize,
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
-/// Pending owner grant's lifetime, a backup set's shape and the Health
-/// policy's longest probe timeout, so TypeScript refuses
+/// Pending owner grant's lifetime, a backup set's shape, the Health
+/// policy's longest probe timeout and an input-required result's and a retry's byte caps, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -121,5 +127,7 @@ pub fn limits() -> String {
         backup_set_size: counterpoint::BACKUP_SET_SIZE,
         backup_code_chars: counterpoint::BACKUP_CODE_CHARS,
         max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
+        max_input_required_bytes: counterpoint::MAX_INPUT_REQUIRED_BYTES,
+        max_retry_bytes: counterpoint::MAX_RETRY_BYTES,
     })
 }

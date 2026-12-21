@@ -19,11 +19,12 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use repertoire_core::{IndexRow, SearchScope};
+    use repertoire_core::{ApprovalForm, IndexRow, SearchScope};
     use repertoire_wasm::{
-        AddedSketch, Approval, BindingError, CallerWire, ContextWire, EnvironmentWire,
-        FramedLookup, LessonsAnswer, Limits, MyProposal, ProposalSummary, Proposed, Published,
-        SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire, WithdrawnRecord,
+        AddedSketch, Approval, AudienceChangeAnswer, BindingError, CallerWire, ContextWire,
+        Declined, EnvironmentWire, FramedLookup, FramedProposal, LessonsAnswer, Limits, MyProposal,
+        ProposalSummary, Proposed, Published, Rewidened, SearchWordsAnswer, SketchesAnswer,
+        ThemesAnswer, ViewerWire, WithdrawnRecord,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -39,11 +40,18 @@ mod schema_export {
         let files = [
             ("added_sketch.schema.json", render::<AddedSketch>()),
             ("approval.schema.json", render::<Approval>()),
+            ("approval_form.schema.json", render::<ApprovalForm>()),
+            (
+                "audience_change_answer.schema.json",
+                render::<AudienceChangeAnswer>(),
+            ),
             ("binding_error.schema.json", render::<BindingError>()),
             ("caller_wire.schema.json", render::<CallerWire>()),
             ("context_wire.schema.json", render::<ContextWire>()),
+            ("declined.schema.json", render::<Declined>()),
             ("environment_wire.schema.json", render::<EnvironmentWire>()),
             ("framed_lookup.schema.json", render::<FramedLookup>()),
+            ("framed_proposal.schema.json", render::<FramedProposal>()),
             ("index_row.schema.json", render::<IndexRow>()),
             ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
@@ -51,6 +59,7 @@ mod schema_export {
             ("proposal_summary.schema.json", render::<ProposalSummary>()),
             ("proposed.schema.json", render::<Proposed>()),
             ("published.schema.json", render::<Published>()),
+            ("rewidened.schema.json", render::<Rewidened>()),
             ("search_scope.schema.json", render::<SearchScope>()),
             (
                 "search_words_answer.schema.json",

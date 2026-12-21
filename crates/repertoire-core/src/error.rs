@@ -142,6 +142,12 @@ pub enum Rule {
     PrivateTerm,
     /// Stored bytes that are not the exact spelling the core writes.
     NotCanonical,
+    /// A withdrawn Lesson's tombstone where a published Lesson is needed:
+    /// its Audience never changes again (REP-0005).
+    AlreadyWithdrawn,
+    /// An Audience curation doesn't offer yet: only `public` and `owner`
+    /// until REP-0011 adds Groups.
+    AudienceNotOffered,
 }
 
 impl Rule {
@@ -201,6 +207,8 @@ impl Rule {
             Self::LongOpaqueRun => "long_opaque_run",
             Self::PrivateTerm => "private_term",
             Self::NotCanonical => "not_canonical",
+            Self::AlreadyWithdrawn => "already_withdrawn",
+            Self::AudienceNotOffered => "audience_not_offered",
         }
     }
 }

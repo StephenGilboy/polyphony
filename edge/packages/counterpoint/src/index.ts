@@ -50,7 +50,11 @@ import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
-import type { ToolResult } from "./generated/tool_result.ts";
+import type { ToolResult as AnyToolResult } from "./generated/tool_result.ts";
+import type { FormRequest, InputRequired } from "./generated/input_required.ts";
+import type { Answers } from "./generated/elicit_answers.ts";
+import type { ElicitResponse } from "./generated/elicit_response.ts";
+import type { RetryInput } from "./generated/elicit_retry_input.ts";
 import type { UiResource } from "./generated/ui_resource.ts";
 import { utf8Length } from "@polyphony/wasm-runtime";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
@@ -64,7 +68,18 @@ export type { Scope, ScopeSet } from "./generated/scope_set.ts";
 export type { ToolAnnotations, ToolManifest, ToolSpec, ToolUi, ViewSpec } from "./generated/tool_manifest.ts";
 export type { UiResource } from "./generated/ui_resource.ts";
 export type { ToolName } from "./generated/tool_name.ts";
-export type { ToolResult } from "./generated/tool_result.ts";
+export type { AnyToolResult };
+/**
+ * What a Motif returns for a Tool call that completes: `ok` or `err`. Every
+ * Motif's handlers answer with this; one that asks the person for input
+ * (CTR-0010, MCP 2026-07-28 input-required results) answers with
+ * AnyToolResult, whose third kind is `input_required`.
+ */
+export type ToolResult = Exclude<AnyToolResult, { kind: "input_required" }>;
+export type { InputRequired, FormRequest, FormField, ChoiceOption } from "./generated/input_required.ts";
+export type { Answers, AnswerValue } from "./generated/elicit_answers.ts";
+export type { ElicitResponse } from "./generated/elicit_response.ts";
+export type { RetryInput } from "./generated/elicit_retry_input.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
 export type { MotifHealth, MotifState, Reason } from "./generated/motif_health.ts";
 export type { IsolateBreaker, IsolateBreakers, OpenBreaker } from "./generated/motif_health_breakers.ts";
@@ -124,6 +139,10 @@ export const MAX_PAGE_BLOCKS_BYTES: number = rt.limits.max_page_blocks_bytes;
 export const MAX_PANEL_ANSWER_BYTES: number = rt.limits.max_panel_answer_bytes;
 /** The longest probe timeout a Health policy may set, in milliseconds: half of Cadence's one-minute Cron Trigger (CAD-0006, D-390). HealthPolicy validation refuses more. */
 export const MAX_PROBE_TIMEOUT_MS: number = rt.limits.max_probe_timeout_ms;
+/** The most bytes of an input-required Tool result's JSON (CTR-0010): checkInputRequired and mcpInputRequired refuse a longer text before copying it into WASM. */
+export const MAX_INPUT_REQUIRED_BYTES: number = rt.limits.max_input_required_bytes;
+/** The most bytes of a retried call's inputResponses as JSON (CTR-0010), and of one response or a request's _meta handed to checkAnswers or formElicitationDeclared. */
+export const MAX_RETRY_BYTES: number = rt.limits.max_retry_bytes;
 
 const encoder = new TextEncoder();
 
@@ -1293,7 +1312,7 @@ export function copyKey(kind: string, args: PanelArgs, tier: ViewerTier): Result
 let answerStandIn: string | undefined;
 
 /** `result` with every text over MAX_PANEL_ANSWER_BYTES replaced by the fixed stand-in; otherwise `result` itself. */
-function boundPanelResult(result: ToolResult): ToolResult {
+function boundPanelResult(result: AnyToolResult): AnyToolResult {
   if (result === null || typeof result !== "object" || result.kind !== "ok" || !Array.isArray(result.content)) return result;
   const over = (c: unknown): boolean => {
     const t = c !== null && typeof c === "object" ? (c as { text?: unknown }).text : undefined;
@@ -1314,7 +1333,7 @@ function boundPanelResult(result: ToolResult): ToolResult {
  * from the shell's mapping and the refused code `not_found` are both the
  * Motif's authoritative no; every other refusal is a failed read.
  */
-export function checkPanelAnswer(kind: string, result: ToolResult): Result<PanelAnswerCheck> {
+export function checkPanelAnswer(kind: string, result: AnyToolResult): Result<PanelAnswerCheck> {
   const text = objectText(boundPanelResult(result));
   if (text === undefined) return fail(MALFORMED);
   const problem = rt.check(kind);
@@ -1331,4 +1350,81 @@ export function panelOutcome(input: PanelOutcomeInput, policy: PanelPolicy): Res
   const [i, p] = [objectText(input), objectText(policy)];
   if (i === undefined || p === undefined) return fail(MALFORMED);
   return rt.call(() => raw.panel_outcome(i, p));
+}
+
+// ------------------------------------------------- input-required results
+
+/**
+ * MCP 2026-07-28's `InputRequiredResult` body (`resultType`,
+ * `inputRequests`, `requestState`) as Counterpoint renders it from a
+ * checked form: MCP's shape, not ours, so it is passed on unchanged and
+ * never built or edited in TypeScript.
+ */
+export type McpInputRequired = { readonly [key: string]: unknown };
+
+/**
+ * Checks a Motif's Tool result, as the JSON text it answered with, as an
+ * input-required result (CTR-0010): the checked form when every rule
+ * passes (flat fields only, bounds, no link, control or bidi text, a
+ * well-formed request state), else a fixed reason, never the form's text:
+ * InputRequiredTooLarge (over MAX_INPUT_REQUIRED_BYTES, before it is copied
+ * into WASM), MalformedToolResult (position only), NotInputRequired or
+ * InvalidForm. Pass the text as received, so a repeated key is Rust's to
+ * refuse, not collapsed by a JSON.parse here.
+ */
+export function checkInputRequired(text: string): Result<InputRequired> {
+  const problem = rt.check(text, "inputRequired");
+  return problem ? fail(problem) : rt.call(() => raw.check_input_required(text));
+}
+
+/**
+ * checkInputRequired, then the checked form rendered as MCP's
+ * InputRequiredResult body (CTR-0010), so Cadence returns it inside its
+ * answer and never assembles a form schema. The same errors as
+ * checkInputRequired.
+ */
+export function mcpInputRequired(text: string): Result<McpInputRequired> {
+  const problem = rt.check(text, "inputRequired");
+  return problem ? fail(problem) : rt.call(() => raw.mcp_input_required(text));
+}
+
+/**
+ * Reads a retried call's requestState and inputResponses (CTR-0010), the
+ * latter as the JSON text it arrived in: the form answers by key, keys
+ * that aren't input keys and entries that aren't form answers dropped (the
+ * spec's "ignore what it does not recognise"). RetryTooLarge over
+ * MAX_RETRY_BYTES, before it is copied into WASM; else InvalidRetry with a
+ * fixed reason. The request state is attacker-controlled: the Motif finds
+ * its own record by it and checks the caller, expiry and single use there.
+ */
+export function readRetry(requestState: string, inputResponses: string): Result<RetryInput> {
+  const problem = firstProblem(rt.check(requestState), rt.check(inputResponses, "retry"));
+  return problem ? fail(problem) : rt.call(() => raw.read_retry(requestState, inputResponses));
+}
+
+/**
+ * Checks one response (as readRetry gave it) against the form it answers
+ * (CTR-0010): `accepted` with only the form's fields, each of its type and
+ * within its bounds; `declined`; `cancelled`; `missing` (ask again) or
+ * `invalid`, naming the fields. Pass the form the Motif built from its own
+ * stored state, never one rebuilt from the retry. An optional field left
+ * out is absent, never its default.
+ */
+export function checkAnswers(form: FormRequest, response: ElicitResponse): Result<Answers> {
+  const [f, r] = [objectText(form), objectText(response)];
+  if (f === undefined || r === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(f, "inputRequired"), rt.check(r, "retry"));
+  return problem ? fail(problem) : rt.call(() => raw.check_answers(f, r));
+}
+
+/**
+ * Whether a request's `_meta` declares form-mode elicitation (CTR-0010):
+ * its clientCapabilities' elicitation is `{}` or has a `form` object. For
+ * Cadence to apply before it passes an input-required result on (CAD-0012).
+ */
+export function formElicitationDeclared(meta: unknown): Result<boolean> {
+  const text = meta === undefined ? "null" : json(meta);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(text, "retry");
+  return problem ? fail(problem) : rt.call(() => raw.form_elicitation_declared(text));
 }
