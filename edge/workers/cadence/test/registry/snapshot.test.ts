@@ -5,85 +5,16 @@
 // any Motif for its manifest: the probe's answers are the only way in.
 // Acceptance 1, 4, 5, 7 (listing), the empty-registry and never-accepted
 // lines (listing); security 2 (listing) and the stored-text line.
-import { CONTRACT_VERSION, type ProbeAnswer } from "@polyphony/counterpoint";
 import { runInDurableObject } from "cloudflare:test";
-import { env as workerEnv } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 import { REGISTRY_READ_TIMEOUT_MS } from "../../src/domain/limits.ts";
 import { createPublicChat } from "../../src/shell/public_chat.ts";
 import { MotifRegistry } from "../../src/shell/registry/durable_object.ts";
 import { snapshotFor } from "../../src/shell/registry/snapshot.ts";
-import { type RegistryNamespace, type SnapshotStub, freshEnv, harness, logsOf, modernCall, post } from "../helpers.ts";
-import { TEST_HEALTH_POLICY } from "./fixtures.ts";
+import { type RegistryNamespace, type SnapshotStub, harness, logsOf, modernCall, post } from "../helpers.ts";
+import { FRESH_MS, MAX_AGE_MS, MODERN_META, advance, answered, countingMotif, disable, envWith, manifestOf, probe, realNow, registryWith, resetClock, tool } from "./states.ts";
 
-const registries = workerEnv.REGISTRY as unknown as RegistryNamespace;
-const FRESH_MS = TEST_HEALTH_POLICY.snapshot_fresh_secs * 1000;
-const MAX_AGE_MS = TEST_HEALTH_POLICY.snapshot_max_age_secs * 1000;
-
-const tool = (name: string, scope: string) => ({ name, description: "A test Tool.", input_schema: { type: "object", properties: {}, additionalProperties: false }, required_scope: scope });
-const manifestOf = (motif: string, tools: string[]) => JSON.stringify({ motif, contract: CONTRACT_VERSION, tools: tools.map((t) => tool(t, `${motif}:read`)) });
-const answered = (text: string): ProbeAnswer => ({ Answered: { text, latency_ms: 5 } });
-
-/** A Motif as a plain object: a manifest that counts how often it is asked for, and a call that counts too. */
-function countingMotif(text: () => string) {
-  const counts = { manifest: 0, call: 0 };
-  return {
-    counts,
-    binding: {
-      async manifest() {
-        counts.manifest += 1;
-        return text();
-      },
-      async call() {
-        counts.call += 1;
-        return JSON.stringify({ kind: "ok", content: [{ type: "text", text: "called" }] });
-      },
-    },
-  };
-}
-
-type Step = (r: MotifRegistry) => void;
-
-/** A registry object of the test's own, put through `steps` by the real MotifRegistry with `env` as its bindings, and a namespace that reaches only it, counting snapshot reads. */
-async function registryWith(env: Record<string, unknown>, ...steps: Step[]) {
-  const stub = registries.getByName(crypto.randomUUID());
-  await runInDurableObject(stub as never, (_i: MotifRegistry, state) => {
-    const r = new MotifRegistry(state, env);
-    for (const s of steps) s(r);
-  });
-  const reads = { count: 0 };
-  let broken: "throw" | "hang" | "never" | "slow" | null = null;
-  const ns: RegistryNamespace = {
-    getByName: () => ({
-      snapshot: async () => {
-        reads.count += 1;
-        if (broken === "throw") throw new Error("registry down: internal detail");
-        if (broken === "hang") return new Promise((resolve) => setTimeout(resolve, 5_000));
-        if (broken === "never") return new Promise(() => {});
-        if (broken === "slow") await new Promise((resolve) => setTimeout(resolve, 20));
-        return stub.snapshot();
-      },
-    }),
-  };
-  return { ns, stub, reads, breakWith: (b: "throw" | "hang" | "never" | "slow" | null) => (broken = b) };
-}
-
-const probe = (answers: Record<string, ProbeAnswer>): Step => (r) => void r.recordProbeRun(answers);
-const disable = (motif: string): Step => (r) => void r.ownerAction(motif, "Disable", "Tool");
-
-/** An env with `motifs` bound and its REGISTRY set later by the test. */
-function envWith(motifs: Record<string, unknown>, overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...freshEnv({}, { MOTIF_ECHO: undefined, MOTIF_TONIC: undefined, REGISTRY: null, ...overrides }), ...motifs };
-}
-
-const realNow: () => number = Date.now;
-/** Sets Cadence's clock `ms` ahead of the real one (not cumulative). */
-function advance(ms: number): void {
-  Date.now = () => realNow() + ms;
-}
-afterEach(() => {
-  Date.now = realNow;
-});
+afterEach(resetClock);
 
 async function listed(h: Awaited<ReturnType<typeof harness>>, grant = "all"): Promise<{ status: number; names?: string[] }> {
   const r = await post(
@@ -95,8 +26,6 @@ async function listed(h: Awaited<ReturnType<typeof harness>>, grant = "all"): Pr
   const body = (await r.json()) as { result: { tools: { name: string }[] } };
   return { status: 200, names: body.result.tools.map((t) => t.name) };
 }
-
-const MODERN_META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
 
 const chatList = async (env: Record<string, unknown>) => JSON.parse(await createPublicChat({ motifTimeoutMs: 200 }).listTools(env)) as { tools?: { name: string }[]; error?: string };
 

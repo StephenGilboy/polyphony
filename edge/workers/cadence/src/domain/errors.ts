@@ -32,6 +32,18 @@ export const HEADER_MISMATCH: Answer = { status: 400, headers: {}, rpcError: { c
 
 export const INTERNAL: Answer = { status: 500, headers: {}, rpcError: { code: RPC.internal, message: "Internal error" }, reason: "internal" };
 
+/**
+ * The Tool call result for a Motif that is Offline, Disabled, absent from the
+ * snapshot or held back by this isolate's breaker (CAD-0007, D-60): one fixed
+ * text, naming no state, reason, threshold or probe detail (security 8).
+ */
+export const MOTIF_UNAVAILABLE_RESULT = Object.freeze({ content: [{ type: "text" as const, text: "This tool is temporarily unavailable." }], isError: true as const });
+
+/** Whether Counterpoint's call check said the registry can't be trusted (no snapshot, or one too old): a 503 for every name and token (CAD-0007). */
+export function registryUnavailable(error: CounterpointError): boolean {
+  return error.type === "RegistryUnavailable" || error.type === "LockedDown";
+}
+
 /** A plain refusal Cadence gives before a body is read (classification, Access, configuration, authentication). */
 export function plain(status: number, reason: string, headers: Readonly<Record<string, string>> = {}): Answer {
   return { status, headers, rpcError: null, reason };
@@ -55,7 +67,8 @@ export function refusedToken(metadataUrl: string): Answer {
 }
 
 /**
- * Counterpoint's refusal of a Tool call (claimsForCall) as Cadence's answer:
+ * Counterpoint's refusal of a Tool call (checkCall) as Cadence's answer,
+ * once registryUnavailable and MotifUnavailable are handled:
  * - ScopeNotGranted (a Public Scope the token lacks): 403 with
  *   `WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>",
  *   resource_metadata="<url>"`, the Scope being Counterpoint's own
