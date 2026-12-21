@@ -77,6 +77,21 @@ describe("security: given a forged, expired or tampered session cookie (security
     expect(await readSession(withCookie([ver, otherId, expiry, tag].join(".")), config, NOW)).toBeNull();
   });
 
+  // FU-833: staging's tampered-cookie check flipped a mac ending "A" to "B",
+  // the same 32 bytes to atob, and got 200. Each of the four spellings of a
+  // real mac's last character decodes the same; only the issued one is read.
+  it("security: then its mac spelled with the last character's unused bits set is no session", async () => {
+    const v = await good();
+    const last = v.at(-1) ?? "";
+    const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const at = ALPHABET.indexOf(last);
+    expect(at % 4).toBe(0);
+    for (const low of [1, 2, 3]) {
+      expect(await readSession(withCookie(`${v.slice(0, -1)}${ALPHABET[at + low]}`), config, NOW)).toBeNull();
+    }
+    expect(await readSession(withCookie(v), config, NOW)).not.toBeNull();
+  });
+
   it("then one signed with another key, or with the ip key, is no session", async () => {
     const signed = `v1.${"A".repeat(22)}.${NOW + 1000}`;
     const other = await chatKeys(new TextEncoder().encode("another-session-key-of-32-bytes!!") as Uint8Array<ArrayBuffer>);
