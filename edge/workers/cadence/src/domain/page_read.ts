@@ -6,6 +6,7 @@
 // value. Which Panels are read, and whether an answer has its kind's shape,
 // is Counterpoint's (planPage, checkPanelAnswer).
 import { type AnyToolResult, type CounterpointError, type MotifState, type PagePlan, type PanelAnswerRefusal, type ReadResult, checkPanelAnswer } from "@polyphony/counterpoint";
+import { MAX_FRESH_KEYS, MAX_FRESH_KEY_CHARS } from "./limits.ts";
 
 /** The page read's reserved Grant (D-382): the key of its own limit and its claims' grant, so Motifs and logs tell it from the chat. */
 export const PAGE_GRANT = "page";
@@ -20,6 +21,11 @@ export function lockdownAnswer(answer: unknown): LockdownAnswer {
 /** Whether `ms` can be a page's deadline: a positive whole number. */
 export function isDeadline(ms: unknown): ms is number {
   return typeof ms === "number" && Number.isSafeInteger(ms) && ms > 0;
+}
+
+/** Whether `keys` can be the Copy keys Overture holds fresh: a short list of short strings. What they match is decided by equality alone. */
+export function areFreshKeys(keys: unknown): keys is readonly string[] {
+  return Array.isArray(keys) && keys.length <= MAX_FRESH_KEYS && keys.every((k) => typeof k === "string" && k.length <= MAX_FRESH_KEY_CHARS);
 }
 
 /** Whether planPage refused the Blocks themselves (the caller's mistake), rather than failing on something of Cadence's own. */
@@ -44,6 +50,10 @@ export type ReadEnd =
   | { readonly end: "transport" }
   /** The page's own limit, its limiter or keys, or its read ceiling: no call was made. */
   | { readonly end: "limited" | "unavailable" | "over_ceiling" }
+  /** Its answer was accepted, but the page had no room left for it. */
+  | { readonly end: "page_too_large" }
+  /** Overture holds its Copy fresh, so no read was made. */
+  | { readonly end: "fresh_copy" }
   | { readonly end: "internal" };
 
 export type ReadCode =
@@ -60,6 +70,8 @@ export type ReadCode =
   | "limited"
   | "unavailable"
   | "over_ceiling"
+  | "page_too_large"
+  | "fresh_copy"
   | "internal"
   | PanelAnswerRefusal;
 
@@ -93,7 +105,10 @@ export function readResultOf(e: ReadEnd): ReadOutcome {
     case "limited":
     case "unavailable":
     case "over_ceiling":
+    case "page_too_large":
       return failed(e.end);
+    case "fresh_copy":
+      return { read: { type: "not_read" }, code: "fresh_copy" };
     default:
       return failed("internal");
   }
@@ -118,6 +133,23 @@ function answerResult(kind: string, text: unknown): ReadOutcome {
   // The Motif's own fixed refusal: only it knows why, so Overture serves no Copy (D-384).
   if (result.code === "internal" && result.message === "refused") return { read: { type: "opaque" }, code: "opaque" };
   return failed("motif_error");
+}
+
+const encoder = new TextEncoder();
+
+/** The page's outcomes in its order with at most `maxBytes` of values, each as JSON in UTF-8: one that doesn't fit is failed, and a later one that does is kept. */
+export function capValues(outcomes: readonly ReadOutcome[], maxBytes: number): ReadOutcome[] {
+  // Panels that share a read share its value object, so each is measured once and counted every time.
+  const sizes = new Map<object, number>();
+  let room = maxBytes;
+  return outcomes.map((o) => {
+    if (o.value === undefined) return o;
+    const size = sizes.get(o.value) ?? encoder.encode(JSON.stringify(o.value)).byteLength;
+    sizes.set(o.value, size);
+    if (size > room) return readResultOf({ end: "page_too_large" });
+    room -= size;
+    return o;
+  });
 }
 
 /** One kept Panel that has a read, as the page read answers it. */

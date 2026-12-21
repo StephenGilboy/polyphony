@@ -56,8 +56,8 @@ export type PublicChatCore = {
   status(env: Record<string, unknown>): Promise<string>;
   listTools(env: Record<string, unknown>): Promise<string>;
   callTool(env: Record<string, unknown>, tool: string, argsJson: string, requestId: string): Promise<string>;
-  /** A Page's Panels read for the public Viewer within `deadlineMs` (CAD-0011): PageReadAnswer as JSON. */
-  readPage(env: Record<string, unknown>, ctx: WaitUntil, blocksText: string, deadlineMs: number, requestId: string): Promise<string>;
+  /** A Page's Panels read for the public Viewer within `deadlineMs`, but for those whose Copy key is in `freshKeys` (CAD-0011): PageReadAnswer as JSON in UTF-8. */
+  readPage(env: Record<string, unknown>, ctx: WaitUntil, blocksText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
 };
 
 type Refusal = { readonly outcome: CadenceOutcome; readonly reason: string };
@@ -142,8 +142,9 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
       });
     },
 
-    async readPage(env, ctx, blocksText, deadlineMs, requestId) {
-      return JSON.stringify(await readPage(env, ctx, blocksText, deadlineMs, requestId, timeoutMs));
+    async readPage(env, ctx, blocksText, deadlineMs, freshKeys, requestId) {
+      // Bytes, not a string: a string with any character past Latin-1 crosses a binding at two bytes a character, which could pass the RPC limit.
+      return new TextEncoder().encode(JSON.stringify(await readPage(env, ctx, blocksText, deadlineMs, freshKeys, requestId, timeoutMs)));
     },
 
     async callTool(env, tool, argsJson, requestId) {
@@ -199,7 +200,7 @@ export class PublicChat extends WorkerEntrypoint<Record<string, unknown>> {
   async callTool(tool: string, argsJson: string, requestId: string): Promise<string> {
     return core.callTool(this.env, tool, argsJson, requestId);
   }
-  async readPage(blocksText: string, deadlineMs: number, requestId: string): Promise<string> {
-    return core.readPage(this.env, this.ctx, blocksText, deadlineMs, requestId);
+  async readPage(blocksText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array> {
+    return core.readPage(this.env, this.ctx, blocksText, deadlineMs, freshKeys, requestId);
   }
 }

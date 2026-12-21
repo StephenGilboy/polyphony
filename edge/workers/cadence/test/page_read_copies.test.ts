@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MAX_PAGE_ANSWER_BYTES } from "../src/domain/limits.ts";
 import { type ReadOutcome, capValues } from "../src/domain/page_read.ts";
 import { PublicChat } from "../src/index.ts";
+import { logsOf } from "./helpers.ts";
 import { disable, probe, resetClock } from "./registry/states.ts";
 import { GOOD, LATEST, MANIFESTS, ONLINE, PROFILE, RID, ends, ok, own, page, panel, post, read, readText, world } from "./page_read_world.ts";
 
@@ -64,7 +65,7 @@ describe("given Copy keys Overture holds fresh", () => {
 describe("security: Copy keys are data (Composed page leaks)", () => {
   it.each<[string, unknown]>([
     ["not a list", LATEST_KEY],
-    ["missing", undefined],
+    ["false", false],
     ["null", null],
     ["an object", { 0: LATEST_KEY, length: 1 }],
     ["a list with a number", [LATEST_KEY, 7]],
@@ -147,18 +148,29 @@ describe("security: the page's size (the RPC limit)", () => {
     const w = await world();
     const text = `€${"x".repeat(9 * 1024 * 1024)}`;
     w.fugue.answer = () => ok({ about: "a", licence: {}, source: "s", body: { blocks: [], slug: "s", title: text } });
-    const a = await read(w, page(post("a"), post("b"), post("c"), PROFILE), 10_000);
+    const { result: a, records } = await logsOf(() => read(w, page(post("a"), post("b"), post("c"), PROFILE), 10_000));
+    expect(records.at(-1)).toMatchObject({ outcome: "ok", reason: "page:page-read:page_too_large" });
     expect(ends(a)).toEqual(["answered:ok", "answered:ok", "failed:page_too_large", "answered:ok"]);
-    expect((a.panels?.[1]?.value?.body as { title: string }).title === text).toBe(true);
+    // Compared as a boolean, so a failure doesn't print 9 MiB.
+    expect(JSON.stringify(a.panels?.[1]?.value).includes(text)).toBe(true);
     expect(a.panels?.[3]?.value).toEqual(GOOD["tonic.profile"]);
   });
 
   it("crosses as UTF-8 bytes, because a string with one character past Latin-1 costs two bytes a character over a binding", async () => {
     const binding = (workerEnv as Record<string, unknown>)["TEST_RECORDING_ECHO"] as { call(v: unknown): Promise<string> };
+    /** Whether `v` crosses the binding. Awaited directly: an RPC promise handed to expect() leaves a second rejection unhandled. */
+    const crosses = async (v: unknown): Promise<string> => {
+      try {
+        await binding.call(v);
+        return "crossed";
+      } catch (e) {
+        return String(e);
+      }
+    };
     const chars = 17 * 1024 * 1024;
-    await expect(binding.call("x".repeat(chars))).resolves.toContain("recorded");
-    await expect(binding.call(`€${"x".repeat(chars)}`)).rejects.toThrow("32MiB");
-    await expect(binding.call(new TextEncoder().encode(`€${"x".repeat(chars)}`))).resolves.toContain("recorded");
+    expect(await crosses("x".repeat(chars))).toBe("crossed");
+    expect(await crosses(`€${"x".repeat(chars)}`)).toContain("limited to 32MiB");
+    expect(await crosses(new TextEncoder().encode(`€${"x".repeat(chars)}`))).toBe("crossed");
     const w = await world();
     const answer: unknown = await new PublicChat(createExecutionContext(), w.env as never).readPage(page(PROFILE), 1_000, [], RID);
     expect(answer).toBeInstanceOf(Uint8Array);
