@@ -4,6 +4,6 @@ import { themes } from "@polyphony/repertoire/wasm/repertoire_wasm.js";
 
 export default {
   async fetch(): Promise<Response> {
-    return new Response(themes("{}", "production"));
+    return new Response(themes("{}", "[]", "production"));
   },
 };

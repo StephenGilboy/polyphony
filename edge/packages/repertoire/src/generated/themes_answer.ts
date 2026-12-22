@@ -6,8 +6,9 @@
  */
 export type Theme = string;
 /**
- * The configured Theme vocabulary, in the config's order: a list of
- * Themes. The security Themes, Source labels, hosts and private terms are
- * not in it.
+ * The known Themes (D-401): those in use on the published Lessons the
+ * caller may see, most used first, then the config's Themes and security
+ * Themes, each once. Which of them are security Themes isn't said, and the
+ * Source labels, hosts and private terms are not in it.
  */
 export type ThemesAnswer = Theme[];

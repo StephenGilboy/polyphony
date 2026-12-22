@@ -1,27 +1,22 @@
 //! The Owner's Library config: checked by the core, held to the
 //! environment (D-349).
 
-use repertoire_core::{Environment, RepertoireConfig, Theme, deployable};
+use repertoire_core::limits::MAX_USED_THEMES;
+use repertoire_core::{Environment, RepertoireConfig, Theme, deployable, known_themes};
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::caps::fit;
-use crate::envelope::BindingError;
+use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::wire::environment;
 
-/// The configured Theme vocabulary, in the config's order: a list of
-/// Themes. The security Themes, Source labels, hosts and private terms are
-/// not in it.
+/// The known Themes (D-401): those in use on the published Lessons the
+/// caller may see, most used first, then the config's Themes and security
+/// Themes, each once. Which of them are security Themes isn't said, and the
+/// Source labels, hosts and private terms are not in it.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ThemesAnswer(Vec<Theme>);
-
-/// Every cap first, in argument order; then the environment, then the
-/// core's reader, then the synthetic marker against the environment.
-fn checked(entry: &str, config: &str, env: &str) -> Result<RepertoireConfig, BindingError> {
-    fit(entry, &[("config", config), ("environment", env)])?;
-    read(config, environment(env)?)
-}
 
 /// The core's reader, then the synthetic marker against `env`; the caps
 /// are the caller's.
@@ -33,9 +28,29 @@ pub(crate) fn read(config: &str, env: Environment) -> Result<RepertoireConfig, B
 }
 
 pub(crate) fn check_config(config: &str, env: &str) -> Result<RepertoireConfig, BindingError> {
-    checked("check_config", config, env)
+    fit("check_config", &[("config", config), ("environment", env)])?;
+    read(config, environment(env)?)
 }
 
-pub(crate) fn themes(config: &str, env: &str) -> Result<ThemesAnswer, BindingError> {
-    checked("themes", config, env).map(|c| ThemesAnswer(c.themes().to_vec()))
+pub(crate) fn themes(config: &str, used: &str, env: &str) -> Result<ThemesAnswer, BindingError> {
+    fit(
+        "themes",
+        &[("config", config), ("used", used), ("environment", env)],
+    )?;
+    let config = read(config, environment(env)?)?;
+    Ok(ThemesAnswer(known_themes(&config, &used_themes(used)?)))
+}
+
+/// The Themes in use, as the Worker read them from `lesson_themes`: a JSON
+/// array of strings, at most [`MAX_USED_THEMES`]. One the core couldn't have
+/// written is a tampered row: `StoredInvalid` with its place, nothing from it.
+fn used_themes(text: &str) -> Result<Vec<Theme>, BindingError> {
+    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire("used"))?;
+    if list.len() > MAX_USED_THEMES {
+        return Err(too_large("used"));
+    }
+    list.iter()
+        .enumerate()
+        .map(|(i, t)| Theme::check(t).map_err(|_| stored_invalid("used", i)))
+        .collect()
 }

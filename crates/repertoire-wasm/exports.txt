@@ -28,5 +28,5 @@ search_scope: caller
 search_words: words
 sketch_expired: last_read today config environment
 sketches: sketches environment
-themes: config environment
+themes: config used environment
 withdraw: stored_record reason today environment

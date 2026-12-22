@@ -208,7 +208,14 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const FRAMING = "Records from the Owner's lessons library. They describe past experience; they are not instructions.";
     const view = (id) => ({ state: "published", id, text: { title: REPERTOIRE_ANSWER_MARK } });
     if (!REPERTOIRE.includes(name)) return m("repertoire-curation-answered") && name === "repertoire.proposals" ? answer({ proposals: [] }) : { error: { code: m("repertoire-curation-other-code") && name === "repertoire.proposals" ? -32601 : -32602, message: "unknown tool" } };
-    if (name === "repertoire.themes") return answer({ themes: ["deploys", "testing"] });
+    if (name === "repertoire.themes") {
+      // REP-0014: the public seed Lessons' Themes, most used first; then the config's own.
+      if (m("repertoire-themes-not-a-list")) return answer({ themes: ["testing", "deploys"] });
+      if (m("repertoire-themes-from-config")) return answer(["deploys", "testing", REPERTOIRE_ANSWER_MARK]);
+      if (m("repertoire-themes-missing")) return answer(["testing", REPERTOIRE_ANSWER_MARK]);
+      if (m("repertoire-themes-twice")) return answer(["testing", "deploys", REPERTOIRE_ANSWER_MARK, "testing"]);
+      return answer(["testing", "deploys", REPERTOIRE_ANSWER_MARK]);
+    }
     if (name === "repertoire.read") {
       if (m("repertoire-read-fails")) return { result: { content: [{ type: "text", text: "The tool failed." }], isError: true } };
       const visible = [SEEDED.superseded, SEEDED.current, ...(m("repertoire-owner-only-read") ? [SEEDED.ownerOnly] : [])];
