@@ -58,12 +58,21 @@ export function pageHeaders(format: Format, hsts: boolean, page: "chat" | "page"
   };
 }
 
+/**
+ * On `/` and its twin while composed pages are on (OVT-0011): whether what
+ * shows comes from the home Page or from the site config. It says no more
+ * than the body does, and the deploy that drops the config's words reads it.
+ */
+export const HOME_SOURCE_HEADER = "polyphony-home-source";
+export type HomeSource = "page" | "config";
+
 /** A composed page's headers (OVT-0010, D-384): one that shows less than it should is never kept, so the next request gets the whole page as soon as it can. */
-export function composedHeaders(format: Format, hsts: boolean, page: { readonly page: "ok" | "paused"; readonly degraded: boolean; readonly status: 200 | 503 }, retrySecs: number): Record<string, string> {
+export function composedHeaders(format: Format, hsts: boolean, page: { readonly page: "ok" | "paused"; readonly degraded: boolean; readonly status: 200 | 503 }, retrySecs: number, homeSource?: HomeSource): Record<string, string> {
   return {
     ...pageHeaders(format, hsts),
     ...(page.page === "paused" || page.degraded || page.status === 503 ? { "cache-control": "no-store" } : {}),
     ...(page.status === 503 ? { "retry-after": String(retrySecs) } : {}),
+    ...(homeSource === undefined ? {} : { [HOME_SOURCE_HEADER]: homeSource }),
   };
 }
 

@@ -15,13 +15,14 @@ export interface CheckedAnswer {
 export const unknown = (reason: string): CheckedAnswer => ({ answer: { type: "unknown" }, reason });
 
 const BAD = unknown("bad_answer");
-const STATES: ReadonlySet<unknown> = new Set<MotifState>(["Online", "Degraded", "Offline", "Disabled"]);
+export const STATES: ReadonlySet<unknown> = new Set<MotifState>(["Online", "Degraded", "Offline", "Disabled"]);
 const UNANSWERED: ReadonlySet<unknown> = new Set(["refused", "opaque", "failed", "not_read"] satisfies ReadResult["type"][]);
 /** Cadence's own code words for how a read ended. */
 const CODE = /^[a-z]+(?:_[a-z]+)*$/;
+export const codeOf = (v: unknown): string => (typeof v === "string" && v.length <= 32 && CODE.test(v) ? v : "unknown_code");
 
 type Fields = Readonly<Record<string, unknown>>;
-const fields = (v: unknown): Fields | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : null);
+export const fields = (v: unknown): Fields | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : null);
 const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 /** The bytes readPage answered, for a page at `place`. */
@@ -38,7 +39,7 @@ export function checkAnswer(bytes: unknown, place: "home" | "path"): CheckedAnsw
   return plan === null || motifs === null || panels === null ? BAD : { answer: { type: "planned", plan, motifs, panels }, reason: null };
 }
 
-function parsed(bytes: unknown): unknown {
+export function parsed(bytes: unknown): unknown {
   if (!(bytes instanceof Uint8Array)) return null;
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
@@ -76,12 +77,12 @@ function panelsOf(v: unknown): readonly PanelResult[] | null {
     const f = fields(p);
     const read = readOf(f?.read);
     if (f === null || read === null || !count(f.section) || typeof f.key !== "string") return null;
-    return { section: f.section, key: f.key, read, code: typeof f.code === "string" && f.code.length <= 32 && CODE.test(f.code) ? f.code : "unknown_code", value: f.value };
+    return { section: f.section, key: f.key, read, code: codeOf(f.code), value: f.value };
   });
   return out.every((p) => p !== null) ? out : null;
 }
 
-function readOf(v: unknown): ReadResult | null {
+export function readOf(v: unknown): ReadResult | null {
   const r = fields(v);
   if (r?.type === "answered") return count(r.items) ? { type: "answered", items: r.items } : null;
   return UNANSWERED.has(r?.type) ? ({ type: r?.type } as ReadResult) : null;

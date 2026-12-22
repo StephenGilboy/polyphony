@@ -3,10 +3,10 @@
 // assets binding, and apply the one headers module. Nothing here reads a
 // request header but Accept, If-None-Match and the method: no URL is ever
 // built from Host or X-Forwarded-Host.
-import type { PageBlocks } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
 import { linkPlaces } from "../domain/chat/places.ts";
 import { type PagesConfig, parsePages } from "../domain/compose/config.ts";
+import type { PageName } from "../domain/compose/source.ts";
 import { parseNumbers } from "../domain/compose/numbers.ts";
 import { panelKinds } from "../domain/compose/panels/index.ts";
 import { parseSiteConfig, type ConfigResult, type ShowcaseFact } from "../domain/config.ts";
@@ -23,7 +23,8 @@ import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
 import { type ChatDeps, chatConfigOf } from "./chat/respond.ts";
 import { serveChat } from "./chat/serve.ts";
 import { siteverifyWith } from "./chat/siteverify.ts";
-import { PAGE_OUTCOMES, servePage } from "./pages/serve.ts";
+import { serveFuguePage } from "./pages/fugue.ts";
+import { PAGE_OUTCOMES } from "./pages/visit.ts";
 import { RETENTION } from "./retention.ts";
 
 export interface Env {
@@ -115,15 +116,20 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       return answer(200, renderPage(chatView(model)), pageHeaders("html", hsts, "chat"), head);
     }
     case "home":
-    case "home-twin": {
-      const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
+    case "home-twin":
+    case "page":
+    case "page-twin": {
+      const format = r.kind.endsWith("-twin") ? "markdown" : preferredFormat(request.headers.get("accept"));
       const model = homePage(config.config, PAGE_ASSETS);
       if (pages !== null) {
-        const input = { ...homeInput(model), numbers, kinds: panelKinds(linkPlaces(config.config)) };
-        const blocksText = JSON.stringify({ place: "home", blocks: input.own.map(() => ({ type: "own" })) } satisfies PageBlocks);
-        const page = await servePage(env["PUBLIC_CHAT"], { input, blocksText, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
+        const places = linkPlaces(config.config);
+        const name: PageName = "slug" in r ? { slug: r.slug } : { slot: "home" };
+        const home = { ...homeInput(model), numbers, kinds: panelKinds(places) };
+        const page = await serveFuguePage(env["PUBLIC_CHAT"], { name, home, places, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
         return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
       }
+      // A Page is Fugue's, so while composed pages are off there is none.
+      if ("slug" in r) return answer(404, "Not found.\n", errorHeaders(hsts), head);
       return answer(200, format === "markdown" ? renderMarkdown(model) : renderHtml(model), pageHeaders(format, hsts), head);
     }
     case "privacy":
