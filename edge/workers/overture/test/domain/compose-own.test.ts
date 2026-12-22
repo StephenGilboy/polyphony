@@ -84,6 +84,9 @@ describe("given a Page's text", () => {
   it("then a heading written deeper than the outline allows goes no deeper than one level at a time", async () => {
     const s = show([textItem(h(4, "Top"), h(6, "Next"), h(3, "Back"))]);
     expect([...s.html.matchAll(/<h([1-6])/g)].map((m) => Number(m[1]))).toEqual([1, 2, 2, 3, 3, 2]);
+    // Each section starts its own outline, however deep the one before went.
+    const again = show([textItem(h(2, "A"), h(3, "B"), h(4, "C"), h(2, "D"), h(4, "E"))]);
+    expect([...again.html.matchAll(/<h([1-6])/g)].map((m) => Number(m[1]))).toEqual([1, 2, 2, 3, 4, 2, 3, 2]);
     expect(await checkMarkup(s.html)).toEqual([]);
   });
 
@@ -170,6 +173,7 @@ describe("given a paragraph of only links", () => {
 
   it.each([
     ["words beside a link", p(source, " and ", how)],
+    ["words in brackets that aren't its host", p(source, " (my notes)")],
     ["a mark between two", p(source, ", ", how)],
     ["a link to somewhere the site doesn't name", p(source, " ", linkTo("Elsewhere", "https://evil.example/"))],
     ["a label that reads as another address", p(linkTo("example.org/login", "https://example.com/source"))],
