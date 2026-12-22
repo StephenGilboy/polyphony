@@ -4,7 +4,7 @@
 // the binding and stored with storeRecord, on real D1.
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_AUDIENCE_SET, TOOL_SEARCH, TOOL_THEMES, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
-import { RepertoireStore, USED_THEMES_CAP } from "../src/shell/storage.ts";
+import { type D1Database, RepertoireStore, USED_THEMES_CAP } from "../src/shell/storage.ts";
 import { CHAT, DB, OWNER, VISITOR, body, call, curate, lesson, reset, store, textOf } from "./fixtures/world.ts";
 
 beforeEach(reset);
@@ -78,7 +78,7 @@ describe("security: a hidden Lesson's Themes (D-352, B24)", () => {
       prepare: (sql: string) => ({
         bind: (...values: unknown[]) => ({
           all: async () => {
-            const result = await DB.prepare(sql).bind(...values).all();
+            const result = (await DB.prepare(sql).bind(...values).all()) as { results: { theme: unknown }[]; meta: { rows_read: number } };
             read = result.meta.rows_read;
             return result;
           },

@@ -138,13 +138,18 @@ export class RepertoireStore {
    * The Themes on published Lessons whose Audience `audiences` names, most
    * used first, then by name, at most USED_THEMES_CAP. Counted over those
    * Lessons only, so a hidden one changes neither the list nor its order. A
-   * tombstone has no Theme rows.
+   * tombstone has no Theme rows. For a caller who isn't the Owner it starts
+   * from the Audiences (`CROSS JOIN` keeps that order in SQLite) and never
+   * reads a hidden Lesson's rows, so its time says nothing about them.
    */
   async usedThemes(audiences: Audiences): Promise<string[]> {
-    const [all, words] = audienceParams(audiences);
+    const from =
+      audiences === "all"
+        ? "lesson_themes t JOIN lessons l ON l.id = t.id"
+        : "(SELECT DISTINCT value FROM json_each(?2)) a CROSS JOIN lessons l ON l.audience = a.value CROSS JOIN lesson_themes t ON t.id = l.id";
     const { results } = await this.db
-      .prepare(`SELECT t.theme AS theme FROM lesson_themes t JOIN lessons l ON l.id = t.id WHERE ${AUDIENCE_FILTER} GROUP BY t.theme ORDER BY COUNT(*) DESC, t.theme LIMIT ?3`)
-      .bind(all, words, USED_THEMES_CAP)
+      .prepare(`SELECT t.theme AS theme FROM ${from} GROUP BY t.theme ORDER BY COUNT(*) DESC, t.theme LIMIT ?1`)
+      .bind(USED_THEMES_CAP, ...(audiences === "all" ? [] : [JSON.stringify(audiences)]))
       .all<{ theme: unknown }>();
     return results.flatMap((r) => (typeof r.theme === "string" ? [r.theme] : []));
   }
