@@ -16,8 +16,10 @@ export interface PageAsk {
   readonly blocksText: string;
   /** How long Cadence is given. */
   readonly readDeadlineMs: number;
-  /** How long this page has left to wait. */
+  /** How long the caller waits for the answer. */
   readonly waitMs: number;
+  /** The keys whose Panels Cadence shouldn't read: this page has their Copies, or they rest. */
+  readonly copyKeys: readonly string[];
   readonly requestId: string;
 }
 
@@ -28,7 +30,7 @@ export async function askCadence(binding: unknown, ask: PageAsk): Promise<Checke
     timer = setTimeout(() => resolve(unknown("no_answer")), ask.waitMs);
   });
   // The catch is on the call itself, so a call that fails after its page has gone is no unhandled rejection.
-  const answered = (async () => checkAnswer(await binding.readPage(ask.blocksText, ask.readDeadlineMs, [], ask.requestId), ask.place))().catch(() => unknown("call_failed"));
+  const answered = (async () => checkAnswer(await binding.readPage(ask.blocksText, ask.readDeadlineMs, ask.copyKeys, ask.requestId), ask.place))().catch(() => unknown("call_failed"));
   try {
     return await Promise.race([answered, late]);
   } finally {
