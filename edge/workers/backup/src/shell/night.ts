@@ -2,7 +2,7 @@
 // copy, put it in the bucket, judge what is there, remove what is too old.
 // One component's failure never stops another's copy.
 import { BackupError, type BackupEntrypoint, type Described, type Environment, parseVerifiers, setIdAt, setsToPrune } from "@polyphony/backup";
-import { type Alert, judgeTonight, keptSets, words } from "../domain/night.ts";
+import { type Alert, judgeTonight, keptSets, words } from "./judge.ts";
 import { type CopiesBucket, putFile, readCopies, readShelf, removeSets } from "./bucket.ts";
 
 /** Each component that is copied, and the binding to its `Backup` entrypoint. */

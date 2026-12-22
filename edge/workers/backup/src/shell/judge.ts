@@ -1,4 +1,5 @@
-// What a night's copies mean (OPS-0005, plan sections 2 and 4). Pure.
+// What a night's copies mean (OPS-0005, plan sections 2 and 4). Pure, but in
+// the shell because domain code imports only the domain packages.
 import { type Candidate, type Described, type KeptSet, chooseCopy, shrunkStores } from "@polyphony/backup/domain";
 
 /** Something the Owner is told about: `<component>:<words>`, as the logger takes a reason. */

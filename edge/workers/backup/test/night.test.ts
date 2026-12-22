@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { type BackupEntrypoint, type Candidate, type CopyIndex, type NextFile, decodePart, open, parseVerifiers, partPath, verifyIndex } from "@polyphony/backup";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { judgeTonight, words } from "../src/domain/night.ts";
+import { judgeTonight, words } from "../src/shell/judge.ts";
 import { createBackup } from "../src/index.ts";
 import { type CopiesBucket, putFile } from "../src/shell/bucket.ts";
 import { RETRY_AFTER_MS, runNight } from "../src/shell/night.ts";

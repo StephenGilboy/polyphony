@@ -210,7 +210,7 @@ describe("Given a database that isn't what the declaration says", () => {
     const { db } = await seeded(repertoire);
     let batches = 0;
     const wide = (cells: number) => ({
-      prepare: (sql: string) => (/ AS cells$/.test(sql) ? { all: async () => ({ results: [{ cells }], meta: {} }) } : db.prepare(sql)),
+      prepare: (sql: string) => (sql.endsWith(" AS cells") ? { all: async () => ({ results: [{ cells }], meta: {} }) } : db.prepare(sql)),
       batch: (s: unknown[]) => { batches += 1; return db.batch(s); },
     });
     await expect(readD1(d1Of(repertoire), wide(READ_BYTES / CELL_BYTES + 1))).rejects.toBeInstanceOf(TooLarge);
@@ -224,7 +224,7 @@ describe("Given a database that isn't what the declaration says", () => {
     const watching = {
       prepare: (sql: string) => {
         const s = db.prepare(sql);
-        if (!/ AS cells$/.test(sql)) return s;
+        if (!sql.endsWith(" AS cells")) return s;
         return { all: async () => { const r = await s.all(); counted = Number(r.results[0]?.["cells"]); return r; } };
       },
       batch: (s: unknown[]) => db.batch(s),
