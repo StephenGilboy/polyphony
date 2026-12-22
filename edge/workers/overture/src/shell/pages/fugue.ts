@@ -14,7 +14,7 @@ import type { Holder } from "../../domain/compose/resting.ts";
 import { type PageFrame, type PageName, type SourceAnswer, type Words, framed, fuguesAnswer, pageKind, withPanelRead, wordless, wordsOf } from "../../domain/compose/source.ts";
 import type { LinkPlace } from "../../domain/chat/places.ts";
 import { outcomesUnder, sourceKey } from "./outcomes.ts";
-import { type PanelAsk, type PanelRead, askPanels, retry, settle, usable } from "./panels.ts";
+import { type PanelAsk, type PanelRead, askPanels, retry, settle, spared, usable } from "./panels.ts";
 import { askSource } from "./read.ts";
 import { type Asked, type PageDeps, type PageLog, type ServedPage, type Visit, openVisit } from "./visit.ts";
 
@@ -83,20 +83,21 @@ async function openSource(visit: Visit, { name, places }: FuguePage): Promise<So
   const text = kept === undefined ? null : readPageText(kept.value, places);
   const copy = kept === undefined || text === null ? null : { ...kept, text };
 
-  const spared = key !== null && ((copy !== null && Math.floor(now() / 1000) - copy.madeAt <= pages.copyFreshSecs) || resting.rests(key, now()));
-  const held = new Set([...keys.keys()].filter((k) => !spared && retry(visit, k, holder)));
+  const unread = key !== null && spared(visit, key, copy ?? undefined);
+  const held = new Set([...keys.keys()].filter((k) => !unread && retry(visit, k, holder)));
   const read = { kind: SOURCE, argsText, requestId: visit.requestId };
   // Overture waits past Cadence's deadline, up to the end of the reads: a Fugue that hangs is then Cadence's word, not silence, and its Copy may show.
   const deadlineMs = Math.max(1, Math.floor(Math.min(pages.sourceDeadlineMs, visit.readLeft() - pages.readDeadlineMs / 2)));
-  const asked = askSource(visit.publicChat, { ...read, deadlineMs, waitMs: visit.readLeft(), copyKeys: spared ? [key] : [] });
+  const askedMs = now();
+  const asked = askSource(visit.publicChat, { ...read, deadlineMs, waitMs: visit.readLeft(), copyKeys: unread ? [key] : [] });
 
   const results = (answer: SourceAnswer) => {
     const own = key === null ? null : fuguesAnswer(answer, key);
     return own === null ? [] : [own];
   };
   const keep = (answer: SourceAnswer) => {
-    const after = afterRead({ results: results(answer), keys, copies, held, holder, now: now(), copyFreshSecs: pages.copyFreshSecs }, resting);
-    settle(visit, after, keys, holder, async (_, times) => results(await askSource(visit.publicChat, { ...read, ...times, copyKeys: [] })));
+    const after = afterRead({ results: results(answer), keys, held, holder, now: now() }, resting);
+    settle(visit, after, keys, holder, askedMs, async (_, times) => results(await askSource(visit.publicChat, { ...read, ...times, copyKeys: [] })));
   };
   return { copy, asked, keep };
 }
