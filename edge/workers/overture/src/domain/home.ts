@@ -5,7 +5,7 @@
 // the links come from the site config (D-104).
 import { ACCENTS } from "./accents.ts";
 import type { ChatPanel } from "./chat-page.ts";
-import { composePage } from "./compose/page.ts";
+import { type PageInput, composePage } from "./compose/page.ts";
 import type { SpineFlags } from "./compose/spine.ts";
 import type { Showcase, ShowcaseFact, SiteConfig, SiteLink } from "./config.ts";
 
@@ -125,9 +125,9 @@ export interface PageView {
 
 export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | { readonly kind: "async"; readonly href: string };
 
-/** The Home page on the composer (OVT-0010): the Spine, and the Owner's own words from the site config. It has no Panel yet, so nothing is asked of Cadence (OVT-0011). */
-export function homeView(model: HomePage): PageView {
-  const composed = composePage({
+/** What the Home page gives the composer (OVT-0010): the Spine, and the Owner's own words from the site config. It has no Panel yet (OVT-0011). */
+export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" | "copies" | "outcomeOf" | "now"> {
+  return {
     place: "home",
     siteName: model.siteName,
     mcpUrl: model.mcpUrl,
@@ -136,14 +136,14 @@ export function homeView(model: HomePage): PageView {
     flags: { connectPage: model.connectPage, statusPage: model.statusPage },
     head: { origin: "config", title: model.title, heading: model.siteName, blocks: intro(model) },
     own: ownSections(model).map((section) => ({ origin: "config", section })),
-    answer: { type: "not_asked" },
-    kinds: new Map(),
-    copies: new Map(),
-    outcomeOf: () => ({ type: "note" }),
-    now: 0,
     tier: "public",
     on: "composed",
-  });
+  };
+}
+
+/** The Home page with nothing asked of Cadence, as it is while PAGES isn't set. */
+export function homeView(model: HomePage): PageView {
+  const composed = composePage({ ...homeInput(model), answer: { type: "not_asked" }, kinds: new Map(), copies: new Map(), outcomeOf: () => ({ type: "note" }), now: 0 });
   // Only a planned Page can be not found, and nothing was planned.
   if (composed.page === "not_found") throw new Error("the home page is never not found");
   return composed.view;
