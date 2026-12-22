@@ -33,6 +33,17 @@ export type Args =
  */
 const SLOTS: readonly string[] = ["home"] satisfies readonly PublicSlot[];
 
+/**
+ * A Page slug in fugue-core's form (`ids.rs` `is_slug`): 1 to 64 lower-case
+ * ASCII letters and digits in parts joined by single `-`. fugue.page answers
+ * any other slug `invalid_arguments` before it reads anything, so a wrong
+ * form never reaches the binding (which would refuse it as a wire shape) and
+ * the answer doesn't depend on whether a Page was ever published. The
+ * length is the binding's byte cap, checked first (all ASCII, so bytes are
+ * characters).
+ */
+const PAGE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 /** A Response reference's most bytes: `crypto.randomUUID()`'s 36 characters, the binding's `my_responses` row cap. */
 const REFERENCE_BYTES = 36;
 
@@ -71,7 +82,7 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
     case TOOL_PAGE: {
       if (!members(args, ["slug", "slot"], [])) return { ok: false };
       const { slug, slot } = args;
-      if (slug !== undefined && slot === undefined) return fits(slug, caps.public_page?.slug) ? { ok: true, value: { tool, at: { slug } } } : { ok: false };
+      if (slug !== undefined && slot === undefined) return fits(slug, caps.public_page?.slug) && PAGE_SLUG_RE.test(slug) ? { ok: true, value: { tool, at: { slug } } } : { ok: false };
       if (slot !== undefined && slug === undefined) return typeof slot === "string" && SLOTS.includes(slot) ? { ok: true, value: { tool, at: { slot } } } : { ok: false };
       return { ok: false };
     }
