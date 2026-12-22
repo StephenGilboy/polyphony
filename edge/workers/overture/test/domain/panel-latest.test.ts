@@ -196,7 +196,7 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
     const p = filled("a\u0000b\u001bc\u202ed\u2066e\u200ff\u200bg\u{e0041}h");
     for (const out of [p.html, p.md]) {
       expect(out).toContain("Tabcdefgh");
-      expect(out).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069]|\p{Default_Ignorable_Code_Point}/u);
+      expect(out).not.toMatch(/[^\P{Cc}\n]|\p{Default_Ignorable_Code_Point}/u);
     }
   });
 
