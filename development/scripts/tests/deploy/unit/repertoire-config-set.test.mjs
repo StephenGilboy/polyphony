@@ -3,13 +3,17 @@
 // exactly as the deploy will, prints every gap at once (pre-flight first,
 // read-only), and only when nothing is wrong sets the staging environment's
 // POLYPHONY_REPERTOIRE_CONFIG itself, the value on stdin only. --check judges
-// and sets nothing. No output holds a private term.
+// and sets nothing. No output holds a private term. REP-0010 PR 2: production
+// too, which needs private terms, and a file inside any checkout of the
+// repository is refused in both modes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs, runSet } from "../../../deploy/lib/repertoire-config-set.mjs";
+import { insideCheckout, parseArgs, runSet } from "../../../deploy/lib/repertoire-config-set.mjs";
 import { LICENCE, PLANTED, library } from "../../environments/unit/repertoire-fixture.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -23,8 +27,8 @@ function fakeGh(over = {}) {
     const key = args.join(" ");
     for (const [k, v] of Object.entries(over)) if (key.includes(k)) return v;
     if (key.startsWith("api user")) return { status: 0, stdout: "owner\n", stderr: "" };
-    if (key.startsWith(`api repos/${R}/environments/staging --jq`)) return { status: 0, stdout: "staging\n", stderr: "" };
-    if (key.startsWith(`api repos/${R}/environments/staging/variables/POLYPHONY_CONTENT_LICENCE`)) return { status: 0, stdout: `${LICENCE}\n`, stderr: "" };
+    if (/^api repos\/owner\/polyphony\/environments\/(staging|production) --jq/.test(key)) return { status: 0, stdout: "name\n", stderr: "" };
+    if (/^api repos\/owner\/polyphony\/environments\/(staging|production)\/variables\/POLYPHONY_CONTENT_LICENCE/.test(key)) return { status: 0, stdout: `${LICENCE}\n`, stderr: "" };
     if (args[0] === "secret" && args[1] === "set") return { status: 0, stdout: "", stderr: "" };
     return { status: 1, stdout: "", stderr: "HTTP 404" };
   };
@@ -35,7 +39,7 @@ const files = (text) => (f) => {
   if (f !== "config.json") throw new Error("ENOENT");
   return text;
 };
-const run = ({ argv = ["staging", "config.json"], text = `${library()}\n`, gh = fakeGh(), loaderBuilt = true, repo = R } = {}) => ({ ...runSet({ argv, gh: gh.gh, readFile: files(text), loaderBuilt, repo }), calls: gh.calls });
+const run = ({ argv = ["staging", "config.json"], text = `${library()}\n`, gh = fakeGh(), loaderBuilt = true, repo = R, inCheckout = () => false } = {}) => ({ ...runSet({ argv, gh: gh.gh, readFile: files(text), loaderBuilt, repo, inCheckout }), calls: gh.calls });
 const sets = (calls) => calls.filter((c) => c.args[0] === "secret");
 
 test("given a sound config file, it sets staging's POLYPHONY_REPERTOIRE_CONFIG from stdin, as one line without content_licence", () => {
@@ -109,10 +113,122 @@ test("pre-flight: every missing prerequisite is listed at once, before the confi
   assert.deepEqual([...sets(noLicence.calls), ...sets(noEnv.calls)], []);
 });
 
-test("given production, or a wrong argument list, it refuses as usage (production's Library config is REP-0010's)", () => {
-  assert.match(parseArgs(["production", "f.json"]).usage, /production's comes with REP-0010/);
-  for (const argv of [[], ["staging"], ["staging", "a", "b"], ["staging", "a", "--force"], ["staging", "a", "--repo"]]) assert.ok(parseArgs(argv).usage, argv.join(" "));
-  const r = run({ argv: ["production", "config.json"] });
+test("given a sound config for production, it sets production's secret, and needs none of the staging seed's vocabulary", () => {
+  const text = library({ themes: ["security-checks"], source_labels: ["Fixture project"] });
+  const r = run({ argv: ["production", "config.json"], text });
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  assert.deepEqual(sets(r.calls).map((c) => [c.args, c.input]), [[["secret", "set", "POLYPHONY_REPERTOIRE_CONFIG", "--repo", R, "--env", "production"], text]]);
+  assert.ok(r.calls.every((c) => !c.args.join(" ").includes("staging")), "staging is never asked about");
+});
+
+test("security: given production's config with an empty private_terms list, or a synthetic one, it is refused with and without --check, and nothing is set", () => {
+  for (const [over, want] of [[{ private_terms: [] }, /private_terms is empty/], [{ synthetic: true }, /refuses/]]) {
+    for (const flags of [[], ["--check"]]) {
+      const r = run({ argv: ["production", "config.json", ...flags], text: library(over) });
+      assert.equal(r.code, 1);
+      assert.match(r.lines.join("\n"), want);
+      assert.deepEqual(sets(r.calls), []);
+    }
+  }
+});
+
+test("given private terms under three characters, it warns by position and still sets the config", () => {
+  const r = run({ argv: ["production", "config.json"], text: library({ private_terms: [PLANTED, "qz"] }) });
+  assert.equal(r.code, 0);
+  assert.equal(sets(r.calls).length, 1);
+  assert.match(r.lines.join("\n"), /private_terms\[1\] is under three characters/);
+  assert.ok(!r.lines.join("\n").includes("qz"));
+});
+
+test("security: given a file inside a checkout of the repository, it refuses for either environment, with and without --check, and never reads it", () => {
+  for (const env of ["staging", "production"]) {
+    for (const flags of [[], ["--check"]]) {
+      const gh = fakeGh();
+      const r = runSet({ argv: [env, "config.json", ...flags], gh: gh.gh, readFile: () => assert.fail("the file was read"), loaderBuilt: true, repo: R, inCheckout: () => true });
+      assert.equal(r.code, 1);
+      assert.match(r.lines.join("\n"), /is inside a checkout of this repository/);
+      assert.deepEqual(sets(gh.calls), []);
+    }
+  }
+});
+
+/** A scratch clone with a worktree inside it (as new-worktree.sh makes them) and a second one beside it. */
+function scratchClone() {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "config-set-")));
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.test" };
+  const git = (...args) => execFileSync("git", args, { env, stdio: ["ignore", "ignore", "pipe"] });
+  const main = join(dir, "main");
+  const nested = join(main, ".worktrees", "one");
+  const beside = join(dir, "beside");
+  const outside = join(dir, "outside");
+  git("init", "-q", main);
+  git("-C", main, "commit", "-q", "--allow-empty", "-m", "x");
+  git("-C", main, "worktree", "add", "-q", "--detach", nested);
+  git("-C", main, "worktree", "add", "-q", "--detach", beside);
+  mkdirSync(outside);
+  mkdirSync(join(main, "sub"));
+  return { dir, git, main, nested, beside, outside };
+}
+
+test("security: a file in the main clone or any worktree counts as inside, whichever of them the script runs from, symlinks followed", () => {
+  const t = scratchClone();
+  try {
+    const file = (d) => (writeFileSync(join(d, "library.json"), "{}"), join(d, "library.json"));
+    const inside = [file(t.main), file(join(t.main, "sub")), file(t.nested), file(t.beside)];
+    const out = file(t.outside);
+    symlinkSync(inside[1], join(t.outside, "link.json"));
+    symlinkSync(join(t.main, "sub"), join(t.outside, "folder"));
+    inside.push(join(t.outside, "link.json"), join(t.outside, "folder", "library.json"), join(t.outside, "..", "main", "library.json"));
+    // A repository of its own nested in the clone is still inside the clone.
+    t.git("init", "-q", join(t.main, "sub", "other"));
+    inside.push(file(join(t.main, "sub", "other")));
+    for (const root of [t.main, t.nested, t.beside]) {
+      for (const f of inside) assert.equal(insideCheckout(f, root), true, `${f} from ${root}`);
+      assert.equal(insideCheckout(out, root), false, `outside, from ${root}`);
+    }
+    // A folder that only starts with the clone's name is outside, and so is another repository.
+    mkdirSync(join(t.dir, "main-notes"));
+    assert.equal(insideCheckout(file(join(t.dir, "main-notes")), t.main), false);
+    t.git("init", "-q", join(t.outside, "mine"));
+    assert.equal(insideCheckout(file(join(t.outside, "mine")), t.main), false);
+    assert.equal(insideCheckout(join(t.outside, "none.json"), t.main), false, "a missing file is the reader's gap to name");
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("security: given GIT_DIR or GIT_COMMON_DIR pointing elsewhere, a file in a worktree still counts as inside", () => {
+  const t = scratchClone();
+  const saved = { GIT_DIR: process.env.GIT_DIR, GIT_COMMON_DIR: process.env.GIT_COMMON_DIR };
+  try {
+    writeFileSync(join(t.beside, "library.json"), "{}");
+    process.env.GIT_DIR = join(t.outside, "nowhere");
+    process.env.GIT_COMMON_DIR = join(t.outside, "nowhere");
+    assert.equal(insideCheckout(join(t.beside, "library.json"), t.main), true);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("security: the script itself refuses a file in this clone, before gh is asked to set anything", () => {
+  const f = join(REPO, "development/live/repertoire/staging-seed/config.json");
+  const bin = mkdtempSync(join(tmpdir(), "config-set-gh-"));
+  try {
+    writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    for (const flags of [[], ["--check"]]) {
+      const r = spawnSync(process.execPath, [join(REPO, "development/scripts/deploy/lib/repertoire-config-set.mjs"), "production", f, "--repo", R, ...flags], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /is inside a checkout of this repository/);
+    }
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("given a wrong argument list, it refuses as usage and asks GitHub nothing", () => {
+  for (const argv of [[], ["staging"], ["local", "a"], ["staging", "a", "b"], ["staging", "a", "--force"], ["staging", "a", "--repo"]]) assert.ok(parseArgs(argv).usage, argv.join(" "));
+  const r = run({ argv: ["production-plan", "config.json"] });
   assert.equal(r.code, 2);
   assert.deepEqual(r.calls, [], "nothing is asked of GitHub");
 });

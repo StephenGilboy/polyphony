@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, shortPrivateTerms, stagingSeedVocabulary } from "../../../environments/lib/repertoire.mjs";
 import { checkConfig } from "../../../../../edge/packages/repertoire/src/node.ts";
 import { LIBRARY, PLANTED, LICENCE, library } from "./repertoire-fixture.mjs";
 
@@ -42,8 +42,32 @@ test("the composed source is POLYPHONY_CONTENT_LICENCE, read from a process envi
   assert.equal(repertoireConfigProblem(library(), { POLYPHONY_CONTENT_LICENCE: LICENCE }), null);
 });
 
-test("only staging's Library config is wired here; production's is REP-0010's", () => {
-  assert.deepEqual(REPERTOIRE_CONFIG_ENVIRONMENTS, ["staging"]);
+test("staging's and production's Library configs are wired (REP-0010)", () => {
+  assert.deepEqual(REPERTOIRE_CONFIG_ENVIRONMENTS, ["staging", "production"]);
+});
+
+test("security: given production's config with an empty private_terms list, it is refused naming the member; staging takes it (D-400)", () => {
+  const empty = library({ private_terms: [] });
+  const r = readRepertoireConfig(empty, SOURCES, "production");
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /private_terms is empty/);
+  assert.equal(readRepertoireConfig(empty, SOURCES, "staging").ok, true);
+  assert.equal(readRepertoireConfig(library(), SOURCES, "production").ok, true, "with terms, production takes it");
+});
+
+test("given production's config with an empty private_terms list and another fault, every gap is named at once", () => {
+  const r = readRepertoireConfig(library({ private_terms: [], max_import_batch: 0 }), SOURCES, "production");
+  assert.match(r.reason, /max_import_batch/);
+  assert.match(r.reason, /private_terms is empty/);
+});
+
+test("security: given a private term that is blank, production refuses it, so a blank one can't stand for a list", () => {
+  for (const t of ["", " ", "\u200b"]) assert.equal(readRepertoireConfig(library({ private_terms: [t] }), SOURCES, "production").ok, false, JSON.stringify(t));
+});
+
+test("given private terms under three characters, they are named by position only", () => {
+  assert.deepEqual(shortPrivateTerms(library({ private_terms: [PLANTED, "ab", "abc", "x"] })), [1, 3]);
+  for (const raw of [undefined, "", "not json", "[]", JSON.stringify({ private_terms: "ab" })]) assert.deepEqual(shortPrivateTerms(raw), [], String(raw));
 });
 
 test("given POLYPHONY_REPERTOIRE_CONFIG missing, not JSON, or not an object, it is refused naming the variable", () => {

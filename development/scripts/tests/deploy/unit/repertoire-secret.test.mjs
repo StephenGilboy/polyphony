@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KINDS, SOURCE_KEY_LABELS, SOURCE_LABEL, keyedSourceFingerprint, planGenerated, readManifest, repertoireConfigProblems, sourceFingerprint, sourceFingerprintKey, sourceFromMessage } from "../../../deploy/lib/generated.mjs";
+import { KINDS, LABELS, PRODUCTION_LABELS, SOURCE_KEY_LABELS, SOURCE_LABEL, keyedSourceFingerprint, planGenerated, readManifest, repertoireConfigProblems, sourceFingerprint, sourceFingerprintKey, sourceFromMessage } from "../../../deploy/lib/generated.mjs";
 import { deployWorkers } from "../../../deploy/lib/workers.mjs";
 import { HELD_BACK, JOBS, childEnv, derivedMasks, missingFor, optionalSecretNames, secretNames } from "../../../deploy/lib/config.mjs";
 import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks } from "../../../environments/lib/repertoire.mjs";
@@ -43,6 +43,8 @@ const MANIFEST = readManifest({
 });
 const config = (over) => readRepertoireConfig(library(over), { contentLicence: LICENCE }, "staging");
 const GOOD = config();
+/** The jobs (and environments) that hold a Library config: staging's since REP-0007, production's since REP-0010. */
+const WIRED = ["staging", "production"];
 const CHANGED = config({ private_terms: [PLANTED, "Another term"] });
 
 test("the manifest gives Repertoire the claims verifier and its Library config as a repertoire-config secret", () => {
@@ -116,11 +118,9 @@ test("security: every other Worker's fingerprint is unchanged on both environmen
       const ordered = [...entries.filter(([n]) => !REAL.workers[c].find((x) => x.name === n).pair), ...entries.filter(([n]) => REAL.workers[c].find((x) => x.name === n).pair)];
       assert.equal(r.source[c], sourceFingerprint(ordered), `${env} ${c}`);
     }
-    if (env === "staging") {
-      const withRep = planGenerated({ ...base, deployed: [...others, "motif-repertoire"], repertoireConfig: GOOD });
-      assert.deepEqual(withRep.problems, []);
-      for (const c of others) assert.equal(withRep.source[c], r.source[c], `${env} ${c}: Repertoire joining changes nothing else`);
-    }
+    const withRep = planGenerated({ ...base, deployed: [...others, "motif-repertoire"], repertoireConfig: GOOD });
+    assert.deepEqual(withRep.problems, []);
+    for (const c of others) assert.equal(withRep.source[c], r.source[c], `${env} ${c}: Repertoire joining changes nothing else`);
   }
 });
 
@@ -146,10 +146,45 @@ test("given a production run, with Repertoire off production and no POLYPHONY_RE
   assert.deepEqual(r, planGenerated({ manifest: without, env: "production", deployed, claimsSeed: SEED, ownerTotpSecret: TOTP, gen }), "exactly as if Repertoire weren't in the manifest");
 });
 
-test("given a run that would deploy Repertoire to production, it is refused: production's Library config is REP-0010's", () => {
-  const r = planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: GOOD, gen });
-  assert.ok(r.problems.some((p) => /only staging's Library config is wired; production's .* is REP-0010's/.test(p)), r.problems.join("\n"));
-  assert.equal(sourceFingerprintKey("production", { passphrase: PASS }).key, null);
+// REP-0010 PR 2: production's Library config, judged and fingerprinted as staging's, under production's own key.
+const PROD = readRepertoireConfig(library(), { contentLicence: LICENCE }, "production");
+
+test("given a production run that deploys Repertoire with a sound Library config, REPERTOIRE_CONFIG is put and masked whole", () => {
+  const r = planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen });
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.put["motif-repertoire"].REPERTOIRE_CONFIG, PROD.value);
+  assert.ok(r.masks.includes(PROD.value));
+});
+
+test("given a production run that deploys Repertoire with no Library config, an empty private_terms list or no claims seed, it is refused before anything is planned", () => {
+  const plan = (over) => planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen, ...over });
+  const empty = readRepertoireConfig(library({ private_terms: [] }), { contentLicence: LICENCE }, "production");
+  for (const [over, want] of [
+    [{ repertoireConfig: undefined }, /motif-repertoire\.REPERTOIRE_CONFIG: repertoire-config needs the production environment's POLYPHONY_REPERTOIRE_CONFIG secret/],
+    [{ repertoireConfig: empty }, /motif-repertoire\.REPERTOIRE_CONFIG: .*private_terms is empty/],
+    [{ claimsSeed: undefined }, /motif-repertoire\.REPERTOIRE_CONFIG: .*POLYPHONY_CLAIMS_SEED/],
+  ]) {
+    const r = plan(over);
+    assert.deepEqual(r.put, {});
+    assert.ok(r.problems.some((p) => want.test(p)), r.problems.join("\n"));
+  }
+});
+
+test("security: production's fingerprint key is HKDF of the claims seed's bytes under its own label, unlike the claims label and staging's", () => {
+  assert.equal(SOURCE_KEY_LABELS.production, "polyphony/production/source-fp/v1");
+  assert.equal(new Set([SOURCE_KEY_LABELS.production, SOURCE_KEY_LABELS.staging, PRODUCTION_LABELS.claims, LABELS.claims]).size, 4);
+  const key = Buffer.from(hkdfSync("sha256", Buffer.from(SEED, "base64url"), Buffer.alloc(0), "polyphony/production/source-fp/v1", 32));
+  assert.deepEqual(sourceFingerprintKey("production", { claimsSeed: SEED }), { key, problem: null });
+  const r = planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen });
+  const entries = [["REPERTOIRE_CONFIG", PROD.value], ["CADENCE_VERIFYING_KEYS", r.put["motif-repertoire"].CADENCE_VERIFYING_KEYS]];
+  assert.equal(r.source["motif-repertoire"], keyedSourceFingerprint(key, entries));
+  assert.notEqual(r.source["motif-repertoire"], sourceFingerprint(entries), "not the plain fingerprint a guess could confirm");
+  for (const claimsSeed of [undefined, "", "short"]) {
+    const k = sourceFingerprintKey("production", { passphrase: PASS, claimsSeed });
+    assert.equal(k.key, null, "never staging's passphrase in its place");
+    assert.match(k.problem, /POLYPHONY_CLAIMS_SEED/);
+  }
+  assert.equal(sourceFingerprintKey("local", { passphrase: PASS, claimsSeed: SEED }).key, null);
 });
 
 /** A Cloudflare that remembers, as workers.test.mjs's liveFakes. */
@@ -207,14 +242,14 @@ test("security: given a staging deploy with a planted private term, no line, err
   assert.ok(!refused.message.includes(PLANTED), refused.message);
 });
 
-test("the staging job may hold POLYPHONY_REPERTOIRE_CONFIG without needing it; no other job holds it", () => {
+test("the staging and production jobs may hold POLYPHONY_REPERTOIRE_CONFIG without needing it; no other job holds it", () => {
   assert.equal(REPERTOIRE_CONFIG_VAR, "POLYPHONY_REPERTOIRE_CONFIG");
-  assert.deepEqual(optionalSecretNames("staging"), [REPERTOIRE_CONFIG_VAR]);
+  for (const job of WIRED) assert.deepEqual(optionalSecretNames(job), [REPERTOIRE_CONFIG_VAR], job);
   for (const job of Object.keys(JOBS)) {
-    if (job !== "staging") assert.deepEqual(optionalSecretNames(job), [], job);
+    if (!WIRED.includes(job)) assert.deepEqual(optionalSecretNames(job), [], job);
     assert.ok(!secretNames(job).includes(REPERTOIRE_CONFIG_VAR), `${job}: never required`);
   }
-  assert.ok(!missingFor("staging", {}).includes(REPERTOIRE_CONFIG_VAR));
+  for (const job of WIRED) assert.ok(!missingFor(job, {}).includes(REPERTOIRE_CONFIG_VAR), job);
 });
 
 test("security: the Library config is held back from every child process (wrangler, esbuild, the live hook)", () => {
@@ -222,9 +257,9 @@ test("security: the Library config is held back from every child process (wrangl
   assert.equal(childEnv({ [REPERTOIRE_CONFIG_VAR]: library(), KEEP: "1" })[REPERTOIRE_CONFIG_VAR], undefined);
 });
 
-test("security: the staging job's first step masks each private term on its own (config.mjs masks, called by deploy_init)", () => {
-  assert.deepEqual(derivedMasks("staging", { [REPERTOIRE_CONFIG_VAR]: library() }, repertoireMasks), LIBRARY.private_terms);
-  assert.deepEqual(derivedMasks("production", { [REPERTOIRE_CONFIG_VAR]: library() }, repertoireMasks), [], "production's job holds none");
+test("security: the staging and production jobs' first step masks each private term on its own (config.mjs masks, called by deploy_init)", () => {
+  for (const job of WIRED) assert.deepEqual(derivedMasks(job, { [REPERTOIRE_CONFIG_VAR]: library() }, repertoireMasks), LIBRARY.private_terms, job);
+  assert.deepEqual(derivedMasks("production-plan", { [REPERTOIRE_CONFIG_VAR]: library() }, repertoireMasks), [], "production-plan holds none, and a mask there could drop its outputs (FU-638)");
   const common = readFileSync(join(REPO, "development/scripts/deploy/lib/common.sh"), "utf8");
   const init = common.slice(common.indexOf("deploy_init() {"), common.indexOf("\n}\n", common.indexOf("deploy_init() {")));
   assert.ok(init.indexOf('config.mjs" masks "$job"') > init.indexOf('config.mjs" secret-names "$job"'), "after the whole values");
@@ -238,30 +273,31 @@ function configCli(cmd, job, env) {
   return r.stdout.split("\n").filter(Boolean);
 }
 
-test("security: given a planted Library config, the staging job's mask step prints ::add-mask:: for every term and nothing else, and secret-names names the config", () => {
+test("security: given a planted Library config, the staging and production jobs' mask step prints ::add-mask:: for every term and nothing else, and secret-names names the config", () => {
   const env = { [REPERTOIRE_CONFIG_VAR]: library({ private_terms: [PLANTED, "100% Brightwater", "two\nlines"] }) };
-  const out = configCli("masks", "staging", env);
-  assert.deepEqual(out, [`::add-mask::${PLANTED}`, "::add-mask::100%25 Brightwater", "::add-mask::two", "::add-mask::lines"], "each term (each line of one), % escaped as the runner decodes it");
-  assert.ok(configCli("secret-names", "staging", env).includes(REPERTOIRE_CONFIG_VAR), "the whole value is masked line by line too");
-  for (const job of ["production", "production-plan", "staging-live"]) {
+  for (const job of WIRED) {
+    assert.deepEqual(configCli("masks", job, env), [`::add-mask::${PLANTED}`, "::add-mask::100%25 Brightwater", "::add-mask::two", "::add-mask::lines"], `${job}: each term (each line of one), % escaped as the runner decodes it`);
+    assert.ok(configCli("secret-names", job, env).includes(REPERTOIRE_CONFIG_VAR), `${job}: the whole value is masked line by line too`);
+  }
+  for (const job of Object.keys(JOBS).filter((j) => !WIRED.includes(j))) {
     assert.deepEqual(configCli("masks", job, env), [], `${job}: holds no Library config`);
     assert.ok(!configCli("secret-names", job, env).includes(REPERTOIRE_CONFIG_VAR), job);
   }
 });
 
-test("security: deploy.yml hands POLYPHONY_REPERTOIRE_CONFIG to the staging job only, as a secret", () => {
+test("security: deploy.yml hands POLYPHONY_REPERTOIRE_CONFIG to the staging and production jobs only, as a secret (never production-plan, D-400)", () => {
   const wf = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const uses = wf.split("\n").filter((l) => l.includes("POLYPHONY_REPERTOIRE_CONFIG"));
-  assert.deepEqual(uses.map((l) => l.trim()), ["POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}"]);
+  assert.deepEqual(uses.map((l) => l.trim()), WIRED.map(() => "POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}"));
   const jobs = wf.split(/\n(?=  [a-z][a-z-]*:\n)/);
-  assert.deepEqual(jobs.filter((j) => j.includes("secrets.POLYPHONY_REPERTOIRE_CONFIG")).map((j) => j.match(/^\s*([a-z][a-z-]*):/)[1]), ["staging"]);
+  assert.deepEqual(jobs.filter((j) => j.includes("secrets.POLYPHONY_REPERTOIRE_CONFIG")).map((j) => j.match(/^\s*([a-z][a-z-]*):/)[1]), WIRED);
   assert.ok(!wf.includes("vars.POLYPHONY_REPERTOIRE_CONFIG"), "never a variable");
 });
 
-test("the repo settings list POLYPHONY_REPERTOIRE_CONFIG as a staging secret only", () => {
+test("the repo settings list POLYPHONY_REPERTOIRE_CONFIG as a staging and production secret only", () => {
   const s = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   for (const [env, spec] of Object.entries(s.environments)) {
-    assert.equal((spec.secrets ?? []).includes(REPERTOIRE_CONFIG_VAR), env === "staging", env);
+    assert.equal((spec.secrets ?? []).includes(REPERTOIRE_CONFIG_VAR), WIRED.includes(env), env);
     assert.ok(!(spec.variables ?? []).includes(REPERTOIRE_CONFIG_VAR), `${env}: never a variable`);
   }
 });
