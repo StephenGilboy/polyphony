@@ -42,7 +42,7 @@ export const SAMPLE_HOME = pageAnswer([
     p("A personal MCP server: ask your AI agent about Example Owner's work."),
     h(2, "Four principles"),
     ol("Build things that last.", "Be kind to the people who use them.", "Ask before you break something.", "Say what went wrong."),
-    h(2, "Built here: Example Project"),
+    h(2, "Built here"),
     p("I built the server behind this page."),
     p(linkTo("Read the source", "https://example.com/source"), " ", linkTo("How it was built", "https://example.com/how")),
     h(2, "Then ask"),

@@ -1,0 +1,96 @@
+- link "Skip to content":
+  - /url: "#main"
+- main:
+  - heading "A home page from Fugue" [level=1]
+  - paragraph: "A personal MCP server: ask your AI agent about Example Owner's work."
+  - navigation "Elsewhere":
+    - list:
+      - listitem:
+        - link "Blog":
+          - /url: https://example.com/blog
+  - region "Connect your agent":
+    - heading "Connect your agent" [level=2]
+    - code: https://example.com/mcp
+    - button "Copy the MCP URL"
+    - status
+    - list:
+      - listitem: Open your agent's MCP settings. Some agents call them connectors.
+      - listitem: Add a remote MCP server with the URL above.
+      - listitem: Sign in with your email when your agent asks. There is no password.
+    - paragraph:
+      - text: No agent?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
+  - region "Four principles":
+    - heading "Four principles" [level=2]
+    - list:
+      - listitem: Build things that last.
+      - listitem: Be kind to the people who use them.
+      - listitem: Ask before you break something.
+      - listitem: Say what went wrong.
+  - region "Built here":
+    - heading "Built here" [level=2]
+    - paragraph: I built the server behind this page.
+    - paragraph:
+      - link "Read the source":
+        - /url: https://example.com/source
+      - link "How it was built":
+        - /url: https://example.com/how
+  - region "Then ask":
+    - heading "Then ask" [level=2]
+    - list:
+      - listitem:
+        - code: What is Example Owner working on?
+        - button "Copy"
+      - listitem:
+        - code: Which talks has Example Owner given?
+        - button "Copy"
+      - listitem:
+        - code: How can I get in touch with Example Owner?
+        - button "Copy"
+    - status
+  - region "Latest posts and notes":
+    - heading "Latest posts and notes" [level=2]
+    - paragraph: From Fugue.
+    - heading "Note, 14 December 2026" [level=3]
+    - heading "What changed" [level=4]
+    - paragraph:
+      - text: Words with
+      - emphasis:
+        - text: some
+        - strong: weight
+      - text: ","
+      - code: "a `tick`"
+      - text: and
+      - link "a link":
+        - /url: https://example.com/blog/a
+      - text: (example.com) here, and one elsewhere (elsewhere.example).
+    - heading "In detail" [level=5]
+    - list:
+      - listitem: one
+      - listitem: two
+    - list:
+      - listitem: first
+      - listitem: second
+    - heading "A first post" [level=3]
+    - paragraph: 12 December 2026
+    - paragraph: What this place is for.
+  - paragraph: That is all for now.
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"
