@@ -5,7 +5,8 @@
 // Worker on staging-only.json may be left out of production, as Echo's is.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SAMPLE_HOSTS } from "../../../../../edge/packages/testkit/src/environments.ts";
@@ -109,6 +110,36 @@ test("given Repertoire on staging-only.json, Cadence's binding to it may be left
 test("given the repo's tree, the checker reads staging-only.json, so Cadence's Repertoire binding passes there", () => {
   const { findings } = checkTree(REPO);
   assert.deepEqual(findings.filter((f) => f.file === "edge/workers/cadence/wrangler.jsonc"), []);
+});
+
+test("given Cadence before Repertoire's binding, then Echo's production gap needs no list (Echo is always staging only)", () => {
+  const c = read("cadence");
+  for (const level of [c, c.env.staging]) level.services = level.services.filter((s) => s.binding !== "MOTIF_REPERTOIRE");
+  assert.ok(!c.env.production.services.some((s) => s.binding === "MOTIF_ECHO"), "Echo is not bound on production");
+  assert.deepEqual(checkWorker("cadence", c).findings, []);
+  assert.deepEqual(checkWorker("cadence", c, []).findings, []);
+});
+
+test("given a staging-only.json that doesn't read as a list of components, then the tree check names it", () => {
+  const cases = { "not JSON": "{", "no list": '{"workers": "motif-repertoire"}', "a non-string entry": '{"workers": ["motif-repertoire", 7]}', "not a component name": '{"workers": ["Motif Repertoire"]}' };
+  for (const [name, text] of Object.entries(cases)) {
+    const t = mkdtempSync(join(tmpdir(), "staging-only-"));
+    try {
+      mkdirSync(join(t, "edge", "workers"), { recursive: true });
+      mkdirSync(join(t, "development", "scripts", "deploy"), { recursive: true });
+      writeFileSync(join(t, "development", "scripts", "deploy", "staging-only.json"), text);
+      assert.ok(rules(checkTree(t).findings).includes("staging-only-list"), name);
+    } finally {
+      rmSync(t, { recursive: true, force: true });
+    }
+  }
+  const t = mkdtempSync(join(tmpdir(), "staging-only-"));
+  try {
+    mkdirSync(join(t, "edge", "workers"), { recursive: true });
+    assert.ok(!rules(checkTree(t).findings).includes("staging-only-list"), "an absent list is an empty one");
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
 });
 
 test("given Fermata's production config, its pages get the site's name and /privacy on production's host", () => {
