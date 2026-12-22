@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NextPageIndexStatus",
+  "description": "What the core decided for a Page publish or unpublish.",
+  "type": "object",
+  "properties": {
+    "generation": {
+      "description": "The next index's generation; when unchanged, the current one.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "slots": {
+      "description": "The Slots the next index moves against the one it replaces.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SlotChange"
+      }
+    },
+    "unchanged": {
+      "description": "True when the version is already listed with the same Slot: nothing\nis written.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "unchanged",
+    "generation",
+    "slots"
+  ],
+  "$defs": {
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Slot": {
+      "description": "A named place on the site that one published Page fills. The list is\nclosed: `home` only.",
+      "oneOf": [
+        {
+          "description": "The site's home page, `/`.",
+          "type": "string",
+          "const": "home"
+        }
+      ]
+    },
+    "SlotChange": {
+      "description": "One Slot changing hands: which Page held it before and which holds it\nafter (none for no Page).",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "The Page that held it, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PostSlug"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slot": {
+          "description": "The Slot.",
+          "$ref": "#/$defs/Slot"
+        },
+        "to": {
+          "description": "The Page that holds it now, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PostSlug"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "slot"
+      ]
+    }
+  }
+}

@@ -30,7 +30,7 @@ describe("acceptance: after the migrations", () => {
     const fts = new Set(["search", "search_data", "search_idx", "search_content", "search_docsize", "search_config"]);
     const ordinary = tables.filter((t) => !fts.has(t.name) && !t.name.startsWith("_cf_") && !t.name.startsWith("sqlite_") && t.name !== "d1_migrations");
     expect(ordinary.map((t) => t.name).sort()).toEqual(
-      ["drop_counts", "duplicate_keys", "feed_log", "index_state", "muted_senders", "notes", "post_drafts", "post_history", "reactions", "responses", "search_notes", "search_posts", "search_state", "sends", "votes"].sort(),
+      ["drop_counts", "duplicate_keys", "feed_log", "index_state", "muted_senders", "notes", "page_drafts", "page_history", "page_index_state", "post_drafts", "post_history", "reactions", "responses", "search_notes", "search_posts", "search_state", "sends", "votes"].sort(),
     );
     for (const t of ordinary) expect(t.sql.trimEnd().endsWith("STRICT"), t.name).toBe(true);
     const search = await DB.prepare("SELECT sql FROM sqlite_master WHERE name = 'search'").first<{ sql: string }>();
@@ -62,6 +62,12 @@ describe("acceptance: after the migrations", () => {
     expect(await count("search_state")).toBe(1);
     await expect(DB.prepare("INSERT INTO index_state (id, generation) VALUES (2, 0)").run()).rejects.toThrow();
     await expect(DB.prepare("INSERT INTO search_state (id) VALUES (2)").run()).rejects.toThrow();
+  });
+
+  it("holds exactly one page_index_state row (generation 0), the Page index's own floor (FUG-0014), and refuses a second or a negative one", async () => {
+    expect(await DB.prepare("SELECT id, generation FROM page_index_state").all()).toMatchObject({ results: [{ id: 1, generation: 0 }] });
+    await expect(DB.prepare("INSERT INTO page_index_state (id, generation) VALUES (2, 0)").run()).rejects.toThrow();
+    await expect(DB.prepare("UPDATE page_index_state SET generation = -1 WHERE id = 1").run()).rejects.toThrow();
   });
 
   it("applying the migrations twice is a no-op", async () => {

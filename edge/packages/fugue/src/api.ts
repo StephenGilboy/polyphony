@@ -56,6 +56,9 @@ import type { PageQuery } from "./generated/page_query.ts";
 import type { PollTallies } from "./generated/poll_tallies.ts";
 import type { Post } from "./generated/post.ts";
 import type { PostDiff } from "./generated/post_diff.ts";
+import type { PageDiff } from "./generated/page_diff.ts";
+import type { PageIndex as PageIndexJson } from "./generated/page_index.ts";
+import type { NextPageIndexStatus } from "./generated/next_page_index_status.ts";
 import type { NextIndexStatus } from "./generated/next_index_status.ts";
 import type { PostIndex as PostIndexJson } from "./generated/post_index.ts";
 import type { PublicNoteAnswer } from "./generated/public_note.ts";
@@ -89,6 +92,7 @@ export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWi
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement, PollCountsAnswer, ReactionCountsAnswer };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
 export type { CheckedDraft, NextIndexStatus, PostDiff };
+export type { NextPageIndexStatus, PageDiff, PageIndexJson };
 export type { MyResponseWire, MyResponsesAnswer, WithdrawnAnswer };
 export type { BindingError, Result } from "./runtime.ts";
 
@@ -644,19 +648,25 @@ export async function importIndexSigningKey(jwkText: string | undefined, keys: I
  */
 export async function signNextIndex(next: NextPostIndex, key: IndexSigningKey): Promise<Result<string>> {
   const n = stateOf(nextIndexes, next);
-  const signer = stateOf(signingKeys, key);
-  if (n === undefined || signer === undefined) return fail(MALFORMED);
+  if (n === undefined) return fail(MALFORMED);
   const problem = rt.check(key.kid, "index_signing_input", "kid");
   if (problem) return fail(problem);
-  const input = rt.call<string>(() => raw.index_signing_input(n.get(), key.kid));
-  if (!input.ok) return input;
+  return signInput(() => raw.index_signing_input(n.get(), key.kid), key);
+}
+
+/** The signing input `input` gives, signed by Web Crypto with `key` and assembled by the core. */
+async function signInput(input: () => string, key: IndexSigningKey): Promise<Result<string>> {
+  const signer = stateOf(signingKeys, key);
+  if (signer === undefined) return fail(MALFORMED);
+  const made = rt.call<string>(input);
+  if (!made.ok) return made;
   let signature: Uint8Array;
   try {
-    signature = new Uint8Array(await crypto.subtle.sign("Ed25519", signer, encoder.encode(input.value)));
+    signature = new Uint8Array(await crypto.subtle.sign("Ed25519", signer, encoder.encode(made.value)));
   } catch {
     return fail(INTERNAL);
   }
-  const text = input.value;
+  const text = made.value;
   const tooLong = rt.check(text, "assemble_signed_index", "signing_input");
   if (tooLong) return fail(tooLong);
   return rt.call<string>(() => raw.assemble_signed_index(text, signature));
@@ -685,6 +695,168 @@ export function restoreDraft(
   return withRun(environment, now, ownCredential, c, (run) =>
     rt.call<CheckedDraft>(() => (i === undefined ? raw.restore_draft_without_index(slug, version, text, run) : raw.restore_draft(i.get(), slug, version, text, run))),
   );
+}
+
+// ------------------------------------------------------- the Owner's Pages
+
+declare const pageIndexBrand: unique symbol;
+declare const nextPageBrand: unique symbol;
+/** A signed Page index (FUG-0014) the core accepted after Web Crypto verified it (`verifyPageIndex`). */
+export type PageIndex = { readonly index: PageIndexJson; readonly [pageIndexBrand]: true };
+/** The next Page index the core built for a publish or an unpublish (`publishPageIndex`, `unpublishPageIndex`). */
+export type NextPageIndex = { readonly status: NextPageIndexStatus; readonly [nextPageBrand]: true };
+/** A Page's Slot argument: absent keeps the Page's Slot, `none` clears it, `home` takes it. */
+export type SlotWord = "home" | "none";
+
+const pageIndexes = new WeakMap<object, Live<raw.PageIndexHandle>>();
+const nextPageIndexes = new WeakMap<object, Live<raw.NextPageIndexHandle>>();
+
+/** The Slot argument as the binding takes it: "" for none given. */
+function slotText(slot: SlotWord | undefined): string | undefined {
+  if (slot === undefined) return "";
+  return slot === "home" || slot === "none" ? slot : undefined;
+}
+
+/**
+ * The Page index signed in `signedText` (tag `fugue-page-index-v1`), for
+ * `environment`, at generation at least the Page index's own `floor`. As
+ * `verifyPostIndex`: Rust splits it, Web Crypto checks the signature, then
+ * Rust runs every other check. A signed Post index is refused here.
+ */
+export async function verifyPageIndex(signedText: string, keys: IndexVerifyingKeys, environment: Environment, floor: number): Promise<Result<PageIndex>> {
+  const k = stateOf(indexKeySets, keys);
+  if (k === undefined || !isFloor(floor)) return fail(MALFORMED);
+  const problem = firstProblem(
+    rt.check(signedText, "split_signed_page_index", "text"),
+    rt.check(signedText, "accept_signed_page_index_handle", "text"),
+    rt.check(environment, "accept_signed_page_index_handle", "environment"),
+  );
+  if (problem) return fail(problem);
+  const parts = rt.call<SplitIndex>(() => raw.split_signed_page_index(signedText));
+  if (!parts.ok) return parts;
+  const accept = () => raw.accept_signed_page_index_handle(k.live.get(), signedText, environment, floor);
+  const cryptoKey = k.byKid.get(parts.value.kid);
+  if (cryptoKey === undefined) {
+    const r = rt.call<PageIndexJson>(() => raw.page_index_status(accept()));
+    return r.ok ? fail(INTERNAL) : r;
+  }
+  let good: boolean;
+  try {
+    const input = encoder.encode(signedText.slice(0, parts.value.input_len));
+    good = await crypto.subtle.verify("Ed25519", cryptoKey, Uint8Array.from(parts.value.signature), input);
+  } catch {
+    return fail(INTERNAL);
+  }
+  if (!good) return fail(BAD_SIGNATURE);
+  const live = rt.live(accept);
+  const r = rt.call<PageIndexJson>(() => raw.page_index_status(live.get()));
+  if (!r.ok) return r;
+  const o = Object.freeze({ index: r.value }) as PageIndex;
+  pageIndexes.set(o, live);
+  return ok(o);
+}
+
+/** Checks the Page document `text` as the Owner's draft (FUG-0014): the core's `check_page_draft`, as `checkDraft` does a Post. */
+export function checkPageDraft(text: string, environment: Environment, now: number, ownCredential: string, config: FugueConfig): Result<CheckedDraft> {
+  const c = stateOf(configs, config);
+  if (c === undefined || !isCount(now)) return fail(MALFORMED);
+  const problem = rt.check(text, "check_page_draft_text", "text");
+  if (problem) return fail(problem);
+  return withRun(environment, now, ownCredential, c, (run) => rt.call<CheckedDraft>(() => raw.check_page_draft_text(text, run)));
+}
+
+/**
+ * The Page draft `draftText` (checked again) against the Page `index` lists
+ * under its slug, whose stored text is `servedText`, with the Slot changes
+ * publishing it with `slot` would make. Without an index, or for a slug the
+ * index doesn't list, it is new and `servedText` isn't read.
+ */
+export function pageDiff(
+  index: PageIndex | undefined,
+  servedText: string,
+  draftText: string,
+  slot: SlotWord | undefined,
+  environment: Environment,
+  now: number,
+  ownCredential: string,
+  config: FugueConfig,
+): Result<PageDiff> {
+  const c = stateOf(configs, config);
+  const i = index === undefined ? undefined : stateOf(pageIndexes, index);
+  const word = slotText(slot);
+  if (c === undefined || (index !== undefined && i === undefined) || !isCount(now) || word === undefined) return fail(MALFORMED);
+  const entry = i === undefined ? "page_publish_diff_without_index" : "page_publish_diff";
+  const problem = firstProblem(i === undefined ? undefined : rt.check(servedText, entry, "served_text"), rt.check(draftText, entry, "draft_text"), rt.check(word, entry, "slot"));
+  if (problem) return fail(problem);
+  return withRun(environment, now, ownCredential, c, (run) =>
+    rt.call<PageDiff>(() => (i === undefined ? raw.page_publish_diff_without_index(draftText, word, run) : raw.page_publish_diff(i.get(), servedText, draftText, word, run))),
+  );
+}
+
+/** A NextPageIndexHandle from `build`, with its status; rebuilt the same way after a reset. */
+function nextPageFrom(build: () => raw.NextPageIndexHandle): Result<NextPageIndex> {
+  const live = rt.live(build);
+  const status = rt.call<NextPageIndexStatus>(() => raw.next_page_index_status(live.get()));
+  if (!status.ok) return status;
+  const o = Object.freeze({ status: status.value }) as NextPageIndex;
+  nextPageIndexes.set(o, live);
+  return ok(o);
+}
+
+/**
+ * The next Page index with the stored Page draft `draft.text` listed under
+ * `slug` as `version` and `slot` applied (FUG-0014, D-393). The core checks
+ * the draft again, refuses a stale `replaces` (0 for no index), and answers
+ * unchanged when the version is listed and the Slot wouldn't move.
+ */
+export function publishPageIndex(
+  previous: PageIndex | undefined,
+  draft: { readonly slug: string; readonly version: string; readonly text: string; readonly slot: SlotWord | undefined; readonly replaces: number },
+  environment: Environment,
+  now: number,
+  ownCredential: string,
+  config: FugueConfig,
+): Result<NextPageIndex> {
+  const c = stateOf(configs, config);
+  const p = previous === undefined ? undefined : stateOf(pageIndexes, previous);
+  if (draft === null || typeof draft !== "object") return fail(MALFORMED);
+  const word = slotText(draft.slot);
+  if (c === undefined || (previous !== undefined && p === undefined) || !isCount(now) || !isCount(draft.replaces) || word === undefined) return fail(MALFORMED);
+  const entry = p === undefined ? "publish_first_page_index" : "publish_page_index";
+  const problem = firstProblem(
+    rt.check(draft.slug, entry, "slug"),
+    rt.check(draft.version, entry, "version"),
+    rt.check(draft.text, entry, "draft_text"),
+    rt.check(word, entry, "slot"),
+    rt.check(environment, "OwnerRun", "environment"),
+    rt.check(ownCredential, "OwnerRun", "own_credential"),
+  );
+  if (problem) return fail(problem);
+  const { slug, version, text, replaces } = draft;
+  return nextPageFrom(() =>
+    withRaw(new raw.OwnerRun(environment, now, ownCredential, c.get()), (run) =>
+      p === undefined ? raw.publish_first_page_index(slug, version, text, word, replaces, run) : raw.publish_page_index(p.get(), slug, version, text, word, replaces, run),
+    ),
+  );
+}
+
+/** The next Page index after `previous` without the Page listed under `slug`, its Slot freed; `replaces` as for `publishPageIndex`. */
+export function unpublishPageIndex(previous: PageIndex, slug: string, replaces: number, environment: Environment, now: number, config: FugueConfig): Result<NextPageIndex> {
+  const c = stateOf(configs, config);
+  const p = stateOf(pageIndexes, previous);
+  if (c === undefined || p === undefined || !isCount(now) || !isCount(replaces)) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(slug, "unpublish_page_index", "slug"), rt.check(environment, "OwnerRun", "environment"));
+  if (problem) return fail(problem);
+  return nextPageFrom(() => withRaw(new raw.OwnerRun(environment, now, "", c.get()), (run) => raw.unpublish_page_index(p.get(), slug, replaces, run)));
+}
+
+/** `next` signed with `key`, as `signNextIndex` signs a Post index; the caller verifies the result with `verifyPageIndex` before writing it. */
+export async function signNextPageIndex(next: NextPageIndex, key: IndexSigningKey): Promise<Result<string>> {
+  const n = stateOf(nextPageIndexes, next);
+  if (n === undefined) return fail(MALFORMED);
+  const problem = rt.check(key.kid, "page_index_signing_input", "kid");
+  if (problem) return fail(problem);
+  return signInput(() => raw.page_index_signing_input(n.get(), key.kid), key);
 }
 
 // --------------------------------------------------------- public answers

@@ -11,7 +11,23 @@ import { connect, freshEnv, harness, logsOf, modernCall, post } from "./helpers.
 const PUBLIC_TOOLS = ["fugue.latest", "fugue.my_responses", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
 
 /** Fugue's Owner Tools (fugue:write, fugue:read_private): never listed or callable on a Public Grant. */
-const OWNER_TOOLS = ["fugue.discard_draft", "fugue.draft_post", "fugue.drafts", "fugue.post_versions", "fugue.publish_post", "fugue.restore_version", "fugue.show_draft", "fugue.unpublish_post", "fugue.withdraw_version"];
+const OWNER_TOOLS = [
+  "fugue.discard_draft",
+  "fugue.discard_page_draft",
+  "fugue.draft_page",
+  "fugue.draft_post",
+  "fugue.drafts",
+  "fugue.pages",
+  "fugue.post_versions",
+  "fugue.publish_page",
+  "fugue.publish_post",
+  "fugue.restore_version",
+  "fugue.show_draft",
+  "fugue.show_page_draft",
+  "fugue.unpublish_page",
+  "fugue.unpublish_post",
+  "fugue.withdraw_version",
+];
 
 describe("given a reader's Grant with fugue:read and fugue:respond (the Public Scopes)", () => {
   it("when the client lists tools, then exactly Fugue's Public Tools are listed and no Owner Tool", async () => {

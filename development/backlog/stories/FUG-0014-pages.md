@@ -22,6 +22,7 @@ paths:
   - edge/workers/cadence/test/fugue.test.ts
   - development/scripts/deploy/checks/fugue-d1.mjs
   - development/live/fugue/**
+  - development/scripts/tests/live/unit/fugue.test.mjs
   - GLOSSARY.md
 depends_on: [FUG-0004, CTR-0009]
 decisions: [D-393, D-383, D-382, D-376, D-111, D-112, D-117, D-121, D-347]
@@ -34,7 +35,7 @@ acceptance:
   - "fugue.page reads the published Page by slug or by Slot under fugue:read, with its Blocks as structured content and complete text content"
   - "a missing, draft or unpublished Page answers the same not-found"
   - "publishing a Page into a taken Slot moves the Slot to it, and at most one published Page holds a Slot; the Page that held it stays published under its slug; publishing the listed version again with another Slot changes only the Slot, with no new revision; slot none clears it without unpublishing; unpublishing frees it"
-  - "before any Page is published (no stored Page index, or one listing nothing), fugue.page by slug and by Slot answers the same not-found as a missing Page, byte for byte, and fugue.pages answers its exact empty answer"
+  - "before any Page is published (no stored Page index, or one listing nothing), fugue.page by slug and by Slot answers the same not-found as a missing Page, byte for byte; with no stored Page index fugue.pages answers its exact empty answer and the fixed text, and with one listing nothing the same plus the generation to replace"
   - "a slug is lowercase letters, digits and single hyphens, bounded in length"
   - "each environment has its own Pages, and staging's are synthetic"
   - "fugue.page joins Counterpoint's Panel list as the page source, with its Tool and bounds, and CTR-0009's vocabulary tests cover it; a source kind is refused as a Panel Block in any Page, so Pages never nest (D-393)"
@@ -47,9 +48,9 @@ security:
   - "Given a Post index presented as a Page index or the reverse (same key, other tag), when verified, then it is refused"
   - "Given fugue.page with both or neither of slug and slot, or an unknown Slot, when called, then it answers invalid_arguments and reads nothing"
 tasks:
-  - "PR 1: the Page and its rules (fugue.page Panel kind as page source; fugue-core Page, check_page, printer, Block and Panel diff; wasm/TS)"
-  - "PR 2a: the signed Page index and Slots (pure and wasm)"
-  - "PR 2b: migration, the six Owner Tools, the deploy D1 check list (Stephen's merge: deploy path)"
+  - "PR 1: the Page and its rules (fugue.page Panel kind as page source; fugue-core Page, check_page, printer, Block and Panel diff)"
+  - "PR 2a: the signed Page index and Slots (pure Rust)"
+  - "PR 2b: the wasm and TS bindings for Page drafts, diffs and the Page index, migration, the six Owner Tools, the deploy D1 check list (Stephen's merge: deploy path)"
   - "PR 3: the public fugue.page Tool, Cadence test lists, staging live check"
 ---
 

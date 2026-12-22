@@ -20,12 +20,13 @@ use std::collections::BTreeMap;
 use fugue_core::limits::{
     MAX_ACCEPTED_CURSOR_KEYS, MAX_CONFIG_BYTES, MAX_COUNT_KEYS, MAX_CURSOR_CHARS,
     MAX_FEATURED_ROW_BYTES, MAX_ID_CHARS, MAX_INDEX_BYTES, MAX_INDEX_POSTS, MAX_INTERACTIVE_BLOCKS,
-    MAX_KEY_ID_BYTES, MAX_NOTE_BYTES, MAX_PAGE_SIZE, MAX_POST_BYTES, MAX_RESPONSE_BYTES,
-    MAX_SAFETY_BYTES, MAX_SEARCH_CHARS, MAX_SLUG_CHARS, MAX_SORTER_BYTES, MAX_TALLY_BYTES,
+    MAX_KEY_ID_BYTES, MAX_NOTE_BYTES, MAX_PAGE_BYTES, MAX_PAGE_SIZE, MAX_POST_BYTES,
+    MAX_RESPONSE_BYTES, MAX_SAFETY_BYTES, MAX_SEARCH_CHARS, MAX_SLOT_CHARS, MAX_SLUG_CHARS,
+    MAX_SORTER_BYTES, MAX_TALLY_BYTES,
 };
 use fugue_core::{
     Confirmation, ContentHash, Environment, FugueError, MAX_LISTED_RESPONSES,
-    MAX_SIGNED_INDEX_BYTES, PushToFeed, Rule,
+    MAX_SIGNED_INDEX_BYTES, MAX_SIGNED_PAGE_INDEX_BYTES, PushToFeed, Rule,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -83,6 +84,9 @@ pub const WIRE_OWN_CREDENTIAL_BYTES: usize = 43;
 
 /// A Post slug passed as a plain string.
 pub const WIRE_SLUG_BYTES: usize = MAX_SLUG_CHARS;
+
+/// A Page's Slot argument: `""` (keep), `none` or a Slot's name.
+pub const WIRE_SLOT_BYTES: usize = max(MAX_SLOT_CHARS, fugue_core::SlotChoice::NONE.len());
 /// A Poll id passed as a plain string.
 pub const WIRE_POLL_BYTES: usize = MAX_ID_CHARS;
 /// A secret: the unpadded base64url of 32 bytes.
@@ -518,6 +522,37 @@ pub(crate) fn caps() -> Vec<Cap> {
         core("split_signed_index", "text", MAX_SIGNED_INDEX_BYTES),
         core("accept_signed_index", "text", MAX_SIGNED_INDEX_BYTES),
         wire("accept_signed_index", "environment", env),
+        core(
+            "split_signed_page_index",
+            "text",
+            MAX_SIGNED_PAGE_INDEX_BYTES,
+        ),
+        core(
+            "accept_signed_page_index_handle",
+            "text",
+            MAX_SIGNED_PAGE_INDEX_BYTES,
+        ),
+        wire("accept_signed_page_index_handle", "environment", env),
+        core("check_page_draft_text", "text", MAX_PAGE_BYTES),
+        core("page_publish_diff", "served_text", MAX_PAGE_BYTES),
+        core("page_publish_diff", "draft_text", MAX_PAGE_BYTES),
+        wire("page_publish_diff", "slot", WIRE_SLOT_BYTES),
+        core(
+            "page_publish_diff_without_index",
+            "draft_text",
+            MAX_PAGE_BYTES,
+        ),
+        wire("page_publish_diff_without_index", "slot", WIRE_SLOT_BYTES),
+        wire("publish_page_index", "slug", WIRE_SLUG_BYTES),
+        wire("publish_page_index", "version", wire_version_bytes()),
+        core("publish_page_index", "draft_text", MAX_PAGE_BYTES),
+        wire("publish_page_index", "slot", WIRE_SLOT_BYTES),
+        wire("publish_first_page_index", "slug", WIRE_SLUG_BYTES),
+        wire("publish_first_page_index", "version", wire_version_bytes()),
+        core("publish_first_page_index", "draft_text", MAX_PAGE_BYTES),
+        wire("publish_first_page_index", "slot", WIRE_SLOT_BYTES),
+        wire("unpublish_page_index", "slug", WIRE_SLUG_BYTES),
+        wire("page_index_signing_input", "kid", MAX_KEY_ID_BYTES),
         core("search_words", "words", WIRE_SEARCH_WORDS_BYTES),
         wire("search_sync", "after", WIRE_SLUG_BYTES),
         wire("search_sync", "stored", WIRE_STORED_POSTS_BYTES),
