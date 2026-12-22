@@ -353,6 +353,8 @@ Fugue's words (D-110 to D-119).
 | **Backup declaration** | `Declaration` | What a component says about its own data: what is copied, what is left out and why, and which stores may be empty in good health. |
 | **Recovery key** | `RecoveryRecipient` | A key that opens Store copies. The Owner holds one and GitHub the other; either is enough (D-397). |
 | **Usable copy** | `chooseCopy` | A Store copy whose index verifies, whose parts are all there, and which has no store empty that an older copy had data in, unless that store may be empty or the Owner chose to start it empty. Only the newest usable copy is ever restored (D-398). |
+| **Recovery key** | `newIdentity`, `POLYPHONY_RECOVERY_KEY` | A key that opens an environment's Store copies. There are two: the Owner's, shown once and stored nowhere, and GitHub's, an environment secret (D-397). Not a backup code, which stands in for a TOTP code. |
+| **Backup signing root** | `signingRootOf`, `POLYPHONY_BACKUP_SIGNING_ROOT` | What each component's signing key is derived from. It is itself derived from the Owner's recovery key, so that key alone can both open a Store copy and check who made it (D-397). |
 | **Lost store** | `judgeStore` | A store that is empty and isn't the one the Store copy names. An empty store that is still the same one was emptied, and is left alone (D-398). |
 
 ## Process
