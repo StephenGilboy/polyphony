@@ -131,7 +131,13 @@ mod acceptance {
     fn given_themes_in_use_when_themes_are_asked_then_they_come_first_and_the_configs_follow() {
         assert_eq!(
             value(&themes(CONFIG, r#"["testing","flaky-checks"]"#, "local")),
-            json!(["testing", "flaky-checks", "ci", "merging", "security-checks"])
+            json!([
+                "testing",
+                "flaky-checks",
+                "ci",
+                "merging",
+                "security-checks"
+            ])
         );
     }
 

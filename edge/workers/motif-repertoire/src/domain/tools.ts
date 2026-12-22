@@ -67,7 +67,7 @@ export function failure(error: { readonly type: string; readonly detail?: unknow
   return outcome(INTERNAL, reason);
 }
 
-/** repertoire.themes: the configured vocabulary, as the core answered it. */
+/** repertoire.themes: the known Themes, as the core answered them. */
 export function themesAnswer(r: CoreResult): ToolOutcome {
   return r.ok ? outcome(okAnswer(r.value), null) : failure(r.error);
 }
@@ -78,18 +78,6 @@ export function readAnswer(r: CoreResult, records: number): ToolOutcome {
   const found = (r.value as { result?: unknown }).result === "found" ? 1 : 0;
   return outcome(okAnswer(r.value), found === 1 ? null : "not_found", { items: found, hits: records, appended: 0, synced: 0 });
 }
-
-/**
- * Whether every Theme a search filters by is in the vocabulary the core's
- * themes() answered for this config (exact words; the core made them). An
- * unknown Theme is invalid_arguments, before any storage is read.
- */
-export function knownThemes(requested: readonly string[], vocabulary: readonly string[]): boolean {
-  return requested.every((t) => vocabulary.includes(t));
-}
-
-/** A Theme filter the core's vocabulary doesn't hold: invalid_arguments, with a fixed log reason. */
-export const UNKNOWN_THEME: ToolOutcome = Object.freeze(outcome(INVALID_ARGUMENTS, "unknown_theme"));
 
 /** repertoire.search: the core's framed page (an empty one too); `records` is how many Records it was given. */
 export function searchAnswer(r: CoreResult, records: number): ToolOutcome {

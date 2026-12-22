@@ -16,7 +16,7 @@ Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error
 
 The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and the MCP shapes. This is the order each calls this package in.
 
-**Every call.** Read the config, the environment and the clock once per request. `checkConfig(config, environment)` checks the Owner's config (a synthetic one is refused in production); `themes(config, environment)` answers `repertoire.themes`.
+**Every call.** Read the config, the environment and the clock once per request. `checkConfig(config, environment)` checks the Owner's config (a synthetic one is refused in production); `themes(config, used, environment)` answers `repertoire.themes`: `used` is the Themes on the published Lessons `searchScope(caller)` lets the caller see, counted in SQL, most used first; the config's follow (D-401).
 
 **Reading** (`repertoire.search`, `repertoire.read`, REP-0003):
 1. Build the `CallerWire`: `subject` from verified claims (a SubjectId or `chat`), `owner` from the Worker's own `OWNER_SUBJECT_ID` deploy variable (never a caller's value), `groups: []` until REP-0011. Never build a Viewer in TypeScript: Rust works it out. `InvalidOwner` (an unset, unfilled or malformed Owner value) answers `unavailable`.

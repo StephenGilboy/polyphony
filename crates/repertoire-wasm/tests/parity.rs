@@ -281,7 +281,11 @@ mod parity {
             (
                 "the Themes of a config over its cap",
                 "themes",
-                vec![Arg::OverCap("themes.config", String::new()), t("[]"), t("local")],
+                vec![
+                    Arg::OverCap("themes.config", String::new()),
+                    t("[]"),
+                    t("local"),
+                ],
             ),
             (
                 "the Themes for an environment over its cap",
@@ -295,11 +299,7 @@ mod parity {
             (
                 "the Themes in use first",
                 "themes",
-                vec![
-                    t(CONFIG),
-                    t(r#"["testing","flaky-checks"]"#),
-                    t("local"),
-                ],
+                vec![t(CONFIG), t(r#"["testing","flaky-checks"]"#), t("local")],
             ),
             (
                 "a Theme in use the core wouldn't write",

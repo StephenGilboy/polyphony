@@ -3,7 +3,7 @@
     {
       "args": [],
       "entry": "limits",
-      "envelope": "{\"bytes\":{\"add_sketch\":{\"config\":324256,\"context\":22141,\"draft\":51216},\"approval\":{\"audience\":19,\"config\":324256,\"environment\":10,\"records\":8830210,\"stored\":69192},\"approval_form\":{\"config\":324256,\"environment\":10,\"proposals\":1383882,\"records\":8830210},\"audience_change\":{\"audience\":19,\"environment\":10,\"record\":68984},\"check_config\":{\"config\":324256,\"environment\":10},\"decline\":{\"environment\":10,\"reason\":13,\"stored\":69192},\"duplicate_words\":{\"environment\":10,\"stored\":69192},\"framed_lessons\":{\"caller\":4688,\"config\":324256,\"environment\":10,\"ids\":1026,\"records\":8830210,\"today\":10},\"framed_lookup\":{\"caller\":4688,\"config\":324256,\"environment\":10,\"id\":12,\"records\":8830210,\"today\":10},\"framed_proposal\":{\"config\":324256,\"environment\":10,\"records\":8830210,\"stored\":69192},\"index_row\":{\"environment\":10,\"record\":68984},\"lessons\":{\"environment\":10,\"ids\":1026,\"records\":8830210,\"today\":10,\"viewer\":3865},\"lookup\":{\"environment\":10,\"id\":12,\"records\":8830210,\"viewer\":3865},\"my_proposal\":{\"environment\":10,\"stored\":69192},\"oversized\":{\"argument\":18,\"entry\":18},\"proposal_summary\":{\"config\":324256,\"duplicates\":50,\"environment\":10,\"records\":8830210,\"stored\":69192},\"proposal_view\":{\"environment\":10,\"stored\":69192},\"propose\":{\"config\":324256,\"context\":22141,\"proposal\":67960,\"records\":8830210},\"publish\":{\"audience\":19,\"config\":324256,\"confirmed\":64,\"context\":22141,\"records\":8830210,\"security_confirmed\":5,\"stored\":69192},\"rewiden\":{\"audience\":19,\"confirmed\":64,\"environment\":10,\"record\":68984},\"search_scope\":{\"caller\":4688},\"search_words\":{\"words\":400},\"sketch_expired\":{\"config\":324256,\"environment\":10,\"last_read\":10,\"today\":10},\"sketches\":{\"environment\":10,\"sketches\":6713602},\"themes\":{\"config\":324256,\"environment\":10},\"withdraw\":{\"environment\":10,\"reason\":9,\"stored_record\":68984,\"today\":10}}}",
+      "envelope": "{\"bytes\":{\"add_sketch\":{\"config\":324256,\"context\":22141,\"draft\":51216},\"approval\":{\"audience\":19,\"config\":324256,\"environment\":10,\"records\":8830210,\"stored\":69192},\"approval_form\":{\"config\":324256,\"environment\":10,\"proposals\":1383882,\"records\":8830210},\"audience_change\":{\"audience\":19,\"environment\":10,\"record\":68984},\"check_config\":{\"config\":324256,\"environment\":10},\"decline\":{\"environment\":10,\"reason\":13,\"stored\":69192},\"duplicate_words\":{\"environment\":10,\"stored\":69192},\"framed_lessons\":{\"caller\":4688,\"config\":324256,\"environment\":10,\"ids\":1026,\"records\":8830210,\"today\":10},\"framed_lookup\":{\"caller\":4688,\"config\":324256,\"environment\":10,\"id\":12,\"records\":8830210,\"today\":10},\"framed_proposal\":{\"config\":324256,\"environment\":10,\"records\":8830210,\"stored\":69192},\"index_row\":{\"environment\":10,\"record\":68984},\"lessons\":{\"environment\":10,\"ids\":1026,\"records\":8830210,\"today\":10,\"viewer\":3865},\"lookup\":{\"environment\":10,\"id\":12,\"records\":8830210,\"viewer\":3865},\"my_proposal\":{\"environment\":10,\"stored\":69192},\"oversized\":{\"argument\":18,\"entry\":18},\"proposal_summary\":{\"config\":324256,\"duplicates\":50,\"environment\":10,\"records\":8830210,\"stored\":69192},\"proposal_view\":{\"environment\":10,\"stored\":69192},\"propose\":{\"config\":324256,\"context\":22141,\"proposal\":67960,\"records\":8830210},\"publish\":{\"audience\":19,\"config\":324256,\"confirmed\":64,\"context\":22141,\"records\":8830210,\"security_confirmed\":5,\"stored\":69192},\"rewiden\":{\"audience\":19,\"confirmed\":64,\"environment\":10,\"record\":68984},\"search_scope\":{\"caller\":4688},\"search_words\":{\"words\":400},\"sketch_expired\":{\"config\":324256,\"environment\":10,\"last_read\":10,\"today\":10},\"sketches\":{\"environment\":10,\"sketches\":6713602},\"themes\":{\"config\":324256,\"environment\":10,\"used\":22530},\"withdraw\":{\"environment\":10,\"reason\":9,\"stored_record\":68984,\"today\":10}}}",
       "name": "limits"
     },
     {
@@ -114,6 +114,7 @@
     {
       "args": [
         "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
+        "[]",
         "local"
       ],
       "entry": "themes",
@@ -123,6 +124,7 @@
     {
       "args": [
         "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":180,\"source_labels\":[\"Example project\"],\"themes\":[\"ci\",\"merging\",\"security-checks\",\"testing\"]}",
+        "[]",
         "production"
       ],
       "entry": "themes",
@@ -132,6 +134,7 @@
     {
       "args": [
         "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
+        "[]",
         "production"
       ],
       "entry": "themes",
@@ -141,6 +144,7 @@
     {
       "args": [
         "{\"approval_expiry_minutes\":15,\"content_licence\":\"Example licence 1.0\",\"evidence_hosts\":[\"github.com\",\"example.org\"],\"max_import_batch\":20,\"max_open_proposals\":200,\"private_terms\":[\"Project Placeholder\"],\"security_themes\":[\"security-checks\"],\"shelf_expiry_days\":-1,\"source_labels\":[\"Example project\"],\"synthetic\":true,\"themes\":[\"Not-A-Theme\"]}",
+        "[]",
         "staging"
       ],
       "entry": "themes",
@@ -153,6 +157,7 @@
           "over_cap": "themes.config",
           "prefix": ""
         },
+        "[]",
         "local"
       ],
       "entry": "themes",
@@ -162,6 +167,7 @@
     {
       "args": [
         "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
+        "[]",
         {
           "over_cap": "themes.environment",
           "prefix": ""
@@ -170,6 +176,39 @@
       "entry": "themes",
       "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidEnvironment\"}}",
       "name": "the Themes for an environment over its cap"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
+        "[\"testing\",\"flaky-checks\"]",
+        "local"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":true,\"value\":[\"testing\",\"flaky-checks\",\"ci\",\"merging\",\"security-checks\"]}",
+      "name": "the Themes in use first"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
+        "[\"Not A Theme\"]",
+        "local"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"StoredInvalid\",\"detail\":{\"argument\":\"used\",\"index\":0}}}",
+      "name": "a Theme in use the core wouldn't write"
+    },
+    {
+      "args": [
+        "{\n  \"themes\": [\"ci\", \"merging\", \"security-checks\", \"testing\"],\n  \"security_themes\": [\"security-checks\"],\n  \"source_labels\": [\"Example project\"],\n  \"evidence_hosts\": [\"github.com\", \"example.org\"],\n  \"private_terms\": [\"Project Placeholder\"],\n  \"content_licence\": \"Example licence 1.0\",\n  \"shelf_expiry_days\": 180,\n  \"max_open_proposals\": 200,\n  \"max_import_batch\": 20,\n  \"approval_expiry_minutes\": 15,\n  \"synthetic\": true\n}\n",
+        {
+          "over_cap": "themes.used",
+          "prefix": ""
+        },
+        "local"
+      ],
+      "entry": "themes",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"TooLarge\",\"detail\":{\"argument\":\"used\"}}}",
+      "name": "the Themes in use over their cap"
     },
     {
       "args": [
@@ -1053,5 +1092,5 @@
       "name": "oversized for its own argument"
     }
   ],
-  "count": 98
+  "count": 101
 }

@@ -42,6 +42,9 @@ export const SEARCH_PAGE = 8;
 /** The most incoming-link Records loaded for each search hit: 8 + 8 * 5 + 8 * 2 = MAX_RECORDS_PER_CALL (64). */
 export const SEARCH_INCOMING_CAP = 2;
 
+/** The most Themes in use one call lists: the core's MAX_USED_THEMES, which refuses more. */
+export const USED_THEMES_CAP = 512;
+
 /**
  * The two full-text tables, by the name the core's search_scope gives.
  * The SQL names one of these constants, never text from anywhere else.
@@ -129,6 +132,21 @@ export class RepertoireStore {
       .bind(all, words, match, themes === null ? null : JSON.stringify(themes), SEARCH_PAGE)
       .all<{ id: unknown; record: unknown }>();
     return results.flatMap((r) => (typeof r.id === "string" && typeof r.record === "string" ? [{ id: r.id, record: r.record }] : []));
+  }
+
+  /**
+   * The Themes on published Lessons whose Audience `audiences` names, most
+   * used first, then by name, at most USED_THEMES_CAP. Counted over those
+   * Lessons only, so a hidden one changes neither the list nor its order. A
+   * tombstone has no Theme rows.
+   */
+  async usedThemes(audiences: Audiences): Promise<string[]> {
+    const [all, words] = audienceParams(audiences);
+    const { results } = await this.db
+      .prepare(`SELECT t.theme AS theme FROM lesson_themes t JOIN lessons l ON l.id = t.id WHERE ${AUDIENCE_FILTER} GROUP BY t.theme ORDER BY COUNT(*) DESC, t.theme LIMIT ?3`)
+      .bind(all, words, USED_THEMES_CAP)
+      .all<{ theme: unknown }>();
+    return results.flatMap((r) => (typeof r.theme === "string" ? [r.theme] : []));
   }
 
   /**

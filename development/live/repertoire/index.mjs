@@ -15,6 +15,9 @@
 //                     only Lessons a Visitor may read: every id a Lesson id,
 //                     never the seed's Owner-only Lesson, never a Proposal or
 //                     Sketch (B24)
+//   themes-listed     repertoire.themes lists the public seed Lessons' Themes,
+//                     each once, most used first: the config names them the
+//                     other way round, so a list read from it alone fails
 //   owner-only-hidden repertoire.read of the seed's Owner-only Lesson answers
 //                     exactly as a missing id does
 // The seed (staging-seed/) writes the same Lessons with the same ids on
@@ -37,6 +40,12 @@ export const SEED = Object.freeze({
   /** Public, the newest. */
   current: "L-00000002g3",
 });
+/**
+ * The Themes on the seed's public Lessons, most used first (the unit test
+ * pins them against the seed and its config). A public Lesson published on
+ * staging by hand with the second one but not the first can level the count.
+ */
+export const SEED_THEMES = Object.freeze(["testing", "deploys"]);
 /** A word every seeded Lesson's title holds. */
 export const SEARCH_WORDS = "sample";
 /** repertoire-core's LIBRARY_FRAMING: the first line of every framed answer (the unit test pins it against the core). */
@@ -167,6 +176,23 @@ export const scenarios = Object.freeze([
       const seeded = [SEED.current, SEED.superseded].filter((id) => ids.includes(id));
       if (seeded.length === 0) return fail("no seeded public Lesson was found");
       return pass(`${ids.length} Lesson(s) found, ${seeded.length} of the seed's 2 public ones among them; no Owner-only Lesson, Proposal or Sketch`);
+    },
+    withSignIn,
+  ),
+  scenario(
+    "themes-listed",
+    "Given the same Grant, when repertoire.themes is called, then it lists the Themes of the seed's public Lessons, each once, in the order those Lessons give (D-401)",
+    "B24",
+    async (ctx) => {
+      const r = await call(ctx, "repertoire.themes", {});
+      if (!r.ok) return fail(r.detail);
+      const themes = jsonOf(r.text);
+      if (!Array.isArray(themes) || themes.some((t) => typeof t !== "string")) return fail("repertoire.themes answered without a list of Themes");
+      if (new Set(themes).size !== themes.length) return fail("a Theme is listed twice");
+      const at = SEED_THEMES.map((t) => themes.indexOf(t));
+      if (at.includes(-1)) return fail(`${at.filter((i) => i === -1).length} of the public seed Lessons' ${SEED_THEMES.length} Themes not listed`);
+      if (at.some((i, n) => n > 0 && i < at[n - 1])) return fail("the seed's Themes are not in the order its public Lessons give");
+      return pass(`${themes.length} Theme(s) listed, the public seed Lessons' ${SEED_THEMES.length} among them, most used first`);
     },
     withSignIn,
   ),
