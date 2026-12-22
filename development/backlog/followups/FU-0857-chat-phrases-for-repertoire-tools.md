@@ -1,6 +1,6 @@
 ---
 id: FU-857
-status: "open"
+status: "done (REP-0010, PR 1)"
 release: REP-0010
 ---
 
