@@ -98,7 +98,7 @@ export function componentsFor(env, all, list, heldList) {
 }
 
 /** On staging, but not in its privacy notice yet: the notice gains the backups with production's copies (OPS-0005 PR 4). */
-const NOT_LISTED = ["backup"];
+export const NOT_LISTED = ["backup"];
 
 /** The components live in an environment, as Overture's privacy notice lists them (OVT-0009): its deploy list minus the never-public Workers (D-280) and NOT_LISTED. */
 export function liveComponentsFor(components) {
