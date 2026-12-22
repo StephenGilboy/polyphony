@@ -17,13 +17,13 @@
     "uqr": "0.1.3"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
-    "@playwright/test": "1.65.2",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@playwright/test": "1.66.0",
     "@polyphony/a11y-testkit": "workspace:*",
     "@polyphony/backup": "workspace:*",
     "@polyphony/testkit": "workspace:*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }
