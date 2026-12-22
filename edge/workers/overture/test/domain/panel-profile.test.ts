@@ -51,6 +51,7 @@ describe("given Tonic's profile", () => {
 
   it("then a person with no region and no links leaves no gap", () => {
     expect(person({ region: undefined, links: [] }).html).toContain('<h3>Robin Example</h3>\n<p class="lead">');
+    expect(person({ links: [] }).html).not.toContain("<ul>\n</ul>");
   });
 
   it("then a link to one of the site's own places is live (D-375)", () => {
