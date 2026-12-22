@@ -8,20 +8,11 @@ import { mcpInputRequired } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { createPublicChat } from "../../src/shell/public_chat.ts";
 import { connect, freshEnv, harness, logsOf, post } from "../helpers.ts";
-import { CAPABILITIES, GOOD_FORM, LINKED_FORM, callWith, formMotif } from "./form_motif.ts";
+import { CAPABILITIES, GOOD_FORM, LINKED_FORM, callWith, formMotif, rpcAnswer } from "./form_motif.ts";
 
 const NEEDS_FORMS = { content: [{ type: "text", text: "This tool needs a client that can show forms." }], isError: true };
 const FAILED = { content: [{ type: "text", text: "The tool failed." }], isError: true };
 const MARKERS = ["form-marker-91c2", "state-marker-7f3a", "evil.example"];
-
-type RpcAnswer = { result?: Record<string, unknown>; error?: { code: number } };
-
-/** A JSON-RPC answer, whether it came as JSON or as one SSE message. */
-async function rpcAnswer(r: Response): Promise<RpcAnswer> {
-  const text = await r.text();
-  const data = text.startsWith("{") ? text : (text.split("\n").find((l) => l.startsWith("data: ")) ?? "").slice(6);
-  return JSON.parse(data) as RpcAnswer;
-}
 
 async function setUp(answer?: string) {
   const motif = formMotif(answer);
@@ -126,11 +117,14 @@ describe("a Motif's input-required answer (CAD-0012)", () => {
   it("an input-required answer, shown or refused, counts as an answer for the isolate's breaker, never a failure", async () => {
     const motif = formMotif();
     const h = await harness(freshEnv({}, { MOTIF_ECHO: motif }));
-    // More answers than the test policy's isolate_open_after, alternating shown and refused.
+    // Three shown in a row, then three refused in a row: each run is longer than the test
+    // policy's isolate_open_after, so either kind counted as a failure would open the breaker
+    // (any answer resets the count, so alternating them would not show it).
     for (let i = 0; i < 6; i++) {
-      const c = callWith({ [CAPABILITIES]: i % 2 === 0 ? { elicitation: {} } : {} }, i + 1);
+      const shown = i < 3;
+      const c = callWith({ [CAPABILITIES]: shown ? { elicitation: {} } : {} }, i + 1);
       const r = await rpcAnswer(await post(h, c.body, c.headers));
-      expect(r.result).toMatchObject(i % 2 === 0 ? rendered() : NEEDS_FORMS);
+      expect(r.result).toMatchObject(shown ? rendered() : NEEDS_FORMS);
     }
     expect(motif.calls).toHaveLength(6);
   });

@@ -85,6 +85,28 @@ describe("security: given an answer in the wrong shape", () => {
   });
 });
 
+describe("given Blocks with nothing in them, or lists side by side", () => {
+  const list = (ordered: boolean, ...items: string[]) => ({ kind: "text", text: { nodes: [{ kind: "list", ordered, items: items.map((i) => [{ kind: "text", text: i }]) }] } }) as never;
+
+  it("then code with nothing to see in it is the wrong shape: Fugue never sends any", () => {
+    const p = coded(" \n\u200b\n");
+    expect(p.degraded).toBe(true);
+    expect(p.html).not.toContain("<pre");
+  });
+
+  it("then a quote with nothing in it leaves nothing, nor its attribution", () => {
+    const p = compose(readPost([{ kind: "quote", text: { nodes: [] }, attribution: "A Writer" } as never]));
+    expect(p.html).not.toMatch(/blockquote|A Writer/);
+  });
+
+  it("then a list right after another of its sort takes another marker, so the twin's readers keep them apart", () => {
+    const poll = { kind: "poll", id: "v", question: "Which?", choices: [{ id: "a", label: "One" }] } as never;
+    expect(compose(readPost([poll, list(false, "a"), list(false, "b")])).md).toContain("- One\n\n* a\n\n- b\n\n");
+    expect(compose(readPost([list(true, "a"), list(true, "b", "c"), list(false, "d")])).md).toContain("1. a\n\n1) b\n2) c\n\n- d\n\n");
+    expect(compose(readPost([{ kind: "quote", text: { nodes: [{ kind: "list", ordered: false, items: [[{ kind: "text", text: "a" }]] }, { kind: "list", ordered: false, items: [[{ kind: "text", text: "b" }]] }] } } as never])).md).toContain("> - a\n>\n> * b");
+  });
+});
+
 describe("security: given markup, Markdown or hidden characters anywhere in a Post", () => {
   const filled = (s: string) => {
     const words = { nodes: [paragraph(`w${s}`)] };

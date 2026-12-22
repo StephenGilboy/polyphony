@@ -27,7 +27,17 @@ Repertoire is on staging (production with REP-0010). Its Public scopes are `repe
 "oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
 ```
 
-Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation), and claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so sign in again (below) after Repertoire reaches the environment.
+Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation), and claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
+
+## Reconnecting when a new Scope goes live
+
+Signing in again is not enough by itself. Claude Code asks for exactly the pinned `oauth.scopes`, so a sign-in with the old list gets a Grant without the new Scopes, and no error says so (seen on staging, 2026-12-22: the first sign-in asked for no Repertoire Scope until the list held them). In this order:
+
+1. Add the new Scopes to `oauth.scopes` on that server's entry in `~/.claude.json`, Public and Private. Edit the entry in place. If you remove the server and add it again, the pinned list goes with it, so pin the whole list again before you sign in.
+2. Sign in once, then start a new session (below).
+3. On the consent page, before you approve, check that every new Scope is listed. If one is missing, stop and go back to step 1.
+
+A step anywhere that says "reconnect" means these three.
 
 ## Sign in once, then start a new session
 

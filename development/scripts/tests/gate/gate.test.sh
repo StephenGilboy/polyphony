@@ -777,9 +777,20 @@ given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_
     grep -q "fx" <<<"$out" || fail "doesn't name the package: $out"
 }
 
+# Leaves every Worker's source in a scratch copy but takes away its
+# wrangler.jsonc, so edge-lint lints it all and its resolving check (a
+# production bundle and a tsc run for each Worker with that file) finds no
+# Worker. For a scenario about the lint alone: the resolving check never looks
+# at a fixture Worker without the file, and running it on the real ones each
+# time took this suite past its time limit as Workers were added (FU-820).
+without_worker_bundles() {
+    rm -f "$1"/edge/workers/*/wrangler.jsonc
+}
+
 given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs_then_the_boundary_lint_fails() {
     local ws="$SCRATCH/lint" dom spec i=0 out
     repo_copy "$ws"
+    without_worker_bundles "$ws"
     dom="$ws/edge/workers/fx/src/domain"
     mkdir -p "$dom/a/b" "$ws/edge/workers/fx/src/shell"
     printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
@@ -788,6 +799,7 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
     printf 'export const y = 1;\n' >"$dom/a/b/y.ts"
     then_ "the boundary lint passes"
     out="$(gate_in "$ws" --only edge-lint)" || fail "clean domain code refused: $out"
+    if grep -q "domain imports" <<<"$out"; then fail "the resolving check ran on a real Worker, which this scenario pays for on every run (FU-820): $out"; fi
     for spec in \
         'import { x } from "../shell/db";' \
         'import { x } from "../../../shell";' \
@@ -818,6 +830,7 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
         ws2="$SCRATCH/lint-$ext"
         given "an edge workspace whose only source file is a .$ext domain file importing the shell"
         repo_copy "$ws2"
+        without_worker_bundles "$ws2"
         mkdir -p "$ws2/edge/workers/fx/src/domain"
         if [[ "$ext" == cjs ]]; then
             # A .cjs file is CommonJS: import syntax there is a parse error, so

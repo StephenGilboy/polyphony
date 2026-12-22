@@ -48,6 +48,8 @@ export interface PanelResult {
   readonly section: number;
   readonly key: string;
   readonly read: ReadResult;
+  /** Cadence's fixed word for how the read ended, for the log. */
+  readonly code?: string;
   readonly value?: unknown;
 }
 
@@ -57,6 +59,10 @@ export type PageAnswer =
   | { readonly type: "not_asked" }
   /** Lockdown is on (D-37). */
   | { readonly type: "paused" }
+  /** Nobody said Lockdown is off: Fermata or Cadence gave no usable answer in time (D-395). */
+  | { readonly type: "unknown" }
+  /** Lockdown is off, but Cadence couldn't plan the page (D-395). */
+  | { readonly type: "unplanned" }
   | { readonly type: "planned"; readonly plan: PagePlan; readonly motifs: Readonly<Record<string, MotifState>>; readonly panels: readonly PanelResult[] };
 
 export interface Copy {
@@ -88,29 +94,43 @@ export interface PageInput {
 export type ComposedPage =
   /** Nothing of the Page is the Viewer's to see: the caller answers as for an unknown path (D-382). */
   | { readonly page: "not_found" }
-  /** `degraded`: a Panel shows its note instead of what it is for. */
-  | { readonly page: "ok" | "paused"; readonly degraded: boolean; readonly view: PageView };
+  | {
+      readonly page: "ok" | "paused";
+      /** The page shows a Panel's note, or the general line, instead of what belongs there. */
+      readonly degraded: boolean;
+      /** 503 when what a `path` Page is for can't be shown; `/` always has the Spine to answer with (D-384). */
+      readonly status: 200 | 503;
+      /** Why Panels show their notes, each reason once, in fixed words for the log. */
+      readonly reasons: readonly string[];
+      readonly view: PageView;
+    };
 
 /** What the page's middle holds, before it is numbered. */
-type Part = { readonly part: "own"; readonly section: Section } | { readonly part: "spine"; readonly kind: SpinePart } | { readonly part: "panel"; readonly heading: string; readonly note: boolean; readonly blocks: readonly Block[] };
+type Part = { readonly part: "own"; readonly section: Section } | { readonly part: "spine"; readonly kind: SpinePart } | { readonly part: "panel"; readonly heading: string; readonly noted: string | null; readonly blocks: readonly Block[] };
 
 export function composePage(input: PageInput): ComposedPage {
   const { answer, flags } = input;
   if (answer.type === "planned" && answer.plan.type === "not_found") return { page: "not_found" };
   const paused = answer.type === "paused";
-  // Without a plan, only the Owner's own config is shown: a Motif's words need this request's leave.
-  const shown = (origin: Origin) => origin === "config" || answer.type === "planned";
+  // Nobody could say what the page may hold, so no Panel and no Copy shows, and one line says so: the same on every Page, or it would tell that this one has Panels (D-395).
+  const general = answer.type === "unknown" || answer.type === "unplanned";
+  // A Motif's words need this request's leave: Lockdown off. The caller passes them only if their Motif isn't Disabled.
+  const shown = (origin: Origin) => origin === "config" || answer.type === "planned" || answer.type === "unplanned";
   const parts = answer.type === "planned" ? planned(input, answer) : input.own.filter((o) => shown(o.origin)).map((o): Part => ({ part: "own", section: o.section }));
   const placed = new Set(parts.flatMap((p) => (p.part === "spine" ? [p.kind] : [])));
   const connect = connectSection(input.mcpUrl, flags, paused, placed);
   const head: PageHead = shown(input.head.origin) ? input.head : { origin: "config", title: input.siteName, heading: input.siteName, blocks: [] };
 
   const middle = numbered(parts, input);
-  const first: Section = { id: "intro", level: 1, heading: head.heading, place: "main", blocks: head.blocks };
+  const first: Section = { id: "intro", level: 1, heading: head.heading, place: "main", blocks: general ? [...head.blocks, missing(GENERAL_LINE, flags)] : head.blocks };
   const rest = connect === null ? middle : input.place === "home" ? [connect, ...middle] : [...middle, connect];
+  const reasons = [...new Set(parts.flatMap((p) => (p.part === "panel" && p.noted !== null ? [p.noted] : [])))];
+  const contentGone = paused || !shown(input.head.origin) || input.own.some((o) => !shown(o.origin));
   return {
     page: paused ? "paused" : "ok",
-    degraded: parts.some((p) => p.part === "panel" && p.note),
+    degraded: general || reasons.length > 0,
+    status: input.place === "path" && contentGone ? 503 : 200,
+    reasons,
     view: {
       title: head.title,
       siteName: input.siteName,
@@ -121,6 +141,15 @@ export function composePage(input: PageInput): ComposedPage {
     },
   };
 }
+
+const GENERAL_LINE = "Some parts of this page may be missing right now.";
+
+/** One line where something is missing, with the way to the status page once there is one. */
+const missing = (text: string, flags: SpineFlags): Block => ({
+  kind: "paragraph",
+  role: "missing",
+  inline: flags.statusPage ? [{ kind: "text", text: `${text} ` }, { kind: "page", label: "See status.", path: "/status" }] : [{ kind: "text", text }],
+});
 
 type Planned = Extract<PageAnswer, { type: "planned" }>;
 
@@ -145,14 +174,14 @@ function planned(input: PageInput, answer: Planned): Part[] {
 
 /** A kept Panel's part, or null when it shows nothing. */
 function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type: "panel" }>, kind: PanelKind): Part | null {
-  const show = (blocks: readonly Block[], note = false): Part => ({ part: "panel", heading: kind.heading, note, blocks });
-  const note = () => show([{ kind: "paragraph", role: "missing", inline: input.flags.statusPage ? [{ kind: "text", text: `${kind.missing} ` }, { kind: "page", label: "See status.", path: "/status" }] : [{ kind: "text", text: kind.missing }] }], true);
+  const show = (blocks: readonly Block[], noted: string | null = null): Part => ({ part: "panel", heading: kind.heading, noted, blocks });
+  const note = (why: string) => show([missing(kind.missing, input.flags)], why);
   const nothing = () => (input.on === "own" ? show([{ kind: "paragraph", inline: [{ kind: "text", text: kind.empty }] }]) : null);
 
   const state = item.read ? answer.motifs[item.read.tool.slice(0, item.read.tool.indexOf("."))] : undefined;
   const result = answer.panels.find((p) => p.section === item.section);
   // A Motif whose state Cadence didn't give is never taken for one that is on.
-  if (state === undefined || result === undefined) return note();
+  if (state === undefined || result === undefined) return note("no_result");
 
   // An answer in the wrong shape is a failed read, so a Copy can still show; a Copy in the wrong shape is no Copy.
   const answered = result.read.type === "answered" ? kind.blocks(result.value) : null;
@@ -177,7 +206,7 @@ function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type
       return show([source, ...age, ...blocks]);
     }
     case "note":
-      return note();
+      return note(state === "Disabled" ? "disabled" : result.read.type === "not_read" ? "resting" : result.read.type === "answered" ? "bad_shape" : (result.code ?? result.read.type));
     case "empty":
       return nothing();
     case "withdrawn":

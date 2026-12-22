@@ -1,6 +1,6 @@
 // The one security-headers module (acceptance 6, security 4; D-86, D-262).
 import { describe, expect, it } from "vitest";
-import { ALLOW, CHAT_CSP, CSP, HSTS_VALUE, assetHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
+import { ALLOW, CHAT_CSP, CSP, HSTS_VALUE, assetHeaders, composedHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
 
 const directives = (csp: string) => new Map(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k ?? "", v.join(" ")]));
 
@@ -72,5 +72,18 @@ describe("given the chat page's headers (OVT-0006)", () => {
   it("then only the chat page gets it; every other page keeps the strict one", () => {
     expect(pageHeaders("html", true, "chat")["content-security-policy"]).toBe(CHAT_CSP);
     expect(pageHeaders("html", true)["content-security-policy"]).toBe(CSP);
+  });
+});
+
+describe("given a composed page (OVT-0010, D-384)", () => {
+  const headers = (page: "ok" | "paused", degraded: boolean, status: 200 | 503) => composedHeaders("markdown", true, { page, degraded, status }, 45);
+
+  it("then a whole page has a page's own headers, and one that shows less than it should is never kept", () => {
+    expect(headers("ok", false, 200)).toEqual(pageHeaders("markdown", true));
+    for (const h of [headers("ok", true, 200), headers("paused", false, 200)]) expect(h).toEqual({ ...pageHeaders("markdown", true), "cache-control": "no-store" });
+  });
+
+  it("then a 503 says when to come back", () => {
+    for (const h of [headers("ok", true, 503), headers("ok", false, 503), headers("paused", false, 503)]) expect(h).toEqual({ ...pageHeaders("markdown", true), "cache-control": "no-store", "retry-after": "45" });
   });
 });

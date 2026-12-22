@@ -3,12 +3,15 @@
 // assets binding, and apply the one headers module. Nothing here reads a
 // request header but Accept, If-None-Match and the method: no URL is ever
 // built from Host or X-Forwarded-Host.
+import type { PageBlocks } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
-import { parsePages } from "../domain/compose/config.ts";
+import { linkPlaces } from "../domain/chat/places.ts";
+import { type PagesConfig, parsePages } from "../domain/compose/config.ts";
+import { panelKinds } from "../domain/compose/panels/index.ts";
 import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
-import { homePage } from "../domain/home.ts";
+import { homeInput, homePage } from "../domain/home.ts";
 import { privacyPage, privacyView } from "../domain/legal/privacy.ts";
 import { termsPage, termsView } from "../domain/legal/terms.ts";
 import { preferredFormat } from "../domain/negotiate.ts";
@@ -19,6 +22,7 @@ import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
 import { type ChatDeps, chatConfigOf } from "./chat/respond.ts";
 import { serveChat } from "./chat/serve.ts";
 import { siteverifyWith } from "./chat/siteverify.ts";
+import { PAGE_OUTCOMES, servePage } from "./pages/serve.ts";
 import { RETENTION } from "./retention.ts";
 
 export interface Env {
@@ -26,23 +30,31 @@ export interface Env {
   readonly [key: string]: unknown;
 }
 
-const configs = new WeakMap<object, ConfigResult>();
+interface Configured {
+  readonly site: ConfigResult;
+  /** Null while composed pages are off. */
+  readonly pages: PagesConfig | null;
+}
+
+const configs = new WeakMap<object, Configured>();
 
 /** Overture's lines through the shared logger (OPS-0004): a config problem names its keys, never their values. */
-export const logFor = (env: Env, names: readonly string[] = []) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_model", "chat_tool", "chat_unavailable"] as const, names });
+export const logFor = (env: Env, names: readonly string[] = []) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_model", "chat_tool", "chat_unavailable", ...PAGE_OUTCOMES] as const, names });
 
 /** The chat's outside world in a deploy: Cloudflare's siteverify and the clock. */
 export const LIVE_CHAT_DEPS: ChatDeps = { verify: siteverifyWith((r) => fetch(r)), now: () => Math.floor(Date.now() / 1000) };
 
-function configOf(env: Env): ConfigResult {
+function configOf(env: Env): Configured {
   const known = configs.get(env);
   if (known !== undefined) return known;
   const parsed = parseSiteConfig(env);
   if (!parsed.ok) logFor(env).problem("unconfigured", { reason: `config:${parsed.keys.join(":")}` });
   // PAGES switches composed pages on (OVT-0010); a bad one leaves them off, and says so once.
-  else if (parsePages(env["PAGES"]).kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:PAGES" });
-  configs.set(env, parsed);
-  return parsed;
+  const pages = parsePages(env["PAGES"]);
+  if (parsed.ok && pages.kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:PAGES" });
+  const configured = { site: parsed, pages: pages.kind === "ok" ? pages.pages : null };
+  configs.set(env, configured);
+  return configured;
 }
 
 function answer(status: number, body: string | null, headers: Record<string, string>, head: boolean): Response {
@@ -67,7 +79,8 @@ async function asset(env: Env, name: AssetName, request: Request, hsts: boolean,
 
 export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LIVE_CHAT_DEPS): Promise<Response> {
   const head = request.method === "HEAD";
-  const config = configOf(env);
+  const startedMs = Date.now();
+  const { site: config, pages } = configOf(env);
   if (!config.ok) {
     // FU-740: the page shell's assets need no site config, and Fermata's
     // pages load them from here (D-261), so they are served before it is
@@ -99,6 +112,12 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     case "home-twin": {
       const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
       const model = homePage(config.config, PAGE_ASSETS);
+      if (pages !== null) {
+        const input = { ...homeInput(model), kinds: panelKinds(linkPlaces(config.config)) };
+        const blocksText = JSON.stringify({ place: "home", blocks: input.own.map(() => ({ type: "own" })) } satisfies PageBlocks);
+        const page = await servePage(env["PUBLIC_CHAT"], { input, blocksText, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
+        return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
+      }
       return answer(200, format === "markdown" ? renderMarkdown(model) : renderHtml(model), pageHeaders(format, hsts), head);
     }
     case "privacy":

@@ -1,0 +1,37 @@
+- link "Skip to content":
+  - /url: "#main"
+- main:
+  - heading "A page nobody could plan" [level=1]
+  - paragraph: A page made of parts, each from its own service.
+  - paragraph: Some parts of this page may be missing right now.
+  - region "Connect your agent":
+    - heading "Connect your agent" [level=2]
+    - code: https://example.com/mcp
+    - button "Copy the MCP URL"
+    - status
+    - list:
+      - listitem: Open your agent's MCP settings. Some agents call them connectors.
+      - listitem: Add a remote MCP server with the URL above.
+      - listitem: Sign in with your email when your agent asks. There is no password.
+    - paragraph:
+      - text: No agent?
+      - link "Ask in the chat":
+        - /url: /chat
+      - text: ": the same questions in your browser, with nothing to install."
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent":
+    - paragraph: Accent
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"
