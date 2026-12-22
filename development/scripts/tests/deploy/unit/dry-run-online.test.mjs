@@ -11,6 +11,8 @@ import { SAMPLE_DEPLOY_CONFIG, readDeployConfig } from "../../../../../edge/pack
 import { parsePepper } from "../../../deploy/lib/subject.mjs";
 import { totpSecretFits } from "../../../deploy/lib/generated.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
+import { readRepertoireConfig, repertoireSourcesFrom } from "../../../environments/lib/repertoire.mjs";
+import { PLANTED, library } from "../../environments/unit/repertoire-fixture.mjs";
 import { STORAGE_ID_RE, turnstileKeyProblem } from "../../../environments/lib/rules.mjs";
 
 const SECRET = "SENTINEL-turnstile-secret-value";
@@ -209,9 +211,9 @@ test("security: given a real Library config before the approval, the dry run ref
 test("given Repertoire deployed to production, the dry run plans its config by name before the approval, and refuses a missing one after it", async () => {
   const components = [...lists.components, "motif-repertoire"];
   const stagingOnly = lists.stagingOnly.filter((c) => c !== "motif-repertoire");
-  const manifest = readManifest(JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8")));
+  const withLibrary = readManifest({ workers: { ...manifest.workers, "motif-repertoire": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }, { name: "REPERTOIRE_CONFIG", kind: "repertoire-config" }] } });
   const vars = beforeApprovalVars({ POLYPHONY_CONTENT_LICENCE: "A licence" }).vars;
-  const run = (repertoireConfig) => checkRelease({ ...lists, components, stagingOnly, manifest, fill: () => ({ ok: true }), bundle: () => 0, existing: async () => [], secretsFor: { ...secretsFor, repertoireConfig } });
+  const run = (repertoireConfig) => checkRelease({ ...lists, components, stagingOnly, manifest: withLibrary, fill: () => ({ ok: true }), bundle: () => 0, existing: async () => [], secretsFor: { ...secretsFor, repertoireConfig } });
   const before = await run(readRepertoireConfig(vars.POLYPHONY_REPERTOIRE_CONFIG, repertoireSourcesFrom(vars), "production"));
   assert.deepEqual(before.workers.find((w) => w.component === "motif-repertoire").generated, ["REPERTOIRE_CONFIG", "CADENCE_VERIFYING_KEYS"]);
   assert.ok(!releaseLines("production", before).join("\n").includes("dry-run-stand-in-term"));

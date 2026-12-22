@@ -3,11 +3,11 @@
 # the config in <file> (on your machine; never paste it into GitHub) exactly
 # as the deploy will, and only when nothing is wrong sets the environment's
 # POLYPHONY_REPERTOIRE_CONFIG secret from it. Prints every gap in one list,
-# never a value. --check judges and sets nothing. Only staging's is wired
-# (production's comes with REP-0010).
+# never a value. --check judges and sets nothing. Refuses a file inside this
+# clone or any of its worktrees: it holds private terms, so keep it elsewhere.
 # Needs gh logged in with your own account, node, edge's packages and
 # Repertoire's WASM (development/scripts/check.sh --only fetch --only tools --only edge-wasm).
-# Usage: development/scripts/deploy/repertoire-config-set.sh staging <file> [--check] [--repo <owner/name>]
+# Usage: development/scripts/deploy/repertoire-config-set.sh <staging|production> <file> [--check] [--repo <owner/name>]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
