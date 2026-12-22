@@ -31,6 +31,17 @@ export interface Bucket {
   put(key: string, value: string | Uint8Array, options?: object): Promise<unknown>;
   delete(key: string): Promise<void>;
 }
+/** Empties the test KV and bucket: every test puts in what it needs. */
+export async function clear(): Promise<void> {
+  for (const store of [env["KV"], env["R2"]] as { list(o: object): Promise<{ keys?: { name: string }[]; objects?: { key: string }[] }>; delete(k: string): Promise<void> }[]) {
+    for (;;) {
+      const page = await store.list({ limit: 1000 });
+      const keys = page.keys?.map((k) => k.name) ?? page.objects?.map((o) => o.key) ?? [];
+      if (keys.length === 0) break;
+      await Promise.all(keys.map((k) => store.delete(k)));
+    }
+  }
+}
 export const bound = env as unknown as Record<string, Db>;
 export const KV = env["KV"] as unknown as Kv;
 export const R2 = env["R2"] as unknown as Bucket;
@@ -92,8 +103,8 @@ export async function makeKeys(component: string): Promise<Keys> {
 export const TINY: Declaration = {
   component: "tiny",
   stores: [
-    { store: "notes", kind: "kv", binding: "KV", prefixes: ["note:"], leftOut: {} },
-    { store: "words", kind: "kv", binding: "KV", prefixes: ["word:"], leftOut: {} },
+    { store: "notes", kind: "kv", binding: "KV", prefixes: ["note:"], leftOut: { "word:": "the other store's" } },
+    { store: "words", kind: "kv", binding: "KV", prefixes: ["word:"], leftOut: { "note:": "the other store's" } },
   ],
   secrets: ["TINY_KEY"],
   secretsLeftOut: {},

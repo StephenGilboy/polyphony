@@ -2,6 +2,7 @@
 // order they are copied, what is left out and why, and which generated
 // secrets its data can't be used without. The component owns this; the
 // package only reads it.
+import { BackupError } from "./error.ts";
 
 /** Names (tables, key prefixes, secrets) that are not copied, each with its reason. */
 export type LeftOut = Readonly<Record<string, string>>;
@@ -31,12 +32,20 @@ export interface Pointer {
   readonly targets: (value: string) => readonly string[];
 }
 
-/** KV and R2 hold UTF-8 text only: every writer here writes text. */
+/** KV and R2 hold UTF-8 text only: every writer here writes text. R2's copy refuses anything else; KV can't tell, and would copy it changed. */
 export interface KeyedStore extends Common {
   readonly kind: "kv" | "r2";
+  /** The keys that are copied. A key under neither these nor `leftOut` fails the copy. */
   readonly prefixes: readonly string[];
   readonly pointers?: readonly Pointer[];
   readonly leftOut: LeftOut;
+}
+
+/** Whether a key is copied. Throws for one nobody decided about, naming at most its kind. */
+export function isCopied(store: KeyedStore, key: string): boolean {
+  if (store.prefixes.some((p) => key.startsWith(p))) return true;
+  if (Object.keys(store.leftOut).some((p) => key.startsWith(p))) return false;
+  throw new BackupError(`${store.store}: undeclared key ${/^[a-z-]{1,32}[:/]/.exec(key)?.[0] ?? "of an unknown kind"}`);
 }
 
 export type StoreDeclaration = D1Store | KeyedStore;

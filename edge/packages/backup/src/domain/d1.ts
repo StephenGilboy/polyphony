@@ -2,7 +2,9 @@
 // what these functions plan.
 //
 // - Every value keeps its exact SQLite type. Integers and reals travel as
-//   text, because a JavaScript number loses integers past 2^53.
+//   text, because a JavaScript number loses integers past 2^53. Text comes
+//   back through the binding, which can only write valid UTF-8; text that
+//   isn't would be copied changed, and nothing here can tell.
 // - Every rowid is kept. Repertoire finds a Lesson's search row by its
 //   Lesson's rowid, so a renumbered copy would look right and search wrong.
 // - A full-text table is copied as its rows; SQLite makes its shadow tables
@@ -95,6 +97,7 @@ export function planDump(store: D1Store, schema: readonly SchemaRow[], columns: 
     .map((t) => {
       const sql = t.sql ?? "";
       if (/^\s*CREATE\s+VIRTUAL\b/i.test(sql) && !FTS5.test(sql)) throw new BackupError(`${store.store}: ${t.name} is a virtual table this can't copy`);
+      if (/\bcontent\s*=/i.test(sql) && FTS5.test(sql)) throw new BackupError(`${store.store}: ${t.name} keeps its text elsewhere, so its rows can't be copied`);
       const cols = columns.filter((c) => c.tbl === t.name && c.hidden === 0);
       const keys = cols.filter((c) => c.pk > 0);
       const rowidIsAColumn = keys.length === 1 && keys[0]?.type.toUpperCase() === "INTEGER";
@@ -143,7 +146,11 @@ export function planRestore(part: D1Part): Statement[] {
     const into = `INSERT INTO ${quoteName(t.name)} (${t.columns.map((c) => (c === "rowid" ? c : quoteName(c))).join(", ")})`;
     return t.rows.map((r): Statement => {
       if (r.length !== t.columns.length) throw new BackupError("a row doesn't match its columns");
-      const values = r.map((c) => (c === null ? "NULL" : typeof c === "string" ? "?" : (BINDS[c[0]] ?? "?")));
+      const values = r.map((c) => {
+        const bind = c === null ? "NULL" : typeof c === "string" ? "?" : BINDS[c[0]];
+        if (bind === undefined) throw new BackupError("a value has an unknown type");
+        return bind;
+      });
       return { sql: `${into} VALUES (${values.join(", ")})`, params: r.flatMap((c) => (c === null ? [] : [typeof c === "string" ? c : c[1]])) };
     });
   });

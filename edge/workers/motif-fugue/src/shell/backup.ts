@@ -9,8 +9,13 @@ function names(key: string, list: "posts" | "pages", keyOf: (version: string) =>
   return {
     key,
     targets: (text) => {
-      const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(text.split(".")[2] ?? ""))) as Record<string, { version: string }[]>;
-      return (payload[list] ?? []).map((e) => keyOf(e.version));
+      try {
+        const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(text.split(".")[2] ?? ""))) as Record<string, { version: string }[]>;
+        return (payload[list] as { version: string }[]).map((e) => keyOf(e.version));
+      } catch {
+        // The parser's own error would quote the stored text.
+        throw new Error("a signed index can't be read");
+      }
     },
   };
 }

@@ -38,7 +38,7 @@ export type Part = D1Part | KvPart | R2Part | SecretsPart;
 /** The part that holds a component's generated secrets; no store may take the name. */
 export const SECRETS = "secrets";
 /** KV refuses a key that expires sooner than this. */
-const KV_MIN_SECONDS = 60;
+export const KV_MIN_SECONDS = 60;
 
 export function encodePart(part: Part): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(part));

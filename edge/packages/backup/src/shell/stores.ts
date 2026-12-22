@@ -1,8 +1,8 @@
 // Reading each kind of store whole, from inside the Worker that owns it.
-import type { D1Store, KeyedStore } from "../domain/declaration.ts";
+import { type D1Store, type KeyedStore, isCopied } from "../domain/declaration.ts";
 import { COLUMNS_SQL, type ColumnRow, type D1Part, SCHEMA_SQL, type SchemaRow, countRows, planDump, tableRows } from "../domain/d1.ts";
 import { BackupError } from "../domain/error.ts";
-import type { KvEntry, KvPart, R2Entry, R2Part } from "../domain/part.ts";
+import { KV_MIN_SECONDS, type KvEntry, type KvPart, type R2Entry, type R2Part } from "../domain/part.ts";
 
 // The parts of workerd's bindings a copy uses, declared here rather than
 // pulling in @cloudflare/workers-types. All of them only read.
@@ -15,7 +15,7 @@ export interface D1Source {
   batch(statements: unknown[]): Promise<D1Result[]>;
 }
 export interface KvSource {
-  list(options: { prefix: string; cursor?: string }): Promise<{
+  list(options: { cursor?: string }): Promise<{
     readonly keys: readonly { readonly name: string; readonly expiration?: number; readonly metadata?: unknown }[];
     readonly list_complete: boolean;
     readonly cursor?: string;
@@ -30,7 +30,7 @@ interface R2Meta {
   readonly customMetadata?: Readonly<Record<string, string>>;
 }
 export interface R2Source {
-  list(options: { prefix: string; cursor?: string }): Promise<{ readonly objects: readonly R2Meta[]; readonly truncated: boolean; readonly cursor?: string }>;
+  list(options: { cursor?: string }): Promise<{ readonly objects: readonly R2Meta[]; readonly truncated: boolean; readonly cursor?: string }>;
   get(key: string): Promise<(R2Meta & { arrayBuffer(): Promise<ArrayBuffer> }) | null>;
 }
 
@@ -101,35 +101,36 @@ function checkPointers(store: KeyedStore, read: Awaited<ReturnType<typeof readPo
   for (const p of store.pointers ?? []) if (copied.has(p.key) && !read.values.has(p.key)) throw new BackupError(`${store.store}: its pointer appeared during the copy`);
 }
 
-export async function readKv(store: KeyedStore, kv: KvSource): Promise<Read<KvPart>> {
+/** Lists the whole store, not only what is copied, so a new kind of key fails the copy instead of being left out in silence. */
+export async function readKv(store: KeyedStore, kv: KvSource, now: number): Promise<Read<KvPart>> {
   const size = meter(store.store);
   const pointers = await readPointers(store, (key) => kv.get(key, "text"));
   const entries: KvEntry[] = [];
-  for (const prefix of store.prefixes) {
-    let cursor: string | undefined;
-    do {
-      const page = await kv.list(cursor === undefined ? { prefix } : { prefix, cursor });
-      for (let i = 0; i < page.keys.length; i += KV_AT_ONCE) {
-        const keys = page.keys.slice(i, i + KV_AT_ONCE);
-        const values = await kv.get(keys.map((k) => k.name), "text");
-        for (const k of keys) {
-          const value = pointers.values.get(k.name) ?? values.get(k.name) ?? null;
-          if (value === null) {
-            // A key with an expiry can run out between the list and the read; any other is a read that failed.
-            if (k.expiration !== undefined) continue;
-            throw new BackupError(`${store.store}: a listed key could not be read`);
-          }
-          size.add(value.length);
-          entries.push({ key: k.name, value, ...(k.metadata == null ? {} : { metadata: k.metadata }), ...(k.expiration === undefined ? {} : { expiration: k.expiration }) });
+  let cursor: string | undefined;
+  do {
+    const page = await kv.list(cursor === undefined ? {} : { cursor });
+    const copied = page.keys.filter((k) => isCopied(store, k.name));
+    for (let i = 0; i < copied.length; i += KV_AT_ONCE) {
+      const keys = copied.slice(i, i + KV_AT_ONCE);
+      const values = await kv.get(keys.map((k) => k.name), "text");
+      for (const k of keys) {
+        const value = pointers.values.get(k.name) ?? values.get(k.name) ?? null;
+        if (value === null) {
+          // A key can run out between the list and the read; any other null is a read that failed.
+          if (k.expiration !== undefined && k.expiration <= now + KV_MIN_SECONDS) continue;
+          throw new BackupError(`${store.store}: a listed key could not be read`);
         }
+        size.add(value.length);
+        entries.push({ key: k.name, value, ...(k.metadata == null ? {} : { metadata: k.metadata }), ...(k.expiration === undefined ? {} : { expiration: k.expiration }) });
       }
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor !== undefined);
-  }
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor !== undefined);
   checkPointers(store, pointers, new Set(entries.map((e) => e.key)));
   return { part: { v: 1, kind: "kv", store: store.store, entries }, count: entries.length, nearLimit: size.nearLimit() };
 }
 
+/** Lists the whole bucket, for the same reason. */
 export async function readR2(store: KeyedStore, bucket: R2Source): Promise<Read<R2Part>> {
   const size = meter(store.store);
   const text = async (key: string) => {
@@ -138,30 +139,29 @@ export async function readR2(store: KeyedStore, bucket: R2Source): Promise<Read<
   };
   const pointers = await readPointers(store, async (key) => (await text(key))?.value ?? null);
   const entries: R2Entry[] = [];
-  for (const prefix of store.prefixes) {
-    let cursor: string | undefined;
-    do {
-      const page = await bucket.list(cursor === undefined ? { prefix } : { prefix, cursor });
-      for (const o of page.objects) size.add(o.size);
-      for (let i = 0; i < page.objects.length; i += R2_AT_ONCE) {
-        const read = await Promise.all(page.objects.slice(i, i + R2_AT_ONCE).map((o) => text(o.key)));
-        for (const r of read) {
-          // Removed since the list; a pointer that names it is caught below.
-          if (r === null) continue;
-          const http = Object.entries(r.o.httpMetadata ?? {}).filter(([, v]) => v !== undefined);
-          if (http.some(([, v]) => typeof v !== "string")) throw new BackupError(`${store.store}: an object has metadata this can't copy`);
-          const custom = r.o.customMetadata ?? {};
-          entries.push({
-            key: r.o.key,
-            value: pointers.values.get(r.o.key) ?? r.value,
-            ...(http.length === 0 ? {} : { http: Object.fromEntries(http) as Record<string, string> }),
-            ...(Object.keys(custom).length === 0 ? {} : { custom }),
-          });
-        }
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list(cursor === undefined ? {} : { cursor });
+    const copied = page.objects.filter((o) => isCopied(store, o.key));
+    for (const o of copied) size.add(o.size);
+    for (let i = 0; i < copied.length; i += R2_AT_ONCE) {
+      const read = await Promise.all(copied.slice(i, i + R2_AT_ONCE).map((o) => text(o.key)));
+      for (const r of read) {
+        // Removed since the list; a pointer that names it is caught below.
+        if (r === null) continue;
+        const http = Object.entries(r.o.httpMetadata ?? {}).filter(([, v]) => v !== undefined);
+        if (http.some(([, v]) => typeof v !== "string")) throw new BackupError(`${store.store}: an object has metadata this can't copy`);
+        const custom = r.o.customMetadata ?? {};
+        entries.push({
+          key: r.o.key,
+          value: pointers.values.get(r.o.key) ?? r.value,
+          ...(http.length === 0 ? {} : { http: Object.fromEntries(http) as Record<string, string> }),
+          ...(Object.keys(custom).length === 0 ? {} : { custom }),
+        });
       }
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor !== undefined);
-  }
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor !== undefined);
   checkPointers(store, pointers, new Set(entries.map((e) => e.key)));
   return { part: { v: 1, kind: "r2", store: store.store, entries }, count: entries.length, nearLimit: size.nearLimit() };
 }

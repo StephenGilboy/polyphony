@@ -2,10 +2,15 @@
 // (OPS-0005, plan section 4). Pure: every fact is handed in.
 import type { Declaration } from "./declaration.ts";
 import type { CopyIndex } from "./copy-index.ts";
+import { BackupError } from "./error.ts";
 import { partPath, setTime } from "./set.ts";
 
-/** What is known of a component's copy in one set: its verified index, or why there is none. */
-export type Candidate = { readonly set: string; readonly index: CopyIndex } | { readonly set: string; readonly refused: string };
+/**
+ * What is known of a component's copy in one set. A refused copy still
+ * carries its index when that verified (a part is missing, say): what it
+ * signs for, an Owner's choice to start empty above all, still counts.
+ */
+export type Candidate = { readonly set: string; readonly index: CopyIndex } | { readonly set: string; readonly refused: string; readonly index?: CopyIndex };
 /** A part as it lies in the bucket. */
 export interface FoundPart {
   readonly bytes: number;
@@ -41,7 +46,7 @@ const countOf = (index: CopyIndex, store: string) => index.parts.find((p) => p.s
  */
 export function chooseCopy(declaration: Declaration, candidates: readonly Candidate[]): Choice {
   const newestFirst = candidates.toSorted((a, b) => (a.set < b.set ? 1 : a.set > b.set ? -1 : 0));
-  const copies = newestFirst.flatMap((c) => ("index" in c ? [c.index] : []));
+  const copies = newestFirst.flatMap((c) => (c.index === undefined ? [] : [c.index]));
   const startedAt = copies.find((c) => c.startedEmpty.length > 0)?.set ?? "";
   const stores = declaration.stores.filter((s) => s.mayBeEmpty !== true).map((s) => s.store);
   const passedOver: PassedOver[] = [];
@@ -73,7 +78,7 @@ export interface FoundStore {
   /** No tables, keys or objects at all. */
   readonly empty: boolean;
   readonly resource: string;
-  /** Unix seconds; an R2 bucket is bound by name, so only its age tells a new one apart. */
+  /** Unix seconds. An R2 bucket must have it: it is bound by name, so only its age tells a new one apart. */
   readonly createdAt?: number;
 }
 export type StoreState = "has-data" | "lost" | "emptied" | "no-copy";
@@ -84,7 +89,9 @@ export function judgeStore(found: FoundStore, chosen: CopyIndex | null, store: s
   const named = chosen?.parts.find((p) => p.store === store);
   if (chosen === null || named === undefined) return "no-copy";
   if (named.resource !== found.resource) return "lost";
-  return named.kind === "r2" && (found.createdAt ?? 0) > chosen.madeAt ? "lost" : "emptied";
+  if (named.kind !== "r2") return "emptied";
+  if (found.createdAt === undefined) throw new BackupError(`${store}: when its bucket was made is not known`);
+  return found.createdAt > chosen.madeAt ? "lost" : "emptied";
 }
 
 /** Copies are kept this long, then go once something newer can stand in for them. */
