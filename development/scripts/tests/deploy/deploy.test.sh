@@ -100,8 +100,8 @@ job_env() {
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     # FUG-0011 PR 3: Fugue's config, made up (staging prepares Fugue, so its job needs it).
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FUGUE_CONFIG="$FUGUE_CONFIG"
-    # REP-0007 PR 3: Repertoire deploys to staging, so the staging job needs its Library config (a secret, staging only).
-    [[ "$job" == staging ]] && export POLYPHONY_REPERTOIRE_CONFIG="$REPERTOIRE_CONFIG"
+    # REP-0007 PR 3, REP-0010 PR 2: the staging and production jobs' Library config (a secret; never production-plan's, D-400).
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_REPERTOIRE_CONFIG="$REPERTOIRE_CONFIG"
     # FU-480: Overture's site config, made up.
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
     # OVT-0007: Overture's chat config, made up.
@@ -589,14 +589,16 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-638)"; }
     grep -Fq "Digest: \`$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the digest the job passes on"; }
     grep -Eq '^key check: [g-v]{12}$' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary has no key check (FU-665)"; }
-    then_ "before the approval the dry run filled and bundled production's Workers with --dry-run through the read-only token, named the four secrets' stand-ins, and the config fingerprint and its parts are job outputs the summary shows (D-373)"
+    then_ "before the approval the dry run filled and bundled production's Workers with --dry-run through the read-only token, named the secrets' stand-ins, and the config fingerprint and its parts are job outputs the summary shows (D-373)"
     grep -q '^dry-run: fermata: config resolved' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "no dry-run block"; }
-    for n in POLYPHONY_SUBJECT_PEPPER POLYPHONY_OWNER_TOTP_SECRET POLYPHONY_OWNER_EMAIL POLYPHONY_ACCESS_OWNER_IDENTITY; do
+    for n in POLYPHONY_SUBJECT_PEPPER POLYPHONY_OWNER_TOTP_SECRET POLYPHONY_OWNER_EMAIL POLYPHONY_ACCESS_OWNER_IDENTITY POLYPHONY_REPERTOIRE_CONFIG; do
         grep -q "^dry-run: $n: checked after approval; a stand-in was used" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "$n's stand-in isn't named"; }
     done
     if grep -v -- '--dry-run' "$FAKE_PNPM_LOG" | grep 'argv=exec wrangler deploy ' >/dev/null; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed before the approval"; fi
     if grep -q 'argv=exec wrangler \(secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a secret or migration was written before the approval"; fi
     grep -q 'argv=exec wrangler deploy --env production --dry-run .*workers/fermata/' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't bundled"; }
+    then_ "the Library config's stand-in term is neither printed nor masked, so it can't drop the job's outputs (D-400, FU-638)"
+    if grep -q 'dry-run-stand-in' <<<"$out" || grep -q 'dry-run-stand-in' "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"; then fail "the stand-in was printed or masked"; fi
     grep -Eq '^config=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config fingerprint output"; }
     grep -Eq '^config_parts=key check: [g-v]{12};POLYPHONY_' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config parts output"; }
     grep -Fq "Config fingerprint: \`$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the fingerprint"; }
@@ -1353,9 +1355,6 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
     export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
-    # REP-0007: a Library config with a private term in the job's environment (REP-0010 wires production's);
-    # until then production's workers step never reads it, so never masks or names it.
-    export POLYPHONY_REPERTOIRE_CONFIG="$REPERTOIRE_CONFIG"
     production_outputs
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
@@ -1388,10 +1387,11 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -q 'workers/motif-echo/\|workers/mail-capture/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only Worker was touched"; fi
     then_ "Repertoire gets no migration, check, seed or deploy on production (REP-0007)"
     if grep -q 'workers/motif-repertoire/' "$FAKE_PNPM_LOG" || grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "Repertoire's storage was touched on production"; fi
-    then_ "the Library config in the production job's environment is never read: its private term isn't masked and the variable isn't named (REP-0007; REP-0010 wires production's)"
-    if grep -qxF "::add-mask::$LIBRARY_TERM" <<<"$out"; then fail "production's workers step read the Library config"; fi
-    if grep -q 'POLYPHONY_REPERTOIRE_CONFIG' <<<"$out"; then show "$(grep POLYPHONY_REPERTOIRE_CONFIG <<<"$out")"; fail "production named the Library config"; fi
-    unset POLYPHONY_REPERTOIRE_CONFIG
+    then_ "the Library config's private term is masked on its own before the first check prints, and appears nowhere else: no other line, the summary, wrangler or its files (REP-0010 PR 2)"
+    grep -qxF "::add-mask::$LIBRARY_TERM" <<<"$out" || fail "the private term isn't masked on its own"
+    [[ "$(grep -vn '^::add-mask::' <<<"$out" | head -1 | cut -d: -f1)" -gt "$(grep -nxF "::add-mask::$LIBRARY_TERM" <<<"$out" | head -1 | cut -d: -f1)" ]] || fail "something printed before the term's mask"
+    if grep -qF "$LIBRARY_TERM" < <(grep -v '^::add-mask::' <<<"$out"); then fail "the private term is in the log"; fi
+    if grep -qF "$LIBRARY_TERM" "$GITHUB_STEP_SUMMARY" "$FAKE_PNPM_LOG" "$FAKE_PNPM_ENV" "$FAKE_PNPM_CONFIGS" "$FAKE_PNPM_BULK" "$STUB_API_LOG" "$STUB_LOG"; then fail "the private term left the job, with Repertoire off production"; fi
     then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
     grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
     grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"

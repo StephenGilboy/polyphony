@@ -50,12 +50,13 @@ const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
 const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
 // The dry run's public stand-in for it (dry-run.mjs's SECRET_STAND_INS, D-373), never a real seed.
 export const CLAIMS_SEED_STAND_IN = Buffer.alloc(32, 0x3c).toString("base64url");
-// Staging's Library config for Repertoire (REP-0007; D-104, D-347): an
-// optional secret of the staging job, needed only by a run that deploys a
-// Worker holding a repertoire-config row (generated.mjs judges that). It
-// carries the Owner's private terms, so it is held back from every child and
-// each term is masked on its own before anything prints. Production's is
-// REP-0010's. Spelled as environments/lib/repertoire.mjs spells it (pinned by test).
+// The Library config for Repertoire (REP-0007, REP-0010; D-104, D-347,
+// D-400): an optional secret of the staging and production jobs, each with
+// its own, needed only by a run that deploys a Worker holding a
+// repertoire-config row (generated.mjs judges that). It carries the Owner's
+// private terms, so it is held back from every child and each term is masked
+// on its own before anything prints. Never production-plan's: it runs with no
+// approval, and a masked word can drop its outputs (FU-638). Spelled as environments/lib/repertoire.mjs spells it (pinned by test).
 const REPERTOIRE_CONFIG = "POLYPHONY_REPERTOIRE_CONFIG";
 // Staging's next state passphrase, only for the minutes of a rotation
 // (OPS-0009): no root's command gets it, in any job.
@@ -111,7 +112,7 @@ export const JOBS = {
   // likewise from the bootstrap (D-206). Its claims seed (D-388), from the
   // bootstrap, held only here. Both environments' backup signing root
   // (D-397), likewise; GitHub's recovery key stays out until a job restores.
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true },
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode

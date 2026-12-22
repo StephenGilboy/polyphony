@@ -55,7 +55,7 @@ jobs:
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_BACKUP_SIGNING_ROOT: ${{ secrets.POLYPHONY_BACKUP_SIGNING_ROOT }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
-          # REP-0007: Repertoire's Library config (private terms, D-347): a secret, staging's job only.
+          # REP-0007: Repertoire's Library config (private terms, D-347): a secret, never production-plan's (D-400).
           POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
@@ -247,6 +247,8 @@ jobs:
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
           # D-388: production's claims seed, in this job only (never production-plan or drift).
           POLYPHONY_CLAIMS_SEED: ${{ secrets.POLYPHONY_CLAIMS_SEED }}
+          # REP-0010 (D-400): Repertoire's Library config with the Owner's private terms: a secret of this job alone, never production-plan's.
+          POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_BACKUP_SIGNING_ROOT: ${{ secrets.POLYPHONY_BACKUP_SIGNING_ROOT }}

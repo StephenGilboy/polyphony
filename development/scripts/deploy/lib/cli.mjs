@@ -222,6 +222,16 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
   };
 }
 
+/**
+ * The Library config vars holds for env, judged by Repertoire's own loader (readRepertoireConfig), or
+ * undefined when it holds none: a run that deploys Repertoire refuses that, any other doesn't need it.
+ */
+function libraryConfig(vars, env) {
+  const raw = vars[REPERTOIRE_CONFIG_VAR];
+  if (typeof raw !== "string" || raw === "") return undefined;
+  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env, env === "staging" ? { required: stagingSeedVocabulary() } : {});
+}
+
 const commands = {
   summary([root, file]) {
     for (const l of summaryLines(root, readJson(file))) console.log(l);
@@ -358,12 +368,10 @@ const commands = {
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
     // Production's claims seed (D-388), read here like the TOTP secret; held back from genv and every child.
     const claimsSeed = env === "production" ? process.env[CLAIMS_SEED] : undefined;
-    // Staging's Library config (REP-0007), held back from genv and every child too: its private terms are
-    // masked one by one (deploy_init did so first; again here), then it is judged by Repertoire's own loader.
-    // Production's is REP-0010's, so a production run never reads one.
-    const rawLibrary = env === "staging" ? process.env[REPERTOIRE_CONFIG_VAR] : undefined;
-    for (const t of repertoireMasks(rawLibrary)) mask(t);
-    const repertoireConfig = typeof rawLibrary === "string" && rawLibrary !== "" ? readRepertoireConfig(rawLibrary, repertoireSourcesFrom(process.env), env, { required: stagingSeedVocabulary() }) : undefined;
+    // The environment's own Library config (REP-0007, D-400), held back from genv and every child too: its
+    // private terms are masked one by one (deploy_init did so first; again here), then it is judged.
+    for (const t of repertoireMasks(process.env[REPERTOIRE_CONFIG_VAR])) mask(t);
+    const repertoireConfig = libraryConfig(process.env, env);
     const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
@@ -385,7 +393,7 @@ const commands = {
     if (mode !== "production" || env !== "--plan" || !planFile || turnstileFlag !== "--turnstile" || !turnstileFile || storageFlag !== "--storage" || !storageFile || (more.length && !beforeApproval)) throw new Error(usage);
     // D-373: before the approval, production-plan's run goes through rootEnv (its read-only token as
     // CLOUDFLARE_API_TOKEN, the account id as TF_VAR_account_id, no identity or held-back secret), and the
-    // six secrets the dry run reads are named stand-ins.
+    // secrets the dry run reads are named stand-ins.
     const before = beforeApproval ? beforeApprovalVars(process.env) : { vars: process.env, lines: [], problems: [] };
     const vars = before.vars;
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? (beforeApproval ? process.env.TF_VAR_account_id : undefined);
@@ -411,8 +419,10 @@ const commands = {
       if (r.status !== 0) throw new Error(`${c}: wrangler secret list failed`);
       return JSON.parse(r.stdout || "[]").map((s) => s.name);
     };
+    // The real Library config after the approval, masked first; before it, the stand-in, which is never masked (D-400).
+    if (!beforeApproval) for (const t of repertoireMasks(vars[REPERTOIRE_CONFIG_VAR])) mask(t);
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
-    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), backupSigningRoot: vars[SIGNING_ROOT] };
+    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT] };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
     const problems = [...before.problems, ...facts.problems, ...r.problems];
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);

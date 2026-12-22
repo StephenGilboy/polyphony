@@ -229,7 +229,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   ];
   for (const c of prepare) if (!held.includes(c)) lines.unshift(`${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}`);
   // REP-0007: a Library config that is missing or refused stops the run before any name check, migration or deploy.
-  const configProblems = repertoireConfigProblems({ manifest, env, deployed: components, repertoireConfig, passphrase });
+  const configProblems = repertoireConfigProblems({ manifest, env, deployed: components, repertoireConfig, passphrase, claimsSeed });
   if (configProblems.length) throw new Error(`generated secrets: ${configProblems.join("; ")}`);
   // FU-450 first: every deployed or prepared Worker's bound ids must name its own storage before anything is
   // written, so a mis-wired id never gets a migration (or a deploy). Then migrations, for every deployed or
