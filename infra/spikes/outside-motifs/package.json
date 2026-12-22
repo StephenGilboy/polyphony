@@ -1,0 +1,17 @@
+{
+  "name": "outside-motifs-spike",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "Phase 0 test kit for Motifs from separate repos: a sandbox, a storage wrapper and locked copies, run once on real Cloudflare with made-up data. Not part of the edge workspace.",
+  "type": "module",
+  "scripts": {
+    "local": "node lib/local.mjs",
+    "deploy": "node lib/deploy.mjs",
+    "check": "node lib/check.mjs",
+    "teardown": "node lib/teardown.mjs"
+  },
+  "devDependencies": {
+    "markdown-it": "15.2.0",
+    "wrangler": "4.171.0"
+  }
+}

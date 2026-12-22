@@ -1,0 +1,38 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+const say = (value) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
+let seen = 0;
+export class Motif extends WorkerEntrypoint {
+  async call(tool, args) {
+    const store = this.env.STORE;
+    seen += 1;
+    if (tool === "ping") return say("pong v2");
+    if (tool === "memo") { await store.query("INSERT INTO notes (file, memo) VALUES (?, ?)", [args.key, args.memo]); return say("done"); }
+    if (tool === "memos") return say(await store.query("SELECT file, memo FROM notes WHERE memo IS NOT NULL"));
+    if (tool === "seen") return say(String(seen));
+    if (tool === "query1") { const t = Date.now(); for (let i = 0; i < args.n; i++) await store.query("SELECT 1 AS x"); return say(String((Date.now() - t) / args.n)); }
+    // Both rows or neither: the two tables must always hold the same count.
+    if (tool === "pair") {
+      for (let i = 0; i < args.n; i++) {
+        await store.batch([
+          ["INSERT INTO left_half (ref, size) VALUES (?, ?)", [args.ref + i, 100 + i]],
+          ["INSERT INTO right_half (ref, size) VALUES (?, ?)", [args.ref + i, 100 + i]],
+        ]);
+      }
+      return say("done");
+    }
+    // The file first, then the row that names it.
+    if (tool === "note") {
+      await store.filePut(args.key, args.text);
+      await store.query("INSERT INTO notes (file) VALUES (?)", [args.key]);
+      return say("done");
+    }
+    if (tool === "totals") return say(await store.query("SELECT (SELECT count(*) FROM left_half) AS left_half, (SELECT count(*) FROM right_half) AS right_half, (SELECT count(*) FROM notes) AS notes"));
+    if (tool === "sync") {
+      const r = await fetch(args.service + "/sync?mode=full", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: "item-1", count: 50 }) });
+      return say(r.status + " " + (await r.text()) + " cookie:" + r.headers.has("set-cookie"));
+    }
+    if (tool === "cached") return say(await (await fetch(args.service + "/cached")).text());
+    return say("unknown tool");
+  }
+}
+export default {};

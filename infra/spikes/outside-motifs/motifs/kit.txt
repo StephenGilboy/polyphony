@@ -1,0 +1,3733 @@
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// src/app.ts
+import { DurableObject } from "cloudflare:workers";
+
+// ../outside/node_modules/@polyphony/motif-kit/src/counterpoint/wasm/counterpoint_wasm.js
+var counterpoint_wasm_exports = {};
+__export(counterpoint_wasm_exports, {
+  Bound: () => Bound,
+  Keys: () => Keys,
+  Manifest: () => Manifest,
+  __wbg_reset_state: () => __wbg_reset_state,
+  accept_backup: () => accept_backup,
+  accept_code: () => accept_code,
+  access_key_for: () => access_key_for,
+  access_token_lifetime: () => access_token_lifetime,
+  alert_window_since: () => alert_window_since,
+  assemble: () => assemble,
+  attempt_allowed: () => attempt_allowed,
+  breaker_allows: () => breaker_allows,
+  breaker_step: () => breaker_step,
+  candidate_steps: () => candidate_steps,
+  chat_model_scopes: () => chat_model_scopes,
+  check_access_assertion: () => check_access_assertion,
+  check_answers: () => check_answers,
+  check_held_scopes: () => check_held_scopes,
+  check_input_required: () => check_input_required,
+  check_lifetimes: () => check_lifetimes,
+  check_live_scopes: () => check_live_scopes,
+  check_page_blocks: () => check_page_blocks,
+  check_panel_answer: () => check_panel_answer,
+  check_ui_resource: () => check_ui_resource,
+  code_well_formed: () => code_well_formed,
+  copy_key: () => copy_key,
+  default: () => __wbg_init,
+  display_backup_code: () => display_backup_code,
+  failure_window_start: () => failure_window_start,
+  fold: () => fold,
+  forget_allowed: () => forget_allowed,
+  form_elicitation_declared: () => form_elicitation_declared,
+  grant_alive: () => grant_alive,
+  grant_expires_at: () => grant_expires_at,
+  grant_lifetime: () => grant_lifetime,
+  grant_scopes: () => grant_scopes,
+  grantable_scopes: () => grantable_scopes,
+  initSync: () => initSync,
+  is_owner: () => is_owner,
+  judge_probe: () => judge_probe,
+  lapsed_grant_cutoff: () => lapsed_grant_cutoff,
+  last_used_due: () => last_used_due,
+  last_used_interval_secs: () => last_used_interval_secs,
+  limits: () => limits,
+  live_scopes: () => live_scopes,
+  lockdown_allows: () => lockdown_allows,
+  lockdown_mark: () => lockdown_mark,
+  lockdown_state: () => lockdown_state,
+  may_grant: () => may_grant,
+  may_refresh: () => may_refresh,
+  mcp_input_required: () => mcp_input_required,
+  motif_for_binding: () => motif_for_binding,
+  motif_status_for: () => motif_status_for,
+  normalise_email: () => normalise_email,
+  owner_code_kind: () => owner_code_kind,
+  owner_subject: () => owner_subject,
+  owner_totp_source: () => owner_totp_source,
+  panel_outcome: () => panel_outcome,
+  pending_expired: () => pending_expired,
+  plan_page: () => plan_page,
+  public_scopes: () => public_scopes,
+  read_retry: () => read_retry,
+  registry_apply: () => registry_apply,
+  resolve_view: () => resolve_view,
+  retention_cutoff: () => retention_cutoff,
+  sign_in_link_state: () => sign_in_link_state,
+  signing_input: () => signing_input,
+  snapshot_use: () => snapshot_use,
+  split: () => split,
+  split_access_assertion: () => split_access_assertion,
+  split_scope_request: () => split_scope_request,
+  subject_candidate_cutoff: () => subject_candidate_cutoff,
+  subject_forgettable: () => subject_forgettable,
+  subject_id_from_digest: () => subject_id_from_digest,
+  subject_kind: () => subject_kind,
+  subject_live_grant_cutoff: () => subject_live_grant_cutoff,
+  switch_lockdown: () => switch_lockdown,
+  view_digest: () => view_digest,
+  visible_tools: () => visible_tools,
+  visible_tools_available: () => visible_tools_available
+});
+var Bound = class {
+  static {
+    __name(this, "Bound");
+  }
+  __destroy_into_raw() {
+    const ptr = this.__wbg_ptr;
+    this.__wbg_ptr = 0;
+    BoundFinalization.unregister(this);
+    return ptr;
+  }
+  free() {
+    const ptr = this.__destroy_into_raw();
+    __wbg_call_guard();
+    wasm.__wbg_bound_free(ptr, 0);
+  }
+  /**
+   * Binds the manifest `manifest_json` (parsed by `from_json`) to the
+   * Motif the binding name `binding` stands for. A refusal binds nothing.
+   * @param {string} binding
+   * @param {string} manifest_json
+   * @returns {string}
+   */
+  accept_manifest(binding, manifest_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      let ptr0, len0, ptr1, len1;
+      try {
+        ptr0 = passStringToWasm0(binding, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(manifest_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.bound_accept_manifest(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred3_0 = r0;
+      deferred3_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+    }
+  }
+  /**
+   * [`Bound::check_call`] for a call from the public chat, with the chat
+   * call context `ctx_json` (D-198).
+   * @param {string} ctx_json
+   * @param {string} tool
+   * @param {number} now
+   * @param {string} gate_json
+   * @param {string} policy_json
+   * @returns {string}
+   */
+  chat_check_call(ctx_json, tool, now, gate_json, policy_json) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const val5 = +now;
+      let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+      try {
+        ptr0 = passStringToWasm0(ctx_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(tool, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passStringToWasm0(gate_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len3 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr3) {
+          wasm.__wbindgen_export3(ptr3, len3 * 1, 1);
+        }
+        if (ptr2) {
+          wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+        }
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.bound_chat_check_call(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, val5, ptr2, len2, ptr3, len3);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred6_0 = r0;
+      deferred6_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred6_0, deferred6_1, 1);
+    }
+  }
+  /**
+   * The Scope claims to sign for calling `tool` from the public chat,
+   * with the chat call context `ctx_json` at `now`: the Subject is the
+   * chat Subject, and Scopes it may not hold are refused first.
+   * @param {string} ctx_json
+   * @param {string} tool
+   * @param {number} now
+   * @returns {string}
+   */
+  chat_claims_for_call(ctx_json, tool, now) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const val3 = +now;
+      let ptr0, len0, ptr1, len1;
+      try {
+        ptr0 = passStringToWasm0(ctx_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(tool, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.bound_chat_claims_for_call(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred4_0 = r0;
+      deferred4_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+    }
+  }
+  /**
+   * The one call check (D-60) for calling `tool` with the call context
+   * `ctx_json` at `now`: Lockdown, routing, Scope, then availability
+   * against the call gate `gate_json` (see `gate`), under the policy
+   * `policy_json`.
+   * @param {string} ctx_json
+   * @param {string} tool
+   * @param {number} now
+   * @param {string} gate_json
+   * @param {string} policy_json
+   * @returns {string}
+   */
+  check_call(ctx_json, tool, now, gate_json, policy_json) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const val5 = +now;
+      let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+      try {
+        ptr0 = passStringToWasm0(ctx_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(tool, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passStringToWasm0(gate_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len3 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr3) {
+          wasm.__wbindgen_export3(ptr3, len3 * 1, 1);
+        }
+        if (ptr2) {
+          wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+        }
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.bound_check_call(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, val5, ptr2, len2, ptr3, len3);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred6_0 = r0;
+      deferred6_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred6_0, deferred6_1, 1);
+    }
+  }
+  /**
+   * The Scope claims to sign for calling `tool` with the call context
+   * `ctx_json` at `now`.
+   * @param {string} ctx_json
+   * @param {string} tool
+   * @param {number} now
+   * @returns {string}
+   */
+  claims_for_call(ctx_json, tool, now) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const val3 = +now;
+      let ptr0, len0, ptr1, len1;
+      try {
+        ptr0 = passStringToWasm0(ctx_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(tool, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.bound_claims_for_call(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred4_0 = r0;
+      deferred4_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+    }
+  }
+  /**
+   * Replaces this routing table with the one built from the registry
+   * `registry_json`, its stored manifest texts `manifests_json` (an
+   * object of Motif id to text) and the Motif ids the env binds
+   * `bound_json` (CAD-0007, D-392). Answers the Motifs left out; a
+   * refusal changes nothing.
+   * @param {string} registry_json
+   * @param {string} manifests_json
+   * @param {string} bound_json
+   * @returns {string}
+   */
+  from_snapshot(registry_json, manifests_json, bound_json) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      let ptr0, len0, ptr1, len1, ptr2, len2;
+      try {
+        ptr0 = passStringToWasm0(registry_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(manifests_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passStringToWasm0(bound_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len2 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr2) {
+          wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+        }
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.bound_from_snapshot(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred4_0 = r0;
+      deferred4_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+    }
+  }
+  /**
+   * No Motif bound.
+   */
+  constructor() {
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.bound_new();
+    this.__wbg_ptr = ret;
+    Object.defineProperty(this, "__wbg_inst", { value: __wbg_instance_id, writable: true });
+    BoundFinalization.register(this, { ptr: ret, instance: __wbg_instance_id }, this);
+    return this;
+  }
+  /**
+   * The Motif and spec a Tool name routes to.
+   * @param {string} tool
+   * @returns {string}
+   */
+  route(tool) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const ptr0 = passStringToWasm0(tool, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      const len0 = WASM_VECTOR_LEN;
+      __wbg_call_guard();
+      wasm.bound_route(retptr, this.__wbg_ptr, ptr0, len0);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred2_0 = r0;
+      deferred2_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+    }
+  }
+  /**
+   * The Tools of every bound Motif the OAuth scope string allows.
+   * @param {string} scopes
+   * @returns {string}
+   */
+  visible_tools(scopes) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const ptr0 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      const len0 = WASM_VECTOR_LEN;
+      __wbg_call_guard();
+      wasm.bound_visible_tools(retptr, this.__wbg_ptr, ptr0, len0);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred2_0 = r0;
+      deferred2_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+    }
+  }
+};
+if (Symbol.dispose) Bound.prototype[Symbol.dispose] = Bound.prototype.free;
+var Keys = class {
+  static {
+    __name(this, "Keys");
+  }
+  __destroy_into_raw() {
+    const ptr = this.__wbg_ptr;
+    this.__wbg_ptr = 0;
+    KeysFinalization.unregister(this);
+    return ptr;
+  }
+  free() {
+    const ptr = this.__destroy_into_raw();
+    __wbg_call_guard();
+    wasm.__wbg_keys_free(ptr, 0);
+  }
+  /**
+   * Whether the claims `verifyClaims` checked (the same signed text,
+   * audience and time, which the shell keeps) let their holder call
+   * `tool`, as the Motif's own `manifest` lists it: the post-signature
+   * checks again, to get Counterpoint's `VerifiedClaims`, then
+   * `authorize_call`. A Tool the manifest doesn't list is `UnknownTool`.
+   * @param {string} signed
+   * @param {string} audience
+   * @param {number} now
+   * @param {Manifest} manifest
+   * @param {string} tool
+   * @returns {string}
+   */
+  authorize(signed, audience, now, manifest, tool) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      _assertClass(manifest, Manifest);
+      if (manifest.__wbg_inst !== void 0 && manifest.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const val4 = +now;
+      let ptr0, len0, ptr1, len1, ptr2, len2;
+      try {
+        ptr0 = passStringToWasm0(signed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(audience, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passStringToWasm0(tool, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len2 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr2) {
+          wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+        }
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.keys_authorize(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, val4, manifest.__wbg_ptr, ptr2, len2);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred5_0 = r0;
+      deferred5_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+    }
+  }
+  /**
+   * Every check after the signature (`edge::check_signed_payload`) for
+   * `signed` at Motif `audience` and time `now`. The shell calls it only
+   * after Web Crypto verified the signature with the key the claims' kid
+   * names (FU-111).
+   * @param {string} signed
+   * @param {string} audience
+   * @param {number} now
+   * @returns {string}
+   */
+  check_signed_payload(signed, audience, now) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      const val3 = +now;
+      let ptr0, len0, ptr1, len1;
+      try {
+        ptr0 = passStringToWasm0(signed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(audience, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+      } catch (e) {
+        if (ptr1) {
+          wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+        }
+        if (ptr0) {
+          wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+        }
+        throw e;
+      }
+      __wbg_call_guard();
+      wasm.keys_check_signed_payload(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred4_0 = r0;
+      deferred4_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+    }
+  }
+  /**
+   * The set of `pairs_json` (`[{"kid": ..., "public_key": [32 bytes]}]`)
+   * for `issuer`: Counterpoint's `VerifyingKeySet::from_pairs`, which
+   * refuses weak, mixed-order, non-canonical and duplicate keys.
+   * @param {string} issuer
+   * @param {string} pairs_json
+   */
+  constructor(issuer, pairs_json) {
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(issuer, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(pairs_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.keys_new(ptr0, len0, ptr1, len1);
+    this.__wbg_ptr = ret;
+    Object.defineProperty(this, "__wbg_inst", { value: __wbg_instance_id, writable: true });
+    KeysFinalization.register(this, { ptr: ret, instance: __wbg_instance_id }, this);
+    return this;
+  }
+  /**
+   * The issuer and key ids, or why the set was refused.
+   * @returns {string}
+   */
+  status() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      __wbg_call_guard();
+      wasm.keys_status(retptr, this.__wbg_ptr);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred1_0 = r0;
+      deferred1_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+    }
+  }
+};
+if (Symbol.dispose) Keys.prototype[Symbol.dispose] = Keys.prototype.free;
+var Manifest = class {
+  static {
+    __name(this, "Manifest");
+  }
+  __destroy_into_raw() {
+    const ptr = this.__wbg_ptr;
+    this.__wbg_ptr = 0;
+    ManifestFinalization.unregister(this);
+    return ptr;
+  }
+  free() {
+    const ptr = this.__destroy_into_raw();
+    __wbg_call_guard();
+    wasm.__wbg_manifest_free(ptr, 0);
+  }
+  /**
+   * Parses `json` with `ToolManifest::from_json`.
+   * @param {string} json
+   */
+  constructor(json) {
+    const ptr0 = passStringToWasm0(json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.manifest_new(ptr0, len0);
+    this.__wbg_ptr = ret;
+    Object.defineProperty(this, "__wbg_inst", { value: __wbg_instance_id, writable: true });
+    ManifestFinalization.register(this, { ptr: ret, instance: __wbg_instance_id }, this);
+    return this;
+  }
+  /**
+   * The manifest as Counterpoint holds it, or why it was refused.
+   * @returns {string}
+   */
+  status() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+      if (this.__wbg_inst !== void 0 && this.__wbg_inst !== __wbg_instance_id) {
+        throw new Error("Invalid stale object from previous Wasm instance");
+      }
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+      __wbg_call_guard();
+      wasm.manifest_status(retptr, this.__wbg_ptr);
+      var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+      var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+      deferred1_0 = r0;
+      deferred1_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      __wbg_call_guard();
+      wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+    }
+  }
+};
+if (Symbol.dispose) Manifest.prototype[Symbol.dispose] = Manifest.prototype.free;
+function __wbg_reset_state() {
+  __wbg_instance_id++;
+  cachedDataViewMemory0 = null;
+  cachedFloat64ArrayMemory0 = null;
+  cachedUint8ArrayMemory0 = null;
+  if (typeof numBytesDecoded !== "undefined") numBytesDecoded = 0;
+  if (typeof WASM_VECTOR_LEN !== "undefined") WASM_VECTOR_LEN = 0;
+  __wbg_reinit_scheduled = false;
+  wasmInstance = new WebAssembly.Instance(wasmModule, __wbg_get_imports());
+  wasm = wasmInstance.exports;
+  wasm.__wbindgen_start();
+}
+__name(__wbg_reset_state, "__wbg_reset_state");
+function accept_backup(found_name, failed_before) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +failed_before;
+    const ptr0 = passStringToWasm0(found_name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.accept_backup(retptr, ptr0, len0, val2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(accept_backup, "accept_backup");
+function accept_code(matched, last_used, failed_before) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.accept_code(retptr, !isLikeNone(matched), isLikeNone(matched) ? 0 : matched, !isLikeNone(last_used), isLikeNone(last_used) ? 0 : last_used, failed_before);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(accept_code, "accept_code");
+function access_key_for(jwks_json, kid) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(jwks_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(kid, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.access_key_for(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(access_key_for, "access_key_for");
+function access_token_lifetime(expires_at, now, lifetimes_json) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +expires_at;
+    const val3 = +now;
+    const ptr0 = passStringToWasm0(lifetimes_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.access_token_lifetime(retptr, val2, val3, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(access_token_lifetime, "access_token_lifetime");
+function alert_window_since(now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.alert_window_since(retptr, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(alert_window_since, "alert_window_since");
+function assemble(claims_json, kid, signature) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(claims_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(kid, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passArray8ToWasm0(signature, wasm.__wbindgen_export);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.assemble(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(assemble, "assemble");
+function attempt_allowed(failed_this_hour) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.attempt_allowed(retptr, failed_this_hour);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(attempt_allowed, "attempt_allowed");
+function breaker_allows(breakers_json, motif, now, snapshot_version, policy_json) {
+  let deferred6_0;
+  let deferred6_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val4 = +now;
+    const val5 = +snapshot_version;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(breakers_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(motif, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.breaker_allows(retptr, ptr0, len0, ptr1, len1, val4, val5, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred6_0 = r0;
+    deferred6_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred6_0, deferred6_1, 1);
+  }
+}
+__name(breaker_allows, "breaker_allows");
+function breaker_step(breakers_json, motif, failure_json, now, snapshot_version, policy_json) {
+  let deferred7_0;
+  let deferred7_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val5 = +now;
+    const val6 = +snapshot_version;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+      ptr0 = passStringToWasm0(breakers_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(motif, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(failure_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+      ptr3 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr3) {
+        wasm.__wbindgen_export3(ptr3, len3 * 1, 1);
+      }
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.breaker_step(retptr, ptr0, len0, ptr1, len1, ptr2, len2, val5, val6, ptr3, len3);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred7_0 = r0;
+    deferred7_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred7_0, deferred7_1, 1);
+  }
+}
+__name(breaker_step, "breaker_step");
+function candidate_steps(now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.candidate_steps(retptr, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(candidate_steps, "candidate_steps");
+function chat_model_scopes() {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.chat_model_scopes(retptr);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(chat_model_scopes, "chat_model_scopes");
+function check_access_assertion(token, issuer, audience, now) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val4 = +now;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(token, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(issuer, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(audience, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.check_access_assertion(retptr, ptr0, len0, ptr1, len1, ptr2, len2, val4);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(check_access_assertion, "check_access_assertion");
+function check_answers(form_json, response_json) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(form_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(response_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.check_answers(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(check_answers, "check_answers");
+function check_held_scopes(scopes, subject_str, owner_id) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(subject_str, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.check_held_scopes(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(check_held_scopes, "check_held_scopes");
+function check_input_required(result_json) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.check_input_required(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(check_input_required, "check_input_required");
+function check_lifetimes(lifetimes_json) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(lifetimes_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.check_lifetimes(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(check_lifetimes, "check_lifetimes");
+function check_live_scopes(scopes, live) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passArrayJsValueToWasm0(live, wasm.__wbindgen_export);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export5(ptr1, len1);
+        wasm.__wbindgen_export3(ptr1, len1 * 4, 4);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.check_live_scopes(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(check_live_scopes, "check_live_scopes");
+function check_page_blocks(blocks_json) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(blocks_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.check_page_blocks(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(check_page_blocks, "check_page_blocks");
+function check_panel_answer(kind, result_json) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(kind, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(result_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.check_panel_answer(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(check_panel_answer, "check_panel_answer");
+function check_ui_resource(resource_json, manifest_json, requested) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(resource_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(manifest_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(requested, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.check_ui_resource(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(check_ui_resource, "check_ui_resource");
+function code_well_formed(code) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(code, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.code_well_formed(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(code_well_formed, "code_well_formed");
+function copy_key(kind, args_json, tier_name) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(kind, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(args_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(tier_name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.copy_key(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(copy_key, "copy_key");
+function display_backup_code(code) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(code, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.display_backup_code(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(display_backup_code, "display_backup_code");
+function failure_window_start(now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.failure_window_start(retptr, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(failure_window_start, "failure_window_start");
+function fold(health_json, event_json, now, policy_json) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val4 = +now;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(health_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(event_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.fold(retptr, ptr0, len0, ptr1, len1, val4, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(fold, "fold");
+function forget_allowed(subject_id, owner_id) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(subject_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.forget_allowed(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(forget_allowed, "forget_allowed");
+function form_elicitation_declared(meta_json) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.form_elicitation_declared(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(form_elicitation_declared, "form_elicitation_declared");
+function grant_alive(newest, since, mark, granted_at) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +(isLikeNone(since) ? 0 : since);
+    const val3 = +(isLikeNone(mark) ? 0 : mark);
+    const val4 = +granted_at;
+    const ptr0 = passStringToWasm0(newest, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.grant_alive(retptr, ptr0, len0, !isLikeNone(since), val2, !isLikeNone(mark), val3, val4);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(grant_alive, "grant_alive");
+function grant_expires_at(granted_at, kind_name, lifetimes_json) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val3 = +granted_at;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(kind_name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(lifetimes_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.grant_expires_at(retptr, val3, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(grant_expires_at, "grant_expires_at");
+function grant_lifetime(kind_name, lifetimes_json) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(kind_name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(lifetimes_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.grant_lifetime(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(grant_lifetime, "grant_lifetime");
+function grant_scopes(scopes, subject_str, owner_id) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(subject_str, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.grant_scopes(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(grant_scopes, "grant_scopes");
+function grantable_scopes(subject_str, owner_id) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(subject_str, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.grantable_scopes(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(grantable_scopes, "grantable_scopes");
+function is_owner(subject_str, owner_id) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(subject_str, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.is_owner(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(is_owner, "is_owner");
+function judge_probe(binding, answer_json, policy_json) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(binding, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(answer_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.judge_probe(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(judge_probe, "judge_probe");
+function lapsed_grant_cutoff(record, now) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +now;
+    const ptr0 = passStringToWasm0(record, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.lapsed_grant_cutoff(retptr, ptr0, len0, val2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(lapsed_grant_cutoff, "lapsed_grant_cutoff");
+function last_used_due(last_written, now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.last_used_due(retptr, !isLikeNone(last_written), isLikeNone(last_written) ? 0 : last_written, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(last_used_due, "last_used_due");
+function last_used_interval_secs() {
+  let ret;
+  __wbg_call_guard();
+  ret = wasm.last_used_interval_secs();
+  return ret;
+}
+__name(last_used_interval_secs, "last_used_interval_secs");
+function limits() {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.limits(retptr);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(limits, "limits");
+function live_scopes(scopes, live) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passArrayJsValueToWasm0(live, wasm.__wbindgen_export);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export5(ptr1, len1);
+        wasm.__wbindgen_export3(ptr1, len1 * 4, 4);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.live_scopes(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(live_scopes, "live_scopes");
+function lockdown_allows(newest, since, mark, name) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val3 = +(isLikeNone(since) ? 0 : since);
+    const val4 = +(isLikeNone(mark) ? 0 : mark);
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(newest, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.lockdown_allows(retptr, ptr0, len0, !isLikeNone(since), val3, !isLikeNone(mark), val4, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(lockdown_allows, "lockdown_allows");
+function lockdown_mark(newest, since, mark) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +(isLikeNone(since) ? 0 : since);
+    const val3 = +(isLikeNone(mark) ? 0 : mark);
+    const ptr0 = passStringToWasm0(newest, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.lockdown_mark(retptr, ptr0, len0, !isLikeNone(since), val2, !isLikeNone(mark), val3);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(lockdown_mark, "lockdown_mark");
+function lockdown_state(newest, since, mark) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +(isLikeNone(since) ? 0 : since);
+    const val3 = +(isLikeNone(mark) ? 0 : mark);
+    const ptr0 = passStringToWasm0(newest, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.lockdown_state(retptr, ptr0, len0, !isLikeNone(since), val2, !isLikeNone(mark), val3);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(lockdown_state, "lockdown_state");
+function may_grant(newest, since, mark, seen) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +(isLikeNone(since) ? 0 : since);
+    const val3 = +(isLikeNone(mark) ? 0 : mark);
+    const val4 = +seen;
+    const ptr0 = passStringToWasm0(newest, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.may_grant(retptr, ptr0, len0, !isLikeNone(since), val2, !isLikeNone(mark), val3, val4);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(may_grant, "may_grant");
+function may_refresh(expires_at, now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.may_refresh(retptr, expires_at, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(may_refresh, "may_refresh");
+function mcp_input_required(result_json) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.mcp_input_required(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(mcp_input_required, "mcp_input_required");
+function motif_for_binding(name) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.motif_for_binding(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(motif_for_binding, "motif_for_binding");
+function motif_status_for(registry_json, manifest_list, scopes) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passStringToWasm0(registry_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passArrayJsValueToWasm0(manifest_list, wasm.__wbindgen_export);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export5(ptr1, len1);
+        wasm.__wbindgen_export3(ptr1, len1 * 4, 4);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.motif_status_for(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(motif_status_for, "motif_status_for");
+function normalise_email(raw) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(raw, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.normalise_email(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(normalise_email, "normalise_email");
+function owner_code_kind(typed) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(typed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.owner_code_kind(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(owner_code_kind, "owner_code_kind");
+function owner_subject(owner_id) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.owner_subject(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(owner_subject, "owner_subject");
+function owner_totp_source(deploy_fingerprint, live_replaces) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = isLikeNone(deploy_fingerprint) ? 0 : passStringToWasm0(deploy_fingerprint, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = isLikeNone(live_replaces) ? 0 : passStringToWasm0(live_replaces, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.owner_totp_source(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(owner_totp_source, "owner_totp_source");
+function panel_outcome(input_json, policy_json) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.panel_outcome(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(panel_outcome, "panel_outcome");
+function pending_expired(created_at, now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.pending_expired(retptr, created_at, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(pending_expired, "pending_expired");
+function plan_page(tier_name, blocks_json, live, registry_json) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+      ptr0 = passStringToWasm0(tier_name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(blocks_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passArrayJsValueToWasm0(live, wasm.__wbindgen_export);
+      len2 = WASM_VECTOR_LEN;
+      ptr3 = passStringToWasm0(registry_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr3) {
+        wasm.__wbindgen_export3(ptr3, len3 * 1, 1);
+      }
+      if (ptr2) {
+        wasm.__wbindgen_export5(ptr2, len2);
+        wasm.__wbindgen_export3(ptr2, len2 * 4, 4);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.plan_page(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(plan_page, "plan_page");
+function public_scopes() {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.public_scopes(retptr);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(public_scopes, "public_scopes");
+function read_retry(request_state, input_responses_json) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(request_state, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(input_responses_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.read_retry(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(read_retry, "read_retry");
+function registry_apply(registry_json, motif, event_json, now, policy_json) {
+  let deferred6_0;
+  let deferred6_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val5 = +now;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+      ptr0 = passStringToWasm0(registry_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(motif, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(event_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+      ptr3 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr3) {
+        wasm.__wbindgen_export3(ptr3, len3 * 1, 1);
+      }
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.registry_apply(retptr, ptr0, len0, ptr1, len1, ptr2, len2, val5, ptr3, len3);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred6_0 = r0;
+    deferred6_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred6_0, deferred6_1, 1);
+  }
+}
+__name(registry_apply, "registry_apply");
+function resolve_view(manifests2, scopes, uri) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passArrayJsValueToWasm0(manifests2, wasm.__wbindgen_export);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(uri, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export5(ptr0, len0);
+        wasm.__wbindgen_export3(ptr0, len0 * 4, 4);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.resolve_view(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(resolve_view, "resolve_view");
+function retention_cutoff(record, now) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +now;
+    const ptr0 = passStringToWasm0(record, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.retention_cutoff(retptr, ptr0, len0, val2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(retention_cutoff, "retention_cutoff");
+function sign_in_link_state(created_at, used, now, lifetimes_json) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +created_at;
+    const val3 = +used;
+    const val4 = +now;
+    const ptr0 = passStringToWasm0(lifetimes_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.sign_in_link_state(retptr, val2, val3, val4, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(sign_in_link_state, "sign_in_link_state");
+function signing_input(claims_json, kid) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(claims_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(kid, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.signing_input(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(signing_input, "signing_input");
+function snapshot_use(read_at, last_attempt_at, now, policy_json) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +(isLikeNone(read_at) ? 0 : read_at);
+    const val3 = +(isLikeNone(last_attempt_at) ? 0 : last_attempt_at);
+    const val4 = +now;
+    const ptr0 = passStringToWasm0(policy_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.snapshot_use(retptr, !isLikeNone(read_at), val2, !isLikeNone(last_attempt_at), val3, val4, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(snapshot_use, "snapshot_use");
+function split(signed) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(signed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.split(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(split, "split");
+function split_access_assertion(token) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(token, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.split_access_assertion(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(split_access_assertion, "split_access_assertion");
+function split_scope_request(scope) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    var ptr0 = isLikeNone(scope) ? 0 : passStringToWasm0(scope, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    var len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.split_scope_request(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(split_scope_request, "split_scope_request");
+function subject_candidate_cutoff(now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.subject_candidate_cutoff(retptr, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(subject_candidate_cutoff, "subject_candidate_cutoff");
+function subject_forgettable(subject_id, owner_id, created_at, granted, ended, now) {
+  let deferred7_0;
+  let deferred7_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val5 = +created_at;
+    const val6 = +now;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+      ptr0 = passStringToWasm0(subject_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passArrayF64ToWasm0(granted, wasm.__wbindgen_export);
+      len2 = WASM_VECTOR_LEN;
+      ptr3 = passArrayF64ToWasm0(ended, wasm.__wbindgen_export);
+      len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr3) {
+        wasm.__wbindgen_export3(ptr3, len3 * 8, 8);
+      }
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 8, 8);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.subject_forgettable(retptr, ptr0, len0, ptr1, len1, val5, ptr2, len2, ptr3, len3, val6);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred7_0 = r0;
+    deferred7_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred7_0, deferred7_1, 1);
+  }
+}
+__name(subject_forgettable, "subject_forgettable");
+function subject_id_from_digest(digest) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passArray8ToWasm0(digest, wasm.__wbindgen_export);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.subject_id_from_digest(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(subject_id_from_digest, "subject_id_from_digest");
+function subject_kind(subject_id, owner_id) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passStringToWasm0(subject_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = isLikeNone(owner_id) ? 0 : passStringToWasm0(owner_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export3(ptr0, len0 * 1, 1);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.subject_kind(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(subject_kind, "subject_kind");
+function subject_live_grant_cutoff(now) {
+  let deferred1_0;
+  let deferred1_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    __wbg_call_guard();
+    wasm.subject_live_grant_cutoff(retptr, now);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred1_0 = r0;
+    deferred1_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+  }
+}
+__name(subject_live_grant_cutoff, "subject_live_grant_cutoff");
+function switch_lockdown(newest, since, mark, on) {
+  let deferred5_0;
+  let deferred5_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const val2 = +(isLikeNone(since) ? 0 : since);
+    const val3 = +(isLikeNone(mark) ? 0 : mark);
+    const val4 = +on;
+    const ptr0 = passStringToWasm0(newest, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.switch_lockdown(retptr, ptr0, len0, !isLikeNone(since), val2, !isLikeNone(mark), val3, val4);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred5_0 = r0;
+    deferred5_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+  }
+}
+__name(switch_lockdown, "switch_lockdown");
+function view_digest(html) {
+  let deferred2_0;
+  let deferred2_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    const ptr0 = passStringToWasm0(html, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    __wbg_call_guard();
+    wasm.view_digest(retptr, ptr0, len0);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred2_0 = r0;
+    deferred2_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred2_0, deferred2_1, 1);
+  }
+}
+__name(view_digest, "view_digest");
+function visible_tools(manifests2, scopes) {
+  let deferred3_0;
+  let deferred3_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1;
+    try {
+      ptr0 = passArrayJsValueToWasm0(manifests2, wasm.__wbindgen_export);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export5(ptr0, len0);
+        wasm.__wbindgen_export3(ptr0, len0 * 4, 4);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.visible_tools(retptr, ptr0, len0, ptr1, len1);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred3_0 = r0;
+    deferred3_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred3_0, deferred3_1, 1);
+  }
+}
+__name(visible_tools, "visible_tools");
+function visible_tools_available(manifest_list, registry_json, scopes) {
+  let deferred4_0;
+  let deferred4_1;
+  try {
+    const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+      ptr0 = passArrayJsValueToWasm0(manifest_list, wasm.__wbindgen_export);
+      len0 = WASM_VECTOR_LEN;
+      ptr1 = passStringToWasm0(registry_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len1 = WASM_VECTOR_LEN;
+      ptr2 = passStringToWasm0(scopes, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+      if (ptr2) {
+        wasm.__wbindgen_export3(ptr2, len2 * 1, 1);
+      }
+      if (ptr1) {
+        wasm.__wbindgen_export3(ptr1, len1 * 1, 1);
+      }
+      if (ptr0) {
+        wasm.__wbindgen_export5(ptr0, len0);
+        wasm.__wbindgen_export3(ptr0, len0 * 4, 4);
+      }
+      throw e;
+    }
+    __wbg_call_guard();
+    wasm.visible_tools_available(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+    var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+    deferred4_0 = r0;
+    deferred4_1 = r1;
+    return getStringFromWasm0(r0, r1);
+  } finally {
+    wasm.__wbindgen_add_to_stack_pointer(16);
+    __wbg_call_guard();
+    wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+  }
+}
+__name(visible_tools_available, "visible_tools_available");
+function __wbg_get_imports() {
+  const import0 = {
+    __proto__: null,
+    __wbg___wbindgen_string_get_7ce8eee7fd327545: /* @__PURE__ */ __name(function(arg0, arg1) {
+      const obj = arg1;
+      const ret = typeof obj === "string" ? obj : void 0;
+      var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+      var len1 = WASM_VECTOR_LEN;
+      getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+      getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
+    }, "__wbg___wbindgen_string_get_7ce8eee7fd327545"),
+    __wbg___wbindgen_throw_4c88d8bf264fd984: /* @__PURE__ */ __name(function(arg0, arg1) {
+      throw new Error(getStringFromWasm0(arg0, arg1));
+    }, "__wbg___wbindgen_throw_4c88d8bf264fd984"),
+    __wbindgen_init_externref_table: /* @__PURE__ */ __name(function() {
+      const table = wasm.__wbindgen_externrefs;
+      table.set(0, void 0);
+      table.set(1024, void 0);
+      table.set(1025, null);
+      table.set(1026, true);
+      table.set(1027, false);
+    }, "__wbindgen_init_externref_table")
+  };
+  return {
+    __proto__: null,
+    "./counterpoint_wasm_bg.js": import0
+  };
+}
+__name(__wbg_get_imports, "__wbg_get_imports");
+function __wbg_call_guard() {
+  if (__wbg_reinit_scheduled) {
+    __wbg_reset_state();
+    return;
+  }
+}
+__name(__wbg_call_guard, "__wbg_call_guard");
+var __wbg_instance_id = 0;
+var BoundFinalization = typeof FinalizationRegistry === "undefined" ? { register: /* @__PURE__ */ __name(() => {
+}, "register"), unregister: /* @__PURE__ */ __name(() => {
+}, "unregister") } : new FinalizationRegistry(({ ptr, instance }) => {
+  if (instance === __wbg_instance_id) wasm.__wbg_bound_free(ptr, 1);
+});
+var KeysFinalization = typeof FinalizationRegistry === "undefined" ? { register: /* @__PURE__ */ __name(() => {
+}, "register"), unregister: /* @__PURE__ */ __name(() => {
+}, "unregister") } : new FinalizationRegistry(({ ptr, instance }) => {
+  if (instance === __wbg_instance_id) wasm.__wbg_keys_free(ptr, 1);
+});
+var ManifestFinalization = typeof FinalizationRegistry === "undefined" ? { register: /* @__PURE__ */ __name(() => {
+}, "register"), unregister: /* @__PURE__ */ __name(() => {
+}, "unregister") } : new FinalizationRegistry(({ ptr, instance }) => {
+  if (instance === __wbg_instance_id) wasm.__wbg_manifest_free(ptr, 1);
+});
+function addToExternrefTable0(obj) {
+  const idx = wasm.__wbindgen_export4();
+  wasm.__wbindgen_externrefs.set(idx, obj);
+  return idx;
+}
+__name(addToExternrefTable0, "addToExternrefTable0");
+function _assertClass(instance, klass) {
+  if (!(instance instanceof klass)) {
+    throw new Error(`expected instance of ${klass.name}`);
+  }
+}
+__name(_assertClass, "_assertClass");
+var cachedDataViewMemory0 = null;
+function getDataViewMemory0() {
+  if (cachedDataViewMemory0 === null || cachedDataViewMemory0.buffer.detached === true || cachedDataViewMemory0.buffer.detached === void 0 && cachedDataViewMemory0.buffer !== wasm.memory.buffer) {
+    cachedDataViewMemory0 = new DataView(wasm.memory.buffer);
+  }
+  return cachedDataViewMemory0;
+}
+__name(getDataViewMemory0, "getDataViewMemory0");
+var cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+  if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+    cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+  }
+  return cachedFloat64ArrayMemory0;
+}
+__name(getFloat64ArrayMemory0, "getFloat64ArrayMemory0");
+function getStringFromWasm0(ptr, len) {
+  ptr = ptr >>> 0;
+  return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+__name(getStringFromWasm0, "getStringFromWasm0");
+var cachedUint8ArrayMemory0 = null;
+function getUint8ArrayMemory0() {
+  if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
+    cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
+  }
+  return cachedUint8ArrayMemory0;
+}
+__name(getUint8ArrayMemory0, "getUint8ArrayMemory0");
+function isLikeNone(x) {
+  return x === void 0 || x === null;
+}
+__name(isLikeNone, "isLikeNone");
+function passArray8ToWasm0(arg, malloc) {
+  const ptr = malloc(arg.length * 1, 1) >>> 0;
+  getUint8ArrayMemory0().set(arg, ptr / 1);
+  WASM_VECTOR_LEN = arg.length;
+  return ptr;
+}
+__name(passArray8ToWasm0, "passArray8ToWasm0");
+function passArrayF64ToWasm0(arg, malloc) {
+  const ptr = malloc(arg.length * 8, 8) >>> 0;
+  getFloat64ArrayMemory0().set(arg, ptr / 8);
+  WASM_VECTOR_LEN = arg.length;
+  return ptr;
+}
+__name(passArrayF64ToWasm0, "passArrayF64ToWasm0");
+function passArrayJsValueToWasm0(array, malloc) {
+  const ptr = malloc(array.length * 4, 4) >>> 0;
+  for (let i = 0; i < array.length; i++) {
+    const add = addToExternrefTable0(array[i]);
+    getDataViewMemory0().setUint32(ptr + 4 * i, add, true);
+  }
+  WASM_VECTOR_LEN = array.length;
+  return ptr;
+}
+__name(passArrayJsValueToWasm0, "passArrayJsValueToWasm0");
+function passStringToWasm0(arg, malloc, realloc) {
+  if (realloc === void 0) {
+    const buf = cachedTextEncoder.encode(arg);
+    const ptr2 = malloc(buf.length, 1) >>> 0;
+    getUint8ArrayMemory0().subarray(ptr2, ptr2 + buf.length).set(buf);
+    WASM_VECTOR_LEN = buf.length;
+    return ptr2;
+  }
+  let len = arg.length;
+  let ptr = malloc(len, 1) >>> 0;
+  const mem = getUint8ArrayMemory0();
+  let offset = 0;
+  for (; offset < len; offset++) {
+    const code = arg.charCodeAt(offset);
+    if (code > 127) break;
+    mem[ptr + offset] = code;
+  }
+  if (offset !== len) {
+    if (offset !== 0) {
+      arg = arg.slice(offset);
+    }
+    ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+    const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
+    const ret = cachedTextEncoder.encodeInto(arg, view);
+    offset += ret.written;
+    ptr = realloc(ptr, len, offset, 1) >>> 0;
+  }
+  WASM_VECTOR_LEN = offset;
+  return ptr;
+}
+__name(passStringToWasm0, "passStringToWasm0");
+var __wbg_reinit_scheduled = false;
+var cachedTextDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+cachedTextDecoder.decode();
+var MAX_SAFARI_DECODE_BYTES = 2146435072;
+var numBytesDecoded = 0;
+function decodeText(bytes) {
+  numBytesDecoded += bytes.length;
+  if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
+    cachedTextDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    cachedTextDecoder.decode();
+    numBytesDecoded = bytes.length;
+  }
+  return cachedTextDecoder.decode(bytes);
+}
+__name(decodeText, "decodeText");
+var cachedTextEncoder = new TextEncoder();
+if (!("encodeInto" in cachedTextEncoder)) {
+  cachedTextEncoder.encodeInto = function(arg, view) {
+    const buf = cachedTextEncoder.encode(arg);
+    view.set(buf);
+    return {
+      read: arg.length,
+      written: buf.length
+    };
+  };
+}
+var WASM_VECTOR_LEN = 0;
+var wasmModule;
+var wasmInstance;
+var wasm;
+function __wbg_finalize_init(instance, module) {
+  wasmInstance = instance;
+  wasm = instance.exports;
+  wasmModule = module;
+  cachedDataViewMemory0 = null;
+  cachedFloat64ArrayMemory0 = null;
+  cachedUint8ArrayMemory0 = null;
+  wasm.__wbindgen_start();
+  return wasm;
+}
+__name(__wbg_finalize_init, "__wbg_finalize_init");
+async function __wbg_load(module, imports) {
+  if (typeof Response === "function" && module instanceof Response) {
+    if (!module.ok) {
+      throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+    }
+    if (typeof WebAssembly.instantiateStreaming === "function") {
+      try {
+        return await WebAssembly.instantiateStreaming(module, imports);
+      } catch (e) {
+        const validResponse = expectedResponseType(module.type);
+        if (validResponse && module.headers.get("Content-Type") !== "application/wasm") {
+          console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+        } else {
+          throw e;
+        }
+      }
+    }
+    const bytes = await module.arrayBuffer();
+    return await WebAssembly.instantiate(bytes, imports);
+  } else {
+    const instance = await WebAssembly.instantiate(module, imports);
+    if (instance instanceof WebAssembly.Instance) {
+      return { instance, module };
+    } else {
+      return instance;
+    }
+  }
+  function expectedResponseType(type) {
+    switch (type) {
+      case "basic":
+      case "cors":
+      case "default":
+        return true;
+    }
+    return false;
+  }
+  __name(expectedResponseType, "expectedResponseType");
+}
+__name(__wbg_load, "__wbg_load");
+function initSync(module) {
+  if (wasm !== void 0) return wasm;
+  if (module !== void 0) {
+    if (Object.getPrototypeOf(module) === Object.prototype) {
+      ({ module } = module);
+    } else {
+      console.warn("using deprecated parameters for `initSync()`; pass a single object instead");
+    }
+  }
+  const imports = __wbg_get_imports();
+  if (!(module instanceof WebAssembly.Module)) {
+    module = new WebAssembly.Module(module);
+  }
+  const instance = new WebAssembly.Instance(module, imports);
+  return __wbg_finalize_init(instance, module);
+}
+__name(initSync, "initSync");
+var __wbg_init_promise;
+async function __wbg_init(module_or_path) {
+  if (wasm !== void 0) return wasm;
+  if (__wbg_init_promise === void 0) {
+    __wbg_init_promise = __wbg_init_once(module_or_path);
+    __wbg_init_promise.catch(() => {
+      __wbg_init_promise = void 0;
+    });
+  }
+  return __wbg_init_promise;
+}
+__name(__wbg_init, "__wbg_init");
+async function __wbg_init_once(module_or_path) {
+  if (module_or_path !== void 0) {
+    if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
+      ({ module_or_path } = module_or_path);
+    } else {
+      console.warn("using deprecated parameters for the initialization function; pass a single object instead");
+    }
+  }
+  if (module_or_path === void 0) {
+    module_or_path = new URL("counterpoint_wasm_bg.wasm", import.meta.url);
+  }
+  const imports = __wbg_get_imports();
+  if (typeof module_or_path === "string" || typeof Request === "function" && module_or_path instanceof Request || typeof URL === "function" && module_or_path instanceof URL) {
+    module_or_path = fetch(module_or_path);
+  }
+  const { instance, module } = await __wbg_load(await module_or_path, imports);
+  return __wbg_finalize_init(instance, module);
+}
+__name(__wbg_init_once, "__wbg_init_once");
+
+// ../outside/node_modules/@polyphony/motif-kit/src/counterpoint/src/index.ts
+import wasmModule2 from "./d4b4371d2393b47d329eee6311d572c81cbbd00f-counterpoint_wasm_bg.wasm";
+
+// ../outside/node_modules/@polyphony/motif-kit/src/wasm-runtime/index.ts
+var MALFORMED = Object.freeze({ type: "MalformedInput" });
+var INTERNAL = Object.freeze({ type: "Internal" });
+function deepFreeze(v) {
+  if (v !== null && typeof v === "object" && !Object.isFrozen(v)) {
+    for (const x of Object.values(v)) deepFreeze(x);
+    Object.freeze(v);
+  }
+  return v;
+}
+__name(deepFreeze, "deepFreeze");
+function fail(error) {
+  return Object.freeze({ ok: false, error: deepFreeze(error) });
+}
+__name(fail, "fail");
+function utf8Length(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 128) n += 1;
+    else if (c < 2048) n += 2;
+    else if (c >= 55296 && c <= 56319) {
+      n += 4;
+      i += 1;
+    } else n += 3;
+  }
+  return n;
+}
+__name(utf8Length, "utf8Length");
+function checkText(x, max, overCap, noCap) {
+  if (typeof x !== "string" || !x.isWellFormed()) return MALFORMED;
+  if (max === void 0) return noCap;
+  if (x.length * 3 <= max) return void 0;
+  const len = utf8Length(x);
+  return len <= max ? void 0 : overCap(len);
+}
+__name(checkText, "checkText");
+var Live = class {
+  static {
+    __name(this, "Live");
+  }
+  #runtime;
+  #build;
+  #handle;
+  #generation = -1;
+  constructor(runtime, build) {
+    this.#runtime = runtime;
+    this.#build = build;
+  }
+  /** The handle, rebuilt first if the module was reset since it was made. */
+  get() {
+    if (this.#handle === void 0 || this.#generation !== this.#runtime.generation) {
+      this.#generation = this.#runtime.generation;
+      this.#handle = this.#build();
+    }
+    return this.#handle;
+  }
+};
+var Runtime = class {
+  static {
+    __name(this, "Runtime");
+  }
+  #raw;
+  #generation = 0;
+  limits;
+  constructor(raw) {
+    this.#raw = raw;
+    this.limits = deepFreeze(JSON.parse(raw.limits()));
+  }
+  get generation() {
+    return this.#generation;
+  }
+  live(build) {
+    return new Live(this, build);
+  }
+  /**
+   * Runs one raw call and reads its envelope. A throw (a trap, a stale
+   * handle) resets the module and gives Internal; an answer that isn't an
+   * envelope gives Internal. Never re-throws and never logs.
+   */
+  call(f) {
+    let text;
+    try {
+      text = f();
+    } catch {
+      this.#reset();
+      return fail(INTERNAL);
+    }
+    try {
+      const v = JSON.parse(text);
+      if (v !== null && typeof v === "object") {
+        if (v.ok === true && "value" in v) return Object.freeze({ ok: true, value: deepFreeze(v.value) });
+        if (v.ok === false && v.error !== null && typeof v.error === "object" && typeof v.error.type === "string") {
+          return fail(v.error);
+        }
+      }
+    } catch {
+    }
+    return fail(INTERNAL);
+  }
+  #reset() {
+    try {
+      this.#raw.__wbg_reset_state();
+    } catch {
+    }
+    this.#generation += 1;
+  }
+};
+
+// ../outside/node_modules/@polyphony/motif-kit/src/counterpoint/src/runtime.ts
+var MAX_OF = {
+  manifest: "max_manifest_bytes",
+  claims: "max_signed_claims_bytes",
+  email: "max_email_bytes",
+  scopeRequest: "max_scope_request_bytes",
+  uiResource: "max_ui_resource_bytes",
+  accessAssertion: "max_access_assertion_bytes",
+  accessKeys: "max_access_keys_bytes",
+  pageBlocks: "max_page_blocks_bytes",
+  inputRequired: "max_input_required_bytes",
+  retry: "max_retry_bytes"
+};
+var TOO_LARGE = {
+  manifest: "ManifestTooLarge",
+  claims: "ClaimsTooLarge",
+  email: "EmailTooLong",
+  scopeRequest: "ScopeRequestTooLarge",
+  uiResource: "UiResourceTooLarge",
+  accessAssertion: "AccessAssertionTooLarge",
+  accessKeys: "AccessKeysTooLarge",
+  pageBlocks: "PageBlocksTooLarge",
+  inputRequired: "InputRequiredTooLarge",
+  retry: "RetryTooLarge"
+};
+function fail2(error) {
+  return fail(error);
+}
+__name(fail2, "fail");
+var MALFORMED2 = MALFORMED;
+var Runtime2 = class extends Runtime {
+  static {
+    __name(this, "Runtime");
+  }
+  /**
+   * Why `x` can't be passed into WASM, or undefined: not a string, not
+   * well-formed UTF-16 (a lone surrogate, which encoding would silently
+   * replace), or over Counterpoint's byte limit for `limit` (the same value
+   * Rust would give). With no limit, a well-formed string is accepted. A
+   * named limit whose cap is missing from Rust's limits() fails closed, with
+   * that limit's error, as before FU-351.
+   */
+  check(x, limit) {
+    if (limit === void 0) return checkText(x, void 0, () => INTERNAL, void 0);
+    const tooLarge = TOO_LARGE[limit];
+    const max = this.limits[MAX_OF[limit]];
+    const noCap = typeof x === "string" && max === void 0 ? { type: tooLarge, detail: { len: utf8Length(x) } } : void 0;
+    return checkText(x, max, (len) => ({ type: tooLarge, detail: { len } }), noCap);
+  }
+};
+
+// ../outside/node_modules/@polyphony/motif-kit/src/counterpoint/src/index.ts
+initSync({ module: wasmModule2 });
+var rt = new Runtime2(counterpoint_wasm_exports);
+var CONTRACT_VERSION = rt.limits.contract_version;
+var MAX_FAILED_CODES = rt.limits.max_failed_codes;
+var PENDING_LIFETIME_SECS = rt.limits.pending_lifetime_secs;
+var BACKUP_SET_SIZE = rt.limits.backup_set_size;
+var BACKUP_CODE_CHARS = rt.limits.backup_code_chars;
+var MAX_PAGE_BLOCKS_BYTES = rt.limits.max_page_blocks_bytes;
+var MAX_PANEL_ANSWER_BYTES = rt.limits.max_panel_answer_bytes;
+var MAX_PROBE_TIMEOUT_MS = rt.limits.max_probe_timeout_ms;
+var MAX_INPUT_REQUIRED_BYTES = rt.limits.max_input_required_bytes;
+var MAX_RETRY_BYTES = rt.limits.max_retry_bytes;
+var encoder = new TextEncoder();
+function ok(value) {
+  return Object.freeze({ ok: true, value });
+}
+__name(ok, "ok");
+function firstProblem(...problems) {
+  return problems.find((p) => p !== void 0);
+}
+__name(firstProblem, "firstProblem");
+function isTime(x) {
+  return typeof x === "number";
+}
+__name(isTime, "isTime");
+function stateOf(map, o) {
+  return o !== null && typeof o === "object" ? map.get(o) : void 0;
+}
+__name(stateOf, "stateOf");
+var manifests = /* @__PURE__ */ new WeakMap();
+function makeParsedManifest(manifest, live) {
+  const o = Object.freeze({ manifest: deepFreeze(manifest) });
+  manifests.set(o, live);
+  return o;
+}
+__name(makeParsedManifest, "makeParsedManifest");
+function parseManifest(manifestJson2) {
+  const problem = rt.check(manifestJson2, "manifest");
+  if (problem) return fail2(problem);
+  const live = rt.live(() => new Manifest(manifestJson2));
+  const r = rt.call(() => live.get().status());
+  return r.ok ? ok(makeParsedManifest(r.value, live)) : r;
+}
+__name(parseManifest, "parseManifest");
+var LAST_USED_INTERVAL_SECS = last_used_interval_secs();
+var PEPPER_REFUSED = Object.freeze({ type: "InvalidSubjectPepper" });
+var keySets = /* @__PURE__ */ new WeakMap();
+function makeVerifyingKeys(live, byKid) {
+  const state = Object.freeze({ live, byKid });
+  const o = Object.freeze({
+    /** The key ids, in Counterpoint's order. */
+    kids: /* @__PURE__ */ __name(() => [...byKid.keys()], "kids"),
+    /** The imported Web Crypto keys (non-extractable, verify only). */
+    cryptoKeys: /* @__PURE__ */ __name(() => [...byKid.values()].map((e) => e.cryptoKey), "cryptoKeys")
+  });
+  keySets.set(o, state);
+  return o;
+}
+__name(makeVerifyingKeys, "makeVerifyingKeys");
+async function createVerifyingKeys(issuer, keys) {
+  if (rt.check(issuer) || !Array.isArray(keys)) return fail2(MALFORMED2);
+  const pairs = [];
+  for (const k of keys) {
+    const { kid, publicKey } = k ?? {};
+    if (rt.check(kid) || !(publicKey instanceof Uint8Array) || publicKey.length !== 32) return fail2(MALFORMED2);
+    pairs.push({ kid, bytes: new Uint8Array(publicKey) });
+  }
+  const pairsJson = JSON.stringify(pairs.map((p) => ({ kid: p.kid, public_key: Array.from(p.bytes) })));
+  const live = rt.live(() => new Keys(issuer, pairsJson));
+  const status = rt.call(() => live.get().status());
+  if (!status.ok) return status;
+  const byKid = /* @__PURE__ */ new Map();
+  for (const kid of status.value.kids) {
+    const pair = pairs.find((p) => p.kid === kid);
+    if (pair === void 0) return fail2({ type: "Internal" });
+    try {
+      const cryptoKey = await crypto.subtle.importKey("raw", pair.bytes, "Ed25519", false, ["verify"]);
+      byKid.set(kid, { bytes: pair.bytes, cryptoKey });
+    } catch {
+      return fail2({ type: "Internal" });
+    }
+  }
+  return ok(makeVerifyingKeys(live, byKid));
+}
+__name(createVerifyingKeys, "createVerifyingKeys");
+var checked = /* @__PURE__ */ new WeakMap();
+var LOGGABLE_KID = /^[a-z0-9-]{1,32}$/;
+function loggableKid(v) {
+  return typeof v === "string" && LOGGABLE_KID.test(v) ? v : null;
+}
+__name(loggableKid, "loggableKid");
+function isVerifiedClaims(v) {
+  return typeof v === "object" && v !== null && checked.has(v);
+}
+__name(isVerifiedClaims, "isVerifiedClaims");
+async function verifyClaims(signed, keySet, audience, now) {
+  const keys = stateOf(keySets, keySet);
+  if (keys === void 0 || !isTime(now)) return fail2(MALFORMED2);
+  const problem = firstProblem(rt.check(signed, "claims"), rt.check(audience));
+  if (problem) return fail2(problem);
+  const parts = rt.call(() => split(signed));
+  if (!parts.ok) return parts;
+  const entry = keys.byKid.get(parts.value.kid);
+  if (entry === void 0) {
+    const r2 = rt.call(() => keys.live.get().check_signed_payload(signed, audience, now));
+    return r2.ok ? fail2({ type: "Internal" }) : r2;
+  }
+  let good;
+  try {
+    good = await crypto.subtle.verify("Ed25519", entry.cryptoKey, Uint8Array.from(parts.value.signature), encoder.encode(parts.value.signing_input));
+  } catch {
+    return fail2({ type: "Internal" });
+  }
+  if (!good) return fail2({ type: "BadSignature" });
+  const r = rt.call(() => keys.live.get().check_signed_payload(signed, audience, now));
+  if (!r.ok) return r;
+  const verified = Object.freeze({ claims: deepFreeze(r.value) });
+  checked.set(verified, { signed, keys, audience, now });
+  return ok(verified);
+}
+__name(verifyClaims, "verifyClaims");
+function authorizeCall(manifest, toolName, verified) {
+  const c = stateOf(checked, verified);
+  const live = stateOf(manifests, manifest);
+  if (live === void 0 || c === void 0) return fail2(MALFORMED2);
+  const problem = rt.check(toolName);
+  if (problem) return fail2(problem);
+  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), toolName));
+}
+__name(authorizeCall, "authorizeCall");
+var PROBE = encoder.encode("counterpoint signing key probe");
+
+// ../outside/node_modules/@polyphony/motif-kit/src/logging/index.ts
+var ENVIRONMENTS = ["local", "staging", "production"];
+var COUNT_NAMES = ["items", "hits", "appended", "synced"];
+var ERROR_CLASSES = ["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "DOMException"];
+var INVALID = "invalid";
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+var OPAQUE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+var SUBJECT = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+var CHAT_SUBJECT = "chat";
+var KID = /^[a-z0-9-]{1,32}$/;
+var VERSION = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+var WORD = /^(?:[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)$/;
+var HEX_GROUP = /^[0-9a-fA-F]{1,4}$/;
+var PATH = /^[a-z_][a-z0-9_]{0,31}(?:\[\d{1,4}\]|\.[a-z_][a-z0-9_]{0,31}){0,15}$/;
+var KNOWN = /* @__PURE__ */ new Set(["claims", "request_id", "kid", "motif", "tool", "reason", "status", "duration_ms", "count", "counts", "profile_version"]);
+var str = /* @__PURE__ */ __name((v, re) => typeof v === "string" && re.test(v) ? v : INVALID, "str");
+var orNull = /* @__PURE__ */ __name((v, f) => v === null ? null : f(v), "orNull");
+var int = /* @__PURE__ */ __name((v, min, max) => typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max ? v : INVALID, "int");
+var listed = /* @__PURE__ */ __name((v, list) => typeof v === "string" && list.includes(v) ? v : INVALID, "listed");
+function reasonOf(v, paths) {
+  if (typeof v !== "string" || v.length > 128) return INVALID;
+  const ok2 = v.split(":").every((s) => s === "" || !HEX_GROUP.test(s) && (s.length <= 32 && WORD.test(s) || paths && PATH.test(s)));
+  return ok2 && v !== "" ? v : INVALID;
+}
+__name(reasonOf, "reasonOf");
+function idsOf(claims, verified) {
+  if (claims === null) return { request_id: null, subject: null, grant_id: null };
+  if (!verified(claims)) return { request_id: INVALID, subject: INVALID, grant_id: INVALID };
+  const c = claims.claims;
+  const subject = c.subject === CHAT_SUBJECT ? CHAT_SUBJECT : str(c.subject, SUBJECT);
+  return { request_id: str(c.request, UUID), subject, grant_id: str(c.grant, OPAQUE_ID) };
+}
+__name(idsOf, "idsOf");
+function countsOf(v) {
+  if (v === null || typeof v !== "object") return INVALID;
+  return Object.fromEntries(COUNT_NAMES.map((n) => [n, int(v[n], 0, Number.MAX_SAFE_INTEGER)]));
+}
+__name(countsOf, "countsOf");
+function errorClass(e) {
+  const name = e instanceof Error || typeof DOMException === "function" && e instanceof DOMException ? e.constructor.name : void 0;
+  return ERROR_CLASSES.includes(name ?? "") ? name : "other";
+}
+__name(errorClass, "errorClass");
+function logger(spec) {
+  const environment = listed(spec.environment, ENVIRONMENTS);
+  const names = spec.names ?? [];
+  const paths = spec.paths === true;
+  const verified = spec.verified ?? (() => false);
+  const tools = [...names, "unknown"];
+  const outcomes = [...spec.outcomes, "error"];
+  function line(outcome, fields, extra) {
+    const f = fields ?? {};
+    const out = { request_id: null, worker: spec.worker, environment, outcome: listed(outcome, outcomes) };
+    if ("request_id" in f) out["request_id"] = str(f["request_id"], UUID);
+    if ("claims" in f) Object.assign(out, idsOf(f["claims"], verified), "request_id" in f && f["claims"] === null ? { request_id: out["request_id"] } : {});
+    for (const [k, v] of Object.entries(f)) {
+      if (k === "motif") out[k] = orNull(v, (x) => listed(x, names));
+      else if (k === "tool") out[k] = orNull(v, (x) => listed(x, tools));
+      else if (k === "kid") out[k] = orNull(v, (x) => str(x, KID));
+      else if (k === "reason") out[k] = orNull(v, (x) => reasonOf(x, paths));
+      else if (k === "status") out[k] = orNull(v, (x) => int(x, 100, 599));
+      else if (k === "duration_ms" || k === "count") out[k] = int(v, 0, Number.MAX_SAFE_INTEGER);
+      else if (k === "counts") out[k] = countsOf(v);
+      else if (k === "profile_version") out[k] = orNull(v, (x) => str(x, VERSION));
+    }
+    Object.assign(out, extra);
+    const dropped = Object.keys(f).filter((k) => !KNOWN.has(k)).length;
+    if (dropped > 0) out["dropped"] = dropped;
+    return JSON.stringify(out);
+  }
+  __name(line, "line");
+  return {
+    event: /* @__PURE__ */ __name((outcome, fields) => console.log(line(outcome, fields, {})), "event"),
+    problem: /* @__PURE__ */ __name((outcome, fields) => console.error(line(outcome, fields, {})), "problem"),
+    error: /* @__PURE__ */ __name((e, fields) => console.error(line("error", fields, { error: errorClass(e) })), "error")
+  };
+}
+__name(logger, "logger");
+
+// ../outside/node_modules/@polyphony/motif-kit/src/motif/domain/call.ts
+var MAX_ARGS_BYTES = 64 * 1024;
+var REFUSED = "refused";
+var INVALID_ARGUMENTS = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
+var NOT_FOUND = { kind: "err", code: "not_found", message: "not found" };
+var REFUSAL = { kind: "err", code: "internal", message: REFUSED };
+function utf8Length2(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 128) n += 1;
+    else if (c < 2048) n += 2;
+    else if (c >= 55296 && c <= 56319 && i + 1 < s.length && (s.charCodeAt(i + 1) & 64512) === 56320) {
+      n += 4;
+      i++;
+    } else n += 3;
+  }
+  return n;
+}
+__name(utf8Length2, "utf8Length");
+function callShapeOk(signedClaims, tool, argsJson) {
+  return typeof signedClaims === "string" && typeof tool === "string" && typeof argsJson === "string" && argsJson.length <= MAX_ARGS_BYTES && utf8Length2(argsJson) <= MAX_ARGS_BYTES;
+}
+__name(callShapeOk, "callShapeOk");
+function argsObject(argsJson) {
+  if (!argsJson.isWellFormed() || utf8Length2(argsJson) > MAX_ARGS_BYTES) return void 0;
+  let value;
+  try {
+    value = JSON.parse(argsJson);
+  } catch {
+    return void 0;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return void 0;
+  if (Object.hasOwn(value, "__proto__")) return void 0;
+  return value;
+}
+__name(argsObject, "argsObject");
+function isListedTool(manifest, tool) {
+  return typeof tool === "string" && manifest.tools.some((t) => t.name === tool);
+}
+__name(isListedTool, "isListedTool");
+function refusedFor(reason) {
+  return { result: REFUSAL, outcome: "refused", reason, kid: null };
+}
+__name(refusedFor, "refusedFor");
+var INVALID2 = { result: INVALID_ARGUMENTS, outcome: "invalid_arguments", reason: null, kid: null };
+function claimsRefusal(error) {
+  const kid = error.type === "UnknownKey" ? loggableKid(error.detail) : null;
+  return { result: REFUSAL, outcome: "refused", reason: error.type, kid };
+}
+__name(claimsRefusal, "claimsRefusal");
+function authorizationRefusal(error) {
+  const notListed = error.type === "UnknownTool" || error.type === "InvalidName" && error.detail.kind === "ToolName";
+  if (notListed) return { result: NOT_FOUND, outcome: "not_found", reason: error.type, kid: null };
+  return claimsRefusal(error);
+}
+__name(authorizationRefusal, "authorizationRefusal");
+function toolAnswer(result) {
+  return { result, outcome: result.kind === "ok" ? "ok" : result.code, reason: null, kid: null };
+}
+__name(toolAnswer, "toolAnswer");
+
+// ../outside/node_modules/@polyphony/motif-kit/src/motif/domain/config.ts
+function serves(environment) {
+  return environment === "local" || environment === "staging";
+}
+__name(serves, "serves");
+var KID_RE = /^[a-z0-9-]{1,32}$/;
+var KEY_MEMBERS = /* @__PURE__ */ new Set(["kty", "crv", "kid", "x"]);
+function parseIssuer(value) {
+  return typeof value === "string" && value.length > 0 ? { ok: true, value } : { ok: false, problem: "missing-issuer" };
+}
+__name(parseIssuer, "parseIssuer");
+var B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function key32(x) {
+  if (x.length !== 43) return void 0;
+  const out = new Uint8Array(33);
+  let bits = 0;
+  let acc = 0;
+  let n = 0;
+  for (const ch of x) {
+    const v = B64URL.indexOf(ch);
+    if (v < 0) return void 0;
+    acc = acc << 6 | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[n++] = acc >> bits & 255;
+    }
+    acc &= (1 << bits) - 1;
+  }
+  if (n !== 32 || acc !== 0) return void 0;
+  return out.slice(0, 32);
+}
+__name(key32, "key32");
+function parseKeyConfig(text) {
+  if (typeof text !== "string" || text.length === 0) return { ok: false, problem: "missing-keys" };
+  let set;
+  try {
+    set = text.isWellFormed() ? JSON.parse(text) : void 0;
+  } catch {
+    set = void 0;
+  }
+  if (set === null || typeof set !== "object" || Array.isArray(set)) return { ok: false, problem: "malformed-keys" };
+  const members = Object.keys(set);
+  if (members.length !== 1 || members[0] !== "keys") return { ok: false, problem: "malformed-keys" };
+  const keys = set.keys;
+  if (!Array.isArray(keys)) return { ok: false, problem: "malformed-keys" };
+  if (keys.length === 0) return { ok: false, problem: "empty-key-set" };
+  for (const k of keys) {
+    if (k !== null && typeof k === "object" && Object.hasOwn(k, "d")) return { ok: false, problem: "private-key-member" };
+  }
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const k of keys) {
+    if (k === null || typeof k !== "object" || Array.isArray(k)) return { ok: false, problem: "malformed-keys" };
+    if (Object.keys(k).some((m) => !KEY_MEMBERS.has(m))) return { ok: false, problem: "unexpected-member" };
+    const { kty, crv, kid, x } = k;
+    if (kty !== "OKP" || crv !== "Ed25519") return { ok: false, problem: "not-ed25519" };
+    if (typeof kid !== "string" || !KID_RE.test(kid)) return { ok: false, problem: "bad-kid" };
+    if (seen.has(kid)) return { ok: false, problem: "duplicate-kid" };
+    seen.add(kid);
+    const publicKey = typeof x === "string" ? key32(x) : void 0;
+    if (publicKey === void 0) return { ok: false, problem: "bad-public-key" };
+    out.push({ kid, publicKey });
+  }
+  return { ok: true, value: out };
+}
+__name(parseKeyConfig, "parseKeyConfig");
+
+// ../outside/node_modules/@polyphony/motif-kit/src/motif/shell/motif.ts
+var OUTCOMES = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
+var configs = /* @__PURE__ */ new WeakMap();
+async function buildConfig(domain2, env) {
+  const manifest = parseManifest(JSON.stringify(domain2.manifest(CONTRACT_VERSION)));
+  if (!manifest.ok) return { ok: false, reason: `manifest:${manifest.error.type}` };
+  const trust = env.CADENCE_TRUST ? await env.CADENCE_TRUST.trust() : { issuer: env.CADENCE_ISSUER, keys: env.CADENCE_VERIFYING_KEYS };
+  const issuer = parseIssuer(trust.issuer);
+  if (!issuer.ok) return { ok: false, reason: `config:${issuer.problem}` };
+  const entries = parseKeyConfig(trust.keys);
+  if (!entries.ok) return { ok: false, reason: `config:${entries.problem}` };
+  const keys = await createVerifyingKeys(issuer.value, entries.value);
+  if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}` };
+  return { ok: true, manifest: manifest.value, keys: keys.value };
+}
+__name(buildConfig, "buildConfig");
+function configFor(domain2, env) {
+  let config = configs.get(env);
+  if (config === void 0) {
+    config = buildConfig(domain2, env).catch(() => ({ ok: false, reason: "config:exception" }));
+    configs.set(env, config);
+  }
+  return config;
+}
+__name(configFor, "configFor");
+function manifestJson(domain2) {
+  return JSON.stringify(domain2.manifest(CONTRACT_VERSION));
+}
+__name(manifestJson, "manifestJson");
+async function answer(domain2, env, signed, tool, argsJson, now, who) {
+  if (!callShapeOk(signed, tool, argsJson)) return INVALID2;
+  const s = signed;
+  const t = tool;
+  if (!serves(env.POLYPHONY_ENVIRONMENT)) return refusedFor("environment");
+  const config = await configFor(domain2, env);
+  if (!config.ok) return refusedFor(config.reason);
+  const verified = await verifyClaims(s, config.keys, domain2.motif, now);
+  if (!verified.ok) return claimsRefusal(verified.error);
+  who.claims = verified.value;
+  const allowed = authorizeCall(config.manifest, t, verified.value);
+  if (!allowed.ok) return authorizationRefusal(allowed.error);
+  const args = domain2.parseArgs(t, argsJson);
+  if (!args.ok) return INVALID2;
+  return toolAnswer(await domain2.runTool(args.value, env, verified.value));
+}
+__name(answer, "answer");
+async function handleCall(domain2, env, signed, tool, argsJson) {
+  const started = Date.now();
+  const now = Math.floor(started / 1e3);
+  const manifest = domain2.manifest(CONTRACT_VERSION);
+  const log = logger({ worker: `motif-${domain2.motif}`, environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [domain2.motif, ...manifest.tools.map((t) => t.name)], verified: isVerifiedClaims });
+  const who = { claims: null };
+  let a;
+  let thrown;
+  try {
+    a = await answer(domain2, env, signed, tool, argsJson, now, who);
+  } catch (e) {
+    a = refusedFor("exception");
+    thrown = { e };
+  }
+  const fields = {
+    claims: who.claims,
+    motif: domain2.motif,
+    tool: isListedTool(manifest, tool) ? tool : "unknown",
+    reason: a.reason,
+    kid: a.kid,
+    duration_ms: Date.now() - started
+  };
+  if (thrown === void 0) log.event(a.outcome, fields);
+  else log.error(thrown.e, fields);
+  return JSON.stringify(a.result);
+}
+__name(handleCall, "handleCall");
+
+// src/app.ts
+var domain = {
+  motif: "sample",
+  manifest: /* @__PURE__ */ __name((contract) => ({ motif: "sample", contract, tools: [{ name: "sample.count", description: "Rows stored.", input_schema: { type: "object", properties: {}, additionalProperties: false }, required_scope: "sample:read" }] }), "manifest"),
+  parseArgs: /* @__PURE__ */ __name((_t, json) => argsObject(json) === void 0 ? { ok: false } : { ok: true, value: {} }, "parseArgs"),
+  async runTool() {
+    return { kind: "ok", content: [{ type: "text", text: "x" }] };
+  }
+};
+var App = class extends DurableObject {
+  static {
+    __name(this, "App");
+  }
+  manifest() {
+    return manifestJson(domain);
+  }
+  async call(c, t, a) {
+    return handleCall(domain, this.env, c, t, a);
+  }
+  async sync() {
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS syncs (at INTEGER, body TEXT)");
+    const r = await fetch("https://service.example/items/sync");
+    this.ctx.storage.sql.exec("INSERT INTO syncs VALUES (?,?)", Date.now(), await r.text());
+  }
+  count() {
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS syncs (at INTEGER, body TEXT)");
+    return this.ctx.storage.sql.exec("SELECT count(*) n, max(body) b FROM syncs").one();
+  }
+  tables() {
+    return this.ctx.storage.sql.exec("SELECT name FROM sqlite_master").toArray().map((r) => r.name);
+  }
+  async evil() {
+    try {
+      const r = await fetch("https://evil.example/");
+      return r.status;
+    } catch (e) {
+      return "threw " + e;
+    }
+  }
+  envKeys() {
+    return Object.keys(this.env);
+  }
+  async ownAlarm() {
+    try {
+      await this.ctx.storage.setAlarm(Date.now() + 1e3);
+      return "alarm set";
+    } catch (e) {
+      return "threw " + e;
+    }
+  }
+};
+var app_default = {};
+export {
+  App,
+  app_default as default
+};
+//# sourceMappingURL=app.js.map
