@@ -22,3 +22,4 @@ group: "2026-12-13 Repertoire"
 - **Caps** (numbers in config, D-06): Proposals per Grant per day, open Proposals in total, Shelves, Sketches per Shelf, bytes per Shelf. Past a cap the Tool refuses; nothing queues.
 *Why:* readers get the whole published library; the only path to public text runs through the Owner's second factor and the Owner's own reading of the exact words.
 *Alternatives:* a separate agent Subject kind with its own grantable Scopes (cleaner, but a change to Fermata and D-10 for one Motif; FU-713 if a second Motif wants it); Visitors' agents proposing in v1 (the largest poisoning and moderation surface, for a library that has no readers yet; FU-708); auto-publish after a reviewer agent approves (puts words under the Owner's name without the Owner).
+*Amended 2026-12-22 by D-401:* `repertoire.proposals` names known Themes only and counts new ones.

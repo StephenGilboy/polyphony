@@ -22,7 +22,7 @@ paths:
   - development/threat-model.md
   - GLOSSARY.md
 depends_on: [REP-0005, REP-0007]
-decisions: [D-344, D-345, D-346, D-347, D-349, D-352]
+decisions: [D-344, D-345, D-346, D-347, D-349, D-352, D-401]
 blocked_by_oq: []
 acceptance:
   - "Given published Lessons, when repertoire.themes is called, then it lists the Themes on the Lessons the caller may see, most used first and then by name, followed by any configured Themes and security Themes no such Lesson uses, each once"
@@ -32,7 +32,7 @@ acceptance:
   - "Given that Proposal is approved, when repertoire.themes is next called by a caller who may see the Lesson, then the Theme is listed, and later Proposals using it are not marked"
   - "Given the only Lesson with a Theme is withdrawn, when repertoire.themes is next called, then the Theme is gone unless the config names it"
   - "Given a search filtered by a Theme that is on no Lesson the caller may see, then the answer is the empty page"
-  - "Given a Library config written before this story, when read, then it is accepted unchanged, and its themes are the starting Themes; themes may now be empty or left out"
+  - "Given a Library config written before this story, when read, then it is accepted unchanged, a Proposal with only configured Themes is judged as before, and its themes are the starting Themes; themes may now be empty or left out"
   - "Given no published Lessons and several Proposals with close new Themes, when they are imported together or shown in one approval form, then each is marked as close to the others"
   - "Given a Theme that only non-public Lessons use and the config doesn't name, when the Owner is asked to publish or widen a Lesson with it, then the form says it is not on any public Lesson yet"
   - "A live check on staging sees a Visitor's repertoire.themes hold the public seed Lessons' Themes, each once, in the order the Lessons give"
@@ -43,14 +43,16 @@ security:
   - "Given a Theme that names a security control, or holds every word of a configured security Theme, respelled, with or without its hyphens, or with words added, when the Proposal is classified, then it is flagged and needs the Owner's security tick"
   - "Given a Theme used only by Lessons a caller can't see, when that caller lists Themes or filters by it, then every answer is the one an unused Theme gives (D-352)"
 tasks:
-  - see the plan
+  - "PR 1: the list comes from published Lessons - the Theme query, repertoire.themes, the search filter, the live check"
+  - "PR 2: new Themes are marked - closeness, the forms, the framed Proposal, the import and list answers"
+  - "PR 3: new Themes are allowed - nets, word limit, security flag, optional starting Themes, deploy check, docs"
 ---
 
 ## Intent
 The Library's topics come from the Lessons the Owner publishes, not from a list guessed in advance. An agent reuses a Theme that fits or suggests a new one, and a new one joins the list only when the Owner publishes the Lesson that carries it. The Themes that act as a safety check stay the Owner's fixed config.
 
 ## Notes
-The Owner asked for this on 2026-12-22: a ready-made list assumes the lessons are known in advance. It amends D-344 and D-349, which chose a configured vocabulary over free tags because of search noise and keyword stuffing; the plan answers both.
+The Owner asked for this on 2026-12-22: a ready-made list assumes the lessons are known in advance. D-401 amends D-344, D-345 and D-349. D-344 chose a configured vocabulary over free tags because of search noise and keyword stuffing; the plan answers both.
 
 ## Out of scope
-Merging or renaming Themes once Lessons use them (a follow-up). Agents' `propose` (REP-0004), which gets these rules through the same core check.
+Merging or renaming Themes once Lessons use them (FU-866). Agents' `propose` (REP-0004), which gets these rules through the same core check.
