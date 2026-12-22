@@ -375,6 +375,6 @@ Fugue's words (D-110 to D-119).
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
-| **Targeted run** | A gate run whose plan names the script suites to run, instead of all or none of them (PLAT-0023). The local gate's summary line says `targeted`. |
+| **Targeted run** | A gate run that also runs some of the script suites, not all: the ones that read the release files or runbooks a change touches (D-403). The local gate's summary line says `targeted`. |
 | **a11y testkit** | `edge/packages/a11y-testkit`: the shared Playwright, axe and screen reader checks that prove D-120's bar for every registered page and view (D-121). |
 | **Accessibility pass** | The Reviewer's check of what tools can't judge, from `development/review/accessibility.md` (D-125). |

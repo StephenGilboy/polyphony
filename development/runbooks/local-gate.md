@@ -10,9 +10,16 @@ development/scripts/local-gate.sh --full     # everything
 development/scripts/local-gate.sh --fast     # any check.sh flags pass through
 ```
 
-By default it plans the run the way pull request CI does (D-362): `main`'s copy of `development/scripts/affected.py` (never your branch's), against the merge base of `HEAD` with `origin/main` (fetched first). It says what it planned, for example `local-gate: affected run: crates fermata; edge workers/fermata`. A change to the gate's scripts, a lockfile, infra or a workflow plans a full run, and so does anything the plan can't be made for (no `origin/main`, a shallow clone, an `affected.py` error), with the reason. `main` still runs everything before a deploy.
+By default it plans the run the way pull request CI does (D-362): `main`'s copy of `development/scripts/affected.py` (never your branch's), against the merge base of `HEAD` with `origin/main` (fetched first). It says what it planned, for example `local-gate: affected run: crates fermata; edge workers/fermata`.
 
-It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`; `targeted` when the plan also names script suites; `full`; or `partial` for `--only`/`--fast`):
+- **A targeted run** (D-403): a change to release files (the deploy, environment, bootstrap, repo-settings, infra and Lockdown scripts, the live checks, `infra/`, an edited Wrangler config, or `deploy.yml`, `drift.yml`, `live-nightly.yml` or `state-rotate.yml`) or to a runbook also runs the script suites that read them, and the crates and edge packages that read the changed file. Release files take about 17 minutes, runbooks about 1.
+- **A full run:** a change to the gate's own scripts, any other workflow, a lockfile or `package.json` at any depth, an added or deleted Wrangler config, or anything the rules don't place. So does a plan that can't be made (no `origin/main`, a shallow clone, an `affected.py` error), with the reason.
+
+Pull request CI and `main`'s check narrow the same way. The suites a targeted run skips next run in the nightly full run, and on the exact commit before production (D-363). Staging deploys on the push, so a break in one of them can be on staging until the nightly.
+
+If the `affected` suite says a suite or member reads an area that wouldn't select it, add the suite to that area's row in `AREAS` (`affected.py`), or give the read a reason in `ACCEPTED_READS`.
+
+It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`, `targeted`, `full`, or `partial` for `--only`/`--fast`):
 
 ```text
 local-gate: affected 6.1 min passed at suites head abc1234 started 2026-12-15T01:55:00Z

@@ -10,7 +10,8 @@ plan: classifies every path the change touches (git diff of merge-base(BASE,
 HEAD)..HEAD, renames as delete plus add) and prints a plan as JSON:
   {"mode": "full", "reasons": [...]}
   {"mode": "affected", "crates": [...], "edge": [...], "paths": [[path, class, reason], ...]}
-"affected" with both lists empty is a docs-only change. --mode-only stops
+"affected" with both lists empty is a docs-only change. A change to a release
+file or a runbook gives a targeted plan (below). --mode-only stops
 after the path classes (no cargo) and leaves the lists out. Anything it can't
 place, and any error, gives "full". CI runs the base commit's copy of this
 file, so a pull request can't change the rules it is judged by.
@@ -24,7 +25,11 @@ problem, if the plan is not exactly that shape.
 A targeted plan (PLAT-0023, D-403) is an affected plan with two more keys:
 "suites", the suite files to run (under development/scripts/tests/), and
 "release", true when they need infra, shellcheck and the WASM build. Without
-them no suite runs. `plan` doesn't write them yet.
+them no suite runs. AREAS says which paths give one and which suites they
+run; the crates and edge packages that read a changed release file or runbook
+are found by following paths and imports (Reach). tests/affected holds the
+drift test: a suite or member that reaches an area without being selected by
+it fails there.
 
 Members are keyed crate:<name> and edge:<dir> (edge:packages/counterpoint):
 the Rust crate counterpoint and the edge package counterpoint are two things.
@@ -55,6 +60,7 @@ FULL, CRATE, EDGE, DOCS = "full", "crate", "edge", "docs"
 # This tree's `read` and check.sh accept a plan that names suites. main's
 # planner looks for this line in a branch's copy before it names any.
 READS_SUITES = 1
+DECLARES_SUITES = re.compile(r"^READS_SUITES = 1$", re.M)
 
 # Whole-gate paths besides every root-level file and every edge/ root file:
 # what configures the whole workspace, the gate itself, infra, and the parts
@@ -93,6 +99,9 @@ DOCS_FILES = (
 # manager config inside a member reaches beyond it (the hygiene suite checks
 # every lockfile is covered).
 DEPENDENCY_FILES = ("Cargo.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", ".npmrc", ".pnpmfile.cjs")
+# These too keep a file out of the areas below, at any depth (infra/spikes
+# has its own lockfiles; the workspace suite looks for the version files).
+NEVER_IN_AREA = DEPENDENCY_FILES + (".terraform.lock.hcl", "package.json", ".nvmrc", ".tool-versions")
 # Docs a member's own tests read: a change to one checks that member (and its
 # dependents) and nothing else. The real-repo self-check in
 # tests/affected/cases.py fails if a member names one of the root docs and
@@ -108,9 +117,108 @@ ACCEPTED_SUITE_READS = {
         "without its runbook is caught on main"
     ),
 }
-# An edge member's own config, read by the deploy and environment scripts.
 SUITES = "development/scripts/tests/"
-EDGE_CONFIG = ("package.json", "wrangler*.json", "wrangler*.jsonc", "wrangler*.json5")
+# An edge member's own config, read by the deploy and environment scripts.
+WRANGLER = ("wrangler*.json", "wrangler*.jsonc", "wrangler*.json5")
+EDGE_CONFIG = ("package.json",) + WRANGLER
+
+# ------------------------------------------------------------ areas (D-403)
+
+RELEASE, RUNBOOK = "release", "runbook"
+RELEASE_DIRS = ("deploy", "environments", "bootstrap", "repo-settings", "infra", "lockdown")
+
+
+@dataclass(frozen=True)
+class Area:
+    """Paths whose change runs the suites that read them, not every suite."""
+
+    prefixes: tuple[str, ...]
+    files: tuple[str, ...]
+    suites: tuple[str, ...]
+
+
+# Every targeted run also runs this suite: it holds the drift test.
+DRIFT_SUITE = "affected/affected.test.sh"
+AREAS = {
+    RUNBOOK: Area(
+        prefixes=("development/runbooks/",),
+        files=(),
+        suites=("runbook-check/runbook-check.test.sh", "numbers/numbers.test.sh", "backlog-lint/backlog-lint.test.sh"),
+    ),
+    # One area, not one per folder: these scripts import each other.
+    RELEASE: Area(
+        prefixes=(
+            *(f"development/scripts/{d}/" for d in RELEASE_DIRS),
+            *(f"{SUITES}{d}/" for d in (*RELEASE_DIRS, "live", "self-hosting", "workflow-policy")),
+            "development/live/",
+            "infra/",
+        ),
+        files=(
+            "development/self-hosting.md",
+            # The release workflows. check.yml decides what CI runs, so it
+            # and every other workflow still run everything.
+            ".github/workflows/deploy.yml",
+            ".github/workflows/drift.yml",
+            ".github/workflows/live-nightly.yml",
+            ".github/workflows/state-rotate.yml",
+        ),
+        suites=(
+            "bootstrap/bootstrap.test.sh",
+            "deploy/deploy.test.sh",
+            "deploy/full-check.test.sh",
+            "deploy/state-rotate.test.sh",
+            "environments/environments.test.sh",
+            "hygiene/repo.test.sh",
+            "infra/infra.test.sh",
+            "live/live.test.sh",
+            "lockdown/lockdown.test.sh",
+            "merge-lane/merge-lane.test.sh",
+            "merge/reach.test.sh",
+            "owner-name-check/owner-name-check.test.sh",
+            "repo-settings/repo-settings.test.sh",
+            "runbook-check/runbook-check.test.sh",
+            "self-hosting/self-hosting.test.sh",
+            "workflow-policy/workflow-policy.test.sh",
+        ),
+    ),
+}
+# Members that read every Worker's Wrangler config through a directory listing,
+# which Reach can't see. The drift test looks for new ones.
+WRANGLER_LISTERS = {
+    "edge:packages/backup": "vitest.config.ts reads each Worker's stores",
+    "edge:workers/cadence": "test/node/{public_chat_binding,registry_binding}.test.ts read each Worker's config",
+    "edge:workers/fermata": "test/node/repo.test.ts reads each Worker's config",
+}
+# Scripts outside the release area that may name a member's file without a
+# change to it running everything: its member and the release suites cover it.
+RELEASE_READERS = {
+    "development/scripts/lib/workflow-policy.mjs": "its checks are the workflow-policy suite and the workflows step",
+    "development/scripts/lib/merge_reach.py": "its checks over this repository are merge/reach.test.sh",
+    "development/scripts/lib/merge_rules.py": "a list of path patterns; it never opens the file",
+    "development/scripts/lib/merge_lane.py": "a list of path patterns; it never opens the file",
+}
+# ... and one that does so for bare names only: files it makes in throwaway
+# repositories. A path it takes from the repo root still counts as a read.
+FIXTURE_NAMES = {f"{SUITES}merge/merge.test.sh": "names of files it writes in scratch repositories"}
+# Scripts that hold paths as a table or patterns and don't open what they
+# name, so a reader of one doesn't read those paths (Reach stops there).
+PATH_TABLES = {
+    "development/scripts/affected.py": "this file: the classes and areas",
+    "development/scripts/review-map.py": "which files a reviewer reads first",
+    "development/scripts/lib/merge_rules.py": "which paths a fix PR may change",
+    "development/scripts/lib/merge_lane.py": "which paths need the Owner",
+    f"{SUITES}hygiene/hygiene-check.mjs": "which paths need an owner; its run over this repository is hygiene/repo.test.sh",
+}
+# Reads that select nothing, each (reader, file) pair with its reason: most go
+# through a step that runs whenever the file changes. Anything else the same
+# reader starts to read still counts.
+ACCEPTED_READS = {
+    ("development/scripts/check.sh", "development/scripts/infra/gate-infra.sh"): "the infra step, which a release plan runs",
+    ("development/scripts/check.sh", "development/scripts/runbook-check.py"): "the backlog step, which always runs",
+    ("development/scripts/lib/workflow-policy.mjs", "development/scripts/deploy/lib/config.mjs"): "the workflows step, which always runs",
+    ("development/scripts/lib/workflow-policy.mjs", "development/scripts/deploy/require-full-check.sh"): "the workflows step, which always runs",
+    (f"{SUITES}self-hosting/self-hosting.test.sh", "development/runbooks/bootstrap.md"): "a link it looks for in the guide; it doesn't open the runbook",
+}
 
 
 @dataclass
@@ -121,16 +229,42 @@ class Workspace:
     edge: dict[str, str] = field(default_factory=dict)  # dir (packages/x) -> package name
     deps: dict[str, set[str]] = field(default_factory=dict)  # member -> members it depends on
     script_reads: set[str] = field(default_factory=set)  # tracked files the gate's scripts name
+    beyond_release: set[str] = field(default_factory=set)  # those of them a script outside the release area names
+    reach: Reach | None = None  # who reads what, followed; None with path classes only
     suites: set[str] = field(default_factory=set)  # suite files, as <dir>/<name>.test.sh
+    reads_suites: bool = False  # this tree's gate reads a plan that names suites
     problems: list[str] = field(default_factory=list)  # reasons the graph can't be trusted
 
     def crate_by_dir(self) -> dict[str, str]:
         return {d: n for n, d in self.crates.items()}
 
 
-def classify(path: str, ws: Workspace) -> tuple[str, str | None, str]:
-    """(class, member or None, reason) for one changed path; first match wins."""
-    if path in ws.script_reads:
+def area_of(path: str) -> str | None:
+    """The area a path outside the members lies in, or None."""
+    if path.rsplit("/", 1)[-1] in NEVER_IN_AREA:
+        return None
+    for name, a in AREAS.items():
+        if path in a.files or path.startswith(a.prefixes):
+            return name
+    return None
+
+
+def is_release_script(path: str) -> bool:
+    """A script whose own checks all run on a release change."""
+    if path.startswith(SUITES):
+        d = path[len(SUITES):].split("/")[0]
+        rows = {x.split("/")[0] for x in (*AREAS[RELEASE].suites, DRIFT_SUITE)}
+        return area_of(path) == RELEASE or (d in rows and d not in ("merge", "hygiene")) or path[len(SUITES):] in AREAS[RELEASE].suites
+    return area_of(path) == RELEASE or path in RELEASE_READERS
+
+
+def classify(path: str, ws: Workspace, moved: bool = False) -> tuple[str, str | None, str]:
+    """(class, member or None, reason) for one changed path; first match wins.
+    moved: the change adds or deletes it."""
+    area = area_of(path)
+    if area:
+        return area, None, f"{'a runbook' if area == RUNBOOK else 'a release file'}: the suites and members that read it"
+    if path in ws.beyond_release or (path in ws.script_reads and member_of(path, ws) is None):
         return FULL, None, "a file the gate's scripts read"
     if path in DOCS_READ_BY:
         member, why = DOCS_READ_BY[path]
@@ -149,17 +283,26 @@ def classify(path: str, ws: Workspace) -> tuple[str, str | None, str]:
         return FULL, None, "an edge workspace file"
     if segs[-1] in DEPENDENCY_FILES:
         return FULL, None, "a lockfile or package-manager config"
+    release = path in ws.script_reads
     if segs[0] == "edge" and segs[1] in ("packages", "workers"):
         d = f"{segs[1]}/{segs[2]}" if len(segs) > 2 else ""
         if d not in ws.edge:
             return FULL, None, "not a current edge package (new or deleted)"
         if len(segs) == 4 and any(fnmatch.fnmatchcase(segs[3], g) for g in EDGE_CONFIG):
-            return FULL, None, "an edge package's package.json or Wrangler config"
+            if segs[3] == "package.json":
+                return FULL, None, "an edge package's package.json"
+            if moved:
+                return FULL, None, "a Wrangler config added or deleted: several tests list the Workers that have one"
+            return RELEASE, f"edge:{d}", f"the Wrangler config of edge package {ws.edge[d]}"
+        if release:
+            return RELEASE, f"edge:{d}", f"edge package {ws.edge[d]}, a file release scripts read"
         return EDGE, f"edge:{d}", f"edge package {ws.edge[d]}"
     if segs[0] == "crates":
         name = ws.crate_by_dir().get(f"crates/{segs[1]}") if len(segs) > 2 else None
         if name is None:
             return FULL, None, "not a current crate (new or deleted)"
+        if release:
+            return RELEASE, f"crate:{name}", f"crate {name}, a file release scripts read"
         return CRATE, f"crate:{name}", f"crate {name}"
     if path.startswith(DOCS_PREFIXES) or path in DOCS_FILES:
         return DOCS, None, "docs"
@@ -192,6 +335,119 @@ def mentioned_paths(text: str, file_dir: str, member_root: str | None) -> tuple[
             if not p.startswith("../") and p != "..":
                 sure.add(p)
     return bare, sure
+
+
+# Neighbouring string arguments, as in join(repo, "development", "scripts",
+# "deploy", f). An argument that isn't a plain string ends the run.
+PIECES = re.compile(r"""(?:["'][\w.@+/-]+["']\s*,\s*)*["'][\w.@+/-]+["']""")
+PIECE = re.compile(r"""["']([\w.@+/-]+)["']""")
+REPO_TOPS = ("development", "infra", ".github")
+
+
+def built_paths(text: str, known) -> set[tuple[str, int]]:
+    """(path, line) for each repo path a file gives as strings, whole or in
+    pieces, that starts in development/, infra/ or .github/. A path cut short
+    by a variable, or that names nothing, is taken back to the nearest
+    parent known(path) accepts, at worst the top folder itself."""
+    out = set()
+    for run in PIECES.finditer(text):
+        parts = [m.group(1) for m in PIECE.finditer(run.group(0))]
+        for i, part in enumerate(parts):
+            # "../development/x" after a folder's variable: from the repo root.
+            up = re.sub(r"^(?:\.\./)+", "", part)
+            if up != part and (up.startswith("development/") or known(up)):
+                part = parts[i] = up
+            if part.split("/")[0] not in REPO_TOPS:
+                continue
+            if "/" in part and "." in posixpath.basename(part) and not known(part.strip("/")):
+                continue  # a whole file path that names nothing: a made-up name
+            p = posixpath.normpath("/".join(x.strip("/") for x in parts[i:]))
+            while "/" in p and not known(p):
+                p = posixpath.dirname(p)
+            out.add((p, text.count("\n", 0, run.start()) + 1))
+    return out
+
+
+# Files that act on the paths they name. Prose, data and workflows only
+# mention them (every workflow is judged by the always-run workflows step).
+CODE = (".sh", ".py", ".mjs", ".cjs", ".js", ".ts", ".mts", ".cts", ".tsx", ".rs")
+HERE_REL = re.compile(r"\$\{?HERE\}?/([\w.@+/-]*[\w@+-])")
+
+
+class Reach:
+    """What a file reads, followed through the files it reads: quoted relative
+    paths, paths after the repo root's or $HERE's variable, and paths built
+    from strings (built_paths). A relative path to a folder is a root to join
+    onto, not a read; a built path to a folder reads everything in it."""
+
+    def __init__(self, ws: Workspace, tracked: list[str], read_text, extra=()):
+        self.ws, self.read_text = ws, read_text
+        self.files = set(tracked) | set(extra)
+        self.under: dict[str, list[str]] = {}
+        for t in sorted(self.files):
+            d = posixpath.dirname(t)
+            while d:
+                self.under.setdefault(d, []).append(t)
+                d = posixpath.dirname(d)
+        self.memo: dict[str, frozenset[str]] = {}
+
+    def known(self, p: str) -> bool:
+        return p in self.files or p in self.under
+
+    def reads(self, path: str) -> frozenset[str]:
+        """The files one file names itself."""
+        if path not in self.memo:
+            text = self.read_text(path) if path.endswith(CODE) and path not in PATH_TABLES else None
+            out: set[str] = set()
+            if text is not None:
+                here, owner = posixpath.dirname(path), member_of(path, self.ws)
+                _, sure = mentioned_paths(text, here, member_root(owner, self.ws) if owner else None)
+                sure |= {posixpath.normpath(posixpath.join(here, m.group(1))) for m in HERE_REL.finditer(text)}
+                out |= sure & self.files
+                for p, _ in built_paths(text, self.known):
+                    # A top folder's name alone is a word in a script ("infra"
+                    # is a story type), but a path cut short in a member.
+                    if "/" not in p and not owner:
+                        continue
+                    out |= {p} if p in self.files else set(self.under.get(p, ()))
+            self.memo[path] = frozenset(q for q in out if q != path and (path, q) not in ACCEPTED_READS)
+        return self.memo[path]
+
+    def followed(self, starts) -> dict[str, str]:
+        """Every file reached from these, with the file that names it."""
+        via: dict[str, str] = {}
+        todo = list(starts)
+        while todo:
+            t = todo.pop()
+            for q in self.reads(t):
+                if q not in via:
+                    via[q] = t
+                    todo.append(q)
+        return via
+
+    def members_reading(self, targets: set[str]) -> tuple[set[str], set[str]]:
+        """(members, whose dependents count too; members, themselves only)
+        with a file that reaches one of the targets. What a member's test/ or
+        scripts/ files, or its test runner's config, read can't be seen by a
+        package that depends on it."""
+        back: dict[str, set[str]] = {}
+        for t in self.files:
+            for q in self.reads(t):
+                back.setdefault(q, set()).add(t)
+        seen, todo = set(targets), list(targets)
+        while todo:
+            for t in back.get(todo.pop(), ()):
+                if t not in seen:
+                    seen.add(t)
+                    todo.append(t)
+        wide, own = set(), set()
+        for t in seen - targets:
+            m = member_of(t, self.ws)
+            if m:
+                rest = t[len(member_root(m, self.ws)) + 1:]
+                private = rest.startswith(("test/", "tests/", "scripts/")) or fnmatch.fnmatchcase(rest, "*.config.ts")
+                (own if private else wide).add(m)
+        return wide, own - wide
 
 
 def member_of(path: str, ws: Workspace) -> str | None:
@@ -235,6 +491,8 @@ def add_discovered(ws: Workspace, tracked: list[str], read_text) -> None:
                     continue
                 if p in tracked_set and (member_of(p, ws) or (path.startswith(SUITES) and p in sure)):
                     ws.script_reads.add(p)
+                    if not is_release_script(path) and not (path in FIXTURE_NAMES and p not in sure):
+                        ws.beyond_release.add(p)
                 continue
             other = member_of(p, ws)
             if other and other != owner:
@@ -308,25 +566,55 @@ def dependents_closure(changed: set[str], deps: dict[str, set[str]]) -> set[str]
     return out
 
 
-def make_plan(changed: list[str], ws: Workspace, mode_only: bool) -> dict:
-    """The plan for a list of changed paths."""
+def area_suites(changed: list[str], areas: set[str], ws: Workspace) -> list[str]:
+    """The suite files a targeted plan names: each area's, the drift test's,
+    and any suite file in an area that the change itself touches (a new one
+    isn't in the base's table yet)."""
+    out = {x for a in areas for x in AREAS[a].suites} | {DRIFT_SUITE}
+    own = {p[len(SUITES):] for p in changed if p.startswith(SUITES) and area_of(p)}
+    return sorted(out | (own & ws.suites))
+
+
+def make_plan(changed: list[str], ws: Workspace, mode_only: bool, moved: frozenset[str] = frozenset()) -> dict:
+    """The plan for a list of changed paths; moved: those added or deleted."""
     rows, full = [], []
     members: set[str] = set()
+    areas: set[str] = set()
     for p in changed:
-        cls, member, reason = classify(p, ws)
+        cls, member, reason = classify(p, ws, p in moved)
         rows.append([p, cls, reason])
+        if cls in AREAS:
+            areas.add(cls)
         if cls == FULL:
             full.append(f"{p}: {reason}")
         if member:
             members.add(member)
+    targeted = {}
+    if areas and not full:
+        suites = area_suites(changed, areas, ws)
+        lacks = [x for x in suites if x not in ws.suites]
+        if not ws.reads_suites:
+            full.append("a change to release files or runbooks, on a branch whose gate can't read a plan that names suites")
+        elif lacks:
+            full.append(f"a change to release files or runbooks, on a branch without the suite {lacks[0]}")
+        targeted = {"suites": suites, "release": RELEASE in areas}
     if full:
         return {"mode": FULL, "reasons": full}
     if mode_only:
-        return {"mode": "affected", "paths": rows}
+        return {"mode": "affected", "paths": rows, **targeted}
     if ws.problems:
         return {"mode": FULL, "reasons": ws.problems}
-    hit = dependents_closure(members, ws.deps)
+    own: set[str] = set()
+    if areas:
+        read = {p for p in changed if area_of(p)}
+        if read:
+            wide, own = ws.reach.members_reading(read)
+            members |= wide
+        if any(cls == RELEASE and "Wrangler config" in why for _, cls, why in rows):
+            own |= {m for m in WRANGLER_LISTERS if m.split(":", 1)[1] in ws.edge}
+    hit = dependents_closure(members, ws.deps) | own
     return {
+        **targeted,
         "mode": "affected",
         "crates": sorted(m[len("crate:"):] for m in hit if m.startswith("crate:")),
         "edge": sorted(m[len("edge:"):] for m in hit if m.startswith("edge:")),
@@ -402,15 +690,21 @@ def summary_markdown(plan: dict) -> str:
         out.append("**Affected-only run.**")
         out.append(f"- Crates: {', '.join(plan['crates']) or 'none'}")
         out.append(f"- Edge packages: {', '.join(plan['edge']) or 'none'}")
-        skip = ["infra", "shellcheck", "suites"]
+        skip = [] if plan.get("release") else ["infra", "shellcheck"]
+        if "suites" in plan:
+            out.append(f"- Suites: {', '.join(plan['suites'])}")
+        else:
+            skip.append("suites")
         if not plan["crates"]:
             skip += ["clippy", "test", "doc", "wasm32"]
         if not plan["edge"]:
-            skip += ["edge-wasm", "edge-typecheck", "edge-gen", "edge-test"]
-        out.append(f"- Not affected: {', '.join(skip)}")
+            skip += ([] if plan.get("release") else ["edge-wasm"]) + ["edge-typecheck", "edge-gen", "edge-test"]
+        if skip:
+            out.append(f"- Not affected: {', '.join(skip)}")
         out.append("- Everything else runs; the Rust steps narrowed to the crates and the edge steps to the edge packages")
     else:
-        out.append("**Affected-only run** (path classes only: the suites are not affected).")
+        said = f"suites: {', '.join(plan['suites'])}" if "suites" in plan else "the suites are not affected"
+        out.append(f"**Affected-only run** (path classes only: {said}).")
     out += ["", "| Path | Class | Why |", "| --- | --- | --- |"]
     out += [f"| `{p}` | {c} | {r} |" for p, c, r in plan.get("paths", [])]
     return "\n".join(out) + "\n"
@@ -423,10 +717,23 @@ def git(root: Path, *args: str) -> bytes:
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True).stdout
 
 
-def changed_paths(root: Path, base: str, head: str) -> list[str]:
+def changed_paths(root: Path, base: str, head: str) -> tuple[list[str], frozenset[str]]:
+    """(every changed path; those added or deleted)."""
     mb = git(root, "merge-base", base, head).decode().strip()
-    out = git(root, "diff", "-z", "--name-only", "--no-renames", mb, head)
-    return [p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p]
+    out = git(root, "diff", "-z", "--name-status", "--no-renames", mb, head).split(b"\0")
+    pairs = [(k.decode(), p.decode("utf-8", "surrogateescape")) for k, p in zip(out[0::2], out[1::2])]
+    return [p for _, p in pairs], frozenset(p for k, p in pairs if k in ("A", "D"))
+
+
+def add_suites(ws: Workspace, root: Path) -> None:
+    """The suites, from the directory as check.sh lists them (files, none of
+    them hidden), and whether this tree's gate can be given a list of them."""
+    ws.suites = {
+        p.relative_to(root / SUITES).as_posix()
+        for p in (root / SUITES).glob("[!.]*/[!.]*.test.sh") if p.is_file()
+    }
+    rules = root / "development/scripts/affected.py"
+    ws.reads_suites = rules.is_file() and bool(DECLARES_SUITES.search(rules.read_text("utf-8", "replace")))
 
 
 def edge_manifests(root: Path, tracked: list[str]) -> dict[str, dict]:
@@ -453,14 +760,10 @@ def edge_manifests(root: Path, tracked: list[str]) -> dict[str, dict]:
     return out
 
 
-def load_workspace(root: Path, metadata_file: str | None, with_reads: bool) -> Workspace:
+def load_workspace(root: Path, metadata_file: str | None, with_reads: bool, changed: list[str] = ()) -> Workspace:
     tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
     ws = Workspace()
-    # From the directory, as check.sh lists them: files, none of them hidden.
-    ws.suites = {
-        p.relative_to(root / SUITES).as_posix()
-        for p in (root / SUITES).glob("[!.]*/[!.]*.test.sh") if p.is_file()
-    }
+    add_suites(ws, root)
     add_edge(ws, edge_manifests(root, tracked))
     if metadata_file:
         meta = json.loads(Path(metadata_file).read_text())
@@ -480,6 +783,36 @@ def load_workspace(root: Path, metadata_file: str | None, with_reads: bool) -> W
                 return None
             return b.decode("utf-8", "replace")
         add_discovered(ws, tracked, read_text)
+        # The changed paths too, so a reader of a deleted file is still found.
+        ws.reach = Reach(ws, tracked, read_text, changed)
+    return ws
+
+
+def load_paths(root: Path) -> Workspace:
+    """What the path classes alone need, without cargo: the members, and every
+    tracked file the scripts read, so a suites leg places a path as the gate
+    job does."""
+    ws = Workspace()
+    add_suites(ws, root)
+    tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
+    add_edge(ws, edge_manifests(root, tracked))
+    for t in tracked:
+        segs = t.split("/")
+        if len(segs) == 3 and segs[0] == "crates" and segs[2] == "Cargo.toml":
+            m = re.search(r'^name\s*=\s*"([^"]+)"', (root / t).read_text(), re.M)
+            if m:
+                ws.crates[m.group(1)] = f"crates/{segs[1]}"
+
+    def read_script(p: str) -> str | None:
+        # All tracked paths go in, since a read counts only if it names one;
+        # only the scripts are opened.
+        if not p.startswith("development/scripts/"):
+            return None
+        try:
+            return (root / p).read_text("utf-8", "replace")
+        except OSError:
+            return None
+    add_discovered(ws, tracked, read_script)
     return ws
 
 
@@ -492,28 +825,11 @@ def cmd_plan(a: argparse.Namespace) -> dict:
         git(root, "cat-file", "-e", f"{base}^{{commit}}")
     except subprocess.CalledProcessError:
         return full_plan(f"base {base} is not a commit in this repository")
-    changed = changed_paths(root, base, a.head)
+    changed, moved = changed_paths(root, base, a.head)
     if a.mode_only:
-        # Path classes only: the scripts' reads still count, so read them.
-        ws = Workspace()
-        tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
-        add_edge(ws, edge_manifests(root, tracked))
-        for t in tracked:
-            segs = t.split("/")
-            if len(segs) >= 3 and segs[0] == "crates" and segs[2] == "Cargo.toml" and len(segs) == 3:
-                m = re.search(r'^name\s*=\s*"([^"]+)"', (root / t).read_text(), re.M)
-                if m:
-                    ws.crates[m.group(1)] = f"crates/{segs[1]}"
-
-        def read_text(p: str) -> str | None:
-            try:
-                return (root / p).read_text("utf-8", "replace")
-            except OSError:
-                return None
-        add_discovered(ws, [t for t in tracked if t.startswith("development/scripts/")], read_text)
-        return make_plan(changed, ws, mode_only=True)
-    ws = load_workspace(root, a.cargo_metadata, with_reads=True)
-    return make_plan(changed, ws, mode_only=False)
+        return make_plan(changed, load_paths(root), mode_only=True, moved=moved)
+    ws = load_workspace(root, a.cargo_metadata, with_reads=True, changed=changed)
+    return make_plan(changed, ws, mode_only=False, moved=moved)
 
 
 def main(argv: list[str]) -> int:
