@@ -113,6 +113,11 @@ export function planDump(store: D1Store, schema: readonly SchemaRow[], columns: 
   return { tables, hasSequence: schema.some((r) => r.name === "sqlite_sequence") };
 }
 
+/** Counts the values the planned SELECTs will return, before they are run. */
+export function countCellsSql(plan: DumpPlan): string {
+  return `SELECT ${plan.tables.map((t) => `(SELECT count(*) FROM ${quoteName(t.name)}) * ${t.columns.length}`).join(" + ") || "0"} AS cells`;
+}
+
 const TAGS: Readonly<Record<string, "i" | "r" | "b">> = { integer: "i", real: "r", blob: "b" };
 
 function cell(type: unknown, value: unknown): Cell {
