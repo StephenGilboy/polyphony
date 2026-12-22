@@ -80,7 +80,9 @@ describe("security: a Page can't multiply reads", () => {
 describe("security: bad requests and a Cadence that can't serve", () => {
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "200", null, undefined, {}])("given the deadline %j, then it is a bad request and nothing is contacted", async (ms) => {
     const w = await world();
-    expect(await read(w, page(PROFILE), ms === undefined ? "none" : ms)).toEqual({ problem: "bad_request" });
+    // The core itself: read()'s own default would replace undefined.
+    const answer = await createPublicChat().readPage(w.env, w.ctx, page(PROFILE), ms as number, [], RID);
+    expect(JSON.parse(new TextDecoder().decode(answer))).toEqual({ problem: "bad_request" });
     expect([w.calls(), w.reg.reads.count]).toEqual([0, 0]);
   });
 

@@ -58,6 +58,8 @@ describe("given Copy keys Overture holds fresh", () => {
     const keys = slugs.map((slug) => keyOf("fugue.read", { slug }));
     expect(new Set(ends(await read(w, page(...slugs.map(post)), 5_000, keys)))).toEqual(new Set(["not_read:fresh_copy"]));
     expect(await read(w, page(LATEST), 1_000, [...keys, LATEST_KEY])).toEqual({ problem: "bad_request" });
+    // Counterpoint takes no more Panels than that either: were its MAX_PAGE_BLOCKS raised alone, a Page could have more fresh Copies than Overture may name.
+    expect(await read(w, page(...slugs.map(post), post("one-more")), 5_000)).toEqual({ lockdown: "off", problem: "bad_request" });
     expect(w.calls()).toBe(0);
   });
 });
