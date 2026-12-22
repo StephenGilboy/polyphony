@@ -38,19 +38,23 @@ pub(crate) fn themes(config: &str, used: &str, env: &str) -> Result<ThemesAnswer
         &[("config", config), ("used", used), ("environment", env)],
     )?;
     let config = read(config, environment(env)?)?;
-    Ok(ThemesAnswer(known_themes(&config, &used_themes(used)?)))
+    Ok(ThemesAnswer(known_themes(
+        &config,
+        &themes_in_use(used, "used")?,
+    )))
 }
 
-/// The Themes in use, as the Worker read them from `lesson_themes`: a JSON
-/// array of strings, at most [`MAX_USED_THEMES`]. One the core couldn't have
-/// written is a tampered row: `StoredInvalid` with its place, nothing from it.
-fn used_themes(text: &str) -> Result<Vec<Theme>, BindingError> {
-    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire("used"))?;
+/// Themes in use, as the Worker read them from `lesson_themes`: a JSON array
+/// of strings named `argument`, at most [`MAX_USED_THEMES`]. One the core
+/// couldn't have written is a tampered row: `StoredInvalid` with its place,
+/// nothing from it.
+pub(crate) fn themes_in_use(text: &str, argument: &str) -> Result<Vec<Theme>, BindingError> {
+    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
     if list.len() > MAX_USED_THEMES {
-        return Err(too_large("used"));
+        return Err(too_large(argument));
     }
     list.iter()
         .enumerate()
-        .map(|(i, t)| Theme::check(t).map_err(|_| stored_invalid("used", i)))
+        .map(|(i, t)| Theme::check(t).map_err(|_| stored_invalid(argument, i)))
         .collect()
 }

@@ -2,6 +2,7 @@
 
 export type Line60 = string;
 export type LessonId = string;
+export type ProposalRef = string;
 /**
  * A Theme: lowercase letters, digits and `-`, at most
  * [`MAX_THEME_CHARS`].
@@ -42,6 +43,10 @@ export interface ProposalSummary {
    */
   likely_duplicates: LessonId[];
   /**
+   * Its Themes that are not known, each by its place only.
+   */
+  new_themes: NewThemeSummary[];
+  /**
    * The day it was proposed.
    */
   proposed: string;
@@ -58,7 +63,31 @@ export interface ProposalSummary {
    */
   source_label: string;
   /**
-   * Its Themes, as checked when proposed.
+   * Its known Themes: on a published Lesson, or in the config. A new
+   * one's own words are the proposer's, so they are never here (D-401).
    */
   themes: Theme[];
+}
+/**
+ * A new Theme on a Proposal, without its words: where it is, and what it is
+ * close to.
+ */
+export interface NewThemeSummary {
+  /**
+   * Up to three of the Proposals beside it that carry the same new Theme
+   * or a close new one, best first, by reference only.
+   */
+  also_new_on: ProposalRef[];
+  /**
+   * How many more of them do.
+   */
+  also_new_on_more: number;
+  /**
+   * Up to three known Themes close to it, best first.
+   */
+  close_to: Theme[];
+  /**
+   * Its place among the Proposal's Themes, from 1.
+   */
+  position: number;
 }
