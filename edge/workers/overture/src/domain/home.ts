@@ -80,6 +80,9 @@ export type Block =
   | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date" }
   /** A heading inside a section, under its h2. */
   | { readonly kind: "heading"; readonly level: 3 | 4 | 5 | 6; readonly inline: readonly Inline[] }
+  /** A code block a keyboard can scroll; `language` names it. */
+  | { readonly kind: "code"; readonly text: string; readonly language: string | null }
+  | { readonly kind: "quote"; readonly blocks: readonly Block[] }
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "mcp-url"; readonly url: string }

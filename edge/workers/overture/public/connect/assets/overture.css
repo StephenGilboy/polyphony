@@ -161,6 +161,8 @@ section > h3 { font-size: 1.125rem; line-height: 1.35; margin: 1.75rem 0 0.25rem
 section > :is(h4, h5, h6) { font-size: 1rem; line-height: 1.5; margin: 1.25rem 0 0.25rem; overflow-wrap: break-word; }
 section > :is(p, ul, ol) code { padding: 0 0.25rem; font: inherit; background: var(--raised); }
 .source, .as-of, .date { margin: 0.25rem 0; color: var(--muted); font-size: 0.875rem; }
+section > pre.code { overflow-x: auto; padding: 0.75rem; font-size: 0.9375rem; background: var(--raised); border: 1px solid var(--border); }
+blockquote { margin: 1rem 0; padding: 0 1rem; border-left: 4px solid var(--border); }
 .missing { padding: 0.75rem 1rem; border: 1px solid var(--border); }
 
 /* Forms (D-123), for Fermata's pages: labels above fields, errors in words. */

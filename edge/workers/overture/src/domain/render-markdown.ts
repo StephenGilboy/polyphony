@@ -12,11 +12,12 @@ import { homeView, type Block, type HomePage, type Inline, type PageView, type S
  */
 const destination = (url: string) => url.replace(/[()\\`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/&(?=#?[a-z0-9]+;)/gi, "&amp;");
 
-/** Code as a Markdown code span: its fence is longer than any run of backticks inside, so nothing in it can close it. */
+/** A run of backticks longer than any inside `text`, so nothing in it can close the code it fences. Not Math.max(...runs): a Motif's answer can hold more runs than a call takes arguments. */
+const fenceFor = (text: string, least: number): string => "`".repeat(Math.max(least, (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0) + 1));
+
+/** Code as a Markdown code span. */
 function codeSpan(text: string): string {
-  // Not Math.max(...runs): a Motif's answer can hold more runs than a call takes arguments.
-  const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
-  const fence = "`".repeat(longest + 1);
+  const fence = fenceFor(text, 1);
   const pad = /^[ `]|[ `]$/.test(text) ? " " : "";
   return `${fence}${pad}${text}${pad}${fence}`;
 }
@@ -87,6 +88,17 @@ function block(b: Block): string {
       return inline(b.inline);
     case "heading":
       return `${"#".repeat(b.level)} ${inline(b.inline)}`;
+    case "code": {
+      const fence = fenceFor(b.text, 3);
+      return `${fence}${b.language ?? ""}\n${b.text}\n${fence}`;
+    }
+    case "quote":
+      return b.blocks
+        .map(block)
+        .join("\n\n")
+        .split("\n")
+        .map((l) => (l === "" ? ">" : `> ${l}`))
+        .join("\n");
     case "list":
       return b.items.map((i) => `- ${inline(i)}`).join("\n");
     case "steps":

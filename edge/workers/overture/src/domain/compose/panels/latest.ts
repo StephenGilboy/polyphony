@@ -4,7 +4,7 @@
 import type { LinkPlace } from "../../chat/places.ts";
 import type { Block } from "../../home.ts";
 import type { PanelKind } from "../page.ts";
-import { day, each, fields, line, textBlocks, words } from "../text.ts";
+import { day, each, fields, line, outline, textBlocks, words } from "../text.ts";
 
 function item(v: unknown, places: readonly LinkPlace[]): Block[] | null {
   const f = fields(v);
@@ -19,7 +19,7 @@ function item(v: unknown, places: readonly LinkPlace[]): Block[] | null {
       ];
     }
     case "note": {
-      const [text, on] = [textBlocks(f.text, places, 3), day(f.published)];
+      const [text, on] = [textBlocks(f.text, places, outline(3)), day(f.published)];
       if (text === null || on === null) return null;
       // A Note has no title: its day is its heading, so a reader can move from item to item.
       return text.length === 0 ? [] : [{ kind: "heading", level: 3, inline: [words(`Note, ${on}`)] }, ...text];
