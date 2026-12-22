@@ -787,6 +787,12 @@ without_worker_bundles() {
     rm -f "$1"/edge/workers/*/wrangler.jsonc
 }
 
+# Fails if an edge-lint run's output shows the resolving check on any Worker,
+# so a copy that skips without_worker_bundles is noticed, not just slow.
+bundled_no_worker() {
+    if grep -q "domain imports" <<<"$1"; then fail "the resolving check ran on a real Worker, which this scenario pays for on every run (FU-820): $1"; fi
+}
+
 given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs_then_the_boundary_lint_fails() {
     local ws="$SCRATCH/lint" dom spec i=0 out
     repo_copy "$ws"
@@ -799,7 +805,7 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
     printf 'export const y = 1;\n' >"$dom/a/b/y.ts"
     then_ "the boundary lint passes"
     out="$(gate_in "$ws" --only edge-lint)" || fail "clean domain code refused: $out"
-    if grep -q "domain imports" <<<"$out"; then fail "the resolving check ran on a real Worker, which this scenario pays for on every run (FU-820): $out"; fi
+    bundled_no_worker "$out"
     for spec in \
         'import { x } from "../shell/db";' \
         'import { x } from "../../../shell";' \
@@ -819,6 +825,7 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
         printf '%s\nexport const n%s = 1;\n' "$spec" "$i" >"$dom/a/b/bad$i.ts"
         then_ "the boundary lint fails"
         if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed: $spec"; fi
+        bundled_no_worker "$out"
         # The fixture's unused import would also fail under --deny-warnings,
         # so the refusal must name the boundary rule or the directive ban.
         grep -Eq "no-restricted-imports|lint directives are not allowed in domain code" <<<"$out" ||
@@ -841,6 +848,7 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
         fi
         then_ "the lint step runs on it (not skipped as nothing to do) and fails on the boundary"
         if out="$(gate_in "$ws2" --only edge-lint)"; then fail ".$ext was not linted: $out"; fi
+        bundled_no_worker "$out"
         if grep -q "nothing to do" <<<"$out"; then fail ".$ext was skipped as nothing to do: $out"; fi
         grep -Eq "no-restricted-imports|no-commonjs|require\(\) and dynamic import\(\) are not allowed" <<<"$out" || fail ".$ext refused for another reason: $out"
     done
@@ -851,6 +859,7 @@ security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_t
     for case in ignored-dir gitignore-added eslintignore symlink require-cjs require-ts template-import variable-import; do
         ws="$SCRATCH/escape-$case"
         repo_copy "$ws"
+        without_worker_bundles "$ws"
         dom="$ws/edge/workers/fx/src/domain"
         mkdir -p "$dom" "$ws/edge/workers/fx/src/shell"
         printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
@@ -902,6 +911,7 @@ security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_t
             printf '%s\n' "$out" | sed 's/^/      | /'
             fail "boundary escaped by: $case"
         fi
+        bundled_no_worker "$out"
         grep -Eq "no-restricted-imports|no-commonjs|no-dynamic-require|not allowed in domain code|symlinks are not allowed" <<<"$out" || {
             printf '%s\n' "$out" | sed 's/^/      | /'
             fail "$case refused for another reason"
@@ -1009,6 +1019,7 @@ security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_ex
     for case in planted-package root-node-modules upper-case-ext; do
         ws="$SCRATCH/plant-$case"
         repo_copy "$ws"
+        without_worker_bundles "$ws"
         dom="$ws/edge/workers/fx/src/domain"
         mkdir -p "$dom" "$ws/edge/workers/fx/src/shell"
         printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
@@ -1038,6 +1049,7 @@ security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_ex
             printf '%s\n' "$out" | sed 's/^/      | /'
             fail "boundary escaped by: $case"
         fi
+        bundled_no_worker "$out"
         grep -Eq "node_modules paths are not allowed|source file extensions must be lower case" <<<"$out" || {
             printf '%s\n' "$out" | sed 's/^/      | /'
             fail "$case refused for another reason"
@@ -1309,6 +1321,7 @@ given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs
 security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails() {
     local ws="$SCRATCH/testkit-import" spec out i=0
     repo_copy "$ws"
+    without_worker_bundles "$ws"
     mkdir -p "$ws/edge/workers/fx/src/shell" "$ws/edge/workers/fx/test" "$ws/edge/workers/fx/fixtures"
     printf 'export const sample = 1;\n' >"$ws/edge/workers/fx/test/samples.ts"
     printf 'export const sample = 1;\n' >"$ws/edge/workers/fx/fixtures/page.ts"
@@ -1329,6 +1342,7 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         commit_all "$ws" "import $i"
         then_ "edge-lint fails on the import, so a production build can't include it"
         if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed in src/: $spec"; fi
+        bundled_no_worker "$out"
         grep -q "no-restricted-imports" <<<"$out" || fail "refused for another reason: $out"
     done
 }
