@@ -15,6 +15,8 @@ Every step here is the Owner's (D-20, D-47). Agents never run it; an agent helpi
 
 Pick a time just before the bad write, as a Unix time or an RFC 3339 time (for example `2026-12-22T10:00:00Z`). Ask the database for the bookmark at that time, which also checks the time is inside the window.
 
+The commands below name production's database; on staging, use `polyphony-repertoire-staging` in its place.
+
 Owner: from a clone of main, signed in to wrangler for Polyphony's account:
 
 ```sh
