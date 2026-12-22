@@ -11,6 +11,8 @@ import { checkWorker } from "../../../environments/lib/rules.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+/** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
+const STAGING_ONLY = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8")).workers;
 const read = (c) => {
   const parsed = readJsonc(readFileSync(join(REPO, `edge/workers/${c}/wrangler.jsonc`), "utf8"));
   assert.ok(parsed.ok);
@@ -41,7 +43,7 @@ test("given ai in staging and production only, the check passes: local's absence
 });
 
 test("given no Worker binding ai, nothing changes: Cadence, Fermata and Tonic still pass as they are", () => {
-  for (const c of ["cadence", "fermata", "motif-tonic"]) assert.deepEqual(checkWorker(c, read(c)).findings, [], c);
+  for (const c of ["cadence", "fermata", "motif-tonic"]) assert.deepEqual(checkWorker(c, read(c), STAGING_ONLY).findings, [], c);
 });
 
 test("security: given ai at local, the check refuses it, even when every level binds it (D-13: local dev never spends)", () => {

@@ -13,6 +13,8 @@ import { GRANT_LIMIT_VAR, planWranglerCall } from "../../../environments/lib/gua
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+/** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
+const STAGING_ONLY = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8")).workers;
 const LIMIT = JSON.stringify({ limit: 41, period: 10 });
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const STORAGE = { d1: {}, kv: {} };
@@ -27,7 +29,7 @@ function cadence() {
 
 test("given Cadence's wrangler.jsonc, its GRANT_LIMIT binding holds the marker in staging and production and passes the conventions", () => {
   const c = cadence();
-  assert.deepEqual(checkWorker("cadence", c).findings, []);
+  assert.deepEqual(checkWorker("cadence", c, STAGING_ONLY).findings, []);
   assert.equal(c.ratelimits.find((b) => b.name === "GRANT_LIMIT")?.namespace_id, "7032000");
   for (const [env, ns] of [["production", "7032001"], ["staging", "7032002"]]) {
     const b = c.env[env].ratelimits.find((x) => x.name === "GRANT_LIMIT");
@@ -40,9 +42,9 @@ test("given Cadence's wrangler.jsonc, its GRANT_LIMIT binding holds the marker i
 test("security: given Cadence's namespace on another binding, in Cadence or beside Fermata's, the check refuses it (they would share counters)", () => {
   const c = cadence();
   const twice = { ...c, env: { ...c.env, staging: { ...c.env.staging, ratelimits: [...c.env.staging.ratelimits, { name: "SECOND", namespace_id: "7032002", simple: { ...UNFILLED_LIMIT } }] } } };
-  assert.ok(checkAll([{ file: "c", component: "cadence", config: twice }]).some((f) => f.rule === "ratelimit-namespace"));
+  assert.ok(checkAll([{ file: "c", component: "cadence", config: twice }], STAGING_ONLY).some((f) => f.rule === "ratelimit-namespace"));
   const fermata = readJsonc(readFileSync(join(REPO, "edge/workers/fermata/wrangler.jsonc"), "utf8")).value;
-  assert.deepEqual(checkAll([{ file: "c", component: "cadence", config: c }, { file: "f", component: "fermata", config: fermata }]), []);
+  assert.deepEqual(checkAll([{ file: "c", component: "cadence", config: c }, { file: "f", component: "fermata", config: fermata }], STAGING_ONLY), []);
 });
 
 test("given a well-formed POLYPHONY_CADENCE_GRANT_LIMIT, the deploy fills GRANT_LIMIT's numbers in staging and production", () => {

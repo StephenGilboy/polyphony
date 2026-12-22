@@ -6,13 +6,13 @@
 // claims pair (deploy/secrets.json; CAD-0002). Until they are set, every
 // call is refused. OWNER_SUBJECT_ID is the plain deploy variable
 // {{owner-subject-id}}, as Fermata reads it; unfilled, every reading Tool
-// that needs the caller answers unavailable. Repertoire serves local,
-// staging and production, but is held from every deploy
-// (development/scripts/deploy/held.json) until REP-0007 provisions it.
+// that needs the caller answers unavailable. Repertoire serves local and
+// staging (REP-0007); the deploy keeps it off production
+// (development/scripts/deploy/staging-only.json) until REP-0010.
 //
 // Storage (REP-0003): D1 `DB` (migrations/). Local uses a synthetic id;
-// staging and production name placeholders the guard refuses to deploy
-// until REP-0007 fills them.
+// staging's is filled from staging's state (REP-0007); production's
+// placeholder waits for REP-0010.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-motif-repertoire-local",

@@ -29,6 +29,23 @@ function trackedWranglerState(root) {
   return { paths: all.filter((p) => WRANGLER_STATE.test(p)), generated: all.filter((p) => GENERATED_CONFIG.test(p)) };
 }
 
+// The deploy's list of Workers kept off production (FU-330): a production
+// level may leave out a service binding to one of them (REP-0007).
+const STAGING_ONLY = "development/scripts/deploy/staging-only.json";
+
+/** The components on staging-only.json: none when the file is absent (a tree with no deploy lists), an error when it doesn't read. */
+function stagingOnlyList(root) {
+  const file = join(root, STAGING_ONLY);
+  if (!existsSync(file)) return { names: [] };
+  try {
+    const names = JSON.parse(readFileSync(file, "utf8"))?.workers;
+    if (Array.isArray(names) && names.every((n) => typeof n === "string" && COMPONENT_RE.test(n))) return { names };
+  } catch {
+    // reported below
+  }
+  return { error: `${STAGING_ONLY} must hold {"workers": [<component>, ...]}` };
+}
+
 export function checkTree(root) {
   const findings = [];
   const add = (file, path, rule, message) => findings.push({ file, path, rule, message });
@@ -90,7 +107,9 @@ export function checkTree(root) {
     for (const f of assetsFolderFindings(wdir, rel, parsed.value)) add(file, f.path, f.rule, f.message);
     workers.push({ file, component: entry, config: parsed.value });
   }
-  findings.push(...checkAll(workers));
+  const stagingOnly = stagingOnlyList(root);
+  if (stagingOnly.error) add(STAGING_ONLY, "", "staging-only-list", stagingOnly.error);
+  findings.push(...checkAll(workers, stagingOnly.names ?? []));
   return { workers: count, dirs, findings };
 }
 

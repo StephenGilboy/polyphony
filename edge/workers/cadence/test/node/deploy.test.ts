@@ -94,8 +94,9 @@ function checkedBindings(level: Record<string, unknown>): string[] {
 }
 
 describe("the checker", () => {
-  it("passes Cadence's wrangler.jsonc", () => {
-    expect(checkWorker("cadence", raw()).findings).toEqual([]);
+  it("passes Cadence's wrangler.jsonc, given the deploy's staging-only list (REP-0007: production leaves out Repertoire's binding)", () => {
+    const stagingOnly = (JSON.parse(readFileSync(join(edge, "..", "development", "scripts", "deploy", "staging-only.json"), "utf8")) as { workers: string[] }).workers;
+    expect(checkWorker("cadence", raw(), stagingOnly).findings).toEqual([]);
   });
 });
 

@@ -15,6 +15,8 @@ import { HEALTH_POLICY_VAR, planWranglerCall } from "../../../environments/lib/g
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+/** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
+const STAGING_ONLY = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8")).workers;
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
 const POLICY = { open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 };
@@ -30,7 +32,7 @@ function cadence() {
 
 test("given Cadence's wrangler.jsonc, staging and production hold the policy placeholder, local none, and every level runs the probe once a minute", () => {
   const c = cadence();
-  assert.deepEqual(checkWorker("cadence", c).findings, []);
+  assert.deepEqual(checkWorker("cadence", c, STAGING_ONLY).findings, []);
   assert.deepEqual(VAR_PLACEHOLDERS["{{cadence-health-policy}}"], ["staging", "production"]);
   assert.equal(c.vars.CADENCE_HEALTH_POLICY, undefined, "local holds no policy");
   for (const env of ["staging", "production"]) assert.equal(c.env[env].vars.CADENCE_HEALTH_POLICY, "{{cadence-health-policy}}", env);
@@ -68,7 +70,7 @@ test("security: given the policy unset, misshapen or over the cap, the deploy re
 test("security: given the placeholder at the top level, the check refuses it (local deploys nothing, so it is filled only in staging and production)", () => {
   const c = cadence();
   c.vars.CADENCE_HEALTH_POLICY = "{{cadence-health-policy}}";
-  assert.ok(checkWorker("cadence", c).findings.some((f) => f.rule === "var-placeholder"));
+  assert.ok(checkWorker("cadence", c, STAGING_ONLY).findings.some((f) => f.rule === "var-placeholder"));
 });
 
 test("security: given Cadence's cron missing, different or extra at any level, the check refuses it (registry-cron)", () => {
@@ -76,7 +78,7 @@ test("security: given Cadence's cron missing, different or extra at any level, t
     for (const change of [(x) => delete x.triggers, (x) => (x.triggers = { crons: ["*/5 * * * *"] }), (x) => (x.triggers = { crons: ["* * * * *", "17 * * * *"] })]) {
       const c = cadence();
       change(l === "local" ? c : c.env[l]);
-      const found = checkWorker("cadence", c).findings.filter((f) => f.rule === "registry-cron");
+      const found = checkWorker("cadence", c, STAGING_ONLY).findings.filter((f) => f.rule === "registry-cron");
       assert.equal(found.length, 1, `${l}: ${JSON.stringify(found)}`);
       assert.equal(found[0].path, `${l === "local" ? "" : `env.${l}.`}triggers`);
     }
