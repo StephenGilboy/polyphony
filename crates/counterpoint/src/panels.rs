@@ -12,7 +12,8 @@
 //!   Block's position and a fixed reason, never the Page's text.
 //!
 //! - A page is planned for a Viewer inside Cadence's page read
-//!   ([`plan_page`]); each kept Panel's answer is checked against its kind
+//!   ([`plan_page`]), and a page source, which reads a whole Page, is
+//!   planned on its own ([`plan_page_source`]); each kept Panel's answer is checked against its kind
 //!   ([`check_panel_answer`]) and its outcome decided from the read, its
 //!   Copy, Lockdown and its Motif's state ([`panel_outcome`]).
 
@@ -35,6 +36,6 @@ pub use outcome::{CopyAge, PanelOn, PanelOutcome, PanelOutcomeInput, ReadResult,
 pub use page::{
     MAX_PAGE_BLOCKS, MAX_PAGE_BLOCKS_BYTES, PageBlock, PageBlocks, PagePlace, check_page_blocks,
 };
-pub use plan::{PagePlan, PanelRead, PlanItem, Viewer, ViewerTier, plan_page};
+pub use plan::{PagePlan, PanelRead, PlanItem, Viewer, ViewerTier, plan_page, plan_page_source};
 pub use policy::{PanelPolicy, PanelPolicyFields};
 pub use vocabulary::{PanelKind, PanelVocabulary};

@@ -14,6 +14,12 @@
       "ref": "D-18"
     },
     {
+      "kind": "worker",
+      "subject": "motif-repertoire: staging only",
+      "why": "Repertoire is on staging first, with synthetic sample Lessons; REP-0010 releases it to production with its own Library config and this entry goes (REP-0007).",
+      "ref": "D-345"
+    },
+    {
       "kind": "route",
       "subject": "overture /connect (prefix): staging only",
       "why": "The connection page waits for OVT-0004/OVT-0007; production serves only its assets under /connect/assets.",
@@ -50,6 +56,12 @@
       "ref": "D-18"
     },
     {
+      "kind": "binding",
+      "subject": "cadence services MOTIF_REPERTOIRE: staging only",
+      "why": "Repertoire is not deployed to production until REP-0010, so Cadence has no binding to it there (REP-0007).",
+      "ref": "D-345"
+    },
+    {
       "kind": "secret",
       "subject": "fermata TURNSTILE_SECRET: var on staging, secret on production",
       "why": "Staging uses Cloudflare's public Turnstile test pair, committed; production's real widget secret is generated and put as a secret.",
@@ -81,8 +93,8 @@
     },
     {
       "kind": "pair",
-      "subject": "claims verifiers: staging cadence, motif-echo, motif-fugue, motif-tonic; production cadence, motif-fugue, motif-tonic",
-      "why": "Echo verifies Cadence's claims on staging only; a verifier not deployed gets no key half.",
+      "subject": "claims verifiers: staging cadence, motif-echo, motif-fugue, motif-repertoire, motif-tonic; production cadence, motif-fugue, motif-tonic",
+      "why": "Echo verifies Cadence's claims on staging only, and Repertoire until REP-0010; a verifier not deployed gets no key half.",
       "ref": "FU-741"
     },
     {

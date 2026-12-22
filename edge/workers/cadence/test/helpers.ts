@@ -19,6 +19,7 @@ export const GRANTS = {
   none: { scopes: "" },
   other: { scopes: "tonic:read" },
   fugue: { scopes: "fugue:read fugue:respond" },
+  repertoire: { scopes: "repertoire:read" },
   all: { scopes: "echo:read flaky:read hanging:read inspect:read throwing:read vault:read" },
 } as const;
 

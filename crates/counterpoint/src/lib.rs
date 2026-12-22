@@ -107,7 +107,7 @@ pub use panels::{
     PanelAnswerCheck, PanelAnswerRefusal, PanelArgs, PanelBlockRefusal, PanelKind, PanelOn,
     PanelOutcome, PanelOutcomeInput, PanelPolicy, PanelPolicyFields, PanelRead, PanelVocabulary,
     PlanItem, ReadResult, Viewer, ViewerTier, check_page_blocks, check_panel_answer, copy_key,
-    copy_key_of, panel_outcome, plan_page,
+    copy_key_of, panel_outcome, plan_page, plan_page_source,
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,

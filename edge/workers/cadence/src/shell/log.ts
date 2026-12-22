@@ -31,12 +31,15 @@ const METHODS: Readonly<Record<string, string>> = Object.freeze({
 /** The chat's own word (OVT-0003): status() has no MCP method, so only a chat line may carry it. */
 const CHAT_METHODS: Readonly<Record<string, string>> = Object.freeze({ ...METHODS, status: "status" });
 
+/** The page read's own words (CAD-0011): the page's or its source's line, and one line per read. */
+const PAGE_METHODS: Readonly<Record<string, string>> = Object.freeze({ "page-read": "page-read", "source-read": "source-read", read: "read" });
+
 /** Which door a request came through (OVT-0003): set only by code, never from a request. */
-export type Door = "mcp" | "chat";
+export type Door = "mcp" | "chat" | "page";
 
 export function methodWord(method: string | null, door: Door = "mcp"): string | null {
   if (method === null) return null;
-  const words = door === "chat" ? CHAT_METHODS : METHODS;
+  const words = door === "page" ? PAGE_METHODS : door === "chat" ? CHAT_METHODS : METHODS;
   return Object.hasOwn(words, method) ? (words[method] as string) : "other";
 }
 
@@ -55,7 +58,7 @@ export function logCadence(log: CadenceLog, outcome: CadenceOutcome, reason?: st
 /** What a request found out, written as one line when it ends. */
 export type RequestLog = {
   readonly request_id: string;
-  /** /mcp or the chat's PublicChat; a chat line's reason starts with "chat". */
+  /** /mcp, the chat's PublicChat or its page read; a chat line's reason starts with "chat", a page read's with "page". */
   readonly door: Door;
   /** The JSON-RPC method the body named (mapped to a code word when written). */
   method: string | null;
@@ -80,7 +83,7 @@ export function newRequestLog(requestId: string, door: Door = "mcp"): RequestLog
 export function writeRequestLog(env: Readonly<Record<string, unknown>>, r: RequestLog): void {
   const names = [r.motif, r.tool].filter((n): n is string => n !== null);
   const log = cadenceLog(env, names);
-  const reason = [r.door === "chat" ? "chat" : null, methodWord(r.method, r.door), r.reason].filter((s): s is string => s !== null && s !== "").join(":");
+  const reason = [r.door === "mcp" ? null : r.door, methodWord(r.method, r.door), r.reason].filter((s): s is string => s !== null && s !== "").join(":");
   const fields = {
     request_id: r.request_id,
     motif: r.motif,

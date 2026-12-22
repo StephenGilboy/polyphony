@@ -19,6 +19,16 @@ In Claude Code, pin the scopes on the server's entry in `~/.claude.json`: every 
 
 When a new Motif adds a Public scope, add it here too; a pinned list asks for nothing else.
 
+### Repertoire's Scopes (REP-0007, staging)
+
+Repertoire is on staging (production with REP-0010). Its Public scopes are `repertoire:read` (read published Lessons) and `repertoire:join` (redeem an Invite, D-352); its Private ones are `repertoire:curate` (the Owner's curation Tools: `repertoire.proposals`, `.proposal`, `.import`, `.approve`, `.decline`, `.withdraw`, `.audience_set`), `repertoire:propose` and `repertoire:shelf` (D-345; their Tools come with REP-0004 and REP-0009). For the curation Tools on staging, pin, as the list above plus Repertoire's:
+
+```json
+"oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
+```
+
+Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation), and claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so sign in again (below) after Repertoire reaches the environment.
+
 ## Sign in once, then start a new session
 
 1. In a terminal, run `claude mcp login polyphony-staging` once. Use the Sign-in link from the email in the same browser that asked for it (D-266), approve, and type the authenticator code. The consent page lists every scope, Private ones included.

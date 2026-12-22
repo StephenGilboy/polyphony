@@ -13,6 +13,8 @@ import { OAUTH_LIMIT_VAR, planWranglerCall } from "../../../environments/lib/gua
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+/** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
+const STAGING_ONLY = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8")).workers;
 const LIMIT = JSON.stringify({ limit: 43, period: 10 });
 const SIGN_IN = JSON.stringify({ per_email: { count: 4, window_seconds: 1200 }, per_network: { limit: 37, period: 60 } });
 const LIFETIMES = JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 });
@@ -38,7 +40,7 @@ test("given Fermata's wrangler.jsonc, its OAUTH_NETWORK_LIMIT binding holds the 
   }
   assert.equal(RATELIMIT_FILLS["fermata:OAUTH_NETWORK_LIMIT"].placeholder, "{{fermata-oauth-network-limit}}");
   const cadence = readJsonc(readFileSync(join(REPO, "edge/workers/cadence/wrangler.jsonc"), "utf8")).value;
-  assert.deepEqual(checkAll([{ file: "f", component: "fermata", config: c }, { file: "c", component: "cadence", config: cadence }]), []);
+  assert.deepEqual(checkAll([{ file: "f", component: "fermata", config: c }, { file: "c", component: "cadence", config: cadence }], STAGING_ONLY), []);
 });
 
 test("given a well-formed POLYPHONY_FERMATA_OAUTH_LIMIT, the deploy fills OAUTH_NETWORK_LIMIT's numbers in staging and production, and the sign-in binding keeps its own", () => {

@@ -24,6 +24,7 @@
 //      contacted for any of these;
 //   7. the shared callMotif, exactly as /mcp calls a Motif, but offering
 //      no forms: the chat can't show one (CAD-0012).
+// readPage and readSource (CAD-0011) are Overture's page read: other rules, in page_read.ts.
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -39,10 +40,11 @@ import { callMotif } from "./call_motif.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
 import { keysFor } from "./keys.ts";
 import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
-import { configFor } from "./mcp.ts";
+import { type WaitUntil, configFor } from "./mcp.ts";
 import { breakersFor, recordCall } from "./breakers.ts";
+import { askLockdown } from "./lockdown.ts";
+import { readPage, readSource } from "./page_read.ts";
 import { snapshotFor } from "./registry/snapshot.ts";
-import { within } from "./within.ts";
 
 export type PublicChatOptions = {
   /** The Motif (and Lockdown) timeout; MOTIF_TIMEOUT_MS otherwise. Tests shorten it. */
@@ -54,6 +56,10 @@ export type PublicChatCore = {
   status(env: Record<string, unknown>): Promise<string>;
   listTools(env: Record<string, unknown>): Promise<string>;
   callTool(env: Record<string, unknown>, tool: string, argsJson: string, requestId: string): Promise<string>;
+  /** A Page's Panels read for the public Viewer within `deadlineMs`, but for those whose Copy key is in `freshKeys` (CAD-0011): PageReadAnswer as JSON in UTF-8. */
+  readPage(env: Record<string, unknown>, ctx: WaitUntil, blocksText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
+  /** A whole Page read from its source kind, under the same rules (CAD-0011, D-393): SourceReadAnswer as JSON in UTF-8. */
+  readSource(env: Record<string, unknown>, ctx: WaitUntil, kind: string, argsText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array>;
 };
 
 type Refusal = { readonly outcome: CadenceOutcome; readonly reason: string };
@@ -62,6 +68,9 @@ type Gate = { readonly ok: true } | ({ readonly ok: false } & Refusal);
 const CLOSED = JSON.stringify({ open: false });
 const OPEN = JSON.stringify({ open: true });
 const LIST_UNAVAILABLE = JSON.stringify({ error: "Unavailable." });
+
+/** An answer as JSON in UTF-8. Bytes, not a string: a string with any character past Latin-1 crosses a binding at two bytes a character, which could pass the RPC limit. */
+const bytesOf = (answer: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(answer));
 
 /** The chat's OAuth scope string, or null when Counterpoint can't give it. */
 function chatScopes(): string | null {
@@ -74,15 +83,7 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
 
   /** Whether Lockdown is off, by Fermata's answer; anything else (no binding, a throw, a timeout, an odd answer) is closed. */
   async function lockdownOff(env: Record<string, unknown>): Promise<boolean> {
-    const fermata = env["FERMATA"] as { lockdownState?: unknown } | null | undefined;
-    if (fermata === null || fermata === undefined || typeof fermata.lockdownState !== "function") return false;
-    // Called as a method on the binding: an RPC stub turns any other property access (such as `.call`) into a remote path.
-    const binding = fermata as { lockdownState(): Promise<unknown> };
-    try {
-      return chatOpen(await within(Promise.resolve().then(() => binding.lockdownState()), timeoutMs, "lockdown"));
-    } catch {
-      return false;
-    }
+    return chatOpen(await askLockdown(env, timeoutMs));
   }
 
   /** Steps 2 to 4: environment and config, Lockdown, the chat Grant's limit. */
@@ -146,6 +147,14 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
       });
     },
 
+    async readPage(env, ctx, blocksText, deadlineMs, freshKeys, requestId) {
+      return bytesOf(await readPage(env, ctx, blocksText, { deadlineMs, freshKeys, requestId }, timeoutMs));
+    },
+
+    async readSource(env, ctx, kind, argsText, deadlineMs, freshKeys, requestId) {
+      return bytesOf(await readSource(env, ctx, kind, argsText, { deadlineMs, freshKeys, requestId }, timeoutMs));
+    },
+
     async callTool(env, tool, argsJson, requestId) {
       const result = await logged<McpCallResult>(env, "tools/call", requestId, GENERIC_FAILURE, async (log, started) => {
         log.toolSent = true;
@@ -198,5 +207,11 @@ export class PublicChat extends WorkerEntrypoint<Record<string, unknown>> {
   }
   async callTool(tool: string, argsJson: string, requestId: string): Promise<string> {
     return core.callTool(this.env, tool, argsJson, requestId);
+  }
+  async readPage(blocksText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array> {
+    return core.readPage(this.env, this.ctx, blocksText, deadlineMs, freshKeys, requestId);
+  }
+  async readSource(kind: string, argsText: string, deadlineMs: number, freshKeys: readonly string[], requestId: string): Promise<Uint8Array> {
+    return core.readSource(this.env, this.ctx, kind, argsText, deadlineMs, freshKeys, requestId);
   }
 }

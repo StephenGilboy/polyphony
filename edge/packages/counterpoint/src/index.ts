@@ -34,7 +34,7 @@ import type { PanelOutcome } from "./generated/panel_outcome.ts";
 import type { PanelOutcomeInput } from "./generated/panel_outcome_input.ts";
 import type { PanelPolicy } from "./generated/panel_policy.ts";
 import type { PageBlocks } from "./generated/panel_page_blocks.ts";
-import type { PagePlan, PanelArgs } from "./generated/panel_page_plan.ts";
+import type { PagePlan, PanelArgs, PanelRead } from "./generated/panel_page_plan.ts";
 import type { ViewerTier } from "./generated/panel_viewer_tier.ts";
 import type { BackupDecision } from "./generated/owner_backup_decision.ts";
 import type { BackupFound } from "./generated/owner_backup_found.ts";
@@ -1287,6 +1287,25 @@ export function planPage(tier: ViewerTier, blocks: string, live: readonly string
   if (r === undefined) return fail(MALFORMED);
   const problem = firstProblem(rt.check(tier), rt.check(blocks, "pageBlocks"));
   return problem ? fail(problem) : rt.call(() => raw.plan_page(tier, blocks, list.value, r));
+}
+
+/**
+ * Plans the read of a page source for a Viewer (CAD-0011, D-393), inside
+ * Cadence's page read: `kind` is a kind that reads a whole Page, which
+ * planPage never keeps, and `args` its arguments' JSON text. The read, or
+ * null when the source is hidden, unknown or malformed, text that can't
+ * reach Rust included, so all of those are one answer. An error is about
+ * the tier, `live` or `registry` only.
+ */
+export function planPageSource(tier: ViewerTier, kind: string, args: string, live: readonly string[], registry: Registry): Result<PanelRead | null> {
+  const list = liveList(live);
+  if (!list.ok) return list;
+  const r = objectText(registry);
+  if (r === undefined) return fail(MALFORMED);
+  const problem = rt.check(tier);
+  if (problem) return fail(problem);
+  if (firstProblem(rt.check(kind), rt.check(args, "pageBlocks"))) return ok(null);
+  return rt.call(() => raw.plan_page_source(tier, kind, args, list.value, r));
 }
 
 /**

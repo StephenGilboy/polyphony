@@ -107,7 +107,7 @@ mod panels_plan {
     use counterpoint::{
         COPY_KEY_PREFIX, CounterpointError, MAX_PAGE_BLOCKS, MotifState, PageBlock, PagePlace,
         PagePlan, PanelVocabulary, PlanItem, Registry, Viewer, ViewerTier, copy_key, copy_key_of,
-        plan_page,
+        plan_page, plan_page_source,
     };
     use serde_json::{Value, json};
 
@@ -419,6 +419,75 @@ mod panels_plan {
         )
         .unwrap();
         assert_eq!(p, PagePlan::NotFound);
+    }
+
+    // ---- CAD-0011: a page source is planned on its own, never on a Page
+
+    fn source(kind: &str, args: &str) -> Option<Value> {
+        plan_page_source(kind, args, &Viewer::public(), &all_live(), &online())
+            .map(|r| serde_json::to_value(r).unwrap())
+    }
+
+    #[test]
+    fn given_a_source_kind_with_arguments_in_bounds_then_its_read_is_returned() {
+        assert_eq!(
+            source("fugue.page", r#"{"slug":"about"}"#),
+            Some(json!({"tool": "fugue.page", "args": {"slug": "about"}}))
+        );
+        assert_eq!(
+            source("fugue.page", r#"{"slot":"home"}"#),
+            Some(json!({"tool": "fugue.page", "args": {"slot": "home"}}))
+        );
+    }
+
+    #[test]
+    fn given_a_kind_that_is_no_source_or_arguments_out_of_bounds_then_there_is_no_read() {
+        let long = format!(r#"{{"slug":"{}"}}"#, "a".repeat(65));
+        let huge = format!(r#"{{"slug":"{}"}}"#, "a".repeat(70_000));
+        for (kind, args) in [
+            ("fugue.read", r#"{"slug":"about"}"#),
+            ("fugue.latest", "{}"),
+            ("tonic.profile", "{}"),
+            ("site.chat", "{}"),
+            ("Fugue.page", r#"{"slug":"about"}"#),
+            ("fugue.pages", r#"{"slug":"about"}"#),
+            ("fugue.publish_page", r#"{"slug":"about"}"#),
+            ("", "{}"),
+            ("fugue.page", r#"{"slug":"About"}"#),
+            ("fugue.page", r#"{"slug":"../drafts"}"#),
+            ("fugue.page", r#"{"slug":7}"#),
+            ("fugue.page", r#"{"slug":"a","slug":"b"}"#),
+            ("fugue.page", r#"{"slug":"a","draft":true}"#),
+            ("fugue.page", r#"{"slug":"a"} {}"#),
+            ("fugue.page", "[]"),
+            ("fugue.page", "{"),
+            ("fugue.page", ""),
+            ("fugue.page", long.as_str()),
+            ("fugue.page", huge.as_str()),
+        ] {
+            assert_eq!(source(kind, args), None, "{kind} {:.40}", args);
+        }
+    }
+
+    #[test]
+    fn given_a_source_the_viewer_cant_see_or_whose_motif_isnt_live_or_registered_then_there_is_no_read()
+     {
+        let about = r#"{"slug":"about"}"#;
+        let blind = Viewer::public().narrowed(&scopes(&["tonic:read"]));
+        let public = Viewer::public();
+        for (viewer, live, registry) in [
+            (&blind, all_live(), online()),
+            (&public, vec![motif("tonic")], online()),
+            (&public, all_live(), Registry::new()),
+        ] {
+            assert_eq!(
+                plan_page_source("fugue.page", about, viewer, &live, &registry),
+                None
+            );
+        }
+        // Its state is the caller's to report: Disabled still plans (D-384).
+        let disabled = registry(&[("fugue", MotifState::Disabled)]);
+        assert!(plan_page_source("fugue.page", about, &public, &all_live(), &disabled).is_some());
     }
 
     // ---- the Viewer

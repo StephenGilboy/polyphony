@@ -5,4 +5,4 @@
 // (FUG-0011) Fugue, so the fake binds the same Motifs.
 import { fakeWorld } from "../unit/fake.mjs";
 
-globalThis.fetch = fakeWorld({ misbehave: process.env.LIVE_FAKE_MISBEHAVE || null, motifs: ["echo", "tonic", "fugue"] }).fetch;
+globalThis.fetch = fakeWorld({ misbehave: process.env.LIVE_FAKE_MISBEHAVE || null, motifs: ["echo", "tonic", "fugue", "repertoire"] }).fetch;

@@ -1,3 +1,3 @@
 {
-  "workers": ["motif-antiphon", "motif-repertoire"]
+  "workers": ["motif-antiphon"]
 }

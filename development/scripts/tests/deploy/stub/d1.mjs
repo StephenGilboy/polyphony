@@ -1,7 +1,7 @@
 // The deploy suite's fake `wrangler d1 execute --json --command <sql>`
 // (FER-0004): runs the statements as one transaction against a SQLite file
 // ($FAKE_D1) holding Fermata's migrations, as real D1 would against
-// polyphony-fermata-staging (or Fugue's, FUG-0011), and prints wrangler's JSON (one result per
+// polyphony-fermata-staging (or Fugue's, FUG-0011; Repertoire's, REP-0007), and prints wrangler's JSON (one result per
 // statement). A refused statement rolls the batch back and exits 1.
 // Usage: d1.mjs <repo> <wrangler args...>
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -15,9 +15,9 @@ if (!file || typeof sql !== "string") {
   console.error("d1 stub: needs FAKE_D1 and --command");
   process.exit(2);
 }
-// FUG-0011 PR 3: Fugue's D1 (staging prepares it) is its own file, holding Fugue's migrations.
-const worker = args.some((a) => a.includes("/motif-fugue/")) ? "motif-fugue" : "fermata";
-const path = worker === "fermata" ? file : file.replace(/\.sqlite$/, "-fugue.sqlite");
+// Fugue's (FUG-0011) and Repertoire's (REP-0007 PR 2: staging prepares it) D1s are their own files, holding their own migrations.
+const worker = ["motif-fugue", "motif-repertoire"].find((w) => args.some((a) => a.includes(`/${w}/`))) ?? "fermata";
+const path = worker === "fermata" ? file : file.replace(/\.sqlite$/, `${worker.replace("motif", "")}.sqlite`);
 const fresh = !existsSync(path);
 const db = new DatabaseSync(path);
 if (fresh) {

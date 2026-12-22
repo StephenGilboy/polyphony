@@ -57,6 +57,7 @@ OWNER_PATHS = (
     "development/scripts/repo-settings/*",  # the repo's own protections
     "development/scripts/infra/*",  # the infra the deploy applies
     "development/scripts/environments/*",  # which environment gets what
+    "development/live/repertoire/staging-seed/*",  # the rows the staging deploy writes, run beside its token
     # What deploy/setup.sh installs or sources in jobs that hold the deploy token.
     "development/scripts/lib/bootstrap/*",
     "development/scripts/lib/tools.sh",
