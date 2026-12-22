@@ -41,14 +41,14 @@ One line per round, then the findings, then `#### Not checked`:
 - <each thing you could not verify, or the single word: nothing>
 ```
 
-**Late files.** A PR may add a path to its story after its first code commit. The merge script then refuses every changed file that only the new path covers, unless your APPROVE names it. Before you write an APPROVE for a story PR, run `development/scripts/review-and-merge.sh --dry-run <PR>`: each `outside the story's paths` line is such a file (or one the story doesn't list at all, which is a finding). Read each one in full and judge whether the story needs it. If it does, name it in this round, one exact path per item, no globs:
+**Late files.** A PR may add a path to its story after its first code commit. The merge script then refuses every changed file that only the new path covers, unless your APPROVE names it. Before you write an APPROVE for a story PR, run `development/scripts/review-and-merge.sh --dry-run <PR>`: look for each `outside the story's paths` and each `added to the story's paths after the work began` line. Each names such a file (or one the story doesn't list at all, which is a finding). It prints nothing for a file the last round already named, so judge those again and carry them into your list. Read each one in full and judge whether the story needs it. If it does, name it in this round, one exact path per item, no globs:
 
 ```text
 #### Late files
-- `development/live/tonic/index.mjs`: <why the story needs it>
+- `development/live/tonic/index.mjs`: <why the story needs it; say so if jobs that hold secrets run it>
 ```
 
-Don't take the list from the author; a file you wouldn't allow is a CHANGES finding. Only the list in the commit that adds your APPROVE counts, so a later round names them again. An owner path can't be allowed this way (`OWNER_PATHS`, below): it stays the Owner's merge.
+Being listed is the OK, whatever the words after the path say; never list a file to reject it. In a chain, label your round (`Round 1 (PR 2)`): a round `main`'s notes already hold counts as the earlier PR's. Don't take the list from the author; a file you wouldn't allow is a CHANGES finding. Only the list in the commit that adds your APPROVE counts, so a later round names them again. An owner path can't be allowed this way (`OWNER_PATHS`, below): it stays the Owner's merge.
 
 Keep earlier rounds. Write each CHANGES finding so a different session can check it next round without asking you. At most two CHANGES rounds, then ESCALATE (AGENTS.md).
 

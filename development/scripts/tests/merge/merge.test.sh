@@ -162,6 +162,103 @@ security_given_an_approve_a_merge_of_main_brought_in_when_it_names_a_late_file_t
     expect_refused 'docs/x\.md: outside the story.s paths'
 }
 
+# chain_world <world>: PR 1 of a chain lands on main with its own APPROVE and
+# a Late files list naming docs/x.md. The branch (PR 2) was cut before that,
+# adds docs/x.md late and has its own part of the notes. Both sides changed
+# the notes, so the merge commit names them under --cc even when it is clean.
+chain_world() {
+    new_world "$1"
+    put_plan "$GOOD_APPROVE"
+    put_notes
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" ""
+    commit_all "plan(TST-0001): the plan"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    widen_story 'docs/**'
+    put docs/x.md "late"
+    replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt and docs/x.md."
+    commit_all "feat(TST-0001): PR 2"
+    g checkout -q main
+    late_verdict "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)" "- \`docs/x.md\`"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+}
+
+security_given_an_earlier_chain_prs_ok_when_the_branch_merges_main_and_both_changed_the_notes_then_it_allows_nothing() {
+    chain_world chain_clean
+    g merge -q --no-ff --no-edit main >/dev/null
+    [[ "$(git diff-tree --no-commit-id --cc --name-only -r HEAD)" == "$NOTES_REL" ]] || fail "the merge does not name the notes"
+    given "a clean merge that brings in PR 1's APPROVE and its list"
+    dry
+    then_ "PR 1's list allows nothing in PR 2"
+    expect_refused 'docs/x\.md: outside the story.s paths' 'came in with merge commit'
+
+    given "the same APPROVE taken out and put back by an ordinary commit"
+    local merged
+    merged="$(cat "$NOTES_REL")"
+    replace_in "$NOTES_REL" "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)" ""
+    commit_all "docs(TST-0001): notes"
+    put "$NOTES_REL" "$merged"
+    commit_all "docs(TST-0001): notes"
+    dry
+    then_ "main already holds that round, so it is still PR 1's"
+    expect_refused 'docs/x\.md: outside the story.s paths' 'main.s PR notes already hold'
+
+    chain_world chain_resolved
+    g merge -q --no-ff --no-commit main >/dev/null 2>&1 || true
+    replace_in "$NOTES_REL" "### Round 1 (PR 1)" "### Round 1 (PR 2)"
+    commit_all "Merge main into claude/tst"
+    given "a merge whose resolution writes the APPROVE and the list itself"
+    dry
+    then_ "a merge commit is never the review"
+    expect_refused 'docs/x\.md: outside the story.s paths' 'came in with merge commit'
+}
+
+security_given_a_chain_pr_with_no_review_of_its_own_when_it_merged_an_earlier_prs_approve_then_it_is_refused() {
+    chain_world chain_unreviewed
+    g rm -q docs/x.md
+    commit_all "feat(TST-0001): PR 2 without the late file"
+    g merge -q --no-ff --no-edit main >/dev/null
+    given "a chain PR in scope, whose only APPROVE is PR 1's, merged in with main"
+    dry
+    then_ "it is refused: nobody reviewed it"
+    expect_refused 'came in with merge commit'
+
+    chain_world chain_reviewed_first
+    g rm -q docs/x.md
+    commit_all "feat(TST-0001): PR 2 without the late file"
+    g merge -q --no-ff --no-edit main >/dev/null
+    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+    dry
+    then_ "with its own round it passes"
+    expect_rc 0
+}
+
+given_a_chain_pr_with_its_own_review_after_merging_main_when_it_names_a_late_file_then_it_passes() {
+    chain_world chain_own
+    g merge -q --no-ff --no-edit main >/dev/null
+    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" "- \`docs/x.md\`"
+    given "PR 2's own APPROVE, after the merge, naming the file"
+    dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+security_given_a_late_files_list_quoted_in_a_fence_or_a_comment_when_it_is_merged_then_it_allows_nothing() {
+    late_branch late_quoted 'docs/**' docs/x.md
+    local list="#### Late files"$'\n'"- \`docs/x.md\`" quoted
+    for quoted in "\`\`\`"$'\n'"$list"$'\n'"\`\`\`" "~~~~"$'\n'"~~~"$'\n'"$list"$'\n'"~~~~" "<!--"$'\n'"$list"$'\n'"-->" \
+        "#### Late files"$'\n'"<!--"$'\n'"- \`docs/x.md\`"$'\n'"-->" "    #### Late files"$'\n'"    - \`docs/x.md\`"; do
+        g reset -q --hard HEAD~1
+        printf '%s\n%s\n\n#### Not checked\n- nothing\n' "### Round 1: APPROVE (mid tier, 2026-12-07)" "$quoted" >>"$NOTES_REL"
+        commit_all "docs(TST-0001): code review"
+        given "a quoted list: $(head -n1 <<<"$quoted")"
+        dry
+        expect_refused 'docs/x\.md: added to the story.s paths after'
+    done
+}
+
 security_given_a_changed_path_with_glob_characters_or_a_different_case_when_the_scope_is_checked_then_it_is_a_violation() {
     new_world chars
     good_branch
@@ -1422,6 +1519,10 @@ scenarios=(
     security_given_a_late_file_allowed_outside_the_review_commit_when_it_is_merged_then_it_is_refused
     security_given_a_late_file_only_the_owner_merges_when_the_review_names_it_then_it_is_refused
     security_given_an_approve_a_merge_of_main_brought_in_when_it_names_a_late_file_then_it_is_refused
+    security_given_an_earlier_chain_prs_ok_when_the_branch_merges_main_and_both_changed_the_notes_then_it_allows_nothing
+    security_given_a_chain_pr_with_no_review_of_its_own_when_it_merged_an_earlier_prs_approve_then_it_is_refused
+    given_a_chain_pr_with_its_own_review_after_merging_main_when_it_names_a_late_file_then_it_passes
+    security_given_a_late_files_list_quoted_in_a_fence_or_a_comment_when_it_is_merged_then_it_allows_nothing
     security_given_a_changed_path_with_glob_characters_or_a_different_case_when_the_scope_is_checked_then_it_is_a_violation
     security_given_a_pr_title_naming_another_story_than_the_plan_it_changes_when_it_is_merged_then_it_is_refused
     security_given_tests_or_code_before_the_plans_approve_when_it_is_merged_then_it_is_refused

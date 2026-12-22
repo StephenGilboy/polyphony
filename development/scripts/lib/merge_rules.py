@@ -13,8 +13,10 @@ and DIR/late-files: what that review saw and allowed) and prints the problems. P
 Facts folder: pr.json, reviews.json and checks.json (GitHub's answers; paged
 answers may be concatenated), owner (the repository owner's login), changed
 (NUL-separated paths changed since the merge base) and commits/NNN/ for each
-commit, oldest first: sha, files (NUL-separated; for a merge of main, only
-the paths it adds itself, `git diff-tree --cc`), plan, story and notes (the
+commit, oldest first (main-notes.md: the PR notes on main at the merge base,
+when it has them): sha, files (NUL-separated; for a merge of main, only
+the paths it adds itself, `git diff-tree --cc`), merge (an empty file, only for
+a merge commit), plan, story and notes (the
 files as of that commit, absent when the commit has none).
 
 A `fix(FU-<n>)` PR (FU-804) has no story or plan: `merge_rules.py check-fix
@@ -144,6 +146,7 @@ class Commit:
     plan: str | None
     story: str | None
     notes: str | None = None
+    merge: bool = False
 
 
 # ------------------------------------------------------------------ sections
@@ -195,9 +198,10 @@ REVIEW_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 NOT_CHECKED_HEADING = re.compile(r"^\s*#{3,}\s*Not checked\s*$", re.I)
 # The changed files a reviewer allows although the story's paths gained them only
 # after the work began (FU-863): one `path` in backticks per item.
-LATE_FILES_HEADING = re.compile(r"^\s*#{3,}\s*Late files\s*$", re.I)
+LATE_FILES_HEADING = re.compile(r"^ {0,3}#{3,}\s*Late files\s*$", re.I)
 LATE_FILE = re.compile(r"`([^`]+)`(?=\.?$|[\s:,;])")
 HEADING = re.compile(r"^\s*#")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 LIST_MARKER = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
 
 
@@ -220,7 +224,8 @@ def round_list(section_text: str, heading: re.Pattern[str]) -> list[str] | None:
     at a list line (`-`, `*`, `1.`, nested or not) or a plain line; an
     indented line with no marker continues the item above it. The list ends at
     the next heading, a code fence, or the first unindented plain line after a
-    blank line."""
+    blank line. Text in a code fence or an HTML comment is quoted, so a heading
+    or an item in one counts for nothing."""
     lines = section_text.split("\n")
     last = None
     for i, line in enumerate(lines):
@@ -231,8 +236,27 @@ def round_list(section_text: str, heading: re.Pattern[str]) -> list[str] | None:
         return None
     items: list[str] | None = None
     blank = False
+    fence = ""
+    comment = False
     for raw in lines[last + 1 :]:
         line = raw.rstrip("\r")
+        if fence:
+            if re.fullmatch(rf"\s*{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
+                fence = ""
+            continue
+        if comment:
+            comment = "-->" not in line
+            continue
+        if "<!--" in line:
+            comment = "-->" not in line.rsplit("<!--", 1)[1]
+            if line.lstrip().startswith("<!--"):
+                continue
+        opened = FENCE.match(line)
+        if opened:
+            if items is not None:
+                break
+            fence = opened.group(1)
+            continue
         if heading.match(line):
             items, blank = [], False
             continue
@@ -242,8 +266,6 @@ def round_list(section_text: str, heading: re.Pattern[str]) -> list[str] | None:
             continue
         if items is None:
             continue
-        if line.lstrip().startswith("```"):
-            break
         if not line.strip():
             blank = True
             continue
@@ -412,16 +434,45 @@ def check_order(
     return problems, frozen
 
 
-def reviewed_late_files(commits: list[Commit], notes_rel: str) -> tuple[str | None, list[str]]:
+def _verdict_keys(notes: str | None) -> set[tuple[int, str | None]]:
+    """The round and chain label of every verdict line in the notes' Code review."""
+    out = set()
+    for line in section(notes or "", "Code review").split("\n"):
+        m = VERDICT_LINE.match(line)
+        if m and VERDICT_WORD.search(m.group(2)):
+            out.add(verdict_key(Verdict(int(m.group(1)), "", None, line.strip())))
+    return out
+
+
+def own_review(commits: list[Commit], main_notes: str | None) -> tuple[Commit | None, str | None]:
+    """The commit that added this PR's own latest Code review APPROVE, or None
+    and why the APPROVE there is not this PR's (FU-863). Every PR of a chain
+    edits the same notes, so an APPROVE may have come in from main: one a
+    merge commit added, or one whose round and chain label main's notes
+    already hold at the merge base (`main_notes`), reviewed another PR.
+    (None, None) when the last verdict is not an APPROVE at all."""
+    r = approval_index([_code_review_at(c) for c in commits])
+    if r is None:
+        return None, None
+    c = commits[r]
+    v = _code_review_at(c)
+    assert v is not None  # approval_index found an APPROVE there
+    if c.merge:
+        return None, f"the last Code review APPROVE came in with merge commit {c.sha[:7]}, so it is not a review of this PR; ask for a Code review round"
+    if verdict_key(v) in _verdict_keys(main_notes):
+        return None, (
+            f"the last Code review APPROVE ({v.line.lstrip('# ')}) has a round and label main's PR notes already hold, so it counts as an "
+            "earlier PR's; ask for a Code review round with this PR's own label, such as `Round 1 (PR 2)`"
+        )
+    return c, None
+
+
+def reviewed_late_files(commits: list[Commit], main_notes: str | None) -> tuple[str | None, list[str]]:
     """The story and the `Late files` list as of the commit that added the
     latest Code review APPROVE (FU-863); (None, []) without one. Read only
-    there, so an edit to the notes or the story after the review allows
-    nothing, and only when that commit wrote the notes itself: an APPROVE a
-    merge brought in from main reviewed another PR."""
-    r = approval_index([_code_review_at(c) for c in commits])
-    if r is None or notes_rel not in commits[r].files:
-        return None, []
-    return commits[r].story, late_files(section(commits[r].notes or "", "Code review"))
+    there, so an edit to the list or the story after the review allows nothing."""
+    c, _ = own_review(commits, main_notes)
+    return (c.story, late_files(section(c.notes or "", "Code review"))) if c else (None, [])
 
 
 class _Paperwork(set):
@@ -678,7 +729,7 @@ def _commits(d: Path) -> list[Commit]:
     out = []
     for cd in sorted((d / "commits").iterdir()):
         out.append(
-            Commit((cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"))
+            Commit((cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"), (cd / "merge").exists())
         )
     return out
 
@@ -715,7 +766,11 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
     problems += order
     if frozen is not None:
         (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
-    reviewed_story, late = reviewed_late_files(commits, notes_rel)
+    main_notes = _read(d / "main-notes.md")
+    _, not_own = own_review(commits, main_notes)
+    if not_own:
+        problems.append(not_own)
+    reviewed_story, late = reviewed_late_files(commits, main_notes)
     if reviewed_story is not None:
         (d / "reviewed-story.md").write_text(reviewed_story, encoding="utf-8")
         (d / "late-files").write_text("".join(f"{p}\n" for p in late), encoding="utf-8")
