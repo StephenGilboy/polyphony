@@ -116,6 +116,10 @@ AFFECTED_GRAPH=no
 AFFECTED_CRATES=()
 AFFECTED_EDGE_DIRS=()
 AFFECTED_EDGE_NAMES=()
+# A targeted plan (PLAT-0023, D-403): the suite files it names (none: the
+# suites aren't affected), and whether they are a release change's.
+AFFECTED_SUITES=()
+AFFECTED_RELEASE=no
 if [[ -n "${GATE_AFFECTED_PLAN:-}" ]]; then
     if ! plan_lines="$(python3 -I "$ROOT/development/scripts/affected.py" read --plan "$GATE_AFFECTED_PLAN" --root "$ROOT" 2>&1)"; then
         printf '%s\n' "$plan_lines"
@@ -128,6 +132,8 @@ if [[ -n "${GATE_AFFECTED_PLAN:-}" ]]; then
             graph) AFFECTED_GRAPH="$a" ;;
             crate) AFFECTED_CRATES+=("$a") ;;
             edge) AFFECTED_EDGE_DIRS+=("$a") AFFECTED_EDGE_NAMES+=("$b") ;;
+            release) AFFECTED_RELEASE="$a" ;;
+            suite) AFFECTED_SUITES+=("$a") ;;
             *) echo "gate failed: the affected plan reader printed: $kind $a $b"; exit 1 ;;
         esac
     done <<<"$plan_lines"
@@ -144,8 +150,10 @@ if [[ "$AFFECTED_MODE" == affected && "$AFFECTED_GRAPH" == yes ]]; then
     for n in "${AFFECTED_EDGE_NAMES[@]}"; do PNPM_SCOPE+=(--filter "$n"); done
 fi
 
-# step_effect <step>: run (in full), narrow (to the plan's crates or edge
-# packages) or skip (not affected).
+# step_effect <step>: run (in full), narrow (to the plan's crates, edge
+# packages or suites) or skip (not affected). A release plan also runs
+# infra, the shell lint and the whole WASM build, even with no edge package
+# affected: the deploy, environments and live suites load that build.
 step_effect() {
     local s="$1"
     if [[ "$AFFECTED_MODE" != affected ]] || ! contains "$s" "${PLANNABLE_STEPS[@]}"; then
@@ -153,7 +161,14 @@ step_effect() {
         return 0
     fi
     case "$s" in
-        infra | shellcheck | suites) echo skip; return 0 ;;
+        infra | shellcheck)
+            if [[ "$AFFECTED_RELEASE" == yes ]]; then echo run; else echo skip; fi
+            return 0
+            ;;
+        suites)
+            if ((${#AFFECTED_SUITES[@]} > 0)); then echo narrow; else echo skip; fi
+            return 0
+            ;;
     esac
     if [[ "$AFFECTED_GRAPH" != yes ]]; then
         echo run
@@ -163,7 +178,7 @@ step_effect() {
         clippy | test | doc | wasm32)
             if ((${#AFFECTED_CRATES[@]} > 0)); then echo narrow; else echo skip; fi ;;
         edge-wasm)
-            if ((${#AFFECTED_EDGE_DIRS[@]} > 0)); then echo run; else echo skip; fi ;;
+            if ((${#AFFECTED_EDGE_DIRS[@]} > 0)) || [[ "$AFFECTED_RELEASE" == yes ]]; then echo run; else echo skip; fi ;;
         edge-typecheck | edge-gen | edge-test)
             if ((${#AFFECTED_EDGE_DIRS[@]} > 0)); then echo narrow; else echo skip; fi ;;
         edge-lint) echo narrow ;;
@@ -179,6 +194,7 @@ if ((explain)); then
             clippy:narrow | test:narrow | doc:narrow | wasm32:narrow) echo "$s $e ${CARGO_SCOPE[*]}" ;;
             edge-typecheck:narrow | edge-gen:narrow | edge-test:narrow) echo "$s $e ${PNPM_SCOPE[*]}" ;;
             edge-lint:narrow) echo "$s $e ${AFFECTED_EDGE_DIRS[*]}" ;;
+            suites:narrow) echo "$s $e ${AFFECTED_SUITES[*]}" ;;
             *) echo "$s $e" ;;
         esac
     done
@@ -780,6 +796,29 @@ suites_part() {
     done
 }
 
+# suites_planned: reads "lane <unit>" / "alone <unit>" lines; prints those
+# whose suite file the plan names, or all of them when it names none.
+suites_planned() {
+    local kind file rest
+    while read -r kind file rest; do
+        if ((${#AFFECTED_SUITES[@]} == 0)) || contains "$file" "${AFFECTED_SUITES[@]}"; then
+            echo "$kind $file${rest:+ $rest}"
+        fi
+    done
+}
+
+# Fails, naming it, if a suite the plan names has no expected unit: the count
+# check compares two lists, so it can't miss a suite that neither holds.
+suites_plan_held() {
+    local expected u bad=0 files=()
+    expected="$(suites_expected)" || { echo "could not list the expected units"; return 1; }
+    while read -r _ u _; do files+=("$u"); done <<<"$expected"
+    for u in "${AFFECTED_SUITES[@]}"; do
+        contains "$u" "${files[@]}" || { echo "the plan names a suite with no units: $u"; bad=1; }
+    done
+    return "$bad"
+}
+
 # The lanes' callback: runs one unit.
 run_suite_unit() {
     case "$1" in
@@ -814,8 +853,21 @@ step_suites() {
     # check.sh's suites step on fixtures) must never inherit it.
     local part="${GATE_SUITES_PART:-}"
     unset GATE_SUITES_PART
+    if ((${#AFFECTED_SUITES[@]} > 0)); then suites_plan_held || return 1; fi
     units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
+    units="$(suites_planned <<<"$units")"
+    [[ -n "$units" ]] || { echo "the suites hold no units to run"; return 1; }
     units="$(suites_part "$part" <<<"$units")"
+    # A targeted plan can have fewer units than CI has legs, and usually has
+    # none that run alone. Only then can an empty part pass, and only when the
+    # expected units, listed apart, leave this part empty too.
+    if [[ -z "$units" ]] && ((${#AFFECTED_SUITES[@]} > 0)); then
+        expected="$(suites_expected)" || { echo "could not list the expected units"; return 1; }
+        expected="$(suites_planned <<<"$expected" | suites_part "$part")"
+        [[ -z "$expected" ]] || { echo "part $part ran nothing, but should hold: $expected"; return 1; }
+        echo "part $part holds none of the plan's units (${AFFECTED_SUITES[*]})"
+        return 0
+    fi
     [[ -n "$units" ]] || { echo "part $part of the suites holds no units"; return 1; }
     if [[ -n "$part" ]]; then echo "part $part of the units (GATE_SUITES_PART)"; fi
     while read -r kind u; do
@@ -846,7 +898,7 @@ step_suites() {
         repo_unchanged "$before" "alone" || bad=1
     fi
     if expected="$(suites_expected)"; then
-        expected="$(suites_part "$part" <<<"$expected" | sed -E 's/^(lane|alone) //')"
+        expected="$(suites_planned <<<"$expected" | suites_part "$part" | sed -E 's/^(lane|alone) //')"
     else
         echo "could not list the expected units"
         bad=1
@@ -891,7 +943,7 @@ failed=""
 skipped=()
 not_affected=()
 if [[ "$AFFECTED_MODE" == affected ]]; then
-    echo "affected-only run (PLAT-0010): crates: ${AFFECTED_CRATES[*]:-none}; edge: ${AFFECTED_EDGE_DIRS[*]:-none}$([[ "$AFFECTED_GRAPH" == yes ]] || echo " (no graph: only infra, shellcheck and suites are not affected)")"
+    echo "affected-only run (PLAT-0010): crates: ${AFFECTED_CRATES[*]:-none}; edge: ${AFFECTED_EDGE_DIRS[*]:-none}; suites: ${AFFECTED_SUITES[*]:-none}$([[ "$AFFECTED_GRAPH" == yes ]] || echo " (no graph: only infra, shellcheck and suites can be not affected)")"
 fi
 for s in "${selected[@]}"; do
     if contains "$s" "${NETWORK_STEPS[@]}"; then

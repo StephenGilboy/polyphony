@@ -5,7 +5,8 @@
 # account's checks, the repo settings, every Environment secret and variable,
 # production's Owner TOTP secret, which it shows once (backup codes are
 # made in Fermata, D-355), and
-# staging's and production's Subject pepper, which it never shows (INFRA-0006).
+# staging's and production's Subject pepper, which it never shows (INFRA-0006),
+# and each one's recovery key, which it shows once and asks back (OPS-0005).
 # Idempotent: what exists is kept unless --rotate <name> names it. See
 # development/runbooks/bootstrap.md.
 #

@@ -66,10 +66,10 @@ test("security: given the environments, the read-only ones hold no write credent
   assert.ok(!desired().environments["staging-live"].secrets.some((s) => /API_TOKEN/.test(s)));
   assert.ok(!Object.values(desired().environments).some((e) => e.secrets.includes("CF_ACCESS_CLIENT_SECRET")), "D-150: never a GitHub secret");
   for (const name of ["staging-live", "production-plan", "drift"]) {
-    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP/.test(s)), `the live checks, the plan and drift hold no Owner TOTP secret (${name}; D-374)`);
+    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP|RECOVERY/.test(s)), `the live checks, the plan and drift hold no Owner TOTP secret and no recovery key or signing root (${name}; D-374, D-397)`);
   }
   for (const name of ["staging", "production"]) {
-    assert.deepEqual(desired().environments[name].secrets.filter((s) => /TOTP|BACKUP/.test(s)).sort(), ["POLYPHONY_OWNER_TOTP_SECRET"], `${name}'s TOTP secret is random, from the bootstrap (D-374); backup codes are Fermata's alone (D-355)`);
+    assert.deepEqual(desired().environments[name].secrets.filter((s) => /TOTP|BACKUP_CODE/.test(s)).sort(), ["POLYPHONY_OWNER_TOTP_SECRET"], `${name}'s TOTP secret is random, from the bootstrap (D-374); backup codes are Fermata's alone (D-355)`);
   }
 });
 
@@ -150,7 +150,9 @@ test("given the deploy jobs' credential map, each environment's expected secret 
   for (const [name, e] of Object.entries(desired().environments)) {
     if (name === "production-gate") { assert.deepEqual(e.secrets, [], name); continue; }
     // A job's optional secrets (REP-0007: staging's Library config) are listed too, so the drift check expects them.
-    const want = [...secretNames(name), ...optionalSecretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
+    // GitHub's recovery key (OPS-0005, D-397) is in the environment for a restore; no job reads it until one does.
+    const unread = ["staging", "production"].includes(name) ? ["POLYPHONY_RECOVERY_KEY"] : [];
+    const want = [...unread, ...secretNames(name), ...optionalSecretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
     assert.deepEqual([...e.secrets].sort(), want, name);
   }
 });

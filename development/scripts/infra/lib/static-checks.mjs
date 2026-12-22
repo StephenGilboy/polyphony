@@ -38,8 +38,8 @@ export const NAME_ATTRIBUTE = {
 };
 // Their `name` is a hostname Polyphony owns, not a resource name (reviewed).
 export const HOSTNAME_TYPES = new Set(["cloudflare_dns_record", "cloudflare_email_sending_subdomain", "cloudflare_email_routing_dns"]);
-// No name at all (reviewed).
-export const UNNAMED_TYPES = new Set(["cloudflare_email_routing_settings"]);
+// No name at all (reviewed). The last two are settings of an R2 bucket, whose own name is checked (OPS-0005).
+export const UNNAMED_TYPES = new Set(["cloudflare_email_routing_settings", "cloudflare_r2_bucket_lock", "cloudflare_r2_bucket_lifecycle"]);
 
 // Templates a module may use; var.component and the storage map's keys are
 // validated against COMPONENT, var.environment against the environments. A

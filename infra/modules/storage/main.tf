@@ -33,11 +33,21 @@ variable "components" {
     kv    = optional(bool, false)
     r2    = optional(bool, false)
     queue = optional(bool, false)
+    # The backup bucket's rules (OPS-0005, D-396): a set can't be changed or
+    # deleted for lock_days, and nothing outlives delete_days.
+    keep = optional(object({
+      lock_days   = number
+      delete_days = number
+    }))
   }))
   default = {}
   validation {
     condition     = alltrue([for c in keys(var.components) : can(regex("^[a-z][a-z0-9]*$", c))])
     error_message = "component names must be lower-case letters and digits, starting with a letter, with no hyphen."
+  }
+  validation {
+    condition     = alltrue([for s in values(var.components) : s.keep == null ? true : s.r2 && s.keep.lock_days >= 1 && s.keep.delete_days > s.keep.lock_days])
+    error_message = "keep needs an R2 bucket, a lock of at least a day, and a deletion after the lock ends."
   }
 }
 
@@ -72,6 +82,48 @@ resource "cloudflare_r2_bucket" "this" {
 
   account_id = var.account_id
   name       = "polyphony-${each.key}-${var.environment}"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# A lock outranks the lifecycle rule and holds against every writer. The
+# deploy's own token could still lift it (threat model, the backup bucket).
+resource "cloudflare_r2_bucket_lock" "this" {
+  for_each = { for c, s in var.components : c => s.keep if s.keep != null }
+
+  account_id  = var.account_id
+  bucket_name = cloudflare_r2_bucket.this[each.key].name
+  rules = [{
+    id        = "sets"
+    enabled   = true
+    prefix    = "sets/"
+    condition = { type = "Age", max_age_seconds = each.value.lock_days * 86400 }
+  }]
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# No prefix: sets/, before-restore/ and anything else, so no copy outlives it.
+resource "cloudflare_r2_bucket_lifecycle" "this" {
+  for_each = { for c, s in var.components : c => s.keep if s.keep != null }
+
+  account_id  = var.account_id
+  bucket_name = cloudflare_r2_bucket.this[each.key].name
+  rules = [{
+    id         = "delete-old"
+    enabled    = true
+    conditions = { prefix = "" }
+    delete_objects_transition = {
+      condition = { type = "Age", max_age = each.value.delete_days * 86400 }
+    }
+    abort_multipart_uploads_transition = {
+      condition = { type = "Age", max_age = 86400 }
+    }
+  }]
 
   lifecycle {
     prevent_destroy = true

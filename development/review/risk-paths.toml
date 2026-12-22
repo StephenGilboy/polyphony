@@ -39,6 +39,10 @@ glob = "development/scripts/bootstrap/*"
 reason = "Owner merges: his tokens and secrets"
 
 [[tier.rule]]
+glob = "development/scripts/backup/*"
+reason = "Owner merges: the recovery and signing keys the bootstrap and the deploy work out"
+
+[[tier.rule]]
 glob = "development/scripts/repo-settings/*"
 reason = "Owner merges: the repo's own protections"
 

@@ -45,6 +45,7 @@ export const backup: Declaration = {
   ],
   secrets: ["OWNER_TOTP_KEY", "OWNER_BACKUP_PEPPER", "SUBJECT_PEPPER"],
   secretsLeftOut: {
+    BACKUP_SIGNING_KEY: "derived from the Owner's recovery key by the deploy (D-397)",
     OWNER_EMAIL: "the deploy's own setting",
     OWNER_TOTP_SECRET: "the deploy's own setting (D-374)",
     SIGN_IN_LINK_KEY: "protects only short-lived links",

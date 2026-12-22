@@ -549,3 +549,28 @@ test("given the committed secrets manifest, Fermata gets its Turnstile secret by
   const m = readManifest(JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8")));
   assert.deepEqual(m.workers.fermata.filter((r) => r.name === "TURNSTILE_SECRET"), TURNSTILE_ROW);
 });
+
+// OPS-0005 PR 2 (D-397): each Worker's backup signing key, derived from the environment's signing root.
+const BACKUP = () => readManifest({ workers: { fermata: [{ name: "BACKUP_SIGNING_KEY", kind: "backup-signing-key" }], "motif-tonic": [{ name: "BACKUP_SIGNING_KEY", kind: "backup-signing-key" }] } });
+
+test("security: given the signing root, each Worker is put its own key alone, masked whole and by its private half; the same root puts nothing again, a new one puts every key", () => {
+  const plan = (over) => planGenerated({ manifest: BACKUP(), env: "production", deployed: ["fermata", "motif-tonic"], backupSigningRoot: SEED, gen, ...over });
+  const first = plan({});
+  assert.deepEqual(first.problems, []);
+  const jwks = ["fermata", "motif-tonic"].map((c) => JSON.parse(first.put[c].BACKUP_SIGNING_KEY));
+  assert.notEqual(jwks[0].d, jwks[1].d);
+  assert.match(jwks[1].kid, /^motif-tonic-[0-9a-f]{8}$/);
+  for (const [i, c] of ["fermata", "motif-tonic"].entries()) for (const v of [jwks[i].d, first.put[c].BACKUP_SIGNING_KEY]) assert.ok(first.masks.includes(v), c);
+  const live = { existing: { fermata: ["BACKUP_SIGNING_KEY"], "motif-tonic": ["BACKUP_SIGNING_KEY"] }, liveSource: first.source };
+  assert.deepEqual(plan(live).put, {});
+  assert.deepEqual(Object.keys(plan({ ...live, backupSigningRoot: Buffer.alloc(32, 9).toString("base64url") }).put), ["fermata", "motif-tonic"]);
+});
+
+test("security: given no signing root, or a malformed one, nothing is put and the problem names the variable only", () => {
+  for (const backupSigningRoot of [undefined, "", "not-a-root"]) {
+    const r = planGenerated({ manifest: BACKUP(), env: "staging", deployed: ["fermata"], backupSigningRoot, gen });
+    assert.deepEqual([r.put, r.masks], [{}, []]);
+    assert.match(r.problems.join("\n"), /fermata\.BACKUP_SIGNING_KEY: POLYPHONY_BACKUP_SIGNING_ROOT is not set/);
+    if (backupSigningRoot) assert.ok(!r.problems.join("\n").includes(backupSigningRoot));
+  }
+});

@@ -20,6 +20,9 @@ import { HELD_BACK, JOBS, childEnv, derivedMasks, missingFor, optionalSecretName
 import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks } from "../../../environments/lib/repertoire.mjs";
 import { LICENCE, LIBRARY, PLANTED, library } from "../../environments/unit/repertoire-fixture.mjs";
 
+// The backup signing root (OPS-0005), well-formed, made here so no file holds one.
+const SIGNING_ROOT = Buffer.alloc(32, 0x22).toString("base64url");
+
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const PASS = "staging-passphrase-for-tests-only";
 const SHA = "a".repeat(40);
@@ -52,6 +55,7 @@ test("the manifest gives Repertoire the claims verifier and its Library config a
   assert.deepEqual(REAL.workers["motif-repertoire"], [
     { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
     { name: "REPERTOIRE_CONFIG", kind: "repertoire-config" },
+    { name: "BACKUP_SIGNING_KEY", kind: "backup-signing-key" },
   ]);
   for (const [c, rows] of Object.entries(REAL.workers)) if (c !== "motif-repertoire") assert.ok(rows.every((r) => r.kind !== "repertoire-config"), c);
 });
@@ -62,7 +66,7 @@ test("security: Repertoire's wrangler.jsonc holds no REPERTOIRE_CONFIG var at an
 });
 
 test("given a staging run deploying Repertoire with a sound config, its secret is the composed config and its claims half goes beside it", () => {
-  const r = planGenerated({ manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig: GOOD, gen });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig: GOOD, gen });
   assert.deepEqual(r.problems, []);
   assert.equal(r.put["motif-repertoire"].REPERTOIRE_CONFIG, GOOD.value);
   assert.equal(JSON.parse(r.put["motif-repertoire"].REPERTOIRE_CONFIG).content_licence, LICENCE);
@@ -72,19 +76,19 @@ test("given a staging run deploying Repertoire with a sound config, its secret i
 
 test("given a changed Library config, staging puts REPERTOIRE_CONFIG again; given the same one, it doesn't", () => {
   const deployed = ["cadence", "motif-repertoire"];
-  const first = planGenerated({ manifest: MANIFEST, env: "staging", deployed, passphrase: PASS, repertoireConfig: GOOD, gen });
+  const first = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed, passphrase: PASS, repertoireConfig: GOOD, gen });
   const existing = { cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"], "motif-repertoire": ["CADENCE_VERIFYING_KEYS", "REPERTOIRE_CONFIG"] };
-  const same = planGenerated({ manifest: MANIFEST, env: "staging", deployed, current: deployed, existing, liveSource: first.source, passphrase: PASS, repertoireConfig: GOOD, gen });
+  const same = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed, current: deployed, existing, liveSource: first.source, passphrase: PASS, repertoireConfig: GOOD, gen });
   assert.deepEqual(same.problems, []);
   assert.deepEqual(same.put, {}, "the same config: nothing put");
-  const changed = planGenerated({ manifest: MANIFEST, env: "staging", deployed, current: deployed, existing, liveSource: first.source, passphrase: PASS, repertoireConfig: CHANGED, gen });
+  const changed = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed, current: deployed, existing, liveSource: first.source, passphrase: PASS, repertoireConfig: CHANGED, gen });
   assert.equal(changed.put["motif-repertoire"].REPERTOIRE_CONFIG, CHANGED.value);
   assert.notEqual(changed.source["motif-repertoire"], first.source["motif-repertoire"]);
   assert.equal(changed.source.cadence, first.source.cadence, "Cadence's fingerprint doesn't move with Repertoire's config");
 });
 
 test("security: Repertoire's fingerprint is keyed per environment (HMAC under staging's derived key), not the plain SHA-256 a guess could confirm", () => {
-  const r = planGenerated({ manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig: GOOD, gen });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig: GOOD, gen });
   const fp = r.source["motif-repertoire"];
   assert.match(fp, /^[A-Za-z0-9_-]{11}$/, "the same 11-character src: form");
   assert.equal(sourceFromMessage(`deploy abc src:${fp}`), fp);
@@ -98,7 +102,7 @@ test("security: Repertoire's fingerprint is keyed per environment (HMAC under st
   for (const [n, v] of entries) h.update(`\0${n}\0${v}`);
   assert.equal(fp, h.digest().subarray(0, 8).toString("base64url"));
   assert.equal(keyedSourceFingerprint(sourceFingerprintKey("staging", { passphrase: PASS }).key, entries), fp);
-  const other = planGenerated({ manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: `${PASS}-other`, repertoireConfig: GOOD, gen });
+  const other = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: `${PASS}-other`, repertoireConfig: GOOD, gen });
   assert.notEqual(other.source["motif-repertoire"], fp, "another passphrase, another key");
   const plainHash = createHash("sha256").update(SOURCE_LABEL).update(`\0REPERTOIRE_CONFIG\0${GOOD.value}`).digest().subarray(0, 8).toString("base64url");
   assert.notEqual(fp, plainHash);
@@ -108,13 +112,13 @@ test("security: every other Worker's fingerprint is unchanged on both environmen
   const others = ["cadence", "fermata", "overture", "motif-fugue", "motif-tonic"];
   const turnstileSecrets = { fermata: "0x".concat("A".repeat(33)), overture: "0x".concat("B".repeat(33)) };
   for (const env of ["staging", "production"]) {
-    const base = { manifest: REAL, env, passphrase: PASS, claimsSeed: SEED, ownerTotpSecret: TOTP, subjectPepper: SEED, ownerEmail: "owner@example.test", turnstileSecrets, gen };
+    const base = { backupSigningRoot: SIGNING_ROOT, manifest: REAL, env, passphrase: PASS, claimsSeed: SEED, ownerTotpSecret: TOTP, subjectPepper: SEED, ownerEmail: "owner@example.test", turnstileSecrets, gen };
     const r = planGenerated({ ...base, deployed: others });
     assert.deepEqual(r.problems, [], env);
     // The plain fingerprint, recomputed from what each Worker was put, in manifest order.
     for (const c of others) {
       if (!r.source[c]) continue;
-      const entries = REAL.workers[c].filter((row) => Object.hasOwn(r.put[c] ?? {}, row.name) && (row.kind === "owner-totp" || row.kind === "turnstile-secret" || row.pair === "claims")).map((row) => [row.name, r.put[c][row.name]]);
+      const entries = REAL.workers[c].filter((row) => Object.hasOwn(r.put[c] ?? {}, row.name) && (row.kind === "owner-totp" || row.kind === "turnstile-secret" || row.kind === "backup-signing-key" || row.pair === "claims")).map((row) => [row.name, r.put[c][row.name]]);
       const ordered = [...entries.filter(([n]) => !REAL.workers[c].find((x) => x.name === n).pair), ...entries.filter(([n]) => REAL.workers[c].find((x) => x.name === n).pair)];
       assert.equal(r.source[c], sourceFingerprint(ordered), `${env} ${c}`);
     }
@@ -129,7 +133,7 @@ test("given a staging run deploying Repertoire with no config, or one Repertoire
     [undefined, /motif-repertoire\.REPERTOIRE_CONFIG: repertoire-config needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG secret/],
     [config({ themes: ["Not A Slug"], max_import_batch: 0 }), /motif-repertoire\.REPERTOIRE_CONFIG: POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses themes\[0\] \(not_a_slug\)/],
   ]) {
-    const r = planGenerated({ manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig, gen });
+    const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig, gen });
     assert.deepEqual(r.put, {});
     assert.ok(r.problems.some((p) => want.test(p)), r.problems.join("\n"));
   }
@@ -139,25 +143,25 @@ test("given a staging run deploying Repertoire with no config, or one Repertoire
 
 test("given a production run, with Repertoire off production and no POLYPHONY_REPERTOIRE_CONFIG, it plans as before", () => {
   const deployed = ["cadence", "fermata"];
-  const r = planGenerated({ manifest: MANIFEST, env: "production", deployed, claimsSeed: SEED, ownerTotpSecret: TOTP, gen });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "production", deployed, claimsSeed: SEED, ownerTotpSecret: TOTP, gen });
   assert.deepEqual(r.problems, []);
   assert.equal(r.put["motif-repertoire"], undefined);
   const without = readManifest({ workers: Object.fromEntries(Object.entries(MANIFEST.workers).filter(([c]) => c !== "motif-repertoire")) });
-  assert.deepEqual(r, planGenerated({ manifest: without, env: "production", deployed, claimsSeed: SEED, ownerTotpSecret: TOTP, gen }), "exactly as if Repertoire weren't in the manifest");
+  assert.deepEqual(r, planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: without, env: "production", deployed, claimsSeed: SEED, ownerTotpSecret: TOTP, gen }), "exactly as if Repertoire weren't in the manifest");
 });
 
 // REP-0010 PR 2: production's Library config, judged and fingerprinted as staging's, under production's own key.
 const PROD = readRepertoireConfig(library(), { contentLicence: LICENCE }, "production");
 
 test("given a production run that deploys Repertoire with a sound Library config, REPERTOIRE_CONFIG is put and masked whole", () => {
-  const r = planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen });
   assert.deepEqual(r.problems, []);
   assert.equal(r.put["motif-repertoire"].REPERTOIRE_CONFIG, PROD.value);
   assert.ok(r.masks.includes(PROD.value));
 });
 
 test("given a production run that deploys Repertoire with no Library config, an empty private_terms list or no claims seed, it is refused before anything is planned", () => {
-  const plan = (over) => planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen, ...over });
+  const plan = (over) => planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen, ...over });
   const empty = readRepertoireConfig(library({ private_terms: [] }), { contentLicence: LICENCE }, "production");
   for (const [over, want] of [
     [{ repertoireConfig: undefined }, /motif-repertoire\.REPERTOIRE_CONFIG: repertoire-config needs the production environment's POLYPHONY_REPERTOIRE_CONFIG secret/],
@@ -175,7 +179,7 @@ test("security: production's fingerprint key is HKDF of the claims seed's bytes 
   assert.equal(new Set([SOURCE_KEY_LABELS.production, SOURCE_KEY_LABELS.staging, PRODUCTION_LABELS.claims, LABELS.claims]).size, 4);
   const key = Buffer.from(hkdfSync("sha256", Buffer.from(SEED, "base64url"), Buffer.alloc(0), "polyphony/production/source-fp/v1", 32));
   assert.deepEqual(sourceFingerprintKey("production", { claimsSeed: SEED }), { key, problem: null });
-  const r = planGenerated({ manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "production", deployed: ["cadence", "motif-repertoire"], claimsSeed: SEED, repertoireConfig: PROD, gen });
   const entries = [["REPERTOIRE_CONFIG", PROD.value], ["CADENCE_VERIFYING_KEYS", r.put["motif-repertoire"].CADENCE_VERIFYING_KEYS]];
   assert.equal(r.source["motif-repertoire"], keyedSourceFingerprint(key, entries));
   assert.notEqual(r.source["motif-repertoire"], sourceFingerprint(entries), "not the plain fingerprint a guess could confirm");
