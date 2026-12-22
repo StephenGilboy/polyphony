@@ -1365,7 +1365,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q "argv=exec wrangler d1 migrations apply DB --env production --remote --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's production migrations weren't applied"; }
     local repertoire_check first_deploy
     repertoire_check="$(grep -n "argv=exec wrangler d1 execute DB --env production --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" | tail -1 | cut -d: -f1 || true)"
-    first_deploy="$(grep -n 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -v -m1 -- '--dry-run' | cut -d: -f1)"
+    first_deploy="$(grep -v -m1 -- '--dry-run' < <(grep -n 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG") | cut -d: -f1)"
     if [[ -z "$repertoire_check" ]] || (( repertoire_check >= first_deploy )); then show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's production storage check didn't run, or ran after a deploy"; fi
     grep -q "motif-repertoire: deployed ${SHA_NEW:0:12}; generated REPERTOIRE_CONFIG, CADENCE_VERIFYING_KEYS$" <<<"$out" || { show "$out"; fail "Repertoire's line missing, or not with its two secrets"; }
     grep -q "\"database_id\": \"$REPERTOIRE_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Repertoire's D1 id wasn't filled from production's storage output"
