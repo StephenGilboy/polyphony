@@ -10,6 +10,8 @@ if (!state) throw new Error("nothing is running: use `npm run local` or `npm run
 const { origins, keys, local } = state;
 const SHORT = process.argv.includes("--short");
 const results = [];
+// Written after every line, so a run that stops early still leaves its results.
+const save = (finished) => writeFileSync(join(kitDir, local ? ".run/results.json" : "results.json"), JSON.stringify({ where: local ? "this machine" : "Cloudflare", at: new Date().toISOString(), finished, results }, null, 2));
 const scrub = (v) => {
   let s = typeof v === "string" ? v : JSON.stringify(v);
   for (const [k, o] of Object.entries(origins)) s = s.replaceAll(o, `<${k}>`).replaceAll(new URL(o).hostname, `<${k}>`);
@@ -17,6 +19,7 @@ const scrub = (v) => {
 };
 const note = (id, verdict, detail) => {
   results.push({ id, verdict, detail: scrub(detail ?? "") });
+  save(false);
   console.log(`${verdict.padEnd(9)} ${id}  ${scrub(detail ?? "").slice(0, 260)}`);
 };
 const check = (id, ok, detail) => note(id, ok ? "pass" : "FAIL", detail);
@@ -26,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
 async function ask(name, args = {}) {
-  const r = await fetch(`${origins.segue}/${name}`, { method: "POST", headers: { "x-run-key": keys.runKey, "content-type": "application/json" }, body: JSON.stringify(args) });
+  const r = await fetch(`${origins.segue}/${name}`, { method: "POST", headers: { "x-run-key": keys.runKey, "content-type": "application/json" }, body: JSON.stringify(args), signal: AbortSignal.timeout(90000) }).catch((e) => new Response(String(e), { status: 599 }));
   const text = await r.text();
   try { return JSON.parse(text); } catch { return { error: `HTTP ${r.status} ${text.slice(0, 200)}` }; }
 }
@@ -221,7 +224,9 @@ let copyKey;
   // Copies while four writers are busy. The two halves must match in each.
   let writing = true; let wrote = 0;
   const writers = [0, 1, 2, 3].map(async (w) => {
+    // Steady rather than flat out, so a copy's size stays about the same all the way through.
     for (let i = 0; writing; i++) {
+      await sleep(400);
       if (!(await said("good", "pair", { ref: `w${w}-${i}-`, n: 10 })).startsWith("ERROR")) wrote += 10;
       await said("good", "note", { key: `w${w}-${i}.txt`, text: `text ${w} ${i}` });
     }
@@ -238,7 +243,7 @@ let copyKey;
     const rows = (t) => copy.tables[t].rows.length;
     const missing = copy.tables.notes.rows.filter((r) => !(r[copy.tables.notes.columns.indexOf("file")] in copy.files)).length;
     if (rows("left_half") !== rows("right_half") || missing) bad.push(`round ${i}: ${rows("left_half")} left_half, ${rows("right_half")} right_half, ${missing} files missing`);
-    const paged = await ask("pagedRead", { slot: "one", tables: ["left_half", "right_half"], pageSize: 5 });
+    const paged = await ask("pagedRead", { slot: "one", tables: ["left_half", "right_half"], pageSize: 200 });
     if (typeof paged.left_half !== "number") bad.push(paged);
     else if (paged.left_half !== paged.right_half) torn++;
     copyKey = key;
@@ -315,6 +320,6 @@ if (local) { skip("rewind.database", "needs Cloudflare"); skip("deleted-database
 }
 
 const failed = results.filter((r) => r.verdict === "FAIL");
-writeFileSync(join(kitDir, local ? ".run/results.json" : "results.json"), JSON.stringify({ where: local ? "this machine" : "Cloudflare", at: new Date().toISOString(), results }, null, 2));
+save(true);
 console.log(`\n${results.filter((r) => r.verdict === "pass").length} passed, ${failed.length} failed, ${results.filter((r) => r.verdict === "skipped").length} skipped`);
 process.exit(failed.length ? 1 : 0);

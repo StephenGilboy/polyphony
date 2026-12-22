@@ -8,6 +8,12 @@ const { account } = state;
 const problems = [];
 const step = async (what, fn) => { try { await fn(); } catch (e) { if (e.status !== 404) problems.push(`${what}: ${String(e.stderr ?? e.message).slice(0, 300)}`); } };
 
+// The kit's own Worker empties the files bucket 500 at a time; one API call per file would hit Cloudflare's rate limit.
+if (state.origins.segue) {
+  for (const motif of ["good", "bad"]) {
+    await fetch(`${state.origins.segue}/wipeFiles`, { method: "POST", headers: { "x-run-key": state.keys.runKey, "content-type": "application/json" }, body: JSON.stringify({ motif }), signal: AbortSignal.timeout(60000) }).catch(() => null);
+  }
+}
 for (const name of [...state.workers].reverse()) await step(name, () => api(account, "DELETE", `/workers/scripts/${name}?force=true`));
 for (const [slot, id] of Object.entries(state.dbIds)) await step(DATABASES[slot], () => api(account, "DELETE", `/d1/database/${id}`));
 if (state.buckets.includes(BUCKETS.copies)) await step("lock rule", () => wrangler(account, ["r2", "bucket", "lock", "remove", BUCKETS.copies, "--name", LOCK_RULE]));

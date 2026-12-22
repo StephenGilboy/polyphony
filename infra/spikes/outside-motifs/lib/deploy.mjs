@@ -26,7 +26,11 @@ for (const [slot, name] of Object.entries(DATABASES)) {
   writeState(state);
 }
 for (const name of Object.values(BUCKETS)) {
-  await api(account, "POST", "/r2/buckets", { name });
+  // Cloudflare blocks a deleted bucket's name for about a minute.
+  for (let i = 0; ; i++) {
+    try { await api(account, "POST", "/r2/buckets", { name }); break; }
+    catch (e) { if (e.status !== 409 || i > 8) throw e; await new Promise((s) => setTimeout(s, 15000)); }
+  }
   state.buckets.push(name);
   writeState(state);
 }
@@ -46,11 +50,13 @@ for (const part of ["collector", "service", "copies", "segue"]) {
   writeState(state);
 }
 for (const origin of Object.values(state.origins)) {
-  for (let i = 0; ; i++) {
+  // A new address can answer once and then fail again, so wait for 20 good answers in a row.
+  for (let i = 0, row = 0; row < 20; i++) {
     const r = await fetch(origin + "/ledger", { headers: { "x-run-key": keys.runKey }, method: "POST", body: "{}" }).catch(() => null);
     // The Worker's own 404 says "not found"; Cloudflare's, before the address works, does not.
-    if (r?.ok || (r && (await r.text()) === "not found")) break;
-    if (i > 60) throw new Error("a workers.dev address never came up");
+    if (r?.ok || (r && (await r.text()) === "not found")) { row++; await new Promise((s) => setTimeout(s, 500)); continue; }
+    row = 0;
+    if (i > 100) throw new Error("a workers.dev address never came up");
     await new Promise((s) => setTimeout(s, 3000));
   }
 }

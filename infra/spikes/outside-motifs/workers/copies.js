@@ -25,7 +25,9 @@ async function gather(env, slot, motif) {
   let cursor;
   do {
     const page = await env.FILES.list({ prefix: `${motif}/`, cursor });
-    for (const o of page.objects) files[o.key.slice(motif.length + 1)] = await (await env.FILES.get(o.key)).text();
+    for (let i = 0; i < page.objects.length; i += 6) {
+      await Promise.all(page.objects.slice(i, i + 6).map(async (o) => { files[o.key.slice(motif.length + 1)] = await (await env.FILES.get(o.key)).text(); }));
+    }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   return { motif, takenAt: new Date().toISOString(), schema: listed.map((r) => r.sql), tables, files };

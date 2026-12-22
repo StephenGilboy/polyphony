@@ -223,7 +223,10 @@ const admin = {
           .bind(JSON.stringify(rows.slice(i, i + 500))).run();
       }
     }
-    for (const [key, text] of Object.entries(files)) await env.FILES.put(`${motif}/${checkKey(key)}`, text);
+    const all = Object.entries(files);
+    for (let i = 0; i < all.length; i += 6) {
+      await Promise.all(all.slice(i, i + 6).map(([key, text]) => env.FILES.put(`${motif}/${checkKey(key)}`, text)));
+    }
     return { ok: true };
   },
   // How much time the storage wrapper adds over a direct query.
