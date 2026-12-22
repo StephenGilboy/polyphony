@@ -6,6 +6,7 @@
 // adds the production job's run before its first apply (checkRelease), with
 // production's real values: each Worker filled, bundled and its generated
 // secrets planned, writing nothing.
+import { SIGNING_ROOT, SIGNING_ROOT_STAND_IN } from "../../backup/lib/recovery-keys.mjs";
 import { CLAIMS_SEED, manifestProblems, planGenerated, rowIn } from "./generated.mjs";
 import { CLAIMS_SEED_STAND_IN } from "./config.mjs";
 import { REPERTOIRE_CONFIG_VAR } from "../../environments/lib/repertoire.mjs";
@@ -35,6 +36,8 @@ export const SECRET_STAND_INS = Object.freeze({
   POLYPHONY_ACCESS_OWNER_IDENTITY: "stand-in.access@dry-run.invalid",
   // D-388: production's claims seed, 32 fixed bytes, so the claims pair is planned by name only.
   [CLAIMS_SEED]: CLAIMS_SEED_STAND_IN,
+  // D-397: the backup signing root, so each Worker's signing key is planned by name only.
+  [SIGNING_ROOT]: SIGNING_ROOT_STAND_IN,
   // D-400: Repertoire's Library config. Not marked synthetic (the core refuses that in production), with one
   // made-up private term (an empty list is refused there). Its term is never sent to ::add-mask::: a masked
   // word in production-plan can drop the job's outputs (FU-638).

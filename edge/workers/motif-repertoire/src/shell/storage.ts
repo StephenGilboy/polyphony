@@ -62,6 +62,13 @@ function audienceParams(audiences: Audiences): [number, string] {
 
 const AUDIENCE_FILTER = "(?1 = 1 OR l.audience IN (SELECT value FROM json_each(?2)))";
 
+/**
+ * An open Proposal that is, word for word, the one inside the Stored
+ * Proposal bound as ?2: the core writes both, so the same Proposal is the
+ * same JSON. The reference, client and day around it are not compared.
+ */
+const SAME_OPEN_PROPOSAL = "state = 'open' AND json_extract(stored, '$.proposal') = json_extract(?2, '$.proposal')";
+
 /** One RepertoireStore per env object, never a module-level variable. */
 export class RepertoireStore {
   constructor(private readonly db: D1Database) {}
@@ -177,16 +184,20 @@ export class RepertoireStore {
   }
 
   /**
-   * Runs one guarded curation write: `statements` (the first of them the
-   * guard, an `INSERT INTO write_guard`) then `GUARD_END`, as one D1 batch,
+   * Runs one guarded curation write: `statements` (one of them the guard,
+   * an `INSERT INTO write_guard`) then `GUARD_END`, as one D1 batch,
    * one transaction. `changed` when the guard's CHECK failed, so nothing in
    * the batch was written; any other failure is thrown, so a D1 outage
    * never reads as "someone changed it".
    */
   async guarded(statements: readonly D1PreparedStatement[]): Promise<"done" | "changed"> {
+    return (await this.guardedResults(statements)) === "changed" ? "changed" : "done";
+  }
+
+  /** `guarded`, answering D1's result for each statement instead of `done`. */
+  private async guardedResults(statements: readonly D1PreparedStatement[]): Promise<unknown[] | "changed"> {
     try {
-      await this.db.batch([...statements, this.db.prepare(GUARD_END)]);
-      return "done";
+      return await this.db.batch([...statements, this.db.prepare(GUARD_END)]);
     } catch (e) {
       if (isGuardFailure(e)) return "changed";
       throw e;
@@ -226,23 +237,51 @@ export class RepertoireStore {
 
   /**
    * Stores imported Proposals open, each with its log row, in one guarded
-   * batch: the guard is that the open Proposals after it stay within
-   * `maxOpen` (D-345), read inside the same transaction, so two imports at
-   * once can't pass it together. `changed` means it would pass: nothing
-   * stored, nothing logged.
+   * batch, so an import cut off part way stored nothing. One whose Proposal
+   * is already open, whatever its reference, client and day, is neither
+   * stored nor logged again, so a repeated import is safe (FU-881); looked
+   * up inside the transaction, so two at once can't both store it. The
+   * guard runs last: when the batch stored anything, the open Proposals
+   * stay within `maxOpen` (D-345). `changed` means they would pass it, and
+   * nothing is stored or logged. Otherwise, for each row in order, the
+   * reference its Proposal is open under: its own when this call stored it.
    */
-  async importProposals(rows: readonly NewProposal[], maxOpen: number, who: LogWho): Promise<"done" | "changed"> {
+  async importProposals(rows: readonly NewProposal[], maxOpen: number, who: LogWho): Promise<string[] | "changed"> {
     const db = this.db;
-    const statements = [db.prepare("INSERT INTO write_guard (ok) SELECT (SELECT count(*) FROM proposals WHERE state = 'open') + ?1 <= ?2").bind(rows.length, maxOpen)];
+    const statements: D1PreparedStatement[] = [];
     for (const p of rows) {
       statements.push(
         db
-          .prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, ?, ?, ?, 'open', NULL, ?)")
+          .prepare(
+            "INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) " +
+              `SELECT ?1, ?2, ?3, ?4, 'open', NULL, ?5 WHERE NOT EXISTS (SELECT 1 FROM proposals WHERE ${SAME_OPEN_PROPOSAL})`,
+          )
           .bind(p.reference, p.stored, p.securityChange ? 1 : 0, JSON.stringify(p.duplicates), p.day),
+        db
+          .prepare(
+            "INSERT INTO curation_log (request, subject, grant_id, action, target, detail) " +
+              "SELECT ?1, ?2, ?3, 'import', ?4, NULL WHERE EXISTS (SELECT 1 FROM proposals WHERE reference = ?4)",
+          )
+          .bind(who.request, who.subject, who.grant, p.reference),
       );
-      statements.push(logStatement(db, who, "import", p.reference, null));
     }
-    return this.guarded(statements);
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO write_guard (ok) SELECT (SELECT count(*) FROM proposals WHERE state = 'open') <= ?1 " +
+            "OR NOT EXISTS (SELECT 1 FROM proposals WHERE reference IN (SELECT value FROM json_each(?2)))",
+        )
+        .bind(maxOpen, JSON.stringify(rows.map((p) => p.reference))),
+    );
+    const from = statements.length;
+    for (const p of rows) statements.push(db.prepare(`SELECT reference FROM proposals WHERE ${SAME_OPEN_PROPOSAL} ORDER BY rowid LIMIT 1`).bind(p.reference, p.stored));
+    const results = await this.guardedResults(statements);
+    if (results === "changed") return "changed";
+    return rows.map((_, i) => {
+      const reference = (results[from + i] as { results?: { reference?: unknown }[] } | undefined)?.results?.[0]?.reference;
+      if (typeof reference !== "string") throw new Error("an imported Proposal is not open");
+      return reference;
+    });
   }
 
   /**

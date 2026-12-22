@@ -59,6 +59,8 @@ import { contextFor, linkedRecords } from "./curation-context.ts";
  * synthetic refused in production), then its closest Lessons and flag,
  * then the approval form's link check (CTR-0010's rule);
  * all of them stored in one guarded batch with a log row each, or none.
+ * One that is already open is not stored again but named in the answer, so
+ * the same call can be repeated (FU-881).
  */
 async function importTool(ctx: ToolContext, texts: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
   const config = checkConfig(ctx.config, ctx.environment);
@@ -90,7 +92,9 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   }
   const written = await ctx.store.importProposals(rows, config.value.max_open_proposals, ctx.who);
   if (written === "changed") return tooManyOpen(config.value.max_open_proposals);
-  return importAnswer(summaries, loaded);
+  const isNew = (i: number): boolean => written[i] === rows[i]?.reference;
+  const open = written.flatMap((reference, i) => (isNew(i) ? [] : [{ proposal: i + 1, reference }]));
+  return importAnswer(summaries.filter((_, i) => isNew(i)), open, loaded);
 }
 
 /** repertoire.proposals: one page of open Proposals as the core summarises them, never their text. */

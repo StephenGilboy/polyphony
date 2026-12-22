@@ -117,9 +117,17 @@ export function importFormRefused(index: number, error: { readonly type: string;
   return importRefused(index, { ...error, detail: { ...detail, problems } });
 }
 
-/** repertoire.import: the core's summary of each Proposal stored. */
-export function importAnswer(summaries: readonly unknown[], records: number): ToolOutcome {
-  return outcome(okAnswer({ imported: summaries }), null, { items: summaries.length, hits: records, appended: summaries.length, synced: 0 });
+/** A Proposal of an import that was already open: its place in the call (from 1) and the reference it is open under. */
+export type AlreadyOpen = { readonly proposal: number; readonly reference: string };
+
+/**
+ * repertoire.import: the core's summary of each Proposal stored, and, when
+ * there are any, the ones already open, which were not stored again
+ * (FU-881). A repeated import answers an empty `imported`.
+ */
+export function importAnswer(summaries: readonly unknown[], open: readonly AlreadyOpen[], records: number): ToolOutcome {
+  const answer = open.length === 0 ? { imported: summaries } : { imported: summaries, already_open: open };
+  return outcome(okAnswer(answer), null, { items: summaries.length + open.length, hits: records, appended: summaries.length, synced: 0 });
 }
 
 /** repertoire.proposals: a page of the core's summaries, and where the next page starts after (when there is one). */

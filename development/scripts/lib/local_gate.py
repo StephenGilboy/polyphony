@@ -119,7 +119,8 @@ def summary_line(r: dict) -> str:
 
 def plan_line(plan: object) -> str | None:
     """`<mode> <what>` for an affected.py plan (PLAT-0017): `affected` with
-    the crates and edge packages it checks (or "docs only"), or `full` with
+    the crates and edge packages it checks (or "docs only"), `targeted` when
+    it names suites, with those first (PLAT-0023), or `full` with
     the plan's first reason. None when it isn't a plan."""
     if not isinstance(plan, dict):
         return None
@@ -129,14 +130,17 @@ def plan_line(plan: object) -> str | None:
         return f"full {reasons[0] if reasons else 'the plan says so'}{more}"
     if plan.get("mode") == "affected":
         crates, edge = list(plan.get("crates") or []), list(plan.get("edge") or [])
-        if not crates and not edge:
+        suites = list(plan.get("suites") or [])
+        if not crates and not edge and not suites:
             return "affected docs only: no crate or edge package"
         parts = []
+        if suites:
+            parts.append("suites " + ", ".join(map(str, suites)))
         if crates:
             parts.append("crates " + ", ".join(map(str, crates)))
         if edge:
             parts.append("edge " + ", ".join(map(str, edge)))
-        return "affected " + "; ".join(parts)
+        return ("targeted " if suites else "affected ") + "; ".join(parts)
     return None
 
 

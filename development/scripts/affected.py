@@ -17,8 +17,14 @@ file, so a pull request can't change the rules it is judged by.
 
 read: validates a plan against the current workspace and prints it for
 check.sh, one item per line: `mode <full|affected>`, `graph <yes|no>`,
-`crate <name>`, `edge <dir> <package name>`. Exit 1, naming the problem, if
-the plan is not exactly that shape.
+`crate <name>`, `edge <dir> <package name>`, and for a targeted plan
+`release <yes|no>` and `suite <dir/name.test.sh>`. Exit 1, naming the
+problem, if the plan is not exactly that shape.
+
+A targeted plan (PLAT-0023, D-403) is an affected plan with two more keys:
+"suites", the suite files to run (under development/scripts/tests/), and
+"release", true when they need infra, shellcheck and the WASM build. Without
+them no suite runs. `plan` doesn't write them yet.
 
 Members are keyed crate:<name> and edge:<dir> (edge:packages/counterpoint):
 the Rust crate counterpoint and the edge package counterpoint are two things.
@@ -45,6 +51,10 @@ from pathlib import Path
 # ------------------------------------------------------------- path classes
 
 FULL, CRATE, EDGE, DOCS = "full", "crate", "edge", "docs"
+
+# This tree's `read` and check.sh accept a plan that names suites. main's
+# planner looks for this line in a branch's copy before it names any.
+READS_SUITES = 1
 
 # Whole-gate paths besides every root-level file and every edge/ root file:
 # what configures the whole workspace, the gate itself, infra, and the parts
@@ -111,6 +121,7 @@ class Workspace:
     edge: dict[str, str] = field(default_factory=dict)  # dir (packages/x) -> package name
     deps: dict[str, set[str]] = field(default_factory=dict)  # member -> members it depends on
     script_reads: set[str] = field(default_factory=set)  # tracked files the gate's scripts name
+    suites: set[str] = field(default_factory=set)  # suite files, as <dir>/<name>.test.sh
     problems: list[str] = field(default_factory=list)  # reasons the graph can't be trusted
 
     def crate_by_dir(self) -> dict[str, str]:
@@ -339,7 +350,9 @@ def check_plan(plan: object, ws: Workspace) -> tuple[list[str], list[str]]:
         return ["mode full"], []
     if mode != "affected":
         return [], [f"unknown mode: {mode!r}"]
-    keys = set(plan)
+    keys = set(plan) - {"suites", "release"}
+    if ("suites" in plan) != ("release" in plan):
+        return [], ["an affected plan has both suites and release, or neither"]
     if keys not in ({"mode", "paths"}, {"mode", "paths", "crates", "edge"}):
         return [], [f"an affected plan has exactly mode, paths and optionally crates and edge: {sorted(keys)}"]
     bad = []
@@ -359,6 +372,23 @@ def check_plan(plan: object, ws: Workspace) -> tuple[list[str], list[str]]:
             bad.append(f"{k} is not a list")
     if not isinstance(plan.get("paths"), list):
         bad.append("paths is not a list")
+    if "suites" in plan:
+        suites, release = plan["suites"], plan["release"]
+        if not isinstance(release, bool):
+            bad.append(f"release is not true or false: {release!r}")
+        lines.append(f"release {'yes' if release is True else 'no'}")
+        if not isinstance(suites, list):
+            bad.append("suites is not a list")
+            suites = []
+        elif not suites:
+            bad.append("suites is empty: a targeted plan names at least one")
+        for i, x in enumerate(suites):
+            if not isinstance(x, str) or x not in ws.suites:
+                bad.append(f"not a suite in this tree: {x!r}")
+            elif x in suites[:i]:
+                bad.append(f"a suite named twice: {x}")
+            else:
+                lines.append(f"suite {x}")
     return (lines, []) if not bad else ([], bad)
 
 
@@ -426,6 +456,11 @@ def edge_manifests(root: Path, tracked: list[str]) -> dict[str, dict]:
 def load_workspace(root: Path, metadata_file: str | None, with_reads: bool) -> Workspace:
     tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
     ws = Workspace()
+    # From the directory, as check.sh lists them: files, none of them hidden.
+    ws.suites = {
+        p.relative_to(root / SUITES).as_posix()
+        for p in (root / SUITES).glob("[!.]*/[!.]*.test.sh") if p.is_file()
+    }
     add_edge(ws, edge_manifests(root, tracked))
     if metadata_file:
         meta = json.loads(Path(metadata_file).read_text())

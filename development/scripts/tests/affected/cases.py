@@ -187,6 +187,14 @@ def explain(plan_obj: dict | None, *only: str) -> list[str]:
     return [r.returncode] + r.stdout.strip().split("\n")
 
 
+RUNBOOK_SUITE = "runbook-check/runbook-check.test.sh"
+
+
+def targeted(suites: object, release: object = False, **more) -> dict:
+    """An affected plan that names suites (PLAT-0023)."""
+    return {"mode": "affected", "paths": [], "crates": [], "edge": [], "suites": suites, "release": release, **more}
+
+
 # ---------------------------------------------------------------- security
 
 
@@ -209,6 +217,17 @@ def security_given_a_plan_that_is_not_exactly_the_expected_shape_when_check_sh_r
         ({"mode": "affected", "paths": [], "crates": [], "edge": [], "steps": {"infra": "skip"}}, "exactly mode"),
         ({"mode": "affected", "paths": [], "crates": "counterpoint", "edge": []}, "not a list"),
         (["mode", "full"], "not a JSON object"),
+        (targeted([]), "suites is empty"),
+        (targeted("deploy/deploy.test.sh"), "suites is not a list"),
+        (targeted(["deploy/no-such.test.sh"]), "not a suite in this tree"),
+        (targeted(["../tests/deploy/deploy.test.sh"]), "not a suite in this tree"),
+        (targeted(["deploy/lib.sh"]), "not a suite in this tree"),
+        (targeted([7]), "not a suite in this tree"),
+        (targeted([RUNBOOK_SUITE, RUNBOOK_SUITE]), "named twice"),
+        (targeted([RUNBOOK_SUITE], release="yes"), "release is not true or false"),
+        ({"mode": "affected", "paths": [], "crates": [], "edge": [], "suites": [RUNBOOK_SUITE]}, "suites and release"),
+        ({"mode": "affected", "paths": [], "crates": [], "edge": [], "release": True}, "suites and release"),
+        ({"mode": "full", "reasons": [], "suites": [RUNBOOK_SUITE], "release": False}, "unknown keys"),
     ]
     for p, why in bad:
         out = explain(p)
@@ -466,6 +485,30 @@ def security_given_a_member_file_a_script_reads_then_a_suites_leg_plans_the_same
     if not n:
         fail("no member file is read by a script")
     say("Then", f"the two agree on the mode for all {n}")
+
+
+def given_a_plan_that_names_suites_when_check_sh_reads_it_then_it_runs_them_and_a_release_plan_adds_infra_shellcheck_and_the_wasm(s: Path):
+    steps = ("clippy", "edge-wasm", "edge-test", "shellcheck", "infra", "suites")
+    say("Given", "a plan that names one suite, with no crate or edge package, and isn't a release plan")
+    out = explain(targeted([RUNBOOK_SUITE]), *steps)
+    if out != [0, "mode affected", "clippy skip", "edge-wasm skip", "edge-test skip", "shellcheck skip", "infra skip", f"suites narrow {RUNBOOK_SUITE}"]:
+        fail(f"a runbook plan: {out}")
+    say("Then", "only that suite runs, beside the steps that always run")
+    say("Given", "a release plan with no edge package affected")
+    out = explain(targeted(["deploy/deploy.test.sh"], release=True), *steps)
+    if out != [0, "mode affected", "clippy skip", "edge-wasm run", "edge-test skip", "shellcheck run", "infra run", "suites narrow deploy/deploy.test.sh"]:
+        fail(f"a release plan: {out}")
+    say("Then", "infra, shellcheck and the whole WASM build run too, because its suites load the WASM")
+    say("Given", "the same plan with path classes only, as CI's suites legs read it")
+    p = targeted(["deploy/deploy.test.sh"], release=True)
+    del p["crates"], p["edge"]
+    out = explain(p, "edge-wasm", "suites")
+    if out != [0, "mode affected", "edge-wasm run", "suites narrow deploy/deploy.test.sh"]:
+        fail(f"a leg's release plan: {out}")
+    say("Then", "a leg builds the WASM and runs the named suites")
+    if load().READS_SUITES != 1:
+        fail("affected.py must declare that this tree's gate reads suites")
+    say("Then", "and affected.py declares it, so main's planner can tell an older branch apart")
 
 
 def given_the_real_repository_then_discovery_finds_the_known_cross_package_reads(s: Path):

@@ -5,8 +5,9 @@
 // Worker stores exactly what it answered.
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
+import { type D1Database, type D1PreparedStatement, RepertoireStore } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
-import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, reset, textOf, withdrawn } from "./fixtures/world.ts";
+import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -142,6 +143,149 @@ describe("repertoire.import", () => {
   it("flags a Proposal touching a security control: its security-change flag is the core's", async () => {
     const [s] = await imported([importText({ themes: ["security-checks"] })]);
     expect(s?.security_change).toBe(true);
+  });
+});
+
+describe("repertoire.import, repeated (FU-881)", () => {
+  type Answer = { imported: Summary[]; already_open?: { proposal: number; reference: string }[] };
+  const importing = async (texts: string[], claims: Parameters<typeof curate>[2] = {}): Promise<Answer> => body<Answer>(await curate(TOOL_IMPORT, { proposals: texts }, claims));
+  const A = importText({ title: "First lesson title" });
+  const B = importText({ title: "Second lesson title" });
+  const NEW = { securityChange: false, duplicates: [], day: "2026-12-21" } as const;
+  const WHO = { subject: "s-test", grant: "g-test", request: "r-test" };
+
+  it("given the same call again, then nothing new is stored or logged, and the answer names the Proposals already open", async () => {
+    const first = await importing([A, B]);
+    expect(first.already_open).toBeUndefined();
+    const rows = await proposalRows();
+    const mark = await logMark();
+    expect(await importing([A, B])).toEqual({ imported: [], already_open: first.imported.map((s, i) => ({ proposal: i + 1, reference: s.reference })) });
+    expect(await proposalRows()).toEqual(rows);
+    expect(await logSince(mark)).toEqual([]);
+  });
+
+  it("given the repeat comes on another day through another Grant, then it is still the same Proposal", async () => {
+    const [s] = (await importing([A])).imported;
+    await DB.prepare("UPDATE proposals SET stored = json_set(stored, '$.proposed', '2026-12-01')").bind().run();
+    expect(await importing([A], { grant: "g-owner-again" })).toEqual({ imported: [], already_open: [{ proposal: 1, reference: s?.reference }] });
+  });
+
+  it("given two identical calls at the same time, then one stores the Proposals and the other names them", async () => {
+    const mark = await logMark();
+    const answers = await Promise.all([importing([A, B]), importing([A, B])]);
+    expect(answers.map((a) => a.imported.length).sort()).toEqual([0, 2]);
+    const refs = answers.flatMap((a) => a.imported.map((s) => s.reference));
+    expect(answers.flatMap((a) => (a.already_open ?? []).map((o) => o.reference))).toEqual(refs);
+    expect(await proposalRows()).toHaveLength(2);
+    expect(await logSince(mark)).toHaveLength(2);
+  });
+
+  it("given the repeat arrives and finishes while the first call is still working, then the first call's late write stores and logs nothing", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((done) => (release = done));
+    const slow: D1Database = {
+      prepare: (sql: string) => DB.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        await held;
+        return DB.batch(statements);
+      },
+    };
+    const row = (reference: string) => ({ reference, stored: JSON.stringify({ reference, proposal: { title: "one" } }), ...NEW });
+    const mark = await logMark();
+    const first = new RepertoireStore(slow).importProposals([row("P-aaaaaaaaaa")], 200, WHO);
+    expect(await store.importProposals([row("P-bbbbbbbbbb")], 200, WHO)).toEqual(["P-bbbbbbbbbb"]);
+    release();
+    expect(await first).toEqual(["P-bbbbbbbbbb"]);
+    expect((await proposalRows()).map((p) => p.reference)).toEqual(["P-bbbbbbbbbb"]);
+    expect((await logSince(mark)).map((l) => l.target)).toEqual(["P-bbbbbbbbbb"]);
+  });
+
+  it("given a first call cut off inside its write, then it stored nothing, and the repeat stores every Proposal once", async () => {
+    // The second row's reference is taken, so the batch fails after the first row's insert.
+    await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES ('P-taken00000', '{}', 0, '[]', 'declined', 'wrong', '2026-12-21')").bind().run();
+    const mark = await logMark();
+    const rows = [
+      { reference: "P-aaaaaaaaaa", stored: '{"proposal":{"title":"one"}}', ...NEW },
+      { reference: "P-taken00000", stored: '{"proposal":{"title":"two"}}', ...NEW },
+    ];
+    await expect(store.importProposals(rows, 200, WHO)).rejects.toThrow();
+    expect(await proposalRows()).toHaveLength(1);
+    expect(await logSince(mark)).toEqual([]);
+    expect((await importing([A, B])).imported).toHaveLength(2);
+    expect(await logSince(mark)).toHaveLength(2);
+  });
+
+  it("given a first call that stored its Proposals but whose answer was lost, then the repeat stores nothing and names them", async () => {
+    const lost: D1Database = {
+      prepare: (sql: string) => DB.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        await DB.batch(statements);
+        throw new Error("the connection was lost");
+      },
+    };
+    const row = { reference: "P-aaaaaaaaaa", stored: '{"reference":"P-aaaaaaaaaa","proposal":{"title":"one"}}', ...NEW };
+    await expect(new RepertoireStore(lost).importProposals([row], 200, WHO)).rejects.toThrow("the connection was lost");
+    const mark = await logMark();
+    const again = { ...row, reference: "P-bbbbbbbbbb", stored: row.stored.replace("P-aaaaaaaaaa", "P-bbbbbbbbbb") };
+    expect(await store.importProposals([again], 200, WHO)).toEqual(["P-aaaaaaaaaa"]);
+    expect(await proposalRows()).toHaveLength(1);
+    expect(await logSince(mark)).toEqual([]);
+  });
+
+  it("given a batch with one Proposal already open, then only the others are stored, and the answer says which was not", async () => {
+    const [a] = (await importing([A])).imported;
+    const mark = await logMark();
+    const second = await importing([B, A]);
+    expect(second.imported).toHaveLength(1);
+    expect(second.already_open).toEqual([{ proposal: 2, reference: a?.reference }]);
+    expect((await logSince(mark)).map((l) => l.target)).toEqual([second.imported[0]?.reference]);
+    expect(await proposalRows()).toHaveLength(2);
+  });
+
+  it("given one text twice in a call, then it is stored once and the second is named as already open", async () => {
+    const { imported: made, already_open } = await importing([A, A]);
+    expect(made).toHaveLength(1);
+    expect(already_open).toEqual([{ proposal: 2, reference: made[0]?.reference }]);
+    expect(await proposalRows()).toHaveLength(1);
+  });
+
+  it("given a changed Lesson, then it is a new Proposal, whichever field changed", async () => {
+    await importing([A]);
+    const base = JSON.parse(A) as Record<string, unknown>;
+    const changed = [
+      { ...base, what_we_learned: "Record a baseline first, always." },
+      { ...base, themes: ["ci", "testing"] },
+      { ...base, basis: "observed" },
+      { ...base, audience: "public" },
+      { ...base, review_note: "Worth another look." },
+    ].map((p) => JSON.stringify(p));
+    const answer = await importing(changed);
+    expect(answer.imported).toHaveLength(changed.length);
+    expect(answer.already_open).toBeUndefined();
+  });
+
+  it.each(["declined", "approved"])("given the same text after its Proposal was %s, then it is a new Proposal for the Owner to judge", async (state) => {
+    const [s] = (await importing([A])).imported;
+    await DB.prepare("UPDATE proposals SET state = ?1, decline_reason = CASE ?1 WHEN 'declined' THEN 'not_now' END WHERE reference = ?2").bind(state, s?.reference).run();
+    const again = await importing([A]);
+    expect(again.imported).toHaveLength(1);
+    expect(again.already_open).toBeUndefined();
+  });
+
+  it("given the most open Proposals, then a repeat still answers, and one new Proposal beside it is refused whole", async () => {
+    const [s] = (await importing([A])).imported;
+    for (let i = 0; i < 199; i++) {
+      await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, '{}', 0, '[]', 'open', NULL, '2026-12-21')").bind(`P-filler${String(i).padStart(4, "0")}`).run();
+    }
+    const open = [{ proposal: 1, reference: s?.reference }];
+    expect(await importing([A])).toEqual({ imported: [], already_open: open });
+    const mark = await logMark();
+    expect(await curate(TOOL_IMPORT, { proposals: [A, B] })).toMatchObject({ kind: "err", code: "invalid_arguments", message: expect.stringContaining("Nothing was stored.") });
+    expect(await proposalRows()).toHaveLength(200);
+    expect(await logSince(mark)).toEqual([]);
+    // A limit lowered below what is open doesn't refuse a repeat either.
+    const stored = (await proposalRows()).find((p) => p.reference === s?.reference)?.stored ?? "";
+    expect(await store.importProposals([{ reference: "P-bbbbbbbbbb", stored, ...NEW }], 10, WHO)).toEqual([s?.reference]);
   });
 });
 

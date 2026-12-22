@@ -352,8 +352,9 @@ Fugue's words (D-110 to D-119).
 | **Store copy** | `CopyIndex`, `copyComponent` | One component's nightly copy of the stores it owns and the generated secrets its data needs: a sealed part for each, and a signed index that names them. Always "store copy" or "nightly copy" in full where Overture's Copy (D-384) could be meant (D-396). |
 | **Data set** | `setIdAt`, `KeptSet` | The Store copies asked for at one time, named by that time. Not Fermata's Backup set, which is ten codes. |
 | **Backup declaration** | `Declaration` | What a component says about its own data: what is copied, what is left out and why, and which stores may be empty in good health. |
-| **Recovery key** | `RecoveryRecipient` | A key that opens Store copies. The Owner holds one and GitHub the other; either is enough (D-397). |
 | **Usable copy** | `chooseCopy` | A Store copy whose index verifies, whose parts are all there, and which has no store empty that an older copy had data in, unless that store may be empty or the Owner chose to start it empty. Only the newest usable copy is ever restored (D-398). |
+| **Recovery key** | `RecoveryRecipient`, `newIdentity`, `POLYPHONY_RECOVERY_KEY` | A key that opens an environment's Store copies. There are two, and either is enough: the Owner's, shown once and stored nowhere, and GitHub's, an environment secret (D-397). Not a backup code, which stands in for a TOTP code. |
+| **Backup signing root** | `signingRootOf`, `POLYPHONY_BACKUP_SIGNING_ROOT` | What each component's signing key is derived from. It is itself derived from the Owner's recovery key, so that key alone can both open a Store copy and check who made it (D-397). |
 | **Lost store** | `judgeStore` | A store that is empty and isn't the one the Store copy names. An empty store that is still the same one was emptied, and is left alone (D-398). |
 
 ## Process
@@ -374,5 +375,6 @@ Fugue's words (D-110 to D-119).
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
+| **Targeted run** | A gate run whose plan names the script suites to run, instead of all or none of them (PLAT-0023). The local gate's summary line says `targeted`. |
 | **a11y testkit** | `edge/packages/a11y-testkit`: the shared Playwright, axe and screen reader checks that prove D-120's bar for every registered page and view (D-121). |
 | **Accessibility pass** | The Reviewer's check of what tools can't judge, from `development/review/accessibility.md` (D-125). |

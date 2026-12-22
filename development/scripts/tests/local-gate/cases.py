@@ -137,6 +137,9 @@ def _():
 
 @scenario("a full plan gives its first reason and how many more; anything else is not a plan")
 def _():
+    assert G.plan_line({"mode": "affected", "crates": [], "edge": [], "paths": [], "suites": ["a/a.test.sh"], "release": False}) == "targeted suites a/a.test.sh"
+    assert G.plan_line({"mode": "affected", "crates": ["foo"], "edge": ["packages/foo"], "paths": [], "suites": ["a/a.test.sh", "b/b.test.sh"], "release": True}) \
+        == "targeted suites a/a.test.sh, b/b.test.sh; crates foo; edge packages/foo"
     assert G.plan_line({"mode": "full", "reasons": ["a: gate", "b: gate"]}) == "full a: gate (and 1 more)"
     assert G.plan_line({"mode": "full", "reasons": []}) == "full the plan says so"
     assert G.plan_line({"mode": "partial"}) is None and G.plan_line(None) is None and G.plan_line([]) is None

@@ -49,7 +49,7 @@ digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dige
     echo '```'
 } | tee -a "$GITHUB_STEP_SUMMARY"
 # PLAT-0021 PR 3 (D-373): the release dry run before the approval, with production's variables (mirrored by
-# the bootstrap) and named stand-ins for the four secrets this job doesn't hold. Read only, through the read-only
+# the bootstrap) and named stand-ins for the secrets this job doesn't hold. Read only, through the read-only
 # token. A gap fails this job, so the approval is never asked for a run that would refuse.
 set +e
 deploy_root production-plan production "$DEPLOY_LIB/production-facts.sh" "$w/dry-turnstile.json" "$w/dry-storage.json" ||
