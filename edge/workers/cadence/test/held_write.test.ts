@@ -68,12 +68,12 @@ async function settledWithin(p: Promise<unknown>, ms: number): Promise<boolean> 
 const late = (records: Record<string, unknown>[]) => records.filter((r) => String(r.outcome).startsWith("motif_late"));
 
 describe("what a timed-out call tells the client", () => {
-  it("says a write may have gone through, and to wait and check first (acceptance 4)", async () => {
+  it("says a write may have gone through, and to wait and check first (acceptance 3)", async () => {
     const { h } = await world();
     expect(await call(h, "echo.change")).toEqual(MAYBE);
   });
 
-  it.each(["echo.look", "echo.say"])("still says only that the tool failed for a read, %s (acceptance 5)", async (name) => {
+  it.each(["echo.look", "echo.say"])("still says only that the tool failed for a read, %s (acceptance 4)", async (name) => {
     const { h } = await world();
     expect(await call(h, name)).toEqual(FAILED);
   });
@@ -103,7 +103,7 @@ describe("what a timed-out call tells the client", () => {
   });
 });
 
-describe("holding a write's call (acceptance 1, 2, 3)", () => {
+describe("holding a write's call (acceptance 1, 2, 4)", () => {
   it("hands it to waitUntil as it starts, before it settles or times out, and calls the Motif once", async () => {
     const { h, motif } = await world({ motifTimeoutMs: 5_000 });
     const answer = call(h, "echo.change");
@@ -308,6 +308,37 @@ describe("the isolate breaker (acceptance 7)", () => {
     for (const c of motif.calls) c.answer(OK);
     await Promise.all(h.waits);
     expect(await call(h, "echo.change")).toEqual(TEMPORARILY);
+  });
+});
+
+describe("security: Lockdown or a revoked Grant while a timed-out write is still held", () => {
+  it.each([
+    ["Lockdown", { ok: false, status: 503, reason: "locked" }],
+    ["a revoke", { ok: false, status: 401 }],
+  ] as const)("%s refuses every new call at once, and the held write ends at its limit", async (_what, refusal) => {
+    const HOLD_MS = 600;
+    const motif = byHand();
+    const env = envWith({ MOTIF_ECHO: motif.binding });
+    env.REGISTRY = (await registryWith(env, probe({ MOTIF_ECHO: answered(MANIFEST) }))).ns;
+    const good = testAuthority(GRANTS);
+    let refused = false;
+    const authority = { recordUse: good.recordUse, authenticate: async (r: Request) => (refused ? refusal : good.authenticate(r)) };
+    const h = await harness(env, { authority, motifTimeoutMs: WAIT_MS, writeHoldMs: HOLD_MS });
+    const { records } = await logsOf(async () => {
+      const started = Date.now();
+      expect(await call(h, "echo.change")).toEqual(MAYBE);
+      refused = true;
+      for (const name of ["echo.change", "echo.look"]) {
+        const c = modernCall(name, {});
+        expect((await post(h, c.body, c.headers)).status).toBe(refusal.status);
+      }
+      // The write was still held while those were refused.
+      expect(await settledWithin(heldBy(h), 0)).toBe(false);
+      expect(await settledWithin(heldBy(h), HOLD_MS * 3)).toBe(true);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(HOLD_MS - 5);
+    });
+    expect(motif.calls).toHaveLength(1);
+    expect(late(records).map((r) => r.reason)).toEqual(["tools-call:cut"]);
   });
 });
 
