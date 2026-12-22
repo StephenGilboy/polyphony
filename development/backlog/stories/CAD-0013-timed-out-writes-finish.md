@@ -29,6 +29,7 @@ paths:
   - development/runbooks/lockdown.md
   - development/runbooks/incidents/leaked-grant-or-owner-token.md
   - development/backlog/epics/CAD*.md
+  - development/backlog/stories/OPS-0005-backups-and-restore.md
   - development/backlog/followups/**
   - GLOSSARY.md
 depends_on: [CAD-0007, CAD-0012, FER-0009]
