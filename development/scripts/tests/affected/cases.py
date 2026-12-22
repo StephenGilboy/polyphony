@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -336,9 +337,9 @@ def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path
         "Cargo.lock": "the root",
         "SECURITY.md": "a root-level file",
         "edge/pnpm-lock.yaml": "an edge workspace file",
-        "infra/main.tf": "the gate, CI, infra",
-        "development/runbooks/r.md": "the gate, CI, infra",
-        "edge/workers/k/wrangler.jsonc": "Wrangler config",
+        "infra/main.tf": "can't read a plan that names suites",  # this fixture's affected.py predates them
+        "development/runbooks/r.md": "can't read a plan that names suites",
+        "edge/workers/k/wrangler.jsonc": "can't read a plan that names suites",
         "edge/packages/p/package.json": "package.json",
         "edge/packages/q/src/env.ts": "the gate's scripts read",
         "notes/new.md": "don't place",
@@ -463,6 +464,30 @@ def given_mode_only_then_the_plan_needs_no_cargo_and_carries_no_lists(s: Path):
     say("Then", "a suites leg's plan is the path classes alone, and its suites are not affected")
 
 
+def security_given_a_member_file_a_script_reads_then_a_suites_leg_plans_the_same_suites_as_the_gate_job(s: Path):
+    say("Given", "a change to an edge file a gate script imports, and nothing else")
+    root, base = repo(s)
+    change(root, {"edge/packages/q/src/env.ts": "export const env = 2;\n"})
+    say("When", "the gate job plans with the graph, and a suites leg with path classes only")
+    for mode_only in (False, True):
+        expect_full(plan(root, base, mode_only=mode_only), "the gate's scripts read")
+    say("Then", "both plan a full run, so the suites run")
+    say("Given", "this repository, and each member file its scripts read, changed alone")
+    a = load()
+    ws, leg = a.load_workspace(ROOT, None, with_reads=True), a.load_paths(ROOT)
+    if ws.script_reads != leg.script_reads:
+        fail(f"a suites leg misses reads the gate job finds: {sorted(ws.script_reads ^ leg.script_reads)[:5]}")
+    n = 0
+    for f in sorted(f for f in ws.script_reads if a.member_of(f, ws)):
+        gate, suites = a.make_plan([f], ws, mode_only=False), a.make_plan([f], leg, mode_only=True)
+        if any(gate.get(k) != suites.get(k) for k in ("mode", "suites", "release")):
+            fail(f"{f}: the gate job plans {gate}, a suites leg {suites}")
+        n += 1
+    if not n:
+        fail("no member file is read by a script")
+    say("Then", f"the two agree on the mode and the suites for all {n}")
+
+
 def given_a_plan_that_names_suites_when_check_sh_reads_it_then_it_runs_them_and_a_release_plan_adds_infra_shellcheck_and_the_wasm(s: Path):
     steps = ("clippy", "edge-wasm", "edge-test", "shellcheck", "infra", "suites")
     say("Given", "a plan that names one suite, with no crate or edge package, and isn't a release plan")
@@ -485,6 +510,229 @@ def given_a_plan_that_names_suites_when_check_sh_reads_it_then_it_runs_them_and_
     if load().READS_SUITES != 1:
         fail("affected.py must declare that this tree's gate reads suites")
     say("Then", "and affected.py declares it, so main's planner can tell an older branch apart")
+
+
+def targeted_repo(s: Path, name: str, more: dict[str, str] | None = None) -> tuple[Path, str]:
+    """The fixture with a gate that reads suites, every suite an area names,
+    a suite outside them, and members that read release files."""
+    a = load()
+    suites = {x for area in a.AREAS.values() for x in area.suites} | {a.DRIFT_SUITE, "z/z.test.sh"}
+    root, _ = repo(s, name)
+    change(root, {
+        "development/scripts/affected.py": "READS_SUITES = 1\n",
+        **{a.SUITES + x: "#!/usr/bin/env bash\n" for x in suites},
+        "development/scripts/deploy/lib/d.mjs": 'import { r } from "../../environments/lib/rules.mjs";\n',
+        "development/scripts/deploy/held.json": "{}\n",
+        "development/scripts/environments/lib/rules.mjs": "export const r = 1;\n",
+        "development/live/k.mjs": "export const k = 1;\n",
+        "development/scripts/deploy/s.json": "{}\n",
+        "edge/packages/p/vitest.config.ts": 'read(join(edge, "../development/scripts/deploy/s.json"));\n',
+        ".github/workflows/deploy.yml": "name: deploy\n",
+        ".github/workflows/check.yml": "name: check\n",
+        # q's test builds the path in pieces, p's names it whole, k's source reads it
+        "edge/packages/q/test/pieces.test.ts": 'const lib = join(repo, "development", "scripts", "deploy", "lib");\nawait import(join(lib, "d.mjs"));\n',
+        "edge/packages/p/test/whole.test.ts": 'import { k } from "../../../../development/live/k.mjs";\n',
+        "edge/packages/q/src/reads.ts": 'export const h = new URL("../../../../development/scripts/deploy/held.json", import.meta.url);\n',
+        **(more or {}),
+    })
+    return root, git(root, "rev-parse", "HEAD").strip()
+
+
+def expect_targeted(p: dict, area_names: tuple[str, ...], crates: list[str], edge: list[str], extra: tuple[str, ...] = ()) -> None:
+    a = load()
+    expect_affected(p, crates, edge)
+    want = sorted({x for n in area_names for x in a.AREAS[n].suites} | {a.DRIFT_SUITE, *extra})
+    if p.get("suites") != want or p.get("release") != ("release" in area_names):
+        fail(f"wanted the suites of {area_names} {extra}, got release={p.get('release')} {p.get('suites')}")
+
+
+def given_a_change_to_one_area_or_two_then_it_runs_the_suites_that_read_them_and_the_members_that_read_the_file(s: Path):
+    cases = [
+        ("a runbook", ["development/runbooks/r.md"], ("runbook",), [], []),
+        ("a release workflow", [".github/workflows/deploy.yml"], ("release",), [], []),
+        ("infra", ["infra/main.tf"], ("release",), [], []),
+        ("both areas", ["development/runbooks/r.md", "infra/main.tf"], ("runbook", "release"), [], []),
+        ("a runbook and a crate", ["development/runbooks/r.md", "crates/c/src/lib.rs"], ("runbook",), ["c"], []),
+        ("a file p's test names whole; k depends on p and isn't affected", ["development/live/k.mjs"], ("release",), [], ["packages/p"]),
+        ("a file q's test reaches through a path in pieces and an import", ["development/scripts/environments/lib/rules.mjs"], ("release",), [], ["packages/q"]),
+        ("a file p's test runner config reads; not p's dependents", ["development/scripts/deploy/s.json"], ("release",), [], ["packages/p"]),
+        ("a file q's source reads: q's dependents too", ["development/scripts/deploy/held.json"], ("release",), ["c"], ["packages/q", "workers/m"]),
+    ]
+    for i, (what, paths, areas, crates, edge) in enumerate(cases):
+        say("Given", what)
+        root, base = targeted_repo(s, f"r{i}")
+        change(root, {p: "# changed\n" for p in paths})
+        p = plan(root, base)
+        expect_targeted(p, areas, crates, edge)
+        m = plan(root, base, mode_only=True)
+        if (m.get("suites"), m.get("release"), "crates" in m) != (p["suites"], p["release"], False):
+            fail(f"a CI leg plans other suites: {m}")
+    say("Then", "each runs its areas' suites and the drift test, the readers, and the same suites in CI's legs")
+    say("Given", "a release file that is deleted, and a new suite file in the release area")
+    root, base = targeted_repo(s, "deleted")
+    change(root, {"development/live/k.mjs": None, "development/scripts/tests/deploy/new.test.sh": "#!/usr/bin/env bash\n"})
+    expect_targeted(plan(root, base), ("release",), [], ["packages/p"], extra=("deploy/new.test.sh",))
+    say("Then", "the member that names the deleted file is still checked, and the new suite runs")
+
+
+def security_given_a_change_that_also_touches_what_needs_everything_or_a_gate_that_cant_read_suites_then_everything_runs(s: Path):
+    cases = {
+        "development/scripts/check.sh": "the gate, CI, infra",
+        "development/scripts/affected.py": "the gate, CI, infra",
+        ".github/workflows/check.yml": "the gate, CI, infra",
+        "development/scripts/tests/z/z.test.sh": "the gate, CI, infra",
+        "Cargo.lock": "a root-level file",
+        "infra/spikes/x/pnpm-lock.yaml": "the gate, CI, infra",
+        "infra/spikes/x/package.json": "the gate, CI, infra",
+        "infra/roots/x/.terraform.lock.hcl": "the gate, CI, infra",
+        "infra/.nvmrc": "the gate, CI, infra",
+        "development/live/.npmrc": "the gate, CI, infra",
+        "edge/packages/p/package.json": "package.json",
+        "edge/workers/m/wrangler.jsonc": "Wrangler config added or deleted",
+        "notes/new.md": "don't place",
+    }
+    for i, (rel, why) in enumerate(cases.items()):
+        root, base = targeted_repo(s, f"r{i}")
+        text = '{"name": "@f/p", "x": 1}\n' if rel == "edge/packages/p/package.json" else "READS_SUITES = 1\n# changed\n"
+        change(root, {rel: text, "development/runbooks/r.md": "# changed\n"})
+        expect_full(plan(root, base), why)
+        expect_full(plan(root, base, mode_only=True), why)
+    say("Then", "a runbook edit beside any of these is a full run, a lockfile or version file under infra/ included")
+    root, base = targeted_repo(s, "deleted-config")
+    change(root, {"edge/workers/k/wrangler.jsonc": None})
+    expect_full(plan(root, base), "Wrangler config added or deleted")
+    say("Then", "so is deleting a Wrangler config")
+    root, base = targeted_repo(s, "old")
+    change(root, {"development/scripts/affected.py": "# predates suites\n"})
+    base = git(root, "rev-parse", "HEAD").strip()
+    change(root, {"development/runbooks/r.md": "# changed\n"})
+    expect_full(plan(root, base), "can't read a plan that names suites")
+    root, base = targeted_repo(s, "lacks")
+    change(root, {"development/scripts/tests/merge/reach.test.sh": None})
+    base = git(root, "rev-parse", "HEAD").strip()
+    change(root, {"infra/main.tf": "# changed\n"})
+    expect_full(plan(root, base), "without the suite merge/reach.test.sh")
+    say("Then", "and a branch whose gate can't read suites, or that lacks one the plan names, runs everything")
+
+
+def given_a_wrangler_config_or_a_member_file_release_scripts_read_then_its_member_and_the_release_suites_run(s: Path):
+    root, base = targeted_repo(s, "config")
+    say("Given", "an edit to Worker k's Wrangler config")
+    change(root, {"edge/workers/k/wrangler.jsonc": '{"x": 1}\n'})
+    expect_targeted(plan(root, base), ("release",), [], ["workers/k"])
+    root, base = targeted_repo(s, "read", {
+        "edge/workers/k/src/limits.ts": "export const l = 1;\n",
+        "development/scripts/deploy/l.mjs": 'import { l } from "../../../edge/workers/k/src/limits.ts";\n',
+        "development/scripts/tests/merge/merge.test.sh": "put edge/workers/k/src/limits.ts x\n",
+        "development/scripts/lib/merge_rules.py": 'X = ("edge/workers/k/src/limits.ts",)\n',
+    })
+    say("Given", "a member's file a deploy script imports, which the merge suite only names as a fixture")
+    change(root, {"edge/workers/k/src/limits.ts": "export const l = 2;\n"})
+    expect_targeted(plan(root, base), ("release",), [], ["workers/k"])
+    say("Then", "each checks its member and the release suites")
+    change(root, {"development/scripts/tests/merge/merge.test.sh": 'cat "$ROOT/edge/workers/k/src/limits.ts"\n', "edge/workers/k/src/limits.ts": "export const l = 1;\n"})
+    base = git(root, "rev-parse", "HEAD").strip()
+    change(root, {"edge/workers/k/src/limits.ts": "export const l = 3;\n"})
+    expect_full(plan(root, base), "the gate's scripts read")
+    say("Then", "and once the merge suite opens the real file, a change to it runs everything")
+    a = load()
+    ws = a.load_workspace(ROOT, None, with_reads=True)
+    say("Given", "this repository")
+    p = a.make_plan(["development/scripts/environments/lib/rules.mjs"], ws, mode_only=False)
+    expect_targeted(p, ("release",), [], ["workers/cadence", "workers/fermata", "workers/motif-fugue", "workers/motif-repertoire", "workers/motif-tonic"])
+    p = a.make_plan(["edge/workers/motif-tonic/wrangler.jsonc"], ws, mode_only=False)
+    if p["mode"] != "affected" or not {"packages/backup", "workers/cadence", "workers/fermata", "workers/motif-tonic"} <= set(p["edge"]):
+        fail(f"a Wrangler config: {p}")
+    p = a.make_plan(["edge/workers/cadence/src/domain/limits.ts"], ws, mode_only=False)
+    if p["mode"] != "affected" or "workers/cadence" not in p["edge"] or not p.get("release"):
+        fail(f"Cadence's limits.ts: {p}")
+    expect_full(a.make_plan(["edge/packages/a11y-testkit/src/findings.ts"], ws, mode_only=False), "the gate's scripts read")
+    say("Then", "rules.mjs selects the five Workers whose tests read it; a Wrangler config its Worker and the members that read them all; limits.ts Cadence and the release suites; a file the gate suite reads, everything")
+
+
+# Lines of member files that name development/, infra/ or .github/ in a
+# message, not to read it.
+MEMBER_MESSAGES = {
+    ("edge/packages/a11y-testkit/src/browser/preflight.ts", "run development/scripts/check.sh --only tools"),
+    ("edge/packages/a11y-testkit/src/snapshot.ts", "SNAPSHOT_HELP = `development/backlog/stories/"),
+}
+
+
+def drift(a, ws, messages=frozenset()) -> list[str]:
+    """What reaches an area without being selected by a change to it."""
+    out = []
+    for x in sorted(ws.suites):
+        # The suite, and what its folder holds beside other suites.
+        d = a.SUITES + x.split("/")[0] + "/"
+        starts = [a.SUITES + x] + [t for t in ws.reach.files if t.startswith(d) and not t.endswith(".test.sh")]
+        via = ws.reach.followed(starts)
+        for name, area in a.AREAS.items():
+            if x in area.suites or x == a.DRIFT_SUITE:
+                continue
+            hit = sorted(q for q in via if a.area_of(q) == name)
+            if hit:
+                out.append(f"suite {x} reaches {hit[0]} (from {via[hit[0]]}), and a change to {name} files doesn't run it")
+    # Members are selected by the same walk, so look apart for what it can't
+    # follow: a line that names a top folder and gives no path the walk knows.
+    top = re.compile(r"""(?:^|[^\w.-])(?:development|infra|\.github)(?=["'`/])""")
+    for t in sorted(ws.reach.files):
+        m = a.member_of(t, ws)
+        text = ws.reach.read_text(t) if m and t.endswith(a.CODE) else None
+        if text and "wrangler.json" in text and re.search(r"\b(?:readdir|glob)(?:Sync)?\([^;\n]{0,60}workers", text) and m not in a.WRANGLER_LISTERS:
+            out.append(f"{t} lists the Workers and names wrangler.json, so {m} belongs in WRANGLER_LISTERS")
+        for n, line in enumerate((text or "").split("\n"), 1):
+            code = re.sub(r"\s//.*", "", line)
+            if re.match(r"\s*(//|/?\*|#(?!!))", line) or not top.search(code) or any(t == f and x in line for f, x in messages):
+                continue
+            _, sure = a.mentioned_paths(line, os.path.dirname(t), a.member_root(m, ws))
+            found = {p for p, _ in a.built_paths(line, ws.reach.known)} | {p for p in sure if ws.reach.known(p)}
+            if not any("/" in p and p.split("/")[0] in a.REPO_TOPS for p in found):
+                out.append(f"{t}:{n} names a repo folder in a way affected.py can't follow, so a change there may not check {m}")
+    return out
+
+
+def security_given_a_suite_or_member_that_starts_to_read_an_area_that_would_not_select_it_then_the_drift_test_names_it(s: Path):
+    a = load()
+    say("Given", "this repository")
+    ws = a.load_workspace(ROOT, None, with_reads=True)
+    if bad := drift(a, ws, MEMBER_MESSAGES):
+        fail("\n      ".join(["add the suite to its area's row in affected.py, or give the read a reason there (ACCEPTED_READS):", *bad]))
+    gone = [x for area in a.AREAS.values() for x in area.suites if x not in ws.suites]
+    gone += [f for area in a.AREAS.values() for f in area.files if f not in ws.reach.files]
+    gone += [f for f in (*a.PATH_TABLES, *a.RELEASE_READERS, *a.FIXTURE_NAMES) if f not in ws.reach.files]
+    gone += [f for pair in a.ACCEPTED_READS for f in pair if f not in ws.reach.files]
+    gone += [m for m in a.WRANGLER_LISTERS if m.split(":", 1)[1] not in ws.edge]
+    if gone:
+        fail(f"affected.py names what isn't there any more: {gone}")
+    say("Then", "no suite outside an area's row reaches a file in it, every member's read can be followed, and the tables name only what exists")
+    plants = {
+        "a suite that reads a runbook": ({"development/scripts/tests/z/z.test.sh": 'cat "$ROOT/development/runbooks/r.md"\n'}, "suite z/z.test.sh reaches development/runbooks/r.md"),
+        "a suite that reaches a release file through a script it runs": (
+            {"development/scripts/tests/z/z.test.sh": '"$ROOT/development/scripts/lib/e.mjs"\n', "development/scripts/lib/e.mjs": 'import "../deploy/lib/d.mjs";\n'},
+            "suite z/z.test.sh reaches development/scripts/deploy/lib/d.mjs"),
+        "a member that reads every Worker's config": ({"edge/workers/k/test/c.ts": 'readdirSync(join(edge, "workers")).map((d) => read(join(w, d, "wrangler.jsonc")));\n'}, "edge/workers/k/test/c.ts lists the Workers and names wrangler.json"),
+        "a member whose path can't be followed": ({"edge/workers/k/test/t.ts": 'const root = join(repo, "development");\n'}, "edge/workers/k/test/t.ts:1 names a repo folder"),
+    }
+    for i, (what, (files, want)) in enumerate(plants.items()):
+        root, _ = targeted_repo(s, f"p{i}")
+        fresh = lambda: a.load_workspace(root, str(meta), with_reads=True)  # noqa: E731
+        meta = root.parent / f"p{i}-meta.json"
+        meta.write_text(json.dumps(metadata(root)))
+        if bad := drift(a, fresh()):
+            fail(f"the fixture drifts before the plant: {bad}")
+        say("Given", what)
+        change(root, files)
+        bad = drift(a, fresh())
+        if len(bad) < 1 or not any(want in b for b in bad):
+            fail(f"not named: {bad}")
+    say("Then", "each is named, with the file")
+    for what, text in (("whole", 'import "../../../../development/scripts/deploy/lib/d.mjs";\n'), ("in pieces", 'join(repo, "development", "scripts", "deploy", "lib", f);\n'), ("from edge/", 'join(edge, "../development/scripts/deploy/lib/d.mjs");\n')):
+        root, _ = targeted_repo(s, "member-" + re.sub(r"\W", "-", what))
+        change(root, {"edge/workers/k/test/t.ts": text})
+        base = git(root, "rev-parse", "HEAD").strip()
+        change(root, {"development/scripts/deploy/lib/d.mjs": "// changed\n"})
+        expect_targeted(plan(root, base), ("release",), [], ["packages/q", "workers/k"])
+    say("Then", "and a member that starts to read a release file, by a whole path or in pieces, is checked when it changes")
 
 
 def given_the_real_repository_then_discovery_finds_the_known_cross_package_reads(s: Path):
