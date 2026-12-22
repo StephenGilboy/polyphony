@@ -444,6 +444,30 @@ def given_mode_only_then_the_plan_needs_no_cargo_and_carries_no_lists(s: Path):
     say("Then", "a suites leg's plan is the path classes alone, and its suites are not affected")
 
 
+def security_given_a_member_file_a_script_reads_then_a_suites_leg_plans_the_same_mode_as_the_gate_job(s: Path):
+    say("Given", "a change to an edge file a gate script imports, and nothing else")
+    root, base = repo(s)
+    change(root, {"edge/packages/q/src/env.ts": "export const env = 2;\n"})
+    say("When", "the gate job plans with the graph, and a suites leg with path classes only")
+    for mode_only in (False, True):
+        expect_full(plan(root, base, mode_only=mode_only), "the gate's scripts read")
+    say("Then", "both plan a full run, so the suites run")
+    say("Given", "this repository, and each member file its scripts read, changed alone")
+    a = load()
+    ws, leg = a.load_workspace(ROOT, None, with_reads=True), a.load_paths(ROOT)
+    if ws.script_reads != leg.script_reads:
+        fail(f"a suites leg misses reads the gate job finds: {sorted(ws.script_reads ^ leg.script_reads)[:5]}")
+    n = 0
+    for f in sorted(f for f in ws.script_reads if a.member_of(f, ws)):
+        gate, suites = a.make_plan([f], ws, mode_only=False), a.make_plan([f], leg, mode_only=True)
+        if gate["mode"] != suites["mode"]:
+            fail(f"{f}: the gate job plans {gate}, a suites leg {suites}")
+        n += 1
+    if not n:
+        fail("no member file is read by a script")
+    say("Then", f"the two agree on the mode for all {n}")
+
+
 def given_the_real_repository_then_discovery_finds_the_known_cross_package_reads(s: Path):
     a = load()
     ws = a.load_workspace(ROOT, None, with_reads=True)
