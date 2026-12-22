@@ -3,7 +3,7 @@
 BLOCKING if any of these fail:
 
 1. Every `acceptance:` line has a test named after it, and the test fails without the change.
-2. Only files matching the story's `paths:` changed (as amended by the approved plan).
+2. Only files matching the story's `paths:` changed (as amended by the approved plan). A file whose path joined the story after the first code commit is named under `#### Late files` in the APPROVE, or the PR can't merge (`development/review/reviewer-brief.md`).
 3. No access decision (visibility, routing, claim contents or checks, grantable Scopes, expiry) is made in TypeScript (D-03, D-24).
 4. No secret, email address, limit number or private profile text in the diff (D-06).
 5. Every refusal path the story names is tested, and fails closed.
