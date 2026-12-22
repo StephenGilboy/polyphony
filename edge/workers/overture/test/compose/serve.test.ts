@@ -5,6 +5,7 @@ import { type MotifHealth, type PageBlock, type ReadResult, type Registry, planP
 import { describe, expect, it } from "vitest";
 import type { PagesConfig } from "../../src/domain/compose/config.ts";
 import { panelKinds } from "../../src/domain/compose/panels/index.ts";
+import { outcomesUnder } from "../../src/shell/pages/outcomes.ts";
 import { type PageLine, servePage } from "../../src/shell/pages/serve.ts";
 import { DEADLINES, pagesVar } from "../fixtures/cadence.ts";
 import { own, pageInput } from "../fixtures/compose.ts";
@@ -148,7 +149,7 @@ async function serve(blocks: readonly PageBlock[], reads: Readonly<Record<string
     return Promise.resolve(bytes({ lockdown: "off", plan: r.value, motifs: { fugue: over.state ?? "Online", tonic: "Online" }, panels }));
   };
   const input = { ...pageInput({ place, own: blocks.filter((b) => b.type === "own").map((_b, i) => own("motif", `o${i}`)), kinds: panelKinds([]) }) };
-  const page = await servePage({ readPage }, { input, blocksText: JSON.stringify({ place, blocks }), pages: PAGES, format: "markdown", hsts: true, startedMs: Date.now() }, (outcome, line) => logged.push({ outcome, line }));
+  const page = await servePage({ readPage }, { input, blocksText: JSON.stringify({ place, blocks }), pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: Date.now() }, (outcome, line) => logged.push({ outcome, line }));
   const { outcome, line } = logged[0] ?? {};
   return { page, outcome, reason: line?.reason, status: line?.status, lines: logged.length };
 }
@@ -196,12 +197,40 @@ describe("given a Page with Panels", () => {
       }
   });
 
+  it("then a path Page whose own content can't show is a 503 that says when to come back", async () => {
+    const lines: [string, PageLine][] = [];
+    const input = pageInput({ place: "path", own: [own("motif", "a")], kinds: panelKinds([]) });
+    const page = await servePage({ readPage: () => bytes({ lockdown: "unknown" }) }, { input, blocksText: "{}", pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: Date.now() }, (o, l) => lines.push([o, l]));
+    expect(page?.status).toBe(503);
+    expect(page?.headers).toMatchObject({ "retry-after": String(PAGES.retrySecs), "cache-control": "no-store" });
+    expect(lines).toEqual([["page_unavailable", expect.objectContaining({ status: 503, reason: "lockdown_unknown" })]]);
+  });
+
+  it("then the log names at most three reasons, so a long Page still has a line", async () => {
+    const posts = ["a", "b", "c", "d"].map((slug) => ({ type: "panel", kind: "fugue.read", args: { slug } }) as const);
+    const codes = ["transport", "limited", "internal", "unrouted"];
+    const readPage = (text: string) => {
+      const r = planPage("public", text, ["fugue"], REGISTRY);
+      if (!r.ok || r.value.type !== "page") throw new Error("no plan");
+      return Promise.resolve(bytes({ lockdown: "off", plan: r.value, motifs: { fugue: "Online" }, panels: codes.map((code, i) => ({ section: i + 1, key: code, read: { type: "failed" }, code })) }));
+    };
+    const reasons: (string | null)[] = [];
+    await servePage({ readPage }, { input: pageInput({ kinds: panelKinds([]) }), blocksText: JSON.stringify({ place: "home", blocks: posts }), pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: Date.now() }, (_o, l) => reasons.push(l.reason));
+    expect(reasons).toEqual(["transport:limited:internal"]);
+  });
+
+  it("then an input Counterpoint refuses is the note", () => {
+    const input = { read: { type: "answered", items: 1 }, copy: null, state: "Online", lockdown: false, tier: "public", on: "composed" } as const;
+    expect(outcomesUnder(PAGES)(input)).toEqual({ type: "fresh" });
+    expect(outcomesUnder(PAGES)({ ...input, state: "Asleep" as never })).toEqual({ type: "note" });
+  });
+
   it("then the page's deadline counts from when its request came in, not from when Cadence was asked", async () => {
     const reasons: (string | null)[] = [];
     const from = Date.now();
     const page = await servePage(
       { readPage: () => new Promise<never>(() => undefined) },
-      { input: pageInput({ kinds: panelKinds([]) }), blocksText: "{}", pages: PAGES, format: "markdown", hsts: true, startedMs: from - PAGES.pageDeadlineMs + 100 },
+      { input: pageInput({ kinds: panelKinds([]) }), blocksText: "{}", pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: from - PAGES.pageDeadlineMs + 100 },
       (_outcome, line) => reasons.push(line.reason),
     );
     expect(Date.now() - from).toBeLessThan(1_000);

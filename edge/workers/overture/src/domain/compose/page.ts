@@ -206,7 +206,7 @@ function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type
       return show([source, ...age, ...blocks]);
     }
     case "note":
-      return note(state === "Disabled" ? "disabled" : result.read.type === "answered" ? "bad_shape" : (result.code ?? result.read.type));
+      return note(state === "Disabled" ? "disabled" : result.read.type === "not_read" ? "resting" : result.read.type === "answered" ? "bad_shape" : (result.code ?? result.read.type));
     case "empty":
       return nothing();
     case "withdrawn":
