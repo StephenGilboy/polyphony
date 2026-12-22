@@ -129,10 +129,13 @@ Staging's state passphrase is rotated only with `--rotate staging-state`, which 
 
 Each environment has two keys that open its backups (D-397): yours, which is stored nowhere but where you save it, and GitHub's, which restores use so that nothing has to be pasted.
 
+- **It worked** when each environment has a line ending "yours checked, GitHub's stored (never shown); ...". A second run says "recovery keys: kept" for both.
 - **Save yours when it is shown**, in your password store, as "Polyphony recovery key, staging" and "Polyphony recovery key, production". They are different keys. Copy it from the terminal straight into the password store, never into a chat, a file or a pull request. Clear the terminal's scrollback afterwards.
 - **You didn't paste it back** (three wrong pastes, or the run stopped there): nothing about it was stored and it opens nothing. Delete what you saved and run the bootstrap again for a new one.
 - **The run says "incomplete; your saved key finishes them"**: an earlier run stopped part-way, or a new Worker has joined the backups. Paste the key you saved for that environment; everything missing is worked out from it. A key that doesn't match what is stored is refused and changes nothing.
-- **You no longer have the key and it asks for it.** If no backup of that environment exists yet, delete its four values (`POLYPHONY_RECOVERY_KEY`, `POLYPHONY_BACKUP_SIGNING_ROOT`, `POLYPHONY_BACKUP_RECIPIENTS`, `POLYPHONY_BACKUP_VERIFYING_KEYS`) from its GitHub environment and run the bootstrap again. If backups exist, leave them: GitHub's key still opens them, and replacing yours is a later part of OPS-0005.
+- **You no longer have the key**, whether or not a run asks for it. If no backup of that environment exists yet, delete its four values (`POLYPHONY_RECOVERY_KEY`, `POLYPHONY_BACKUP_SIGNING_ROOT`, `POLYPHONY_BACKUP_RECIPIENTS`, `POLYPHONY_BACKUP_VERIFYING_KEYS`) from its GitHub environment and run the bootstrap again. If backups exist, leave them: GitHub's key still opens them, and replacing yours is a later part of OPS-0005.
+- **A deploy or a run names a backup value that doesn't read, or says two don't belong together.** A run keeps what exists, so delete the named value from that GitHub environment first (`POLYPHONY_BACKUP_SIGNING_ROOT` when two don't belong together), then run the bootstrap and paste your saved key. It works the value out again.
+- **"a saved key can't be checked"**: both public variables and `drift`'s copy are gone. With no backup of that environment yet, delete its remaining values as above and start afresh. With backups, stop: a wrong key here would make them all fail their signature check. Ask an agent to rebuild `POLYPHONY_BACKUP_VERIFYING_KEYS` from an earlier copy first.
 - `--rotate` for a recovery key is refused until that part ships.
 
 ## If it fails
