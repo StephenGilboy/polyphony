@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::config::PublicFrame;
 use crate::error::{FugueError, Rule};
 use crate::ids::{PostSlug, Revision, Timestamp};
-use crate::page::{PageItem, stored_page_version};
+use crate::page::{PageItem, served_page_version};
 use crate::page_index::{PageIndex, PageIndexEntry, Slot};
 use crate::public::PublicAnswer;
 use crate::text::Title;
@@ -103,7 +103,8 @@ impl PublicPage {
 /// if the index lists nothing there (`not_listed`), or the bytes are not
 /// that version (`hash_mismatch`), not a Page under its slug
 /// (`slug_mismatch`, or any Page rule) or not at its revision
-/// (`revision_mismatch`).
+/// (`revision_mismatch`). A Panel of a kind this list doesn't have is left
+/// out, and the rest is served (D-402).
 pub fn public_page(
     index: &PageIndex,
     at: &PageAddress,
@@ -113,7 +114,7 @@ pub fn public_page(
     let Some(entry) = listed_page(index, at) else {
         return Err(vec![FugueError::new("$", Rule::NotListed)]);
     };
-    let page = stored_page_version(entry.slug(), entry.version(), bytes)?;
+    let page = served_page_version(entry.slug(), entry.version(), bytes)?;
     if page.revision() != entry.revision() {
         return Err(vec![FugueError::new("$.revision", Rule::RevisionMismatch)]);
     }
