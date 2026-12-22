@@ -1,0 +1,16 @@
+// Bindings for this package's tests only; nothing is deployed from here.
+// Each D1 has an empty twin to restore into.
+{
+  "name": "backup-test",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    { "binding": "FERMATA", "database_name": "fermata", "database_id": "00000000-0000-4000-8000-000000000001" },
+    { "binding": "FERMATA_BACK", "database_name": "fermata-back", "database_id": "00000000-0000-4000-8000-000000000002" },
+    { "binding": "FUGUE", "database_name": "fugue", "database_id": "00000000-0000-4000-8000-000000000003" },
+    { "binding": "FUGUE_BACK", "database_name": "fugue-back", "database_id": "00000000-0000-4000-8000-000000000004" },
+    { "binding": "REPERTOIRE", "database_name": "repertoire", "database_id": "00000000-0000-4000-8000-000000000005" },
+    { "binding": "REPERTOIRE_BACK", "database_name": "repertoire-back", "database_id": "00000000-0000-4000-8000-000000000006" }
+  ],
+  "kv_namespaces": [{ "binding": "KV", "id": "00000000000040008000000000000007" }],
+  "r2_buckets": [{ "binding": "R2", "bucket_name": "backup-test" }]
+}

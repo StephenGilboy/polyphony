@@ -20,6 +20,7 @@
     "@cloudflare/vitest-plugin": "1.10.3",
     "@playwright/test": "1.65.2",
     "@polyphony/a11y-testkit": "workspace:*",
+    "@polyphony/backup": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.11",
     "vitest": "5.1.2",
