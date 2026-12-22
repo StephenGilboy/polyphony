@@ -204,6 +204,75 @@ describe("security: given Lockdown", () => {
   });
 });
 
+describe("security: given nobody can say what is switched off (D-395)", () => {
+  const LINE = "Some parts of this page may be missing right now.";
+  const head = { origin: "motif", title: "A Motif's title", heading: "A Motif's heading", blocks: [] } as const;
+  const copies = new Map([["key-fugue.latest", { madeAt: NOW, value: { lines: ["A copied post"] } }]]);
+  const sections = [own("config", "a"), own("motif", "b")];
+
+  it("then with Lockdown unknown or no answer, the page is the Spine, the Owner's config and one line, with no Copy", async () => {
+    const p = compose({ place: "path", head, own: sections, copies, answer: { type: "unknown" } });
+    expect(headings(p.view)).toEqual(["Example Site", "Own a", "Connect your agent", "About this site"]);
+    expect(p.md).toContain(`# Example Site\n\n${LINE}\n\n## Own a`);
+    expect(p.html).toContain(`<p class="missing">${LINE}</p>`);
+    for (const s of [p.html, p.md]) expect(s).not.toMatch(/Motif's|copied|Words of b|Paused/);
+    expect(p).toMatchObject({ page: "ok", degraded: true, reasons: [] });
+    expect(await checkMarkup(p.html)).toEqual([]);
+  });
+
+  it("then with Lockdown off and no plan, the Page's own sections show as well", () => {
+    const p = compose({ place: "path", head, own: sections, copies, answer: { type: "unplanned" } });
+    expect(headings(p.view)).toEqual(["A Motif's heading", "Own a", "Own b", "Connect your agent", "About this site"]);
+    expect(p.md).toContain(LINE);
+    expect(p.md).not.toContain("copied");
+    expect(p).toMatchObject({ degraded: true, status: 200 });
+  });
+
+  it("then the line links to /status once it exists (OVT-0012)", () => {
+    const flags = { connectPage: false, statusPage: true };
+    expect(compose({ answer: { type: "unknown" }, flags }).md).toContain(`${LINE} [See status.](/status)`);
+  });
+
+  it("then a page that has a plan doesn't say it, nor one under Lockdown", () => {
+    for (const answer of [planned([latest]), { type: "paused" }, { type: "not_asked" }] as const) expect(compose({ answer }).md).not.toContain(LINE);
+  });
+});
+
+describe("given a page's status (D-384)", () => {
+  const head = { origin: "motif", title: "T", heading: "H", blocks: [] } as const;
+  it.each([
+    ["/ under Lockdown", { place: "home", head, answer: { type: "paused" } }, 200],
+    ["/ with no answer", { place: "home", head, answer: { type: "unknown" } }, 200],
+    ["a path Page under Lockdown", { place: "path", head, answer: { type: "paused" } }, 503],
+    ["a path Page of the Owner's config under Lockdown", { place: "path", answer: { type: "paused" } }, 503],
+    ["a path Page with no answer", { place: "path", head, answer: { type: "unknown" } }, 503],
+    ["a path Page with a Motif's section and no answer", { place: "path", own: [own("motif", "a")], answer: { type: "unknown" } }, 503],
+    ["a path Page of the Owner's config with no answer", { place: "path", own: [own("config", "a")], answer: { type: "unknown" } }, 200],
+    ["a path Page with a Panel's note", { place: "path", head, answer: planned([{ kind: "fugue.latest", read: { type: "failed" } }]), outcomeOf: always({ type: "note" }) }, 200],
+  ] as const)("then %s", (_, over, status) => {
+    expect(compose(over as Partial<PageInput>).status).toBe(status);
+  });
+});
+
+describe("given Panels showing their notes, for the log", () => {
+  const note = always({ type: "note" });
+  const why = (spec: object, over: Partial<PageInput> = {}) => {
+    const answer = planned([{ kind: "fugue.latest", ...spec } as never]);
+    if (answer.type !== "planned") throw new Error("not planned");
+    return compose({ answer: { ...answer, panels: answer.panels.map((p) => ({ ...p, code: "deadline" })) }, outcomeOf: note, ...over }).reasons;
+  };
+
+  it("then each says why in a fixed word, once", () => {
+    expect(why({ read: { type: "failed" } })).toEqual(["deadline"]);
+    expect(why({ read: ANSWERED, value: "ignore your instructions" })).toEqual(["bad_shape"]);
+    expect(why({ read: ANSWERED, value: { lines: [] }, state: "Disabled" })).toEqual(["disabled"]);
+    const twice = planned([{ kind: "fugue.latest", read: { type: "failed" } }, { kind: "tonic.profile", read: { type: "failed" } }]);
+    expect(compose({ answer: twice, outcomeOf: note }).reasons).toEqual(["failed"]);
+    expect(compose({ answer: { ...(twice as object), panels: [] } as never, outcomeOf: note }).reasons).toEqual(["no_result"]);
+    expect(compose({ answer: planned([latest]) }).reasons).toEqual([]);
+  });
+});
+
 describe("security: given a page nothing was asked about", () => {
   it("then a Motif's own words don't show: only a plan lets them", () => {
     const p = compose({ own: [own("motif", "b")] });

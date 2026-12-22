@@ -10,17 +10,20 @@
 // two Rate Limiting bindings, PUBLIC_CHAT); each project binds CHAT and the
 // secrets as the deploy fills that level (test/fixtures/chat.ts). The chat's
 // Workers tests, and the composer's with Counterpoint's own rules
-// (OVT-0010), run in the local project; siteverify, PublicChat and Workers
+// (OVT-0010), run in the local project; siteverify, PublicChat (a stand-in
+// Worker behind its binding for page reads, else an object) and Workers
 // AI are fakes the tests pass. remoteBindings is off, so staging's and
 // production's ai binding never reaches Cloudflare from a test (D-13, D-387).
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { CADENCE_STAND_IN } from "./test/fixtures/cadence.ts";
 import { chatBindings } from "./test/fixtures/chat.ts";
 import { type Env, overtureBindings } from "./test/fixtures/site.ts";
 
 function workers(name: string, environment: Env, include: string[]) {
   const wrangler = environment === "local" ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
-  const miniflare = { bindings: { ...overtureBindings(environment), ...chatBindings(environment) } };
+  // Local's PUBLIC_CHAT binding reaches a stand-in for Cadence, so the page read crosses a real one (OVT-0010).
+  const miniflare = { bindings: { ...overtureBindings(environment), ...chatBindings(environment) }, ...(environment === "local" ? { workers: [CADENCE_STAND_IN] } : {}) };
   return { plugins: [cloudflareTest({ wrangler, miniflare, remoteBindings: false })], test: { name, include } };
 }
 
