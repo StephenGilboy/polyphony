@@ -360,7 +360,7 @@ security_given_two_scripts_that_set_up_tofu_at_once_then_neither_ever_sees_the_o
         # shellcheck source=development/scripts/infra/lib/tofu-env.sh
         source "$repo/development/scripts/infra/lib/tofu-env.sh"
         other_setup() {
-            # shellcheck disable=SC2317 # infra_tofu_env calls it
+            # shellcheck disable=SC2317,SC2329 # infra_tofu_env calls it
             infra_cli_config() {
                 : >"$sync/writing"
                 wait_for "$sync/go-on"
@@ -371,7 +371,7 @@ security_given_two_scripts_that_set_up_tofu_at_once_then_neither_ever_sees_the_o
         }
         # The first check runs while the other script is stopped; any later
         # one runs after it has finished, as in the run that failed silently.
-        # shellcheck disable=SC2317 # infra_tofu_env calls it
+        # shellcheck disable=SC2317,SC2329 # infra_tofu_env calls it
         node() {
             if [[ ! -e "$sync/writing" ]]; then
                 (other_setup >"$sync/other.log" 2>&1; echo "$?" >"$sync/other-rc.part"; mv "$sync/other-rc.part" "$sync/other-rc") &
@@ -411,7 +411,7 @@ security_given_a_cli_config_check_that_fails_only_once_then_the_setup_stops_and_
             export INFRA_TOFU="$HERE/stub/tofu"
             # shellcheck source=development/scripts/infra/lib/tofu-env.sh
             source "$repo/development/scripts/infra/lib/tofu-env.sh"
-            # shellcheck disable=SC2317 # infra_tofu_env calls it
+            # shellcheck disable=SC2317,SC2329 # infra_tofu_env calls it
             node() {
                 [[ ! -e "$repo/checked" ]] || return 0
                 : >"$repo/checked"
