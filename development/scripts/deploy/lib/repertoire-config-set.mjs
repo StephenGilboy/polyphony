@@ -8,10 +8,10 @@
 // Pre-flight first, read-only, every gap in one list: gh found and logged
 // in, the repository known, the environment there, POLYPHONY_CONTENT_LICENCE
 // readable in it (the deploy composes the config's content_licence from it),
-// the file outside every checkout of this repository (it holds private
-// terms, so it must not be one `git add` from a commit) and readable,
-// Repertoire's loader built. Then the config, composed
-// exactly as the deploy composes it and judged by the same
+// the file outside every git checkout, this repository's or another's (it
+// holds private terms, so it must not be one `git add` from a commit) and
+// readable, Repertoire's loader built. Then the config, composed exactly
+// as the deploy composes it and judged by the same
 // readRepertoireConfig (Repertoire's own loader, staging's seed vocabulary,
 // production's need for private terms). A term under three characters gets a
 // warning, by position. Every problem names a member and a rule, never a value; the
@@ -20,8 +20,8 @@
 // Exit 0 when sound (and set, without --check), 1 on any gap, 2 on usage.
 // Usage: repertoire-config-set.mjs <environment> <file> [--check] [--repo <owner/name>]
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
-import { dirname, sep } from "node:path";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
 
@@ -47,25 +47,23 @@ export function parseArgs(argv) {
   return out;
 }
 
-/** git's answer in dir with the caller's GIT_* settings left out (they could point it at another repository), or null. */
-function gitIn(dir, ...args) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([n]) => !n.startsWith("GIT_")));
-  const r = spawnSync("git", ["-C", dir, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  return r.status === 0 ? r.stdout.replace(/\n$/, "") : null;
-}
-
-/** The checkout's shared .git folder (one for the main clone and all its worktrees), as a real path, or null outside git. */
-function commonDir(dir) {
-  const d = gitIn(dir, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  return d === null ? null : realpathSync.native(d);
+/** Whether dir holds a .git entry: a folder in a clone, a file in a worktree. One that can't be looked at counts as there. */
+function holdsGit(dir) {
+  try {
+    lstatSync(join(dir, ".git"));
+    return true;
+  } catch (e) {
+    return e.code !== "ENOENT";
+  }
 }
 
 /**
- * Whether file, symlinks followed, is inside any checkout of the repository
- * root belongs to: under root, under the main clone (worktrees may sit
- * inside it), or in a worktree anywhere. realpathSync.native gives the name
- * as the disk spells it, since a Mac's paths ignore case. A file that can't be
- * resolved is false: reading it fails next, and says so.
+ * Whether file, symlinks followed, is somewhere it could be committed: under
+ * root (this script's own checkout), or under any folder that holds a .git
+ * entry, so in any clone or worktree of any repository. It asks the disk, not
+ * git, so a git that fails can't let a file through. realpathSync.native
+ * gives the name as the disk spells it, since a Mac's paths ignore case. A
+ * file that can't be resolved is false: reading it fails next, and says so.
  */
 export function insideCheckout(file, root) {
   let real;
@@ -74,17 +72,18 @@ export function insideCheckout(file, root) {
   } catch {
     return false;
   }
-  const own = commonDir(root);
-  const roots = [realpathSync.native(root), ...(own === null ? [] : [dirname(own)])];
-  if (roots.some((r) => real.startsWith(r.endsWith(sep) ? r : r + sep))) return true;
-  return own !== null && commonDir(dirname(real)) === own;
+  const own = realpathSync.native(root);
+  for (let dir = dirname(real); ; dir = dirname(dir)) {
+    if (dir === own || holdsGit(dir)) return true;
+    if (dir === dirname(dir)) return false;
+  }
 }
 
 /**
  * The whole run with its outside world passed in (tests give fakes):
  * gh(args, input?) -> { status, stdout, stderr }; readFile(path) -> text
  * (throws when unreadable); inCheckout(path) -> whether it is inside a
- * checkout of this repository; loaderBuilt: Repertoire's WASM is there; repo:
+ * git checkout; loaderBuilt: Repertoire's WASM is there; repo:
  * the default repository, or undefined. Returns { code, lines }; lines are
  * what to print, never a value.
  */
@@ -113,7 +112,7 @@ export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defa
     }
   }
   let text;
-  if (inCheckout(file)) gaps.push(`the config file is inside a checkout of this repository, where it could be committed; move it out of the clone and its worktrees (${file})`);
+  if (inCheckout(file)) gaps.push(`the config file is inside a git checkout (a folder above it holds .git), where it could be committed; move it somewhere no repository covers (${file})`);
   else {
     try {
       text = readFile(file);

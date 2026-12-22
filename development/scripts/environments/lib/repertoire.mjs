@@ -61,7 +61,8 @@ export function repertoireSourcesFrom(env) {
 
 /**
  * The values to register with ::add-mask:: for a raw Library config: each
- * private term (and each line of a multi-line one), whatever else in the
+ * private term (and each line of a multi-line one, and either without the
+ * spaces at its ends, since the bare name could print alone), whatever else in the
  * text is wrong, so a term printed alone is masked too. Nothing for text that
  * isn't a JSON object; the whole value is masked line by line as a job
  * secret already. Never throws.
@@ -73,7 +74,7 @@ export function repertoireMasks(raw) {
   const out = new Set();
   for (const t of v.private_terms) {
     if (typeof t !== "string") continue;
-    for (const line of t.split(/\r?\n/)) if (line.trim() !== "") out.add(line);
+    for (const line of t.split(/\r?\n/)) if (line.trim() !== "") out.add(line).add(line.trim());
   }
   return [...out];
 }

@@ -105,8 +105,8 @@ FIX_ALLOWED_EXCEPT = (
     # step, which the import walk can't see.
     "crates/fugue-core/src/*",
     "crates/fugue-wasm/src/*",
-    # The staging job reads POLYPHONY_REPERTOIRE_CONFIG (the Owner's private
-    # terms) with Repertoire's own loader, its WASM built from these crates
+    # The staging and production jobs read POLYPHONY_REPERTOIRE_CONFIG (the
+    # Owner's private terms) with Repertoire's own loader, its WASM built from these crates
     # (environments/lib/repertoire.mjs, repertoire-config-set.mjs; REP-0007).
     "edge/packages/repertoire/src/*",
     "crates/repertoire-core/src/*",
