@@ -4,13 +4,10 @@
 import type { LinkPlace } from "../../chat/places.ts";
 import type { Block, Inline } from "../../home.ts";
 import type { PanelKind } from "../page.ts";
-import { type Outline, code, day, each, fields, line, link, outline, textBlocks, words } from "../text.ts";
+import { type Outline, codeBlock, day, each, fields, line, link, outline, quoted, textBlocks, words } from "../text.ts";
 
 const t = (text: string): Inline[] => [words(text)];
 const labelled = (label: string, text: string): Inline[] => [{ kind: "strong", text: label }, words(` ${text}`)];
-
-/** Fugue's CodeLanguage: safe after a fence and in an attribute. */
-const LANGUAGE = /^[a-z0-9][a-z0-9+#.-]{0,31}$/;
 
 function block(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] | null {
   const f = fields(v);
@@ -18,16 +15,12 @@ function block(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] |
     case "text":
       return textBlocks(f.text, places, at);
     case "code": {
-      const text = code(f.text);
-      const language = f.language ?? null;
-      if (text === null || (language !== null && !(typeof language === "string" && LANGUAGE.test(language)))) return null;
-      return [{ kind: "code", text, language }];
+      const code = codeBlock(f);
+      return code === null ? null : [code];
     }
     case "quote": {
       const blocks = textBlocks(f.text, places, at);
-      const by = f.attribution === undefined || f.attribution === null ? undefined : line(f.attribution);
-      if (blocks === null || by === null) return null;
-      return blocks.length === 0 ? [] : [{ kind: "quote", blocks }, ...(by === undefined ? [] : [{ kind: "paragraph", role: "date", inline: t(`Quoted from: ${by}`) } as const])];
+      return blocks === null ? null : quoted(blocks, f.attribution);
     }
     case "prompt": {
       const question = line(f.question);

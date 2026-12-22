@@ -137,31 +137,39 @@ main.home h1 { font-size: 2.5rem; line-height: 1.15; margin: 0 0 1.25rem; }
 .links a, .site-footer.home a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
 .questions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
 .questions li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0; padding: 0.25rem 0.25rem 0.25rem 0.875rem; border: 1px solid var(--border); }
+.questions code { min-width: 0; font: inherit; overflow-wrap: anywhere; }
 .copy-question { flex: none; min-height: 2.75rem; min-width: 2.75rem; padding: 0 0.5rem; font: inherit; color: var(--accent); background: transparent; border: 1px solid transparent; }
 /* The "Built here" section (FU-753): a frame in the accent colour around the
    Owner's words, the facts as tiles (number above what it counts), and the
    links as actions, the first filled. */
 .showcase { margin-top: 3rem; padding: 0.25rem clamp(1rem, 3vw, 2rem) 1.5rem; border: 2px solid var(--accent); }
 .showcase > p { max-width: 56rem; font-size: 1.125rem; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 1rem; margin: 1.5rem 0; padding: 0; list-style: none; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; margin: 1.5rem 0; padding: 0; list-style: none; }
 .facts li { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 1rem 1.25rem; background: var(--raised); }
 .fact-value { font-size: 2.25rem; line-height: 1.1; color: var(--accent); }
 .fact-label { color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; margin: 0; padding: 0; list-style: none; }
 .actions li { margin: 0; }
+/* The same as a paragraph of links in a Page's text (OVT-0011). */
+p.actions { margin: 1rem 0; }
 .action { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; text-decoration: none; border: 1px solid var(--accent); }
 .action.primary { color: var(--on-accent); background: var(--accent); }
+/* A Page's short ordered list (OVT-0011): two columns on a wide screen, one
+   on a phone; a rule above each item and its number large beside it. */
+.numbered { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem 2rem; margin: 0; padding: 0; list-style: none; counter-reset: numbered; }
+.numbered li { display: flex; align-items: baseline; gap: 1rem; margin: 0; padding-top: 0.5rem; font-size: 1.125rem; border-top: 1px solid var(--border); counter-increment: numbered; }
+.numbered li::before { content: counter(numbered); flex: none; font-size: 1.75rem; line-height: 1.2; color: var(--accent); }
 .site-footer.home { box-sizing: border-box; width: calc(100% - 3rem); max-width: 72rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-top: 3rem; padding: 0.5rem 0 2rem; }
 .site-footer.home .accent-picker { margin-top: 0; }
 
 /* A Motif's section on a composed page (OVT-0010): its items under h3, and
    the lines that say where it comes from, how old it is or what is missing.
    Each says so in words; the look only sets them apart. */
-section > h3 { font-size: 1.125rem; line-height: 1.35; margin: 1.75rem 0 0.25rem; overflow-wrap: break-word; }
-section > :is(h4, h5, h6) { font-size: 1rem; line-height: 1.5; margin: 1.25rem 0 0.25rem; overflow-wrap: break-word; }
-section > :is(p, ul, ol) code { padding: 0 0.25rem; font: inherit; background: var(--raised); }
+:is(section, .continued) > h3 { font-size: 1.125rem; line-height: 1.35; margin: 1.75rem 0 0.25rem; overflow-wrap: break-word; }
+:is(section, .continued) > :is(h4, h5, h6) { font-size: 1rem; line-height: 1.5; margin: 1.25rem 0 0.25rem; overflow-wrap: break-word; }
+:is(section, .continued, .intro) > :is(p, ul, ol):not(.questions) code { padding: 0 0.25rem; font: inherit; background: var(--raised); }
 .source, .as-of, .date { margin: 0.25rem 0; color: var(--muted); font-size: 0.875rem; }
-section > pre.code { overflow-x: auto; padding: 0.75rem; font-size: 0.9375rem; background: var(--raised); border: 1px solid var(--border); }
+:is(section, .continued, .intro) > pre.code { overflow-x: auto; padding: 0.75rem; font-size: 0.9375rem; background: var(--raised); border: 1px solid var(--border); }
 blockquote { margin: 1rem 0; padding: 0 1rem; border-left: 4px solid var(--border); }
 .missing { padding: 0.75rem 1rem; border: 1px solid var(--border); }
 

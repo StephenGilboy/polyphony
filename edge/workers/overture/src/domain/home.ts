@@ -77,14 +77,16 @@ export type Inline =
   | { readonly kind: "page"; readonly label: string; readonly path: string };
 
 export type Block =
-  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date" }
+  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date"; /** Only links: the HTML shows each as a button (OVT-0011). */ readonly look?: "buttons" }
   /** A heading inside a section, under its h2. */
   | { readonly kind: "heading"; readonly level: 3 | 4 | 5 | 6; readonly inline: readonly Inline[] }
   /** A code block a keyboard can scroll; `language` names it. */
   | { readonly kind: "code"; readonly text: string; readonly language: string | null }
   | { readonly kind: "quote"; readonly blocks: readonly Block[] }
-  | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[] }
-  | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[] }
+  /** With `cardsFrom`, each item is one code span and the HTML shows it as a card with Copy (OVT-0011), numbered from there. */
+  | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[]; readonly cardsFrom?: number }
+  /** As a grid, each item under a large number (OVT-0011). */
+  | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[]; readonly look?: "grid" }
   | { readonly kind: "mcp-url"; readonly url: string }
   /** Example questions a visitor can copy into their agent, one by one. */
   | { readonly kind: "questions"; readonly items: readonly string[] }
@@ -108,6 +110,10 @@ export interface Section {
   /** Where the HTML puts it: the main flow, the raised panel, the showcase frame, or the footer. The intro and the panel sit side by side on a wide screen. */
   readonly place: "main" | "panel" | "showcase" | "footer";
   readonly blocks: readonly Block[];
+  /** The heading is a Motif's words, so the twin makes no link of an address in it (OVT-0011). */
+  readonly byMotif?: true;
+  /** A Page's text after a Panel, with no heading of its own (OVT-0011): no id, heading or landmark. */
+  readonly continues?: true;
 }
 
 /** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
@@ -134,7 +140,8 @@ export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" |
     accents: model.accents,
     assets: model.assets,
     flags: { connectPage: model.connectPage, statusPage: model.statusPage },
-    head: { origin: "config", title: model.title, heading: model.siteName, blocks: intro(model) },
+    head: { origin: "config", title: model.title, heading: model.siteName, blocks: [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }] },
+    links: model.links,
     own: ownSections(model).map((section) => ({ origin: "config", section })),
     tier: "public",
     on: "composed",
@@ -155,13 +162,6 @@ export function grantsHref(mcpUrl: string): string | null {
 }
 
 const t = (text: string): Inline => ({ kind: "text", text });
-
-/** What follows the site's name: the description, and the configured links. */
-function intro(model: HomePage): Block[] {
-  const blocks: Block[] = [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }];
-  if (model.links.length > 0) blocks.push({ kind: "links", label: "Elsewhere", items: model.links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) });
-  return blocks;
-}
 
 /** The Home page's own sections after the Spine's, in D-80's order, without the lockdown section (D-369) and each thing said once (FU-748). */
 function ownSections(model: HomePage): Section[] {
