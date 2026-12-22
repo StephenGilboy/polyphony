@@ -84,14 +84,29 @@ const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
 
 type Marker = "first" | "second";
 
-/** The lists a Motif can write: one right after another of its sort takes the other marker, or Markdown would read the two as one. */
-const isList = (b: Block | undefined): boolean => b?.kind === "list" || b?.kind === "steps";
+/** The lists that can follow one a Motif wrote, or be one: right after another of its sort each takes the other marker, or Markdown would read the two as one. */
+const isList = (b: Block): boolean => b.kind === "list" || b.kind === "steps" || b.kind === "links";
+
+const sortOf = (b: Block | undefined): "bullets" | "numbers" | null => {
+  switch (b?.kind) {
+    case "list":
+    case "links":
+    case "questions":
+    case "facts":
+    case "actions":
+      return "bullets";
+    case "steps":
+      return "numbers";
+    default:
+      return null;
+  }
+};
 
 function blocks(list: readonly Block[]): string {
   let marker: Marker = "first";
   return list
     .map((b, i) => {
-      marker = isList(b) && list[i - 1]?.kind === b.kind && marker === "first" ? "second" : "first";
+      marker = isList(b) && sortOf(list[i - 1]) === sortOf(b) && marker === "first" ? "second" : "first";
       return block(b, marker);
     })
     .join("\n\n");
@@ -126,7 +141,7 @@ function block(b: Block, marker: Marker): string {
     case "actions":
       return b.items.map((l) => `- ${inline([{ kind: "link", label: l.label, href: l.href }])}`).join("\n");
     case "links":
-      return b.items.map((i) => `- ${inline(i)}`).join("\n");
+      return b.items.map((i) => `${bullet} ${inline(i)}`).join("\n");
     // The chat page has no Markdown twin (OVT-0006); its panel says only where to go instead.
     case "chat":
       return inline([{ kind: "text", text: "The chat runs in a browser. " }, { kind: "page", label: "Connect your own agent", path: b.panel.connectHref }, { kind: "text", text: " to ask from it." }]);
@@ -138,9 +153,16 @@ function block(b: Block, marker: Marker): string {
 }
 
 function section(s: Section): string {
-  const heading = `${"#".repeat(s.level)} ${markdownText(s.heading)}`;
+  const heading = `${"#".repeat(s.level)} ${s.byMotif === true ? inline([{ kind: "words", text: s.heading }]) : markdownText(s.heading)}`;
   return s.blocks.length === 0 ? heading : `${heading}\n\n${blocks(s.blocks)}`;
 }
+
+/** The sections as the twin writes them: text that goes on after a Panel joins what is before it, so that two lists don't run together. */
+const joinedSections = (sections: readonly Section[]): Section[] =>
+  sections.reduce<Section[]>((out, s) => {
+    const last = out.at(-1);
+    return s.continues === true && last !== undefined ? [...out.slice(0, -1), { ...last, blocks: [...last.blocks, ...s.blocks] }] : [...out, s];
+  }, []);
 
 /** The Home page's twin. */
 export function renderMarkdown(model: HomePage): string {
@@ -149,5 +171,5 @@ export function renderMarkdown(model: HomePage): string {
 
 /** Any page's twin, from the same sections as its HTML. */
 export function renderMarkdownPage(model: PageView): string {
-  return `${model.sections.map(section).join("\n\n")}\n`;
+  return `${joinedSections(model.sections).map(section).join("\n\n")}\n`;
 }

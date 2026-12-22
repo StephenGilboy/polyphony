@@ -3,6 +3,7 @@
 // with every Motif down. Pure. A Page may place the MCP URL or the chat
 // itself (`site.mcp_url`, `site.chat`); what it places moves there, and is
 // never shown twice or missing.
+import type { SiteLink } from "../config.ts";
 import type { Block, Inline, Section } from "../home.ts";
 
 /** Which of this site's pages exist yet. */
@@ -54,6 +55,11 @@ export function connectSection(url: string, flags: SpineFlags, paused: boolean, 
   if (!withUrl && !withChat) return null;
   const blocks = [...(paused ? [PAUSED] : []), ...(withUrl ? mcpUrl(url, flags.connectPage) : []), ...(withChat ? [CHAT] : [])];
   return withUrl ? { id: "connect", level: 2, heading: "Connect your agent", place: "panel", blocks } : { id: "chat-offer", level: 2, heading: "Ask in the chat", place: "panel", blocks };
+}
+
+/** The Owner's links beside the home page's intro, from the site config: there whatever its words come from (D-383). */
+export function siteLinks(links: readonly SiteLink[]): Block[] {
+  return links.length === 0 ? [] : [{ kind: "links", label: "Elsewhere", items: links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) }];
 }
 
 /** The footer every page carries, so the privacy notice, the terms and, once it exists, the status are one step from anywhere (OVT-0009, D-384). */
