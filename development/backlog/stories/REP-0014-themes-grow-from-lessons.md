@@ -13,6 +13,7 @@ paths:
   - edge/packages/repertoire/**
   - edge/workers/motif-repertoire/**
   - edge/workers/cadence/test/repertoire.test.ts
+  - development/live/repertoire/**
   - development/scripts/environments/lib/repertoire.mjs
   - development/scripts/deploy/lib/repertoire-config-set.mjs
   - development/scripts/tests/**
@@ -32,11 +33,14 @@ acceptance:
   - "Given the only Lesson with a Theme is withdrawn, when repertoire.themes is next called, then the Theme is gone unless the config names it"
   - "Given a search filtered by a Theme that is on no Lesson the caller may see, then the answer is the empty page"
   - "Given a Library config written before this story, when read, then it is accepted unchanged, and its themes are the starting Themes; themes may now be empty or left out"
+  - "Given no published Lessons and several Proposals with close new Themes, when they are imported together or shown in one approval form, then each is marked as close to the others"
+  - "Given a known Theme that no public Lesson uses, when the Owner is asked to publish or widen a Lesson with it, then the form says it is not on any public Lesson yet"
+  - "A live check on staging sees a Visitor's repertoire.themes hold the public seed Lessons' Themes, each once"
 security:
-  - "Given a new Theme that carries an instruction, a private term or a credential shape, alone or split across Themes and other fields, when imported, then it is refused by the same nets as the Lesson's text (B23)"
+  - "Given a new Theme that carries an instruction, a private term or a credential shape, when imported, then it is refused by the same nets as the Lesson's text, also when an instruction is split across Themes or between a Theme and the title, or a private term is split across Themes or written as one word (B23)"
   - "Given a new Theme of more than three words, when imported, then it is refused, so a Theme can't be a list of search keywords"
-  - "Given a Proposal with a new Theme, when repertoire.proposals or repertoire.import answers, then the answer says how many Themes are new and which published ones are close, never the new Theme's own words (B23: lists show no proposed text)"
-  - "Given a Theme that names a security control, or is a respelling of a configured security Theme, when the Proposal is classified, then it is flagged and needs the Owner's security tick"
+  - "Given a Proposal with a new Theme, when repertoire.proposals or repertoire.import answers, then the answer says how many Themes are new and which published ones and which other Proposals (by reference) are close, never the new Theme's own words (B23: lists show no proposed text)"
+  - "Given a Theme that names a security control, or holds every word of a configured security Theme, respelled or with words added, when the Proposal is classified, then it is flagged and needs the Owner's security tick"
   - "Given a Theme used only by Lessons a caller can't see, when that caller lists Themes or filters by it, then every answer is the one an unused Theme gives (D-352)"
 tasks:
   - see the plan
