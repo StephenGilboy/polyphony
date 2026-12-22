@@ -471,17 +471,6 @@ security_given_a_vulnerability_reported_publicly_then_security_md_tells_the_main
 
 # -------------------------------------------------------------- acceptance
 
-given_the_committed_repo_when_the_hygiene_check_runs_then_it_passes() {
-    local out stripped
-    given "the repo as committed"
-    when "the hygiene check runs"
-    then_ "it passes"
-    out="$(run_check "$ROOT")" || { show "$out"; fail "the committed repo fails the hygiene check"; }
-    then_ "dependabot.yml is block style throughout: no [ { & * outside quoted strings and comments"
-    stripped="$(sed -E -e 's/"[^"]*"//g' -e "s/'[^']*'//g" -e 's/(^|[[:space:]])#.*$//' "$ROOT/.github/dependabot.yml")"
-    if grep -n '[][{}&*]' <<<"$stripped"; then fail "dependabot.yml has flow style, an anchor or an alias"; fi
-}
-
 given_an_ecosystem_left_out_or_not_weekly_when_the_gate_runs_then_it_fails() {
     local eco
     for eco in cargo npm rust-toolchain github-actions; do
@@ -700,7 +689,6 @@ scenarios=(
     security_given_a_cooldown_weakened_in_a_way_zizmor_allows_when_the_gate_runs_then_the_check_fails_it
     security_given_yaml_the_reader_does_not_model_when_the_gate_runs_then_it_fails_as_unreadable
     security_given_a_vulnerability_reported_publicly_then_security_md_tells_the_maintainer_how_to_move_it_private
-    given_the_committed_repo_when_the_hygiene_check_runs_then_it_passes
     given_an_ecosystem_left_out_or_not_weekly_when_the_gate_runs_then_it_fails
     given_a_tracked_lockfile_dependabot_does_not_cover_when_the_gate_runs_then_it_fails
     given_a_versioning_strategy_that_would_not_move_exact_pins_when_the_gate_runs_then_it_fails

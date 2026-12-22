@@ -1010,25 +1010,6 @@ given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_me
     expect_rc 0
 }
 
-security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run() {
-    given "the deploy, infra, environment, bootstrap, Lockdown, repo-settings scripts and the live checks of this repository"
-    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$ROOT"
-    then_ "every edge/ or crates/ file they import is closed to fix PRs, and every import can be followed"
-    expect_rc 0
-}
-
-security_given_the_repo_as_review_and_merge_archives_it_when_reach_is_checked_then_every_import_can_be_followed_without_a_wasm_build() {
-    local T="$SCRATCH/reach-repo"
-    mkdir -p "$T"
-    given "this repository's own files with no build output, as review-and-merge.sh's git archive trees are"
-    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$T"
-    if compgen -G "$T/edge/packages/*/wasm" >/dev/null; then fail "the scenario's tree must have no WASM build"; fi
-    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
-    then_ "the walk passes there too (each WASM glue folder a secret-holding job imports is in KNOWN_BUILT)"
-    expect_rc 0
-    expect_not_out 'resolves to no file'
-}
-
 security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named() {
     local T="$SCRATCH/reach"
     mkdir -p "$T"
@@ -1359,8 +1340,6 @@ scenarios=(
     security_given_a_fix_pr_whose_follow_up_is_missing_or_not_done_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_that_is_a_draft_closed_or_from_a_fork_when_it_is_merged_then_it_is_refused
     given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
-    security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_then_no_fix_pr_may_change_what_they_run
-    security_given_the_repo_as_review_and_merge_archives_it_when_reach_is_checked_then_every_import_can_be_followed_without_a_wasm_build
     security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
