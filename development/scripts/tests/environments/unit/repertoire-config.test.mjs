@@ -150,5 +150,6 @@ test("security: every private term is handed out for ::add-mask:: on its own, wh
   assert.deepEqual(repertoireMasks(library()), LIBRARY.private_terms);
   assert.deepEqual(repertoireMasks(library({ themes: ["Not A Slug"], content_licence: "x" })), LIBRARY.private_terms, "a refused config still masks its terms");
   assert.deepEqual(repertoireMasks(library({ private_terms: [`${PLANTED}\nsecond line`, 7, PLANTED] })), [PLANTED, "second line"], "each line of a term, once; nothing for a non-string");
+  assert.deepEqual(repertoireMasks(library({ private_terms: [` ${PLANTED}  `] })), [` ${PLANTED}  `, PLANTED], "a term with spaces at its ends is masked bare too");
   for (const raw of [undefined, "", "not json", "[]", JSON.stringify({ private_terms: "one" })]) assert.deepEqual(repertoireMasks(raw), [], String(raw));
 });

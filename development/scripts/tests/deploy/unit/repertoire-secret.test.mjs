@@ -242,6 +242,18 @@ test("security: given a staging deploy with a planted private term, no line, err
   assert.ok(!refused.message.includes(PLANTED), refused.message);
 });
 
+test("given a production run deploying Repertoire with a sound config and the claims seed, it deploys and puts the config; without the seed it stops before anything reaches wrangler", async () => {
+  const run = (f, over = {}) => deployWorkers({ components: ["motif-repertoire", "cadence"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: MANIFEST, claimsSeed: SEED, repertoireConfig: PROD, checkNames: async () => [], ...over });
+  const f = liveFakes();
+  const r = await run(f);
+  assert.deepEqual(r.deployed, ["motif-repertoire", "cadence"]);
+  assert.equal(f.bulk.find(([c]) => c === "motif-repertoire")[1].REPERTOIRE_CONFIG, PROD.value);
+  assert.ok(!JSON.stringify([r, f.calls, f.messages]).includes(PLANTED));
+  const g = liveFakes();
+  await assert.rejects(run(g, { claimsSeed: undefined }), /motif-repertoire\.REPERTOIRE_CONFIG: .*POLYPHONY_CLAIMS_SEED/);
+  assert.deepEqual(g.calls, []);
+});
+
 test("the staging and production jobs may hold POLYPHONY_REPERTOIRE_CONFIG without needing it; no other job holds it", () => {
   assert.equal(REPERTOIRE_CONFIG_VAR, "POLYPHONY_REPERTOIRE_CONFIG");
   for (const job of WIRED) assert.deepEqual(optionalSecretNames(job), [REPERTOIRE_CONFIG_VAR], job);

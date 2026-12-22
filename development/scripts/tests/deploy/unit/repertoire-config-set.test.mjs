@@ -4,8 +4,8 @@
 // read-only), and only when nothing is wrong sets the staging environment's
 // POLYPHONY_REPERTOIRE_CONFIG itself, the value on stdin only. --check judges
 // and sets nothing. No output holds a private term. REP-0010 PR 2: production
-// too, which needs private terms, and a file inside any checkout of the
-// repository is refused in both modes.
+// too, which needs private terms, and a file inside any git checkout is
+// refused in both modes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -140,13 +140,13 @@ test("given private terms under three characters, it warns by position and still
   assert.ok(!r.lines.join("\n").includes("qz"));
 });
 
-test("security: given a file inside a checkout of the repository, it refuses for either environment, with and without --check, and never reads it", () => {
+test("security: given a file inside a git checkout, it refuses for either environment, with and without --check, and never reads it", () => {
   for (const env of ["staging", "production"]) {
     for (const flags of [[], ["--check"]]) {
       const gh = fakeGh();
       const r = runSet({ argv: [env, "config.json", ...flags], gh: gh.gh, readFile: () => assert.fail("the file was read"), loaderBuilt: true, repo: R, inCheckout: () => true });
       assert.equal(r.code, 1);
-      assert.match(r.lines.join("\n"), /is inside a checkout of this repository/);
+      assert.match(r.lines.join("\n"), /is inside a git checkout/);
       assert.deepEqual(sets(gh.calls), []);
     }
   }
@@ -170,7 +170,7 @@ function scratchClone() {
   return { dir, git, main, nested, beside, outside };
 }
 
-test("security: a file in the main clone or any worktree counts as inside, whichever of them the script runs from, symlinks followed", () => {
+test("security: a file in the main clone, any worktree or a second clone counts as inside, whichever of them the script runs from, symlinks followed", () => {
   const t = scratchClone();
   try {
     const file = (d) => (writeFileSync(join(d, "library.json"), "{}"), join(d, "library.json"));
@@ -179,6 +179,11 @@ test("security: a file in the main clone or any worktree counts as inside, which
     symlinkSync(inside[1], join(t.outside, "link.json"));
     symlinkSync(join(t.main, "sub"), join(t.outside, "folder"));
     inside.push(join(t.outside, "link.json"), join(t.outside, "folder", "library.json"), join(t.outside, "..", "main", "library.json"));
+    // A second clone is as easy to commit from as the first (code review round 1).
+    const second = join(t.dir, "second");
+    t.git("clone", "-q", t.main, second);
+    mkdirSync(join(second, "deep", "er"), { recursive: true });
+    inside.push(file(second), file(join(second, "deep", "er")));
     // A repository of its own nested in the clone is still inside the clone.
     t.git("init", "-q", join(t.main, "sub", "other"));
     inside.push(file(join(t.main, "sub", "other")));
@@ -186,18 +191,18 @@ test("security: a file in the main clone or any worktree counts as inside, which
       for (const f of inside) assert.equal(insideCheckout(f, root), true, `${f} from ${root}`);
       assert.equal(insideCheckout(out, root), false, `outside, from ${root}`);
     }
-    // A folder that only starts with the clone's name is outside, and so is another repository.
+    // A folder that only starts with the clone's name is outside; any other repository is inside, since the file could be committed there too.
     mkdirSync(join(t.dir, "main-notes"));
     assert.equal(insideCheckout(file(join(t.dir, "main-notes")), t.main), false);
     t.git("init", "-q", join(t.outside, "mine"));
-    assert.equal(insideCheckout(file(join(t.outside, "mine")), t.main), false);
+    assert.equal(insideCheckout(file(join(t.outside, "mine")), t.main), true);
     assert.equal(insideCheckout(join(t.outside, "none.json"), t.main), false, "a missing file is the reader's gap to name");
   } finally {
     rmSync(t.dir, { recursive: true, force: true });
   }
 });
 
-test("security: given GIT_DIR or GIT_COMMON_DIR pointing elsewhere, a file in a worktree still counts as inside", () => {
+test("security: given a git that can't answer (a broken repository, or GIT_DIR pointing elsewhere), a file in a worktree, a second clone or the main clone still counts as inside", () => {
   const t = scratchClone();
   const saved = { GIT_DIR: process.env.GIT_DIR, GIT_COMMON_DIR: process.env.GIT_COMMON_DIR };
   try {
@@ -205,23 +210,35 @@ test("security: given GIT_DIR or GIT_COMMON_DIR pointing elsewhere, a file in a 
     process.env.GIT_DIR = join(t.outside, "nowhere");
     process.env.GIT_COMMON_DIR = join(t.outside, "nowhere");
     assert.equal(insideCheckout(join(t.beside, "library.json"), t.main), true);
+    // No git can read the clone now: its HEAD is gone, and the worktree beside it points nowhere.
+    writeFileSync(join(t.main, "library.json"), "{}");
+    rmSync(join(t.main, ".git", "HEAD"));
+    writeFileSync(join(t.beside, ".git"), "gitdir: /nowhere\n");
+    for (const root of [t.main, t.nested, t.beside, t.outside]) for (const f of [join(t.beside, "library.json"), join(t.main, "library.json")]) assert.equal(insideCheckout(f, root), true, `${f} from ${root}`);
   } finally {
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     rmSync(t.dir, { recursive: true, force: true });
   }
 });
 
-test("security: the script itself refuses a file in this clone, before gh is asked to set anything", () => {
-  const f = join(REPO, "development/live/repertoire/staging-seed/config.json");
+test("security: the script itself refuses a file in this clone, in a second clone and in a worktree git can't read, with and without --check, before gh is asked to set anything", () => {
+  const t = scratchClone();
+  const second = join(t.dir, "second");
+  t.git("clone", "-q", t.main, second);
+  writeFileSync(join(t.beside, ".git"), "gitdir: /nowhere\n");
+  const refused = [join(REPO, "development/live/repertoire/staging-seed/config.json"), join(second, "library.json"), join(t.beside, "library.json")];
+  for (const f of refused.slice(1)) writeFileSync(f, library());
   const bin = mkdtempSync(join(tmpdir(), "config-set-gh-"));
   try {
     writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    for (const flags of [[], ["--check"]]) {
+    for (const f of refused) for (const flags of [[], ["--check"]]) {
       const r = spawnSync(process.execPath, [join(REPO, "development/scripts/deploy/lib/repertoire-config-set.mjs"), "production", f, "--repo", R, ...flags], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
       assert.equal(r.status, 1);
-      assert.match(r.stderr, /is inside a checkout of this repository/);
+      assert.match(r.stderr, /is inside a git checkout/, f);
+      assert.ok(!r.stderr.includes(PLANTED));
     }
   } finally {
+    rmSync(t.dir, { recursive: true, force: true });
     rmSync(bin, { recursive: true, force: true });
   }
 });
