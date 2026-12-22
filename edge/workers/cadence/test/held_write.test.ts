@@ -12,7 +12,7 @@ import { createPublicChat } from "../src/shell/public_chat.ts";
 import { testAuthority } from "@polyphony/testkit/authority";
 import { GRANTS, type Harness, freshEnv, harness, logsOf, modernCall, post } from "./helpers.ts";
 import { TEST_HEALTH_POLICY } from "./registry/fixtures.ts";
-import { advance, answered, disable, envWith, manifestOf, probe, registryWith, resetClock, tool } from "./registry/states.ts";
+import { advance, answered, disable, envWith, probe, registryWith, resetClock, tool } from "./registry/states.ts";
 
 afterEach(resetClock);
 
