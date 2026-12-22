@@ -5,7 +5,8 @@
 // processes it. Wording only the Owner can commit to (Q1 to Q4) stays neutral
 // until he answers. No limit number appears (D-06).
 import type { Lifetimes, SiteConfig } from "../config.ts";
-import { grantsHref, siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
+import { siteFooter } from "../compose/spine.ts";
+import { STATUS_PAGE, grantsHref, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
 import { ACCENTS } from "../accents.ts";
 import { COMPONENTS, FACTS, REQUEST_LOG_DAYS, type Component, type CountsFrom, type RetentionRow } from "./facts.ts";
 
@@ -137,7 +138,7 @@ export function privacySections(model: PrivacyPage): Section[] {
       place: "main",
       blocks: [para(t("Contact: "), { kind: "link", label: model.contactHref, href: model.contactHref }), para(t(`Jurisdiction: ${model.jurisdiction}`))],
     },
-    siteFooter(),
+    siteFooter(STATUS_PAGE),
   ];
 }
 

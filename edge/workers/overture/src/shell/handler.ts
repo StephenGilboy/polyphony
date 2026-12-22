@@ -4,6 +4,7 @@
 // request header but Accept, If-None-Match and the method: no URL is ever
 // built from Host or X-Forwarded-Host.
 import { logger } from "@polyphony/logging";
+import { parsePages } from "../domain/compose/config.ts";
 import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
@@ -38,6 +39,8 @@ function configOf(env: Env): ConfigResult {
   if (known !== undefined) return known;
   const parsed = parseSiteConfig(env);
   if (!parsed.ok) logFor(env).problem("unconfigured", { reason: `config:${parsed.keys.join(":")}` });
+  // PAGES switches composed pages on (OVT-0010); a bad one leaves them off, and says so once.
+  else if (parsePages(env["PAGES"]).kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:PAGES" });
   configs.set(env, parsed);
   return parsed;
 }

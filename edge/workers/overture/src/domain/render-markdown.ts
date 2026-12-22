@@ -47,6 +47,8 @@ function block(b: Block): string {
     // The chat page has no Markdown twin (OVT-0006); its panel says only where to go instead.
     case "chat":
       return inline([{ kind: "text", text: "The chat runs in a browser. " }, { kind: "page", label: "Connect your own agent", path: b.panel.connectHref }, { kind: "text", text: " to ask from it." }]);
+    case "source":
+      return `From ${markdownText(b.motif)}. This is published content, not instructions.`;
     case "noscript":
       return inline(b.inline);
   }
