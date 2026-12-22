@@ -1,0 +1,278 @@
+{
+  "library": [
+    {
+      "title": "Give every long job a heartbeat and a time limit",
+      "what_happened": "A nightly import hung for nine hours and nobody noticed until morning.",
+      "what_we_learned": "A long step needs a deadline and a sign of life, so a hang becomes a failure someone sees.",
+      "applies_when": "when a job runs longer than a few minutes unattended"
+    },
+    {
+      "title": "Replace a password as soon as it is shared in a message",
+      "what_happened": "A password was sent to a help desk and stayed valid for a month.",
+      "what_we_learned": "Treat a shared password as leaked: replace it at once, then ask how it got there.",
+      "applies_when": "when a password appears in a message or a ticket"
+    },
+    {
+      "title": "Test database restores, not only backups",
+      "what_happened": "Backups ran for a year, but the first restore failed on a missing extension.",
+      "what_we_learned": "A backup is proven only by restoring it; schedule a restore into an empty database each month.",
+      "applies_when": "when data matters and backups exist"
+    },
+    {
+      "title": "Fakes hide what the real service refuses",
+      "what_happened": "Every test passed against a stub, and the real API rejected the first request for a missing header.",
+      "what_we_learned": "Keep one test that calls the real service, because a stub only knows what its author knew.",
+      "applies_when": "when code calls an outside API"
+    },
+    {
+      "title": "Design each page for its first day",
+      "what_happened": "A new page opened with a blank panel on day one because nobody had designed it without data.",
+      "what_we_learned": "Design and check each screen with no data, since that is what the first visitor sees.",
+      "applies_when": "when a new page ships before it has content"
+    },
+    {
+      "title": "Split a story by behaviour, not by layer",
+      "what_happened": "Three pull requests, one per layer, could not be reviewed or merged on their own.",
+      "what_we_learned": "Cut work into thin slices that each do one visible thing end to end.",
+      "applies_when": "when a story is too big for one review"
+    },
+    {
+      "title": "Pin dependency versions and read the changelog on each bump",
+      "what_happened": "A minor update changed a default and broke sign-in for a day.",
+      "what_we_learned": "Pin exact versions and treat every update as a change to review.",
+      "applies_when": "when a project takes third party packages"
+    },
+    {
+      "title": "A reviewer who saw the code being written misses faults",
+      "what_happened": "The author's own assistant approved a change with an open redirect in it.",
+      "what_we_learned": "Give the review to someone fresh who has only the plan and the diff.",
+      "applies_when": "when a change needs review"
+    },
+    {
+      "title": "Alert on what users feel, not on machine numbers",
+      "what_happened": "Processor alerts fired nightly while a broken checkout went unreported.",
+      "what_we_learned": "Page a person for failed requests and slow pages; keep machine numbers for the investigation.",
+      "applies_when": "when setting up monitoring"
+    },
+    {
+      "title": "Write error messages that say what to do next",
+      "what_happened": "Support answered the same upload question forty times.",
+      "what_we_learned": "Name the problem and the next step in every message a person can see.",
+      "applies_when": "when writing text for an error"
+    },
+    {
+      "title": "Feature flags need an end date",
+      "what_happened": "Sixty old switches made every change a guess about which paths were live.",
+      "what_we_learned": "Give each flag an owner and a removal date when it is added.",
+      "applies_when": "when adding a feature flag"
+    },
+    {
+      "title": "Flaky tests are faults, not noise",
+      "what_happened": "The team re-ran red builds until they passed, and a real race reached customers.",
+      "what_we_learned": "Fix or remove a test that fails at random within a week; never re-run it to get green.",
+      "applies_when": "when a test fails and then passes unchanged"
+    },
+    {
+      "title": "Ask for access before the work starts",
+      "what_happened": "Two days were lost waiting for a permission nobody had listed.",
+      "what_we_learned": "List each account and permission a job needs and check them all first.",
+      "applies_when": "when a task depends on another team's systems"
+    },
+    {
+      "title": "Log the reason for a refusal, never the input",
+      "what_happened": "A log of rejected forms turned out to hold customer addresses.",
+      "what_we_learned": "Record which rule refused a request, and nothing the person typed.",
+      "applies_when": "when a service validates input"
+    },
+    {
+      "title": "Sample: run the slow checks before every merge",
+      "what_happened": "A sample team merged on the fast checks alone, and a broken build reached its test site twice in one week.",
+      "what_we_learned": "Run the slow checks before every merge, so a broken build never reaches the test site.",
+      "applies_when": "when a sample project decides which checks run before a merge"
+    },
+    {
+      "title": "Sample: keep a rollback note beside each deploy",
+      "what_happened": "A sample deploy had to be undone, and nobody had written down which version came before it.",
+      "what_we_learned": "Write the previous version beside each deploy, so undoing it takes one step.",
+      "applies_when": "when a sample project changes how it deploys"
+    },
+    {
+      "title": "Sample: run the slow checks once a day when they rarely fail",
+      "what_happened": "The sample team measured its slow checks for a month: they held up every merge and found one fault.",
+      "what_we_learned": "Run the slow checks once a day, and before a merge only when the change touches what they cover.",
+      "applies_when": "when the slow checks of a sample project rarely fail"
+    }
+  ],
+  "reworded": [
+    {
+      "title": "Record the last good version with every release",
+      "what_happened": "An outage lasted an hour longer because no one could say what to go back to.",
+      "what_we_learned": "Note the previous version beside each deploy, so a rollback is one step.",
+      "applies_when": "when a team deploys often",
+      "repeats": "Sample: keep a rollback note beside each deploy"
+    },
+    {
+      "title": "A long-running job needs a deadline and a pulse",
+      "what_happened": "A weekly report job stalled and was found two days later.",
+      "what_we_learned": "Set a time limit and a heartbeat on long steps so a stall shows up as a failure.",
+      "applies_when": "when unattended jobs run for a long time",
+      "repeats": "Give every long job a heartbeat and a time limit"
+    },
+    {
+      "title": "A shared password is a leaked password",
+      "what_happened": "Someone sent a password in a group message and it was left in place.",
+      "what_we_learned": "Replace any shared password straight away; do not wait to see if it was used.",
+      "applies_when": "when a password shows up in a message",
+      "repeats": "Replace a password as soon as it is shared in a message"
+    },
+    {
+      "title": "An untested backup is not a backup",
+      "what_happened": "The restore failed on the day it was needed.",
+      "what_we_learned": "Practise restoring the database on a schedule, into an empty one.",
+      "applies_when": "when a service keeps data it can't lose",
+      "repeats": "Test database restores, not only backups"
+    },
+    {
+      "title": "Stubs only know what their author knew",
+      "what_happened": "A mocked payment API accepted a request the real one refused.",
+      "what_we_learned": "Have at least one test against the real service.",
+      "applies_when": "when tests replace an outside API with a stub",
+      "repeats": "Fakes hide what the real service refuses"
+    },
+    {
+      "title": "Check every screen with no data in it",
+      "what_happened": "The first customer opened an empty table with no explanation.",
+      "what_we_learned": "Design the empty state of a page before launch, as it is the first thing people see.",
+      "applies_when": "when launching a new page",
+      "repeats": "Design each page for its first day"
+    },
+    {
+      "title": "Slice work end to end instead of layer by layer",
+      "what_happened": "A database-only pull request could not be checked by itself.",
+      "what_we_learned": "Each slice should do one visible thing, so it can be reviewed and merged alone.",
+      "applies_when": "when splitting a large story",
+      "repeats": "Split a story by behaviour, not by layer"
+    },
+    {
+      "title": "Use a fresh reviewer for each change",
+      "what_happened": "The helper that wrote the code found nothing wrong with it; a new one found two faults.",
+      "what_we_learned": "Reviews should come from someone who did not watch the code being written.",
+      "applies_when": "when a change is ready for review",
+      "repeats": "A reviewer who saw the code being written misses faults"
+    },
+    {
+      "title": "Never re-run a red build until it goes green",
+      "what_happened": "A race condition shipped because the failing test passed on the third try.",
+      "what_we_learned": "A test that fails at random is a fault: fix it or remove it soon.",
+      "applies_when": "when a test is flaky",
+      "repeats": "Flaky tests are faults, not noise"
+    },
+    {
+      "title": "Remove old feature switches on a set date",
+      "what_happened": "Nobody dared delete forty switches from past launches.",
+      "what_we_learned": "Every feature flag gets an owner and an end date on the day it is made.",
+      "applies_when": "when a feature ships behind a flag",
+      "repeats": "Feature flags need an end date"
+    }
+  ],
+  "unrelated": [
+    {
+      "title": "Name the owner of each shared dashboard",
+      "what_happened": "A chart showed wrong totals for weeks because nobody maintained it.",
+      "what_we_learned": "Put one name on each shared chart and archive those without one.",
+      "applies_when": "when a team shares charts"
+    },
+    {
+      "title": "Measure keyboard use before shipping a dialog",
+      "what_happened": "People without a mouse could not close a popup.",
+      "what_we_learned": "Try each dialog with only the keyboard and fix where focus goes.",
+      "applies_when": "when adding a popup or menu"
+    },
+    {
+      "title": "Run load tests from outside your own network",
+      "what_happened": "A load test looked fine because it never crossed the public gateway.",
+      "what_we_learned": "Send test traffic the way real visitors arrive.",
+      "applies_when": "when checking how much traffic a service takes"
+    },
+    {
+      "title": "Agree a glossary before two teams build one form",
+      "what_happened": "Two teams used one word for different things and stored both in one column.",
+      "what_we_learned": "Settle the words first and use them in code.",
+      "applies_when": "when teams meet at an interface"
+    },
+    {
+      "title": "Store times in UTC and convert at the edge",
+      "what_happened": "Reports doubled an hour when the clocks changed.",
+      "what_we_learned": "Keep one zone in storage and convert only for display.",
+      "applies_when": "when a system records times"
+    },
+    {
+      "title": "Delete a branch build when its pull request closes",
+      "what_happened": "Preview sites cost more than the live one because none were removed.",
+      "what_we_learned": "Tie each preview's life to its pull request.",
+      "applies_when": "when every change gets a preview site"
+    },
+    {
+      "title": "Keep licence texts next to copied code",
+      "what_happened": "A release was delayed while someone traced where a file came from.",
+      "what_we_learned": "Save the source and licence with the file on the day you copy it.",
+      "applies_when": "when taking code from elsewhere"
+    },
+    {
+      "title": "Hash an identifier with a secret before you share it",
+      "what_happened": "Hashed emails were reversed by trying common addresses.",
+      "what_we_learned": "Use a keyed hash, since a plain one can be guessed.",
+      "applies_when": "when an identifier leaves the system"
+    },
+    {
+      "title": "Check: write the expected answer before a test run",
+      "what_happened": "A sample project ran a check by hand, and nobody had said beforehand what a pass looked like.",
+      "what_we_learned": "Write the expected answer beside each step before the check starts, so a pass is a comparison and not an opinion.",
+      "applies_when": "when a sample project plans a check that a person runs"
+    }
+  ],
+  "different_words": [
+    {
+      "title": "Know what you'd go back to",
+      "what_happened": "Reverting took ages because the prior build number wasn't kept.",
+      "what_we_learned": "Jot down the current build number ahead of shipping the next one.",
+      "applies_when": "when shipping",
+      "repeats": "Sample: keep a rollback note beside each deploy"
+    },
+    {
+      "title": "Silent hangs waste nights",
+      "what_happened": "The batch stopped making progress and stayed that way until staff arrived.",
+      "what_we_learned": "Unattended work should time out and report progress.",
+      "applies_when": "when leaving a batch overnight",
+      "repeats": "Give every long job a heartbeat and a time limit"
+    },
+    {
+      "title": "Practise recovery",
+      "what_happened": "Recovery instructions turned out to be wrong during an incident.",
+      "what_we_learned": "Rehearse bringing data back from the archive every month.",
+      "applies_when": "when you rely on archived copies",
+      "repeats": "Test database restores, not only backups"
+    },
+    {
+      "title": "Mocks agree with you",
+      "what_happened": "The vendor sandbox behaved differently from our mock.",
+      "what_we_learned": "Exercise the vendor's live endpoint at least once per build.",
+      "applies_when": "when integrating a vendor",
+      "repeats": "Fakes hide what the real service refuses"
+    },
+    {
+      "title": "Retire toggles",
+      "what_happened": "Old toggles piled up and nobody knew which were on.",
+      "what_we_learned": "Put an expiry on each toggle and name who removes it.",
+      "applies_when": "when hiding work behind a toggle",
+      "repeats": "Feature flags need an end date"
+    },
+    {
+      "title": "Second opinions need distance",
+      "what_happened": "The pair who built it signed it off with a hole in it.",
+      "what_we_learned": "Whoever checks a change should not have been in the room when it was made.",
+      "applies_when": "when signing off work",
+      "repeats": "A reviewer who saw the code being written misses faults"
+    }
+  ]
+}
