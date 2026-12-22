@@ -1,0 +1,51 @@
+// What a component says about its own data (OPS-0005): its stores in the
+// order they are copied, what is left out and why, and which generated
+// secrets its data can't be used without. The component owns this; the
+// package only reads it.
+
+/** Names (tables, key prefixes, secrets) that are not copied, each with its reason. */
+export type LeftOut = Readonly<Record<string, string>>;
+
+interface Common {
+  /** The store's name in part names and in the signed index. */
+  readonly store: string;
+  /** The Worker's binding for it. */
+  readonly binding: string;
+  /** It may be empty in good health, so an empty copy of it is never a sign of a loss. */
+  readonly mayBeEmpty?: true;
+}
+
+export interface D1Store extends Common {
+  readonly kind: "d1";
+  /** The tables whose rows are copied. Every table's definition is. */
+  readonly tables: readonly string[];
+  /** Copied tables whose rows a migration makes, so they say nothing about whether the store has data. */
+  readonly seeded?: readonly string[];
+  readonly leftOut: LeftOut;
+}
+
+/** A key whose value names others that must be in the same copy. It is read before the keys are listed. */
+export interface Pointer {
+  readonly key: string;
+  /** The keys it names; throws for a value it can't read. */
+  readonly targets: (value: string) => readonly string[];
+}
+
+/** KV and R2 hold UTF-8 text only: every writer here writes text. */
+export interface KeyedStore extends Common {
+  readonly kind: "kv" | "r2";
+  readonly prefixes: readonly string[];
+  readonly pointers?: readonly Pointer[];
+  readonly leftOut: LeftOut;
+}
+
+export type StoreDeclaration = D1Store | KeyedStore;
+
+export interface Declaration {
+  readonly component: string;
+  readonly stores: readonly StoreDeclaration[];
+  /** The generated secrets sealed into the copy, by the Worker's name for each. */
+  readonly secrets: readonly string[];
+  /** Every other secret the deploy gives this Worker, and why it isn't in the copy. */
+  readonly secretsLeftOut: LeftOut;
+}
