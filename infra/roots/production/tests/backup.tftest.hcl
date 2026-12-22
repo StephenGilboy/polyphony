@@ -12,10 +12,11 @@ override_module {
 }
 
 variables {
-  account_id       = format("%032d", 1)
-  zone_id          = format("%032d", 2)
-  state_passphrase = "a-test-passphrase-that-is-long-enough"
-  host             = "polyphony.example.com"
+  account_id             = format("%032d", 1)
+  zone_id                = format("%032d", 2)
+  state_passphrase       = "a-test-passphrase-that-is-long-enough"
+  host                   = "polyphony.example.com"
+  cadence_mcp_rate_limit = 100
 }
 
 run "declares_the_backup_bucket_and_how_long_it_keeps_a_copy" {

@@ -42,7 +42,7 @@ variables {
   alert_emails                      = [format("%s@%s", "alerts", "example.test")]
   access_secret_versions            = {}
   access_previous_secret_expires_at = {}
-  access_generations                = { ci = 0, owner = 0, canary = 0 }
+  access_generations                = { ci = 0, owner = 0, agent = 0, canary = 0 }
   access_disabled_tokens            = []
   access_expiry_warning_days        = 30
 }
