@@ -135,10 +135,10 @@ export function proposalAnswer(r: CoreResult, records: number): ToolOutcome {
   return outcome(okAnswer(r.value), null, { items: 1, hits: records, appended: 0, synced: 0 });
 }
 
-/** The most likely duplicates a Proposal lists (the core's MAX_LIKELY_DUPLICATES). */
+/** The most Lessons a Proposal is compared with (the core's MAX_LIKELY_DUPLICATES). */
 export const MAX_DUPLICATES = 3;
 
-/** The duplicate ids kept at import, as JSON text the Worker wrote: a list of at most three strings, else none (the row is not as written). */
+/** The ids of the closest Lessons found at import, as JSON text the Worker wrote: a list of at most three strings, else none (the row is not as written). */
 export function storedDuplicates(text: string): string[] | undefined {
   let v: unknown;
   try {

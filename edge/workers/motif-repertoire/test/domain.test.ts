@@ -43,6 +43,14 @@ describe("manifest", () => {
     for (const t of [TOOL_PROPOSALS, TOOL_PROPOSAL]) expect(hints[t]).toEqual({ readOnlyHint: true });
   });
 
+  it("says, on both Tools that list likely duplicates and closest Lessons, that they compare words only and an empty list proves nothing (FU-865)", () => {
+    const tools = Object.fromEntries(repertoireManifest(CONTRACT_VERSION).tools.map((t) => [t.name, t.description]));
+    for (const t of [TOOL_PROPOSALS, TOOL_IMPORT]) {
+      expect(tools[t]).toContain("likely duplicates, and the closest others");
+      expect(tools[t]).toContain("compare words only: an empty one doesn't mean the Lesson is new");
+    }
+  });
+
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
     const [themes, search, read] = repertoireManifest(CONTRACT_VERSION).tools;
     expect(themes?.description).toBe(THEMES_DESCRIPTION);

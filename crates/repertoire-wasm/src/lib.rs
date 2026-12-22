@@ -205,7 +205,9 @@ pub fn my_proposal(stored: &str, environment: &str) -> String {
 /// A stored Proposal as the Owner's list shows it ([`ProposalSummary`]):
 /// no title, text or review note. The security-change flag is recomputed
 /// from `config` and `records` at this call; `duplicates` is a JSON array
-/// of up to three Lesson ids the Worker found with [`duplicate_words`].
+/// of the stored Records of up to three Lessons the Worker found with
+/// [`duplicate_words`], best first, which the core splits into likely
+/// duplicates and closest Lessons (FU-865).
 #[wasm_bindgen]
 pub fn proposal_summary(
     config: &str,
@@ -223,8 +225,8 @@ pub fn proposal_summary(
     ))
 }
 
-/// The FTS5 MATCH string that finds a stored Proposal's likely duplicates
-/// (`SearchWordsAnswer`): words from its title and its Themes, each quoted,
+/// The FTS5 MATCH string that finds the Lessons closest to a stored
+/// Proposal (`SearchWordsAnswer`): words from its title and its Themes, each quoted,
 /// joined by `OR`. Run it against the whole full-text table, `LIMIT 3`,
 /// ordered by rank then id (REP-0005).
 #[wasm_bindgen]

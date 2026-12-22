@@ -12,8 +12,15 @@
       "description": "The client that proposed it.",
       "$ref": "#/$defs/ClientLabel"
     },
+    "closest_lessons": {
+      "description": "The rest of the Lessons found, in that order: the closest in the\nlibrary, with too little in common to call duplicates.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LessonId"
+      }
+    },
     "likely_duplicates": {
-      "description": "Up to three published Lessons it may repeat, as the Worker found\nthem with `duplicate_words` (REP-0005), in that order.",
+      "description": "The published Lessons it likely repeats: of the up to three the\nWorker found with `duplicate_words`, those that share enough of its\ntelling words (FU-865), in the order found.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/LessonId"
@@ -51,7 +58,8 @@
     "client",
     "proposed",
     "security_change",
-    "likely_duplicates"
+    "likely_duplicates",
+    "closest_lessons"
   ],
   "$defs": {
     "Basis": {
