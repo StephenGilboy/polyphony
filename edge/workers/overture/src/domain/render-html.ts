@@ -35,7 +35,7 @@ function action(label: string, href: string, primary: boolean): string {
 function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
-      return `<p${b.role === "lead" ? ' class="lead"' : b.role === "chat-offer" ? ' class="chat-offer"' : ""}>${inline(b.inline)}</p>`;
+      return `<p${b.role === undefined ? "" : ` class="${b.role}"`}>${inline(b.inline)}</p>`;
     case "list":
       return `<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>`;
     case "steps":
@@ -63,6 +63,8 @@ function block(b: Block): string {
       return `<nav class="links" aria-label="${attr(b.label)}">\n<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>\n</nav>`;
     case "chat":
       return chatPanel(b.panel);
+    case "source":
+      return `<p class="source">From ${html(b.motif)}.</p>`;
     case "noscript":
       return `<noscript><p>${inline(b.inline)}</p></noscript>`;
   }

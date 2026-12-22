@@ -615,6 +615,9 @@ importers:
 
   workers/overture:
     dependencies:
+      '@polyphony/counterpoint':
+        specifier: workspace:*
+        version: link:../../packages/counterpoint
       '@polyphony/logging':
         specifier: workspace:*
         version: link:../../packages/logging

@@ -10,8 +10,9 @@ import type { ChatConfig } from "./chat/config.ts";
 import { CHAT_MODELS, DEFAULT_MODEL } from "./chat/models.ts";
 import { phrasesFor } from "./chat/phrases.ts";
 import { type LinkPlace, linkPlaces } from "./chat/places.ts";
+import { siteFooter } from "./compose/spine.ts";
 import type { SiteConfig } from "./config.ts";
-import { CONNECT_PAGE, siteFooter, type Inline, type PageAssets, type PageScript, type PageView, type Section } from "./home.ts";
+import { CONNECT_PAGE, STATUS_PAGE, type Inline, type PageAssets, type PageScript, type PageView, type Section } from "./home.ts";
 import { TURNSTILE_ORIGIN } from "./headers.ts";
 import { duration } from "./legal/privacy.ts";
 
@@ -119,5 +120,5 @@ export function chatView(model: ChatPage): PageView {
           ],
         };
   const scripts: readonly PageScript[] = model.panel === null ? [] : [{ kind: "module", ref: model.assets.chat }, { kind: "async", href: model.turnstileScript }];
-  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter()], layout: "chat", scripts };
+  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: [main, siteFooter(STATUS_PAGE)], layout: "chat", scripts };
 }

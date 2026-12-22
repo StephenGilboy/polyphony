@@ -42,6 +42,10 @@ describe("security: the production bundle", () => {
     for (const marker of ["fake AI: no step left", "Hello from the fake.", "lockdown unreachable"]) expect(bundle.text).not.toContain(marker);
   });
 
+  it("loads no WASM: until pages are read through Cadence, nothing needs Counterpoint's (OVT-0010 PR 4)", () => {
+    expect(Object.keys(bundle.meta.inputs).filter((p) => p.endsWith(".wasm") || p.includes("packages/counterpoint"))).toEqual([]);
+  });
+
   it("never uploads a source map, and nothing it serves points to one or carries a preview banner", () => {
     // wrangler always writes index.js.map beside a dry run's bundle; it is
     // uploaded only with upload_source_maps, which is written false at every level.

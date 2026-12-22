@@ -5,11 +5,13 @@
 // the links come from the site config (D-104).
 import { ACCENTS } from "./accents.ts";
 import type { ChatPanel } from "./chat-page.ts";
+import { composePage } from "./compose/page.ts";
+import type { SpineFlags } from "./compose/spine.ts";
 import type { Showcase, ShowcaseFact, SiteConfig, SiteLink } from "./config.ts";
 
-/** Whether /connect (OVT-0004) and /chat (OVT-0006, released by OVT-0007) exist yet; each story flips its flag and registers its page (FU-482). */
+/** Whether /connect (OVT-0004) and /status (OVT-0012) exist yet; each story flips its flag and registers its page (FU-482). */
 export const CONNECT_PAGE = false;
-export const CHAT = true;
+export const STATUS_PAGE = false;
 
 export interface AssetRef {
   readonly href: string;
@@ -37,12 +39,12 @@ export interface HomePage {
   /** The Owner's "Built here" section, or null (FU-753). */
   readonly showcase: Showcase | null;
   readonly connectPage: boolean;
-  readonly chat: boolean;
+  readonly statusPage: boolean;
   readonly accents: readonly string[];
   readonly assets: PageAssets;
 }
 
-export function homePage(config: SiteConfig, assets: PageAssets, flags: { readonly connectPage: boolean; readonly chat: boolean } = { connectPage: CONNECT_PAGE, chat: CHAT }): HomePage {
+export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFlags = { connectPage: CONNECT_PAGE, statusPage: STATUS_PAGE }): HomePage {
   return {
     title: `Connect your agent - ${config.siteName}`,
     siteName: config.siteName,
@@ -53,7 +55,7 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: { readon
     links: config.links,
     showcase: config.showcase,
     connectPage: flags.connectPage,
-    chat: flags.chat,
+    statusPage: flags.statusPage,
     accents: ACCENTS,
     assets,
   };
@@ -70,7 +72,7 @@ export type Inline =
   | { readonly kind: "page"; readonly label: string; readonly path: string };
 
 export type Block =
-  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" }
+  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" }
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "mcp-url"; readonly url: string }
@@ -84,6 +86,8 @@ export type Block =
   | { readonly kind: "links"; readonly label: string; readonly items: readonly (readonly Inline[])[] }
   /** The chat panel (OVT-0006): only the chat page has one. */
   | { readonly kind: "chat"; readonly panel: ChatPanel }
+  /** Which Motif a Panel's section comes from (OVT-0010). The twin also says it is content, for an agent reading it. */
+  | { readonly kind: "source"; readonly motif: string }
   /** Shown only when scripts don't run. */
   | { readonly kind: "noscript"; readonly inline: readonly Inline[] };
 
@@ -111,13 +115,28 @@ export interface PageView {
 
 export type PageScript = { readonly kind: "module"; readonly ref: AssetRef } | { readonly kind: "async"; readonly href: string };
 
-/** The footer every page carries, so the privacy notice and the terms are one step from anywhere (OVT-0009). */
-export function siteFooter(): Section {
-  return { id: "about-site", level: 2, heading: "About this site", place: "footer", blocks: [{ kind: "list", items: [[{ kind: "page", label: "Privacy notice", path: "/privacy" }], [{ kind: "page", label: "Terms of use", path: "/terms" }]] }] };
-}
-
+/** The Home page on the composer (OVT-0010): the Spine, and the Owner's own words from the site config. It has no Panel yet, so nothing is asked of Cadence (OVT-0011). */
 export function homeView(model: HomePage): PageView {
-  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: sections(model), layout: "home" };
+  const composed = composePage({
+    place: "home",
+    siteName: model.siteName,
+    mcpUrl: model.mcpUrl,
+    accents: model.accents,
+    assets: model.assets,
+    flags: { connectPage: model.connectPage, statusPage: model.statusPage },
+    head: { origin: "config", title: model.title, heading: model.siteName, blocks: intro(model) },
+    own: ownSections(model).map((section) => ({ origin: "config", section })),
+    answer: { type: "not_asked" },
+    kinds: new Map(),
+    copies: new Map(),
+    outcomeOf: () => ({ type: "note" }),
+    now: 0,
+    tier: "public",
+    on: "composed",
+  });
+  // Only a planned Page can be not found, and nothing was planned.
+  if (composed.page === "not_found") throw new Error("the home page is never not found");
+  return composed.view;
 }
 
 /** Where a person sees and revokes their Grants: Fermata's page on the MCP URL's host; null if that URL doesn't parse. */
@@ -127,41 +146,16 @@ export function grantsHref(mcpUrl: string): string | null {
 
 const t = (text: string): Inline => ({ kind: "text", text });
 
-/** The Home page's sections, in D-80's order, without the lockdown section (D-369) and each thing said once (FU-748). */
-export function sections(model: HomePage): Section[] {
-  const intro: Block[] = [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }];
-  if (model.links.length > 0) intro.push({ kind: "links", label: "Elsewhere", items: model.links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) });
-  return [
-    { id: "intro", level: 1, heading: model.siteName, place: "main", blocks: intro },
-    {
-      id: "connect",
-      level: 2,
-      heading: "Connect your agent",
-      place: "panel",
-      blocks: [
-        { kind: "mcp-url", url: model.mcpUrl },
-        {
-          kind: "steps",
-          items: [
-            [t("Open your agent's MCP settings. Some agents call them connectors.")],
-            [t("Add a remote MCP server with the URL above.")],
-            [t("Sign in with your email when your agent asks. There is no password.")],
-          ],
-        },
-        ...(model.connectPage ? [{ kind: "paragraph", inline: [t("More help is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
-        {
-          kind: "paragraph",
-          role: "chat-offer",
-          inline: model.chat
-            ? [t("No agent? "), { kind: "page", label: "Ask in the chat", path: "/chat" }, t(": the same questions in your browser, with nothing to install.")]
-            : [t("No agent? A chat in your browser, with nothing to install, is coming soon.")],
-        },
-      ],
-    },
-    ...(model.showcase === null ? [] : [showcaseSection(model.showcase)]),
-    { id: "ask", level: 2, heading: "Then ask", place: "main", blocks: [{ kind: "questions", items: model.examples }] },
-    siteFooter(),
-  ];
+/** What follows the site's name: the description, and the configured links. */
+function intro(model: HomePage): Block[] {
+  const blocks: Block[] = [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }];
+  if (model.links.length > 0) blocks.push({ kind: "links", label: "Elsewhere", items: model.links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) });
+  return blocks;
+}
+
+/** The Home page's own sections after the Spine's, in D-80's order, without the lockdown section (D-369) and each thing said once (FU-748). */
+function ownSections(model: HomePage): Section[] {
+  return [...(model.showcase === null ? [] : [showcaseSection(model.showcase)]), { id: "ask", level: 2, heading: "Then ask", place: "main", blocks: [{ kind: "questions", items: model.examples }] }];
 }
 
 /** What the Owner built, shown under the intro and the panel (FU-753); a list left empty adds nothing. */

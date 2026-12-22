@@ -9,7 +9,8 @@
 // chat (OVT-0007) is wired at every level of wrangler.jsonc (ChatGuard, its
 // two Rate Limiting bindings, PUBLIC_CHAT); each project binds CHAT and the
 // secrets as the deploy fills that level (test/fixtures/chat.ts). The chat's
-// Workers tests run in the local project; siteverify, PublicChat and Workers
+// Workers tests, and the composer's with Counterpoint's own rules
+// (OVT-0010), run in the local project; siteverify, PublicChat and Workers
 // AI are fakes the tests pass. remoteBindings is off, so staging's and
 // production's ai binding never reaches Cloudflare from a test (D-13, D-387).
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
@@ -27,7 +28,7 @@ export default defineConfig({
   test: {
     projects: [
       workers("staging", "staging", ["test/*.test.ts"]),
-      workers("local", "local", ["test/env/local.test.ts", "test/chat/*.test.ts"]),
+      workers("local", "local", ["test/env/local.test.ts", "test/chat/*.test.ts", "test/compose/*.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
       { test: { name: "node", include: ["test/domain/*.test.ts", "test/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
     ],

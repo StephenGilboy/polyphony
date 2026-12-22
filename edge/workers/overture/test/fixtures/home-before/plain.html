@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect your agent - Example Site</title>
+<link rel="stylesheet" href="/connect/assets/tokens.css" integrity="sha384-tokens">
+<link rel="stylesheet" href="/connect/assets/overture.css" integrity="sha384-site">
+<script src="/connect/assets/accent.js" integrity="sha384-accent"></script>
+<script type="module" src="/connect/assets/page.js" integrity="sha384-page"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" tabindex="-1" class="home">
+<div class="hero">
+<div class="intro">
+<h1>Example Site</h1>
+<p class="lead">A personal MCP server: ask your AI agent about Example Owner&#39;s work.</p>
+<nav class="links" aria-label="Elsewhere">
+<ul>
+<li><a href="https://example.com/blog">Blog</a></li>
+</ul>
+</nav>
+</div>
+<section class="panel" aria-labelledby="connect">
+<h2 id="connect">Connect your agent</h2>
+<div class="url-row">
+<pre class="prompt"><code id="mcp-url">https://example.com/mcp</code></pre>
+<button class="button" id="copy-url" type="button" hidden>Copy the MCP URL</button>
+</div>
+<p class="status" id="copy-status" role="status"></p>
+<ol class="steps">
+<li>Open your agent&#39;s MCP settings. Some agents call them connectors.</li>
+<li>Add a remote MCP server with the URL above.</li>
+<li>Sign in with your email when your agent asks. There is no password.</li>
+</ol>
+<p class="chat-offer">No agent? <a href="/chat">Ask in the chat</a>: the same questions in your browser, with nothing to install.</p>
+</section>
+</div>
+<section aria-labelledby="ask">
+<h2 id="ask">Then ask</h2>
+<ul class="questions">
+<li><span id="question-1">What is Example Owner working on?</span><button class="copy-question" type="button" data-copy-from="question-1" aria-describedby="question-1" hidden>Copy</button></li>
+<li><span id="question-2">Which talks has Example Owner given?</span><button class="copy-question" type="button" data-copy-from="question-2" aria-describedby="question-2" hidden>Copy</button></li>
+<li><span id="question-3">How can I get in touch with Example Owner?</span><button class="copy-question" type="button" data-copy-from="question-3" aria-describedby="question-3" hidden>Copy</button></li>
+</ul>
+<p class="status" id="question-status" role="status"></p>
+</section>
+</main>
+<footer class="site-footer home">
+<nav aria-labelledby="about-site">
+<h2 id="about-site" class="visually-hidden">About this site</h2>
+<ul>
+<li><a href="/privacy">Privacy notice</a></li>
+<li><a href="/terms">Terms of use</a></li>
+</ul>
+</nav>
+<div class="accent-picker" id="accent-picker" role="group" aria-labelledby="accent-label" hidden>
+<p id="accent-label">Accent</p>
+<button class="accent-choice" id="accent-indigo" type="button" data-accent-choice="indigo" aria-pressed="true"><span class="swatch swatch-indigo"></span><span class="visually-hidden">Indigo</span></button>
+<button class="accent-choice" id="accent-blue" type="button" data-accent-choice="blue" aria-pressed="false"><span class="swatch swatch-blue"></span><span class="visually-hidden">Blue</span></button>
+<button class="accent-choice" id="accent-sky" type="button" data-accent-choice="sky" aria-pressed="false"><span class="swatch swatch-sky"></span><span class="visually-hidden">Sky</span></button>
+<button class="accent-choice" id="accent-violet" type="button" data-accent-choice="violet" aria-pressed="false"><span class="swatch swatch-violet"></span><span class="visually-hidden">Violet</span></button>
+<button class="accent-choice" id="accent-orange" type="button" data-accent-choice="orange" aria-pressed="false"><span class="swatch swatch-orange"></span><span class="visually-hidden">Orange</span></button>
+</div>
+</footer>
+</body>
+</html>

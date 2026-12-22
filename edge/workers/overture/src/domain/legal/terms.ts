@@ -6,7 +6,8 @@
 // footer too, so a new footer link also moves TERMS_CHANGED.
 import type { SiteConfig } from "../config.ts";
 import { ACCENTS } from "../accents.ts";
-import { siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
+import { siteFooter } from "../compose/spine.ts";
+import { STATUS_PAGE, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
 
 /** When the fixed text below last changed (YYYY-MM-DD). */
 export const TERMS_CHANGED = "2026-12-17";
@@ -57,7 +58,7 @@ export function termsSections(model: TermsPage): Section[] {
     section("warranty", "No warranty", para(t("Answers are provided as they are, without any promise that they are complete or correct."))),
     section("licence", "Content licence", para(t(`Unless it says otherwise, the writing on this site and in its answers is licensed by ${model.licenceHolder} under ${model.licence}. What you send stays yours, and the site's code has its own licence, stated with its source.`))),
     section("privacy-link", "Privacy", para(t("What is collected about you, and for how long, is in the "), { kind: "page", label: "Privacy notice", path: "/privacy" }, t("."))),
-    siteFooter(),
+    siteFooter(STATUS_PAGE),
   ];
 }
 
