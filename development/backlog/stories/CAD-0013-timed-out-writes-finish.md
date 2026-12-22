@@ -31,7 +31,7 @@ paths:
   - development/backlog/epics/CAD*.md
   - development/backlog/followups/**
   - GLOSSARY.md
-depends_on: [CAD-0007, CAD-0012]
+depends_on: [CAD-0007, CAD-0012, FER-0009]
 decisions: [D-24, D-37, D-60, D-91, D-196, D-360, D-394, D-404]
 blocked_by_oq: []
 acceptance:
