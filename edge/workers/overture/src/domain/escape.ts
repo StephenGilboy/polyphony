@@ -19,7 +19,7 @@ const BARE = /:(?=\/\/)|(?<=www)\./gi;
 /**
  * Text inside a Markdown line: line breaks become spaces, and every character
  * that could start a link, code, HTML, emphasis, a table or an entity is
- * backslash-escaped. A bare address runs to the next space or `<`, so one
+ * backslash-escaped. A bare address runs to the next ASCII space or `<`, so one
  * right before a `<` would take in the backslash that escapes it: that one is
  * kept from being a link. What starts a line goes through markdownLine too.
  */
@@ -27,10 +27,14 @@ export function markdownInline(text: string): string {
   return text
     .replace(/\r\n|[\r\n\u2028\u2029]/g, " ")
     .replace(/[\\`*_{}[\]()<>#|~&!]/g, (c) => `\\${c}`)
-    .replace(/[^\s<]+<?/g, (run) => (run.endsWith("<") ? run.replace(BARE, "\\$&") : run));
+    .replace(/[^ \t\n\r\f\v<]+<?/g, (run) => (run.endsWith("<") ? run.replace(BARE, "\\$&") : run));
 }
 
-/** A Motif's words inside a Markdown line: as markdownInline, and no bare address in them is ever a link (D-375). */
+/**
+ * A Motif's words inside a Markdown line: as markdownInline, and no bare
+ * address in them is a link (D-375) in a reader that honours the escape, as
+ * GitHub's does. `remark-gfm` still makes one of it, which goes where it says.
+ */
 export function markdownWords(text: string): string {
   return markdownInline(text).replace(/(?<!\\):(?=\/\/)|(?<=www)\./gi, "\\$&");
 }

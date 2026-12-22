@@ -30,12 +30,10 @@ function styled(tag: "em" | "strong", content: string): string {
   return `${content.slice(0, start)}${mark}${inner}${mark}${content.slice(start + inner.length)}`;
 }
 
-function part(p: Exclude<Inline, { kind: "code" }>): string {
+function part(p: Exclude<Inline, { kind: "code" | "words" }>): string {
   switch (p.kind) {
     case "text":
       return markdownInline(p.text);
-    case "words":
-      return markdownWords(p.text);
     case "strong":
       return `**${markdownText(p.text)}**`;
     case "styled":
@@ -49,21 +47,36 @@ function part(p: Exclude<Inline, { kind: "code" }>): string {
   }
 }
 
-/** Code with nothing written between is one code span: side by side, the end of one fence and the start of the next would read as a longer fence, and what follows would not be code. */
+type Joined = { readonly kind: "code" | "words"; readonly text: string };
+
+const joined = (p: Joined): string => (p.kind === "code" ? codeSpan(p.text) : markdownWords(p.text));
+
+/**
+ * Neighbours of one kind, with nothing written between them, are written as
+ * one. Two code spans side by side would have the end of one fence and the
+ * start of the next read as a longer fence, so what follows would not be code.
+ * An address cut over two texts would be whole again once they are joined.
+ */
 function parts(list: readonly Inline[]): string {
   let out = "";
-  let code = "";
+  let held: Joined = { kind: "words", text: "" };
   for (const p of list) {
-    if (p.kind === "code") {
-      code += p.text;
+    if (p.kind === "code" || p.kind === "words") {
+      if (p.text === "") continue;
+      if (p.kind === held.kind) {
+        held = { kind: p.kind, text: held.text + p.text };
+      } else {
+        out += joined(held);
+        held = p;
+      }
       continue;
     }
     const next = part(p);
     if (next === "") continue;
-    out += (code === "" ? "" : codeSpan(code)) + next;
-    code = "";
+    out += joined(held) + next;
+    held = { kind: "words", text: "" };
   }
-  return code === "" ? out : out + codeSpan(code);
+  return out + joined(held);
 }
 
 const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
