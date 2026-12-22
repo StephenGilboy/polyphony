@@ -33,6 +33,18 @@ describe("Given a component's real migrations", () => {
   });
 });
 
+describe("Given every Worker that binds a store", () => {
+  it("then it has a declaration, or a reason not to", () => {
+    const without: Record<string, string> = {
+      cadence: "its registry is rebuilt by the probe",
+      "mail-capture": "staging's test mail only",
+      "motif-antiphon": "held from every deploy; FU-871 adds it before that ends",
+      overture: "its counters reset",
+    };
+    expect([...COMPONENTS.map((d) => d.component), ...Object.keys(without)].toSorted()).toEqual((env["WORKERS_WITH_STORES"] as string[]).toSorted());
+  });
+});
+
 describe("Given the deploy's list of Worker secrets", () => {
   const deployed = env["DEPLOY_SECRETS"] as Record<string, { name: string; kind: string }[]>;
   it.each(COMPONENTS.map((d) => [d.component, d] as const))("%s: every secret is either sealed into the copy or left out with a reason", (_, d) => {

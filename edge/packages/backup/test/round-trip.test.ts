@@ -2,7 +2,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type D1Part, SCHEMA_SQL, type SchemaRow, planDump, planRestore, quoteName, readD1 } from "../src/index.ts";
+import { type D1Part, SCHEMA_SQL, type SchemaRow, planDump, planRestore, quoteName, readD1, tableRows } from "../src/index.ts";
 import { type Db, WITH_D1, d1Of, databases, dump, fermata, fugue, repertoire, restore, rows, without } from "./fixtures/world.ts";
 
 const SUBJECT = "s".repeat(43);
@@ -127,7 +127,7 @@ describe("Given restored databases", () => {
 });
 
 describe("Given values of every kind SQLite holds", () => {
-  const store = { store: "d1", kind: "d1", binding: "DB", tables: ["odd", "bare", 'we"ird'], leftOut: {} } as const;
+  const store = { store: "d1", kind: "d1", binding: "DB", tables: ["odd", "bare", "pair", 'we"ird'], leftOut: {} } as const;
   /** A small seeded generator (mulberry32), so a failure can be run again. */
   const random = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -156,6 +156,9 @@ describe("Given values of every kind SQLite holds", () => {
       db.prepare("CREATE TABLE odd (a, b)"),
       db.prepare("CREATE TABLE bare (k TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID"),
       db.prepare('CREATE TABLE "we""ird" ("a ""b" TEXT, "select" REAL)'),
+      db.prepare("CREATE TABLE pair (a INTEGER, b TEXT, PRIMARY KEY (a, b))"),
+      db.prepare("CREATE VIEW both AS SELECT k FROM bare"),
+      db.prepare("INSERT INTO pair (rowid, a, b) VALUES (40, 1, 'x')"),
       db.prepare("INSERT INTO bare VALUES ('k', 9223372036854775807)"),
       db.prepare(`INSERT INTO "we""ird" VALUES ('v', 0.1)`),
       ...Array.from({ length: 400 }, (_, i) => db.prepare(`INSERT INTO odd (rowid, a, b) VALUES (${i * 3 + 1}, ${literal(r)}, ${literal(r)})`)),
@@ -165,7 +168,11 @@ describe("Given values of every kind SQLite holds", () => {
     await restore(JSON.parse(JSON.stringify(part)) as D1Part, back);
     expect(await rows(back, compare)).toEqual(await rows(db, compare));
     expect(await rows(back, "SELECT k, CAST(n AS TEXT) AS n FROM bare")).toEqual([{ k: "k", n: "9223372036854775807" }]);
+    expect(await rows(back, "SELECT rowid AS id, a, b FROM pair")).toEqual([{ id: 40, a: 1, b: "x" }]);
+    expect(await rows(back, "SELECT k FROM both")).toEqual([{ k: "k" }]);
     expect((await readD1(store, back)).part.tables).toEqual(part.tables);
+    await back.prepare("DROP VIEW both").run();
+    await db.prepare("DROP VIEW both").run();
   });
 });
 
@@ -204,6 +211,25 @@ describe("Given a database that isn't what the declaration says", () => {
     const schema = (sql: string): SchemaRow[] => [{ type: "table", name: "t", sql }];
     expect(() => planDump(store, schema("CREATE VIRTUAL TABLE t USING rtree(a, b, c)"), [])).toThrow(/virtual table/);
     expect(() => planDump(store, schema("CREATE TABLE t (rowid TEXT)"), [{ tbl: "t", name: "rowid", type: "TEXT", pk: 0, hidden: 0 }])).toThrow(/rowid/);
+  });
+
+  it("when a full-text table keeps its text elsewhere, then planning refuses", () => {
+    const store = { store: "d1", kind: "d1", binding: "DB", tables: ["t"], leftOut: {} } as const;
+    for (const option of ["content=''", 'content = "notes"']) expect(() => planDump(store, [{ type: "table", name: "t", sql: `CREATE VIRTUAL TABLE t USING fts5(content, x, ${option})` }], [])).toThrow(/elsewhere/);
+    expect(() => planDump(store, [{ type: "table", name: "t", sql: "CREATE VIRTUAL TABLE t USING fts5(content, x)" }], [])).not.toThrow();
+  });
+
+  it("when a part's rows don't fit their columns, or hold a value of no known type, then no restore is planned", () => {
+    const part = (row: unknown) => ({ v: 1, kind: "d1", store: "d1", schema: [{ type: "table", name: "x", sql: "CREATE TABLE x (a, b)" }], tables: [{ name: "x", columns: ["a", "b"], rows: [row] }], sequence: [] }) as unknown as D1Part;
+    expect(planRestore(part(["1", null]))).toHaveLength(2);
+    expect(() => planRestore(part(["1"]))).toThrow(/columns/);
+    expect(() => planRestore(part(["1", ["z", "2"]]))).toThrow(/unknown type/);
+  });
+
+  it("when a value doesn't come back as text, or has a type SQLite doesn't have, then the read fails", () => {
+    const plan = { name: "x", columns: ["a"], sql: "" };
+    expect(() => tableRows(plan, [{ t0: "integer", v0: 5 }])).toThrow(/as text/);
+    expect(() => tableRows(plan, [{ t0: "json", v0: "{}" }])).toThrow(/unknown type/);
   });
 
   it("when a part has rows for a table it doesn't define, then no restore is planned", () => {

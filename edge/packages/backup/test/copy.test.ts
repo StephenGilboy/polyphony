@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
-  type CopyIndex, type KeyedStore, type KvPart, type KvSource, type R2Part, type R2Source, copyComponent, decodePart, indexSigningInput, liveEntries, missingPart, open, partPath, readKv, readR2,
+  type CopyIndex, type KeyedStore, type KvPart, type KvSource, type R2Part, type R2Source, copyComponent, BackupError, decodePart, indexSigningInput, isCopied, liveEntries, missingPart, open, parseIndex, partPath, readKv, readR2,
   setIdAt, signIndex, toBase64Url, verifyIndex,
 } from "../src/index.ts";
-import { type Keys, KV, NOW, R2, SET, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
+import { type Keys, KV, NOW, R2, SET, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
+import { currentKey, draftKey, historyKey, versionKey } from "../../tonic/src/domain/index.ts";
+import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/shell/storage.ts";
+
+beforeEach(clear);
 
 const kv = KV as unknown as KvSource;
 const r2 = R2 as unknown as R2Source;
@@ -43,6 +47,7 @@ describe("Given a component copies itself", () => {
       { env: { KV, TINY_KEY: "" } },
       { env: { TINY_KEY: "k" } },
       { resources: { notes: "kv-id-1" } },
+      { resources: { notes: "kv-id-1", words: "" } },
       { recipients: [] },
       { env: { KV: { ...kv, list: () => Promise.reject(new Error("down")) }, TINY_KEY: "k" } },
     ];
@@ -131,12 +136,42 @@ describe("Security: given someone who can write the bucket", () => {
     for (const b of bad) await expect(verifyIndex(await signIndex(b as CopyIndex, keys.request.signer), [keys.verifier], place)).rejects.toThrow(/index/);
   });
 
+  it("when a signed index names no real set, then it is refused before anything compares it", async () => {
+    const { keys, files } = await tiny();
+    const index = await indexOf(files, keys);
+    expect(parseIndex(JSON.stringify(index))).toEqual(index);
+    expect(() => parseIndex(JSON.stringify({ ...index, set: "20261332T000000Z" }))).toThrow(/malformed/);
+  });
+
   it("when an opened part is another store's, then it is refused", async () => {
     const { keys, files } = await tiny();
     const plain = await open(files.get(partPath(SET, "tiny", 0, "notes")) as Uint8Array, keys.owner);
     expect(() => decodePart(plain, { store: "words", kind: "kv" })).toThrow(/not the store/);
     expect(() => decodePart(plain, { store: "notes", kind: "d1" })).toThrow(/not the store/);
     expect(() => decodePart(new Uint8Array([0xff]), { store: "notes", kind: "kv" })).toThrow(/not JSON/);
+  });
+});
+
+describe("Security: given a recovery key that is mistyped or cut short", () => {
+  it("then nothing that was typed is in the error", async () => {
+    const { keys, files } = await tiny();
+    const sealed = files.get(partPath(SET, "tiny", 0, "notes")) as Uint8Array;
+    const last = keys.owner.at(-1) === "Q" ? "P" : "Q";
+    for (const typed of [keys.owner.slice(0, -1) + last, keys.owner.slice(0, -1), keys.owner.slice(0, 40), ` ${keys.owner}`, "", (await makeKeys("tiny")).owner]) {
+      const e = await open(sealed, typed).then(() => null, (x: unknown) => x);
+      expect(e).toBeInstanceOf(BackupError);
+      const said = `${(e as Error).message} ${(e as Error).stack} ${String((e as Error).cause)}`;
+      expect((e as Error).cause).toBeUndefined();
+      expect(said).not.toMatch(/AGE-SECRET-KEY-1/i);
+      if (typed.length > 20) expect(said).not.toContain(typed.trim().slice(20, 36));
+    }
+  });
+
+  it("then a damaged part and a malformed public key fail the same way", async () => {
+    const { keys, files } = await tiny();
+    const sealed = files.get(partPath(SET, "tiny", 0, "notes")) as Uint8Array;
+    await expect(open(sealed.slice(0, -1), keys.owner)).rejects.toBeInstanceOf(BackupError);
+    await expect(collect(request(keys, { recipients: [{ id: "x", recipient: "age1nonsense" }] }))).rejects.toBeInstanceOf(BackupError);
   });
 });
 
@@ -151,7 +186,7 @@ describe("Security: given a taken-over collector", () => {
 });
 
 describe("Given a KV store", () => {
-  const store: KeyedStore = { store: "k", kind: "kv", binding: "KV", prefixes: ["big:"], leftOut: {} };
+  const store: KeyedStore = { store: "k", kind: "kv", binding: "KV", prefixes: ["big:"], leftOut: { "grant:": "never" } };
 
   it("then every key past the first page is copied, with its metadata and expiry, and nothing outside its prefixes", async () => {
     const expiration = Math.floor(Date.now() / 1000) + 3600;
@@ -159,7 +194,7 @@ describe("Given a KV store", () => {
     for (let i = 0; i < names.length; i += 100) await Promise.all(names.slice(i, i + 100).map((n) => KV.put(n, `v ${n}`)));
     await KV.put("big:0005", "with both", { metadata: { a: 1 }, expiration });
     await KV.put("grant:1", "never");
-    const { part, count } = await readKv(store, kv);
+    const { part, count } = await readKv(store, kv, NOW);
     expect(count).toBe(1103);
     expect(part.entries.map((e) => e.key)).toEqual(names);
     expect(part.entries[5]).toEqual({ key: "big:0005", value: "with both", metadata: { a: 1 }, expiration });
@@ -171,15 +206,26 @@ describe("Given a KV store", () => {
     expect(liveEntries(part, NOW).map((e) => e.key)).toEqual(["stays", "live"]);
   });
 
-  it("when a listed key can't be read, then the copy fails, unless it was about to expire", async () => {
+  it("when a key of a kind nobody declared is there, then the copy fails and names only its kind", async () => {
+    await KV.put("surprise:someone@example.com", "x");
+    const e = await readKv(store, kv, NOW).then(() => null, (x: unknown) => x);
+    expect((e as Error).message).toBe("k: undeclared key surprise:");
+    await KV.delete("surprise:someone@example.com");
+    await KV.put("someone@example.com", "x");
+    await expect(readKv(store, kv, NOW)).rejects.toThrow("k: undeclared key of an unknown kind");
+  });
+
+  it("when a listed key can't be read, then the copy fails, unless the key has expired or is within KV's minute of it", async () => {
     const lagging = (expiration?: number) => ({ list: async () => ({ keys: [{ name: "big:x", ...(expiration === undefined ? {} : { expiration }) }], list_complete: true }), get: async () => new Map() }) as unknown as KvSource;
-    await expect(readKv(store, lagging())).rejects.toThrow(/could not be read/);
-    expect((await readKv(store, lagging(NOW))).count).toBe(0);
+    await expect(readKv(store, lagging(), NOW)).rejects.toThrow(/could not be read/);
+    await expect(readKv(store, lagging(NOW + 61), NOW)).rejects.toThrow(/could not be read/);
+    await expect(readKv(store, lagging(NOW + 60 * 86_400), NOW)).rejects.toThrow(/could not be read/);
+    for (const at of [NOW + 60, NOW, NOW - 1]) expect((await readKv(store, lagging(at), NOW)).count).toBe(0);
   });
 
   it("when it holds too much, then the copy fails", async () => {
     const huge = { list: async () => ({ keys: [{ name: "big:x" }], list_complete: true }), get: async () => new Map([["big:x", "x".repeat(17 * 1024 * 1024)]]) } as unknown as KvSource;
-    await expect(readKv(store, huge)).rejects.toThrow(/too large/);
+    await expect(readKv(store, huge, NOW)).rejects.toThrow(/too large/);
   });
 });
 
@@ -191,29 +237,45 @@ describe("Given Tonic's pointer and versions", () => {
   it("then the copy holds the pointer and the version it names", async () => {
     await KV.put("profile/current", pointer);
     await KV.put(`profile/version/${version}`, "{}", { metadata: { kid: "k", signature: "s" } });
-    expect((await readKv(store, kv)).part.entries.map((e) => e.key)).toEqual(["profile/current", `profile/version/${version}`]);
+    expect((await readKv(store, kv, NOW)).part.entries.map((e) => e.key)).toEqual(["profile/current", `profile/version/${version}`]);
   });
 
   it("when the list hasn't caught up with the version the pointer names, then the copy fails", async () => {
     await KV.put("profile/current", pointer);
     await KV.delete(`profile/version/${version}`);
-    await expect(readKv(store, kv)).rejects.toThrow(/pointer names/);
+    await expect(readKv(store, kv, NOW)).rejects.toThrow(/pointer names/);
   });
 
   it("when the pointer can't be read, then the copy fails", async () => {
     await KV.put("profile/current", "{}");
-    await expect(readKv(store, kv)).rejects.toThrow();
+    await expect(readKv(store, kv, NOW)).rejects.toThrow();
+  });
+
+  it("then everything Tonic itself writes is copied: the draft and the history too", async () => {
+    const written = [currentKey(), draftKey(), historyKey(), versionKey(version) as string];
+    for (const k of written) await KV.put(k, k === currentKey() ? pointer : "{}");
+    expect((await readKv(store, kv, NOW)).part.entries.map((e) => e.key)).toEqual(written.toSorted());
+  });
+
+  it("when the pointer moves during the copy, then the one read first is copied, and one that appears fails it", async () => {
+    await KV.put("profile/current", pointer);
+    await KV.put(`profile/version/${version}`, "{}");
+    const moving = (before: string | null) => ({ list: (o: object) => kv.list(o), get: (k: string | string[]) => (typeof k === "string" ? Promise.resolve(before) : kv.get(k, "text")) }) as unknown as KvSource;
+    const earlier = pointer.replace('"k"', '"earlier"');
+    expect((await readKv(store, moving(earlier), NOW)).part.entries[0]?.value).toBe(earlier);
+    await expect(readKv(store, moving(null), NOW)).rejects.toThrow(/appeared during/);
   });
 
   it("when nothing was ever published, then an empty copy is still a copy", async () => {
     await KV.delete("profile/current");
     await KV.delete(`profile/version/${version}`);
-    expect((await readKv(store, kv)).count).toBe(0);
+    expect((await readKv(store, kv, NOW)).count).toBe(0);
   });
 });
 
 describe("Given Fugue's bucket", () => {
   const store = fugue.stores[1] as KeyedStore;
+  const listed = (objects: object[], truncated = false) => ({ objects, truncated, ...(truncated ? { cursor: "2" } : {}) });
   const version = "a".repeat(64);
   const signed = (list: string, versions: string[]) => `tag.kid.${toBase64Url(new TextEncoder().encode(JSON.stringify({ [list]: versions.map((v) => ({ slug: "s", version: v })) })))}.sig`;
 
@@ -231,15 +293,46 @@ describe("Given Fugue's bucket", () => {
     const later = "c".repeat(64);
     const racing = {
       get: (key: string) => r2.get(key),
-      list: async (o: { prefix: string }) => {
+      list: async (o: { cursor?: string }) => {
         const page = await r2.list(o);
-        if (o.prefix === "index/") await R2.put("index/current", signed("posts", [version, later]));
+        await R2.put("index/current", signed("posts", [version, later]));
         return page;
       },
     };
     await R2.put("index/current", signed("posts", [version]));
+    await R2.put(`posts/${version}`, "A post");
     const { part } = await readR2(store, racing);
     expect(part.entries.find((e) => e.key === "index/current")?.value).toBe(signed("posts", [version]));
+  });
+
+  it("when it has more than one page, then every page is copied", async () => {
+    await R2.put("posts/one", "1");
+    await R2.put("posts/two", "2");
+    const paged = { get: (key: string) => r2.get(key), list: async (o: { cursor?: string }) => listed([{ key: o.cursor === "2" ? "posts/two" : "posts/one", size: 1 }], o.cursor !== "2") } as unknown as R2Source;
+    expect((await readR2(store, paged)).part.entries.map((e) => e.key)).toEqual(["posts/one", "posts/two"]);
+  });
+
+  it("when it holds too much, then the copy fails before an object is read", async () => {
+    let gets = 0;
+    const huge = { get: async (key: string) => { gets += key.startsWith("posts/") ? 1 : 0; return null; }, list: async () => listed([{ key: "posts/x", size: 17 * 1024 * 1024 }]) } as unknown as R2Source;
+    await expect(readR2(store, huge)).rejects.toThrow(/too large/);
+    expect(gets).toBe(0);
+  });
+
+  it("when an object of a kind nobody declared is there, then the copy fails", async () => {
+    await R2.put("covers/1", "x");
+    await expect(readR2(store, r2)).rejects.toThrow("posts: undeclared key covers/");
+  });
+
+  it("then everything Fugue itself writes is of a declared kind", () => {
+    for (const key of [INDEX_KEY, PAGE_INDEX_KEY, postKey(version), pageKey(version)]) expect(isCopied(store, key)).toBe(true);
+  });
+
+  it("when an index can't be read, then the error doesn't quote it", async () => {
+    for (const text of [`a.b.${toBase64Url(new TextEncoder().encode("private words"))}.d`, "private words", signed("other", [])]) {
+      await R2.put("index/current", text);
+      await expect(readR2(store, r2)).rejects.toThrow(/^a signed index can't be read$/);
+    }
   });
 
   it("when a version an index names isn't there, then the copy fails", async () => {

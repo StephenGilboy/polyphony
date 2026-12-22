@@ -24,16 +24,32 @@ export interface IndexVerifier extends IndexSigner {
 
 export async function seal(plain: Uint8Array, recipients: readonly RecoveryRecipient[]): Promise<Uint8Array> {
   if (recipients.length === 0) throw new BackupError("there is no recovery key to seal to");
-  const e = new Encrypter();
-  for (const r of recipients) e.addRecipient(r.recipient);
-  return e.encrypt(plain);
+  try {
+    const e = new Encrypter();
+    for (const r of recipients) e.addRecipient(r.recipient);
+    return await e.encrypt(plain);
+  } catch {
+    throw new BackupError("a part could not be sealed to a recovery key");
+  }
 }
 
-/** Opens a part with a recovery key (`AGE-SECRET-KEY-1...`). */
+/**
+ * Opens a part with a recovery key (`AGE-SECRET-KEY-1...`). The library's
+ * own errors quote a key it can't read, so none of them ever leaves here,
+ * not even as a cause.
+ */
 export async function open(sealed: Uint8Array, identity: string): Promise<Uint8Array> {
   const d = new Decrypter();
-  d.addIdentity(identity);
-  return d.decrypt(sealed);
+  try {
+    d.addIdentity(identity);
+  } catch {
+    throw new BackupError("the recovery key is not a whole, correctly typed key");
+  }
+  try {
+    return await d.decrypt(sealed);
+  } catch {
+    throw new BackupError("the recovery key doesn't open this part, or the part is damaged");
+  }
 }
 
 export async function sha256(bytes: Uint8Array): Promise<string> {

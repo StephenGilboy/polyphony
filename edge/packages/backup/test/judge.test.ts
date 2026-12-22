@@ -58,6 +58,11 @@ describe("Which copy is restored", () => {
     expect(choose(good(2), chose, good(4, { db: 0 })).chosen).toBe(night(4));
     expect(choose(good(2), good(3, { db: 0, files: 0 }, { startedEmpty: ["db"] })).chosen).toBeNull();
   });
+  it("Given the copy that recorded a start empty has since lost a part, then the choice still stands", () => {
+    const broken: Candidate = { set: night(2), refused: "files is missing", index: index(2, { db: 0 }, { startedEmpty: ["db"] }) };
+    expect(choose(good(1), broken, good(3, { db: 0 })).chosen).toBe(night(3));
+    expect(choose(good(1), broken).chosen).toBeNull();
+  });
   it("Given data after a start empty, then a later loss is still seen", () => {
     expect(choose(good(1), good(2, { db: 0 }, { startedEmpty: ["db"] }), good(3, { db: 2 }), good(4, { db: 0 })).chosen).toBe(night(3));
   });
@@ -93,7 +98,8 @@ describe("Whether a store was lost", () => {
   it("Given an empty bucket, then only one made after the copy is a lost one", () => {
     expect(judgeStore({ empty: true, resource: "files", createdAt: NOW + 1 }, chosen, "files")).toBe("lost");
     expect(judgeStore({ empty: true, resource: "files", createdAt: NOW - 1 }, chosen, "files")).toBe("emptied");
-    expect(judgeStore({ empty: true, resource: "files" }, chosen, "files")).toBe("emptied");
+    expect(judgeStore({ empty: true, resource: "files", createdAt: NOW }, chosen, "files")).toBe("emptied");
+    expect(() => judgeStore({ empty: true, resource: "files" }, chosen, "files")).toThrow(/not known/);
   });
   it("Given no copy, or none of this store, then the answer says so", () => {
     expect(judgeStore({ empty: true, resource: "db-2" }, null, "db")).toBe("no-copy");
