@@ -56,7 +56,10 @@ repo_copy() {
     done
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
-        (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
+        # Not target/gate/local: a local gate running this suite writes its
+        # log there, and tar fails on a folder that changes as it reads it
+        # (FU-862). The leading ./ keeps the pattern to that one folder.
+        (cd "$ROOT/target" && tar --exclude=./gate/local -cf - ./gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
     fi
     commit_all "$dest" "base"
 }
