@@ -18,6 +18,8 @@ paths:
   - edge/workers/overture/test/**
   - edge/pnpm-lock.yaml
   - development/scripts/backup/**
+  - development/scripts/lib/merge_lane.py
+  - development/review/risk-paths.toml
   - development/scripts/bootstrap/**
   - development/scripts/deploy/**
   - development/scripts/environments/**

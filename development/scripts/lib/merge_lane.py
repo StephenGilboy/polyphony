@@ -54,6 +54,7 @@ OWNER_PATHS = (
     "edge/packages/testkit/src/environments.ts",  # the route table the deploy scripts import
     "development/scripts/deploy/*",  # how deploys run
     "development/scripts/bootstrap/*",  # his tokens and secrets
+    "development/scripts/backup/*",  # the recovery and signing keys the bootstrap and the deploy work out
     "development/scripts/repo-settings/*",  # the repo's own protections
     "development/scripts/infra/*",  # the infra the deploy applies
     "development/scripts/environments/*",  # which environment gets what
