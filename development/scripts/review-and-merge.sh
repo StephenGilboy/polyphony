@@ -416,6 +416,9 @@ if [[ -f "$facts/frozen-story.md" ]]; then
     scope_args=(--story-file "$facts/frozen-story.md" --story-id "$id" --story-path "$story_rel")
     [[ ! -f "$work/base-readiness.md" ]] || scope_args+=(--base-readiness "$work/base-readiness.md")
     [[ ! -f "$work/head-readiness.md" ]] || scope_args+=(--head-readiness "$work/head-readiness.md")
+    # Files the story's paths gained after the work began pass only when the
+    # Code review APPROVE names them (FU-863), judged on that commit's story.
+    [[ ! -f "$facts/reviewed-story.md" ]] || scope_args+=(--reviewed-story-file "$facts/reviewed-story.md" --late-files "$facts/late-files")
     scope_out="$("${PY[@]}" "$SCRIPTS/changed-scope.py" "${scope_args[@]}" <"$facts/changed")" && rc=0 || rc=$?
     ((rc <= 1)) || refuse "the scope check failed to run"
     ((rc == 0)) || [[ -n "$scope_out" ]] || refuse "the scope check failed without naming a problem"

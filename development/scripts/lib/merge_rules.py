@@ -6,7 +6,8 @@ No IO and no clock in the rules: they take text and dataclasses and return
 problems (strings, one per finding; an empty list means the rule passes).
 The command line (`merge_rules.py check DIR ...`) only reads a facts folder
 that review-and-merge.sh gathered with git and gh, runs every rule, writes
-DIR/frozen-story.md and prints the problems. Python stdlib only, run as
+DIR/frozen-story.md (and, once a Code review approved, DIR/reviewed-story.md
+and DIR/late-files: what that review saw and allowed) and prints the problems. Python stdlib only, run as
 `python3 -I`.
 
 Facts folder: pr.json, reviews.json and checks.json (GitHub's answers; paged
@@ -192,6 +193,10 @@ def parse_verdict(section_text: str) -> Verdict | None:
 NOT_CHECKED_FROM = "2026-12-13"
 REVIEW_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 NOT_CHECKED_HEADING = re.compile(r"^\s*#{3,}\s*Not checked\s*$", re.I)
+# The changed files a reviewer allows although the story's paths gained them only
+# after the work began (FU-863): one `path` in backticks per item.
+LATE_FILES_HEADING = re.compile(r"^\s*#{3,}\s*Late files\s*$", re.I)
+LATE_FILE = re.compile(r"`([^`]+)`(?=\.?$|[\s:,;])")
 HEADING = re.compile(r"^\s*#")
 LIST_MARKER = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
 
@@ -209,13 +214,13 @@ def needs_not_checked(verdict_line: str) -> bool:
     return d is None or d >= NOT_CHECKED_FROM
 
 
-def not_checked(section_text: str) -> list[str] | None:
-    """The items of the `Not checked` list under the last verdict line of a
-    review section; None when that round has no such heading. An item starts
+def round_list(section_text: str, heading: re.Pattern[str]) -> list[str] | None:
+    """The items of the list with this heading under the last verdict line of
+    a review section; None when that round has no such heading. An item starts
     at a list line (`-`, `*`, `1.`, nested or not) or a plain line; an
-    indented line with no marker continues the item above it. A list that
-    says only "nothing" gives ["nothing"]. The list ends at the next heading,
-    a code fence, or the first unindented plain line after a blank line."""
+    indented line with no marker continues the item above it. The list ends at
+    the next heading, a code fence, or the first unindented plain line after a
+    blank line."""
     lines = section_text.split("\n")
     last = None
     for i, line in enumerate(lines):
@@ -228,7 +233,7 @@ def not_checked(section_text: str) -> list[str] | None:
     blank = False
     for raw in lines[last + 1 :]:
         line = raw.rstrip("\r")
-        if NOT_CHECKED_HEADING.match(line):
+        if heading.match(line):
             items, blank = [], False
             continue
         if HEADING.match(line):
@@ -254,6 +259,21 @@ def not_checked(section_text: str) -> list[str] | None:
         else:
             items.append(line.strip())
         blank = False
+    return items
+
+
+def late_files(section_text: str) -> list[str]:
+    """The paths the last review round allows under `#### Late files`: the
+    path that opens each item, in backticks. An item that opens with anything
+    else allows nothing."""
+    found = (LATE_FILE.match(i) for i in round_list(section_text, LATE_FILES_HEADING) or [])
+    return [m.group(1) for m in found if m]
+
+
+def not_checked(section_text: str) -> list[str] | None:
+    """The items of the last round's `Not checked` list (round_list); None
+    when it has none. A list that says only "nothing" gives ["nothing"]."""
+    items = round_list(section_text, NOT_CHECKED_HEADING)
     if items and len(items) == 1 and items[0].rstrip(".").lower() == "nothing":
         return ["nothing"]
     return items
@@ -390,6 +410,18 @@ def check_order(
     if frozen is None:
         problems.append(f"no story file at {story_rel}")
     return problems, frozen
+
+
+def reviewed_late_files(commits: list[Commit], notes_rel: str) -> tuple[str | None, list[str]]:
+    """The story and the `Late files` list as of the commit that added the
+    latest Code review APPROVE (FU-863); (None, []) without one. Read only
+    there, so an edit to the notes or the story after the review allows
+    nothing, and only when that commit wrote the notes itself: an APPROVE a
+    merge brought in from main reviewed another PR."""
+    r = approval_index([_code_review_at(c) for c in commits])
+    if r is None or notes_rel not in commits[r].files:
+        return None, []
+    return commits[r].story, late_files(section(commits[r].notes or "", "Code review"))
 
 
 class _Paperwork(set):
@@ -683,6 +715,10 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
     problems += order
     if frozen is not None:
         (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
+    reviewed_story, late = reviewed_late_files(commits, notes_rel)
+    if reviewed_story is not None:
+        (d / "reviewed-story.md").write_text(reviewed_story, encoding="utf-8")
+        (d / "late-files").write_text("".join(f"{p}\n" for p in late), encoding="utf-8")
     problems += check_ci(load_pages((d / "checks.json").read_text(encoding="utf-8")))
     reviews = load_pages((d / "reviews.json").read_text(encoding="utf-8"))
     problems += check_requirements_gate(changed, reviews, (pr.get("user") or {}).get("login", ""), owner, head_sha)
