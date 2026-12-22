@@ -2,7 +2,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type D1Part, SCHEMA_SQL, type SchemaRow, planDump, planRestore, quoteName, readD1, tableRows } from "../src/index.ts";
+import { CELL_BYTES, type D1Part, READ_BYTES, SCHEMA_SQL, type SchemaRow, planDump, planRestore, quoteName, readD1, tableRows, TooLarge, WARN_BYTES } from "../src/index.ts";
 import { type Db, WITH_D1, d1Of, databases, dump, fermata, fugue, repertoire, restore, rows, without } from "./fixtures/world.ts";
 
 const SUBJECT = "s".repeat(43);
@@ -200,10 +200,40 @@ describe("Given a database that isn't what the declaration says", () => {
       },
       batch: (s: unknown[]) => { batches += 1; return db.batch(s); },
     });
-    await expect(readD1(d1Of(repertoire), sized(17 * 1024 * 1024))).rejects.toThrow(/too large/);
+    await expect(readD1(d1Of(repertoire), sized(READ_BYTES + 1))).rejects.toBeInstanceOf(TooLarge);
     expect(batches).toBe(0);
-    expect((await readD1(d1Of(repertoire), sized(9 * 1024 * 1024))).nearLimit).toBe(true);
+    expect((await readD1(d1Of(repertoire), sized(WARN_BYTES + 1))).nearLimit).toBe(true);
     expect((await readD1(d1Of(repertoire), sized(1024))).nearLimit).toBe(false);
+  });
+
+  it("when it is small but has too many values to hold, then it fails before reading a row", async () => {
+    const { db } = await seeded(repertoire);
+    let batches = 0;
+    const wide = (cells: number) => ({
+      prepare: (sql: string) => (/ AS cells$/.test(sql) ? { all: async () => ({ results: [{ cells }], meta: {} }) } : db.prepare(sql)),
+      batch: (s: unknown[]) => { batches += 1; return db.batch(s); },
+    });
+    await expect(readD1(d1Of(repertoire), wide(READ_BYTES / CELL_BYTES + 1))).rejects.toBeInstanceOf(TooLarge);
+    expect(batches).toBe(0);
+    expect((await readD1(d1Of(repertoire), wide(1))).count).toBeGreaterThan(0);
+  });
+
+  it("then the values counted beforehand are the values read, over every table", async () => {
+    const { db } = await seeded(repertoire);
+    let counted = 0;
+    const watching = {
+      prepare: (sql: string) => {
+        const s = db.prepare(sql);
+        if (!/ AS cells$/.test(sql)) return s;
+        return { all: async () => { const r = await s.all(); counted = Number(r.results[0]?.["cells"]); return r; } };
+      },
+      batch: (s: unknown[]) => db.batch(s),
+    };
+    const { part } = await readD1(d1Of(repertoire), watching);
+    const read = part.tables.reduce((n, t) => n + t.rows.length * t.columns.length, 0);
+    expect(read).toBeGreaterThan(0);
+    expect(counted).toBeGreaterThanOrEqual(read);
+    expect(counted).toBeLessThan(read * 3);
   });
 
   it("when it has a virtual table or a rowid column this can't copy, then planning refuses", () => {

@@ -15,7 +15,7 @@ const lib = join(repo, "development", "scripts", "environments", "lib");
 // The environments scripts are plain .mjs with no declarations: loaded by path, typed here.
 type Rules = {
   checkWorker(component: string, config: unknown): { findings: unknown[] };
-  deployConfigFor(component: string, env: string, config: unknown, hosts: unknown, facts?: unknown): { ok: boolean; reason?: string };
+  deployConfigGaps(component: string, env: string, config: unknown, hosts: unknown, facts?: unknown): { ok: boolean; reasons?: string[] };
 };
 const rules = (await import(join(lib, "rules.mjs"))) as Rules;
 const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string): { ok: true; value: unknown } | { ok: false } };
@@ -60,11 +60,15 @@ describe("the environments conventions and the deploy guard", () => {
     const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
     // The Owner SubjectId is filled from the deploy's facts, as Fermata's; the D1 id is still a placeholder.
     const facts = { ownerSubjectId: `${"R".repeat(42)}E` };
-    expect(rules.deployConfigFor("motif-repertoire", env, raw, hosts)).toMatchObject({ ok: false, reason: expect.stringContaining("OWNER_SUBJECT_ID") });
-    expect(rules.deployConfigFor("motif-repertoire", env, raw, hosts, facts)).toEqual({
-      ok: false,
-      reason: `env.${env}.d1_databases[0].database_id: {{repertoire-d1-id-${env}}} needs the environment's storage ids (POLYPHONY_STORAGE_IDS, from OpenTofu's storage output)`,
-    });
+    expect(rules.deployConfigGaps("motif-repertoire", env, raw, hosts).reasons).toContainEqual(expect.stringContaining("OWNER_SUBJECT_ID"));
+    const r = rules.deployConfigGaps("motif-repertoire", env, raw, hosts, facts);
+    expect(r.ok).toBe(false);
+    expect(r.reasons).not.toContainEqual(expect.stringContaining("OWNER_SUBJECT_ID"));
+    expect(r.reasons).toContain(
+      `env.${env}.d1_databases[0].database_id: {{repertoire-d1-id-${env}}} needs the environment's storage ids (POLYPHONY_STORAGE_IDS, from OpenTofu's storage output)`,
+    );
+    // Its nightly copy is sealed to the recovery keys, so it doesn't deploy without them (OPS-0005).
+    expect(r.reasons).toContainEqual(expect.stringContaining("POLYPHONY_BACKUP_RECIPIENTS"));
   });
 
   it("deploys to staging only (REP-0007 PR 3), no longer held, with nothing left to prepare without deploying", () => {

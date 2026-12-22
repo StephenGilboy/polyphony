@@ -36,6 +36,7 @@ describe("Given a component's real migrations", () => {
 describe("Given every Worker that binds a store", () => {
   it("then it has a declaration, or a reason not to", () => {
     const without: Record<string, string> = {
+      backup: "it holds the copies themselves",
       cadence: "its registry is rebuilt by the probe",
       "mail-capture": "staging's test mail only",
       "motif-antiphon": "held from every deploy; FU-871 adds it before that ends",
@@ -78,5 +79,8 @@ describe("Given the keys a component writes", () => {
     const allowed = COMPONENTS.flatMap((d) => d.stores.filter((s) => s.mayBeEmpty === true).map((s) => `${d.component}/${s.store}`));
     expect(allowed).toEqual(["fermata/clients"]);
     expect(tonic.stores).toHaveLength(1);
+    // Client registration is open, so anyone can fill it: the one store a copy may go without.
+    const spare = COMPONENTS.flatMap((d) => d.stores.filter((s) => s.kind !== "d1" && s.spareWhenTooLarge === true).map((s) => `${d.component}/${s.store}`));
+    expect(spare).toEqual(["fermata/clients"]);
   });
 });
