@@ -141,6 +141,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged |
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010 and REP-0009 merged |
 | unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged |
+| unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |
