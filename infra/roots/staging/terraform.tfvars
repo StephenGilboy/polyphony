@@ -5,6 +5,8 @@ storage = {
   fugue   = { d1 = true, r2 = true, queue = true }
   # Staging only until REP-0010 puts Repertoire on production.
   repertoire = { d1 = true }
+  # Sealed copies (OPS-0005, D-396): locked for a day, gone after 90.
+  backup = { r2 = true, keep = { lock_days = 1, delete_days = 90 } }
 }
 
 # Access service tokens (INFRA-0005). Edited by

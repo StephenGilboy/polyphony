@@ -6,6 +6,7 @@
 // adds the production job's run before its first apply (checkRelease), with
 // production's real values: each Worker filled, bundled and its generated
 // secrets planned, writing nothing.
+import { SIGNING_ROOT, SIGNING_ROOT_STAND_IN } from "../../backup/lib/recovery-keys.mjs";
 import { CLAIMS_SEED, manifestProblems, planGenerated, rowIn } from "./generated.mjs";
 import { CLAIMS_SEED_STAND_IN } from "./config.mjs";
 import { storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
@@ -19,7 +20,7 @@ const STAND_IN = {
   kv: "0".repeat(32),
 };
 /**
- * Stand-ins for production's five secrets the dry run reads, before the
+ * Stand-ins for production's six secrets the dry run reads, before the
  * approval (D-373): production-plan holds none of them, so the dry run reads
  * these in their place. Well-formed (readDeployConfig and planGenerated read
  * them), never a sample value (SAMPLE_DEPLOY_CONFIG's are refused), never in a
@@ -34,10 +35,12 @@ export const SECRET_STAND_INS = Object.freeze({
   POLYPHONY_ACCESS_OWNER_IDENTITY: "stand-in.access@dry-run.invalid",
   // D-388: production's claims seed, 32 fixed bytes, so the claims pair is planned by name only.
   [CLAIMS_SEED]: CLAIMS_SEED_STAND_IN,
+  // D-397: the backup signing root, so each Worker's signing key is planned by name only.
+  [SIGNING_ROOT]: SIGNING_ROOT_STAND_IN,
 });
 
 /**
- * env with SECRET_STAND_INS in place of the five secrets, for the dry run
+ * env with SECRET_STAND_INS in place of the six secrets, for the dry run
  * before approval -> { vars, lines, problems }. A real value already set is a
  * problem: production-plan must hold none of them.
  */

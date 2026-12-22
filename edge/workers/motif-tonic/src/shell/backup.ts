@@ -28,6 +28,7 @@ export const backup: Declaration = {
   ],
   secrets: ["TONIC_SIGNING_KEY"],
   secretsLeftOut: {
+    BACKUP_SIGNING_KEY: "derived from the Owner's recovery key by the deploy (D-397)",
     CADENCE_VERIFYING_KEYS: "public, and made by the deploy",
     PUBLISH_VERIFYING_KEYS: "public, worked out from TONIC_SIGNING_KEY",
   },

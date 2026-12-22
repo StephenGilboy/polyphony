@@ -43,6 +43,7 @@ export const backup: Declaration = {
   ],
   secrets: ["FUGUE_INDEX_SIGNING_KEY"],
   secretsLeftOut: {
+    BACKUP_SIGNING_KEY: "derived from the Owner's recovery key by the deploy (D-397)",
     CADENCE_VERIFYING_KEYS: "public, and made by the deploy",
     FUGUE_INDEX_VERIFYING_KEYS: "public, worked out from FUGUE_INDEX_SIGNING_KEY",
     FUGUE_DUPLICATE_KEY_SECRET: "protects only short-lived keys",
