@@ -7,6 +7,7 @@
 
 import type { IndexRow, SearchScope } from "@polyphony/repertoire";
 import { MAX_DUPLICATES } from "../domain/curation.ts";
+import { recordSql } from "../domain/record-sql.ts";
 
 // The parts of workerd's D1 binding Repertoire uses, declared here rather
 // than pulling in @cloudflare/workers-types.
@@ -132,8 +133,9 @@ export class RepertoireStore {
 
   /**
    * Stores one Record and replaces every row it had: recordStatements'
-   * statements run as one batch of their own. For tests and REP-0007's
-   * seed; a curation Tool never calls this, it splices recordStatements
+   * statements run as one batch of their own. For tests only (staging's seed
+   * sends recordSql's own pairs to D1's API, REP-0007); a curation Tool never
+   * calls this, it splices recordStatements
    * into its own guarded batch (REP-0005 plan, round 3), so the guard and
    * the write are one transaction.
    */
@@ -333,36 +335,9 @@ export function logStatement(db: D1Database, who: LogWho, action: CurationAction
 }
 
 /**
- * The statements that store one Record and replace every row it had
- * (REP-0003 round 2, finding 2): delete the id's rows from both full-text
- * tables, `lesson_themes` and `links` (by `from_id`); upsert `lessons`
- * keeping its rowid; then insert exactly what `indexed` names (the public
- * full-text row only when the core says `public`). Re-running them is
- * safe, a Lesson narrowed to `owner` leaves the public table, and a
- * tombstone leaves both. Run as one batch, alone (storeRecord) or inside a
- * guarded one.
+ * recordSql's statements, bound: what stores one Record and replaces every
+ * row it had. Run as one batch, alone (storeRecord) or inside a guarded one.
  */
 export function recordStatements(db: D1Database, record: string, indexed: Indexed): D1PreparedStatement[] {
-  const id = indexed.id;
-  const rowid = "(SELECT rowid FROM lessons WHERE id = ?)";
-  const statements: D1PreparedStatement[] = [
-    db.prepare(`DELETE FROM lesson_search WHERE rowid = ${rowid}`).bind(id),
-    db.prepare(`DELETE FROM lesson_search_public WHERE rowid = ${rowid}`).bind(id),
-    db.prepare("DELETE FROM lesson_themes WHERE id = ?").bind(id),
-    db.prepare("DELETE FROM links WHERE from_id = ?").bind(id),
-    db
-      .prepare(
-        "INSERT INTO lessons (id, record, audience, state) VALUES (?, ?, ?, ?) " +
-          "ON CONFLICT (id) DO UPDATE SET record = excluded.record, audience = excluded.audience, state = excluded.state",
-      )
-      .bind(id, record, indexed.audience, indexed.state),
-  ];
-  const text = indexed.search_text;
-  if (typeof text === "string") {
-    statements.push(db.prepare(`INSERT INTO lesson_search (rowid, id, text) VALUES (${rowid}, ?, ?)`).bind(id, id, text));
-    if (indexed.public) statements.push(db.prepare(`INSERT INTO lesson_search_public (rowid, id, text) VALUES (${rowid}, ?, ?)`).bind(id, id, text));
-  }
-  for (const theme of new Set(indexed.themes)) statements.push(db.prepare("INSERT INTO lesson_themes (id, theme) VALUES (?, ?)").bind(id, theme));
-  for (const to of new Set(indexed.supersedes)) statements.push(db.prepare("INSERT INTO links (from_id, to_id, from_audience) VALUES (?, ?, ?)").bind(id, to, indexed.audience));
-  return statements;
+  return recordSql(record, indexed).map(([sql, params]) => db.prepare(sql).bind(...params));
 }

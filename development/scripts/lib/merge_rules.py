@@ -111,6 +111,9 @@ FIX_ALLOWED_EXCEPT = (
     "edge/packages/repertoire/src/*",
     "crates/repertoire-core/src/*",
     "crates/repertoire-wasm/src/*",
+    # The staging job writes the seed with the Worker's own statement list
+    # (development/live/repertoire/staging-seed/seed.mjs; REP-0007 PR 2).
+    "edge/workers/motif-repertoire/src/domain/record-sql.ts",
     # The bootstrap builds and runs subject-id with the Subject pepper on
     # Stephen's machine; counterpoint is compiled into it (a path dependency).
     "crates/subject-id/src/*",

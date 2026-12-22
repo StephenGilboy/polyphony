@@ -7,7 +7,8 @@
 # Access's JWT (CAD-0002), with staging's storage ids for the id
 # placeholders (FER-0004). D1 migrations run before any Worker deploys, and
 # held Workers in prepare_storage get their migrations and storage check
-# without being deployed (D-256). Then the live checks' reachability scenarios
+# without being deployed (D-256). Staging's synthetic seed (REP-0007) is
+# written after them, before any Worker deploys. Then the live checks' reachability scenarios
 # (OPS-0003): each staging Worker's workers.dev host and live preview URL
 # don't answer. This job holds the API token that reads the subdomain and the
 # version ids; staging-live doesn't. A failure fails the job, so the commit

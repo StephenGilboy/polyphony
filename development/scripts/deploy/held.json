@@ -1,3 +1,4 @@
 {
-  "workers": ["motif-antiphon", "motif-repertoire"]
+  "workers": ["motif-antiphon", "motif-repertoire"],
+  "prepare_storage": ["motif-repertoire"]
 }
