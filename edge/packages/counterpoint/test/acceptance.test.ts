@@ -85,10 +85,7 @@ describe("Bound Motifs at the Gateway", () => {
     (hinted.tools[1] as Record<string, unknown>).annotations = { readOnlyHint: true };
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
     value(bound.acceptManifest("MOTIF_TONIC", JSON.stringify(hinted)));
-    expect(["echo.say", "echo.write", "tonic.ask", "tonic.look"].map((t) => value(bound.mayWrite(t)))).toEqual([false, true, true, false]);
-    expect(errorOf(bound.mayWrite("echo.gone"))).toEqual({ type: "UnknownTool", detail: "echo.gone" });
-    expect(errorOf(bound.mayWrite("Echo.say")).type).toBe("InvalidName");
-    expect(errorOf(bound.mayWrite(1 as unknown as string)).type).toBe("MalformedInput");
+    expect(["echo.say", "echo.write", "tonic.ask", "tonic.look"].map((t) => value(bound.route(t)).may_write)).toEqual([false, true, true, false]);
   });
 
   it("issue claims for a call by Tool name, never with another Motif's Scopes", () => {

@@ -333,9 +333,9 @@ describe("every live Tool's class (D-404), so a new Tool's is seen in review", (
       const text = await (env[b] as { manifest(): Promise<string> }).manifest();
       expect(bound.acceptManifest(b, text).ok).toBe(true);
       for (const t of (JSON.parse(text) as { tools: { name: string }[] }).tools) {
-        const w = bound.mayWrite(t.name);
+        const w = bound.route(t.name);
         if (!w.ok) throw new Error(w.error.type);
-        (w.value ? writes : reads).push(t.name);
+        (w.value.may_write ? writes : reads).push(t.name);
       }
     }
     expect({ writes: writes.sort(), reads: reads.sort() }).toEqual({

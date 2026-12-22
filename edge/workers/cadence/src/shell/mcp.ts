@@ -279,8 +279,8 @@ export function createCadence(options: CadenceOptions): Cadence {
           log.motif = claims.value.audience;
           log.tool = message.toolName;
           // It can't fail for a Tool the check just matched; if it ever did, the cautious answer is a write.
-          const writes = view.routing.motifs.mayWrite(message.toolName);
-          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value }, mayWrite: !writes.ok || writes.value };
+          const routed = view.routing.motifs.route(message.toolName);
+          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value }, mayWrite: !routed.ok || routed.value.may_write };
           if (view.snapshot !== null) allowedBy = { policy: view.policy, version: view.snapshot.registry.version };
         }
       }

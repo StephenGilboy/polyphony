@@ -184,20 +184,6 @@ mod may_write {
             assert!(hinted(required, None, Some(true)).may_write(), "{required}");
         }
     }
-
-    #[test]
-    fn given_bound_motifs_when_asked_by_name_then_the_routed_tool_answers_and_an_unknown_one_is_unknown()
-     {
-        let motifs = bound();
-        assert_eq!(motifs.may_write(&tool("tonic.ask")), Ok(false));
-        assert_eq!(motifs.may_write(&tool("tonic.edit")), Ok(true));
-        for name in ["tonic.gone", "absent.ask"] {
-            assert_eq!(
-                motifs.may_write(&tool(name)),
-                Err(CounterpointError::UnknownTool(tool(name)))
-            );
-        }
-    }
 }
 
 // --------------------------------------------------------------- acceptance

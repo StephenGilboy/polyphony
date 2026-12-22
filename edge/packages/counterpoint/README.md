@@ -41,7 +41,7 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes
   only. A Tool behind a missing non-Public Scope answers `UnknownTool`
   (D-196).
-- **May write** (D-404): `BoundMotifs.mayWrite` says whether calling a Tool
+- **May write** (D-404): `may_write` in `BoundMotifs.route`'s answer says whether calling a Tool
   may change something: its `readOnlyHint`, then its `destructiveHint`, then
   its required Scope. Never an access rule.
 - **Motif health** (CTR-0007): `fold`, `judgeProbe`, `registryApply`,
