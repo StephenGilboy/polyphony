@@ -29,6 +29,7 @@ acceptance:
   - "PAGES is filled in staging and production from deploy config, and the deploy refuses a missing or malformed value before it changes anything; if the value is an Owner variable, the pre-flight names it"
   - "a staging live scenario asks for / and /index.md and finds a composed page: the spine with the MCP URL and the chat link, and a Panel, as its content under its source line or as its note; staging's home Page always holds one"
   - "Given readSource answering Lockdown on or unknown, a problem, or Fugue Disabled, or not answering in time (D-395), when a Page is composed, then none of the Page's own sections reach the composer, copies included"
+  - "after a week with PAGES on in staging, the PR notes hold how many composed pages showed the general line (D-395), out of all of them and by reason (lockdown_unknown, no_answer, bad_answer, problem), from Overture's log lines, and the count goes to Stephen, who said to revisit D-395 if it shows often"
 security:
   - "Given a home Page with Panels dropped for the Viewer, when / is asked for, then the answer is byte-identical to the same Page written without those Panels, and when nothing is left, byte-identical to the spine-only home"
   - "Given a slug outside Fugue's form (dots, slashes, encoded slashes, look-alike characters), when requested, then it is 404 before any read"
