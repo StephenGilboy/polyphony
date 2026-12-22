@@ -32,11 +32,12 @@ export function each<T>(v: unknown, read: (item: unknown) => T | null): T[] | nu
 /**
  * A Motif's text as one line: line breaks and tabs become spaces, and the
  * characters a reader can't see go: controls and bidi controls (config.ts's
- * list), and the invisible ones chat.js removes too.
+ * list), and the invisible ones chat.js removes too. Half a surrogate pair
+ * becomes U+FFFD first, or two halves could join into one of those later.
  */
 export function cleanText(s: string): string {
   let out = "";
-  for (const c of s.replace(/[\t\n\r\u2028\u2029]+/g, " ")) if (!unsafeChar(c.codePointAt(0) ?? 0)) out += c;
+  for (const c of s.toWellFormed().replace(/[\t\n\r\u2028\u2029]+/g, " ")) if (!unsafeChar(c.codePointAt(0) ?? 0)) out += c;
   return out.replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 }
 
