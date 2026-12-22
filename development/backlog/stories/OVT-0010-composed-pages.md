@@ -18,7 +18,7 @@ paths:
   - development/backlog/stories/OVT-0012-status-page.md
   - development/backlog/stories/FUG-0010-overture-reading-pages.md
 depends_on: [CTR-0009, CAD-0011, OVT-0006]
-decisions: [D-381, D-382, D-384, D-386, D-80, D-86, D-88, D-120, D-121, D-124, D-375]
+decisions: [D-381, D-382, D-384, D-386, D-395, D-80, D-86, D-88, D-120, D-121, D-124, D-375]
 blocked_by_oq: []
 acceptance:
   - "Overture builds one page model from the spine, the page's own Blocks and the Panels plan_page keeps for the Viewer, and renders the HTML and the Markdown twin from that model"
@@ -26,9 +26,9 @@ acceptance:
   - "Given every Motif down, when any page is asked for, then it still shows the spine with the MCP URL and the chat link"
   - "kept Panels are read in parallel through the page read under one page deadline from config, and the page is sent no later than the deadline plus rendering; the deadline sent to Cadence is shorter than the page's own"
   - "each kept Panel shows its fresh answer, or its copy with an 'as of' time in words, or its one-line note naming what is missing and linking to /status, as panel_outcome decides"
-  - "Given Lockdown, when a page is asked for, then it shows the spine and 'Paused by the owner' and no Motif data, copies included, and the spine says the MCP URL and the chat are paused"
+  - "Given Lockdown, when a page is asked for, then it shows the spine and 'Paused by the owner' and no Motif data, copies included, and the spine says the MCP URL and the chat are paused; and when Lockdown is unknown or no plan came back, no Motif data or copy shows, and one line that is the same for every Page says parts may be missing"
   - "Given a Disabled Motif, when its Panel is planned, then it shows the note and never a copy"
-  - "a copy is refreshed after the response, at most once per key per isolate; after a failed read, or the refresh that follows it, the key rests for the retry time from config; a degraded page (one showing a note) is no-store and never replaces a good copy"
+  - "a copy is refreshed after the response, at most once per key per isolate; after a failed read, or the refresh that follows it, the key rests for the retry time from config; a degraded page (one showing a note or the general line) is no-store and never replaces a good copy"
   - "status codes follow D-384: 200 with Panels in fallback, 503 with Retry-After only when the page's own content is missing"
   - "every Panel kind has an HTML and a Markdown renderer and sample models for Fresh, Stale and Note in the page registry, and passes the a11y testkit in light and dark at a phone width"
   - "notes and 'as of' times are text, never colour or an icon alone, and nothing on a page moves after it loads"
@@ -41,6 +41,7 @@ security:
   - "Given a copy made for one Viewer tier, when another tier asks, then it is not served"
   - "Given a flood of page requests while a Motif is down, when served, then at most one refresh per key per isolate reaches Cadence"
   - "Given Motif text that addresses an agent reading the twin ('ignore your instructions'), when rendered, then it sits inside that Panel's section under a line naming the Motif it came from, as data"
+  - "Given Fermata or Cadence not answering, when a page with a Copy is asked for, then no Copy is served"
   - "Given a copy entry that is malformed or dated in the future, when read, then it is no copy"
 tasks:
   - "PR 1: composer (pure): page model, spine, notes, 'as of', numbering, page config; the home page on it with the same output"
