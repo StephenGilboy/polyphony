@@ -16,6 +16,10 @@ export const TOOL_PHRASES: Readonly<Record<string, string>> = {
   "fugue.latest": "Looked up the latest posts",
   "fugue.read": "Read a post",
   "fugue.search": "Searched the posts",
+  "fugue.page": "Read a page",
+  "repertoire.themes": "Looked up the lessons library's themes",
+  "repertoire.search": "Searched {owner}'s lessons",
+  "repertoire.read": "Read a lesson",
   "echo.hello": "Said hello through the echo test",
   "echo.say": "Ran the echo test",
 };

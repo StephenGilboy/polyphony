@@ -81,6 +81,11 @@ pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
 pub const MAX_FORM_PROPOSALS: usize = 10;
 /// The most likely duplicates shown beside one Proposal (REP-0005).
 pub const MAX_LIKELY_DUPLICATES: usize = 3;
+/// How much of two Lessons' telling words must be shared before one is
+/// called a likely duplicate of the other, in percent of the shorter one's
+/// words (FU-865). The one place to tune it: higher warns less and misses
+/// more rewordings, lower warns more.
+pub const LIKELY_DUPLICATE_PERCENT: usize = 40;
 /// The most words from a Proposal's title one duplicate search uses.
 pub const MAX_DUPLICATE_WORDS: usize = 8;
 

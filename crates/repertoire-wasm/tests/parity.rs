@@ -698,18 +698,23 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
-                    t(json!([lesson_id(1)]).to_string()),
+                    t(json!([stored(1, "Baseline a check", Audience::Public, false)]).to_string()),
                     t("local"),
                 ],
             ),
             (
-                "a summary with four likely duplicates",
+                "a summary with four closest lessons",
                 "proposal_summary",
                 vec![
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
-                    t(json!([lesson_id(1), lesson_id(2), lesson_id(3), lesson_id(4)]).to_string()),
+                    t(json!(
+                        (1..=4)
+                            .map(|n| stored(n, "Public lesson", Audience::Public, false))
+                            .collect::<Vec<_>>()
+                    )
+                    .to_string()),
                     t("local"),
                 ],
             ),

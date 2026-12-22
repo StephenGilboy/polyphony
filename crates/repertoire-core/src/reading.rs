@@ -23,7 +23,9 @@ use crate::error::{RepertoireError, Rule};
 use crate::ids::{GroupId, LessonId};
 use crate::lesson::ApprovedText;
 use crate::lesson::{Date, Record};
-use crate::limits::{MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS, MAX_SEARCH_WORDS};
+use crate::limits::{
+    LIKELY_DUPLICATE_PERCENT, MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS, MAX_SEARCH_WORDS,
+};
 
 /// Who is asking: the public chat, the configured Owner, or else a
 /// Visitor with `groups`. `subject` comes from verified claims and `owner`
@@ -91,8 +93,8 @@ const COMMON_WORDS: &[&str] = &[
     "every", "only", "one", "out", "too", "use",
 ];
 
-/// The FTS5 MATCH string that finds a Proposal's likely duplicates
-/// (REP-0005): up to [`MAX_DUPLICATE_WORDS`] distinct words of three or
+/// The FTS5 MATCH string that finds the published Lessons closest to a
+/// Proposal, for [`split_closest`] to judge (REP-0005): up to [`MAX_DUPLICATE_WORDS`] distinct words of three or
 /// more letters or digits from its title, lower-cased and without the
 /// commonest words, and each of its Themes, every one a quoted FTS5 string
 /// joined by `OR`. Built only from the title's letters and digits and the
@@ -117,6 +119,75 @@ pub fn duplicate_words(text: &ApprovedText) -> SearchMatch {
         .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
         .collect();
     SearchMatch(quoted.join(" OR "))
+}
+
+/// The endings [`stem`] drops: the first that fits goes.
+const ENDINGS: &[&str] = &["ing", "ies", "es", "ed", "s", "ly"];
+
+/// A word without its commonest English ending, so "deploys" and "deployed"
+/// meet at "deploy". Rough on purpose: it only has to bring forms of one
+/// word together, and is never shown.
+fn stem(word: &str) -> String {
+    let keeps = |w: &&str| w.chars().count() >= 3;
+    let base = ENDINGS
+        .iter()
+        .find_map(|e| word.strip_suffix(e).filter(keeps))
+        .unwrap_or(word);
+    let bare = base.strip_suffix('e').filter(keeps).unwrap_or(base);
+    bare.to_owned()
+}
+
+/// The words that tell what a Lesson says: its title, What we learned and
+/// Applies when, without short and common words, by [`stem`]. What happened
+/// is left out: two Lessons can say the same thing about different events.
+fn telling_words(text: &ApprovedText) -> BTreeSet<String> {
+    [
+        text.title.as_str(),
+        text.what_we_learned.as_str(),
+        text.applies_when.as_str(),
+    ]
+    .iter()
+    .flat_map(|part| part.split(|c: char| !c.is_alphanumeric()))
+    .map(str::to_lowercase)
+    .filter(|w| w.chars().count() >= 3 && !COMMON_WORDS.contains(&w.as_str()))
+    .map(|w| stem(&w))
+    .collect()
+}
+
+/// Whether two texts share at least [`LIKELY_DUPLICATE_PERCENT`] of the
+/// shorter one's telling words.
+fn likely_duplicate(a: &ApprovedText, b: &ApprovedText) -> bool {
+    let (a, b) = (telling_words(a), telling_words(b));
+    let shorter = a.len().min(b.len());
+    shorter > 0 && a.intersection(&b).count() * 100 >= shorter * LIKELY_DUPLICATE_PERCENT
+}
+
+/// The published Lessons closest to a Proposal, told apart: those it likely
+/// repeats and the rest (FU-865). No Lesson is in both.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Closest {
+    /// Shares enough telling words to be a likely duplicate.
+    pub likely_duplicates: Vec<LessonId>,
+    /// Close by search only: worth a look, not a warning.
+    pub closest_lessons: Vec<LessonId>,
+}
+
+/// Splits the Lessons a [`duplicate_words`] search found, each list in the
+/// order given. A search match alone can be one shared word, so it is never
+/// called a duplicate; the words of both texts decide. A tombstone has no
+/// text and is in neither list.
+pub fn split_closest(text: &ApprovedText, found: &[&Record]) -> Closest {
+    let mut out = Closest::default();
+    for record in found {
+        if let Record::Published(lesson) = record {
+            if likely_duplicate(text, lesson.text()) {
+                out.likely_duplicates.push(record.id());
+            } else {
+                out.closest_lessons.push(record.id());
+            }
+        }
+    }
+    out
 }
 
 /// A stored Record's state, as the `lessons.state` column holds it.

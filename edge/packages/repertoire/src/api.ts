@@ -327,8 +327,9 @@ export function myProposal(stored: string, environment: EnvironmentWire): Result
 
 /**
  * A stored Proposal as the Owner's list shows it: no title, text or review
- * note. `duplicates` are up to three Lesson ids the Worker found with
- * `duplicateWords`, each once, in the order found.
+ * note. `duplicates` are the stored Records of up to three Lessons the
+ * Worker found with `duplicateWords`, each once, in the order found; the
+ * core splits them into likely duplicates and closest Lessons.
  */
 export function proposalSummary(
   config: string,
@@ -351,7 +352,7 @@ export function proposalSummary(
 }
 
 /**
- * The FTS5 MATCH string that finds a stored Proposal's likely duplicates:
+ * The FTS5 MATCH string that finds the Lessons closest to a stored Proposal:
  * words from its title and its Themes, each quoted, joined by `OR`. Bind it
  * as one parameter against the whole full-text table, `LIMIT 3`, ordered
  * by rank then id.

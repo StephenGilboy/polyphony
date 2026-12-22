@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "webworker"],
+    "types": ["node"],
+    // src/ runs under Node's type stripping too: the deploy reads copies (PR 6).
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    // The tests import the Workers' declarations, which resolve as a Worker does.
+    "customConditions": ["workerd"]
+  },
+  "include": ["src", "test", "*.config.ts"]
+}

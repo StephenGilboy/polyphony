@@ -325,7 +325,8 @@ Fugue's words (D-110 to D-119).
 | **Decline reason** | `DeclineReason` | Why the Owner declined a Proposal: `not_a_lesson`, `duplicate`, `not_shareable`, `wrong` or `not_now` (D-345). To change a Proposal's words, decline it `wrong` and import it again. |
 | **Approval form** | `ApprovalForm`, `approval_form` | The form the Owner answers in the client's own elicitation to approve up to ten Proposals: each one's exact text in the message (Evidence links as host and path, no scheme), and only choices as fields: publish (default no), the Audience (`public` or `owner`, the suggestion as default) and, for a flagged Proposal, the security tick (default no). No proposed text is a field (REP-0005). |
 | **Proposal framing** | `PROPOSAL_FRAMING`, `framed_proposal` | The fixed line that opens a Proposal given to a model, before its security flag, the proposer's review note labelled as theirs and the proposed text as labelled data (REP-0005). |
-| **Likely duplicates** | `duplicate_words`, `likely_duplicates` | Up to three published Lessons a Proposal may repeat, found by words from its title and its Themes; shown beside it in the Owner's list (REP-0005). |
+| **Likely duplicates** | `split_closest`, `likely_duplicates` | Of the closest Lessons to a Proposal, those whose title, What we learned and Applies when share at least `LIKELY_DUPLICATE_PERCENT` of the shorter one's telling words; shown beside it in the Owner's list (REP-0005, FU-865). |
+| **Closest Lessons** | `duplicate_words`, `closest_lessons` | Up to three published Lessons a search finds by words from a Proposal's title and its Themes. The Owner's list shows the likely duplicates apart and the rest under this name: worth a look, not a warning (FU-865). |
 | **Audience change** | `audience_change`, `rewiden`, `WidenForm` | Setting a published Lesson's Audience. Narrowing takes effect on the next call; widening needs the Owner to confirm the exact text again in a form, and is written only with that text's hash. A tombstone's Audience never changes (REP-0005). |
 | **Approval request** | `approval_requests` | The Worker's D1 row behind one approval or widening form: an opaque single-use handle (the form's requestState, no secret) bound to the Subject, Grant, Tool and the references with each stored Proposal's or Lesson's SHA-256, and an expiry. A retry is honoured only by claiming a live, unused row that matches (REP-0005). |
 | **Repertoire's Audit log** | `curation_log` | Repertoire's append-only record of the Owner's curation: each import, approval, decline, withdrawal and Audience set, with the Subject, Grant and request id from the verified claims and the reference or Lesson id. Storage refuses to update, replace or delete a row. Distinct from Fermata's Audit log (REP-0005). |
@@ -343,6 +344,17 @@ Fugue's words (D-110 to D-119).
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |
 | **Shelf** | `ShelfName` | A named private place for one project's Sketches. Every Shelf is the Owner's. |
 | **Sketch** | `Sketch`, `SketchRef` (`S-` and ten base32 characters) | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |
+
+## Recovery
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Store copy** | `CopyIndex`, `copyComponent` | One component's nightly copy of the stores it owns and the generated secrets its data needs: a sealed part for each, and a signed index that names them. Always "store copy" or "nightly copy" in full where Overture's Copy (D-384) could be meant (D-396). |
+| **Data set** | `setIdAt`, `KeptSet` | The Store copies asked for at one time, named by that time. Not Fermata's Backup set, which is ten codes. |
+| **Backup declaration** | `Declaration` | What a component says about its own data: what is copied, what is left out and why, and which stores may be empty in good health. |
+| **Recovery key** | `RecoveryRecipient` | A key that opens Store copies. The Owner holds one and GitHub the other; either is enough (D-397). |
+| **Usable copy** | `chooseCopy` | A Store copy whose index verifies, whose parts are all there, and which has no store empty that an older copy had data in, unless that store may be empty or the Owner chose to start it empty. Only the newest usable copy is ever restored (D-398). |
+| **Lost store** | `judgeStore` | A store that is empty and isn't the one the Store copy names. An empty store that is still the same one was emptied, and is left alone (D-398). |
 
 ## Process
 

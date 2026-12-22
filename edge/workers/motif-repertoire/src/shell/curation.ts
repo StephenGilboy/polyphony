@@ -56,7 +56,7 @@ import { contextFor, linkedRecords } from "./curation-context.ts";
 
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production), then its likely duplicates and flag,
+ * synthetic refused in production), then its closest Lessons and flag,
  * then the approval form's link check (CTR-0010's rule);
  * all of them stored in one guarded batch with a log row each, or none.
  */
@@ -76,15 +76,16 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     const words = duplicateWords(stored, ctx.environment);
     if (!words.ok) return failure(words.error);
     const duplicates = await ctx.store.duplicates(words.value.match);
-    const summary = proposalSummary(ctx.config, stored, linked.records, duplicates, ctx.environment);
+    const found = await ctx.store.recordsInOrder(duplicates);
+    const summary = proposalSummary(ctx.config, stored, linked.records, found, ctx.environment);
     if (!summary.ok) return failure(summary.error);
     // CTR-0010's form check, through the core's own form builder: a Proposal
     // that could never be shown in an approval form is refused now, not left
     // for the Owner to find only when approving.
     const form = approvalForm(ctx.config, [stored], linked.records, ctx.environment);
     if (!form.ok) return importFormRefused(i, form.error);
-    loaded += linked.records.length;
-    rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates: summary.value.likely_duplicates, day: dayOf(ctx.now) });
+    loaded += linked.records.length + found.length;
+    rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates, day: dayOf(ctx.now) });
     summaries.push(summary.value);
   }
   const written = await ctx.store.importProposals(rows, config.value.max_open_proposals, ctx.who);
@@ -103,9 +104,10 @@ async function proposalsTool(ctx: ToolContext, after: string | null, audiences: 
     if (duplicates === undefined) return STORED_ROW;
     const linked = await linkedRecords(ctx, row.stored, audiences);
     if (!linked.ok) return linked.out;
-    const summary = proposalSummary(ctx.config, row.stored, linked.records, duplicates, ctx.environment);
+    const found = await ctx.store.recordsInOrder(duplicates);
+    const summary = proposalSummary(ctx.config, row.stored, linked.records, found, ctx.environment);
     if (!summary.ok) return failure(summary.error);
-    loaded += linked.records.length;
+    loaded += linked.records.length + found.length;
     summaries.push(summary.value);
   }
   const next = rows.length > PROPOSALS_PAGE ? (page.at(-1)?.reference ?? null) : null;

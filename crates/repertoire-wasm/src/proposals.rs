@@ -10,7 +10,7 @@
 use repertoire_core::{
     Basis, ClientLabel, Date, Environment, LessonId, ProposalRef, Record, SourceLabel,
     StoredProposal, Theme, Title, check_proposal, deployable, read_stored_proposal,
-    security_change,
+    security_change, split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -20,8 +20,8 @@ use repertoire_core::limits::MAX_LIKELY_DUPLICATES;
 use crate::caps::fit;
 use crate::config::read as read_config;
 use crate::envelope::{BindingError, too_large};
-use crate::reading::records;
-use crate::wire::{context, environment, lesson_ids};
+use crate::reading::{records, records_as};
+use crate::wire::{context, environment};
 
 /// A new Proposal: the exact bytes to store, its reference and whether it
 /// touches a security control today.
@@ -67,9 +67,13 @@ pub struct ProposalSummary {
     pub proposed: Date,
     /// The core's `security_change` over this call's config and Records.
     pub security_change: bool,
-    /// Up to three published Lessons it may repeat, as the Worker found
-    /// them with `duplicate_words` (REP-0005), in that order.
+    /// The published Lessons it likely repeats: of the up to three the
+    /// Worker found with `duplicate_words`, those that share enough of its
+    /// telling words (FU-865), in the order found.
     pub likely_duplicates: Vec<LessonId>,
+    /// The rest of the Lessons found, in that order: the closest in the
+    /// library, with too little in common to call duplicates.
+    pub closest_lessons: Vec<LessonId>,
 }
 
 /// One stored Proposal, the exact bytes the core wrote as the argument
@@ -159,12 +163,13 @@ pub(crate) fn proposal_summary(
     let config = read_config(config, env)?;
     let stored = stored_proposal(stored, env)?;
     let records = records(stored_records, env)?;
-    let likely_duplicates = lesson_ids(duplicates, "duplicates")?;
-    if likely_duplicates.len() > MAX_LIKELY_DUPLICATES {
+    let found = records_as(duplicates, "duplicates", env)?;
+    if found.len() > MAX_LIKELY_DUPLICATES {
         return Err(too_large("duplicates"));
     }
     let refs: Vec<&Record> = records.iter().collect();
     let text = stored.proposal().text();
+    let closest = split_closest(text, &found.iter().collect::<Vec<_>>());
     Ok(ProposalSummary {
         reference: stored.reference(),
         themes: text.themes.clone(),
@@ -173,6 +178,7 @@ pub(crate) fn proposal_summary(
         client: stored.client().clone(),
         proposed: stored.proposed(),
         security_change: security_change(text, &config, &refs),
-        likely_duplicates,
+        likely_duplicates: closest.likely_duplicates,
+        closest_lessons: closest.closest_lessons,
     })
 }
