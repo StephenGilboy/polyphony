@@ -160,6 +160,9 @@ export function parseRecipients(text) {
   return Array.isArray(v) && v.length === 2 && holds("owner") && holds("github") ? v : null;
 }
 
+// The bootstrap alone keeps values that are there, so these need the runbook first.
+const WAY_OUT = "see development/runbooks/bootstrap.md, The recovery keys (D-397)";
+
 /**
  * What is wrong with an environment's backup variables, naming variables
  * only: they must read, and name every signer. With the signing root (the
@@ -168,15 +171,15 @@ export function parseRecipients(text) {
  */
 export function backupVariableProblems({ env, recipients, verifyingKeys, root }) {
   const problems = [];
-  if (parseRecipients(recipients) === null) problems.push(`${RECIPIENTS} doesn't read; run the bootstrap (D-397)`);
+  if (parseRecipients(recipients) === null) problems.push(`${RECIPIENTS} doesn't read; ${WAY_OUT}`);
   const keys = parseVerifyingKeys(verifyingKeys);
-  if (keys === null) return [...problems, `${VERIFYING_KEYS} doesn't read; run the bootstrap (D-397)`];
+  if (keys === null) return [...problems, `${VERIFYING_KEYS} doesn't read; ${WAY_OUT}`];
   const missing = SIGNERS.filter((c) => !keys.current.some((k) => k.component === c));
   if (missing.length) problems.push(`${VERIFYING_KEYS} has no key for ${missing.join(", ")}; run the bootstrap, which asks for the saved recovery key (D-397)`);
   if (root === undefined) return problems;
   if (!isSigningRoot(root)) return [...problems, SIGNING_ROOT_PROBLEM];
   const own = publicHalves(env, root);
   const wrong = keys.current.filter((k) => !own.some((o) => o.component === k.component && o.kid === k.kid && o.x === k.x));
-  if (wrong.length) problems.push(`${VERIFYING_KEYS} and ${SIGNING_ROOT} don't belong together (${wrong.map((k) => k.component).join(", ")}); run the bootstrap (D-397)`);
+  if (wrong.length) problems.push(`${VERIFYING_KEYS} and ${SIGNING_ROOT} don't belong together (${wrong.map((k) => k.component).join(", ")}); ${WAY_OUT}`);
   return problems;
 }

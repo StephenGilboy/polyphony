@@ -8,6 +8,7 @@ import { RECIPIENTS, RECOVERY_ENVIRONMENTS, RECOVERY_KEY, SIGNERS, SIGNING_ROOT,
 
 const NAMES = [RECOVERY_KEY, SIGNING_ROOT, RECIPIENTS, VERIFYING_KEYS];
 const TRIES = 3;
+const RUNBOOK = "development/runbooks/bootstrap.md, The recovery keys";
 /** The weekly drift job's copy of an environment's public halves. */
 export const driftCopy = (env) => `${env.toUpperCase()}_${VERIFYING_KEYS}`;
 
@@ -51,9 +52,11 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     const read = async (name, parse) => {
       if (!names.has(name)) return null;
       const v = parse(await gh.variableGet(env, name));
-      if (v === null) throw new Error(`${env}: ${name} doesn't read; nothing about its recovery keys was changed`);
+      if (v === null) throw new Error(`${env}: ${name} doesn't read; nothing about its recovery keys was changed (${RUNBOOK})`);
       return v;
     };
+    // drift's copy of the public halves: the only other thing a saved key can be checked against.
+    const readDrift = async () => ((await gh.variableNames("drift")).some((n) => n.toUpperCase() === driftCopy(env)) ? parseVerifyingKeys(await gh.variableGet("drift", driftCopy(env))) : null);
     const recipients = await read(RECIPIENTS, parseRecipients);
     const verifying = await read(VERIFYING_KEYS, parseVerifyingKeys);
     const secrets = [RECOVERY_KEY, SIGNING_ROOT].filter((n) => have[env].has(n));
@@ -65,6 +68,7 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
       continue;
     }
     let owner;
+    let accepted = [];
     if (secrets.length === 0 && !recipients && !verifying) {
       owner = makeIdentity();
       show(`${env}'s recovery key. Save it now in your password store as "Polyphony recovery key, ${env}". It opens every backup of ${env}, it is shown once, and it is stored nowhere else:\n  ${owner}`);
@@ -72,13 +76,18 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     } else {
       // An earlier run stopped part-way, or a new Worker signs copies now. Everything follows from the saved key.
       log(`${env} recovery keys: incomplete; your saved key finishes them`);
+      const halvesNow = verifying ?? (await readDrift());
+      accepted = halvesNow?.accepted ?? [];
+      // Without a recipient or a known signer's public half, any key would pass, and a wrong one would replace the root.
+      const known = halvesNow?.current.filter((k) => SIGNERS.includes(k.component)) ?? [];
+      if (!recipients && known.length === 0) throw new Error(`${env} recovery key: ${RECIPIENTS} and ${VERIFYING_KEYS} are gone, so a saved key can't be checked; nothing about it was changed (${RUNBOOK})`);
       const isSaved = (t) => {
         if (!isIdentity(t)) return false;
         if (recipients) return recipients.some((r) => r.recipient === recipientEntry("owner", t).recipient);
         const own = publicHalves(env, signingRootOf(env, t));
-        return !verifying?.current.some((k) => own.some((o) => o.component === k.component && o.x !== k.x));
+        return known.every((k) => own.some((o) => o.component === k.component && o.x === k.x));
       };
-      owner = await askForKey({ ask, log, env, accepts: isSaved, otherwise: "no key given matches what is stored; nothing about it was changed (development/runbooks/bootstrap.md, The recovery keys)" });
+      owner = await askForKey({ ask, log, env, accepts: isSaved, otherwise: `no key given matches what is stored; nothing about it was changed (${RUNBOOK})` });
     }
     const root = signingRootOf(env, owner);
     // The variable goes first, so a run that stops after it can still tell the saved key from another.
@@ -86,10 +95,15 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     const kept = have[env].has(RECOVERY_KEY) ? recipients?.find((r) => r.id.startsWith("github-")) : undefined;
     const identity = kept ? undefined : makeIdentity();
     const github = kept ?? recipientEntry("github", identity);
+    // GitHub's old key goes before the recipients that replace it: a run that stops in between must not look complete.
+    if (identity && have[env].has(RECOVERY_KEY)) {
+      await gh.deleteSecret(env, RECOVERY_KEY);
+      changed++;
+    }
     await setVariable(env, RECIPIENTS, JSON.stringify([recipientEntry("owner", owner), github]));
     await setSecret(env, SIGNING_ROOT, root);
     if (identity) await setSecret(env, RECOVERY_KEY, JSON.stringify({ current: { id: github.id, identity }, accepted: [] }));
-    const halves = JSON.stringify({ current: publicHalves(env, root), accepted: verifying?.accepted ?? [] });
+    const halves = JSON.stringify({ current: publicHalves(env, root), accepted });
     await setVariable(env, VERIFYING_KEYS, halves);
     await setVariable("drift", driftCopy(env), halves);
     log(`${env} recovery keys: yours checked, GitHub's stored (never shown); the next ${env} deploy gives each Worker its signing key (D-397)`);
