@@ -12,6 +12,7 @@
 // read from D1 before that.
 import {
   type DeclineReason,
+  type ProposalBeside,
   type WithdrawalReason,
   approvalForm,
   audienceChange,
@@ -54,37 +55,51 @@ import type { Audiences, NewProposal } from "./storage.ts";
 import { approveTool, widenTool } from "./approval.ts";
 import { contextFor, linkedRecords } from "./curation-context.ts";
 
+/** The others of `all` than the one at `i`: what the core compares its new Themes with. */
+function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[] {
+  return all.filter((_, n) => n !== i);
+}
+
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production), then its closest Lessons and flag,
- * then the approval form's link check (CTR-0010's rule);
+ * synthetic refused in production), and only once all pass, each one's
+ * closest Lessons, flag and new Themes (compared across the batch), then the
+ * approval form's link check (CTR-0010's rule);
  * all of them stored in one guarded batch with a log row each, or none.
  */
 async function importTool(ctx: ToolContext, texts: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
   const config = checkConfig(ctx.config, ctx.environment);
   if (!config.ok) return failure(config.error);
   if (texts.length > config.value.max_import_batch) return batchTooLarge(config.value.max_import_batch);
-  const rows: NewProposal[] = [];
-  const summaries: unknown[] = [];
-  let loaded = 0;
+  const batch: { stored: string; records: string[] }[] = [];
+  const beside: ProposalBeside[] = [];
   for (const [i, text] of texts.entries()) {
     const proposed = propose(ctx.config, text, [], contextFor(ctx));
     if (!proposed.ok) return importRefused(i, proposed.error);
     const stored = proposed.value.stored;
     const linked = await linkedRecords(ctx, stored, audiences);
     if (!linked.ok) return linked.out;
+    batch.push({ stored, records: linked.records });
+    beside.push([proposed.value.reference, linked.themes]);
+  }
+  const used = await ctx.store.usedThemes(audiences);
+  const rows: NewProposal[] = [];
+  const summaries: unknown[] = [];
+  let loaded = 0;
+  for (const [i, { stored, records }] of batch.entries()) {
     const words = duplicateWords(stored, ctx.environment);
     if (!words.ok) return failure(words.error);
     const duplicates = await ctx.store.duplicates(words.value.match);
     const found = await ctx.store.recordsInOrder(duplicates);
-    const summary = proposalSummary(ctx.config, stored, linked.records, found, ctx.environment);
+    const summary = proposalSummary(ctx.config, stored, records, found, used, othersThan(i, beside), ctx.environment);
     if (!summary.ok) return failure(summary.error);
     // CTR-0010's form check, through the core's own form builder: a Proposal
     // that could never be shown in an approval form is refused now, not left
-    // for the Owner to find only when approving.
-    const form = approvalForm(ctx.config, [stored], linked.records, ctx.environment);
+    // for the Owner to find only when approving. Only refusals are read, and
+    // the Theme marks can't cause one, so no Themes are passed.
+    const form = approvalForm(ctx.config, [stored], records, [], [], ctx.environment);
     if (!form.ok) return importFormRefused(i, form.error);
-    loaded += linked.records.length + found.length;
+    loaded += records.length + found.length;
     rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates, day: dayOf(ctx.now) });
     summaries.push(summary.value);
   }
@@ -93,21 +108,28 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   return importAnswer(summaries, loaded);
 }
 
-/** repertoire.proposals: one page of open Proposals as the core summarises them, never their text. */
+/** repertoire.proposals: one page of open Proposals as the core summarises them, never their text; new Themes are compared across the page. */
 async function proposalsTool(ctx: ToolContext, after: string | null, audiences: Audiences): Promise<ToolOutcome> {
   const rows = await ctx.store.openProposals(after, PROPOSALS_PAGE + 1);
   const page = rows.slice(0, PROPOSALS_PAGE);
-  const summaries: unknown[] = [];
-  let loaded = 0;
+  if (page.length === 0) return proposalsAnswer([], null, 0);
+  const read: { stored: string; records: string[]; found: string[] }[] = [];
+  const beside: ProposalBeside[] = [];
   for (const row of page) {
     const duplicates = storedDuplicates(row.duplicates);
     if (duplicates === undefined) return STORED_ROW;
     const linked = await linkedRecords(ctx, row.stored, audiences);
     if (!linked.ok) return linked.out;
-    const found = await ctx.store.recordsInOrder(duplicates);
-    const summary = proposalSummary(ctx.config, row.stored, linked.records, found, ctx.environment);
+    read.push({ stored: row.stored, records: linked.records, found: await ctx.store.recordsInOrder(duplicates) });
+    beside.push([row.reference, linked.themes]);
+  }
+  const used = await ctx.store.usedThemes(audiences);
+  const summaries: unknown[] = [];
+  let loaded = 0;
+  for (const [i, { stored, records, found }] of read.entries()) {
+    const summary = proposalSummary(ctx.config, stored, records, found, used, othersThan(i, beside), ctx.environment);
     if (!summary.ok) return failure(summary.error);
-    loaded += linked.records.length + found.length;
+    loaded += records.length + found.length;
     summaries.push(summary.value);
   }
   const next = rows.length > PROPOSALS_PAGE ? (page.at(-1)?.reference ?? null) : null;
@@ -120,7 +142,7 @@ async function proposalTool(ctx: ToolContext, reference: string, audiences: Audi
   if (stored === undefined) return outcome(NOT_OPEN, "not_open");
   const linked = await linkedRecords(ctx, stored, audiences);
   if (!linked.ok) return linked.out;
-  return proposalAnswer(framedProposal(ctx.config, stored, linked.records, ctx.environment), linked.records.length);
+  return proposalAnswer(framedProposal(ctx.config, stored, linked.records, await ctx.store.usedThemes(audiences), ctx.environment), linked.records.length);
 }
 
 /**
@@ -168,7 +190,8 @@ async function audienceSetTool(ctx: ToolContext, id: string, audience: string, a
   if (ctx.input.requestState !== null) return widenTool(ctx, id, audience, audiences, undefined);
   const read = await ctx.store.record(id, audiences);
   if (read === undefined) return outcome(NO_LESSON, "not_found");
-  const change = audienceChange(read, audience, ctx.environment);
+  // Only whether it narrows is read here; a widening form is made in approval.ts, with the public Themes.
+  const change = audienceChange(ctx.config, read, audience, [], ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "narrows") return widenTool(ctx, id, audience, audiences, read);
   if (!change.value.changed) return audienceAnswer(id, audience, false);
