@@ -24,6 +24,7 @@
 //      contacted for any of these;
 //   7. the shared callMotif, exactly as /mcp calls a Motif, but offering
 //      no forms: the chat can't show one (CAD-0012).
+// readPage (CAD-0011) is Overture's page read: other rules, in page_read.ts.
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -39,10 +40,11 @@ import { callMotif } from "./call_motif.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
 import { keysFor } from "./keys.ts";
 import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
-import { configFor } from "./mcp.ts";
+import { type WaitUntil, configFor } from "./mcp.ts";
 import { breakersFor, recordCall } from "./breakers.ts";
+import { askLockdown } from "./lockdown.ts";
+import { readPage } from "./page_read.ts";
 import { snapshotFor } from "./registry/snapshot.ts";
-import { within } from "./within.ts";
 
 export type PublicChatOptions = {
   /** The Motif (and Lockdown) timeout; MOTIF_TIMEOUT_MS otherwise. Tests shorten it. */
@@ -54,6 +56,8 @@ export type PublicChatCore = {
   status(env: Record<string, unknown>): Promise<string>;
   listTools(env: Record<string, unknown>): Promise<string>;
   callTool(env: Record<string, unknown>, tool: string, argsJson: string, requestId: string): Promise<string>;
+  /** A Page's Panels read for the public Viewer within `deadlineMs` (CAD-0011): PageReadAnswer as JSON. */
+  readPage(env: Record<string, unknown>, ctx: WaitUntil, blocksText: string, deadlineMs: number, requestId: string): Promise<string>;
 };
 
 type Refusal = { readonly outcome: CadenceOutcome; readonly reason: string };
@@ -74,15 +78,7 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
 
   /** Whether Lockdown is off, by Fermata's answer; anything else (no binding, a throw, a timeout, an odd answer) is closed. */
   async function lockdownOff(env: Record<string, unknown>): Promise<boolean> {
-    const fermata = env["FERMATA"] as { lockdownState?: unknown } | null | undefined;
-    if (fermata === null || fermata === undefined || typeof fermata.lockdownState !== "function") return false;
-    // Called as a method on the binding: an RPC stub turns any other property access (such as `.call`) into a remote path.
-    const binding = fermata as { lockdownState(): Promise<unknown> };
-    try {
-      return chatOpen(await within(Promise.resolve().then(() => binding.lockdownState()), timeoutMs, "lockdown"));
-    } catch {
-      return false;
-    }
+    return chatOpen(await askLockdown(env, timeoutMs));
   }
 
   /** Steps 2 to 4: environment and config, Lockdown, the chat Grant's limit. */
@@ -146,6 +142,10 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
       });
     },
 
+    async readPage(env, ctx, blocksText, deadlineMs, requestId) {
+      return JSON.stringify(await readPage(env, ctx, blocksText, deadlineMs, requestId, timeoutMs));
+    },
+
     async callTool(env, tool, argsJson, requestId) {
       const result = await logged<McpCallResult>(env, "tools/call", requestId, GENERIC_FAILURE, async (log, started) => {
         log.toolSent = true;
@@ -198,5 +198,8 @@ export class PublicChat extends WorkerEntrypoint<Record<string, unknown>> {
   }
   async callTool(tool: string, argsJson: string, requestId: string): Promise<string> {
     return core.callTool(this.env, tool, argsJson, requestId);
+  }
+  async readPage(blocksText: string, deadlineMs: number, requestId: string): Promise<string> {
+    return core.readPage(this.env, this.ctx, blocksText, deadlineMs, requestId);
   }
 }
