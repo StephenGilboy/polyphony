@@ -148,7 +148,7 @@ async function serve(blocks: readonly PageBlock[], reads: Readonly<Record<string
     return Promise.resolve(bytes({ lockdown: "off", plan: r.value, motifs: { fugue: over.state ?? "Online", tonic: "Online" }, panels }));
   };
   const input = { ...pageInput({ place, own: blocks.filter((b) => b.type === "own").map((_b, i) => own("motif", `o${i}`)), kinds: panelKinds([]) }) };
-  const page = await servePage({ readPage }, { input, blocksText: JSON.stringify({ place, blocks }), pages: PAGES, format: "markdown", hsts: true, startedMs: Date.now() }, (outcome, line) => logged.push({ outcome, line }));
+  const page = await servePage({ readPage }, { input, blocksText: JSON.stringify({ place, blocks }), pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: Date.now() }, (outcome, line) => logged.push({ outcome, line }));
   const { outcome, line } = logged[0] ?? {};
   return { page, outcome, reason: line?.reason, status: line?.status, lines: logged.length };
 }
@@ -201,7 +201,7 @@ describe("given a Page with Panels", () => {
     const from = Date.now();
     const page = await servePage(
       { readPage: () => new Promise<never>(() => undefined) },
-      { input: pageInput({ kinds: panelKinds([]) }), blocksText: "{}", pages: PAGES, format: "markdown", hsts: true, startedMs: from - PAGES.pageDeadlineMs + 100 },
+      { input: pageInput({ kinds: panelKinds([]) }), blocksText: "{}", pages: PAGES, environment: "local", origin: "https://site.example", format: "markdown", hsts: true, startedMs: from - PAGES.pageDeadlineMs + 100 },
       (_outcome, line) => reasons.push(line.reason),
     );
     expect(Date.now() - from).toBeLessThan(1_000);
