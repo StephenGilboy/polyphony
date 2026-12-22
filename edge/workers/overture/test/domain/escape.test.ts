@@ -22,6 +22,7 @@ describe("security: given text with markup", () => {
   it("then a bare address is left as it is, unless a `<` follows it, whose escape a reader would take into the address", () => {
     expect(markdownText("https://example.com/a and www.example.com")).toBe("https://example.com/a and www.example.com");
     expect(markdownText("https://example.com/a<b>, www.example.com<b>")).toBe("https\\://example.com/a\\<b\\>, www\\.example.com\\<b\\>");
+    expect(markdownText("https://example.com/\u00a0<b>")).toBe("https\\://example.com/\u00a0\\<b\\>");
   });
 
   it("then a long text without spaces is escaped in one pass", () => {

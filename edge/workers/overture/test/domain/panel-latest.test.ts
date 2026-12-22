@@ -152,6 +152,7 @@ describe("security: given a link in a Motif's text (D-375)", () => {
   it.each([
     ["its own address", "https://example.com/a", '<a href="https://example.com/a">https://example.com/a</a>'],
     ["its host", "example.com", '<a href="https://example.com/a">example.com</a>'],
+    ["its own address in capitals", "HTTPS://EXAMPLE.COM/a", '<a href="https://example.com/a">HTTPS://EXAMPLE.COM/a</a>'],
     ["nothing to read", " \u200b", '<a href="https://example.com/a">example.com</a>'],
     ["an address on another host", "https://bank.example", '<a href="https://example.com/a">https://bank.example</a> (example.com)'],
   ])("then a live link whose words are %s shows its host once", (_, words, shown) => {
@@ -214,6 +215,21 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
     expect(twin("https://evil.example", { kind: "code", text: "<b>" })).toBe("https\\://evil.example`<b>`");
     const label = compose(latest(note(paragraph({ kind: "link", content: [text("https://x.example<b y=>")], url: "https://example.com/a" })))).md;
     expect(label).toContain("[https\\://x.example\\<b y=\\>](https://example.com/a)");
+  });
+
+  it("then a bare address cut over neighbouring texts is escaped as if it were whole", () => {
+    type Part = string | { kind: "emphasis"; content: ReturnType<typeof text>[] };
+    const twin = (...content: readonly Part[]) => compose(latest(note(paragraph(...content)))).md.split("\n\n").at(-1);
+    expect(twin("https:", "//evil.example<b y=>")).toBe("https\\://evil.example\\<b y=\\>");
+    expect(twin("www", ".evil.example<img src=x y=>")).toBe("www\\.evil.example\\<img src=x y=\\>");
+    expect(twin("https:", "\u200b", "//evil.example<b y=>")).toBe("https\\://evil.example\\<b y=\\>");
+    expect(twin("https:/", "/evil.example")).toBe("https\\://evil.example");
+    expect(twin("ww", "w", ".evil.example")).toBe("www\\.evil.example");
+    expect(twin("a ", { kind: "emphasis", content: [text("https:"), text("\u200b"), text("//evil.example<b y=>")] })).toBe("a *https\\://evil.example\\<b y=\\>*");
+  });
+
+  it("then code is fenced by more backticks than its longest run, wherever that run is", () => {
+    expect(compose(latest(note(paragraph({ kind: "code", text: "a```b`c" })))).md).toContain("````a```b`c````");
   });
 
   it("then two code spans side by side are one, so nothing in the second is read as Markdown", () => {
