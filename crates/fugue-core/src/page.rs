@@ -151,9 +151,20 @@ fn panel_rule(why: PanelBlockRefusal) -> Rule {
     }
 }
 
+/// What a Panel Block of a kind this list doesn't have does to its Page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnknownKinds {
+    /// The Page is refused: drafts, publishing and the Owner Tools.
+    Refused,
+    /// The Panel is left out and the rest is read: a Page already
+    /// published, whose kind a rollback took from the list (D-402).
+    LeftOut,
+}
+
 /// A Panel Block `{"kind": "panel", "panel": <kind>, "args": {...}}`,
-/// checked against the shipped vocabulary.
-fn read_panel(p: &mut Problems, v: &J, path: &str) -> Option<PageItem> {
+/// checked against the shipped vocabulary; none if it is refused, or left
+/// out.
+fn read_panel(p: &mut Problems, v: &J, path: &str, unknown: UnknownKinds) -> Option<PageItem> {
     let o = json::object(p, v, path, &["kind", "panel", "args"], &[])?;
     let kind = json::string(p, o.get("panel")?, &field(path, "panel"))?;
     let args = to_value(o.get("args")?);
@@ -165,7 +176,10 @@ fn read_panel(p: &mut Problems, v: &J, path: &str) -> Option<PageItem> {
         return refuse(p, Rule::UnknownPanelKind);
     };
     let Some(k) = vocabulary.kind(kind) else {
-        return refuse(p, Rule::UnknownPanelKind);
+        return match unknown {
+            UnknownKinds::Refused => refuse(p, Rule::UnknownPanelKind),
+            UnknownKinds::LeftOut => None,
+        };
     };
     if k.is_page_source() {
         return refuse(p, Rule::PanelSource);
@@ -188,7 +202,7 @@ fn kind_of(v: &J) -> Option<&str> {
     })
 }
 
-fn page_items(p: &mut Problems, v: &J) -> Option<Vec<PageItem>> {
+fn page_items(p: &mut Problems, v: &J, unknown: UnknownKinds) -> Option<Vec<PageItem>> {
     let items = json::array(p, v, "$.blocks", MAX_BLOCKS)?;
     if items.is_empty() {
         p.push(FugueError::new("$.blocks", Rule::TooFew));
@@ -201,7 +215,7 @@ fn page_items(p: &mut Problems, v: &J) -> Option<Vec<PageItem>> {
         let at = index("$.blocks", i);
         match kind_of(item) {
             Some("panel") => {
-                if let Some(panel) = read_panel(p, item, &at) {
+                if let Some(panel) = read_panel(p, item, &at, unknown) {
                     out.push(panel);
                 }
             }
@@ -225,9 +239,13 @@ fn page_items(p: &mut Problems, v: &J) -> Option<Vec<PageItem>> {
 /// Checks a Page document: its fields, each Block by the Post's rules (no
 /// Poll or Prompt), and each Panel Block against Counterpoint's closed list.
 pub fn check_page(bytes: &[u8]) -> Result<SitePage, Vec<FugueError>> {
+    read_page(bytes, UnknownKinds::Refused)
+}
+
+fn read_page(bytes: &[u8], unknown: UnknownKinds) -> Result<SitePage, Vec<FugueError>> {
     let root = json::read(bytes, MAX_PAGE_BYTES)?;
     let mut p = Problems::new();
-    let page = page_fields(&mut p, &root);
+    let page = page_fields(&mut p, &root, unknown);
     match page {
         Some(page) if p.is_empty() => {
             // Counterpoint's own check over the Page Blocks as planned, so a
@@ -253,7 +271,7 @@ fn counterpoint_refusal(e: &CounterpointError) -> FugueError {
     }
 }
 
-fn page_fields(p: &mut Problems, root: &J) -> Option<SitePage> {
+fn page_fields(p: &mut Problems, root: &J, unknown: UnknownKinds) -> Option<SitePage> {
     let o = json::object(
         p,
         root,
@@ -292,7 +310,7 @@ fn page_fields(p: &mut Problems, root: &J) -> Option<SitePage> {
         .and_then(|v| json::int(p, v, "$.revision", 1, MAX_REVISION))
         .and_then(|n| u64::try_from(n).ok())
         .map(Revision::new);
-    let blocks = o.get("blocks").and_then(|v| page_items(p, v));
+    let blocks = o.get("blocks").and_then(|v| page_items(p, v, unknown));
     Some(SitePage {
         slug: slug?,
         title: title?,
@@ -406,11 +424,33 @@ pub fn stored_page_version(
     version: &ContentHash,
     bytes: &[u8],
 ) -> Result<SitePage, Vec<FugueError>> {
+    stored_version(slug, version, bytes, UnknownKinds::Refused)
+}
+
+/// As [`stored_page_version`], for readers: a Panel of a kind this list
+/// doesn't have is left out, as D-382 says for unknown kinds, and the rest
+/// is served. Every other rule holds. Without this a rollback that takes a
+/// kind from the list would make a published Page not found.
+pub(crate) fn served_page_version(
+    slug: &PostSlug,
+    version: &ContentHash,
+    bytes: &[u8],
+) -> Result<SitePage, Vec<FugueError>> {
+    stored_version(slug, version, bytes, UnknownKinds::LeftOut)
+}
+
+fn stored_version(
+    slug: &PostSlug,
+    version: &ContentHash,
+    bytes: &[u8],
+    unknown: UnknownKinds,
+) -> Result<SitePage, Vec<FugueError>> {
     let one = |e: FugueError| vec![no_sample(e)];
     if &ContentHash::of(bytes) != version {
         return Err(one(FugueError::new("$", Rule::HashMismatch)));
     }
-    let page = check_page(bytes).map_err(|v| v.into_iter().map(no_sample).collect::<Vec<_>>())?;
+    let page =
+        read_page(bytes, unknown).map_err(|v| v.into_iter().map(no_sample).collect::<Vec<_>>())?;
     if page.slug() != slug {
         return Err(one(FugueError::new("$.slug", Rule::SlugMismatch)));
     }
