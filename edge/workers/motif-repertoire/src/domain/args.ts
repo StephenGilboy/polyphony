@@ -50,19 +50,12 @@ export const MAX_WORD_BYTES = 32;
 export const MAX_APPROVE = 10;
 
 /**
- * A non-empty list of distinct well-formed strings. Which are Themes is the
- * core's vocabulary's to say (tools.ts, knownThemes), so distinct and known
- * also bounds the list to the vocabulary's size; the 64 KiB argument bound
- * holds it until then.
+ * The most Themes one search filters by, and the longest one read. Bounds on
+ * the work, not a check of what a Theme is: no Theme is longer, and one no
+ * Lesson the caller may see has finds nothing, like any unused word (D-401).
  */
-function themeList(v: unknown): v is string[] {
-  return (
-    Array.isArray(v) &&
-    v.length > 0 &&
-    v.every((t) => typeof t === "string" && t.isWellFormed()) &&
-    new Set(v).size === v.length
-  );
-}
+export const MAX_FILTER_THEMES = 64;
+export const MAX_FILTER_THEME_BYTES = 64;
 
 /** A well-formed string of at most `max` UTF-8 bytes (no cap known: refused). */
 function fits(v: unknown, max: number | undefined): v is string {
@@ -92,7 +85,7 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
       const themes = Object.hasOwn(args, "themes") ? args["themes"] : undefined;
       if (!members(args, ["words", "themes"], ["words"]) || !fits(words, caps.words)) return { ok: false };
       if (themes === undefined) return { ok: true, value: { tool, words, themes: null } };
-      return themeList(themes) ? { ok: true, value: { tool, words, themes } } : { ok: false };
+      return stringList(themes, 1, MAX_FILTER_THEMES, MAX_FILTER_THEME_BYTES, true) ? { ok: true, value: { tool, words, themes } } : { ok: false };
     }
     case TOOL_READ: {
       const id = args["id"];

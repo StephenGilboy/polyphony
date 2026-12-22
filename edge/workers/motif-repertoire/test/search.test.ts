@@ -48,8 +48,12 @@ describe("repertoire.search", () => {
     expect(body<Page>(await call(TOOL_SEARCH, { words: "gate", themes: ["merging"] })).found).toEqual([]);
   });
 
-  it("given an unknown Theme, then invalid_arguments", async () => {
-    expect(await call(TOOL_SEARCH, { words: "gate", themes: ["not-a-theme"] })).toEqual(INVALID);
+  it("given a Theme no Lesson the caller may see has, then the empty page, whether or not the config names it (REP-0014)", async () => {
+    await lesson({ n: 1, audience: "public", title: "Gate", themes: ["ci"] });
+    const empty = await call(TOOL_SEARCH, { words: "nothingmatches" });
+    expect(body<Page>(empty).found).toEqual([]);
+    for (const theme of ["merging", "not-a-theme", "Not A Theme"]) expect(await call(TOOL_SEARCH, { words: "gate", themes: [theme] }), theme).toEqual(empty);
+    expect(body<Page>(await call(TOOL_SEARCH, { words: "gate", themes: ["not-a-theme", "ci"] })).found).toHaveLength(1);
   });
 
   it("given a withdrawn Lesson, then it is never a search hit", async () => {

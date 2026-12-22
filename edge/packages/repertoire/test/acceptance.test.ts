@@ -79,7 +79,7 @@ describe("the package's public surface", () => {
     const answers = [
       repertoire.limits(),
       repertoire.checkConfig(CONFIG, LOCAL),
-      repertoire.themes(CONFIG, LOCAL),
+      repertoire.themes(CONFIG, [], LOCAL),
       repertoire.lessons(CHAT, IDS, RECORDS, TODAY, LOCAL),
       repertoire.lookup(CHAT, IDS[0] ?? "", RECORDS, LOCAL),
       repertoire.searchWords("gate baseline"),

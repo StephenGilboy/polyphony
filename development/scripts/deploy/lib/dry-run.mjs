@@ -8,6 +8,7 @@
 // secrets planned, writing nothing.
 import { CLAIMS_SEED, manifestProblems, planGenerated, rowIn } from "./generated.mjs";
 import { CLAIMS_SEED_STAND_IN } from "./config.mjs";
+import { REPERTOIRE_CONFIG_VAR } from "../../environments/lib/repertoire.mjs";
 import { storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 
@@ -19,11 +20,11 @@ const STAND_IN = {
   kv: "0".repeat(32),
 };
 /**
- * Stand-ins for production's five secrets the dry run reads, before the
+ * Stand-ins for production's secrets the dry run reads, before the
  * approval (D-373): production-plan holds none of them, so the dry run reads
  * these in their place. Well-formed (readDeployConfig and planGenerated read
  * them), never a sample value (SAMPLE_DEPLOY_CONFIG's are refused), never in a
- * filled config (the fill takes none of the five) and never written: their
+ * filled config (the fill takes none of them) and never written: their
  * generated values are dropped with the rest. Each is named in the run's
  * lines; the real ones are checked after the approval, in production.
  */
@@ -34,10 +35,24 @@ export const SECRET_STAND_INS = Object.freeze({
   POLYPHONY_ACCESS_OWNER_IDENTITY: "stand-in.access@dry-run.invalid",
   // D-388: production's claims seed, 32 fixed bytes, so the claims pair is planned by name only.
   [CLAIMS_SEED]: CLAIMS_SEED_STAND_IN,
+  // D-400: Repertoire's Library config. Not marked synthetic (the core refuses that in production), with one
+  // made-up private term (an empty list is refused there). Its term is never sent to ::add-mask::: a masked
+  // word in production-plan can drop the job's outputs (FU-638).
+  [REPERTOIRE_CONFIG_VAR]: JSON.stringify({
+    themes: ["dry-run-stand-in"],
+    security_themes: [],
+    source_labels: ["Dry run stand-in"],
+    evidence_hosts: ["dry-run.invalid"],
+    private_terms: ["dry-run-stand-in-term"],
+    shelf_expiry_days: 90,
+    max_open_proposals: 25,
+    max_import_batch: 10,
+    approval_expiry_minutes: 15,
+  }),
 });
 
 /**
- * env with SECRET_STAND_INS in place of the five secrets, for the dry run
+ * env with SECRET_STAND_INS in place of those secrets, for the dry run
  * before approval -> { vars, lines, problems }. A real value already set is a
  * problem: production-plan must hold none of them.
  */

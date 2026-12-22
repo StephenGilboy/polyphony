@@ -5,7 +5,7 @@ import { limits, themes } from "@polyphony/repertoire";
 
 export default {
   async fetch(request: Request): Promise<Response> {
-    const r = themes(await request.text(), "production");
+    const r = themes(await request.text(), [], "production");
     return Response.json({ ok: r.ok, caps: Object.keys(limits().bytes).length });
   },
 };
