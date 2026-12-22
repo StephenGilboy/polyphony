@@ -39,6 +39,7 @@ Make every Post a page people can share and search engines can find, and make an
 
 ## Notes
 - 2026-12-19 (D-381, D-382): these pages are built on OVT-0010's composer, with `fugue.latest` and `fugue.read` as Panel kinds read through CAD-0011's page read (which replaces FUG-0012's read-only reader), and they fail by parts as D-384 says.
+- 2026-12-22 (OVT-0010, closes FU-352): the Markdown twins are written by Overture, from the same checked model as the HTML. Fugue sends no Markdown for them, and `textMarkdown` isn't used. This story gives a Post's title in `fugue.latest` its link.
 
 ## Out of scope
 The chat's send card form for Responses (FU-171's Overture side, with the OVT chat stories), Cloudflare zone bot settings (FUG-0011).
