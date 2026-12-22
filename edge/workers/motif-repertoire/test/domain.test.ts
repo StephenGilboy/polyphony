@@ -51,6 +51,12 @@ describe("manifest", () => {
     }
   });
 
+  it("says that repertoire.import is safe to repeat and where the ones already open are listed (FU-881)", () => {
+    const text = repertoireManifest(CONTRACT_VERSION).tools.find((t) => t.name === TOOL_IMPORT)?.description;
+    expect(text).toContain("Safe to repeat");
+    expect(text).toContain("already_open");
+  });
+
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
     const [themes, search, read] = repertoireManifest(CONTRACT_VERSION).tools;
     expect(themes?.description).toBe(THEMES_DESCRIPTION);
