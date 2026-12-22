@@ -940,7 +940,7 @@ security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vo
             refused) grep -q "POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses max_import_batch" <<<"$out" || { show "$out"; fail "not named"; } ;;
             no-seed-theme) grep -q 'POLYPHONY_REPERTOIRE_CONFIG lacks the Theme "testing", which staging'"'"'s seed uses' <<<"$out" || { show "$out"; fail "not named"; } ;;
         esac
-        if grep -v -- '--dry-run' "$FAKE_PNPM_LOG" | grep -q "argv=exec wrangler \(deploy\|secret\|d1 migrations\) "; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was migrated, given a secret or deployed"; fi
+        if grep -q "argv=exec wrangler \(deploy\|secret\|d1 migrations\) " < <(grep -v -- '--dry-run' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was migrated, given a secret or deployed"; fi
         if grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "the seed was written"; fi
         no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
     done
@@ -1178,7 +1178,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     local repertoire_check repertoire_deploy
     repertoire_check="$(grep -n "argv=exec wrangler d1 execute DB .*workers/motif-repertoire/" "$FAKE_PNPM_LOG" | tail -1 | cut -d: -f1)"
     repertoire_deploy="$(grep -m1 -n "argv=exec wrangler deploy --env staging .*workers/motif-repertoire/" "$FAKE_PNPM_LOG" | cut -d: -f1)"
-    [[ -n "$repertoire_deploy" ]] && (( repertoire_check < first_deploy )) || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire wasn't deployed, or its storage check ran after a deploy"; }
+    if [[ -z "$repertoire_deploy" ]] || (( repertoire_check >= first_deploy )); then show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire wasn't deployed, or its storage check ran after a deploy"; fi
     grep -q "motif-repertoire: deployed ${SHA_NEW:0:12}; generated REPERTOIRE_CONFIG, CADENCE_VERIFYING_KEYS$" <<<"$out" || { show "$out"; fail "Repertoire's line missing, or not with its two secrets"; }
     grep -q "\"database_id\": \"$REPERTOIRE_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Repertoire's D1 id wasn't filled from staging's storage output"
     then_ "the workers step judged the job's own Library config and put it, composed with the content licence, as Repertoire's secret (cli.mjs passes it to the deploy)"
