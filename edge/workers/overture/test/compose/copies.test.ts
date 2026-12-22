@@ -30,6 +30,8 @@ const answered = (...lines: string[]): Got => ({ read: { type: "answered", items
 const failed = (code: string): Got => ({ read: { type: "failed" }, code });
 type Call = { readonly deadlineMs: number; readonly kinds: string[]; readonly read: string[] };
 
+const never = () => new Promise<never>(() => undefined);
+
 let worlds = 0;
 
 /** One isolate, data centre and Cadence of a test's own. */
@@ -89,7 +91,6 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
   return w;
 }
 
-const never = () => new Promise<never>(() => undefined);
 afterEach(() => vi.restoreAllMocks());
 
 describe("given a Panel with no Copy", () => {
@@ -223,6 +224,7 @@ describe("security: given the Owner's stop switches and a fresh Copy", () => {
     ["Lockdown on", (w) => (w.lockdown = "on"), "Paused by the owner"],
     ["Lockdown unknown", (w) => (w.lockdown = "unknown"), LINE],
     ["Cadence failing", (w) => (w.cadence = () => Promise.reject(new Error("down"))), LINE],
+    ["Cadence silent", (w) => (w.cadence = never), LINE],
     ["Cadence unable to plan", (w) => (w.cadence = () => Promise.resolve(new TextEncoder().encode('{"lockdown":"off","problem":"unavailable"}'))), LINE],
     ["the Motif Disabled", (w) => (w.state = "Disabled"), "Latest can't load right now."],
   ])("then with %s no Copy shows, and it shows again after", async (_, stop, says) => {
