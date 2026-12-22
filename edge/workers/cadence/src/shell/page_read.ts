@@ -14,11 +14,14 @@
 //      Motif contacted; so does no usable snapshot;
 //   4. Counterpoint's planPage: a Panel the Viewer can't see is absent from
 //      everything below, the answer and the log;
-//   5. each kept Panel's Copy key; Panels with the same key share one read;
+//   5. each kept Panel's Copy key; Panels with the same key share one read,
+//      and one whose key Overture says it holds fresh isn't read at all. A
+//      key that matches no kept Panel changes nothing;
 //   6. at most MAX_PAGE_READS reads, in the Page's order;
 //   7. the page's own limit (one count, only when a read is left to make),
 //      then the claim keys: a refusal fails the reads, not the page;
-//   8. the reads, in parallel: chatCheckCall, the Motif, checkPanelAnswer.
+//   8. the reads, in parallel: chatCheckCall, the Motif, checkPanelAnswer;
+//   9. the values, in the Page's order, up to MAX_PAGE_ANSWER_BYTES.
 //
 // The breaker /mcp shares (D-394): once the reads settle, each Motif gets at
 // most one record, an answer if any came, else one thrown call. A timeout is
@@ -29,14 +32,16 @@
 // or how many Panels were left out.
 import { type CallFailure, type MotifState, type PagePlan, type PanelRead, type Registry, chatModelScopes, copyKey, planPage } from "@polyphony/counterpoint";
 import { chatRequestId } from "../domain/chat.ts";
-import { MAX_PAGE_READS } from "../domain/limits.ts";
+import { MAX_PAGE_ANSWER_BYTES, MAX_PAGE_READS } from "../domain/limits.ts";
 import {
   PAGE_GRANT,
   type PageReadAnswer,
   type PanelReadAnswer,
   type ReadEnd,
   type ReadOutcome,
+  areFreshKeys,
   blocksRefused,
+  capValues,
   isDeadline,
   lockdownAnswer,
   motifOfTool,
@@ -71,13 +76,13 @@ type Page = {
   readonly left: () => number;
 };
 
-export async function readPage(env: Env, ctx: WaitUntil, blocksText: unknown, deadlineMs: unknown, requestId: unknown, ceilingMs: number): Promise<PageReadAnswer> {
+export async function readPage(env: Env, ctx: WaitUntil, blocksText: unknown, deadlineMs: unknown, freshKeys: unknown, requestId: unknown, ceilingMs: number): Promise<PageReadAnswer> {
   const started = Date.now();
   const log = newRequestLog(chatRequestId(requestId, () => crypto.randomUUID()), "page");
   log.method = "page-read";
   let answer: PageReadAnswer;
   try {
-    answer = await pageRead(env, ctx, blocksText, deadlineMs, ceilingMs, started, log);
+    answer = await pageRead(env, ctx, blocksText, deadlineMs, freshKeys, ceilingMs, started, log);
   } catch (e) {
     log.outcome = "internal";
     log.reason = "exception";
@@ -90,13 +95,13 @@ export async function readPage(env: Env, ctx: WaitUntil, blocksText: unknown, de
   return answer;
 }
 
-async function pageRead(env: Env, ctx: WaitUntil, blocksText: unknown, deadlineMs: unknown, ceilingMs: number, started: number, log: RequestLog): Promise<PageReadAnswer> {
+async function pageRead(env: Env, ctx: WaitUntil, blocksText: unknown, deadlineMs: unknown, freshKeys: unknown, ceilingMs: number, started: number, log: RequestLog): Promise<PageReadAnswer> {
   const refuse = <A extends PageReadAnswer>(answer: A, reason: string, outcome: CadenceOutcome = "refused"): A => {
     log.outcome = outcome;
     log.reason = reason;
     return answer;
   };
-  if (typeof blocksText !== "string" || !isDeadline(deadlineMs)) return refuse({ problem: "bad_request" }, "arguments");
+  if (typeof blocksText !== "string" || !isDeadline(deadlineMs) || !areFreshKeys(freshKeys)) return refuse({ problem: "bad_request" }, "arguments");
   const endsAt = started + Math.min(deadlineMs, ceilingMs);
   const left = () => Math.max(0, endsAt - Date.now());
 
@@ -124,9 +129,13 @@ async function pageRead(env: Env, ctx: WaitUntil, blocksText: unknown, deadlineM
   }
   const { kept, reads, motifs } = readsOf(plan.value, snapshot.registry);
   const page: Page = { env, issuer: config.value.issuer, requestId: log.request_id, view: { ...view, snapshot }, left };
-  const outcomes = await readAll(page, config.value, reads, log);
-  const overCeiling = readResultOf({ end: "over_ceiling" });
-  const panels = kept.map(({ section, key }): PanelReadAnswer => ({ section, key, ...(outcomes.get(key) ?? overCeiling) }));
+  const fresh = new Set(freshKeys);
+  const outcomes = await readAll(page, config.value, new Map([...reads].filter(([key]) => !fresh.has(key))), log);
+  const [freshCopy, overCeiling] = [readResultOf({ end: "fresh_copy" }), readResultOf({ end: "over_ceiling" })];
+  const all = kept.map(({ key }) => (fresh.has(key) ? freshCopy : (outcomes.get(key) ?? overCeiling)));
+  const capped = capValues(all, MAX_PAGE_ANSWER_BYTES);
+  if (capped.some((o) => o.code === "page_too_large")) log.reason = "page_too_large";
+  const panels = kept.map(({ section, key }, i): PanelReadAnswer => ({ section, key, ...(capped[i] as ReadOutcome) }));
   return { lockdown, plan: plan.value, motifs, panels };
 }
 

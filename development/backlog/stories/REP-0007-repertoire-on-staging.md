@@ -10,6 +10,10 @@ model_tier: top
 paths:
   - edge/workers/motif-repertoire/wrangler.jsonc
   - edge/workers/cadence/wrangler.jsonc
+  - edge/workers/cadence/vitest.config.ts
+  - edge/workers/cadence/test/**
+  - development/live/tonic/index.mjs
+  - development/live/README.md
   - infra/**
   - .github/workflows/deploy.yml
   - development/scripts/bootstrap/**

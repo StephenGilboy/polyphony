@@ -1,6 +1,6 @@
 // Run by the "production" project: the Worker as wrangler.jsonc's
 // env.production configures it. Unlike the template's Motifs, Repertoire
-// serves production (REP-0003), held from the deploy by held.json; the core
+// serves production (REP-0003), kept off its deploy by staging-only.json; the core
 // refuses a synthetic Library config there, so the test config is refused.
 import { describe, expect, it } from "vitest";
 import { TOOL_IMPORT, TOOL_THEMES } from "../../src/domain/manifest.ts";

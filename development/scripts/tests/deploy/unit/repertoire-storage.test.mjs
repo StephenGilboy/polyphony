@@ -47,15 +47,16 @@ function sqlite() {
 
 const lists = () => ["staging-only.json", "held.json"].map((f) => JSON.parse(readFileSync(join(REPO, "development/scripts/deploy", f), "utf8")));
 
-test("given the repo, staging prepares held Repertoire's storage and deploys it nowhere; only staging's root declares its D1", () => {
+test("given the repo, staging deploys Repertoire (so its migrations, storage check and seed run as a deployed Worker's) and production doesn't; only staging's root declares its D1", () => {
   const [list, held] = lists();
   const all = readdirSync(join(REPO, "edge/workers"));
   const staging = componentsFor("staging", all, list, held);
-  assert.deepEqual(staging.prepare, [REPERTOIRE]);
-  assert.ok(!staging.components.includes(REPERTOIRE));
+  assert.deepEqual(staging.prepare, []);
+  assert.ok(staging.components.includes(REPERTOIRE));
   const production = componentsFor("production", all, list, held);
   assert.deepEqual(production.prepare, []);
   assert.ok(!production.components.includes(REPERTOIRE));
+  assert.ok(production.stagingOnly.includes(REPERTOIRE));
   assert.match(readFileSync(join(REPO, "infra/roots/staging/terraform.tfvars"), "utf8"), /^ {2}repertoire = \{ d1 = true \}$/m);
   assert.doesNotMatch(readFileSync(join(REPO, "infra/roots/production/terraform.tfvars"), "utf8"), /repertoire/);
 });

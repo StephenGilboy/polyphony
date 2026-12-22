@@ -13,8 +13,9 @@ export const STORAGE_ID_RE: { readonly d1: RegExp; readonly kv: RegExp };
 export function idPlaceholder(component: string, kind: "d1" | "kv", env: string): string;
 export function lifetimesProblem(raw: string | undefined): string | null;
 export const ACCESS_CLIENT_ID_RE: RegExp;
-export function checkWorker(component: string, config: unknown): { findings: Finding[]; refs: unknown[]; namespaces: unknown[] };
-export function checkAll(workers: { file: string; component: string; config: unknown }[]): (Finding & { file: string })[];
+/** stagingOnly: the components staging-only.json keeps off production; a binding to one may be left out there (REP-0007). */
+export function checkWorker(component: string, config: unknown, stagingOnly?: readonly string[]): { findings: Finding[]; refs: unknown[]; namespaces: unknown[] };
+export function checkAll(workers: { file: string; component: string; config: unknown }[], stagingOnly?: readonly string[]): (Finding & { file: string })[];
 export function deployConfigFor(
   component: string,
   env: string,
