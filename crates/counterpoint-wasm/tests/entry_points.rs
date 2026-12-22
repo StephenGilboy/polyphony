@@ -525,6 +525,13 @@ mod entry_points {
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
         );
 
+        assert_eq!(ok(&bound.may_write("echo.say")), json!(false));
+        assert_eq!(
+            err(&bound.may_write("tonic.ask")),
+            json!({"type": "UnknownTool", "detail": "tonic.ask"})
+        );
+        assert_eq!(err_type(&bound.may_write("Echo.say")), "InvalidName");
+
         let seen = ok(&bound.visible_tools("echo:read"));
         assert_eq!(seen.as_array().unwrap().len(), 1);
 

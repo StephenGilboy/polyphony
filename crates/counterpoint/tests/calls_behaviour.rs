@@ -126,6 +126,80 @@ mod helpers {
     }
 }
 
+// --------------------------------------------------------------- may write
+
+/// CAD-0013, D-404: which Tools may change something.
+#[cfg(test)]
+mod may_write {
+    use super::*;
+    use counterpoint::ToolAnnotations;
+
+    fn hinted(required: &str, read_only: Option<bool>, destructive: Option<bool>) -> ToolSpec {
+        spec("fugue.act", required, "A tool.")
+            .with_annotations(ToolAnnotations::new(read_only, destructive, None, None).unwrap())
+    }
+
+    #[test]
+    fn given_no_hints_when_asked_then_the_required_scopes_effect_decides_and_an_unlisted_scope_writes()
+     {
+        for (required, writes) in [
+            ("fugue:read", false),
+            ("fugue:write", true),
+            ("fugue:unlisted", true),
+        ] {
+            assert_eq!(
+                spec("fugue.act", required, "A tool.").may_write(),
+                writes,
+                "{required}"
+            );
+            assert_eq!(
+                hinted(required, None, None).may_write(),
+                writes,
+                "{required}, empty annotations"
+            );
+            assert_eq!(
+                hinted(required, None, Some(false)).may_write(),
+                writes,
+                "{required}, not destructive"
+            );
+        }
+    }
+
+    #[test]
+    fn given_hints_when_asked_then_read_only_decides_before_destructive_and_both_before_the_scope()
+    {
+        for required in ["fugue:read", "fugue:write", "fugue:unlisted"] {
+            for destructive in [None, Some(false)] {
+                assert!(
+                    !hinted(required, Some(true), destructive).may_write(),
+                    "{required} {destructive:?}"
+                );
+            }
+            for destructive in [None, Some(true), Some(false)] {
+                assert!(
+                    hinted(required, Some(false), destructive).may_write(),
+                    "{required} {destructive:?}"
+                );
+            }
+            assert!(hinted(required, None, Some(true)).may_write(), "{required}");
+        }
+    }
+
+    #[test]
+    fn given_bound_motifs_when_asked_by_name_then_the_routed_tool_answers_and_an_unknown_one_is_unknown()
+     {
+        let motifs = bound();
+        assert_eq!(motifs.may_write(&tool("tonic.ask")), Ok(false));
+        assert_eq!(motifs.may_write(&tool("tonic.edit")), Ok(true));
+        for name in ["tonic.gone", "absent.ask"] {
+            assert_eq!(
+                motifs.may_write(&tool(name)),
+                Err(CounterpointError::UnknownTool(tool(name)))
+            );
+        }
+    }
+}
+
 // --------------------------------------------------------------- acceptance
 
 #[cfg(test)]
