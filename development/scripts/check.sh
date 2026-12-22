@@ -807,6 +807,18 @@ suites_planned() {
     done
 }
 
+# Fails, naming it, if a suite the plan names has no expected unit: the count
+# check compares two lists, so it can't miss a suite that neither holds.
+suites_plan_held() {
+    local expected u bad=0 files=()
+    expected="$(suites_expected)" || { echo "could not list the expected units"; return 1; }
+    while read -r _ u _; do files+=("$u"); done <<<"$expected"
+    for u in "${AFFECTED_SUITES[@]}"; do
+        contains "$u" "${files[@]}" || { echo "the plan names a suite with no units: $u"; bad=1; }
+    done
+    return "$bad"
+}
+
 # The lanes' callback: runs one unit.
 run_suite_unit() {
     case "$1" in
@@ -841,6 +853,7 @@ step_suites() {
     # check.sh's suites step on fixtures) must never inherit it.
     local part="${GATE_SUITES_PART:-}"
     unset GATE_SUITES_PART
+    if ((${#AFFECTED_SUITES[@]} > 0)); then suites_plan_held || return 1; fi
     units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
     units="$(suites_planned <<<"$units")"
     [[ -n "$units" ]] || { echo "the suites hold no units to run"; return 1; }

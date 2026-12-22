@@ -456,8 +456,11 @@ def edge_manifests(root: Path, tracked: list[str]) -> dict[str, dict]:
 def load_workspace(root: Path, metadata_file: str | None, with_reads: bool) -> Workspace:
     tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
     ws = Workspace()
-    # From the directory, as check.sh lists them, so the two agree.
-    ws.suites = {p.relative_to(root / SUITES).as_posix() for p in (root / SUITES).glob("*/*.test.sh")}
+    # From the directory, as check.sh lists them: files, none of them hidden.
+    ws.suites = {
+        p.relative_to(root / SUITES).as_posix()
+        for p in (root / SUITES).glob("[!.]*/[!.]*.test.sh") if p.is_file()
+    }
     add_edge(ws, edge_manifests(root, tracked))
     if metadata_file:
         meta = json.loads(Path(metadata_file).read_text())
