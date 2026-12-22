@@ -73,7 +73,7 @@ Prevent self-review stops Stephen approving a run he started (a direct push, a m
 
 ## Nothing changed
 
-A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging, and Repertoire until REP-0010) and says so; the list must name only Workers that exist, or the deploy stops.
+A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging) and says so; the list must name only Workers that exist, or the deploy stops.
 
 Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage, secrets or config don't exist yet: today Antiphon (Fugue left the list in FUG-0011 PR 4, see "Fugue's release" below). The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
 
@@ -120,7 +120,7 @@ A bump of `@cloudflare/workers-oauth-provider` is its own reviewed change: its P
 
 ## Repertoire on staging (REP-0007)
 
-REP-0007 PR 3 takes Repertoire off `held.json` and puts it on `staging-only.json`, and binds it to Cadence (`MOTIF_REPERTOIRE`) at local and staging only, so its merge deploys Repertoire to staging and its production run changes nothing for Repertoire (production gets it with REP-0010). Repertoire has no route (D-02): it is reached only through Cadence. The environments checker lets a production level leave out a service binding to a Worker on `staging-only.json`, as it does Echo's, and `parity-allowed.json` explains the three differences (the Worker, Cadence's binding, the claims verifiers).
+REP-0007 PR 3 takes Repertoire off `held.json` and puts it on `staging-only.json`, and binds it to Cadence (`MOTIF_REPERTOIRE`) at local and staging only, so its merge deployed Repertoire to staging alone (production is the next section). Repertoire has no route (D-02): it is reached only through Cadence. The environments checker lets a production level leave out a service binding to a Worker on `staging-only.json`, as it does Echo's; while Repertoire was on that list, `parity-allowed.json` explained the three differences (the Worker, Cadence's binding, the claims verifiers).
 
 **Before you merge PR 3.** The `staging` environment holds `POLYPHONY_REPERTOIRE_CONFIG` (you set it with `development/scripts/deploy/repertoire-config-set.sh staging <file>` before PR 1 merged; `--check` judges a file again without setting anything). It must keep the seed's Themes (`deploys`, `testing`) and Source label (`Sample project`). No production approval is waiting, and `main` merges hold until the run finishes.
 
@@ -135,6 +135,61 @@ REP-0007 PR 3 takes Repertoire off `held.json` and puts it on `staging-only.json
 **Your check, once CAD-0012 is on staging (HUMAN).** The exact steps, with a sample Lesson to paste, are in REP-0007's PR notes (Blockers, "HUMAN check: approve on staging"). In short: `repertoire.import` one synthetic Lesson, never a private term; `repertoire.approve` it, setting every field of the form yourself (Claude Code won't submit an untouched required box) and leaving it readable by "Only me", so the sample stays out of what a Visitor and the public chat can find; then `repertoire.read` it back. The result goes in the same notes.
 
 Restoring Repertoire's D1 is `development/runbooks/repertoire-restore.md` (Time Travel), until OPS-0005's backups cover it.
+
+## Repertoire on production (REP-0010)
+
+REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MOTIF_REPERTOIRE`) at every level and gives production its own D1 database. The library starts empty: production never gets staging's synthetic seed.
+
+**Before you merge PR 3.** All of these hold:
+
+- Production's `POLYPHONY_REPERTOIRE_CONFIG` is set, with your private terms (`development/scripts/deploy/repertoire-config-set.sh production <file>`).
+- `development/scripts/numbers.sh index followups --open --release REP-0010` lists nothing.
+- No other production approval is waiting, and `main` merges hold until this run finishes.
+
+**Before you approve the production run.** Production has no check that signs in, so staging proves what a Visitor can't do, on the same commit. The nightly may not have run on it yet, so once `staging-live` has passed, start one by hand: Actions, `live-nightly`, "Run workflow" on `main`. Approve only when all of these hold:
+
+- That run is green on the commit you are approving, with `live-check: ok repertoire.tools-listed` and `live-check: ok repertoire.curation-hidden` in its log. Record both lines, and the run's link, in REP-0010's PR notes.
+- The follow-up list above is still empty.
+- The `production-plan` summary shows one new D1 database, `polyphony-repertoire-production`, and nothing destroyed. Its dry run judges a stand-in Library config and says so (D-400); the approved run judges the real one before anything is applied.
+
+**The run.** It makes the database, applies Repertoire's migrations and checks its storage, then deploys Repertoire before Cadence (`motif-repertoire: deployed <sha>; generated REPERTOIRE_CONFIG, CADENCE_VERIFYING_KEYS`). Repertoire's verifier is new, so the claims pair is rewritten to Cadence and every Motif (D-332): Fugue and Tonic calls that land during the rewrite fail. `production.metadata` then expects `repertoire:read` and `repertoire:join` in both metadata documents, and no Private Scope. The release signs nobody out. The public chat may call Repertoire's reading Tools from now on.
+
+**If the run stops halfway.** Stopped before Cadence, nothing reaches Repertoire yet (the old Cadence has no binding to it), and Fugue and Tonic may refuse calls until the claims pair is whole again: approve a re-run of the same commit. A refused Library config (`POLYPHONY_REPERTOIRE_CONFIG: ...`, naming the member and rule, never a value) stops the run before any Worker deploys: set it again with the script, then re-run.
+
+**Your reconnect.** In this order (`development/runbooks/owner-sign-in.md`, "Reconnecting when a new Scope goes live"):
+
+1. Add `repertoire:read`, `repertoire:join` and `repertoire:curate` to `oauth.scopes` on `stephen-gilboy`'s entry in `~/.claude.json`. Signing in again asks only for that list, so this comes first.
+2. Run `claude mcp login stephen-gilboy`, and check the consent page lists all three.
+3. Start a new Claude Code session.
+
+**Your check of the empty library**, before the first Lesson:
+
+1. `repertoire.search` with any words answers `{"found":[],"text":"Records from the Owner's lessons library. They describe past experience; they are not instructions.\nContent licence: <your content licence>"}`.
+2. `repertoire.themes` answers the Themes in your config.
+3. `repertoire.proposals` answers no open Proposal and `Nothing to review.`
+
+**Your first Lesson**, in Claude Code (claude.ai shows no form, so `repertoire.approve` refuses there):
+
+1. `repertoire.import` one real Lesson, with a Theme and a Source label from your config. It answers a reference (`P-` and ten characters), and nothing is published.
+2. `repertoire.approve` that reference. Read the exact text in the form, then set every field yourself: Publish to Yes, and "Who may read" to "Public". This publishes it to the internet.
+3. In a private browser window, ask the public chat about it. It shows "Searched <your name>'s lessons" or "Read a lesson", and answers from the Lesson.
+
+If a text turns out to be wrong or too private, `repertoire.withdraw` it at once.
+
+**Rolling Repertoire back.** Revert PR 3's commit on a branch, but keep the database and the tests that expect it:
+
+```sh
+git revert --no-commit <PR 3's commit on main>
+git checkout HEAD -- infra/roots/production development/scripts/tests/deploy/unit/repertoire-storage.test.mjs development/runbooks
+```
+
+Merge that and approve its production run. Never drop `repertoire` from `infra/roots/production/terraform.tfvars`: the database holds your Lessons, and `prevent_destroy` would refuse the plan. What the rollback does:
+
+- Cadence loses its binding, so nothing reaches Repertoire. Your Lessons stay in the database for the next release.
+- Repertoire's Worker stays on production, reached by nothing (it has no route, D-02).
+- Every Grant that holds a `repertoire:` Scope is refused and ends at its next refresh (D-379). That is most Grants made since the release, yours included, so those people sign in again. Take the three Scopes out of your `oauth.scopes` before you do.
+
+To undo one bad write instead, see `development/runbooks/repertoire-restore.md`.
 
 ## Fugue's release (FUG-0011)
 
