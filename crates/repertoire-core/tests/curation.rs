@@ -528,7 +528,7 @@ mod closeness {
             "when releasing",
         );
         let b = text(
-            "Deploying tests",
+            "deploying TESTS",
             "Another tale.",
             "Cache clears",
             "when released",

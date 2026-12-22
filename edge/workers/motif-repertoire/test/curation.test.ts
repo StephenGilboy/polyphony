@@ -128,12 +128,15 @@ describe("repertoire.import", () => {
     for (const id of s?.likely_duplicates ?? []) expect([owners.id, ...pub.map((l) => l.id)]).toContain(id);
   });
 
-  it("given a Lesson about something else that shares one search word, then it is a closest Lesson, never a likely duplicate (FU-865)", async () => {
+  it("given a Lesson about something else that shares one search word, then it is a closest Lesson, never a likely duplicate, at import and in the list (FU-865)", async () => {
     const same = await lesson({ n: 1, audience: "public", title: "Write the answer first", learned: "Write each expected answer down." });
     const other = await lesson({ n: 2, audience: "owner", title: "Run the slow checks daily", learned: "Slow suites cost merges." });
     const [s] = await imported([importText({ title: "Write each expected answer before a run", learned: "Expected answers come first.", applies: "when a person runs a trial", themes: ["ci"] })]);
     expect(s?.likely_duplicates).toEqual([same.id]);
     expect(s?.closest_lessons).toEqual([other.id]);
+    const [listed] = body<{ open: Summary[] }>(await curate(TOOL_PROPOSALS, {})).open;
+    expect(listed?.likely_duplicates).toEqual([same.id]);
+    expect(listed?.closest_lessons).toEqual([other.id]);
   });
 
   it("flags a Proposal touching a security control: its security-change flag is the core's", async () => {
