@@ -180,6 +180,26 @@ describe("repertoire.import, repeated (FU-881)", () => {
     expect(await logSince(mark)).toHaveLength(2);
   });
 
+  it("given the repeat arrives and finishes while the first call is still working, then the first call's late write stores and logs nothing", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((done) => (release = done));
+    const slow: D1Database = {
+      prepare: (sql: string) => DB.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        await held;
+        return DB.batch(statements);
+      },
+    };
+    const row = (reference: string) => ({ reference, stored: JSON.stringify({ reference, proposal: { title: "one" } }), ...NEW });
+    const mark = await logMark();
+    const first = new RepertoireStore(slow).importProposals([row("P-aaaaaaaaaa")], 200, WHO);
+    expect(await store.importProposals([row("P-bbbbbbbbbb")], 200, WHO)).toEqual(["P-bbbbbbbbbb"]);
+    release();
+    expect(await first).toEqual(["P-bbbbbbbbbb"]);
+    expect((await proposalRows()).map((p) => p.reference)).toEqual(["P-bbbbbbbbbb"]);
+    expect((await logSince(mark)).map((l) => l.target)).toEqual(["P-bbbbbbbbbb"]);
+  });
+
   it("given a first call cut off inside its write, then it stored nothing, and the repeat stores every Proposal once", async () => {
     // The second row's reference is taken, so the batch fails after the first row's insert.
     await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES ('P-taken00000', '{}', 0, '[]', 'declined', 'wrong', '2026-12-21')").bind().run();
