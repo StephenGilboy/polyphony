@@ -102,6 +102,15 @@ gate
 expect_seen '"mode": "full"'
 expect_out "local-gate: custom-full "
 
+scenario "a plan that names suites is a targeted run, in the first line and the summary"
+world targeted 'import sys, json
+open(sys.argv[sys.argv.index("--out") + 1], "w").write(json.dumps({"mode": "affected", "crates": [], "edge": [], "paths": [], "suites": ["x/x.test.sh"], "release": False}))'
+change development/backlog/notes.md more
+gate
+expect_out "local-gate: targeted run: suites x/x.test.sh"
+expect_seen '"suites"'
+expect_out "local-gate: custom-targeted "
+
 scenario "--full runs everything with no plan, whatever the change"
 world full
 change development/backlog/notes.md more
