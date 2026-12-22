@@ -81,7 +81,7 @@ describe("given a visitor opens /privacy", () => {
     // FER-0010 (FU-642): the Grants page's Forget me, linked, and what it does.
     expect(sectionOf(h, "Deleting your data")).toContain("press Forget me there: every connection is revoked and your email address is deleted at once");
     expect(h).toContain('<a href="https://example.com/oauth/grants">Grants page</a>');
-    expect(markdown({ live: EVERY })).toContain("[Grants page](https://example.com/oauth/grants)");
+    expect(markdown({ live: EVERY })).toContain("[Grants page](https://example.com/oauth/grants) and press");
     expect(sectionOf(h, "Request logs")).toContain(`up to ${REQUEST_LOG_DAYS} days`);
     expect(sectionOf(h, "Contact")).toContain("Jurisdiction: Example Country");
     expect(h).toContain('<a href="https://example.com/contact">https://example.com/contact</a>');

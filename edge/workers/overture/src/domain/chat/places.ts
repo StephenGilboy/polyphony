@@ -34,3 +34,20 @@ export function linkPlaces(config: SiteConfig): LinkPlace[] {
   }
   return out;
 }
+
+/**
+ * Whether a parsed URL is one of `places`. The same rule as chat.js's
+ * `linkAllowed`, which runs in the browser and can't be imported here; both
+ * are tested over one table (test/fixtures/links.ts).
+ */
+export function linkAllowed(u: URL, places: readonly LinkPlace[]): boolean {
+  if (u.protocol !== "https:" || u.username !== "" || u.password !== "") return false;
+  return places.some((p) => {
+    if (p.origin !== u.origin) return false;
+    if (p.prefix === null) return true;
+    if (p.prefix === "") return false;
+    if (u.pathname === p.prefix) return true;
+    if (p.exact === true) return false;
+    return u.pathname.startsWith(p.prefix.endsWith("/") ? p.prefix : `${p.prefix}/`);
+  });
+}

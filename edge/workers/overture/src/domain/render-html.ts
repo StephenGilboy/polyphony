@@ -12,9 +12,14 @@ function inline(parts: readonly Inline[]): string {
     .map((p) => {
       switch (p.kind) {
         case "text":
+        case "words":
           return html(p.text);
         case "strong":
           return `<strong>${html(p.text)}</strong>`;
+        case "styled":
+          return `<${p.tag}>${inline(p.content)}</${p.tag}>`;
+        case "code":
+          return `<code>${html(p.text)}</code>`;
         case "page":
           return `<a href="${attr(p.path)}">${html(p.label)}</a>`;
         case "link": {
@@ -36,6 +41,8 @@ function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
       return `<p${b.role === undefined ? "" : ` class="${b.role}"`}>${inline(b.inline)}</p>`;
+    case "heading":
+      return `<h${b.level}>${inline(b.inline)}</h${b.level}>`;
     case "list":
       return `<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>`;
     case "steps":
@@ -141,7 +148,7 @@ function picker(model: PageView): string {
   return ['<div class="accent-picker" id="accent-picker" role="group" aria-labelledby="accent-label" hidden>', '<p id="accent-label">Accent</p>', ...choices, "</div>"].join("\n");
 }
 
-/** The Home page (the registry's render for "/"). */
+/** The Home page, from its config. */
 export function renderHtml(model: HomePage): string {
   return renderPage(homeView(model));
 }

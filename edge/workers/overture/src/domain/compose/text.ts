@@ -1,0 +1,139 @@
+// A Motif's words as Blocks for both renderers (OVT-0010). Pure. Fugue sends
+// its Text Blocks as a checked tree; it is checked again here, because what
+// crosses a binding is only claimed to have its type. Null always means "not
+// that shape", which the composer takes for a failed read. Nothing here
+// escapes: each renderer does that for its own output.
+import { type LinkPlace, linkAllowed } from "../chat/places.ts";
+import { unsafeChar } from "../config.ts";
+import type { Block, Inline } from "../home.ts";
+import { dayOf } from "./as-of.ts";
+
+/** Deeper than Fugue ever nests (4); past it the tree is refused, not walked. */
+const MAX_DEPTH = 8;
+/** The highest heading a Text may hold (`##`; Fugue keeps level 1 for the title). */
+const TOP_LEVEL = 2;
+
+export type Fields = Readonly<Record<string, unknown>>;
+
+export const fields = (v: unknown): Fields | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : null);
+
+/** Each item through `read`; null if `v` isn't a list or any item isn't the shape. */
+export function each<T>(v: unknown, read: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: T[] = [];
+  for (const item of v) {
+    const one = read(item);
+    if (one === null) return null;
+    out.push(one);
+  }
+  return out;
+}
+
+/**
+ * A Motif's text as one line: line breaks and tabs become spaces, and the
+ * characters a reader can't see go: controls and bidi controls (config.ts's
+ * list), and the invisible ones chat.js removes too.
+ */
+export function cleanText(s: string): string {
+  let out = "";
+  for (const c of s.replace(/[\t\n\r\u2028\u2029]+/g, " ")) if (!unsafeChar(c.codePointAt(0) ?? 0)) out += c;
+  return out.replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+}
+
+/** Text a Motif wrote, already cleaned. */
+export const words = (text: string): Inline => ({ kind: "words", text });
+
+/** One line of text with something in it to read. */
+export function line(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = cleanText(v).trim();
+  return t === "" ? null : t;
+}
+
+/** A Motif's UTC time, `2026-12-12T09:30:00Z`, as its day in words. */
+export function day(v: unknown): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v)) return null;
+  const d = new Date(v);
+  // The round trip refuses a day the month doesn't have, which Date would move to the next month.
+  return Number.isNaN(d.getTime()) || d.toISOString() !== v.replace("Z", ".000Z") ? null : dayOf(d);
+}
+
+/** What the content says, without its marks. */
+const plain = (content: readonly Inline[]): string => content.map((i) => (i.kind === "styled" ? plain(i.content) : "text" in i ? i.text : i.label)).join("");
+
+/** Whether words already show the host an address goes to: they are that host, or an address on it. */
+const showsHost = (words: string, host: string) => words === host || /^https?:\/\/([^/?#\s]*)/i.exec(words)?.[1]?.toLowerCase() === host;
+
+/** A link: live only at a D-375 place; anywhere else, only its words. Either way with the real host beside them, unless they show it. */
+function link(label: string, raw: string, places: readonly LinkPlace[]): Inline[] {
+  const u = URL.canParse(raw) ? new URL(raw) : null;
+  if (u === null || u.host === "") return [words(label)];
+  const shown = label.trim() === "" ? u.host : label;
+  const host = showsHost(shown, u.host) ? "" : ` (${u.host})`;
+  // An address with a hidden character in it is never live: what shows must be where it goes.
+  if (cleanText(raw) !== raw || !linkAllowed(u, places)) return [words(`${shown}${host}`)];
+  return [{ kind: "link", label: shown, href: u.href }, words(host)];
+}
+
+function inlines(v: unknown, places: readonly LinkPlace[], depth: number): Inline[] | null {
+  if (depth > MAX_DEPTH) return null;
+  return each(v, (item): Inline[] | null => {
+    const f = fields(item);
+    switch (f?.kind) {
+      case "text":
+        return typeof f.text === "string" ? [words(cleanText(f.text))] : null;
+      case "code":
+        return typeof f.text === "string" ? [{ kind: "code", text: cleanText(f.text) }] : null;
+      case "soft_break":
+        return [words(" ")];
+      case "emphasis":
+      case "strong": {
+        const content = inlines(f.content, places, depth + 1);
+        return content === null ? null : [{ kind: "styled", tag: f.kind === "strong" ? "strong" : "em", content }];
+      }
+      case "link": {
+        const content = inlines(f.content, places, depth + 1);
+        return content === null || typeof f.url !== "string" ? null : link(plain(content), f.url, places);
+      }
+      default:
+        return null;
+    }
+  })
+    ?.flat()
+    .filter((i) => plain([i]) !== "") ?? null;
+}
+
+const says = (content: readonly Inline[]) => plain(content).trim() !== "";
+
+/**
+ * A Text Block's nodes as Blocks under a heading of level `under`. Its own
+ * headings move below that one and never skip a level, so the page's outline
+ * stays whole whatever level the author started at.
+ */
+export function textBlocks(v: unknown, places: readonly LinkPlace[], under: 2 | 3): Block[] | null {
+  let last: number = under;
+  const blocks = each(fields(v)?.nodes, (node): Block[] | null => {
+    const f = fields(node);
+    switch (f?.kind) {
+      case "paragraph": {
+        const inline = inlines(f.content, places, 0);
+        return inline === null ? null : says(inline) ? [{ kind: "paragraph", inline }] : [];
+      }
+      case "heading": {
+        const inline = inlines(f.content, places, 0);
+        if (inline === null || typeof f.level !== "number" || !Number.isInteger(f.level) || f.level < 1) return null;
+        if (!says(inline)) return [];
+        last = Math.min(6, last + 1, under + 1 + Math.max(0, f.level - TOP_LEVEL));
+        return [{ kind: "heading", level: last as 3 | 4 | 5 | 6, inline }];
+      }
+      case "list": {
+        const items = each(f.items, (i) => inlines(i, places, 0))?.filter(says);
+        if (items === undefined || typeof f.ordered !== "boolean") return null;
+        return items.length === 0 ? [] : [{ kind: f.ordered ? "steps" : "list", items }];
+      }
+      default:
+        return null;
+    }
+  });
+  return blocks === null ? null : blocks.flat();
+}

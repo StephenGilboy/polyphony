@@ -1,35 +1,92 @@
 // Each page's Markdown twin (D-80): pure, from the same sections as the
 // HTML, so the headings and facts are the same, in the same order. Config
 // text is escaped (escape.ts); only an https link is live. No HTML.
-import { markdownText, safeHref } from "./escape.ts";
+import { markdownInline, markdownLine, markdownText, markdownWords, safeHref } from "./escape.ts";
 import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
-/** A URL as a Markdown link destination: parentheses encoded, so it can't close the link early. */
-const destination = (url: string) => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+/**
+ * A URL as a Markdown link destination, so that the address read is the one
+ * written: `URL` leaves parentheses, and a backslash or backtick in a query
+ * or fragment, as they are, and each could end the link early or hide its
+ * end. An `&name;` would be read as an entity, such as a slash in a path.
+ */
+const destination = (url: string) => url.replace(/[()\\`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/&(?=#?[a-z0-9]+;)/gi, "&amp;");
 
-function inline(parts: readonly Inline[]): string {
-  return parts
-    .map((p) => {
-      switch (p.kind) {
-        case "text":
-          return markdownText(p.text);
-        case "strong":
-          return `**${markdownText(p.text)}**`;
-        case "page":
-          return `[${markdownText(p.label)}](${destination(p.path)})`;
-        case "link": {
-          const href = safeHref(p.href);
-          return href === null ? markdownText(p.label) : `[${markdownText(p.label)}](${destination(href)})`;
-        }
-      }
-    })
-    .join("");
+/** Code as a Markdown code span: its fence is longer than any run of backticks inside, so nothing in it can close it. */
+function codeSpan(text: string): string {
+  // Not Math.max(...runs): a Motif's answer can hold more runs than a call takes arguments.
+  const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
+  const fence = "`".repeat(longest + 1);
+  const pad = /^[ `]|[ `]$/.test(text) ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
 }
+
+/** Emphasis with any space at its ends moved outside the marks: Markdown reads marks beside a space as plain characters. */
+function styled(tag: "em" | "strong", content: string): string {
+  const mark = tag === "em" ? "*" : "**";
+  const inner = content.trim();
+  if (inner === "") return content;
+  const start = content.indexOf(inner);
+  return `${content.slice(0, start)}${mark}${inner}${mark}${content.slice(start + inner.length)}`;
+}
+
+function part(p: Exclude<Inline, { kind: "code" | "words" }>): string {
+  switch (p.kind) {
+    case "text":
+      return markdownInline(p.text);
+    case "strong":
+      return `**${markdownText(p.text)}**`;
+    case "styled":
+      return styled(p.tag, parts(p.content));
+    case "page":
+      return `[${markdownText(p.label)}](${destination(p.path)})`;
+    case "link": {
+      const href = safeHref(p.href);
+      return href === null ? markdownInline(p.label) : `[${markdownText(p.label)}](${destination(href)})`;
+    }
+  }
+}
+
+type Joined = { readonly kind: "code" | "words"; readonly text: string };
+
+const joined = (p: Joined): string => (p.kind === "code" ? codeSpan(p.text) : markdownWords(p.text));
+
+/**
+ * Neighbours of one kind, with nothing written between them, are written as
+ * one. Two code spans side by side would have the end of one fence and the
+ * start of the next read as a longer fence, so what follows would not be code.
+ * An address cut over two texts would be whole again once they are joined.
+ */
+function parts(list: readonly Inline[]): string {
+  let out = "";
+  let held: Joined = { kind: "words", text: "" };
+  for (const p of list) {
+    if (p.kind === "code" || p.kind === "words") {
+      if (p.text === "") continue;
+      if (p.kind === held.kind) {
+        held = { kind: p.kind, text: held.text + p.text };
+      } else {
+        out += joined(held);
+        held = p;
+      }
+      continue;
+    }
+    const next = part(p);
+    if (next === "") continue;
+    out += joined(held) + next;
+    held = { kind: "words", text: "" };
+  }
+  return out + joined(held);
+}
+
+const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
 
 function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
       return inline(b.inline);
+    case "heading":
+      return `${"#".repeat(b.level)} ${inline(b.inline)}`;
     case "list":
       return b.items.map((i) => `- ${inline(i)}`).join("\n");
     case "steps":
