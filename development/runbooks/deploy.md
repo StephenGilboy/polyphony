@@ -144,6 +144,7 @@ REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MO
 
 - Production's `POLYPHONY_REPERTOIRE_CONFIG` is set, with your private terms (`development/scripts/deploy/repertoire-config-set.sh production <file>`).
 - `development/scripts/numbers.sh index followups --open --release REP-0010` lists nothing.
+- The fix that makes `repertoire.import` safe to repeat is on `main`: the same call sent twice makes one set of Proposals.
 - No other production approval is waiting, and `main` merges hold until this run finishes.
 
 **Before you approve the production run.** Production has no check that signs in, so staging proves what a Visitor can't do, on the same commit. The nightly may not have run on it yet, so once `staging-live` has passed, start one by hand: Actions, `live-nightly`, "Run workflow" on `main`. Approve only when all of these hold:
