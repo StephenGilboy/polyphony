@@ -3,7 +3,10 @@
 // (D-44, D-104); workers_dev and preview_urls false everywhere. Each Motif
 // is a service binding named MOTIF_<ID> (the checker requires the same
 // bindings in every environment, except Echo's: Echo serves local and
-// staging only, so env.production has no MOTIF_ECHO, D-18, CAD-0005).
+// staging only, so env.production has no MOTIF_ECHO, D-18, CAD-0005; and
+// a Worker's on development/scripts/deploy/staging-only.json: Repertoire
+// is on staging before production, so env.production has no
+// MOTIF_REPERTOIRE until REP-0010).
 // CADENCE_SERVER_NAME is its MCP serverInfo.name in staging and production,
 // from POLYPHONY_MCP_SERVER_NAME (D-367; local's default is
 // polyphony-local). CADENCE_ISSUER is Cadence's MCP URL,
@@ -40,6 +43,7 @@
   "services": [
     { "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-local", "entrypoint": "EchoMotif" },
     { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-local", "entrypoint": "FugueMotif" },
+    { "binding": "MOTIF_REPERTOIRE", "service": "polyphony-motif-repertoire-local", "entrypoint": "RepertoireMotif" },
     { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-local", "entrypoint": "TonicMotif" },
     { "binding": "FERMATA", "service": "polyphony-fermata-local", "entrypoint": "TokenAuthority" }
   ],
@@ -70,6 +74,7 @@
       "services": [
         { "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-staging", "entrypoint": "EchoMotif" },
         { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-staging", "entrypoint": "FugueMotif" },
+        { "binding": "MOTIF_REPERTOIRE", "service": "polyphony-motif-repertoire-staging", "entrypoint": "RepertoireMotif" },
         { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-staging", "entrypoint": "TonicMotif" },
         { "binding": "FERMATA", "service": "polyphony-fermata-staging", "entrypoint": "TokenAuthority" }
       ],

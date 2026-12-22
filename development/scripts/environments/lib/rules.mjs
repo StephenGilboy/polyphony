@@ -949,13 +949,28 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   return bindingNames;
 }
 
-/** Whether a level's binding b (as `services:<NAME>`) is a service binding to Echo (D-18). */
-function isEchoBinding(level, b) {
+/** Echo serves local and staging only (D-18), so it is always staging-only, listed or not. */
+const ALWAYS_STAGING_ONLY = Object.freeze(["motif-echo"]);
+
+/**
+ * Whether a level's binding b (as `services:<NAME>`) is a service binding to
+ * a staging-only Worker: `polyphony-<component>-<env>` for Echo (D-18) or a
+ * component on staging-only.json (REP-0007: a Motif on staging before
+ * production).
+ */
+function isStagingOnlyBinding(level, b, env, stagingOnly) {
   const services = isObject(level) && Array.isArray(level.services) ? level.services : [];
-  return services.some((s) => isObject(s) && `services:${s.binding}` === b && typeof s.service === "string" && /^polyphony-motif-echo-[a-z]+$/.test(s.service));
+  const names = [...ALWAYS_STAGING_ONLY, ...stagingOnly].map((c) => `polyphony-${c}-${env}`);
+  return services.some((s) => isObject(s) && `services:${s.binding}` === b && names.includes(s.service));
 }
 
-export function checkWorker(component, config) {
+/**
+ * The rules over one Worker's wrangler.jsonc. stagingOnly: the components
+ * development/scripts/deploy/staging-only.json keeps off production; a
+ * service binding to one of them (or to Echo) is the one a production level
+ * may leave out. Without the list, only Echo's may be.
+ */
+export function checkWorker(component, config, stagingOnly = []) {
   const f = new Findings();
   const refs = [];
   const namespaces = [];
@@ -1018,9 +1033,10 @@ export function checkWorker(component, config) {
   for (const b of [...all].sort()) {
     const missing = levels.filter((l) => !names[l].has(b));
     const present = levels.filter((l) => names[l].has(b));
-    // D-18 (CAD-0005): Echo's binding is the one production leaves out, since no production Echo exists.
+    // D-18 (CAD-0005): Echo's binding is the one production leaves out, since no production Echo exists;
+    // so is a binding to any Worker staging-only.json keeps off production (REP-0007).
     const levelConfig = (l) => (l === "local" ? config : config.env[l]);
-    if (missing.length === 1 && missing[0] === "production" && present.every((l) => isEchoBinding(levelConfig(l), b))) continue;
+    if (missing.length === 1 && missing[0] === "production" && present.every((l) => isStagingOnlyBinding(levelConfig(l), b, l, stagingOnly))) continue;
     // D-387: Workers AI is bound in staging and production only, never at local (its own finding says so if it is).
     if (b.startsWith("ai:") && missing.length === 1 && missing[0] === "local") continue;
     if (missing.length > 0) {
@@ -1030,12 +1046,13 @@ export function checkWorker(component, config) {
   return { findings: f.list, refs, namespaces };
 }
 
-export function checkAll(workers) {
+/** checkWorker over every Worker, then the rules across them; stagingOnly as checkWorker's. */
+export function checkAll(workers, stagingOnly = []) {
   const out = [];
   const byValue = new Map();
   const byNamespace = new Map();
   for (const { file, component, config } of workers) {
-    const { findings, refs, namespaces } = checkWorker(component, config);
+    const { findings, refs, namespaces } = checkWorker(component, config, stagingOnly);
     for (const x of findings) out.push({ file, ...x });
     for (const n of namespaces) {
       if (!byNamespace.has(n.value)) byNamespace.set(n.value, []);
