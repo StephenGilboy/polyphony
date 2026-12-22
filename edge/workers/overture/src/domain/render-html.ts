@@ -37,9 +37,23 @@ function action(label: string, href: string, primary: boolean): string {
   return safe === null ? html(label) : `<a class="action${primary ? " primary" : ""}" href="${attr(safe)}">${html(label)}</a>`;
 }
 
+/** Texts a visitor can copy, one by one, numbered over the whole page. page.js says how a copy went in the page's one status line, after the first of them. */
+function cards(items: readonly { readonly tag: "span" | "code"; readonly text: string }[], from: number): string {
+  return [
+    '<ul class="questions">',
+    ...items.map(({ tag, text }, i) => {
+      const id = `question-${from + i}`;
+      return `<li><${tag} id="${id}">${html(text)}</${tag}><button class="copy-question" type="button" data-copy-from="${id}" aria-describedby="${id}" hidden>Copy</button></li>`;
+    }),
+    "</ul>",
+    ...(from === 1 ? ['<p class="status" id="question-status" role="status"></p>'] : []),
+  ].join("\n");
+}
+
 function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
+      if (b.look === "buttons") return `<p class="actions">${b.inline.flatMap((i) => (i.kind === "link" ? [i] : [])).map((l, i) => action(l.label, l.href, i === 0)).join(" ")}</p>`;
       return `<p${b.role === undefined ? "" : ` class="${b.role}"`}>${inline(b.inline)}</p>`;
     case "heading":
       return `<h${b.level}>${inline(b.inline)}</h${b.level}>`;
@@ -49,9 +63,10 @@ function block(b: Block): string {
     case "quote":
       return `<blockquote>\n${b.blocks.map(block).join("\n")}\n</blockquote>`;
     case "list":
+      if (b.cardsFrom !== undefined) return cards(b.items.map((i) => ({ tag: "code", text: i.map((c) => (c.kind === "code" ? c.text : "")).join("") })), b.cardsFrom);
       return `<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>`;
     case "steps":
-      return `<ol class="steps">\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ol>`;
+      return `<ol class="${b.look === "grid" ? "numbered" : "steps"}">\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ol>`;
     case "mcp-url":
       return [
         '<div class="url-row">',
@@ -61,12 +76,7 @@ function block(b: Block): string {
         '<p class="status" id="copy-status" role="status"></p>',
       ].join("\n");
     case "questions":
-      return [
-        '<ul class="questions">',
-        ...b.items.map((q, i) => `<li><span id="question-${i + 1}">${html(q)}</span><button class="copy-question" type="button" data-copy-from="question-${i + 1}" aria-describedby="question-${i + 1}" hidden>Copy</button></li>`),
-        "</ul>",
-        '<p class="status" id="question-status" role="status"></p>',
-      ].join("\n");
+      return cards(b.items.map((text) => ({ tag: "span", text })), 1);
     case "facts":
       return `<ul class="facts">\n${b.items.map((f) => `<li><span class="fact-value">${html(f.value)}</span> <span class="fact-label">${html(f.label)}</span></li>`).join("\n")}\n</ul>`;
     case "actions":
@@ -139,6 +149,7 @@ function chatPanel(c: ChatPanel): string {
 
 function section(s: Section): string {
   const body = s.blocks.map(block).join("\n");
+  if (s.continues === true) return `<div class="continued">\n${body}\n</div>`;
   if (s.level === 1) return `<h1>${html(s.heading)}</h1>\n${body}`;
   const heading = `<h2 id="${attr(s.id)}">${html(s.heading)}</h2>`;
   // The footer's links are one line; its heading is for readers and the Markdown twin, not shown.
