@@ -46,6 +46,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 9 | PLAT-0019 Agent sessions have one job, reviews run fresh, and long sessions hand off | PLAT-0012, PLAT-0014, PLAT-0015, PLAT-0016 and PLAT-0017 merged |
 | 9 | PLAT-0020 Staging runs what production runs - a parity report and live checks from the route table | INFRA-0003, INFRA-0004, OPS-0003, CAD-0005, PLAT-0014, PLAT-0018, PLAT-0019 and PLAT-0021 merged |
 | 9 | PLAT-0022 Plans check proportion and empty states, and a release lists every follow-up tied to it | PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019, PLAT-0020 and PLAT-0021 merged |
+| 9 | PLAT-0023 A change to release files or runbooks runs the script suites that read them, not every suite | PLAT-0010, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019 and PLAT-0022 merged |
 | 10 | PLAT-0021 Production's config is resolved and checked, changing nothing, before any production release | INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018 and PLAT-0019 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
@@ -131,7 +132,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged |
-| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007, REP-0006 and FER-0007 merged |
+| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007, REP-0006, FER-0007 and REP-0014 merged |
 | unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0003, CTR-0005 and CTR-0010 merged |
 | unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003 and REP-0007 merged |
 | unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, CAD-0012, FUG-0011, CAD-0005 and OPS-0003 merged |
@@ -139,8 +140,9 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008, REP-0004 and REP-0013 merged |
 | unplaced | REP-0010 Repertoire on production with an empty library | REP-0007 merged |
 | unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged |
-| unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010 and REP-0009 merged |
+| unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged |
 | unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged |
+| unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |

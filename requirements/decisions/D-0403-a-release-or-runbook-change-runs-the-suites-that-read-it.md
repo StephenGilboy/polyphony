@@ -1,0 +1,13 @@
+---
+group: "2026-12-22 Targeted runs (PLAT-0023)"
+---
+
+### D-403 A change to release files or runbooks runs the suites that read them, locally, in pull request CI and on main [PROPOSED 2026-12-22; written by PLAT-0023; asked for by Stephen 2026-12-22; narrows D-270's list of what runs everything and, through it, D-362 and D-363]
+- **Two areas** stop forcing a full run. *Release files*: the deploy, environment, bootstrap, repo-settings, infra and Lockdown scripts and their suites, the live checks, `infra/`, `development/self-hosting.md`, an edited Wrangler config, and `deploy.yml`, `drift.yml`, `live-nightly.yml` and `state-rotate.yml`. *Runbooks*: `development/runbooks/`. A change to one runs the suites that read that area, and the crates and edge packages that read the changed file.
+- **Everything else that forced a full run still does:** `check.sh`, `affected.py` and the rest of the gate's scripts, `check.yml` and every other workflow, lockfiles, `package.json` and package-manager config at any depth, root files and tool pins, and any path the rules don't place. So does a change that mixes one of these with an area.
+- **This is wider than the local gate.** Pull request CI and `main`'s check share the planner, so they narrow too. Staging deploys on the push and doesn't wait for `main`'s check (D-363 says it does; `deploy.yml` doesn't). So a break that only a skipped check would catch can sit on staging until the nightly full run, up to a day.
+- **Production is guarded as before:** a full run on the exact commit, after the Owner's approval (D-363).
+- **It takes effect** when PLAT-0023's planner PR merges, and reverting that PR undoes it.
+*Why:* from Dec 15 to 22, 230 of 330 logged local runs were full and took 94% of the hours, and 60% of the suites' time is the gate testing itself, which a runbook or a deploy script can't break. The estimate is 22 to 26% less local gate time.
+*Guard:* a scenario over the real repository fails when a suite or a package starts to read a file of an area that wouldn't select it. The effect is measured from the merge for 14 days or 100 runs, whichever is later, against thresholds set in the plan before it landed: two escapes, one that reached production, or a net loss of local time reverts it; one escape sends that area back to full runs. For these two areas this replaces D-362's guard.
+*Alternatives:* find the suites from discovered reads alone (a read it can't see becomes a silent skip); only make the gate's own suite faster (a runbook edit would still run it); narrow the local gate alone (the local plan would no longer be what CI runs); leave the four release workflows out (19% instead of 26%).
