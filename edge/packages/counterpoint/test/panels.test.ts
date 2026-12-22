@@ -24,6 +24,7 @@ import {
   copyKey,
   panelOutcome,
   planPage,
+  planPageSource,
 } from "@polyphony/counterpoint";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import parity from "./fixtures/panels_parity.json";
@@ -31,6 +32,7 @@ import { errorOf, value } from "./helpers";
 
 type Case = { blocks: string; out: unknown };
 type PlanCase = { tier: string; blocks: string; live: string[]; registry: unknown; out: unknown };
+type SourceCase = { tier: string; kind: string; args: string; live: string[]; registry: unknown; out: unknown };
 type CopyCase = { kind: string; args: string; tier: string; out: unknown };
 type AnswerCase = { kind: string; result: string; out: unknown };
 type OutcomeCase = { input: unknown; policy: unknown; out: unknown };
@@ -49,6 +51,10 @@ vi.mock("../wasm/counterpoint_wasm.js", async (importOriginal) => {
     plan_page(tier: string, blocks: string, live: string[], registry: string): string {
       seen.calls.push({ fn: "plan_page", len: blocks.length });
       return actual.plan_page(tier, blocks, live, registry);
+    },
+    plan_page_source(tier: string, kind: string, args: string, live: string[], registry: string): string {
+      seen.calls.push({ fn: "plan_page_source", len: args.length });
+      return actual.plan_page_source(tier, kind, args, live, registry);
     },
     copy_key(kind: string, args: string, tier: string): string {
       seen.calls.push({ fn: "copy_key", len: args.length });
@@ -96,6 +102,24 @@ describe("parity with native Counterpoint", () => {
     for (const c of cases) {
       expect(plain(planPage(c.tier as ViewerTier, c.blocks, c.live, c.registry as Registry))).toEqual(c.out);
     }
+  });
+
+  it("planPageSource gives Rust's answer for every case", () => {
+    const cases = parity.plan_page_source as SourceCase[];
+    expect(cases.length).toBeGreaterThan(10);
+    for (const c of cases) {
+      expect(plain(planPageSource(c.tier as ViewerTier, c.kind, c.args, c.live, c.registry as Registry))).toEqual(c.out);
+    }
+  });
+
+  it("planPageSource answers null, without copying the text into WASM, for arguments or a kind that can't reach Rust", () => {
+    const { live, registry } = (parity.plan_page_source as SourceCase[])[0] as SourceCase;
+    seen.calls.length = 0;
+    const long = `{"slug":"${"a".repeat(MAX_PAGE_BLOCKS_BYTES)}"}`;
+    for (const [kind, args] of [["fugue.page", long], ["fugue.page", "\ud800"], ["\ud800", "{}"], ["fugue.page", 7], [null, "{}"]] as [string, string][]) {
+      expect(planPageSource("public", kind, args, live, registry as Registry)).toEqual({ ok: true, value: null });
+    }
+    expect(seen.calls).toEqual([]);
   });
 
   it("copyKey gives Rust's answer for every case whose arguments are an object", () => {

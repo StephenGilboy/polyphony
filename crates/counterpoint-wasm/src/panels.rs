@@ -11,9 +11,10 @@
 
 use counterpoint::{
     CopyKey, CounterpointError, MotifId, PageBlocks, PagePlan, PanelAnswerCheck, PanelBlockRefusal,
-    PanelOutcome, PanelOutcomeInput, PanelPolicy, PanelPolicyFields, PanelVocabulary, Registry,
-    ToolResult, Viewer, ViewerTier, check_page_blocks as check, check_panel_answer as check_answer,
-    copy_key_of, plan_page as plan,
+    PanelOutcome, PanelOutcomeInput, PanelPolicy, PanelPolicyFields, PanelRead, PanelVocabulary,
+    Registry, ToolResult, Viewer, ViewerTier, check_page_blocks as check,
+    check_panel_answer as check_answer, copy_key_of, plan_page as plan,
+    plan_page_source as plan_source,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -60,13 +61,42 @@ pub fn plan_page(
     answer::<PagePlan>((|| {
         let v = viewer(tier_name)?;
         let page = PageBlocks::from_json(blocks_json)?;
-        let live = live
-            .into_iter()
-            .map(MotifId::try_from)
-            .collect::<Result<Vec<_>, _>>()?;
-        let registry: Registry = serde_json::from_str(registry_json)
-            .map_err(|_| CounterpointError::MalformedHealthValue("registry"))?;
+        let (live, registry) = held(live, registry_json)?;
         plan(&page, &v, &live, &registry)
+    })())
+}
+
+/// The live Motifs and the registry snapshot, as every planning export
+/// takes them.
+fn held(
+    live: Vec<String>,
+    registry_json: &str,
+) -> Result<(Vec<MotifId>, Registry), CounterpointError> {
+    let live = live
+        .into_iter()
+        .map(MotifId::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    let registry = serde_json::from_str(registry_json)
+        .map_err(|_| CounterpointError::MalformedHealthValue("registry"))?;
+    Ok((live, registry))
+}
+
+/// Plans the read of the page source `kind` with the arguments `args_json`
+/// for the Viewer of tier `tier_name`, with `live` and `registry_json` as
+/// [`plan_page`] takes them: the read, or `null` for a source that is
+/// hidden, unknown or malformed, all alike.
+#[wasm_bindgen]
+pub fn plan_page_source(
+    tier_name: &str,
+    kind: &str,
+    args_json: &str,
+    live: Vec<String>,
+    registry_json: &str,
+) -> String {
+    answer::<Option<PanelRead>>((|| {
+        let v = viewer(tier_name)?;
+        let (live, registry) = held(live, registry_json)?;
+        Ok(plan_source(kind, args_json, &v, &live, &registry))
     })())
 }
 

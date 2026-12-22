@@ -12,6 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::args::PanelArgs;
+use super::copy::panel_of;
 use super::page::{MAX_PAGE_BLOCKS, PageBlock, PageBlocks, PagePlace};
 use super::vocabulary::{PanelKind, PanelVocabulary};
 use crate::error::CounterpointError;
@@ -163,6 +164,38 @@ pub fn plan_page(
     registry: &Registry,
 ) -> Result<PagePlan, CounterpointError> {
     PanelVocabulary::shipped()?.plan_page(page, viewer, live, registry)
+}
+
+/// Plans the read of a page source (D-393): a kind that reads a whole Page,
+/// which [`plan_page`] never keeps. `args_json` is its arguments' JSON text.
+///
+/// The read, only when `kind` is listed as a source (byte for byte), its
+/// arguments check, its Motif is in `live` and in the registry, and the
+/// Viewer's Scopes allow its Scope: the same rule as an ordinary Panel's.
+/// Everything else is `None`, so a source that is hidden, unknown or
+/// malformed gives one answer. The Motif's state is not looked at.
+///
+/// ```
+/// use counterpoint::{Registry, Viewer, plan_page_source};
+///
+/// // Fugue isn't live, so its Page can't be read, exactly as if there were no such kind.
+/// let public = Viewer::public();
+/// assert_eq!(plan_page_source("fugue.page", r#"{"slug":"about"}"#, &public, &[], &Registry::new()), None);
+/// assert_eq!(plan_page_source("fugue.nope", "{}", &public, &[], &Registry::new()), None);
+/// ```
+pub fn plan_page_source(
+    kind: &str,
+    args_json: &str,
+    viewer: &Viewer,
+    live: &[MotifId],
+    registry: &Registry,
+) -> Option<PanelRead> {
+    let (kind, args) = panel_of(kind, args_json).ok()?;
+    if !kind.is_page_source() || !visible(kind, viewer, live, registry) {
+        return None;
+    }
+    let tool = kind.tool()?.clone();
+    Some(PanelRead { tool, args })
 }
 
 impl PanelVocabulary {

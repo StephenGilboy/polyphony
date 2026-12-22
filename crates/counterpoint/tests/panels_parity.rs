@@ -26,7 +26,7 @@ mod panels_parity {
         ManifestDigest, MotifId, OwnerAction, OwnerVia, PageBlocks, PanelAnswerCheck,
         PanelBlockRefusal, PanelOutcomeInput, PanelPolicy, PanelPolicyFields, PanelVocabulary,
         ProbeOutcome, Registry, ToolManifest, ToolResult, UnixSeconds, Viewer, ViewerTier,
-        check_page_blocks, check_panel_answer, copy_key_of, plan_page,
+        check_page_blocks, check_panel_answer, copy_key_of, plan_page, plan_page_source,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -197,6 +197,76 @@ mod panels_parity {
         cases
             .into_iter()
             .map(|(t, b, l, r)| json!({"tier": t, "blocks": b, "live": l, "registry": r, "out": plan(t, &b, &l, &r)}))
+            .collect()
+    }
+
+    /// What the wrapper's `plan_page_source` answers, in its order: the
+    /// Viewer (public only), the live list, the registry, the plan.
+    fn source_cases() -> Vec<Value> {
+        let full = registry(&["fugue", "tonic"], &[]);
+        let about = r#"{"slug":"about"}"#;
+        let cases: Vec<(&str, &str, &str, Vec<&str>, Value)> = vec![
+            ("public", "fugue.page", about, vec!["fugue"], full.clone()),
+            (
+                "public",
+                "fugue.page",
+                r#"{ "slot": "home" }"#,
+                vec!["fugue"],
+                registry(&[], &["fugue"]),
+            ),
+            ("public", "fugue.page", about, vec!["tonic"], full.clone()),
+            (
+                "public",
+                "fugue.page",
+                about,
+                vec!["fugue"],
+                registry(&["tonic"], &[]),
+            ),
+            (
+                "public",
+                "fugue.page",
+                r#"{"slug":"About"}"#,
+                vec!["fugue"],
+                full.clone(),
+            ),
+            (
+                "public",
+                "fugue.page",
+                r#"{"slug":"a","slug":"b"}"#,
+                vec!["fugue"],
+                full.clone(),
+            ),
+            ("public", "fugue.page", "{", vec!["fugue"], full.clone()),
+            ("public", "fugue.read", about, vec!["fugue"], full.clone()),
+            ("public", "site.chat", "{}", vec!["fugue"], full.clone()),
+            ("owner", "fugue.page", about, vec!["fugue"], full.clone()),
+            ("public", "fugue.page", about, vec!["Fugue"], full),
+            (
+                "public",
+                "fugue.page",
+                about,
+                vec!["fugue"],
+                json!({"version": -1}),
+            ),
+        ];
+        cases
+            .into_iter()
+            .map(|(t, k, a, l, r)| {
+                let out = envelope((|| {
+                    let viewer = match tier(t)? {
+                        ViewerTier::Public => Viewer::public(),
+                        ViewerTier::Owner => return Err(CounterpointError::InvalidViewerTier),
+                    };
+                    let live = l
+                        .iter()
+                        .map(|m| MotifId::try_from(*m))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let held: Registry = serde_json::from_value(r.clone())
+                        .map_err(|_| CounterpointError::MalformedHealthValue("registry"))?;
+                    Ok(plan_page_source(k, a, &viewer, &live, &held))
+                })());
+                json!({"tier": t, "kind": k, "args": a, "live": l, "registry": r, "out": out})
+            })
             .collect()
     }
 
@@ -498,6 +568,7 @@ mod panels_parity {
             "panel_outcome": outcome_cases(),
             "copy_key": copy_cases(),
             "plan_page": plan_cases(),
+            "plan_page_source": source_cases(),
         });
         let mut text = serde_json::to_string_pretty(&v).unwrap();
         text.push('\n');
@@ -552,6 +623,13 @@ mod panels_parity {
                 "{t}"
             );
         }
+        let sources = v["plan_page_source"].as_array().unwrap();
+        assert!(sources.iter().any(|c| c["out"]["value"].is_object()));
+        assert!(
+            sources
+                .iter()
+                .any(|c| c["out"] == json!({"ok": true, "value": null}))
+        );
         let keys = v["copy_key"].as_array().unwrap();
         assert!(keys.iter().any(|c| c["out"]["value"].is_string()));
         assert!(

@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod panels_entry_points {
     use counterpoint_wasm::{
-        check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page,
+        check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page, plan_page_source,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -37,6 +37,18 @@ mod panels_entry_points {
             registry in any::<String>(),
         ) {
             let v = envelope(&plan_page(&tier, &blocks, live, &registry));
+            prop_assert!(v["ok"].is_boolean());
+        }
+
+        #[test]
+        fn plan_page_source_gives_an_envelope_for_any_input(
+            tier in any::<String>(),
+            kind in any::<String>(),
+            args in any::<String>(),
+            live in prop::collection::vec(any::<String>(), 0..3),
+            registry in any::<String>(),
+        ) {
+            let v = envelope(&plan_page_source(&tier, &kind, &args, live, &registry));
             prop_assert!(v["ok"].is_boolean());
         }
 

@@ -100,6 +100,16 @@ pub fn copy_key_of(
     args_json: &str,
     tier: ViewerTier,
 ) -> Result<Option<CopyKey>, CounterpointError> {
+    let (kind, args) = panel_of(kind, args_json)?;
+    Ok(copy_key(kind, &args, tier))
+}
+
+/// The listed kind named `kind` and its checked arguments, from their JSON
+/// text; [`copy_key_of`] says what is refused.
+pub(super) fn panel_of(
+    kind: &str,
+    args_json: &str,
+) -> Result<(&'static PanelKind, PanelArgs), CounterpointError> {
     if args_json.len() > MAX_PAGE_BLOCKS_BYTES {
         return Err(CounterpointError::PageBlocksTooLarge {
             len: args_json.len(),
@@ -114,5 +124,5 @@ pub fn copy_key_of(
         .kind(kind)
         .ok_or(refused(PanelBlockRefusal::UnknownKind))?;
     let args = kind.check_args(&args).map_err(refused)?;
-    Ok(copy_key(kind, &args, tier))
+    Ok((kind, args))
 }

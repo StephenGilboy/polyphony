@@ -60,7 +60,9 @@ pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, owner_totp_source, pending_expired,
 };
-pub use panels::{check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page};
+pub use panels::{
+    check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page, plan_page_source,
+};
 pub use policy::{
     chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
     is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,

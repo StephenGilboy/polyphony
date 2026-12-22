@@ -2117,5 +2117,881 @@
       },
       "tier": "public"
     }
+  ],
+  "plan_page_source": [
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "args": {
+            "slug": "about"
+          },
+          "tool": "fugue.page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{ \"slot\": \"home\" }",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": {
+          "args": {
+            "slot": "home"
+          },
+          "tool": "fugue.page"
+        }
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          }
+        },
+        "version": 1
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.page",
+      "live": [
+        "tonic"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 2
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"About\"}",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"a\",\"slug\":\"b\"}",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.read",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{}",
+      "kind": "site.chat",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "error": {
+          "type": "InvalidViewerTier"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "owner"
+    },
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.page",
+      "live": [
+        "Fugue"
+      ],
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "MotifId",
+            "value": "Fugue"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "fugue",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "tonic",
+            "transition": {
+              "at": 1800000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "fugue": {
+            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          },
+          "tonic": {
+            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "failures": 0,
+            "last_change_at": 1800000000,
+            "last_probe_at": 1800000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 1
+          }
+        },
+        "version": 4
+      },
+      "tier": "public"
+    },
+    {
+      "args": "{\"slug\":\"about\"}",
+      "kind": "fugue.page",
+      "live": [
+        "fugue"
+      ],
+      "out": {
+        "error": {
+          "detail": "registry",
+          "type": "MalformedHealthValue"
+        },
+        "ok": false
+      },
+      "registry": {
+        "version": -1
+      },
+      "tier": "public"
+    }
   ]
 }

@@ -31,8 +31,8 @@ const METHODS: Readonly<Record<string, string>> = Object.freeze({
 /** The chat's own word (OVT-0003): status() has no MCP method, so only a chat line may carry it. */
 const CHAT_METHODS: Readonly<Record<string, string>> = Object.freeze({ ...METHODS, status: "status" });
 
-/** The page read's own words (CAD-0011): the page's line, and one line per read. */
-const PAGE_METHODS: Readonly<Record<string, string>> = Object.freeze({ "page-read": "page-read", read: "read" });
+/** The page read's own words (CAD-0011): the page's or its source's line, and one line per read. */
+const PAGE_METHODS: Readonly<Record<string, string>> = Object.freeze({ "page-read": "page-read", "source-read": "source-read", read: "read" });
 
 /** Which door a request came through (OVT-0003): set only by code, never from a request. */
 export type Door = "mcp" | "chat" | "page";
