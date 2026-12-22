@@ -1,7 +1,8 @@
 // CAD-0005 PR 1: production's config before the launch. Cadence's MCP
 // server name is deploy config per environment (D-367); Echo is never bound
 // on production (D-18); Fermata's production pages get the site's name and
-// /privacy on production's host (FU-644).
+// /privacy on production's host (FU-644). REP-0007 PR 3: a binding to any
+// Worker on staging-only.json may be left out of production, as Echo's is.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,9 +11,12 @@ import { fileURLToPath } from "node:url";
 import { SAMPLE_HOSTS } from "../../../../../edge/packages/testkit/src/environments.ts";
 import { MCP_SERVER_NAME_VAR, VAR_PLACEHOLDERS, checkWorker, deployConfigFor, mcpServerNameProblem } from "../../../environments/lib/rules.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
+import { checkTree } from "../../../environments/lib/tree.mjs";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+/** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
+const STAGING_ONLY = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8")).workers;
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const GRANT = JSON.stringify({ limit: 41, period: 10 });
 const facts = (over = {}) => ({ ownerSubjectId: OWNER, grantLimit: GRANT, serverName: "fixture-server", siteName: "Fixture Site", healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }), ...over });
@@ -67,22 +71,44 @@ test("given deploy.yml and the repo settings, staging and production pass and li
 });
 
 test("security: given a production service binding to Echo, the check refuses it (D-18); the repo's Cadence binds none", () => {
-  assert.deepEqual(checkWorker("cadence", read("cadence")).findings, []);
+  assert.deepEqual(checkWorker("cadence", read("cadence"), STAGING_ONLY).findings, []);
   const c = read("cadence");
   c.env.production.services.push({ binding: "MOTIF_ECHO", service: "polyphony-motif-echo-production", entrypoint: "EchoMotif" });
-  assert.ok(rules(checkWorker("cadence", c).findings).includes("no-echo-in-production"));
+  assert.ok(rules(checkWorker("cadence", c, STAGING_ONLY).findings).includes("no-echo-in-production"));
 });
 
 test("given Echo's binding missing from production only, the binding check allows it; missing from staging, it still refuses", () => {
   const c = read("cadence");
   assert.ok(!c.env.production.services.some((s) => s.binding === "MOTIF_ECHO"));
-  assert.ok(!rules(checkWorker("cadence", c).findings).includes("binding-names"));
+  assert.ok(!rules(checkWorker("cadence", c, STAGING_ONLY).findings).includes("binding-names"));
   c.env.staging.services = c.env.staging.services.filter((s) => s.binding !== "MOTIF_ECHO");
   c.env.production.services.push({ binding: "MOTIF_ECHO", service: "polyphony-motif-echo-production", entrypoint: "EchoMotif" });
-  assert.ok(rules(checkWorker("cadence", c).findings).includes("binding-names"));
+  assert.ok(rules(checkWorker("cadence", c, STAGING_ONLY).findings).includes("binding-names"));
   const d = read("cadence");
   d.env.production.services = d.env.production.services.filter((s) => s.binding !== "MOTIF_TONIC");
-  assert.ok(rules(checkWorker("cadence", d).findings).includes("binding-names"), "only Echo's binding may be left out");
+  assert.ok(rules(checkWorker("cadence", d, STAGING_ONLY).findings).includes("binding-names"), "only a staging-only Worker's binding may be left out");
+});
+
+test("given Repertoire on staging-only.json, Cadence's binding to it may be left out of production only; off the list, or bound to another Worker's name, it is refused (REP-0007)", () => {
+  const list = STAGING_ONLY;
+  assert.ok(list.includes("motif-repertoire"), "Repertoire is staging-only until REP-0010");
+  const c = read("cadence");
+  for (const level of [c, c.env.staging]) assert.ok(level.services.some((s) => s.binding === "MOTIF_REPERTOIRE"), "Cadence binds Repertoire on local and staging");
+  assert.ok(!c.env.production.services.some((s) => s.binding === "MOTIF_REPERTOIRE"), "and not on production");
+  assert.deepEqual(checkWorker("cadence", c, list).findings, []);
+  assert.ok(rules(checkWorker("cadence", c).findings).includes("binding-names"), "without the list, only Echo's binding may be left out");
+  assert.ok(rules(checkWorker("cadence", c, ["motif-tonic"]).findings).includes("binding-names"), "another Worker's listing doesn't let Repertoire's binding go");
+  const d = read("cadence");
+  d.env.staging.services = d.env.staging.services.filter((s) => s.binding !== "MOTIF_REPERTOIRE");
+  assert.ok(rules(checkWorker("cadence", d, list).findings).includes("binding-names"), "missing from staging, it is refused even when listed");
+  const e = read("cadence");
+  for (const level of [e, e.env.staging]) for (const s of level.services) if (s.binding === "MOTIF_REPERTOIRE") s.service = s.service.replace("motif-repertoire", "motif-tonic");
+  assert.ok(rules(checkWorker("cadence", e, list).findings).includes("binding-names"), "a binding named for Repertoire but bound to another Worker isn't let go");
+});
+
+test("given the repo's tree, the checker reads staging-only.json, so Cadence's Repertoire binding passes there", () => {
+  const { findings } = checkTree(REPO);
+  assert.deepEqual(findings.filter((f) => f.file === "edge/workers/cadence/wrangler.jsonc"), []);
 });
 
 test("given Fermata's production config, its pages get the site's name and /privacy on production's host", () => {
