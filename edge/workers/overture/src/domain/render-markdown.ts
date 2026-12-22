@@ -85,7 +85,7 @@ const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
 type Marker = "first" | "second";
 
 /** The lists that can follow one a Motif wrote, or be one: right after another of its sort each takes the other marker, or Markdown would read the two as one. */
-const isList = (b: Block): boolean => b.kind === "list" || b.kind === "steps" || b.kind === "links";
+const isList = (b: Block): boolean => b.kind === "list" || b.kind === "steps" || b.kind === "links" || b.kind === "facts";
 
 const sortOf = (b: Block | undefined): "bullets" | "numbers" | null => {
   switch (b?.kind) {
@@ -137,7 +137,7 @@ function block(b: Block, marker: Marker): string {
     case "questions":
       return b.items.map((q) => `- ${markdownText(q)}`).join("\n");
     case "facts":
-      return b.items.map((f) => `- **${markdownText(f.value)}** ${markdownText(f.label)}`).join("\n");
+      return b.items.map((f) => `${bullet} **${markdownText(f.value)}** ${markdownText(f.label)}`).join("\n");
     case "actions":
       return b.items.map((l) => `- ${inline([{ kind: "link", label: l.label, href: l.href }])}`).join("\n");
     case "links":
