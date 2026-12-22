@@ -10,8 +10,8 @@ model_tier: top
 paths:
   - edge/workers/motif-repertoire/**
   - development/live/repertoire/**
-depends_on: [REP-0007, REP-0006, FER-0007]
-decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348]
+depends_on: [REP-0007, REP-0006, FER-0007, REP-0014]
+decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348, D-401]
 blocked_by_oq: []
 acceptance:
   - "Given a Grant with repertoire:shelf, when it adds, lists, reads and deletes Sketches on a named Shelf, then each works and a new Shelf name is created on first use"
@@ -24,6 +24,7 @@ acceptance:
   - "repertoire.my_proposals lists only Proposals made through the calling Grant, with their state"
   - "Given production, when this story deploys, then repertoire.propose stays closed there (not served, so not in production's manifest, by a per-environment value in the Worker's wrangler.jsonc) until REP-0013's app-only Proposal view has merged; staging serves it"
   - "Given a cap reached (Proposals per Grant per day, open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
+  - "Given a Proposal with a new Theme, when an agent proposes it, then the answer says which Themes the agent's caller may see are close to it, and names no others (D-401)"
 security:
   - "Given claims for a Subject that is not the Owner, when any Private Tool is called, then the Worker refuses it even if the Scopes match"
   - "Given a Grant without repertoire:propose, when it calls repertoire.propose, then it is refused (B23)"

@@ -12,7 +12,7 @@ The Owner chose on 2026-12-20 to put Lessons the Owner writes on production firs
 
 ## Shape (D-343 to D-350, D-352)
 
-- **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes, a Basis (measured, observed or judgement), Evidence, a Source label and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
+- **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes (topics that grow from the published Lessons, D-401), a Basis (measured, observed or judgement), Evidence, a Source label and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
 - **Audiences (D-352).** Every Lesson is `public`, `group`, `person` or `owner`. Members join a Group by a single-use Invite under their own SubjectId; a Lesson outside the caller's Audience answers as missing.
 - **Scopes (D-345).** `repertoire:read` is Public, and so is `repertoire:join` (a write, kept from the chat). `repertoire:shelf`, `repertoire:propose` and `repertoire:curate` are Private. The Owner's agents hold an Owner Grant narrowed to read, shelf and propose; only the Owner's own client, with `repertoire:curate`, publishes, by confirming the exact text.
 - **Data, never instructions (D-346).** Closed plain text, an injection net in Rust, the Owner's Approval of the exact text, a fixed framing line on every answer, readers we control that weigh Lessons as evidence, a poisoning eval set in the gate and canary Lessons on staging.
@@ -43,7 +43,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0002 | `repertoire-wasm` and the TS binding | mid | REP-0001, CTR-0003, MOT-0001 |
 | REP-0003 | Worker: reading Tools, Scope policy rows, full-text search | top | REP-0002, CTR-0005, MOT-0001 |
 | REP-0005 | The Owner's curation: list, view, Approval of exact text, decline, Withdrawal, import | top | REP-0003, CTR-0005, CTR-0010 |
-| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006, FER-0007 |
+| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006, FER-0007, REP-0014 |
 | REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004 |
 | REP-0013 | The app-only Proposal view | top | REP-0011, MUI-0001, CTR-0008 |
 | REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007 |
@@ -51,7 +51,8 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0008 | Spike: how an agent session holds the Agent Grant | top | FER-0007 |
 | REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, REP-0013 |
 | REP-0010 | Production with an empty library | top | REP-0007 |
-| REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009 |
+| REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
+| REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 
@@ -61,7 +62,7 @@ REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or thr
 | --- | --- | --- |
 | `repertoire.search` | `repertoire:read` | published Lessons matching words and optional Themes: id, title, Applies when, Basis, age, state |
 | `repertoire.read` | `repertoire:read` | one Lesson in full, framed, with licence and Source line |
-| `repertoire.themes` | `repertoire:read` | the Theme vocabulary |
+| `repertoire.themes` | `repertoire:read` | the Themes on the published Lessons the caller may see, then any configured ones |
 | `repertoire.join` | `repertoire:join` (Public write) | redeem an Invite; not in the chat model Scope set |
 | `repertoire.shelves`, `repertoire.sketches`, `repertoire.sketch` | `repertoire:shelf` | list Shelves, list a Shelf's Sketches, read one |
 | `repertoire.sketch_add`, `repertoire.sketch_delete` | `repertoire:shelf` | add or delete a Sketch |

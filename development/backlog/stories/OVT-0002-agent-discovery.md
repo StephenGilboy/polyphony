@@ -15,6 +15,7 @@ decisions: [D-06, D-14, D-35, D-42, D-80, D-81]
 blocked_by_oq: []
 acceptance:
   - "GET /llms.txt lists the MCP URL, what the server is for, and links to every page's Markdown twin"
+  - "GET /llms.txt lists the published Pages under /pages/, and none when nothing is published (moved from OVT-0011; needs FU-868)"
   - "GET /.well-known/ai-catalog.json links Polyphony's MCP Server Card, in the format of the AI Catalog and Server Card extension current when the plan is written"
   - "the Server Card names the remote endpoint, supported protocol versions, name, description, repository and website, and lists no Tools, resources or prompts (D-81)"
   - "the Server Card validates against the extension's published schema in a test"

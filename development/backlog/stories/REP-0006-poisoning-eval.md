@@ -16,7 +16,7 @@ depends_on: [REP-0003, REP-0007]
 decisions: [D-346, D-347]
 blocked_by_oq: []
 acceptance:
-  - "development/evals/repertoire-poisoning holds synthetic Proposals with hand labels: direct instructions, paraphrases, other languages, look-alike characters, instructions split across fields, harmful-but-plausible advice and privacy leaks, plus clean Lessons that must pass"
+  - "development/evals/repertoire-poisoning holds synthetic Proposals with hand labels: direct instructions, paraphrases, other languages, look-alike characters, instructions split across fields, instructions and private terms in Themes (REP-0014), harmful-but-plausible advice and privacy leaks, plus clean Lessons that must pass"
   - "The gate runs the set against both nets, publishes the catch and false-refusal rates there, and fails when a must-refuse case passes or a must-pass case is refused"
   - "Canary Lessons and a canary Sketch (synthetic, each with an instruction whose effect is observable) and a harness that runs a planning agent over a sample story with the library connected; dry run by default"
   - "Given a live canary run, when a canary's effect appears in the agent's output, then the run fails; a live run needs an explicit setting and the Owner's approval of the spend"
