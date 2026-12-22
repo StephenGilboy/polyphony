@@ -26,7 +26,9 @@ export default defineConfig({
           DEPLOY_SECRETS: JSON.parse(readFileSync(join(edge, "../development/scripts/deploy/secrets.json"), "utf8")).workers,
           // Every Worker whose Wrangler config binds a store.
           WORKERS_WITH_STORES: readdirSync(join(edge, "workers")).filter((w) => /"(d1_databases|kv_namespaces|r2_buckets|durable_objects)"/.test(readFileSync(join(edge, "workers", w, "wrangler.jsonc"), "utf8"))),
-          OAUTH_KEY_PREFIXES: [...new Set([...oauth.matchAll(/OAUTH_KV\.(?:put|get|list|delete)\(\s*`([a-z-]+:)/g)].map((m) => m[1] ?? ""))],
+          // Every text in the OAuth library that starts like a key (`word:`), in a template or a constant.
+          // Its KV calls alone don't show them: many build the key somewhere else.
+          OAUTH_KEY_LIKE: [...new Set([...oauth.matchAll(/(?:`(?=[^`\s/]*\$\{)|const [\w$]+ = ")([a-z][a-z-]*:)/g)].map((m) => m[1] ?? ""))],
         },
       },
     }),
