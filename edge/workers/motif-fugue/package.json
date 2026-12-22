@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
+    "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/fugue": "workspace:*",
     "@polyphony/logging": "workspace:*",

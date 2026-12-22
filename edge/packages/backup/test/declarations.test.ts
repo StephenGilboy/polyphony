@@ -1,0 +1,82 @@
+// Each component's declaration against what the component really has. A new
+// table, key or generated secret nobody decided about fails here.
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { MIGRATIONS_TABLE, SCHEMA_SQL, SECRETS, type SchemaRow, countRows, ownTables, undeclaredTables } from "../src/index.ts";
+import { COMPONENTS, WITH_D1, d1Of, databases, dump, fermata, fugue, rows, tonic } from "./fixtures/world.ts";
+
+/** Fermata's tables that hold a Subject: its safety log replays Forget me over them (D-396, PR 7). */
+const FORGETTABLE = ["subjects", "audit_log", "owner_totp_state", "owner_totp_enrolments", "owner_backup_sets"];
+/** The Owner's own SubjectId only. */
+const OWNER_ONLY = ["curation_log"];
+
+describe("Given a component's real migrations", () => {
+  it.each(WITH_D1.map((d) => [d.component, d] as const))("%s: every table is either copied or left out with a reason", async (_, d) => {
+    const { db } = await databases(d);
+    const schema = (await rows(db, SCHEMA_SQL)) as unknown as SchemaRow[];
+    const store = d1Of(d);
+    expect(undeclaredTables(store, schema)).toEqual([]);
+    const real = ownTables(schema).map((t) => t.name).filter((n) => n !== MIGRATIONS_TABLE);
+    expect([...store.tables, ...Object.keys(store.leftOut)].toSorted()).toEqual(real.toSorted());
+  });
+
+  it.each(WITH_D1.map((d) => [d.component, d] as const))("%s: a migrated database nobody has used counts as empty", async (_, d) => {
+    const { db } = await databases(d);
+    expect(countRows(d1Of(d), (await dump(d, db)).tables)).toBe(0);
+  });
+
+  it.each(WITH_D1.map((d) => [d.component, d] as const))("%s: a copied table that names a person has a way to forget them", async (_, d) => {
+    const { db } = await databases(d);
+    const named = (await rows(db, "SELECT DISTINCT m.name AS tbl FROM sqlite_master m JOIN pragma_table_xinfo(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND c.name IN ('subject', 'subject_id', 'owner_subject', 'sender_key', 'ip_key', 'email')")).map((r) => String(r["tbl"]));
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((t) => d1Of(d).tables.includes(t) && ![...FORGETTABLE, ...OWNER_ONLY].includes(t))).toEqual([]);
+  });
+});
+
+describe("Given every Worker that binds a store", () => {
+  it("then it has a declaration, or a reason not to", () => {
+    const without: Record<string, string> = {
+      cadence: "its registry is rebuilt by the probe",
+      "mail-capture": "staging's test mail only",
+      "motif-antiphon": "held from every deploy; FU-871 adds it before that ends",
+      overture: "its counters reset",
+    };
+    expect([...COMPONENTS.map((d) => d.component), ...Object.keys(without)].toSorted()).toEqual((env["WORKERS_WITH_STORES"] as string[]).toSorted());
+  });
+});
+
+describe("Given the deploy's list of Worker secrets", () => {
+  const deployed = env["DEPLOY_SECRETS"] as Record<string, { name: string; kind: string }[]>;
+  it.each(COMPONENTS.map((d) => [d.component, d] as const))("%s: every secret is either sealed into the copy or left out with a reason", (_, d) => {
+    expect([...d.secrets, ...Object.keys(d.secretsLeftOut)].toSorted()).toEqual((deployed[d.component] ?? []).map((s) => s.name).toSorted());
+  });
+});
+
+describe("Given the keys a component writes", () => {
+  it("Fermata: every kind of key the OAuth library uses is decided about", () => {
+    const kv = fermata.stores.find((s) => s.kind === "kv");
+    if (kv?.kind !== "kv") throw new Error("no KV");
+    const declared = [...kv.prefixes, ...Object.keys(kv.leftOut)];
+    // Not keys: list cursors, the text a key is hashed from, OAuth's own URNs and the library's name for its cache.
+    const notKeys = ["grants:", "tokens:", "oauth-transaction-key:", "urn:", "workers-oauth-provider:"];
+    expect([...declared, ...notKeys].toSorted()).toEqual((env["OAUTH_KEY_LIKE"] as string[]).toSorted());
+  });
+
+  it("no Grant or token is ever in what Fermata copies", () => {
+    expect(fermata.stores.flatMap((s) => (s.kind === "kv" ? s.prefixes : []))).toEqual(["client:"]);
+  });
+
+  it("no store takes the name of the secrets part", () => {
+    for (const d of COMPONENTS) expect(d.stores.map((s) => s.store)).not.toContain(SECRETS);
+  });
+
+  it("Fugue's database is copied before its bucket, so its floor is never above the index beside it", () => {
+    expect(fugue.stores.map((s) => s.kind)).toEqual(["d1", "r2"]);
+  });
+
+  it("only a store that may be empty in good health says so", () => {
+    const allowed = COMPONENTS.flatMap((d) => d.stores.filter((s) => s.mayBeEmpty === true).map((s) => `${d.component}/${s.store}`));
+    expect(allowed).toEqual(["fermata/clients"]);
+    expect(tonic.stores).toHaveLength(1);
+  });
+});

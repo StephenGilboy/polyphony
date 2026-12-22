@@ -27,7 +27,7 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 
 ## Recover
 
-- Read the Audit log for what the token did while it was loose. Undo what it changed; restoring data from a backup is in `development/runbooks/restore.md` (planned: OPS-0005).
+- Read the Audit log for what the token did while it was loose. Undo what it changed; restoring data from a backup is in [restoring data](../restore.md).
 - Owner: clear Lockdown with a fresh code once the key is rotated; everyone reconnects.
 
 ## Tell people
