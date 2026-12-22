@@ -2225,6 +2225,51 @@ PY
     unset RUNS_LOG
 }
 
+security_given_a_planned_suite_that_neither_unit_list_holds_when_the_gate_runs_then_it_fails_naming_it() {
+    local ws="$SCRATCH/targeted-lost" plan="$SCRATCH/plan.json" out name
+    suites_fixture "$ws"
+    empty_workspace "$ws"
+    given "suite names check.sh never lists: a folder, a broken link and a hidden folder's file"
+    mkdir -p "$ws/development/scripts/tests/zz/dir.test.sh"
+    ln -s nowhere "$ws/development/scripts/tests/zz/brk.test.sh"
+    fake_suite "$ws" .hid/h.test.sh
+    fake_suite "$ws" zz/.h.test.sh
+    commit_all "$ws" "names that are no suites"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    : >"$RUNS_LOG"
+    for name in zz/dir.test.sh zz/brk.test.sh .hid/h.test.sh zz/.h.test.sh; do
+        when "a plan names $name beside suite a"
+        targeted_plan "$plan" false a/a.test.sh "$name"
+        if out="$(cd "$ws" && GATE_AFFECTED_PLAN="$plan" development/scripts/check.sh --only suites 2>&1)"; then fail "$name passed: $out"; fi
+        then_ "the plan is refused, naming it, and nothing runs"
+        grep -qF "not a suite in this tree: '$name'" <<<"$out" || fail "$name refused for another reason: $out"
+        [[ ! -s "$RUNS_LOG" ]] || fail "ran: $(cat "$RUNS_LOG")"
+    done
+
+    given "a check.sh whose two unit lists both leave out b"
+    python3 -I - "$ws/development/scripts/check.sh" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+marker = "\n# --------------------------------------------------------------------- run\n"
+assert marker in s
+both = "".join(f'eval "orig_$(declare -f {f})"\n{f}() {{ orig_{f} | grep -v "b/b.test.sh"; }}\n' for f in ("suite_units", "suites_expected"))
+open(p, "w").write(s.replace(marker, "\n" + both + marker))
+PY
+    commit_all "$ws" "lose b"
+    for name in "" 1/2 alone; do
+        when "the plan names b alone, then beside a, in part '${name:-whole}'"
+        targeted_plan "$plan" false b/b.test.sh
+        if out="$(cd "$ws" && GATE_AFFECTED_PLAN="$plan" GATE_SUITES_PART="$name" development/scripts/check.sh --only suites 2>&1)"; then fail "b alone passed on nothing: $out"; fi
+        grep -q 'the plan names a suite with no units: b/b.test.sh' <<<"$out" || fail "b alone failed for another reason: $out"
+        targeted_plan "$plan" false a/a.test.sh b/b.test.sh
+        if out="$(cd "$ws" && GATE_AFFECTED_PLAN="$plan" GATE_SUITES_PART="$name" development/scripts/check.sh --only suites 2>&1)"; then fail "b beside a passed: $out"; fi
+        grep -q 'the plan names a suite with no units: b/b.test.sh' <<<"$out" || fail "b beside a failed for another reason: $out"
+        then_ "the step fails, naming b"
+    done
+    unset RUNS_LOG
+}
+
 security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit() {
     local ws="$SCRATCH/badpart" out v
     suites_fixture "$ws"
@@ -2564,6 +2609,7 @@ scenarios=(
     given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once
     given_a_plan_that_names_suites_when_the_suites_step_runs_then_only_their_units_run_once_across_the_parts
     security_given_a_planned_suite_dropped_from_the_run_list_when_the_suites_step_runs_then_it_fails_naming_it
+    security_given_a_planned_suite_that_neither_unit_list_holds_when_the_gate_runs_then_it_fails_naming_it
     security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit
     security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused
     security_given_a_check_workflow_that_drops_or_bends_the_plan_when_the_gate_runs_then_it_is_refused
