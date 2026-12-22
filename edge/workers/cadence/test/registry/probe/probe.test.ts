@@ -23,9 +23,9 @@ const env = workerEnv as Record<string, unknown>;
 const namespace = env.REGISTRY as { getByName(name: string): Stub };
 
 /** Every Motif the project binds: Echo and Tonic from staging's config, the rest test Motifs. MOTIF_CADENCE is bound too, and refused. */
-const BOUND = ["broken", "deep", "echo", "fugue", "hanging", "huge", "nottext", "throwing", "tonic"];
-// Fugue is bound beside Echo and Tonic since FUG-0011 PR 4, and its real manifest probes healthy.
-const HEALTHY = ["echo", "fugue", "tonic"];
+const BOUND = ["broken", "deep", "echo", "fugue", "hanging", "huge", "nottext", "repertoire", "throwing", "tonic"];
+// Fugue is bound beside Echo and Tonic since FUG-0011 PR 4, Repertoire since REP-0007 PR 3; their real manifests probe healthy.
+const HEALTHY = ["echo", "fugue", "repertoire", "tonic"];
 const SECRETS = ["internal detail", "10.0.0.7", "hunter2", "ppppppppppppppppppppppppppppppp"];
 
 function fresh(): Stub {
@@ -108,7 +108,7 @@ describe("a probe run", () => {
     };
     await logsOf(() => probeRun(env, spy));
     // What the probe asked, not only what the registry kept (the registry drops other answers on its own).
-    expect(Object.keys(sent).sort()).toEqual(["MOTIF_BROKEN", "MOTIF_CADENCE", "MOTIF_DEEP", "MOTIF_ECHO", "MOTIF_FUGUE", "MOTIF_HANGING", "MOTIF_HUGE", "MOTIF_NOTTEXT", "MOTIF_THROWING", "MOTIF_TONIC"]);
+    expect(Object.keys(sent).sort()).toEqual(["MOTIF_BROKEN", "MOTIF_CADENCE", "MOTIF_DEEP", "MOTIF_ECHO", "MOTIF_FUGUE", "MOTIF_HANGING", "MOTIF_HUGE", "MOTIF_NOTTEXT", "MOTIF_REPERTOIRE", "MOTIF_THROWING", "MOTIF_TONIC"]);
     expect(Object.keys((await r.snapshot()).registry.motifs).sort()).toEqual(BOUND);
   });
 
