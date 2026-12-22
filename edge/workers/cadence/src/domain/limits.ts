@@ -25,6 +25,20 @@ export const REGISTRY_READ_TIMEOUT_MS = 2_000;
  */
 export const MAX_PAGE_READS = 8;
 
+/** The most Copy keys one page read takes: as many as a Page may have Blocks (Counterpoint's MAX_PAGE_BLOCKS). */
+export const MAX_FRESH_KEYS = 200;
+
+/** The longest Copy key it takes, in characters; Counterpoint's are 78. */
+export const MAX_FRESH_KEY_CHARS = 128;
+
+/**
+ * The most bytes of accepted answers one page read returns, as JSON in UTF-8
+ * (CAD-0011): over the largest any one Panel kind may have, and far enough
+ * under the 32 MiB one RPC may carry to leave room for the plan. An answer
+ * that doesn't fit is failed, so a big page loses Panels, not itself.
+ */
+export const MAX_PAGE_ANSWER_BYTES = 24 * 1024 * 1024;
+
 /** The least time between two fetches of the Access team's certs, when an assertion names a key Cadence hasn't seen. */
 export const CERTS_REFETCH_MS = 60_000;
 

@@ -14,7 +14,7 @@ import type { Offer } from "../domain/elicitation/offer.ts";
 import { GENERIC_FAILURE, type McpCallResult } from "../domain/result.ts";
 import type { RequestLog } from "./log.ts";
 import type { MotifRpc } from "./motifs.ts";
-import { within } from "./within.ts";
+import { TimedOut, within } from "./within.ts";
 
 /** A call Counterpoint allowed: the Tool's name, its Motif and the claims to sign. */
 export type PreparedCall = { readonly name: string; readonly motif: string; readonly claims: ScopeClaims };
@@ -33,7 +33,7 @@ export async function sendCall(env: Record<string, unknown>, binding: string, pr
   try {
     return { got: "answer", text: await within(rpc.call(signed.value, prepared.name, argsJson, metaJson, null, null), timeoutMs, "motif call") };
   } catch (e) {
-    return { got: "failure", failure: e instanceof Error && e.message === "motif call timed out" ? "Timeout" : "Transport" };
+    return { got: "failure", failure: e instanceof TimedOut ? "Timeout" : "Transport" };
   }
 }
 

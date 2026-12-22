@@ -73,12 +73,12 @@ export const LATEST = panel("fugue.latest");
 export const post = (slug: string) => panel("fugue.read", { slug });
 export const page = (...blocks: unknown[]): string => JSON.stringify({ place: "path", blocks });
 
-/** One page read's answer text. */
-export function readText(w: Pick<World, "env" | "ctx">, blocks: string, deadlineMs: unknown = 1_000, core: PublicChatCore = createPublicChat()): Promise<string> {
-  return core.readPage(w.env, w.ctx, blocks, deadlineMs as number, RID);
+/** One page read's answer as text. `freshKeys` are the Copy keys Overture says it holds fresh. */
+export async function readText(w: Pick<World, "env" | "ctx">, blocks: string, deadlineMs: unknown = 1_000, freshKeys: unknown = [], core: PublicChatCore = createPublicChat()): Promise<string> {
+  return new TextDecoder().decode(await core.readPage(w.env, w.ctx, blocks, deadlineMs as number, freshKeys as string[], RID));
 }
-export async function read(w: Pick<World, "env" | "ctx">, blocks: string, deadlineMs: unknown = 1_000, core?: PublicChatCore): Promise<PageAnswer> {
-  return JSON.parse(await readText(w, blocks, deadlineMs, core)) as PageAnswer;
+export async function read(w: Pick<World, "env" | "ctx">, blocks: string, deadlineMs: unknown = 1_000, freshKeys?: unknown, core?: PublicChatCore): Promise<PageAnswer> {
+  return JSON.parse(await readText(w, blocks, deadlineMs, freshKeys, core)) as PageAnswer;
 }
 /** Each Panel's read and code, in order. */
 export const ends = (a: PageAnswer) => (a.panels ?? []).map((p) => `${p.read.type}:${p.code}`);

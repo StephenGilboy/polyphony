@@ -1,7 +1,7 @@
 // CAD-0011 PR 1, security: what a Page, a Motif or a stopped site can make
 // the page read do. Boundaries B25 (composed pages), B3 (Motifs) and B5.
 import { env as workerEnv } from "cloudflare:workers";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { snapshotFor } from "../src/shell/registry/snapshot.ts";
 import { GOOD_FORM } from "./elicitation/form_motif.ts";
@@ -80,7 +80,7 @@ describe("security: a Page can't multiply reads", () => {
 describe("security: bad requests and a Cadence that can't serve", () => {
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "200", null, undefined, {}])("given the deadline %j, then it is a bad request and nothing is contacted", async (ms) => {
     const w = await world();
-    expect(JSON.parse(await createPublicChat().readPage(w.env, w.ctx, page(PROFILE), ms as number, RID))).toEqual({ problem: "bad_request" });
+    expect(await read(w, page(PROFILE), ms === undefined ? "none" : ms)).toEqual({ problem: "bad_request" });
     expect([w.calls(), w.reg.reads.count]).toEqual([0, 0]);
   });
 
@@ -237,6 +237,40 @@ describe("security: a Motif that asks a form of a page read (CAD-0012)", () => {
   });
 });
 
+describe("security: a fault of Cadence's own during one read", () => {
+  it("given one read whose call can't be made, then only that Panel is failed and the other still answers", async () => {
+    let armed = false;
+    const w = await world({ GRANT_LIMIT: { limit: async () => ((armed = true), { success: true }) } });
+    const tonic = w.env["MOTIF_TONIC"];
+    Object.defineProperty(w.env, "MOTIF_TONIC", {
+      enumerable: true,
+      get: () => {
+        if (armed) throw new Error("binding-fault-51c8");
+        return tonic;
+      },
+    });
+    const result = await readText(w, page(PROFILE, LATEST));
+    expect(ends(JSON.parse(result))).toEqual(["failed:internal", "answered:ok"]);
+    expect(result).not.toContain("binding-fault-51c8");
+  });
+
+  it("given claims that can't be signed, then the reads are failed, and no Motif is contacted or counted on the breaker", async () => {
+    const w = await world();
+    // Importing the key signs once to check it, so the key is made ready first.
+    await read(w, page(LATEST));
+    const contacted = w.fugue.calls.length;
+    const sign = vi.spyOn(crypto.subtle, "sign").mockRejectedValue(new Error(SECRET));
+    try {
+      for (let i = 0; i < TEST_HEALTH_POLICY.isolate_open_after * 2; i++) expect(ends(await read(w, page(LATEST)))).toEqual(["failed:internal"]);
+      expect(sign).toHaveBeenCalled();
+    } finally {
+      sign.mockRestore();
+    }
+    expect(w.fugue.calls.length).toBe(contacted);
+    expect(ends(await read(w, page(LATEST)))).toEqual(["answered:ok"]);
+  });
+});
+
 describe("security: the page read and the breaker /mcp shares (D-60, D-394)", () => {
   const OPEN_AFTER = TEST_HEALTH_POLICY.isolate_open_after;
   const COOL_DOWN_MS = TEST_HEALTH_POLICY.isolate_cool_down_secs * 1_000;
@@ -250,6 +284,13 @@ describe("security: the page read and the breaker /mcp shares (D-60, D-394)", ()
     w.fugue.answer = () => ok(GOOD["fugue.latest"]);
     expect(await latest(w)()).not.toContain(GOT_UNAVAILABLE);
     expect(w.fugue.calls.at(-1)?.tool).toBe("fugue.latest");
+  });
+
+  it("given a Motif that throws Cadence's own timeout message, then it counts as a thrown call, not a timeout", async () => {
+    const w = await world();
+    w.fugue.answer = async () => Promise.reject(new Error("motif call timed out"));
+    for (let i = 0; i < OPEN_AFTER; i++) expect(ends(await read(w, page(LATEST)))).toEqual(["failed:transport"]);
+    expect(await latest(w)()).toContain(GOT_UNAVAILABLE);
   });
 
   it("given one page whose reads of one Motif all throw, then the breaker counts one failure; enough pages open it", async () => {
