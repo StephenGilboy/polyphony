@@ -58,8 +58,9 @@ repo_copy() {
         mkdir -p "$dest/target"
         # Not target/gate/local: a local gate running this suite writes its
         # log there, and tar fails on a folder that changes as it reads it
-        # (FU-862). The leading ./ keeps the pattern to that one folder.
-        (cd "$ROOT/target" && tar --exclude=./gate/local -cf - ./gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
+        # (FU-862). Listed by name: GNU tar and macOS's bsdtar anchor an
+        # --exclude pattern differently, so none leaves out just this folder.
+        (cd "$ROOT/target" && find gate -mindepth 1 -maxdepth 1 ! -name local -print0 | tar --null -T - -cf -) | (cd "$dest/target" && tar --no-same-owner -xf -)
     fi
     commit_all "$dest" "base"
 }
