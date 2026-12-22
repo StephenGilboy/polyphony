@@ -10,7 +10,7 @@ import { type PageInput, composePage } from "../../src/domain/compose/page.ts";
 import type { PageView } from "../../src/domain/home.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
-import { type PanelSpec, own, pageInput, planned } from "../fixtures/compose.ts";
+import { type PanelSpec, pageInput, planned } from "../fixtures/compose.ts";
 import { type PageItem, SAMPLE_HOME, codeItem, codeSpan, h, linkTo, ol, p, pageAnswer, panelItem, quoteItem, text, textItem, ul } from "../fixtures/fugue-page.ts";
 import { SAMPLE_LINKS, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
