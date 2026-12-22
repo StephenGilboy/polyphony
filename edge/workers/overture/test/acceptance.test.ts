@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { CHAT_CSP, CSP } from "../src/domain/headers.ts";
 import { ASSET_NAMES } from "../src/domain/routes.ts";
 import { LOCAL_MCP_URL, STAGING_MCP_URL } from "./fixtures/site.ts";
-import { SECURITY_HEADERS, envWith, get } from "./helpers.ts";
+import { SECURITY_HEADERS, captured, envWith, get } from "./helpers.ts";
 
 const MARKDOWN = { headers: { accept: "text/markdown" } };
 
@@ -48,6 +48,23 @@ describe("given a visitor or an agent on /", () => {
     expect(html).toContain(`<link rel="stylesheet" href="/connect/assets/overture.css" integrity="${ASSET_MANIFEST.files["overture.css"]}">`);
     expect(html).toContain(`src="/connect/assets/accent.js" integrity="${ASSET_MANIFEST.files["accent.js"]}"`);
     expect(html).toContain(`src="/connect/assets/page.js" integrity="${ASSET_MANIFEST.files["page.js"]}"`);
+  });
+});
+
+describe("given PAGES, which switches composed pages on (OVT-0010)", () => {
+  it("then absent, empty or malformed, / and its twin answer the same bytes and headers, and only a malformed one is logged, once, without its value", async () => {
+    const answers = async (env: Record<string, unknown>) =>
+      Promise.all(["/", "/index.md"].map(async (path) => { const r = await get(path, { env }); return { status: r.status, headers: [...r.headers], body: await r.text() }; }));
+    const absent = await captured(() => answers(envWith({ PAGES: undefined })));
+    expect(absent.lines).toEqual([]);
+    expect(absent.result.map((a) => a.status)).toEqual([200, 200]);
+    const empty = await captured(() => answers(envWith({ PAGES: "" })));
+    expect(empty).toEqual(absent);
+    const malformed = await captured(() => answers(envWith({ PAGES: '{"page_deadline_ms":"soon"}' })));
+    expect(malformed.result).toEqual(absent.result);
+    expect(malformed.lines).toHaveLength(1);
+    expect(malformed.lines[0]).toContain("config:PAGES");
+    expect(malformed.lines[0]).not.toContain("soon");
   });
 });
 

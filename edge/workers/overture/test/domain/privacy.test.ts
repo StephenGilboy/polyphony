@@ -7,7 +7,6 @@ import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
 import { COMPONENT_RE, NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
-import { CHAT } from "../../src/domain/home.ts";
 import { COMPONENTS, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
 import { duration, privacyPage, privacyView } from "../../src/domain/legal/privacy.ts";
 import { renderPrivacyHtml } from "../../src/domain/pages.ts";
@@ -57,7 +56,6 @@ describe("given the facts each component holds", () => {
   });
 
   it("then with the chat released (OVT-0007), Overture says what the chat collects, that questions go to Workers AI and aren't stored, and its pages still refuse POST", () => {
-    expect(CHAT).toBe(true);
     expect(FACTS.overture.collects.join(" ")).toMatch(/questions you type into the chat/);
     expect(FACTS.overture.collects.join(" ")).toMatch(/chat session cookie/);
     expect(FACTS.overture.kept.join(" ")).toMatch(/not stored: each question is sent to Cloudflare Workers AI/);

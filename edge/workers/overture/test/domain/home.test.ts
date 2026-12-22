@@ -3,7 +3,7 @@
 import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
 import type { SiteConfig } from "../../src/domain/config.ts";
-import { CHAT, CONNECT_PAGE, homePage } from "../../src/domain/home.ts";
+import { CONNECT_PAGE, STATUS_PAGE, homePage } from "../../src/domain/home.ts";
 import { ACCENTS } from "../../src/domain/pages.ts";
 import { renderHtml } from "../../src/domain/render-html.ts";
 import { renderMarkdown } from "../../src/domain/render-markdown.ts";
@@ -13,7 +13,7 @@ import { hostileStrings } from "./generate.ts";
 
 const HEADINGS = ["Connect your agent", "Then ask", "About this site"];
 
-const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; chat: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
+const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; statusPage: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
 const htmlHeadings = (h: string) => [...h.matchAll(/<h([12])[^>]*>([\s\S]*?)<\/h\1>/g)].map((m) => `${m[1]}:${textOf(m[2] ?? "")}`);
 const mdHeadings = (m: string) => [...m.matchAll(/^(#{1,2}) (.*)$/gm)].map((x) => `${x[1]?.length}:${(x[2] ?? "").replace(/\\(.)/g, "$1")}`);
@@ -85,26 +85,19 @@ describe("given a visitor opens /", () => {
     expect(html).not.toMatch(/style=/);
   });
 
-  it("then once the chat is released (OVT-0007) the chat offer links to /chat, and until the connection page exists nothing links to /connect (FU-482)", () => {
-    expect(CONNECT_PAGE).toBe(false);
-    expect(CHAT).toBe(true);
+  it("then the chat offer links to /chat, and until the connection and status pages exist nothing links to them (FU-482)", () => {
+    expect([CONNECT_PAGE, STATUS_PAGE]).toEqual([false, false]);
     expect(sectionOf(html, "Connect your agent")).toContain('href="/chat"');
-    expect(html).not.toMatch(/href="\/connect"/);
+    expect(html).not.toMatch(/href="\/(connect|status)"/);
   });
 
-  it("then with neither page, the chat offer is text in the same place and nothing links to them", () => {
-    const off = renderHtml(page({}, { connectPage: false, chat: false }));
-    expect(off).not.toMatch(/href="\/(connect|chat)"/);
-    expect(sectionOf(off, "Connect your agent")).toMatch(/No agent\?/);
-  });
-
-  it("then once they exist, the chat offer links to /chat beside the URL and the steps link to /connect", () => {
-    const on = renderHtml(page({}, { connectPage: true, chat: true }));
-    expect(sectionOf(on, "Connect your agent")).toContain('href="/chat"');
+  it("then once they exist, the steps link to /connect and the footer to /status, in both", () => {
+    const on = renderHtml(page({}, { connectPage: true, statusPage: true }));
     expect(sectionOf(on, "Connect your agent")).toContain('href="/connect"');
-    const md = renderMarkdown(page({}, { connectPage: true, chat: true }));
-    expect(md).toContain("](/chat)");
+    expect(sectionOf(on, "About this site")).toContain('href="/status"');
+    const md = renderMarkdown(page({}, { connectPage: true, statusPage: true }));
     expect(md).toContain("](/connect)");
+    expect(md).toContain("](/status)");
   });
 
   it("then with no links configured there is no links list", () => {
