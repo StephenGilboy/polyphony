@@ -28,6 +28,10 @@
 // dev, so local has none and the tests pass a fake AI (D-387, D-13). Local
 // has no CHAT, so `wrangler dev` shows the chat unavailable; the chat's
 // tests bind a sample CHAT and the secrets (test/fixtures/chat.ts).
+//
+// HOME_COPY (OVT-0011, D-402) is a KV namespace of Overture's own, with one
+// key: the last good answer for the home Page. It is a cache of what is
+// public, so nothing backs it up.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-overture-local",
@@ -58,6 +62,7 @@
     { "name": "CHAT_IP_LIMIT", "namespace_id": "7033000", "simple": { "limit": 1000, "period": 60 } },
     { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033001", "simple": { "limit": 1000, "period": 60 } }
   ],
+  "kv_namespaces": [{ "binding": "HOME_COPY", "id": "00000000000040008000000f70011001" }],
   "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-local", "entrypoint": "PublicChat" }],
   "env": {
     "staging": {
@@ -105,6 +110,7 @@
         { "name": "CHAT_IP_LIMIT", "namespace_id": "7033002", "simple": { "limit": 1, "period": 60 } },
         { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033003", "simple": { "limit": 1, "period": 60 } }
       ],
+      "kv_namespaces": [{ "binding": "HOME_COPY", "id": "{{overture-kv-id-staging}}" }],
       "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-staging", "entrypoint": "PublicChat" }],
       "ai": { "binding": "AI" }
     },
@@ -150,6 +156,7 @@
         { "name": "CHAT_IP_LIMIT", "namespace_id": "7033004", "simple": { "limit": 1, "period": 60 } },
         { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033005", "simple": { "limit": 1, "period": 60 } }
       ],
+      "kv_namespaces": [{ "binding": "HOME_COPY", "id": "{{overture-kv-id-production}}" }],
       "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-production", "entrypoint": "PublicChat" }],
       "ai": { "binding": "AI" }
     }
