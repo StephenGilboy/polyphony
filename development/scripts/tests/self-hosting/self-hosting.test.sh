@@ -88,6 +88,9 @@ given_a_root_variable_or_deploy_variable_the_guide_lacks_when_the_check_runs_the
     cp "$ROOT/development/scripts/deploy/lib/config.mjs" "$root/development/scripts/deploy/lib/"
     # config.mjs imports the Owner check (INFRA-0006).
     cp "$ROOT/development/scripts/deploy/lib/subject.mjs" "$root/development/scripts/deploy/lib/"
+    # and the backups' variable check (OPS-0005).
+    mkdir -p "$root/development/scripts/backup/lib"
+    cp "$ROOT/development/scripts/backup/lib/recovery-keys.mjs" "$root/development/scripts/backup/lib/"
     # and Tonic's frame check (TON-0005), which reads Tonic's own pure domain.
     mkdir -p "$root/development/scripts/environments/lib" "$root/edge/packages/tonic/src"
     cp "$ROOT/development/scripts/environments/lib/tonic.mjs" "$root/development/scripts/environments/lib/"

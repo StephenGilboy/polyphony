@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
+import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYING_KEYS, backupVariableProblems } from "../../backup/lib/recovery-keys.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, fugueConfigProblem } from "../../environments/lib/fugue.mjs";
 import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem } from "../../environments/lib/overture.mjs";
@@ -71,7 +72,9 @@ export const PLAN_MIRRORED_VARS = Object.freeze([...JSON.parse(readFileSync(new 
 // The mirrored names production-plan can't run without: the hosts and every
 // deploy config variable that isn't a secret; CONDITIONAL_VARS are checked
 // as for production, from the run's placeholders.
-const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...DEPLOY_CONFIG_VARS.filter((n) => !IDENTITY_SECRETS.includes(n))])];
+// The backups' public halves (OPS-0005, D-397), from the bootstrap: checked by every job that deploys, and before the approval.
+const BACKUP_VARS = [RECIPIENTS, VERIFYING_KEYS];
+const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...BACKUP_VARS, ...DEPLOY_CONFIG_VARS.filter((n) => !IDENTITY_SECRETS.includes(n))])];
 
 /**
  * Secrets no child process of the deploy gets in its environment (INFRA-0006):
@@ -79,7 +82,7 @@ const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...DEPLOY_CONFIG_VARS.filter((
  * infra command (rootEnv drops every job secret anyway). The process that
  * needs one reads it itself and passes it on only in a 0600 file.
  */
-export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED, REPERTOIRE_CONFIG];
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED, REPERTOIRE_CONFIG, SIGNING_ROOT, RECOVERY_KEY];
 
 /** A copy of env without the held-back secrets, for a child process. */
 export function childEnv(env) {
@@ -100,15 +103,16 @@ export function childEnv(env) {
 export const JOBS = {
   // Staging's Owner TOTP secret, like production's: random, from the
   // bootstrap, shown once, never derived (FER-0012, D-374).
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
   // once (D-170), kept here for the deploy to put into Fermata (FU-270,
   // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
   // likewise from the bootstrap (D-206). Its claims seed (D-388), from the
-  // bootstrap, held only here.
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
+  // bootstrap, held only here. Both environments' backup signing root
+  // (D-397), likewise; GitHub's recovery key stays out until a job restores.
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -273,6 +277,11 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   if (JOBS[job].extra.includes(CLAIMS_SEED) && parsePepper(env[CLAIMS_SEED]) === null) bad.push(`${CLAIMS_SEED} isn't 32 bytes of unpadded base64url; run the bootstrap (D-388)`);
   // The stand-in is in the repo, so anyone could derive its pair: never a real seed.
   else if (JOBS[job].extra.includes(CLAIMS_SEED) && env[CLAIMS_SEED] === CLAIMS_SEED_STAND_IN) bad.push(`${CLAIMS_SEED} is the dry run's public stand-in, not the bootstrap's seed; run the bootstrap with --rotate claims (D-388)`);
+  if (JOBS[job].vars.includes(VERIFYING_KEYS)) {
+    const holdsRoot = JOBS[job].extra.includes(SIGNING_ROOT);
+    bad.push(...backupVariableProblems({ env: job === "staging" ? "staging" : "production", recipients: env[RECIPIENTS], verifyingKeys: env[VERIFYING_KEYS], root: holdsRoot ? env[SIGNING_ROOT] : undefined }));
+    if (holdsRoot && env[SIGNING_ROOT] === SIGNING_ROOT_STAND_IN) bad.push(`${SIGNING_ROOT} is the dry run's public stand-in, not the bootstrap's (D-397)`);
+  }
   if (bad.length) return bad.map((p) => `refusing to run: ${p}`);
   if (JOBS[job].deployConfig) {
     const c = readDeployConfig(env);

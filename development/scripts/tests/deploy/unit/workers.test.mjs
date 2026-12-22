@@ -305,6 +305,8 @@ test("given the repo's secrets manifest, Cadence holds the claims pair's private
     { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
     { name: "TONIC_SIGNING_KEY", kind: "ed25519-private", pair: "tonic-profile" },
     { name: "PUBLISH_VERIFYING_KEYS", kind: "ed25519-public", pair: "tonic-profile" },
+    // OPS-0005 (D-397): what Tonic signs its copies' index with.
+    { name: "BACKUP_SIGNING_KEY", kind: "backup-signing-key" },
   ]);
 });
 

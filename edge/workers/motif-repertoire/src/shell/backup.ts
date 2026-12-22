@@ -17,6 +17,7 @@ export const backup: Declaration = {
   ],
   secrets: [],
   secretsLeftOut: {
+    BACKUP_SIGNING_KEY: "derived from the Owner's recovery key by the deploy (D-397)",
     CADENCE_VERIFYING_KEYS: "public, and made by the deploy",
     REPERTOIRE_CONFIG: "the deploy's own setting (D-347)",
   },
