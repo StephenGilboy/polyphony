@@ -66,13 +66,18 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFla
 export type Inline =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "strong"; readonly text: string }
+  /** A Motif's emphasis (OVT-0010); `compose/text.ts` bounds how deep it nests. */
+  | { readonly kind: "styled"; readonly tag: "em" | "strong"; readonly content: readonly Inline[] }
+  | { readonly kind: "code"; readonly text: string }
   /** A configured link: live only if https (security 2). */
   | { readonly kind: "link"; readonly label: string; readonly href: string }
   /** A registered page of this site. */
   | { readonly kind: "page"; readonly label: string; readonly path: string };
 
 export type Block =
-  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" }
+  | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date" }
+  /** A heading inside a section, under its h2. */
+  | { readonly kind: "heading"; readonly level: 3 | 4 | 5 | 6; readonly inline: readonly Inline[] }
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "mcp-url"; readonly url: string }

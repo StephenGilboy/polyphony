@@ -154,6 +154,15 @@ main.home h1 { font-size: 2.5rem; line-height: 1.15; margin: 0 0 1.25rem; }
 .site-footer.home { box-sizing: border-box; width: calc(100% - 3rem); max-width: 72rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-top: 3rem; padding: 0.5rem 0 2rem; }
 .site-footer.home .accent-picker { margin-top: 0; }
 
+/* A Motif's section on a composed page (OVT-0010): its items under h3, and
+   the lines that say where it comes from, how old it is or what is missing.
+   Each says so in words; the look only sets them apart. */
+section > h3 { font-size: 1.125rem; line-height: 1.35; margin: 1.75rem 0 0.25rem; overflow-wrap: break-word; }
+section > :is(h4, h5, h6) { font-size: 1rem; line-height: 1.5; margin: 1.25rem 0 0.25rem; overflow-wrap: break-word; }
+section > :is(p, ul, ol) code { padding: 0 0.25rem; font: inherit; background: var(--raised); }
+.source, .as-of, .date { margin: 0.25rem 0; color: var(--muted); font-size: 0.875rem; }
+.missing { padding: 0.75rem 1rem; border: 1px solid var(--border); }
+
 /* Forms (D-123), for Fermata's pages: labels above fields, errors in words. */
 .field { margin: 1rem 0; padding: 0; border: 0; }
 .field label, .field legend { display: block; }

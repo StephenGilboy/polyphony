@@ -1,35 +1,58 @@
 // Each page's Markdown twin (D-80): pure, from the same sections as the
 // HTML, so the headings and facts are the same, in the same order. Config
 // text is escaped (escape.ts); only an https link is live. No HTML.
-import { markdownText, safeHref } from "./escape.ts";
+import { markdownInline, markdownLine, markdownText, safeHref } from "./escape.ts";
 import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
 /** A URL as a Markdown link destination: parentheses encoded, so it can't close the link early. */
 const destination = (url: string) => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
 
-function inline(parts: readonly Inline[]): string {
-  return parts
+/** Code as a Markdown code span: its fence is longer than any run of backticks inside, so nothing in it can close it. */
+function codeSpan(text: string): string {
+  const fence = "`".repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = /^[ `]|[ `]$/.test(text) ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
+/** Emphasis with any space at its ends moved outside the marks: Markdown reads marks beside a space as plain characters. */
+function styled(tag: "em" | "strong", content: string): string {
+  const mark = tag === "em" ? "*" : "**";
+  const inner = content.trim();
+  if (inner === "") return content;
+  const start = content.indexOf(inner);
+  return `${content.slice(0, start)}${mark}${inner}${mark}${content.slice(start + inner.length)}`;
+}
+
+const parts = (list: readonly Inline[]): string =>
+  list
     .map((p) => {
       switch (p.kind) {
         case "text":
-          return markdownText(p.text);
+          return markdownInline(p.text);
         case "strong":
           return `**${markdownText(p.text)}**`;
+        case "styled":
+          return styled(p.tag, parts(p.content));
+        case "code":
+          return codeSpan(p.text);
         case "page":
           return `[${markdownText(p.label)}](${destination(p.path)})`;
         case "link": {
           const href = safeHref(p.href);
-          return href === null ? markdownText(p.label) : `[${markdownText(p.label)}](${destination(href)})`;
+          return href === null ? markdownInline(p.label) : `[${markdownText(p.label)}](${destination(href)})`;
         }
       }
     })
     .join("");
-}
+
+const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
 
 function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
       return inline(b.inline);
+    case "heading":
+      return `${"#".repeat(b.level)} ${inline(b.inline)}`;
     case "list":
       return b.items.map((i) => `- ${inline(i)}`).join("\n");
     case "steps":

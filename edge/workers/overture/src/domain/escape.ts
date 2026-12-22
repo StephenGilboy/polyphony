@@ -14,15 +14,22 @@ export function attr(text: string): string {
 }
 
 /**
- * Text for a Markdown paragraph, list item or heading: one line (line breaks
- * become spaces), every character that could start a link, code, HTML,
- * emphasis, a table or an entity backslash-escaped, and a leading list,
- * heading or rule marker escaped too.
+ * Text inside a Markdown line: line breaks become spaces, and every character
+ * that could start a link, code, HTML, emphasis, a table or an entity is
+ * backslash-escaped. What starts a line goes through markdownLine too.
  */
+export function markdownInline(text: string): string {
+  return text.replace(/\r\n|[\r\n\u2028\u2029]/g, " ").replace(/[\\`*_{}[\]()<>#|~&!]/g, (c) => `\\${c}`);
+}
+
+/** A whole escaped line: no space before it (four would make it code), and a leading list or rule marker escaped. */
+export function markdownLine(line: string): string {
+  return line.replace(/^\s+/, "").replace(/^([-+=])/, "\\$1").replace(/^(\d+)([.)])/, "$1\\$2");
+}
+
+/** Text that is a Markdown paragraph, list item or heading by itself. */
 export function markdownText(text: string): string {
-  const one = text.replace(/\r\n|[\r\n\u2028\u2029]/g, " ").replace(/^\s+/, "");
-  const escaped = one.replace(/[\\`*_{}[\]()<>#|~&!]/g, (c) => `\\${c}`);
-  return escaped.replace(/^([-+=])/, "\\$1").replace(/^(\d+)([.)])/, "$1\\$2");
+  return markdownLine(markdownInline(text));
 }
 
 /** The URL, if it is absolute https without credentials; otherwise null, and the link isn't live. */

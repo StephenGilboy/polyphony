@@ -71,7 +71,7 @@ export type ConfigResult = { readonly ok: true; readonly config: SiteConfig } | 
 const MAX = { name: 80, description: 280, label: 60, example: 200, links: 12, examples: 8, href: 2048, showcaseText: 400, factValue: 12, facts: 6, actions: 3 } as const;
 
 // C0 and C1 controls, DEL, and the bidi controls that can reorder what a reader sees.
-function unsafeChar(c: number): boolean {
+export function unsafeChar(c: number): boolean {
   return c <= 0x1f || (c >= 0x7f && c <= 0x9f) || c === 0x061c || c === 0x200e || c === 0x200f || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
 }
 
