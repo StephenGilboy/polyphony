@@ -203,6 +203,18 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
     expect(compose(latest(note(paragraph({ kind: "code", text: "a```b`c" })))).md).toContain("````a```b`c````");
   });
 
+  it("then two halves of a hidden character can't join into it", () => {
+    for (const cut of [["a\udb40\u200b\udc61b"], ["a\udb40", "\udc61b"], ["a\udb40", "\u200b", "\udc61b"]]) {
+      const p = compose(latest(note(paragraph(...cut))));
+      expect(p.html, JSON.stringify(cut)).toContain("<p>a\ufffd\ufffdb</p>");
+      expect(p.md, JSON.stringify(cut)).toContain("a\ufffd\ufffdb");
+    }
+  });
+
+  it("then emphasis on a space alone is only the space, not marks around it", () => {
+    expect(compose(latest(note(paragraph("a", { kind: "strong", content: [text(" ")] }, "b")))).md).toMatch(/\na b$/);
+  });
+
   it("then two code spans side by side are one, so nothing in the second is read as Markdown", () => {
     const out = (...content: readonly { kind: "code" | "text"; text: string }[]) => compose(latest(note(paragraph(...content)))).md.split("\n\n").at(-1);
     const [a, b] = [{ kind: "code", text: "a" }, { kind: "code", text: "``b`[click](https://evil.example)``" }] as const;
