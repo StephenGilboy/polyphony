@@ -22,6 +22,7 @@ import {
   renderPage,
   renderView,
   trapScript,
+  lateScrollScript,
   type AssetIntegrity,
   type ChatMode,
   type FixturePage,
@@ -30,7 +31,7 @@ import {
 } from "./pages.ts";
 
 const sri = (file: string) => `sha384-${createHash("sha384").update(readFileSync(new URL(`./assets/${file}`, import.meta.url))).digest("base64")}`;
-const assets: AssetIntegrity = { tokens: sri("tokens.css"), site: sri("site.css"), accent: sri("accent.js"), trap: sri("trap.js"), form: sri("form.js"), chat: sri("chat.js") };
+const assets: AssetIntegrity = { tokens: sri("tokens.css"), site: sri("site.css"), accent: sri("accent.js"), trap: sri("trap.js"), lateScroll: sri("late-scroll.js"), form: sri("form.js"), chat: sri("chat.js") };
 
 const CSP = [
   "default-src 'self'",
@@ -165,6 +166,21 @@ function chatSite(mode: ChatMode): Site {
 /** A page with two visually hidden phrases side by side: their text spills past each 1 px box onto the other's, but neither is ever seen. */
 export const hiddenTextSite: Site = onePage({
   body: '<p>Opened<span class="visually-hidden"> in a new tab, which a screen reader says</span><span class="visually-hidden"> and a second hidden phrase beside it</span>.</p>\n<p>The next paragraph.</p>',
+});
+
+/**
+ * A clean page whose second button sits below the fold and is scrolled
+ * into view only after the Tab that focuses it has returned, as WebKit
+ * does; the walk must find nothing (nightly runs 49205022978, 50644486003, 50961600301).
+ */
+export const lateScrollSite: Site = onePage({
+  head: lateScrollScript(assets),
+  body: [
+    '<p><button class="button" id="before" type="button">Before</button></p>',
+    ...Array.from({ length: 30 }, (_, i) => `<p>Paragraph ${i + 1} between the two buttons.</p>`),
+    '<p><button class="button" id="late" type="button">Scrolled in late</button></p>',
+    ...Array.from({ length: 10 }, (_, i) => `<p>Paragraph ${i + 31} after the buttons.</p>`),
+  ].join("\n"),
 });
 
 /** A page whose name holds two-digit numbers, for the exact ARIA snapshot comparison. */
