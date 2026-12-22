@@ -20,7 +20,7 @@ import { systemPrompt } from "../../src/domain/chat/prompt.ts";
 import { setCookie } from "../../src/domain/chat/session.ts";
 import { converse } from "../../src/shell/chat/converse.ts";
 import { parseSiteConfig } from "../../src/domain/config.ts";
-import { homePage, type PageAssets } from "../../src/domain/home.ts";
+import { homePage, homeView, type PageAssets } from "../../src/domain/home.ts";
 import { COMPONENTS } from "../../src/domain/legal/facts.ts";
 import { privacyPage } from "../../src/domain/legal/privacy.ts";
 import { termsPage } from "../../src/domain/legal/terms.ts";
@@ -29,6 +29,7 @@ import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
 import { chatBindings } from "./chat.ts";
 import { scriptedAi } from "./fake-ai.ts";
+import { composedSamples } from "./composed-samples.ts";
 import { fakePublicChat } from "./fake-public-chat.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
 
@@ -176,7 +177,7 @@ export const chatCase = {
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": homeSamples, "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples },
+  samples: { "/": [...homeSamples.map(homeView), ...composedSamples(TESTKIT_ASSETS)], "/privacy": privacySamples, "/terms": termsSamples, "/chat": chatSamples },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,
