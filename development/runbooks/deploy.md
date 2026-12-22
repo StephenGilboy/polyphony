@@ -189,6 +189,8 @@ Merge that and approve its production run. Never drop `repertoire` from `infra/r
 - Repertoire's Worker stays on production, reached by nothing (it has no route, D-02).
 - Every Grant that holds a `repertoire:` Scope is refused and ends at its next refresh (D-379). That is most Grants made since the release, yours included, so those people sign in again. Take the three Scopes out of your `oauth.scopes` before you do.
 
+Production's `POLYPHONY_REPERTOIRE_CONFIG` can stay set: the production job still judges it and gives it to no Worker. Only if REP-0010 PR 2 is reverted too, delete the secret from the `production` environment, or the drift check reports it.
+
 To undo one bad write instead, see `development/runbooks/repertoire-restore.md`.
 
 ## Fugue's release (FUG-0011)
