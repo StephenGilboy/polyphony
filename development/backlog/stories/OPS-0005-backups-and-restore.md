@@ -31,7 +31,14 @@ paths:
   - .github/workflows/drift.yml
   - .github/workflows/backup-drill.yml
   - .github/workflows/restore.yml
-  - development/runbooks/**
+  - development/runbooks/README.md
+  - development/runbooks/bootstrap.md
+  - development/runbooks/deploy.md
+  - development/runbooks/repertoire-restore.md
+  - development/runbooks/restore.md
+  - development/runbooks/secret-rotation.md
+  - development/runbooks/incidents/leaked-grant-or-owner-token.md
+  - development/runbooks/incidents/leaked-recovery-key.md
   - development/threat-model.md
   - GLOSSARY.md
 depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009]
