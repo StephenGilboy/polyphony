@@ -74,6 +74,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
 | unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged |
 | unplaced | CAD-0012 Cadence passes MCP elicitation through - the input-required answer and the retried call | CAD-0007, CTR-0010 and CAD-0003 merged |
+| unplaced | CAD-0013 A write that runs past Cadence's wait finishes, and the client is told to check before trying again | CAD-0007 and CAD-0012 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
