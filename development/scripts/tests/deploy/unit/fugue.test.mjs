@@ -17,6 +17,9 @@ import { FUGUE_D1_CHECK, runFugueD1Check } from "../../../deploy/checks/fugue-d1
 import { FUGUE_CURSOR_KID } from "../../../deploy/lib/generated.mjs";
 import { createIndexVerifyingKeys, createKeys } from "../../../../../edge/packages/fugue/src/node.ts";
 
+// The backup signing root (OPS-0005), well-formed, made here so no file holds one.
+const SIGNING_ROOT = Buffer.alloc(32, 0x22).toString("base64url");
+
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const COMMITTED = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
 const PASS = "staging-passphrase-for-tests-only";
@@ -24,7 +27,7 @@ const SEED = Buffer.alloc(32, 9).toString("base64url");
 let n = 0;
 const gen = { random: (len) => Buffer.alloc(len, ++n) };
 const FUGUE = "motif-fugue";
-const FUGUE_NAMES = ["CADENCE_VERIFYING_KEYS", "FUGUE_DUPLICATE_KEY_SECRET", "FUGUE_CURSOR_KEYS", "FUGUE_INDEX_SIGNING_KEY", "FUGUE_INDEX_VERIFYING_KEYS"];
+const FUGUE_NAMES = ["BACKUP_SIGNING_KEY", "CADENCE_VERIFYING_KEYS", "FUGUE_DUPLICATE_KEY_SECRET", "FUGUE_CURSOR_KEYS", "FUGUE_INDEX_SIGNING_KEY", "FUGUE_INDEX_VERIFYING_KEYS"];
 
 const b64 = (s) => Uint8Array.from(Buffer.from(s, "base64url"));
 
@@ -35,13 +38,15 @@ test("given the committed manifest, Fugue's secrets are the claims verifier, the
     { name: "FUGUE_CURSOR_KEYS", kind: "fugue-cursor-keys" },
     { name: "FUGUE_INDEX_SIGNING_KEY", kind: "ed25519-private", pair: "fugue-index" },
     { name: "FUGUE_INDEX_VERIFYING_KEYS", kind: "ed25519-public", pair: "fugue-index" },
+    // OPS-0005 (D-397): what Fugue signs its copies' index with.
+    { name: "BACKUP_SIGNING_KEY", kind: "backup-signing-key" },
   ]);
   assert.ok(KINDS.includes("fugue-cursor-keys"));
 });
 
 for (const env of ["staging", "production"]) {
   test(`given ${env} deploying Fugue for the first time, every Fugue secret is made once, in the shape Fugue's loaders accept`, async () => {
-    const r = planGenerated({ manifest: COMMITTED, env, existing: {}, deployed: [FUGUE, "cadence"], passphrase: env === "staging" ? PASS : undefined, claimsSeed: env === "production" ? SEED : undefined, turnstileSecrets: {}, gen });
+    const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: COMMITTED, env, existing: {}, deployed: [FUGUE, "cadence"], passphrase: env === "staging" ? PASS : undefined, claimsSeed: env === "production" ? SEED : undefined, turnstileSecrets: {}, gen });
     assert.deepEqual(r.problems, []);
     const put = r.put[FUGUE];
     assert.deepEqual(Object.keys(put).sort(), [...FUGUE_NAMES].sort());
@@ -71,17 +76,17 @@ for (const env of ["staging", "production"]) {
 
 test("given Fugue's secrets already present, a later run makes none of them again (the cursor keys are made once, never sourced)", () => {
   const existing = { [FUGUE]: FUGUE_NAMES, cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] };
-  const first = planGenerated({ manifest: COMMITTED, env: "staging", existing: {}, deployed: [FUGUE, "cadence"], passphrase: PASS, gen });
-  const again = planGenerated({ manifest: COMMITTED, env: "staging", existing, deployed: [FUGUE, "cadence"], current: [FUGUE, "cadence"], liveSource: first.source, passphrase: PASS, gen });
+  const first = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: COMMITTED, env: "staging", existing: {}, deployed: [FUGUE, "cadence"], passphrase: PASS, gen });
+  const again = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: COMMITTED, env: "staging", existing, deployed: [FUGUE, "cadence"], current: [FUGUE, "cadence"], liveSource: first.source, passphrase: PASS, gen });
   assert.deepEqual(again.problems, []);
   assert.deepEqual(again.put, {});
-  // The sourced fingerprint covers only the claims half: a new cursor key would never change it.
-  const before = sourceFingerprint([["CADENCE_VERIFYING_KEYS", first.put[FUGUE].CADENCE_VERIFYING_KEYS]]);
+  // The sourced fingerprint covers only the backup signing key and the claims half: a new cursor key would never change it.
+  const before = sourceFingerprint([["BACKUP_SIGNING_KEY", first.put[FUGUE].BACKUP_SIGNING_KEY], ["CADENCE_VERIFYING_KEYS", first.put[FUGUE].CADENCE_VERIFYING_KEYS]]);
   assert.equal(first.source[FUGUE], before);
 });
 
 test("given Fugue held, nothing is planned for it and its pairs are no problem", () => {
-  const r = planGenerated({ manifest: COMMITTED, env: "staging", existing: {}, deployed: ["cadence", "motif-tonic"], passphrase: PASS, gen });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: COMMITTED, env: "staging", existing: {}, deployed: ["cadence", "motif-tonic"], passphrase: PASS, gen });
   assert.deepEqual(r.problems, []);
   assert.equal(r.put[FUGUE], undefined);
 });

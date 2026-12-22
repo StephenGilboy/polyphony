@@ -55,7 +55,7 @@ The run's summary gets a "Production dry run" block: per Worker, `config resolve
 
 ### The dry run before the approval (PLAT-0021 PR 3, D-373)
 
-`production-plan` runs the same dry run before you are asked to approve, with production's own variables (the bootstrap copies them to `production-plan`; `bootstrap.md`, step 11) and its read-only token. It holds none of the four secrets the dry run reads, so it uses named stand-ins for them (`<NAME>: checked after approval; a stand-in was used`); `production` checks the real ones after your approval. A gap fails `production-plan`, so there is nothing to approve: fix it and re-run the deploy workflow.
+`production-plan` runs the same dry run before you are asked to approve, with production's own variables (the bootstrap copies them to `production-plan`; `bootstrap.md`, step 12) and its read-only token. It holds none of the six secrets the dry run reads, so it uses named stand-ins for them (`<NAME>: checked after approval; a stand-in was used`); `production` checks the real ones after your approval. A gap fails `production-plan`, so there is nothing to approve: fix it and re-run the deploy workflow.
 
 Its summary shows the dry-run block and a **config fingerprint** with keyed per-variable parts (no value can be read from them). `production`, right after its plan digest check, recomputes the fingerprint from its own variables and refuses before any apply if it differs, naming each variable whose part differs: run the bootstrap (it copies production's variables to `production-plan` again), then start a fresh deploy. A missing fingerprint refuses the same way. Before this PR's first run, run the bootstrap from its branch so `production-plan` has the variables.
 
@@ -174,11 +174,15 @@ Which processes in those two deploy steps see the pepper:
 | `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
 | checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
 
-Production's Owner TOTP secret and its claims seed (D-388) are held back from the same children. Backup codes never pass through the deploy: Fermata makes them (D-355).
+Production's Owner TOTP secret and its claims seed (D-388) are held back from the same children, and so are both environments' backup signing root and GitHub's recovery key (D-397). Backup codes never pass through the deploy: Fermata makes them (D-355).
+
+## The backup keys (OPS-0005, D-397)
+
+The deploy derives each data Worker's `BACKUP_SIGNING_KEY` from the environment's `POLYPHONY_BACKUP_SIGNING_ROOT` and puts it in that Worker, as it does the claims pair. The staging and production jobs first check that `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` read, name every component that signs, and belong to the root; `production-plan` checks all but the last before you are asked to approve. A refusal names the variable, and the way on is the bootstrap (`bootstrap.md`, "The recovery keys"). No job reads `POLYPHONY_RECOVERY_KEY` yet.
 
 ## Building the Workers' WASM
 
-Echo imports Counterpoint (`@polyphony/counterpoint`), whose WASM glue is git-ignored and built only by the gate. So the `staging` and `production` jobs prepare their runner with `setup.sh --workers` (INFRA-0006): after the pinned tools and edge's locked install, it installs the pinned Rust toolchain (`rust-toolchain.toml`), fetches the locked crates and runs the gate's own step, `check.sh --only edge-wasm` (Counterpoint's and Fugue's WASM, with the checksum-pinned `wasm-bindgen`). That step holds no secrets in any job, so no build script sees one. The other jobs (`staging-live`, `production-plan`, drift) bundle nothing and build no WASM. A failure here stops the job before any secret is read: read the build's output, fix it on `main`, and let the next push deploy.
+Echo imports Counterpoint (`@polyphony/counterpoint`), whose WASM glue is git-ignored and built only by the gate. So the `staging`, `production-plan` and `production` jobs prepare their runner with `setup.sh --workers` (INFRA-0006): after the pinned tools and edge's locked install, it installs the pinned Rust toolchain (`rust-toolchain.toml`), fetches the locked crates and runs the gate's own step, `check.sh --only edge-wasm` (Counterpoint's, Fugue's, Repertoire's and the other packages' WASM, with the checksum-pinned `wasm-bindgen`). That step holds no secrets in any job, so no build script sees one. `production-plan` needs it because its dry run bundles production's Workers and judges the Library config's stand-in. The other jobs (`staging-live`, drift) bundle nothing and build no WASM. A failure here stops the job before any secret is read: read the build's output, fix it on `main`, and let the next push deploy.
 
 ## Expiring tokens
 

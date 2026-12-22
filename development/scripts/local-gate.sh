@@ -21,7 +21,8 @@
 # started, and ends with exit 124 (stalled or timed-out, never a pass). A
 # second run in the same tree refuses (exit 2). Logs and the run record are
 # in target/gate/local/ (LOCAL_GATE_DIR). Rules: lib/local_gate.py. The
-# summary line's mode is affected, full or partial (--only, --fast).
+# summary line's mode is affected, targeted (the plan names suites,
+# PLAT-0023), full or partial (--only, --fast).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LIB="$ROOT/development/scripts/lib/local_gate.py"
@@ -31,7 +32,7 @@ case "${1:-}" in
     --status) exec python3 -I "$LIB" status --root "$ROOT" ;;
     --last) exec python3 -I "$LIB" last --root "$ROOT" ;;
     -h | --help)
-        sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --full) full=1 && shift ;;

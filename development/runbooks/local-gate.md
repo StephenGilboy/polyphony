@@ -12,7 +12,7 @@ development/scripts/local-gate.sh --fast     # any check.sh flags pass through
 
 By default it plans the run the way pull request CI does (D-362): `main`'s copy of `development/scripts/affected.py` (never your branch's), against the merge base of `HEAD` with `origin/main` (fetched first). It says what it planned, for example `local-gate: affected run: crates fermata; edge workers/fermata`. A change to the gate's scripts, a lockfile, infra or a workflow plans a full run, and so does anything the plan can't be made for (no `origin/main`, a shallow clone, an `affected.py` error), with the reason. `main` still runs everything before a deploy.
 
-It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`, `full`, or `partial` for `--only`/`--fast`):
+It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`; `targeted` when the plan also names script suites; `full`; or `partial` for `--only`/`--fast`):
 
 ```text
 local-gate: affected 6.1 min passed at suites head abc1234 started 2026-12-15T01:55:00Z

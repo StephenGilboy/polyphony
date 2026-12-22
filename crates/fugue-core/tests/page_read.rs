@@ -150,6 +150,33 @@ mod support {
     pub fn answer(index: &PageIndex, at: &PageAddress, b: &[u8]) -> Value {
         serde_json::to_value(public_page(index, at, b, &frame()).unwrap()).unwrap()
     }
+
+    /// `v` as a stored version this Fugue would not make, listed in Slot
+    /// `home` as the Fugue that signed it listed it: bytes and index.
+    pub fn stored_by_another_fugue(v: &Value) -> (Vec<u8>, PageIndex) {
+        let mut own = v.clone();
+        own["blocks"] = json!([{"kind": "text", "text": "Any Page."}]);
+        let d = draft_of(&own);
+        let real = next(None, publish(&d, SlotChoice::Take(Slot::Home)));
+        let b = bytes(v);
+        let mut index = serde_json::to_value(&real).unwrap();
+        index["pages"][0]["version"] = serde_json::to_value(ContentHash::of(&b)).unwrap();
+        (
+            b,
+            accept_page_index(&bytes(&index), Environment::Staging).unwrap(),
+        )
+    }
+
+    /// A Panel of a kind this Fugue's list doesn't have.
+    pub fn unknown_panel() -> Value {
+        json!({"kind": "panel", "panel": "site.later", "args": {"any": [1, "thing"]}})
+    }
+
+    pub fn with_blocks(blocks: &Value) -> Value {
+        let mut v = page_json("welcome", 1);
+        v["blocks"] = blocks.clone();
+        v
+    }
 }
 
 #[cfg(test)]
@@ -229,6 +256,113 @@ mod security {
             refused(&forged, &by_slug("welcome"), d.bytes()),
             [("$.revision".to_owned(), Rule::RevisionMismatch)]
         );
+    }
+}
+
+/// OVT-0011, D-402: a stored Page outlives a Panel kind. After a rollback the
+/// list can lack a kind a published Page holds; the public read leaves that
+/// Panel out, and nothing else about the Page is checked less.
+#[cfg(test)]
+mod unknown_panel_kinds {
+    use super::support::*;
+
+    #[test]
+    fn given_a_published_page_with_an_unknown_kind_when_read_then_it_is_the_page_without_it() {
+        let own = json!({"kind": "text", "text": "Words."});
+        let known = json!({"kind": "panel", "panel": "fugue.latest", "args": {}});
+        let gone = unknown_panel();
+        for (mixed, plain) in [
+            (json!([gone, own, known]), json!([own, known])),
+            (json!([own, gone, known]), json!([own, known])),
+            (json!([own, known, gone, gone]), json!([own, known])),
+        ] {
+            let (b, index) = stored_by_another_fugue(&with_blocks(&mixed));
+            let (b2, index2) = stored_by_another_fugue(&with_blocks(&plain));
+            for at in [home(), by_slug("welcome")] {
+                let a = answer(&index, &at, &b);
+                assert_eq!(a, answer(&index2, &at, &b2));
+                assert!(!a.to_string().contains("site.later"));
+            }
+        }
+    }
+
+    #[test]
+    fn given_a_page_of_only_unknown_kinds_when_read_then_it_has_no_blocks() {
+        let (b, index) = stored_by_another_fugue(&with_blocks(&json!([unknown_panel()])));
+        let a = answer(&index, &home(), &b);
+        assert_eq!(a["body"]["blocks"], json!([]));
+        assert_eq!(a["body"]["panels"], json!({"place": "home", "blocks": []}));
+    }
+
+    // security: only the unknown kind is let by. The bytes must still be the
+    // signed version, and every other rule still holds.
+    #[test]
+    fn given_any_other_fault_when_read_then_the_page_is_still_refused() {
+        let own = json!({"kind": "text", "text": "Words."});
+        let gone = unknown_panel();
+        for (bad, rule) in [
+            (
+                json!({"kind": "panel", "panel": "fugue.page", "args": {"slot": "home"}}),
+                Rule::PanelSource,
+            ),
+            (
+                json!({"kind": "panel", "panel": "fugue.latest", "args": {"limit": 3}}),
+                Rule::UnknownField,
+            ),
+            (
+                json!({"kind": "panel", "panel": "site.later"}),
+                Rule::MissingField,
+            ),
+            (
+                json!({"kind": "panel", "panel": "site.later", "args": {}, "more": 1}),
+                Rule::UnknownField,
+            ),
+            (
+                json!({"kind": "panel", "panel": 7, "args": {}}),
+                Rule::WrongType,
+            ),
+            (
+                json!({"kind": "poll", "id": "a", "question": "Q?", "choices": []}),
+                Rule::InteractiveOnPage,
+            ),
+        ] {
+            let (b, index) = stored_by_another_fugue(&with_blocks(&json!([own, gone, bad])));
+            let found = refused(&index, &home(), &b);
+            assert_eq!(
+                found.iter().map(|f| f.1).collect::<Vec<_>>(),
+                [rule],
+                "{bad}"
+            );
+            assert!(found[0].0.starts_with("$.blocks[2]"), "{found:?}");
+        }
+        let (b, index) = stored_by_another_fugue(&with_blocks(&json!([])));
+        assert_eq!(
+            refused(&index, &home(), &b),
+            [("$.blocks".to_owned(), Rule::TooFew)]
+        );
+        let (mut b, index) = stored_by_another_fugue(&with_blocks(&json!([own, gone])));
+        b.push(b' ');
+        assert_eq!(
+            refused(&index, &home(), &b),
+            [("$".to_owned(), Rule::HashMismatch)]
+        );
+    }
+
+    // Drafts, publishing and the Owner Tools stay strict: the Owner is told.
+    #[test]
+    fn given_an_unknown_kind_when_drafted_or_read_back_for_the_owner_then_it_is_refused() {
+        let v = with_blocks(&json!([unknown_panel()]));
+        let b = bytes(&v);
+        for e in [
+            check_page(&b).unwrap_err(),
+            check_page_draft(&b, &rules()).unwrap_err(),
+            stored_page_version(&slug("welcome"), &ContentHash::of(&b), &b).unwrap_err(),
+        ] {
+            assert_eq!(
+                e.iter().map(|e| e.rule).collect::<Vec<_>>(),
+                [Rule::UnknownPanelKind]
+            );
+        }
     }
 }
 
@@ -375,7 +509,9 @@ mod properties {
         fn any_listed_page_answers_by_slug_and_its_slot(
             revision in 1u64..50,
             take in any::<bool>(),
-            name in "[a-z][a-z0-9]{0,10}",
+            // At most nine digits: `page_json` puts the name in the Page's
+            // text, where ten in a row are refused as a phone number (D-51).
+            name in "[a-z][a-z0-9]{0,9}",
         ) {
             let d = draft(&name, revision);
             let slot = if take { SlotChoice::Take(Slot::Home) } else { SlotChoice::Keep };

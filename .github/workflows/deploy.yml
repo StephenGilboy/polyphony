@@ -53,8 +53,9 @@ jobs:
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
+          POLYPHONY_BACKUP_SIGNING_ROOT: ${{ secrets.POLYPHONY_BACKUP_SIGNING_ROOT }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
-          # REP-0007: Repertoire's Library config (private terms, D-347): a secret, staging's job only.
+          # REP-0007: Repertoire's Library config (private terms, D-347): a secret, never production-plan's (D-400).
           POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
@@ -76,6 +77,9 @@ jobs:
           POLYPHONY_OVERTURE_CHAT: ${{ vars.POLYPHONY_OVERTURE_CHAT }}
           POLYPHONY_FUGUE_CONFIG: ${{ vars.POLYPHONY_FUGUE_CONFIG }}
           POLYPHONY_MCP_SERVER_NAME: ${{ vars.POLYPHONY_MCP_SERVER_NAME }}
+          # OPS-0005 (D-397): the backups' public halves.
+          POLYPHONY_BACKUP_RECIPIENTS: ${{ vars.POLYPHONY_BACKUP_RECIPIENTS }}
+          POLYPHONY_BACKUP_VERIFYING_KEYS: ${{ vars.POLYPHONY_BACKUP_VERIFYING_KEYS }}
         run: development/scripts/deploy/staging.sh
 
   staging-live:
@@ -172,6 +176,9 @@ jobs:
           POLYPHONY_CADENCE_GRANT_LIMIT: ${{ vars.POLYPHONY_CADENCE_GRANT_LIMIT }}
           POLYPHONY_CADENCE_HEALTH_POLICY: ${{ vars.POLYPHONY_CADENCE_HEALTH_POLICY }}
           POLYPHONY_MCP_SERVER_NAME: ${{ vars.POLYPHONY_MCP_SERVER_NAME }}
+          # OPS-0005 (D-397): the backups' public halves.
+          POLYPHONY_BACKUP_RECIPIENTS: ${{ vars.POLYPHONY_BACKUP_RECIPIENTS }}
+          POLYPHONY_BACKUP_VERIFYING_KEYS: ${{ vars.POLYPHONY_BACKUP_VERIFYING_KEYS }}
           POLYPHONY_PRODUCTION_MAIL_HOST: ${{ vars.POLYPHONY_PRODUCTION_MAIL_HOST }}
         run: development/scripts/deploy/production-plan.sh
 
@@ -240,8 +247,11 @@ jobs:
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
           # D-388: production's claims seed, in this job only (never production-plan or drift).
           POLYPHONY_CLAIMS_SEED: ${{ secrets.POLYPHONY_CLAIMS_SEED }}
+          # REP-0010 (D-400): Repertoire's Library config with the Owner's private terms: a secret of this job alone, never production-plan's.
+          POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
+          POLYPHONY_BACKUP_SIGNING_ROOT: ${{ secrets.POLYPHONY_BACKUP_SIGNING_ROOT }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
@@ -264,6 +274,9 @@ jobs:
           POLYPHONY_CADENCE_GRANT_LIMIT: ${{ vars.POLYPHONY_CADENCE_GRANT_LIMIT }}
           POLYPHONY_CADENCE_HEALTH_POLICY: ${{ vars.POLYPHONY_CADENCE_HEALTH_POLICY }}
           POLYPHONY_MCP_SERVER_NAME: ${{ vars.POLYPHONY_MCP_SERVER_NAME }}
+          # OPS-0005 (D-397): the backups' public halves.
+          POLYPHONY_BACKUP_RECIPIENTS: ${{ vars.POLYPHONY_BACKUP_RECIPIENTS }}
+          POLYPHONY_BACKUP_VERIFYING_KEYS: ${{ vars.POLYPHONY_BACKUP_VERIFYING_KEYS }}
           # D-373: in the config fingerprint with every other production variable.
           POLYPHONY_PRODUCTION_MAIL_HOST: ${{ vars.POLYPHONY_PRODUCTION_MAIL_HOST }}
         run: development/scripts/deploy/production.sh

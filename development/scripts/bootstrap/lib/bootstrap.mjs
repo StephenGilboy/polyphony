@@ -22,6 +22,7 @@ import { CLAIMS_SEED, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { PLAN_MIRRORED_VARS, RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
+import { recoveryFindings, runRecoveryKeys } from "./recovery.mjs";
 import { PRODUCTION_MAIL_HOST, productionEmailTokenSpec, productionHost, runProductionMail } from "./production-mail.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -481,10 +482,10 @@ export const CLAIMS_ROTATE = "claims";
  * says whether an environment exists yet, since the settings create them later); state(): runs
  * INFRA-0002's state bootstrap; show(text): shows a secret once; derive({ pepper,
  * email }) -> { email, subject_id } (makeDeriver); confirm(prompt) -> what
- * Stephen typed; inputs:
+ * Stephen typed; ask(prompt): the same, not echoed; inputs:
  * { accountId, zoneId, endpoint, owner, agent, config: { variables: { env: {..} | repo: {..} }, secrets: { env: {..} } } }.
  */
-export async function runBootstrap({ gh, cf, state, show, derive, confirm, randomPepper, log = console.log, inputs, rotate = [] }) {
+export async function runBootstrap({ gh, cf, state, show, derive, confirm, ask, randomPepper, log = console.log, inputs, rotate = [] }) {
   let changed = 0;
   // The Subject pepper's config rules, before anything changes (INFRA-0006).
   const sc = subjectConfigFindings(inputs.config, rotate);
@@ -494,6 +495,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   if (tc.problems.length) throw new Error(`config: ${tc.problems.join("; ")}`);
   const bc = retiredBackupFindings(rotate);
   if (bc.length) throw new Error(`config: ${bc.join("; ")}`);
+  const rc = recoveryFindings(inputs.config, rotate);
+  if (rc.length) throw new Error(`config: ${rc.join("; ")}`);
   for (const n of [...sc.notes, ...tc.notes]) log(n);
   // Every token's permission groups, read-only, before any write.
   const missingGroups = missingPermissionGroups(await cf.permissionGroups());
@@ -651,6 +654,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
         : `production claims seed: made (never shown); the next approved production run writes the claims pair to Cadence and every deployed Motif (D-388)`,
     );
   }
+  // Each environment's recovery keys, signing root and their public halves (OPS-0005, D-397).
+  changed += await runRecoveryKeys({ gh, have, show, ask, log });
   // Last, after every production write (the variables, the mail host, the pepper step's SubjectId).
   changed += await mirrorProductionVariables({ gh, log });
   log(changed ? `bootstrap: ${changed} change(s) made` : "bootstrap: nothing to do; everything was already in place");
@@ -914,7 +919,7 @@ export function stagingStateRun(rotate, abort) {
   return abort ? "abort" : "rotate";
 }
 
-/** Asks for a value without echoing it (a resume's stored values). */
+/** Asks for a value without echoing it (a resume's stored values, a saved recovery key). */
 async function askHidden(prompt) {
   const r = spawnSync("bash", ["-c", 'read -r -s -p "$1: " v </dev/tty; echo >/dev/tty; printf "%s" "$v"', "ask", prompt], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
   if (r.status !== 0) throw new Error("couldn't read from the terminal");
@@ -934,6 +939,7 @@ function dryRun() {
     `delete production's retired ${RETIRED_BACKUP_CODES} if it is still there (Fermata makes backup codes, D-355)`,
     "generate staging's and production's Owner TOTP secret once each (random; never derived); show each once; --rotate owner-totp-staging or owner-totp replaces one (D-374)",
     `make production's ${CLAIMS_SEED} once (32 random bytes; production only; never shown); --rotate claims replaces it, and the next approved production run writes the new claims pair (D-388)`,
+    "make staging's and production's recovery keys once each (D-397): yours is shown once and must be pasted back before anything is stored; GitHub's and the backup signing root go to that environment's secrets, never shown, and their public halves to variables (drift gets a copy)",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
     `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,
@@ -992,7 +998,7 @@ async function main(argv) {
     for (const l of result.lines) console.log(l);
     return result.ok ? 0 : 1;
   }
-  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
+  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, ask: askHidden, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
   return 0;
 }
 

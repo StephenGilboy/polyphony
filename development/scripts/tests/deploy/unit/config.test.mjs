@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, maskLines, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, maskLines, missingFor, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
+import { SIGNING_ROOT_STAND_IN, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -168,7 +169,13 @@ const FIXTURE = {
 };
 // Production's claims seed (D-388), well-formed, made here so no file holds one.
 const SEED = Buffer.alloc(32, 0x11).toString("base64url");
-const agreeing = (job) => ({ ...full(job), ...FIXTURE, POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id, ...(job === "production" ? { POLYPHONY_CLAIMS_SEED: SEED } : {}) });
+// The backup keys (OPS-0005, D-397), made here too.
+const OWNER_KEYS = { staging: newIdentity(), production: newIdentity() };
+const backup = (env) => {
+  const root = signingRootOf(env, OWNER_KEYS[env]);
+  return { POLYPHONY_BACKUP_SIGNING_ROOT: root, POLYPHONY_BACKUP_RECIPIENTS: JSON.stringify([recipientEntry("owner", OWNER_KEYS[env]), recipientEntry("github", newIdentity())]), POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves(env, root), accepted: [] }) };
+};
+const agreeing = (job) => ({ ...full(job), ...FIXTURE, ...backup(job === "staging" ? "staging" : "production"), POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id, ...(job === "production" ? { POLYPHONY_CLAIMS_SEED: SEED } : {}) });
 
 test("security: given each job, only staging and production hold the Subject pepper, as a secret (so it is masked first) that the job requires", () => {
   for (const job of Object.keys(JOBS)) {
@@ -196,8 +203,8 @@ test("security: given a root's command, the Subject pepper and the Owner TOTP se
   }
 });
 
-test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed and staging's Library config (REP-0007)", () => {
-  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
+test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397)", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_RECOVERY_KEY", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
   const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t" };
   const out = childEnv(env);
   for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
@@ -342,4 +349,34 @@ test("given production's Overture site with a counted showcase fact, the start c
     const about = p.filter((x) => x.includes("POLYPHONY_OVERTURE_SITE"));
     assert.ok(about.every((x) => x.includes("counts can't be read here")), about.join("; "));
   }
+});
+
+// OPS-0005 PR 2 (D-397): the backup keys in the deploy.
+test("security: given each job, only staging and production hold the signing root, and none reads GitHub's recovery key", () => {
+  for (const job of Object.keys(JOBS)) {
+    assert.equal(secretNames(job).includes("POLYPHONY_BACKUP_SIGNING_ROOT"), ["staging", "production"].includes(job), job);
+    assert.ok(!requiredNames(job).includes("POLYPHONY_RECOVERY_KEY"), job);
+  }
+  assert.ok(!/secrets\.POLYPHONY_RECOVERY_KEY/.test(readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8")));
+  for (const n of ["POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_RECOVERY_KEY"]) assert.ok(!PLAN_MIRRORED_VARS.includes(n), n);
+});
+
+test("security: given a deploying job whose signing root is missing, malformed, the stand-in or another environment's, the check refuses before anything runs, naming the variable only", () => {
+  for (const [job, other] of [["staging", "production"], ["production", "staging"]]) {
+    const good = agreeing(job);
+    assert.deepEqual(checkJob(job, good), []);
+    const root = (v) => checkJob(job, { ...good, POLYPHONY_BACKUP_SIGNING_ROOT: v }).join("\n");
+    assert.match(root(""), /POLYPHONY_BACKUP_SIGNING_ROOT not set/);
+    assert.match(root("not-a-root"), /POLYPHONY_BACKUP_SIGNING_ROOT is not set or isn't 32 bytes/);
+    assert.match(root(SIGNING_ROOT_STAND_IN), /public stand-in/);
+    assert.match(root(backup(other).POLYPHONY_BACKUP_SIGNING_ROOT), /don't belong together/);
+    for (const v of ["not-a-root", SIGNING_ROOT_STAND_IN]) assert.ok(!root(v).includes(v));
+  }
+});
+
+test("given production-plan with public halves that lack a component, the gap shows before the approval", () => {
+  const good = { ...agreeing("production"), ...full("production-plan"), ...backup("production") };
+  assert.deepEqual(checkJob("production-plan", good), []);
+  const v = JSON.parse(good.POLYPHONY_BACKUP_VERIFYING_KEYS);
+  assert.match(checkJob("production-plan", { ...good, POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ ...v, current: v.current.slice(1) }) }).join("\n"), /no key for fermata; run the bootstrap/);
 });

@@ -55,9 +55,14 @@ import type { Audiences, NewProposal } from "./storage.ts";
 import { approveTool, widenTool } from "./approval.ts";
 import { contextFor, linkedRecords } from "./curation-context.ts";
 
-/** The others of `all` than the one at `i`: what the core compares its new Themes with. */
+/**
+ * The others of `all` than the one at `i`, each reference once and never its
+ * own: what the core compares its new Themes with. One reference can stand
+ * twice in an import that repeats a Proposal.
+ */
 function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[] {
-  return all.filter((_, n) => n !== i);
+  const seen = new Set([all[i]?.[0]]);
+  return all.filter(([reference]) => !seen.has(reference) && seen.add(reference));
 }
 
 /**
@@ -66,6 +71,10 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
  * closest Lessons, flag and new Themes (compared across the batch), then the
  * approval form's link check (CTR-0010's rule);
  * all of them stored in one guarded batch with a log row each, or none.
+ * One that is already open is not stored again but named in the answer, so
+ * the same call can be repeated (FU-881). Which those are is known only
+ * after the write; then the new ones are summarised again, so that they
+ * point at the references that are open and not at ones never stored.
  */
 async function importTool(ctx: ToolContext, texts: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
   const config = checkConfig(ctx.config, ctx.environment);
@@ -84,6 +93,9 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   }
   const used = await ctx.store.usedThemes(audiences);
   const rows: NewProposal[] = [];
+  const read: { stored: string; records: string[]; found: string[] }[] = [];
+  const summarise = (i: number, p: { stored: string; records: string[]; found: string[] }, all: readonly ProposalBeside[]) =>
+    proposalSummary(ctx.config, p.stored, p.records, p.found, used, othersThan(i, all), ctx.environment);
   const summaries: unknown[] = [];
   let loaded = 0;
   for (const [i, { stored, records }] of batch.entries()) {
@@ -91,7 +103,9 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     if (!words.ok) return failure(words.error);
     const duplicates = await ctx.store.duplicates(words.value.match);
     const found = await ctx.store.recordsInOrder(duplicates);
-    const summary = proposalSummary(ctx.config, stored, records, found, used, othersThan(i, beside), ctx.environment);
+    const one = { stored, records, found };
+    read.push(one);
+    const summary = summarise(i, one, beside);
     if (!summary.ok) return failure(summary.error);
     // CTR-0010's form check, through the core's own form builder: a Proposal
     // that could never be shown in an approval form is refused now, not left
@@ -105,7 +119,18 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   }
   const written = await ctx.store.importProposals(rows, config.value.max_open_proposals, ctx.who);
   if (written === "changed") return tooManyOpen(config.value.max_open_proposals);
-  return importAnswer(summaries, loaded);
+  const isNew = (i: number): boolean => written[i] === rows[i]?.reference;
+  const open = written.flatMap((reference, i) => (isNew(i) ? [] : [{ proposal: i + 1, reference }]));
+  if (open.length === 0) return importAnswer(summaries, open, loaded);
+  const nowOpen = beside.map(([fresh, themes], i): ProposalBeside => [written[i] ?? fresh, themes]);
+  const stored: unknown[] = [];
+  for (const [i, one] of read.entries()) {
+    if (!isNew(i)) continue;
+    const summary = summarise(i, one, nowOpen);
+    if (!summary.ok) return failure(summary.error);
+    stored.push(summary.value);
+  }
+  return importAnswer(stored, open, loaded);
 }
 
 /** repertoire.proposals: one page of open Proposals as the core summarises them, never their text; new Themes are compared across the page. */

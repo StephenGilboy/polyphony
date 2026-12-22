@@ -52,6 +52,29 @@ owner_subject "-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" owner@example.net >/
 STAGING_TOTP="JBSWY3DPEHPK3PXP""KRUGS4ZANFZSAYJA"
 # Production's claims seed (D-388): 32 bytes of unpadded base64url, made here so no file holds one.
 CLAIMS_SEED="$(node -e 'process.stdout.write(Buffer.alloc(32, 0x41).toString("base64url"))')"
+# The backup keys (OPS-0005, D-397), as the bootstrap makes them, one set per environment.
+# Outside $SCRATCH, which is emptied after every scenario.
+BACKUP_KEYS="$(mktemp -d "$ROOT/target/deploy-test-keys.XXXXXX")"
+trap 'rm -rf "$SCRATCH" "$BACKUP_KEYS"' EXIT
+# shellcheck disable=SC2016 # the single-quoted text is JavaScript, read by node, not the shell
+node --input-type=module -e '
+  import { writeFileSync } from "node:fs";
+  const k = await import(process.argv[1] + "/development/scripts/backup/lib/recovery-keys.mjs");
+  for (const env of ["staging", "production"]) {
+    const owner = k.newIdentity(), root = k.signingRootOf(env, owner);
+    writeFileSync(`${process.argv[2]}/${env}.root`, root);
+    writeFileSync(`${process.argv[2]}/${env}.recipients`, JSON.stringify([k.recipientEntry("owner", owner), k.recipientEntry("github", k.newIdentity())]));
+    writeFileSync(`${process.argv[2]}/${env}.keys`, JSON.stringify({ current: k.publicHalves(env, root), accepted: [] }));
+  }
+' "$ROOT" "$BACKUP_KEYS"
+backup_env() {
+    local env=production
+    [[ "$1" == staging ]] && env=staging
+    POLYPHONY_BACKUP_RECIPIENTS="$(<"$BACKUP_KEYS/$env.recipients")"
+    POLYPHONY_BACKUP_VERIFYING_KEYS="$(<"$BACKUP_KEYS/$env.keys")"
+    export POLYPHONY_BACKUP_RECIPIENTS POLYPHONY_BACKUP_VERIFYING_KEYS
+    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; export POLYPHONY_BACKUP_SIGNING_ROOT; }
+}
 job_env() {
     local job="$1" n
     for n in $(compgen -e); do
@@ -64,6 +87,7 @@ job_env() {
     [[ "$job" == staging ]] && export POLYPHONY_OWNER_TOTP_SECRET="$STAGING_TOTP"
     # FUG-0011 (D-388): production's claims seed is the bootstrap's, 32 bytes as the deploy needs it.
     [[ "$job" == production ]] && export POLYPHONY_CLAIMS_SEED="$CLAIMS_SEED"
+    case "$job" in staging | production | production-plan) backup_env "$job" ;; esac
     export POLYPHONY_STAGING_HOST=staging.example.net POLYPHONY_STAGING_ZONE=example.net
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
@@ -76,8 +100,8 @@ job_env() {
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     # FUG-0011 PR 3: Fugue's config, made up (staging prepares Fugue, so its job needs it).
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FUGUE_CONFIG="$FUGUE_CONFIG"
-    # REP-0007 PR 3: Repertoire deploys to staging, so the staging job needs its Library config (a secret, staging only).
-    [[ "$job" == staging ]] && export POLYPHONY_REPERTOIRE_CONFIG="$REPERTOIRE_CONFIG"
+    # REP-0007 PR 3, REP-0010 PR 2: the staging and production jobs' Library config (a secret; never production-plan's, D-400).
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_REPERTOIRE_CONFIG="$REPERTOIRE_CONFIG"
     # FU-480: Overture's site config, made up.
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
     # OVT-0007: Overture's chat config, made up.
@@ -226,7 +250,7 @@ run() { "$@" 2>&1; }
 # (MOT-0001's Echo, CAD-0002's Cadence).
 FAKEBIN="$ROOT/target/deploy-test-bin.$RUN_ID"
 mkdir -p "$FAKEBIN"
-trap 'rm -rf "$SCRATCH" "$FAKEBIN"' EXIT
+trap 'rm -rf "$SCRATCH" "$BACKUP_KEYS" "$FAKEBIN"' EXIT
 cat >"$FAKEBIN/pnpm" <<'SH'
 #!/usr/bin/env bash
 printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
@@ -264,7 +288,7 @@ use_fake_pnpm() {
 STUBNODE="$ROOT/target/deploy-test-node.$RUN_ID"
 REAL_NODE="$(command -v node)"
 mkdir -p "$STUBNODE"
-trap 'rm -rf "$SCRATCH" "$FAKEBIN" "$STUBNODE"' EXIT
+trap 'rm -rf "$SCRATCH" "$BACKUP_KEYS" "$FAKEBIN" "$STUBNODE"' EXIT
 {
     printf '#!/usr/bin/env bash\n'
     printf 'printf "%%s\\n" "$*" >>%q\n' "$SCRATCH/node-argv.log"
@@ -325,7 +349,7 @@ const { readRepertoireConfig, repertoireSourcesFrom } = await import(`${lib}/../
 const { readFileSync } = await import("node:fs");
 // REP-0007: the Repertoire fingerprint covers the Library config of the job, keyed per environment.
 const repertoireConfig = readRepertoireConfig(process.env.POLYPHONY_REPERTOIRE_CONFIG, repertoireSourcesFrom(process.env), "staging");
-const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: process.env.POLYPHONY_OWNER_TOTP_SECRET, repertoireConfig });
+const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: process.env.POLYPHONY_OWNER_TOTP_SECRET, backupSigningRoot: process.env.POLYPHONY_BACKUP_SIGNING_ROOT, repertoireConfig });
 if (r.problems.length) throw new Error(r.problems.join("; "));
 process.stdout.write(JSON.stringify(r.source));' -- "$DEPLOY/lib" "$DEPLOY/secrets.json" "${STAGING_WORKERS[@]}"
 }
@@ -565,14 +589,16 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-638)"; }
     grep -Fq "Digest: \`$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the digest the job passes on"; }
     grep -Eq '^key check: [g-v]{12}$' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary has no key check (FU-665)"; }
-    then_ "before the approval the dry run filled and bundled production's Workers with --dry-run through the read-only token, named the four secrets' stand-ins, and the config fingerprint and its parts are job outputs the summary shows (D-373)"
+    then_ "before the approval the dry run filled and bundled production's Workers with --dry-run through the read-only token, named the secrets' stand-ins, and the config fingerprint and its parts are job outputs the summary shows (D-373)"
     grep -q '^dry-run: fermata: config resolved' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "no dry-run block"; }
-    for n in POLYPHONY_SUBJECT_PEPPER POLYPHONY_OWNER_TOTP_SECRET POLYPHONY_OWNER_EMAIL POLYPHONY_ACCESS_OWNER_IDENTITY; do
+    for n in POLYPHONY_SUBJECT_PEPPER POLYPHONY_OWNER_TOTP_SECRET POLYPHONY_OWNER_EMAIL POLYPHONY_ACCESS_OWNER_IDENTITY POLYPHONY_REPERTOIRE_CONFIG; do
         grep -q "^dry-run: $n: checked after approval; a stand-in was used" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "$n's stand-in isn't named"; }
     done
     if grep -v -- '--dry-run' "$FAKE_PNPM_LOG" | grep 'argv=exec wrangler deploy ' >/dev/null; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed before the approval"; fi
     if grep -q 'argv=exec wrangler \(secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a secret or migration was written before the approval"; fi
     grep -q 'argv=exec wrangler deploy --env production --dry-run .*workers/fermata/' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't bundled"; }
+    then_ "the Library config's stand-in term is neither printed nor masked, so it can't drop the job's outputs (D-400, FU-638)"
+    if grep -q 'dry-run-stand-in' <<<"$out" || grep -q 'dry-run-stand-in' "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"; then fail "the stand-in was printed or masked"; fi
     grep -Eq '^config=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config fingerprint output"; }
     grep -Eq '^config_parts=key check: [g-v]{12};POLYPHONY_' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config parts output"; }
     grep -Fq "Config fingerprint: \`$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the fingerprint"; }
@@ -913,8 +939,8 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" "$envlog"; then fail "a held-back value reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"
 }
@@ -1089,12 +1115,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       fail "Fermata's ids weren't filled from staging's storage output"
     fi
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
-    grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
+    grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
     grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
-    # FUG-0011 PR 4: Fugue is released: its migrations run as a deployed Worker's, its D1 id is filled, and it gets its five generated secrets.
+    # FUG-0011 PR 4: Fugue is released: its migrations run as a deployed Worker's, its D1 id is filled, and it gets its six secrets.
     local fugue_line
     fugue_line="$(grep "motif-fugue: deployed ${SHA_NEW:0:12}; generated " <<<"$out" || true)"
-    for name in CADENCE_VERIFYING_KEYS FUGUE_DUPLICATE_KEY_SECRET FUGUE_CURSOR_KEYS FUGUE_INDEX_SIGNING_KEY FUGUE_INDEX_VERIFYING_KEYS; do
+    for name in CADENCE_VERIFYING_KEYS FUGUE_DUPLICATE_KEY_SECRET FUGUE_CURSOR_KEYS FUGUE_INDEX_SIGNING_KEY FUGUE_INDEX_VERIFYING_KEYS BACKUP_SIGNING_KEY; do
         grep -q "$name" <<<"$fugue_line" || { show "$out"; fail "Fugue's line missing, or without $name"; }
     done
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's migrations weren't applied"; }
@@ -1179,7 +1205,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     repertoire_check="$(grep -n "argv=exec wrangler d1 execute DB .*workers/motif-repertoire/" "$FAKE_PNPM_LOG" | tail -1 | cut -d: -f1)"
     repertoire_deploy="$(grep -m1 -n "argv=exec wrangler deploy --env staging .*workers/motif-repertoire/" "$FAKE_PNPM_LOG" | cut -d: -f1)"
     if [[ -z "$repertoire_deploy" ]] || (( repertoire_check >= first_deploy )); then show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire wasn't deployed, or its storage check ran after a deploy"; fi
-    grep -q "motif-repertoire: deployed ${SHA_NEW:0:12}; generated REPERTOIRE_CONFIG, CADENCE_VERIFYING_KEYS$" <<<"$out" || { show "$out"; fail "Repertoire's line missing, or not with its two secrets"; }
+    grep -q "motif-repertoire: deployed ${SHA_NEW:0:12}; generated REPERTOIRE_CONFIG, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS$" <<<"$out" || { show "$out"; fail "Repertoire's line missing, or not with its three secrets"; }
     grep -q "\"database_id\": \"$REPERTOIRE_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Repertoire's D1 id wasn't filled from staging's storage output"
     then_ "the workers step judged the job's own Library config and put it, composed with the content licence, as Repertoire's secret (cli.mjs passes it to the deploy)"
     node -e '
@@ -1214,7 +1240,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     given "a staging plan with no changes, and Echo, Fugue, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"},{"name":"BACKUP_SIGNING_KEY"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
@@ -1236,7 +1262,7 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_cl
     given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"},{"name":"BACKUP_SIGNING_KEY"}]'
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
     : >"$FAKE_PNPM_BULK"
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
@@ -1329,9 +1355,6 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
     export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
-    # REP-0007: a Library config with a private term in the job's environment (REP-0010 wires production's);
-    # until then production's workers step never reads it, so never masks or names it.
-    export POLYPHONY_REPERTOIRE_CONFIG="$REPERTOIRE_CONFIG"
     production_outputs
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
@@ -1357,17 +1380,18 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q "argv=exec wrangler d1 execute DB --env production --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's production storage check didn't run"; }
     local fugue_line
     fugue_line="$(grep "motif-fugue: deployed ${SHA_NEW:0:12}; generated " <<<"$out" || true)"
-    for name in CADENCE_VERIFYING_KEYS FUGUE_DUPLICATE_KEY_SECRET FUGUE_CURSOR_KEYS FUGUE_INDEX_SIGNING_KEY FUGUE_INDEX_VERIFYING_KEYS; do
+    for name in CADENCE_VERIFYING_KEYS FUGUE_DUPLICATE_KEY_SECRET FUGUE_CURSOR_KEYS FUGUE_INDEX_SIGNING_KEY FUGUE_INDEX_VERIFYING_KEYS BACKUP_SIGNING_KEY; do
         grep -q "$name" <<<"$fugue_line" || { show "$out"; fail "Fugue's production line missing, or without $name"; }
     done
     if grep -q 'motif-fugue: held' <<<"$out"; then show "$out"; fail "Fugue is still held"; fi
     if grep -q 'workers/motif-echo/\|workers/mail-capture/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only Worker was touched"; fi
     then_ "Repertoire gets no migration, check, seed or deploy on production (REP-0007)"
     if grep -q 'workers/motif-repertoire/' "$FAKE_PNPM_LOG" || grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "Repertoire's storage was touched on production"; fi
-    then_ "the Library config in the production job's environment is never read: its private term isn't masked and the variable isn't named (REP-0007; REP-0010 wires production's)"
-    if grep -qxF "::add-mask::$LIBRARY_TERM" <<<"$out"; then fail "production's workers step read the Library config"; fi
-    if grep -q 'POLYPHONY_REPERTOIRE_CONFIG' <<<"$out"; then show "$(grep POLYPHONY_REPERTOIRE_CONFIG <<<"$out")"; fail "production named the Library config"; fi
-    unset POLYPHONY_REPERTOIRE_CONFIG
+    then_ "the Library config's private term is masked on its own before the first check prints, and appears nowhere else: no other line, the summary, wrangler or its files (REP-0010 PR 2)"
+    grep -qxF "::add-mask::$LIBRARY_TERM" <<<"$out" || fail "the private term isn't masked on its own"
+    [[ "$(grep -vn '^::add-mask::' <<<"$out" | head -1 | cut -d: -f1)" -gt "$(grep -nxF "::add-mask::$LIBRARY_TERM" <<<"$out" | head -1 | cut -d: -f1)" ]] || fail "something printed before the term's mask"
+    if grep -qF "$LIBRARY_TERM" < <(grep -v '^::add-mask::' <<<"$out"); then fail "the private term is in the log"; fi
+    if grep -qF "$LIBRARY_TERM" "$GITHUB_STEP_SUMMARY" "$FAKE_PNPM_LOG" "$FAKE_PNPM_ENV" "$FAKE_PNPM_CONFIGS" "$FAKE_PNPM_BULK" "$STUB_API_LOG" "$STUB_LOG"; then fail "the private term left the job, with Repertoire off production"; fi
     then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
     grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
     grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"
