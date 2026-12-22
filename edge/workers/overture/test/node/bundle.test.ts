@@ -65,6 +65,11 @@ describe("security: the production bundle", () => {
 });
 
 describe("Wrangler's own reading of wrangler.jsonc", () => {
+  it("gives every level the home Page's Copy, in a namespace of its own (OVT-0011)", () => {
+    const ids = ([undefined, "staging", "production"] as const).map((env) => unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true }).kv_namespaces);
+    expect(ids).toEqual([[{ binding: "HOME_COPY", id: expect.stringMatching(/^0{8}/) }], [{ binding: "HOME_COPY", id: "{{overture-kv-id-staging}}" }], [{ binding: "HOME_COPY", id: "{{overture-kv-id-production}}" }]]);
+  });
+
   it.each([
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],
