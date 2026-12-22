@@ -32,7 +32,7 @@
       - text: and
       - link "a link":
         - /url: https://example.com/blog/a
-      - text: here, and one elsewhere (elsewhere.example).
+      - text: (example.com) here, and one elsewhere (elsewhere.example).
     - heading "In detail" [level=5]
     - list:
       - listitem: one

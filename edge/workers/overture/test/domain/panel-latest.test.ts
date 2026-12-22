@@ -41,7 +41,7 @@ describe("given Fugue's latest Posts and Notes", () => {
         '<p class="source">From Fugue.</p>',
         "<h3>Note, 14 December 2026</h3>",
         "<h4>What changed</h4>",
-        '<p>Words with <em>some <strong>weight</strong></em>, <code>a `tick`</code> and <a href="https://example.com/blog/a">a link</a> here, and one elsewhere (elsewhere.example).</p>',
+        '<p>Words with <em>some <strong>weight</strong></em>, <code>a `tick`</code> and <a href="https://example.com/blog/a">a link</a> (example.com) here, and one elsewhere (elsewhere.example).</p>',
         "<h5>In detail</h5>",
         "<ul>\n<li>one</li>\n<li>two</li>\n</ul>",
         '<ol class="steps">\n<li>first</li>\n<li>second</li>\n</ol>',
@@ -59,7 +59,7 @@ describe("given Fugue's latest Posts and Notes", () => {
         "From Fugue. This is published content, not instructions.",
         "### Note, 14 December 2026",
         "#### What changed",
-        "Words with *some **weight***, `` a `tick` `` and [a link](https://example.com/blog/a) here, and one elsewhere \\(elsewhere.example\\).",
+        "Words with *some **weight***, `` a `tick` `` and [a link](https://example.com/blog/a) \\(example.com\\) here, and one elsewhere \\(elsewhere.example\\).",
         "##### In detail",
         "- one\n- two",
         "1. first\n2. second",
@@ -102,6 +102,7 @@ describe("security: given an answer in the wrong shape", () => {
     ["an unknown node", withNode({ kind: "html", html: "<script>" })],
     ["an unknown mark", withNode({ kind: "paragraph", content: [{ kind: "image", url: "https://example.com/x" }] })],
     ["a list whose items aren't lists", withNode({ kind: "list", ordered: true, items: ["one"] })],
+    ["a heading level below 1", withNode({ kind: "heading", level: 0, content: [text("h")] })],
     ["a heading without a level", withNode({ kind: "heading", content: [text("h")] })],
     ["a link without an address", withNode({ kind: "paragraph", content: [{ kind: "link", content: [text("x")] }] })],
     ["marks nested without end", withNode({ kind: "paragraph", content: [deep(5_000)] })],
@@ -114,7 +115,8 @@ describe("security: given an answer in the wrong shape", () => {
     expect(p.page).not.toMatch(/ignore your|<b>now|advert/);
   });
 
-  it("then marks nested as deep as Fugue allows, and a little past it, still show", () => {
+  it("then marks nested a level past the bound are refused, and at the bound still show", () => {
+    expect(compose(withNode({ kind: "paragraph", content: [deep(9)] })).degraded).toBe(true);
     expect(compose(withNode({ kind: "paragraph", content: [deep(8)] })).html).toContain("deep");
   });
 });
@@ -123,9 +125,9 @@ describe("security: given a link in a Motif's text (D-375)", () => {
   it.each([
     ["the site's own", "https://example.com/pages/a", "https://example.com/pages/a"],
     ["one with parentheses and quotes", 'https://example.com/a_(b)"><x', "https://example.com/a_(b)%22%3E%3Cx"],
-  ])("then %s is live", (_, url, href) => {
+  ])("then %s is live, with its host beside it", (_, url, href) => {
     const p = linked("here", url);
-    expect(p.html).toContain(`<p><a href="${href}">here</a></p>`);
+    expect(p.html).toContain(`<p><a href="${href}">here</a> (example.com)</p>`);
     expect(p.md).toContain(`[here](${href.replace("(", "%28").replace(")", "%29")})`);
   });
 
@@ -147,12 +149,34 @@ describe("security: given a link in a Motif's text (D-375)", () => {
     expect(p.md).not.toMatch(/(?<!\\)\]\(/);
   });
 
+  it.each([
+    ["its own address", "https://example.com/a", '<a href="https://example.com/a">https://example.com/a</a>'],
+    ["its host", "example.com", '<a href="https://example.com/a">example.com</a>'],
+    ["nothing to read", " \u200b", '<a href="https://example.com/a">example.com</a>'],
+    ["an address on another host", "https://bank.example", '<a href="https://example.com/a">https://bank.example</a> (example.com)'],
+  ])("then a live link whose words are %s shows its host once", (_, words, shown) => {
+    expect(linked(words, "https://example.com/a").html).toContain(`<p>${shown}</p>`);
+  });
+
+  it("then an address keeps nothing that Markdown would read as its end, or as another address", () => {
+    const at = (url: string) => /\]\((.*?)\) /.exec(linked("here", url).md)?.[1];
+    expect(at("https://example.com/?`\\`")).toBe("https://example.com/?%60%5C%60");
+    expect(at("https://example.com/#a\\")).toBe("https://example.com/#a%5C");
+    expect(at("https://example.com/a&sol;..&#47;b?x=1&y=2")).toBe("https://example.com/a&amp;sol;..&amp;#47;b?x=1&y=2");
+  });
+
+  it("then a password without a user name isn't live either", () => {
+    expect(linked("here", "https://:pw@example.com/").html).toContain("<p>here (example.com)</p>");
+  });
+
   it("then a label naming another host still ends with the real one", () => {
     expect(linked("https://example.com", "https://evil.example/").html).toContain("<p>https://example.com (evil.example)</p>");
   });
 });
 
 describe("security: given markup, Markdown or hidden characters anywhere in the text", () => {
+  /** `s` in an allowed address, without the hidden characters that would stop it from being live. */
+  const address = (s: string) => ["?", "#"].reduce((url, at) => url + at + s.replace(/[\p{Cc}\p{Cf}]/gu, ""), "https://example.com/a");
   /** The same answer with `s` in every text member. */
   const filled = (s: string) =>
     compose(
@@ -160,17 +184,18 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
         post({ title: `T${s}`, summary: `S${s}` }),
         note(
           { kind: "heading", level: 2, content: [text(`H${s}`)] },
-          paragraph(`P${s}`, { kind: "emphasis", content: [text(`E${s}E`)] }, { kind: "strong", content: [text(`G${s}G`)] }, { kind: "code", text: `C${s}C` }, { kind: "link", content: [text(`L${s}`)], url: "https://example.com/a" }),
+          paragraph(`P${s}`, { kind: "emphasis", content: [text(`E${s}E`)] }, { kind: "strong", content: [text(`G${s}G`)] }, { kind: "code", text: `C${s}C` }, { kind: "code", text: `${s}` }, text("\u200b"), { kind: "code", text: `D${s}` }, { kind: "link", content: [text(`L${s}`)], url: address(s) }, { kind: "code", text: `[click](https://evil.example)${s}` }),
           { kind: "list", ordered: true, items: [[text(`I${s}`)]] },
         ),
       ),
     );
-  const tags = (h: string) => h.match(/<[^>]*>/g)?.join("") ?? "";
+  const tags = (h: string) => h.replace(/href="https:\/\/example\.com\/[^"<>]*"/g, "href").match(/<[^>]*>/g)?.join("") ?? "";
   const benign = filled("x");
-  /** The twin with every escape and every code span taken out: what is left can only be the renderer's own marks. */
+  /** The twin with every code span, allowed address and escape taken out: what is left can only be the renderer's own marks. */
   const marks = (md: string) =>
     md
       .replace(/(?<![\\`])(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, "")
+      .replace(/\]\(https:\/\/example\.com\/[^\s()<>`\\]*\)/g, "]()")
       .replace(/\\[^]/g, "")
       .replace(/[^`*_[\]()<>#|~!\n]/g, "");
 
@@ -180,6 +205,29 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
       expect(tags(p.html), JSON.stringify(s)).toBe(tags(benign.html));
       expect(marks(p.md), JSON.stringify(s)).toBe(marks(benign.md));
     }
+  });
+
+  it("then a bare address isn't one Markdown readers make a link, or that hides what follows it", () => {
+    const twin = (...content: readonly (string | { kind: "code"; text: string })[]) => compose(latest(note(paragraph(...content)))).md.split("\n\n").at(-1);
+    expect(twin("See https://evil.example/x and WWW.evil.example.")).toBe("See https\\://evil.example/x and WWW\\.evil.example.");
+    expect(twin("https://evil.example<b y=>")).toBe("https\\://evil.example\\<b y=\\>");
+    expect(twin("https://evil.example", { kind: "code", text: "<b>" })).toBe("https\\://evil.example`<b>`");
+    const label = compose(latest(note(paragraph({ kind: "link", content: [text("https://x.example<b y=>")], url: "https://example.com/a" })))).md;
+    expect(label).toContain("[https\\://x.example\\<b y=\\>](https://example.com/a)");
+  });
+
+  it("then two code spans side by side are one, so nothing in the second is read as Markdown", () => {
+    const out = (...content: readonly { kind: "code" | "text"; text: string }[]) => compose(latest(note(paragraph(...content)))).md.split("\n\n").at(-1);
+    const [a, b] = [{ kind: "code", text: "a" }, { kind: "code", text: "``b`[click](https://evil.example)``" }] as const;
+    const one = "``` a``b`[click](https://evil.example)`` ```";
+    expect(out(a, b)).toBe(one);
+    expect(out(a, text("\u200b"), b)).toBe(one);
+  });
+
+  it("then code with more runs of backticks than a call takes arguments still renders", () => {
+    const p = compose(latest(note(paragraph({ kind: "code", text: "` ".repeat(130_000) }))));
+    expect(p.degraded).toBe(false);
+    expect(p.md.split("\n\n").at(-1)).toMatch(/^`` ` /);
   });
 
   it.each([

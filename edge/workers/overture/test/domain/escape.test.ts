@@ -19,6 +19,18 @@ describe("security: given text with markup", () => {
     }
   });
 
+  it("then a bare address is left as it is, unless a `<` follows it, whose escape a reader would take into the address", () => {
+    expect(markdownText("https://example.com/a and www.example.com")).toBe("https://example.com/a and www.example.com");
+    expect(markdownText("https://example.com/a<b>, www.example.com<b>")).toBe("https\\://example.com/a\\<b\\>, www\\.example.com\\<b\\>");
+  });
+
+  it("then a long text without spaces is escaped in one pass", () => {
+    const long = "https://".repeat(60_000);
+    const from = performance.now();
+    expect(markdownText(long)).toBe(long);
+    expect(performance.now() - from).toBeLessThan(2_000);
+  });
+
   it("then for every generated string, the Markdown text is one line with no live link, code, HTML or emphasis", () => {
     for (const s of [...HOSTILE, ...hostileStrings(500)]) {
       const out = markdownText(s);
