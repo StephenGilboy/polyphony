@@ -4,9 +4,10 @@
 // plain refusal; a form Counterpoint refuses is the generic failure, and the
 // log reason names only the refusal's type.
 import { mcpInputRequired } from "@polyphony/counterpoint";
-import { type Mapped, mapMotifAnswer } from "../result.ts";
+import { GENERIC_FAILURE, type Mapped, type McpCallResult, mapMotifAnswer } from "../result.ts";
 
-export type McpTextResult = { readonly content: { type: "text"; text: string }[]; readonly isError?: true };
+/** A text result, as every non-form answer is (domain/result.ts). */
+export type McpTextResult = McpCallResult;
 
 /** The MCP InputRequiredResult body Counterpoint rendered: returned to the client as the call's result. */
 export type McpFormResult = { readonly resultType: "input_required"; readonly [key: string]: unknown };
@@ -14,7 +15,7 @@ export type McpFormResult = { readonly resultType: "input_required"; readonly [k
 /** The answer for a client that can't show forms (no declaration, a 2025-era request, the public chat). */
 export const NEEDS_FORMS: McpTextResult = Object.freeze({ content: [{ type: "text", text: "This tool needs a client that can show forms." }], isError: true }) as McpTextResult;
 
-const FAILED: McpTextResult = { content: [{ type: "text", text: "The tool failed." }], isError: true };
+const FAILED: McpTextResult = GENERIC_FAILURE;
 
 export type FormMapped =
   | { readonly result: McpFormResult; readonly outcome: "input_required"; readonly reason: null }

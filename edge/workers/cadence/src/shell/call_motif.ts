@@ -1,7 +1,8 @@
 // One Motif call (CAD-0002; shared with PublicChat, OVT-0003). sendCall
 // signs the claims Counterpoint already computed and calls the Motif over
 // its binding within the timeout with (claims, tool, arguments) and what the
-// request offers about its client (CAD-0012: its narrowed _meta; a page read
+// request offers about its client (CAD-0012: its narrowed _meta, and on a
+// retried call its requestState and inputResponses, untouched; a page read
 // offers nothing); every door sends through it. callMotif maps its answer
 // for a client. A signing failure, a timeout or a thrown call is the generic
 // failure; only the log line says which. The caller also gets what the
@@ -25,13 +26,13 @@ export type Sent =
   | { readonly got: "failure"; readonly failure: CallFailure & ("Timeout" | "Transport") }
   | { readonly got: "not_signed"; readonly error: CounterpointError };
 
-export async function sendCall(env: Record<string, unknown>, binding: string, prepared: PreparedCall, args: unknown, signer: Parameters<typeof signClaims>[1], timeoutMs: number, metaJson: string | null): Promise<Sent> {
+export async function sendCall(env: Record<string, unknown>, binding: string, prepared: PreparedCall, args: unknown, signer: Parameters<typeof signClaims>[1], timeoutMs: number, metaJson: string | null, requestState: string | null = null, inputResponsesJson: string | null = null): Promise<Sent> {
   const signed = await signClaims(prepared.claims, signer);
   if (!signed.ok) return { got: "not_signed", error: signed.error };
   const rpc = env[binding] as MotifRpc;
   const argsJson = JSON.stringify(args ?? {});
   try {
-    return { got: "answer", text: await within(rpc.call(signed.value, prepared.name, argsJson, metaJson, null, null), timeoutMs, "motif call") };
+    return { got: "answer", text: await within(rpc.call(signed.value, prepared.name, argsJson, metaJson, requestState, inputResponsesJson), timeoutMs, "motif call") };
   } catch (e) {
     return { got: "failure", failure: e instanceof TimedOut ? "Timeout" : "Transport" };
   }
@@ -47,7 +48,7 @@ export async function callMotif(
   signer: Parameters<typeof signClaims>[1],
   timeoutMs: number,
 ): Promise<{ result: McpCallResult | McpFormResult; failure: CallFailure | null | "not_called" }> {
-  const sent = await sendCall(env, binding, prepared, args, signer, timeoutMs, offer.metaJson);
+  const sent = await sendCall(env, binding, prepared, args, signer, timeoutMs, offer.metaJson, offer.requestState, offer.inputResponsesJson);
   if (sent.got === "not_signed") {
     log.outcome = "internal";
     log.reason = `sign:${sent.error.type}`;

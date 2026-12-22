@@ -50,3 +50,12 @@ export function callWith(meta: Record<string, unknown>, id = 1) {
     headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "echo.say" },
   };
 }
+
+export type RpcAnswer = { result?: Record<string, unknown>; error?: { code: number } };
+
+/** A JSON-RPC answer, whether it came as JSON or as one SSE message. */
+export async function rpcAnswer(r: Response): Promise<RpcAnswer> {
+  const text = await r.text();
+  const data = text.startsWith("{") ? text : (text.split("\n").find((l) => l.startsWith("data: ")) ?? "").slice(6);
+  return JSON.parse(data) as RpcAnswer;
+}

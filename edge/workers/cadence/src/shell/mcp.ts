@@ -32,7 +32,8 @@
 //      fallback) with a fresh server per request that lists only the visible
 //      Tools; its tools/call signs the claims already computed and calls the
 //      Motif over its binding with (claims, tool, arguments) and, on a
-//      2026-07-28 request, only the client's declared capabilities; a
+//      2026-07-28 request, only the client's declared capabilities and a
+//      retried call's requestState and inputResponses, unchecked; a
 //      Motif's form goes back only to a client that declared forms
 //      (CAD-0012), every other caller gets a plain refusal.
 // Every answer carries nosniff; every answer but the metadata is no-store
@@ -292,7 +293,7 @@ export function createCadence(options: CadenceOptions): Cadence {
         if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
         const binding = bindingOf.get(call.motif);
         if (binding === undefined) return GENERIC_FAILURE;
-        // What the Motif learns of the client (CAD-0012): only a 2026-07-28 request's capabilities, read from Cadence's own parse.
+        // What the Motif learns of the client (CAD-0012): only a 2026-07-28 request's capabilities and a retried call's requestState and inputResponses, read from Cadence's own parse.
         const offer = elicitationOffer(message.body["params"], server.getNegotiatedProtocolVersion());
         const { result, failure } = await callMotif(env, binding, call, req.params.arguments, offer, log, signer, motifTimeoutMs);
         if (failure !== "not_called" && allowedBy !== null) recordCall(env, call.motif, failure, Math.floor(Date.now() / 1000), allowedBy.version, allowedBy.policy);
