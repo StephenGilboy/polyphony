@@ -68,3 +68,221 @@ proptest! {
         prop_assert_eq!(names(&got), expected);
     }
 }
+
+/// REP-0014 PR 2: which Themes are close, and what a new one is marked with.
+mod new_ones {
+    use super::{names, themes};
+    use proptest::prelude::*;
+    use repertoire_core::limits::MAX_CLOSE_THEMES;
+    use repertoire_core::{Theme, close_themes, new_themes};
+
+    fn close<'a>(theme: &str, others: &'a [Theme]) -> Vec<&'a str> {
+        close_themes(&themes(&[theme])[0], others)
+            .into_iter()
+            .map(Theme::as_str)
+            .collect()
+    }
+
+    /// Whether each is close to the other; closeness never depends on which
+    /// of the two is new.
+    fn pair(a: &str, b: &str) -> bool {
+        let (ab, ba) = (
+            !close(a, &themes(&[b])).is_empty(),
+            !close(b, &themes(&[a])).is_empty(),
+        );
+        assert_eq!(ab, ba, "{a}/{b} is close one way only");
+        ab
+    }
+
+    #[test]
+    fn given_two_spellings_of_one_topic_then_they_are_close() {
+        for (a, b) in [
+            ("policy", "policies"),
+            ("dependency", "dependencies"),
+            ("retry", "retries"),
+            ("retry", "retried"),
+            ("library", "libraries"),
+            ("cache", "caching"),
+            ("release", "releasing"),
+            ("deploys", "deployment"),
+            ("config", "configuration"),
+            ("test", "testing"),
+            ("run", "running"),
+            ("flaky-tests", "test-flakes"),
+            ("flakytests", "flaky-tests"),
+            ("flaky-tests", "flaky-test"),
+            ("cookie", "cookies"),
+            ("payments", "payments-flow"),
+            ("authentication", "authentcation"),
+            ("authentication", "authenticatoin"),
+        ] {
+            assert!(pair(a, b), "{a}/{b}");
+        }
+    }
+
+    #[test]
+    fn given_two_topics_with_like_spellings_then_they_are_not_close() {
+        for (a, b) in [
+            ("ci", "cd"),
+            ("hosting", "testing"),
+            ("testing", "typing"),
+            ("merging", "messaging"),
+            ("release", "relations"),
+            ("rules", "roles"),
+            ("caching", "hashing"),
+            ("logging", "login"),
+            ("v10", "v100"),
+            ("ci-cost", "cd-speed"),
+        ] {
+            assert!(!pair(a, b), "{a}/{b}");
+        }
+    }
+
+    /// Known limits of a rule about spelling, pinned so nobody thinks they work.
+    #[test]
+    fn accepted_misses_and_false_alarms() {
+        for (a, b) in [
+            ("embed", "embeddings"),
+            ("alias", "aliases"),
+            ("docs", "documentation"),
+            ("ci", "continuous-integration"),
+        ] {
+            assert!(!pair(a, b), "now caught: {a}/{b}");
+        }
+        for (a, b) in [
+            ("content", "context"),
+            ("state", "stats"),
+            ("roles", "rolling"),
+            ("review", "preview"),
+        ] {
+            assert!(pair(a, b), "no longer marked: {a}/{b}");
+        }
+    }
+
+    #[test]
+    fn given_many_close_themes_then_the_best_three_come_first_and_equals_keep_their_order() {
+        let others = themes(&[
+            "load-tests",
+            "test-data",
+            "flaky",
+            "ci",
+            "flakytests",
+            "test-flakes",
+        ]);
+        // The same letters, then one inside the other, then a shared word.
+        assert_eq!(
+            close("flaky-tests", &others),
+            ["flakytests", "flaky", "load-tests"]
+        );
+        assert_eq!(close("flaky-tests", &others).len(), MAX_CLOSE_THEMES);
+    }
+
+    /// Written as one word, a Theme is compared whole and never by how it
+    /// starts, so a real respelling goes before a Theme it only begins with.
+    #[test]
+    fn given_joined_words_then_only_the_whole_counts_as_the_same_theme() {
+        let others = themes(&["context", "contextlimit"]);
+        assert_eq!(
+            close("context-limits", &others),
+            ["contextlimit", "context"]
+        );
+    }
+
+    #[test]
+    fn given_a_known_theme_then_it_is_not_new() {
+        let known = themes(&["testing", "ci"]);
+        assert!(new_themes(&themes(&["ci", "testing"]), &known, &[(1, &known)]).is_empty());
+    }
+
+    #[test]
+    fn given_new_themes_then_each_has_its_place_its_close_known_ones_and_nothing_it_shares_with_none()
+     {
+        let known = themes(&["testing", "ci"]);
+        let new = new_themes::<u8>(&themes(&["ci", "flaky-tests", "deploys"]), &known, &[]);
+        assert_eq!(new.len(), 2);
+        assert_eq!((new[0].position, new[0].theme.as_str()), (2, "flaky-tests"));
+        assert_eq!(names(&new[0].close_to), ["testing"]);
+        assert_eq!((new[1].position, new[1].theme.as_str()), (3, "deploys"));
+        assert!(new[1].close_to.is_empty() && new[1].also_new_on.is_empty());
+        assert_eq!(new[1].also_new_on_more, 0);
+    }
+
+    /// The first import into an empty Library: no list to be close to, so
+    /// the Proposals point at each other.
+    #[test]
+    fn given_no_known_themes_then_close_new_ones_beside_each_other_point_at_each_other() {
+        let all = [
+            themes(&["flaky-tests"]),
+            themes(&["test-flakes"]),
+            themes(&["flaky-test"]),
+            themes(&["hosting"]),
+        ];
+        for own in 0..3 {
+            let beside: Vec<_> = (0..4)
+                .filter(|i| *i != own)
+                .map(|i| (i, &all[i][..]))
+                .collect();
+            let new = new_themes(&all[own], &[], &beside);
+            let mut on: Vec<usize> = new[0].also_new_on.iter().map(|(i, _)| *i).collect();
+            on.sort_unstable();
+            assert_eq!(on, (0..3).filter(|i| *i != own).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn given_a_theme_beside_that_is_known_then_it_is_not_said_to_be_also_new() {
+        let known = themes(&["testing"]);
+        let beside = themes(&["testing"]);
+        let new = new_themes(&themes(&["flaky-tests"]), &known, &[(1, &beside)]);
+        assert_eq!(names(&new[0].close_to), ["testing"]);
+        assert!(new[0].also_new_on.is_empty());
+    }
+
+    #[test]
+    fn given_more_than_three_beside_then_the_closest_three_are_named_and_the_rest_counted() {
+        let shared = themes(&["load-tests"]);
+        let same = themes(&["hosting", "flaky-tests"]);
+        let beside: Vec<(usize, &[Theme])> = vec![
+            (1, &shared),
+            (2, &shared),
+            (3, &shared),
+            (4, &shared),
+            (5, &same),
+        ];
+        let new = new_themes(&themes(&["flaky-tests"]), &[], &beside);
+        let on: Vec<(usize, &str)> = new[0]
+            .also_new_on
+            .iter()
+            .map(|(i, t)| (*i, t.as_str()))
+            .collect();
+        assert_eq!(
+            on,
+            [(5, "flaky-tests"), (1, "load-tests"), (2, "load-tests")]
+        );
+        assert_eq!(new[0].also_new_on_more, 2);
+    }
+
+    proptest! {
+        /// Only Themes it was given, each once, at most three, for any slug.
+        #[test]
+        fn close_themes_answers_only_what_it_was_given(
+            theme in "[a-z0-9]([a-z0-9-]{0,12}[a-z0-9])?",
+            others in prop::collection::btree_set("[a-z0-9]([a-z0-9-]{0,12}[a-z0-9])?", 0..12),
+        ) {
+            let others: Vec<&str> = others.iter().map(String::as_str).collect();
+            let list = themes(&others);
+            let got = close(&theme, &list);
+            prop_assert!(got.len() <= MAX_CLOSE_THEMES);
+            prop_assert!(got.iter().all(|t| others.contains(t)));
+            let mut once = got.clone();
+            once.dedup();
+            prop_assert_eq!(once, got);
+        }
+
+        /// A Theme is always close to itself, however odd its spelling.
+        #[test]
+        fn a_theme_is_close_to_itself(theme in "[a-z0-9]([a-z0-9-]{0,12}[a-z0-9])?") {
+            prop_assert_eq!(close(&theme, &themes(&[&theme])), vec![theme.as_str()]);
+        }
+    }
+}
