@@ -19,6 +19,7 @@ acceptance:
   - "Given a member, when it searches or reads, then it sees the Group's Lessons as well as public ones; a person Audience admits exactly one member"
   - "The Owner lists members (label, joined, last read, updated at most daily), removes one, or closes a Group; removal and closing take effect on the next call, and closing deletes memberships and spends open Invites"
   - "repertoire.audience_set accepts group and person Audiences; moving a Lesson from one Group or person to another is widening and asks the Owner to confirm the exact text again"
+  - "The plan decides whether a repertoire:join Grant made before repertoire.join existed needs fresh consent (D-379)"
   - "invite, member_remove, group_close and audience_set are written to the Audit log"
   - "Given a forget request for a Subject signed by Fermata (D-99, FU-093, FU-717), when received, then its memberships are deleted; unused memberships are removed after the configured period"
 security:
