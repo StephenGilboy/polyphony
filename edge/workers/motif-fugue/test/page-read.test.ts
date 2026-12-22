@@ -79,6 +79,27 @@ describe("security: fugue.page with both or neither of slug and slot, or an unkn
   });
 });
 
+describe("security: fugue.page with a slug outside fugue-core's slug form answers invalid_arguments, whether or not a Page was ever published", () => {
+  // Bad: empty, upper case, a path, a space, a leading, trailing or doubled dash, a dot, an underscore, a percent, non-ASCII, 65 characters.
+  const BAD = ["", "Welcome", "../etc", "a b", "-x", "x-", "a--b", "a.b", "a_b", "a%2f", "caf\u00e9", "a".repeat(65)];
+  // Good but never published: the core reads each, so they answer not-found, never internal.
+  const GOOD = ["a", "0", "a-1-b", "a".repeat(64)];
+
+  it("given no Page index, then each bad slug answers invalid_arguments and each good one not-found", async () => {
+    const missing = await notFoundAnswer(fugue());
+    for (const slug of BAD) expect(await call(fugue(), "fugue.page", { slug }), slug).toEqual(INVALID);
+    for (const slug of GOOD) expect(JSON.stringify(await call(fugue(), "fugue.page", { slug })), slug).toBe(missing);
+  });
+
+  it("given welcome published into home, then each bad slug still answers invalid_arguments and each good one not-found", async () => {
+    const m = fugue();
+    const missing = await notFoundAnswer(m);
+    await publish(m, "welcome", 0, "home");
+    for (const slug of BAD) expect(await call(fugue(), "fugue.page", { slug }), slug).toEqual(INVALID);
+    for (const slug of GOOD) expect(JSON.stringify(await call(fugue(), "fugue.page", { slug })), slug).toBe(missing);
+  });
+});
+
 describe("security: a Page planted in D1 or R2 without a signed Page index entry is never served", () => {
   it("given a Page draft and its text in R2 but no index entry, then the one not-found answer, by slug and by Slot", async () => {
     const m = fugue();
