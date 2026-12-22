@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.11.3",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.65.2",
     "@polyphony/a11y-testkit": "workspace:*",
     "@polyphony/backup": "workspace:*",
     "@polyphony/testkit": "workspace:*",
