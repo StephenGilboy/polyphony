@@ -448,6 +448,33 @@ def load_workspace(root: Path, metadata_file: str | None, with_reads: bool) -> W
     return ws
 
 
+def load_paths(root: Path) -> Workspace:
+    """What the path classes alone need, without cargo: the members, and every
+    tracked file the scripts read, so a suites leg places a path as the gate
+    job does."""
+    ws = Workspace()
+    tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
+    add_edge(ws, edge_manifests(root, tracked))
+    for t in tracked:
+        segs = t.split("/")
+        if len(segs) == 3 and segs[0] == "crates" and segs[2] == "Cargo.toml":
+            m = re.search(r'^name\s*=\s*"([^"]+)"', (root / t).read_text(), re.M)
+            if m:
+                ws.crates[m.group(1)] = f"crates/{segs[1]}"
+
+    def read_script(p: str) -> str | None:
+        # All tracked paths go in, since a read counts only if it names one;
+        # only the scripts are opened.
+        if not p.startswith("development/scripts/"):
+            return None
+        try:
+            return (root / p).read_text("utf-8", "replace")
+        except OSError:
+            return None
+    add_discovered(ws, tracked, read_script)
+    return ws
+
+
 def cmd_plan(a: argparse.Namespace) -> dict:
     root = Path(a.root).resolve()
     base = a.base or ""
@@ -459,24 +486,7 @@ def cmd_plan(a: argparse.Namespace) -> dict:
         return full_plan(f"base {base} is not a commit in this repository")
     changed = changed_paths(root, base, a.head)
     if a.mode_only:
-        # Path classes only: the scripts' reads still count, so read them.
-        ws = Workspace()
-        tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
-        add_edge(ws, edge_manifests(root, tracked))
-        for t in tracked:
-            segs = t.split("/")
-            if len(segs) >= 3 and segs[0] == "crates" and segs[2] == "Cargo.toml" and len(segs) == 3:
-                m = re.search(r'^name\s*=\s*"([^"]+)"', (root / t).read_text(), re.M)
-                if m:
-                    ws.crates[m.group(1)] = f"crates/{segs[1]}"
-
-        def read_text(p: str) -> str | None:
-            try:
-                return (root / p).read_text("utf-8", "replace")
-            except OSError:
-                return None
-        add_discovered(ws, [t for t in tracked if t.startswith("development/scripts/")], read_text)
-        return make_plan(changed, ws, mode_only=True)
+        return make_plan(changed, load_paths(root), mode_only=True)
     ws = load_workspace(root, a.cargo_metadata, with_reads=True)
     return make_plan(changed, ws, mode_only=False)
 
