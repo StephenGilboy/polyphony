@@ -350,6 +350,19 @@ describe("given what becomes of the Page's Copy (D-402)", () => {
     expect(w.reads.map((r) => r.skipped)).toEqual([[HOME_KEY], [LATEST_KEY]]);
   });
 
+  it("then its Copy is dated from when Fugue was asked, and never replaces one asked for later", async () => {
+    for (const newer of [false, true]) {
+      const w = world();
+      w.source = async () => {
+        w.ms += 5_000;
+        if (newer) await w.store.put(HOME_KEY, { madeAt: NOW + 2, value: PAGE });
+        return bytes({ lockdown: "off", state: "Online", key: HOME_KEY, ...w.page });
+      };
+      await w.ask();
+      expect(await w.copy()).toMatchObject({ madeAt: newer ? NOW + 2 : NOW });
+    }
+  });
+
   it("then a late read is made once more after the response, with more time, and its Page is kept", async () => {
     const w = world();
     w.source = (ms) => Promise.resolve(bytes({ lockdown: "off", state: "Online", key: "k", ...(ms === PAGES.refreshDeadlineMs ? found(PAGE) : failed("deadline")) }));
