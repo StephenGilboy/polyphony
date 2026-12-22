@@ -8,7 +8,7 @@
 // issuer, a made-up frame, an empty KV and no publish keys, so every call
 // with good claims answers Unavailable. Fugue runs beside it too (FUG-0011
 // PR 4), with its own test fixture config and empty storage;
-// Repertoire runs beside it on local and staging (REP-0007 PR 3), with
+// Repertoire runs beside it too (REP-0007 PR 3, REP-0010), with
 // its own test fixture config and an empty D1;
 // test/fixtures/motifs.js holds the misbehaving
 // Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
