@@ -99,8 +99,9 @@ const REASON_BYTES: usize = "duplicate".len();
 /// The longest decline reason, `not_shareable`.
 const DECLINE_REASON_BYTES: usize = "not_shareable".len();
 
-/// A list of likely duplicates: Lesson ids as [`IDS_BYTES`], three at most.
-const DUPLICATES_BYTES: usize = 2 + MAX_LIKELY_DUPLICATES * (ID_CHARS + 4);
+/// The stored Records of the closest Lessons, as [`RECORDS_BYTES`], three
+/// at most.
+const DUPLICATES_BYTES: usize = 2 + MAX_LIKELY_DUPLICATES * (2 * MAX_RECORD_BYTES + 4);
 
 /// A list of stored Proposals for one form, as [`RECORDS_BYTES`] for
 /// Records, at most [`MAX_FORM_PROPOSALS`].

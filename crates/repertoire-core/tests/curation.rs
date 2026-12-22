@@ -16,7 +16,8 @@ use repertoire_core::{
     limits::{
         MAX_APPROVAL_EXPIRY_MINUTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS,
     },
-    link_free, publish, read_record, read_stored_proposal, rewiden, widen_form, withdraw,
+    link_free, publish, read_record, read_stored_proposal, rewiden, split_closest, widen_form,
+    withdraw,
 };
 use serde_json::{Value, json};
 
@@ -411,6 +412,157 @@ mod duplicates {
                 prop_assert!(inner.chars().all(|c| c.is_alphanumeric() || c == '-'), "{term}");
             }
         }
+    }
+}
+
+/// Which of the Lessons a search found are called likely duplicates
+/// (FU-865), over made-up Lessons: `closeness.json` holds a library
+/// (staging's three samples included) and Proposals that reword one of its
+/// Lessons, say something else, or say the same in wholly other words.
+mod closeness {
+    use super::*;
+
+    const CLOSENESS: &str = include_str!("fixtures/closeness.json");
+
+    fn fixture() -> Value {
+        serde_json::from_str(CLOSENESS).unwrap_or_else(|e| unreachable!("fixture: {e}"))
+    }
+
+    fn list<'a>(all: &'a Value, name: &str) -> &'a Vec<Value> {
+        all[name]
+            .as_array()
+            .unwrap_or_else(|| unreachable!("a list named {name}"))
+    }
+
+    fn full(text: &Value) -> Value {
+        let mut v = sample();
+        for key in ["title", "what_happened", "what_we_learned", "applies_when"] {
+            v[key] = text[key].clone();
+        }
+        v
+    }
+
+    fn record(text: &Value, n: u64) -> Record {
+        let config = config();
+        let p = proposal(&full(text));
+        let (_, hash) = p.approval(Audience::Public);
+        let flags = FlagInput {
+            config: &config,
+            published: &[],
+            security_confirmed: true,
+        };
+        let day = date("2026-12-19");
+        let id = LessonId::from_random(n);
+        Record::Published(
+            publish(&p, Audience::Public, &hash, id, day, flags)
+                .unwrap_or_else(|e| unreachable!("publishes: {e:?}")),
+        )
+    }
+
+    fn library(all: &Value) -> Vec<Record> {
+        (1..)
+            .zip(list(all, "library"))
+            .map(|(n, t)| record(t, n))
+            .collect()
+    }
+
+    fn titled(records: &[Record], title: &Value) -> LessonId {
+        records
+            .iter()
+            .find(|r| matches!(r, Record::Published(l) if Some(l.text().title.as_str()) == title.as_str()))
+            .unwrap_or_else(|| unreachable!("a library Lesson titled {title}"))
+            .id()
+    }
+
+    #[test]
+    fn a_reworded_lesson_is_a_likely_duplicate_of_the_one_it_repeats_alone() {
+        let all = fixture();
+        let records = library(&all);
+        let found: Vec<&Record> = records.iter().collect();
+        for p in list(&all, "reworded") {
+            let split = split_closest(proposal(&full(p)).text(), &found);
+            assert_eq!(
+                split.likely_duplicates,
+                vec![titled(&records, &p["repeats"])],
+                "{}",
+                p["title"]
+            );
+            assert_eq!(split.closest_lessons.len(), records.len() - 1);
+        }
+    }
+
+    #[test]
+    fn a_lesson_about_something_else_is_no_likely_duplicate_however_the_search_matched() {
+        let all = fixture();
+        let records = library(&all);
+        let found: Vec<&Record> = records.iter().collect();
+        let ids: Vec<LessonId> = records.iter().map(Record::id).collect();
+        for p in list(&all, "unrelated") {
+            let split = split_closest(proposal(&full(p)).text(), &found);
+            assert_eq!(split.likely_duplicates, vec![], "{}", p["title"]);
+            assert_eq!(split.closest_lessons, ids, "in the order found");
+        }
+    }
+
+    /// The known limit: words are all it compares, so these stay visible as
+    /// closest Lessons and are never dropped.
+    #[test]
+    fn a_repeat_in_wholly_other_words_is_still_listed_as_a_closest_lesson() {
+        let all = fixture();
+        let records = library(&all);
+        let found: Vec<&Record> = records.iter().collect();
+        for p in list(&all, "different_words") {
+            let split = split_closest(proposal(&full(p)).text(), &found);
+            let repeats = titled(&records, &p["repeats"]);
+            assert!(split.closest_lessons.contains(&repeats), "{}", p["title"]);
+        }
+    }
+
+    #[test]
+    fn word_forms_meet_and_what_happened_is_not_compared() {
+        let text = |title: &str, happened: &str, learned: &str, when: &str| json!({"title": title, "what_happened": happened, "what_we_learned": learned, "applies_when": when});
+        let a = text(
+            "Deploys tested",
+            "One story.",
+            "Caches cleared",
+            "when releasing",
+        );
+        let b = text(
+            "Deploying tests",
+            "Another tale.",
+            "Cache clears",
+            "when released",
+        );
+        let c = text("Paint fences", "One story.", "Brush wood", "when gardening");
+        let split = split_closest(
+            proposal(&full(&a)).text(),
+            &[&record(&b, 1), &record(&c, 2)],
+        );
+        assert_eq!(split.likely_duplicates, vec![LessonId::from_random(1)]);
+        assert_eq!(split.closest_lessons, vec![LessonId::from_random(2)]);
+    }
+
+    /// Ten telling words each: four shared is 40%, three is not.
+    #[test]
+    fn two_in_five_shared_words_is_enough_and_fewer_is_not() {
+        let of = |words: &str| json!({"title": words, "what_happened": "x happened here.", "what_we_learned": "alpha bravo", "applies_when": "when charlie"});
+        let p = proposal(&full(&of("delta echo foxtrot golf hotel india juliett")));
+        let four = record(&of("delta kilo lima mike november oscar papa"), 1);
+        let three = record(&of("quebec kilo lima mike november oscar papa"), 2);
+        let split = split_closest(p.text(), &[&three, &four]);
+        assert_eq!(split.likely_duplicates, vec![LessonId::from_random(1)]);
+        assert_eq!(split.closest_lessons, vec![LessonId::from_random(2)]);
+    }
+
+    #[test]
+    fn a_tombstone_is_in_neither_list() {
+        let all = fixture();
+        let Record::Published(l) = record(&list(&all, "library")[0], 1) else {
+            unreachable!("published")
+        };
+        let gone = Record::Withdrawn(withdraw(l, WithdrawalReason::Mistaken, date("2026-12-21")));
+        let split = split_closest(proposal(&sample()).text(), &[&gone]);
+        assert_eq!(split, repertoire_core::Closest::default());
     }
 }
 

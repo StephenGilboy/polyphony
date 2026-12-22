@@ -246,6 +246,7 @@ mod behaviour {
                 "proposed": TODAY,
                 "security_change": false,
                 "likely_duplicates": [],
+                "closest_lessons": [],
             })
         );
     }

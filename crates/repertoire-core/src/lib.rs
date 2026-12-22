@@ -88,8 +88,9 @@ pub use lesson::{
     withdraw,
 };
 pub use reading::{
-    IndexRow, RecordState, SearchAudiences, SearchMatch, SearchScope, SearchTable, duplicate_words,
-    index_row, licence_line, render_library, search_scope, search_words, viewer_for,
+    Closest, IndexRow, RecordState, SearchAudiences, SearchMatch, SearchScope, SearchTable,
+    duplicate_words, index_row, licence_line, render_library, search_scope, search_words,
+    split_closest, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};

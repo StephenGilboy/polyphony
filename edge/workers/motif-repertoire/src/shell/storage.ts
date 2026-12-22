@@ -89,6 +89,16 @@ export class RepertoireStore {
     return results.flatMap((r) => (typeof r.record === "string" ? [r.record] : []));
   }
 
+  /** The stored Records of `ids` in the order given; an id with no row is left out. For the Owner, who sees every Audience. */
+  async recordsInOrder(ids: readonly string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const { results } = await this.db
+      .prepare("SELECT l.record AS record FROM json_each(?1) j JOIN lessons l ON l.id = j.value ORDER BY j.key LIMIT ?2")
+      .bind(JSON.stringify(ids), ids.length)
+      .all<{ record: unknown }>();
+    return results.flatMap((r) => (typeof r.record === "string" ? [r.record] : []));
+  }
+
   /**
    * The stored Records of the Lessons that supersede `id` and whose Audience
    * `audiences` names: the lowest `from_id`s first, at most `cap`. A hidden
@@ -161,7 +171,7 @@ export class RepertoireStore {
   }
 
   /**
-   * Up to three published Lessons a Proposal may repeat: the core's MATCH
+   * The ids of up to three published Lessons closest to a Proposal: the core's MATCH
    * string (duplicate_words) against the full-text table of every Audience
    * (the caller is always the Owner), best rank first, then id. A tombstone
    * is in no full-text table, so it is never one.

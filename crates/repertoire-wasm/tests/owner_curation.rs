@@ -89,8 +89,11 @@ mod owner_curation {
     }
 
     fn lesson(audience: Audience, synthetic: bool) -> String {
+        lesson_of(proposal(), 4, audience, synthetic)
+    }
+
+    fn lesson_of(mut v: Value, n: u64, audience: Audience, synthetic: bool) -> String {
         let config = check_config(CONFIG.as_bytes()).unwrap();
-        let mut v = proposal();
         if synthetic {
             v["synthetic"] = json!(true);
         }
@@ -102,7 +105,7 @@ mod owner_curation {
             security_confirmed: true,
         };
         let day = Date::parse("2026-12-19").unwrap();
-        let l = publish(&p, audience, &hash, LessonId::from_random(4), day, flags).unwrap();
+        let l = publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
         String::from_utf8(Record::Published(l).to_bytes()).unwrap()
     }
 
@@ -122,50 +125,58 @@ mod owner_curation {
         usize::try_from(parse(&limits())["bytes"][entry][argument].as_u64().unwrap()).unwrap()
     }
 
+    /// A Lesson with nothing but its Theme in common with [`proposal`].
+    fn other(n: u64) -> String {
+        let mut v = proposal();
+        v["title"] = json!("Paint the fence twice");
+        v["what_we_learned"] = json!("Brush wood along its grain.");
+        v["applies_when"] = json!("when gardening");
+        lesson_of(v, n, Audience::Public, false)
+    }
+
     #[test]
-    fn given_likely_duplicates_then_the_owners_list_names_up_to_three_and_no_text() {
+    fn given_the_closest_lessons_then_the_owners_list_tells_likely_duplicates_from_the_rest_and_shows_no_text()
+     {
         let s = stored(&proposal(), "00000000000000ff", "local");
-        let ids = json!([
-            LessonId::from_random(1).to_string(),
-            LessonId::from_random(2).to_string()
-        ]);
-        let out = value(&proposal_summary(
-            CONFIG,
-            &s,
-            "[]",
-            &ids.to_string(),
-            "local",
-        ));
-        assert_eq!(out["likely_duplicates"], ids);
-        assert!(!out.to_string().contains("Baseline"));
-        assert!(!out.to_string().contains("Worth a look"));
-        let four = json!(
-            (1..=4)
-                .map(|n| LessonId::from_random(n).to_string())
-                .collect::<Vec<_>>()
-        );
-        assert_eq!(
+        let summary =
+            |found: &Value| proposal_summary(CONFIG, &s, "[]", &found.to_string(), "local");
+        let same = lesson_of(proposal(), 2, Audience::Owner, false);
+        let out = value(&summary(&json!([other(3), same, other(1)])));
+        let id = |n| LessonId::from_random(n).to_string();
+        assert_eq!(out["likely_duplicates"], json!([id(2)]));
+        assert_eq!(out["closest_lessons"], json!([id(3), id(1)]));
+        for words in ["Baseline", "Worth a look", "Paint", "Brush"] {
+            assert!(!out.to_string().contains(words), "{words}");
+        }
+        let gone = value(&summary(&json!([tombstone()])));
+        assert_eq!(gone["likely_duplicates"], json!([]));
+        assert_eq!(gone["closest_lessons"], json!([]));
+    }
+
+    #[test]
+    fn given_found_lessons_not_as_stored_then_the_owners_list_is_refused() {
+        let s = stored(&proposal(), "00000000000000ff", "local");
+        let refusal = |found: Value| {
             error(&proposal_summary(
                 CONFIG,
                 &s,
                 "[]",
-                &four.to_string(),
-                "local"
-            )),
+                &found.to_string(),
+                "local",
+            ))
+        };
+        assert_eq!(
+            refusal(json!([other(1), other(2), other(3), other(4)])),
             json!({"type": "TooLarge", "detail": {"argument": "duplicates"}})
         );
-        let twice = json!([
-            LessonId::from_random(1).to_string(),
-            LessonId::from_random(1).to_string()
-        ]);
+        let invalid = |i: u64| json!({"type": "StoredInvalid", "detail": {"argument": "duplicates", "index": i}});
+        assert_eq!(refusal(json!([other(1), other(1)])), invalid(1));
         assert_eq!(
-            error(&proposal_summary(
-                CONFIG,
-                &s,
-                "[]",
-                &twice.to_string(),
-                "local"
-            )),
+            refusal(json!([LessonId::from_random(1).to_string()])),
+            invalid(0)
+        );
+        assert_eq!(
+            refusal(json!([1])),
             json!({"type": "InvalidWire", "detail": {"argument": "duplicates"}})
         );
     }
