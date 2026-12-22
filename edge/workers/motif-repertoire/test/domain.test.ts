@@ -2,7 +2,7 @@
 // check and its answer mapping. Pure.
 import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
-import { parseArgs } from "../src/domain/args.ts";
+import { MAX_FILTER_THEMES, MAX_FILTER_THEME_BYTES, parseArgs } from "../src/domain/args.ts";
 import {
   CURATION_TOOLS,
   READ_DESCRIPTION,
@@ -20,7 +20,7 @@ import {
   TOOL_WITHDRAW,
   repertoireManifest,
 } from "../src/domain/manifest.ts";
-import { INTERNAL, UNAVAILABLE, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../src/domain/tools.ts";
+import { INTERNAL, UNAVAILABLE, failure, readAnswer, searchAnswer, themesAnswer } from "../src/domain/tools.ts";
 
 const caps = { id: 16, words: 12, proposal: 40 };
 
@@ -77,6 +77,14 @@ describe("arguments", () => {
     for (const bad of ["{}", '{"words":1}', `{"words":"${"x".repeat(13)}"}`, '{"words":"\\ud800"}', '{"words":"x","themes":[]}', '{"words":"x","themes":"ci"}', '{"words":"x","themes":[1]}', '{"words":"x","themes":["ci","ci"]}', '{"words":"x","themes":null}', '{"words":"x","extra":1}'])
       expect(parseArgs(TOOL_SEARCH, bad, caps).ok, bad).toBe(false);
     expect(parseArgs(TOOL_SEARCH, '{"words":"x"}', { ...caps, words: undefined }).ok).toBe(false);
+  });
+
+  it("search takes at most MAX_FILTER_THEMES Themes of at most MAX_FILTER_THEME_BYTES each (REP-0014: no vocabulary bounds them any more)", () => {
+    const themes = (n: number, len: number) => Array.from({ length: n }, (_, i) => String(i).padStart(len, "t"));
+    const parsed = (list: string[]) => parseArgs(TOOL_SEARCH, JSON.stringify({ words: "gate", themes: list }), caps).ok;
+    expect(parsed(themes(MAX_FILTER_THEMES, MAX_FILTER_THEME_BYTES))).toBe(true);
+    expect(parsed(themes(MAX_FILTER_THEMES + 1, 4))).toBe(false);
+    expect(parsed(themes(1, MAX_FILTER_THEME_BYTES + 1))).toBe(false);
   });
 
   it.each(["viewer", "owner", "audience", "groups", "subject"])("security: refuses a %s argument, so the Viewer never comes from arguments (FU-789)", (key) => {
@@ -157,10 +165,4 @@ describe("answers", () => {
     expect(searchAnswer({ ok: false, error: { type: "StoredInvalid" } }, 1).result).toBe(UNAVAILABLE);
   });
 
-  it("a Theme filter is kept only when every Theme is in the vocabulary the core answered", () => {
-    expect(knownThemes(["ci"], ["ci", "testing"])).toBe(true);
-    expect(knownThemes(["ci", "testing"], ["ci", "testing"])).toBe(true);
-    expect(knownThemes(["ci", "nope"], ["ci", "testing"])).toBe(false);
-    expect(knownThemes(["CI"], ["ci"])).toBe(false);
-  });
 });

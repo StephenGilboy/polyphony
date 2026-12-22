@@ -76,7 +76,7 @@ export function code(v: unknown): string | null {
 }
 
 /** What the content says, without its marks. */
-const plain = (content: readonly Inline[]): string => content.map((i) => (i.kind === "styled" ? plain(i.content) : "text" in i ? i.text : i.label)).join("");
+export const plain = (content: readonly Inline[]): string => content.map((i) => (i.kind === "styled" ? plain(i.content) : "text" in i ? i.text : i.label)).join("");
 
 /** Whether words already show the host an address goes to: they are that host, or an address on it. */
 const showsHost = (words: string, host: string) => words === host || /^https?:\/\/([^/?#\s]*)/i.exec(words)?.[1]?.toLowerCase() === host;
@@ -130,13 +130,19 @@ export interface Outline {
 
 export const outline = (under: 2 | 3): Outline => ({ under, last: under });
 
-/**
- * A Text Block's nodes as Blocks. Its headings move below the one it is
- * under and never skip a level, so the page's outline stays whole whatever
- * level the author started at; a Post's Blocks share one `at`.
- */
-export function textBlocks(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] | null {
-  const blocks = each(fields(v)?.nodes, (node): Block[] | null => {
+/** A heading at the level its author gave it, before it has a place in the page's outline. */
+export interface RawHeading {
+  readonly kind: "raw-heading";
+  readonly level: number;
+  readonly inline: readonly Inline[];
+}
+
+/** What a Text Block holds, in order: Blocks, and headings still to be placed. */
+export type TextItem = Block | RawHeading;
+
+/** A Text Block's nodes; one with nothing to read is left out. */
+export function textItems(v: unknown, places: readonly LinkPlace[]): TextItem[] | null {
+  const items = each(fields(v)?.nodes, (node): TextItem[] | null => {
     const f = fields(node);
     switch (f?.kind) {
       case "paragraph": {
@@ -146,9 +152,7 @@ export function textBlocks(v: unknown, places: readonly LinkPlace[], at: Outline
       case "heading": {
         const inline = inlines(f.content, places, 0);
         if (inline === null || typeof f.level !== "number" || !Number.isInteger(f.level) || f.level < 1) return null;
-        if (!says(inline)) return [];
-        at.last = Math.min(6, at.last + 1, at.under + 1 + Math.max(0, f.level - TOP_LEVEL));
-        return [{ kind: "heading", level: at.last as 3 | 4 | 5 | 6, inline }];
+        return says(inline) ? [{ kind: "raw-heading", level: f.level, inline }] : [];
       }
       case "list": {
         const items = each(f.items, (i) => inlines(i, places, 0))?.filter(says);
@@ -159,5 +163,33 @@ export function textBlocks(v: unknown, places: readonly LinkPlace[], at: Outline
         return null;
     }
   });
-  return blocks === null ? null : blocks.flat();
+  return items === null ? null : items.flat();
+}
+
+/** A heading below the one its text is under, never skipping a level, so the page's outline stays whole whatever level the author started at. */
+export function below(at: Outline, level: number, inline: readonly Inline[]): Block {
+  at.last = Math.min(6, at.last + 1, at.under + 1 + Math.max(0, level - TOP_LEVEL));
+  return { kind: "heading", level: at.last as 3 | 4 | 5 | 6, inline };
+}
+
+/** A Text Block's nodes as Blocks, its headings placed `at`; a Post's Blocks share one. */
+export function textBlocks(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] | null {
+  return textItems(v, places)?.map((i) => (i.kind === "raw-heading" ? below(at, i.level, i.inline) : i)) ?? null;
+}
+
+/** Fugue's CodeLanguage: safe after a fence and in an attribute. */
+const LANGUAGE = /^[a-z0-9][a-z0-9+#.-]{0,31}$/;
+
+/** A code Block's fields. */
+export function codeBlock(f: Fields): Block | null {
+  const text = code(f.text);
+  const language = f.language ?? null;
+  return text === null || (language !== null && !(typeof language === "string" && LANGUAGE.test(language))) ? null : { kind: "code", text, language };
+}
+
+/** A quote and, in words, who is quoted; nothing if the quote is empty. */
+export function quoted(blocks: readonly Block[], attribution: unknown): Block[] | null {
+  const by = attribution === undefined || attribution === null ? undefined : line(attribution);
+  if (by === null) return null;
+  return blocks.length === 0 ? [] : [{ kind: "quote", blocks }, ...(by === undefined ? [] : [{ kind: "paragraph", role: "date", inline: [words(`Quoted from: ${by}`)] } as const])];
 }

@@ -10,6 +10,7 @@ model_tier: top
 paths:
   - edge/workers/overture/**
   - edge/packages/testkit/src/environments.ts
+  - edge/packages/site-shell/asset-manifest.json
   - development/scripts/environments/**
   - development/scripts/deploy/**
   - development/scripts/bootstrap/**

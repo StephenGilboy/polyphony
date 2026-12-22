@@ -11,6 +11,8 @@ import { SAMPLE_DEPLOY_CONFIG, readDeployConfig } from "../../../../../edge/pack
 import { parsePepper } from "../../../deploy/lib/subject.mjs";
 import { totpSecretFits } from "../../../deploy/lib/generated.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
+import { readRepertoireConfig, repertoireSourcesFrom } from "../../../environments/lib/repertoire.mjs";
+import { PLANTED, library } from "../../environments/unit/repertoire-fixture.mjs";
 import { STORAGE_ID_RE, turnstileKeyProblem } from "../../../environments/lib/rules.mjs";
 
 const SECRET = "SENTINEL-turnstile-secret-value";
@@ -132,7 +134,7 @@ test("given made-by-this-run stand-ins, the lines name them", () => {
   assert.match(out, /storage\.d1\.fermata: made by this run; a stand-in was used/);
 });
 
-test("given the dry run before approval (D-373), the five secrets get stand-ins that read as well-formed, are never a sample value, and are each named", () => {
+test("given the dry run before approval (D-373), the secrets get stand-ins that read as well-formed, are never a sample value, and are each named", () => {
   const vars = Object.fromEntries(Object.entries(SAMPLE_DEPLOY_CONFIG).map(([k, v]) => [k, /HOST|ZONE/.test(k) ? `${v}`.replace(/example/g, "exampel") : `${v} (real)`]));
   for (const n of Object.keys(SECRET_STAND_INS)) delete vars[n];
   const b = beforeApprovalVars(vars);
@@ -142,14 +144,14 @@ test("given the dry run before approval (D-373), the five secrets get stand-ins 
   assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_SUBJECT_PEPPER));
   assert.ok(totpSecretFits(SECRET_STAND_INS.POLYPHONY_OWNER_TOTP_SECRET));
   assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_CLAIMS_SEED), "D-388: the seed's stand-in is 32 bytes of unpadded base64url");
-  assert.deepEqual(Object.keys(SECRET_STAND_INS).sort(), ["POLYPHONY_ACCESS_OWNER_IDENTITY", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
+  assert.deepEqual(Object.keys(SECRET_STAND_INS).sort(), ["POLYPHONY_ACCESS_OWNER_IDENTITY", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
   for (const [n, v] of Object.entries(SECRET_STAND_INS)) {
     assert.notEqual(v, SAMPLE_DEPLOY_CONFIG[n], `${n} isn't the sample's`);
     assert.ok(b.lines.includes(`${n}: checked after approval; a stand-in was used`), n);
   }
 });
 
-test("security: given a real value for one of the five secrets before approval, the dry run refuses (production-plan must hold none)", () => {
+test("security: given a real value for one of those secrets before approval, the dry run refuses (production-plan must hold none)", () => {
   const b = beforeApprovalVars({ POLYPHONY_OWNER_EMAIL: "someone@real.example" });
   assert.match(b.problems.join("\n"), /POLYPHONY_OWNER_EMAIL is set before the approval/);
   assert.ok(!b.problems.join("\n").includes("someone@real.example"));
@@ -186,4 +188,35 @@ test("given production-plan's dry run with the seed's stand-in, the claims pair 
 test("given production's dry run after the approval without the seed, the claims pair is refused there too, naming the variable", async () => {
   const r = await checkRelease({ ...lists, fill: () => ({ ok: true }), bundle: () => 0, existing: async () => [], secretsFor: { ...secretsFor, claimsSeed: undefined } });
   assert.match(r.problems.join("\n"), /pair claims: .*POLYPHONY_CLAIMS_SEED/);
+});
+
+// REP-0010 PR 2 (D-400): production-plan never holds the real Library config; its dry run judges a stand-in.
+test("given the Library config's stand-in, Repertoire's loader takes it for production with the real content licence, and it holds one made-up private term", () => {
+  const b = beforeApprovalVars({ POLYPHONY_CONTENT_LICENCE: "A licence" });
+  const r = readRepertoireConfig(b.vars.POLYPHONY_REPERTOIRE_CONFIG, repertoireSourcesFrom(b.vars), "production");
+  assert.ok(r.ok, r.reason);
+  const v = JSON.parse(r.value);
+  assert.equal(v.content_licence, "A licence");
+  assert.equal(v.synthetic, undefined, "production refuses a synthetic config");
+  assert.deepEqual(v.private_terms, ["dry-run-stand-in-term"]);
+  assert.ok(b.lines.includes("POLYPHONY_REPERTOIRE_CONFIG: checked after approval; a stand-in was used"));
+});
+
+test("security: given a real Library config before the approval, the dry run refuses naming the variable only, and uses the stand-in", () => {
+  const b = beforeApprovalVars({ POLYPHONY_REPERTOIRE_CONFIG: library() });
+  assert.match(b.problems.join("\n"), /POLYPHONY_REPERTOIRE_CONFIG is set before the approval; production-plan must not hold it/);
+  assert.ok(!JSON.stringify(b).includes(PLANTED));
+});
+
+test("given Repertoire deployed to production, the dry run plans its config by name before the approval, and refuses a missing one after it", async () => {
+  const components = [...lists.components, "motif-repertoire"];
+  const stagingOnly = lists.stagingOnly.filter((c) => c !== "motif-repertoire");
+  const withLibrary = readManifest({ workers: { ...manifest.workers, "motif-repertoire": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }, { name: "REPERTOIRE_CONFIG", kind: "repertoire-config" }] } });
+  const vars = beforeApprovalVars({ POLYPHONY_CONTENT_LICENCE: "A licence" }).vars;
+  const run = (repertoireConfig) => checkRelease({ ...lists, components, stagingOnly, manifest: withLibrary, fill: () => ({ ok: true }), bundle: () => 0, existing: async () => [], secretsFor: { ...secretsFor, repertoireConfig } });
+  const before = await run(readRepertoireConfig(vars.POLYPHONY_REPERTOIRE_CONFIG, repertoireSourcesFrom(vars), "production"));
+  assert.deepEqual(before.workers.find((w) => w.component === "motif-repertoire").generated, ["REPERTOIRE_CONFIG", "CADENCE_VERIFYING_KEYS"]);
+  assert.ok(!releaseLines("production", before).join("\n").includes("dry-run-stand-in-term"));
+  const after = await run(undefined);
+  assert.match(after.problems.join("\n"), /motif-repertoire\.REPERTOIRE_CONFIG: repertoire-config needs the production environment's POLYPHONY_REPERTOIRE_CONFIG secret/);
 });

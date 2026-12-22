@@ -1,5 +1,5 @@
 //! repertoire-wasm's first entry points as behaviour (REP-0002 PR 2a): the
-//! core's checked config and its Theme vocabulary come back as envelope
+//! core's checked config and the known Themes come back as envelope
 //! values, a synthetic config is refused in production (D-349), every
 //! string has a cap that matches the core's own refusal, errors name
 //! nothing from the input, and no text makes an export panic. The config is
@@ -91,7 +91,7 @@ mod acceptance {
             refused("config", &problems)
         );
         assert_eq!(
-            error(&themes(&bad, "staging")),
+            error(&themes(&bad, "[]", "staging")),
             refused("config", &problems)
         );
     }
@@ -106,22 +106,38 @@ mod acceptance {
             }],
         );
         assert_eq!(error(&check_config(CONFIG, "production")), synthetic);
-        assert_eq!(error(&themes(CONFIG, "production")), synthetic);
+        assert_eq!(error(&themes(CONFIG, "[]", "production")), synthetic);
     }
 
     #[test]
     fn given_the_owners_config_when_themes_are_asked_then_the_vocabulary_comes_back_in_its_order() {
         assert_eq!(
-            value(&themes(CONFIG, "local")),
+            value(&themes(CONFIG, "[]", "local")),
             json!(["ci", "merging", "security-checks", "testing"])
         );
         assert_eq!(
-            value(&themes(CONFIG, "local")),
+            value(&themes(CONFIG, "[]", "local")),
             core_config(CONFIG)["themes"]
         );
         assert_eq!(
-            value(&themes(&deployed_config(), "production")),
+            value(&themes(&deployed_config(), "[]", "production")),
             core_config(CONFIG)["themes"]
+        );
+    }
+
+    /// REP-0014: the Themes on published Lessons, as the Worker counted
+    /// them, come first; the config's follow, each once.
+    #[test]
+    fn given_themes_in_use_when_themes_are_asked_then_they_come_first_and_the_configs_follow() {
+        assert_eq!(
+            value(&themes(CONFIG, r#"["testing","flaky-checks"]"#, "local")),
+            json!([
+                "testing",
+                "flaky-checks",
+                "ci",
+                "merging",
+                "security-checks"
+            ])
         );
     }
 
@@ -136,7 +152,7 @@ mod acceptance {
             "production\n",
             "dev",
         ] {
-            for out in [check_config(CONFIG, bad), themes(CONFIG, bad)] {
+            for out in [check_config(CONFIG, bad), themes(CONFIG, "[]", bad)] {
                 assert_eq!(
                     error(&out),
                     json!({"type": "InvalidEnvironment"}),
@@ -151,7 +167,7 @@ mod acceptance {
 mod security {
     use super::support::*;
     use proptest::prelude::*;
-    use repertoire_core::limits::MAX_CONFIG_BYTES;
+    use repertoire_core::limits::{MAX_CONFIG_BYTES, MAX_USED_THEMES};
     use repertoire_wasm::{
         add_sketch, approval, approval_form, audience_change, check_config, decline,
         duplicate_words, framed_proposal, lessons, limits, lookup, my_proposal, oversized,
@@ -177,7 +193,7 @@ mod security {
             assert_eq!(n, MAX_CONFIG_BYTES);
             let at = padded(CONFIG, n);
             assert_eq!(parse(&check_config(&at, "local"))["ok"], true);
-            assert_eq!(parse(&themes(&at, "local"))["ok"], true);
+            assert_eq!(parse(&themes(&at, "[]", "local"))["ok"], true);
             let over = padded(CONFIG, n + 1);
             let answer = refused("config", &core_problems(&over));
             assert_eq!(
@@ -191,7 +207,7 @@ mod security {
                 )
             );
             let out = if entry == "themes" {
-                themes(&over, "local")
+                themes(&over, "[]", "local")
             } else {
                 check_config(&over, "local")
             };
@@ -210,7 +226,7 @@ mod security {
             assert_eq!(n, "production".len());
             let long = "production".repeat(2);
             let out = if entry == "themes" {
-                themes(CONFIG, &long)
+                themes(CONFIG, "[]", &long)
             } else {
                 check_config(CONFIG, &long)
             };
@@ -238,7 +254,7 @@ mod security {
         v["source_labels"] = json!([marker.repeat(10)]);
         v["unknown_zq_marker_key"] = json!(marker);
         let bad = v.to_string();
-        for out in [check_config(&bad, "local"), themes(&bad, "local")] {
+        for out in [check_config(&bad, "local"), themes(&bad, "[]", "local")] {
             let e = error(&out);
             assert_eq!(e["type"], "Refused");
             let lower = out.to_lowercase();
@@ -252,9 +268,52 @@ mod security {
     /// back from `themes`.
     #[test]
     fn given_a_config_with_private_terms_when_themes_are_asked_then_no_private_term_comes_back() {
-        let out = themes(CONFIG, "local");
+        let out = themes(CONFIG, "[]", "local");
         assert!(!out.contains("Project Placeholder"), "{out}");
         assert!(!out.contains("Example project"), "{out}");
+    }
+
+    /// The Themes in use are stored rows: one the core couldn't have
+    /// written is a tampered row, named by its place and never shown.
+    #[test]
+    fn given_a_theme_in_use_the_core_would_not_write_then_stored_invalid_with_nothing_from_it() {
+        for bad in ["Zq Marker", "", "-zq", "zq_marker", &"z".repeat(41)] {
+            let out = themes(CONFIG, &json!(["ci", bad]).to_string(), "local");
+            assert_eq!(
+                error(&out),
+                json!({"type": "StoredInvalid", "detail": {"argument": "used", "index": 1}}),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_used_themes_that_are_no_list_of_text_then_invalid_wire() {
+        for bad in ["", "{}", "null", "[1]", r#""ci""#, "[[]]"] {
+            assert_eq!(
+                error(&themes(CONFIG, bad, "local")),
+                json!({"type": "InvalidWire", "detail": {"argument": "used"}}),
+                "{bad}"
+            );
+        }
+    }
+
+    /// The most Themes one call takes fit under the argument's cap at
+    /// their longest; one more is `TooLarge`, as a list over its cap is.
+    #[test]
+    fn given_the_most_themes_in_use_and_one_more_then_read_and_too_large() {
+        let longest = |n: usize| -> Vec<String> { (0..n).map(|i| format!("{i:0>40}")).collect() };
+        let at = json!(longest(MAX_USED_THEMES)).to_string();
+        assert!(at.len() <= cap("themes", "used"));
+        let listed = value(&themes(CONFIG, &at, "local"));
+        assert_eq!(listed.as_array().unwrap().len(), MAX_USED_THEMES + 4);
+        let too_large = json!({"type": "TooLarge", "detail": {"argument": "used"}});
+        let short: Vec<String> = (0..=MAX_USED_THEMES).map(|i| i.to_string()).collect();
+        let over = padded("[]", cap("themes", "used") + 1);
+        for list in [json!(short).to_string(), over] {
+            assert_eq!(error(&themes(CONFIG, &list, "local")), too_large);
+        }
+        assert_eq!(error(&oversized("themes", "used")), too_large);
     }
 
     #[test]
@@ -389,7 +448,8 @@ mod security {
         fn any_text_into_any_export_gives_an_envelope(s in any::<String>()) {
             for out in [
                 check_config(&s, "local"), check_config(CONFIG, &s),
-                themes(&s, "staging"), themes(CONFIG, &s),
+                themes(&s, "[]", "staging"), themes(CONFIG, &s, "local"),
+                themes(CONFIG, "[]", &s),
                 oversized(&s, "config"), oversized("themes", &s),
                 lessons(&s, "[]", "[]", "2026-12-21", "local"),
                 lessons(r#"{"chat":{}}"#, &s, "[]", "2026-12-21", "local"),

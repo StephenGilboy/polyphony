@@ -135,12 +135,6 @@
     },
     {
       "kind": "deploy-config",
-      "subject": "POLYPHONY_REPERTOIRE_CONFIG: staging only",
-      "why": "Repertoire's Library config (private terms, a secret) is wired to the staging job only while Repertoire is staging-only; REP-0010 wires production's and this difference goes (REP-0007).",
-      "ref": "D-347"
-    },
-    {
-      "kind": "deploy-config",
       "subject": "SHARED_TF_STATE_PASSPHRASE: production only",
       "why": "The production job also applies the shared root (account-wide alerts); staging's job applies only staging.",
       "ref": "D-305"

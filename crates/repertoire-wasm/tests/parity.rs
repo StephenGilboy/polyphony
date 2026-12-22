@@ -261,32 +261,59 @@ mod parity {
             (
                 "the Theme vocabulary",
                 "themes",
-                vec![t(CONFIG), t("local")],
+                vec![t(CONFIG), t("[]"), t("local")],
             ),
             (
                 "the Theme vocabulary in production",
                 "themes",
-                vec![t(deployed_config()), t("production")],
+                vec![t(deployed_config()), t("[]"), t("production")],
             ),
             (
                 "the Themes of a synthetic config in production",
                 "themes",
-                vec![t(CONFIG), t("production")],
+                vec![t(CONFIG), t("[]"), t("production")],
             ),
             (
                 "the Themes of an invalid config",
                 "themes",
-                vec![t(bad_config()), t("staging")],
+                vec![t(bad_config()), t("[]"), t("staging")],
             ),
             (
                 "the Themes of a config over its cap",
                 "themes",
-                vec![Arg::OverCap("themes.config", String::new()), t("local")],
+                vec![
+                    Arg::OverCap("themes.config", String::new()),
+                    t("[]"),
+                    t("local"),
+                ],
             ),
             (
                 "the Themes for an environment over its cap",
                 "themes",
-                vec![t(CONFIG), Arg::OverCap("themes.environment", String::new())],
+                vec![
+                    t(CONFIG),
+                    t("[]"),
+                    Arg::OverCap("themes.environment", String::new()),
+                ],
+            ),
+            (
+                "the Themes in use first",
+                "themes",
+                vec![t(CONFIG), t(r#"["testing","flaky-checks"]"#), t("local")],
+            ),
+            (
+                "a Theme in use the core wouldn't write",
+                "themes",
+                vec![t(CONFIG), t(r#"["Not A Theme"]"#), t("local")],
+            ),
+            (
+                "the Themes in use over their cap",
+                "themes",
+                vec![
+                    t(CONFIG),
+                    Arg::OverCap("themes.used", String::new()),
+                    t("local"),
+                ],
             ),
             (
                 "lessons for the chat",
@@ -1005,7 +1032,7 @@ mod parity {
     fn call(entry: &str, a: &[Value]) -> String {
         match (entry, a) {
             ("check_config", [c, e]) => check_config(s(c), s(e)),
-            ("themes", [c, e]) => themes(s(c), s(e)),
+            ("themes", [c, u, e]) => themes(s(c), s(u), s(e)),
             ("lessons", [v, i, r, d, e]) => lessons(s(v), s(i), s(r), s(d), s(e)),
             ("lookup", [v, i, r, e]) => lookup(s(v), s(i), s(r), s(e)),
             ("search_words", [w]) => search_words(s(w)),

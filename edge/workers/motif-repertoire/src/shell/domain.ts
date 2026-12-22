@@ -19,7 +19,7 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
   try {
     switch (args.tool) {
       case TOOL_THEMES:
-        return themesTool(ctx);
+        return await themesTool(ctx);
       case TOOL_SEARCH:
         return await searchTool(ctx, args.words, args.themes);
       case TOOL_READ:

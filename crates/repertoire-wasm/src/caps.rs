@@ -17,7 +17,7 @@ use repertoire_core::Rule;
 use repertoire_core::limits::{
     MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES,
     MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES, MAX_STORED_PROPOSAL_BYTES,
-    MAX_STORED_SKETCH_BYTES,
+    MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_USED_THEMES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -103,6 +103,9 @@ const DECLINE_REASON_BYTES: usize = "not_shareable".len();
 /// at most.
 const DUPLICATES_BYTES: usize = 2 + MAX_LIKELY_DUPLICATES * (2 * MAX_RECORD_BYTES + 4);
 
+/// The Themes in use: each quoted, with a comma and a space.
+const USED_THEMES_BYTES: usize = 2 + MAX_USED_THEMES * (MAX_THEME_CHARS + 4);
+
 /// A list of stored Proposals for one form, as [`RECORDS_BYTES`] for
 /// Records, at most [`MAX_FORM_PROPOSALS`].
 const FORM_PROPOSALS_BYTES: usize = 2 + MAX_FORM_PROPOSALS * (2 * MAX_STORED_PROPOSAL_BYTES + 4);
@@ -132,7 +135,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 89] = [
+const CAPS: [Cap; 90] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -141,6 +144,7 @@ const CAPS: [Cap; 89] = [
         Over::Environment,
     ),
     ("themes", "config", MAX_CONFIG_BYTES, Over::Core),
+    ("themes", "used", USED_THEMES_BYTES, Over::List),
     (
         "themes",
         "environment",

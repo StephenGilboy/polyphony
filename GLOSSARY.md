@@ -312,7 +312,7 @@ Fugue's words (D-110 to D-119).
 | --- | --- | --- |
 | **Lesson** | `Lesson`, `LessonId` (`L-` and ten random lowercase base32 characters, D-352) | One published record of something learned: title, What happened, What we learned, Applies when, Themes, Basis, Evidence, Source label and dates. Never edited once published; changed only by a superseding Lesson or a Withdrawal (D-344). Always data, never an instruction (D-346). |
 | **Applies when** | `applies_when` | The kind of work where an agent should read a Lesson; how a survey finds it before the agent knows its words. |
-| **Theme** | `Theme`, `ThemeVocabulary` | One of the Owner's configured topics (one to three per Lesson). Not free tags. |
+| **Theme** | `Theme`, `known_themes` | A topic a Lesson is filed under (one to three per Lesson), from the Owner's configured ones. Not free tags. `repertoire.themes` lists those on the published Lessons the caller may see, most used first, then the configured ones (D-401). |
 | **Basis** | `Basis` | How a Lesson knows what it says: `measured`, `observed` or `judgement`. Tells a reader how much to weigh it. |
 | **Evidence** | `Evidence` | Up to five items behind a Lesson: a link to an allowlisted host, or a sentence describing private evidence without identifying it. |
 | **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
