@@ -92,7 +92,7 @@ late_verdict() {
 }
 
 given_files_added_late_that_the_code_review_approve_names_when_it_is_merged_then_it_passes() {
-    late_branch late_ok 'docs/**' docs/x.md '`docs/x.md`: only a page, read in full' '`docs/unchanged.md`'
+    late_branch late_ok 'docs/**' docs/x.md "\`docs/x.md\`: only a page, read in full" "\`docs/unchanged.md\`"
     given "a file whose path joined the story after the first code commit, named under Late files"
     when "it is merged"
     dry
@@ -104,7 +104,7 @@ given_files_added_late_that_the_code_review_approve_names_when_it_is_merged_then
 security_given_files_added_late_that_the_code_review_approve_does_not_name_exactly_when_it_is_merged_then_it_is_refused() {
     local item
     late_branch late_unnamed 'docs/**' docs/x.md
-    for item in 'none' '`docs/**`' '`docs`' '`docs/X.md`' 'docs/x.md' 'not `docs/x.md`' '`docs/x.md`.bak'; do
+    for item in 'none' "\`docs/**\`" "\`docs\`" "\`docs/X.md\`" 'docs/x.md' "not \`docs/x.md\`" "\`docs/x.md\`.bak"; do
         g reset -q --hard HEAD~1
         late_verdict "### Round 1: APPROVE (mid tier, 2026-12-07)" "- $item"
         given "a late file and a Late files list that says: $item"
@@ -112,7 +112,7 @@ security_given_files_added_late_that_the_code_review_approve_does_not_name_exact
         expect_refused 'docs/x\.md: added to the story.s paths after the work began, and the Code review APPROVE does not name it'
     done
 
-    late_branch late_second 'docs/**' docs/x.md '`docs/x.md`'
+    late_branch late_second 'docs/**' docs/x.md "\`docs/x.md\`"
     given "a second round that approves without naming the file"
     late_verdict "### Round 2: APPROVE (mid tier, 2026-12-08)" ""
     dry
@@ -122,14 +122,14 @@ security_given_files_added_late_that_the_code_review_approve_does_not_name_exact
 
 security_given_a_late_file_allowed_outside_the_review_commit_when_it_is_merged_then_it_is_refused() {
     late_branch late_edit 'docs/**' docs/x.md 'none'
-    replace_in "$NOTES_REL" "- none" '- `docs/x.md`'
+    replace_in "$NOTES_REL" "- none" "- \`docs/x.md\`"
     commit_all "docs(TST-0001): notes"
     given "a Late files list edited after the commit that holds the APPROVE"
     dry
     then_ "the edit allows nothing"
     expect_refused 'docs/x\.md: added to the story.s paths after'
 
-    late_branch late_story 'more/**' docs/x.md '`docs/x.md`'
+    late_branch late_story 'more/**' docs/x.md "\`docs/x.md\`"
     widen_story 'docs/**'
     given "a named file whose path joins the story only after the review"
     dry
@@ -138,7 +138,7 @@ security_given_a_late_file_allowed_outside_the_review_commit_when_it_is_merged_t
 }
 
 security_given_a_late_file_only_the_owner_merges_when_the_review_names_it_then_it_is_refused() {
-    late_branch late_owner 'infra/**' infra/main.tf '`infra/main.tf`'
+    late_branch late_owner 'infra/**' infra/main.tf "\`infra/main.tf\`"
     given "a late file on an owner path, named by the review"
     dry
     then_ "the review can't allow it"
@@ -146,7 +146,7 @@ security_given_a_late_file_only_the_owner_merges_when_the_review_names_it_then_i
 }
 
 security_given_an_approve_a_merge_of_main_brought_in_when_it_names_a_late_file_then_it_is_refused() {
-    late_branch late_inherited 'docs/**' docs/x.md '`docs/x.md`'
+    late_branch late_inherited 'docs/**' docs/x.md "\`docs/x.md\`"
     local reviewed
     reviewed="$(cat "$NOTES_REL")"
     g reset -q --hard HEAD~2
