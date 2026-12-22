@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
-import { SIGNERS, backupVariableProblems, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
+import { SIGNERS, backupVariableProblems, newIdentity, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -1462,6 +1462,22 @@ test("security: given both public variables gone, the saved key is checked again
   await runBootstrap({ ...w, ...silent, ask: async () => saved });
   assert.equal(w.secrets.staging.POLYPHONY_BACKUP_SIGNING_ROOT, root);
   assert.equal(w.variables.staging.POLYPHONY_BACKUP_VERIFYING_KEYS, copy);
+});
+
+test("security: given a first run cut off right after the recipients, a wrong key is refused against them and writes nothing; the saved one finishes", async () => {
+  const w = world();
+  const gh = { ...w.gh, setSecret: async (env, name, value) => {
+    if (BACKUP_NAMES.includes(name)) throw new Error("stopped");
+    return w.gh.setSecret(env, name, value);
+  } };
+  await assert.rejects(runBootstrap({ ...w, ...silent, gh }), /stopped/);
+  const [saved] = savedKeys(w);
+  assert.ok(w.variables.staging.POLYPHONY_BACKUP_RECIPIENTS);
+  w.calls.length = 0;
+  await assert.rejects(runBootstrap({ ...w, ...silent, ask: async () => newIdentity() }), /staging recovery key: no key given matches/);
+  assert.deepEqual(backupWrites(w), []);
+  await runBootstrap({ ...w, ...silent, ask: async (p) => (/staging/.test(p) ? saved : w.ask(p)) });
+  assert.equal(w.secrets.staging.POLYPHONY_BACKUP_SIGNING_ROOT, signingRootOf("staging", saved));
 });
 
 test("given a public variable that doesn't read, the bootstrap stops, names it and the runbook, and changes nothing", async () => {
