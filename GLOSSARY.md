@@ -344,6 +344,17 @@ Fugue's words (D-110 to D-119).
 | **Shelf** | `ShelfName` | A named private place for one project's Sketches. Every Shelf is the Owner's. |
 | **Sketch** | `Sketch`, `SketchRef` (`S-` and ten base32 characters) | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |
 
+## Recovery
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Store copy** | `CopyIndex`, `copyComponent` | One component's nightly copy of the stores it owns and the generated secrets its data needs: a sealed part for each, and a signed index that names them. Always "store copy" or "nightly copy" in full where Overture's Copy (D-384) could be meant (D-396). |
+| **Data set** | `setIdAt`, `KeptSet` | The Store copies asked for at one time, named by that time. Not Fermata's Backup set, which is ten codes. |
+| **Backup declaration** | `Declaration` | What a component says about its own data: what is copied, what is left out and why, and which stores may be empty in good health. |
+| **Recovery key** | `RecoveryRecipient` | A key that opens Store copies. The Owner holds one and GitHub the other; either is enough (D-397). |
+| **Usable copy** | `chooseCopy` | A Store copy whose index verifies, whose parts are all there, and which has no store empty that an older copy had data in, unless that store may be empty or the Owner chose to start it empty. Only the newest usable copy is ever restored (D-398). |
+| **Lost store** | `judgeStore` | A store that is empty and isn't the one the Store copy names. An empty store that is still the same one was emptied, and is left alone (D-398). |
+
 ## Process
 
 | Term | Meaning |

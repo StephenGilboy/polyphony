@@ -47,7 +47,8 @@ Rotate before you clean: a leaked value is replaced first, and history is never 
 - [Staging behind Access](staging-access.md): reading, rotating and renewing the Access service tokens, and a leaked one.
 - [Rotating secrets](secret-rotation.md): staging's state passphrase and read-only state credential; OPS-0007 adds the rest.
 - [Alerts](alerts.md): what each alert means, its first three checks, and how to change where alerts go or the spend threshold.
+- [Restoring data](restore.md): what can be brought back today, store by store; OPS-0005 adds the nightly copies.
 - [The merge lane](merge-lane.md): how a PR gets in line to merge, running the lane, and a red `main`.
 - [The local gate](local-gate.md): running the gate in your own session under its watchdog, a stalled or dead run, and the lines for the PR notes.
 
-Later stories add their own: Lockdown (FER-0009), claim key rotation (OPS-0001), secret rotation (OPS-0007), restore (OPS-0005) and the Motif switch (CAD-0008). Each is linked from the incident pages that need it, marked planned until it exists.
+Later stories add their own: Lockdown (FER-0009), claim key rotation (OPS-0001), secret rotation (OPS-0007) and the Motif switch (CAD-0008). Each is linked from the incident pages that need it, marked planned until it exists.
