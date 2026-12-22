@@ -339,6 +339,13 @@ impl BoundMotifs {
         Ok((motif, spec))
     }
 
+    /// Whether calling `tool` may change something ([`ToolSpec::may_write`],
+    /// D-404). Asked once a call is allowed; a Tool [`BoundMotifs::route`]
+    /// doesn't find is `UnknownTool`.
+    pub fn may_write(&self, tool: &ToolName) -> Result<bool, CounterpointError> {
+        self.route(tool).map(|(_, spec)| spec.may_write())
+    }
+
     /// Claims for a call: routes `tool` and checks Scope in D-60's order,
     /// then builds the Scope claims Cadence signs for the call.
     ///

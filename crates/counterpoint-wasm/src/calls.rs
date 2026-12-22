@@ -164,6 +164,11 @@ impl Bound {
         )
     }
 
+    /// Whether calling `tool` may change something (D-404).
+    pub fn may_write(&self, tool: &str) -> String {
+        answer(ToolName::try_from(tool).and_then(|tool| self.0.may_write(&tool)))
+    }
+
     /// The Scope claims to sign for calling `tool` with the call context
     /// `ctx_json` at `now`.
     pub fn claims_for_call(&self, ctx_json: &str, tool: &str, now: f64) -> String {

@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::error::CounterpointError;
 use crate::ids::{MotifId, ToolName};
+use crate::policy::{Effect, scope_policy};
 use crate::refused::is_refused;
 use crate::scope::Scope;
 use crate::version::ContractVersion;
@@ -150,6 +151,28 @@ impl ToolSpec {
     /// access rule reads them.
     pub fn annotations(&self) -> Option<&ToolAnnotations> {
         self.annotations.as_ref()
+    }
+
+    /// Whether calling the Tool may change something (D-404), so a call cut
+    /// off or unanswered may have left a change behind. Its hints decide
+    /// first, then its required Scope:
+    ///
+    /// 1. `readOnlyHint: true` is no;
+    /// 2. `readOnlyHint: false` or `destructiveHint: true` is yes;
+    /// 3. otherwise the required Scope's [`Effect`] in the policy, a Scope
+    ///    the policy doesn't list counting as a write.
+    ///
+    /// Never an access rule: a wrong hint changes how a slow call is
+    /// handled, not who may make it.
+    pub fn may_write(&self) -> bool {
+        let hints = self.annotations.as_ref();
+        if let Some(read_only) = hints.and_then(ToolAnnotations::read_only_hint) {
+            return !read_only;
+        }
+        if hints.and_then(ToolAnnotations::destructive_hint) == Some(true) {
+            return true;
+        }
+        !matches!(scope_policy(&self.required_scope), Some((_, Effect::Read)))
     }
 }
 

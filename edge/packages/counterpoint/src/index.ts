@@ -309,6 +309,14 @@ export class BoundMotifs {
     return problem ? fail(problem) : rt.call(() => live.get().route(toolName));
   }
 
+  /** Whether calling a Tool may change something (D-404): its hints, then its required Scope. Never an access rule. */
+  mayWrite(toolName: string): Result<boolean> {
+    const live = BoundMotifs.#of(this);
+    if (live === undefined) return fail(MALFORMED);
+    const problem = rt.check(toolName);
+    return problem ? fail(problem) : rt.call(() => live.get().may_write(toolName));
+  }
+
   /** The Scope claims to sign for calling `toolName` (a name, never a spec) in this call context at `now`. */
   claimsForCall(ctx: CallContext, toolName: string, now: number): Result<ScopeClaims> {
     const live = BoundMotifs.#of(this);
