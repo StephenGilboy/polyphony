@@ -130,15 +130,21 @@ export function checkConfig(config: string, environment: EnvironmentWire): Resul
   );
 }
 
-/** The configured Theme vocabulary, in the config's order, for `repertoire.themes`. */
-export function themes(config: string, environment: EnvironmentWire): Result<ThemesAnswer> {
+/**
+ * The known Themes, for `repertoire.themes` (D-401): `used`, the Themes on
+ * the published Lessons the caller may see, most used first, then the
+ * config's, each once. A `used` Theme the core couldn't have written is
+ * `StoredInvalid`.
+ */
+export function themes(config: string, used: readonly string[], environment: EnvironmentWire): Result<ThemesAnswer> {
   return run(
     "themes",
     [
       ["config", { text: config }],
+      ["used", { wire: used }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.themes(s(v[0]), s(v[1])),
+    (v) => raw.themes(s(v[0]), s(v[1]), s(v[2])),
   );
 }
 

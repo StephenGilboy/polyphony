@@ -66,11 +66,13 @@ pub fn check_config(config: &str, environment: &str) -> String {
     answer(config::check_config(config, environment))
 }
 
-/// The configured Theme vocabulary, in the config's order ([`ThemesAnswer`]),
-/// for `repertoire.themes`. Refused as [`check_config`] refuses.
+/// The known Themes ([`ThemesAnswer`]) for `repertoire.themes`: `used` (a
+/// JSON array of the Themes on the published Lessons the caller may see,
+/// most used first), then the config's, each once. The config is refused as
+/// [`check_config`] refuses it.
 #[wasm_bindgen]
-pub fn themes(config: &str, environment: &str) -> String {
-    answer(config::themes(config, environment))
+pub fn themes(config: &str, used: &str, environment: &str) -> String {
+    answer(config::themes(config, used, environment))
 }
 
 /// The Lessons `ids` as `viewer` may see them, in that order, and their

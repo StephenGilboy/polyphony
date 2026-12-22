@@ -124,14 +124,15 @@ describe("security: the Viewer only from verified claims and OWNER_SUBJECT_ID (F
     ["unfilled", "{{owner-subject-id}}"],
     ["malformed", "not-a-subject-id"],
     ["empty", ""],
-  ])("given a %s Owner value, then read answers unavailable, never a Visitor fallback, and themes still answers", async (_name, value) => {
+  ])("given a %s Owner value, then read answers unavailable, never a Visitor fallback, and so does themes, which depends on who asks (REP-0014)", async (_name, value) => {
     const l = await lesson({ n: 1, audience: "public" });
     const e = envWith({ OWNER_SUBJECT_ID: value });
     expect(await direct(e, TOOL_READ, { id: l.id })).toEqual(UNAVAILABLE);
     expect(await direct(e, TOOL_READ, { id: l.id }, OWNER)).toEqual(UNAVAILABLE);
     expect(await direct(e, TOOL_SEARCH, { words: "lesson" })).toEqual(UNAVAILABLE);
     expect(await direct(e, TOOL_SEARCH, { words: "lesson" }, OWNER)).toEqual(UNAVAILABLE);
-    expect((await direct(e, TOOL_THEMES, {})).kind).toBe("ok");
+    expect(await direct(e, TOOL_THEMES, {})).toEqual(UNAVAILABLE);
+    expect(await direct(e, TOOL_THEMES, {}, OWNER)).toEqual(UNAVAILABLE);
   });
 
   it("given the Owner value only in the Worker's own variable, then a different Owner value makes the same claims a Visitor", async () => {
@@ -156,6 +157,7 @@ describe("security: storage failure", () => {
     const broken = { prepare: () => ({ bind: () => { throw new Error("d1 down"); } }), batch: async () => { throw new Error("d1 down"); } };
     expect(await direct(envWith({ DB: broken }), TOOL_READ, { id: MISSING_ID })).toEqual(UNAVAILABLE);
     expect(await direct(envWith({ DB: broken }), TOOL_SEARCH, { words: "lesson" })).toEqual(UNAVAILABLE);
+    expect(await direct(envWith({ DB: broken }), TOOL_THEMES, {})).toEqual(UNAVAILABLE);
   });
 });
 

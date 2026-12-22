@@ -107,6 +107,27 @@ mod security {
         }
     }
 
+    // security 1: the phone net (D-51) reads a Page's text, and it counts a
+    // run of digits inside a word too: ten are refused, nine are not.
+    #[test]
+    fn given_page_text_with_a_phone_number_when_drafted_then_it_is_refused() {
+        let page = |text: &str| {
+            with_block(
+                page_json("welcome", 1),
+                0,
+                json!({"kind": "text", "text": text}),
+            )
+        };
+        for text in ["Call (555) 123-4567", "Page a0000000000, revision 1."] {
+            assert_eq!(
+                refused(&page(text)),
+                [("$.blocks[0].text".to_owned(), Rule::PhoneNumber)],
+                "{text}"
+            );
+        }
+        draft(&page("Page a000000000, revision 1."));
+    }
+
     #[test]
     fn given_a_credential_shape_or_the_runs_own_credential_in_a_page_when_drafted_then_it_is_refused()
      {

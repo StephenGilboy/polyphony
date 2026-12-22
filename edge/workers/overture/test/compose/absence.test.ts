@@ -3,10 +3,12 @@
 // here. Hidden means absent, whatever the Panels' outcomes.
 import { type MotifHealth, type MotifState, type PageBlock, type PagePlan, type PanelOutcomeInput, type ReadResult, type Registry, panelOutcome, planPage } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
+import { readPageText } from "../../src/domain/compose/own.ts";
 import { type PageAnswer, type PanelResult, composePage } from "../../src/domain/compose/page.ts";
 import { renderPage } from "../../src/domain/render-html.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
 import { NOW, own, pageInput } from "../fixtures/compose.ts";
+import { type PageItem, codeItem, codeSpan, h, linkTo, ol, p, pageAnswer, panelItem, quoteItem, textItem, ul } from "../fixtures/fugue-page.ts";
 
 const POLICY = { copy_fresh_secs: 60, copy_stale_secs: 3_600 };
 const outcomeOf = (input: PanelOutcomeInput) => {
@@ -71,6 +73,63 @@ describe("security: given a Page with Panels the Viewer can't see", () => {
       expect(compose(mixed), `seed ${seed}`).toEqual(compose(plain));
     }
     expect(panelsShown).toBeGreaterThan(150);
+  });
+});
+
+describe("security: given a Fugue Page whose Panels leave no trace of their own (OVT-0011)", () => {
+  const LIVE = ["fugue", "tonic"];
+  const PLACES = [{ origin: "https://example.com", prefix: null }];
+  const link = linkTo("Source", "https://example.com/source");
+  /** Text that opens a section, goes on in one, or takes a presentation rule. */
+  const WORDS: readonly PageItem[] = [
+    textItem(p("Plain words.")),
+    textItem(h(2, "A section"), p("Its words.")),
+    textItem(h(3, "A deeper heading")),
+    textItem(ul("one", "two")),
+    textItem(ul(codeSpan("a question?"))),
+    textItem(ol("First.", "Second.")),
+    textItem(p(link)),
+    textItem(p("Words."), h(2, "Another section")),
+    codeItem("x = 1"),
+    quoteItem(null, h(2, "Quoted"), p("Words.")),
+  ];
+  const SHOWN = [panelItem("fugue.latest"), panelItem("site.chat"), panelItem("site.mcp_url")];
+  /** The first three go by the plan; `tonic.profile` is planned, read, and shows nothing. */
+  const GONE = [panelItem("secret.thing"), panelItem("fugue.page", { slot: "home" }), panelItem("fugue.latest", { limit: 3 }), panelItem("tonic.profile")];
+
+  function compose(items: readonly PageItem[], place: "home" | "path", profile: ReadResult) {
+    const page = readPageText(pageAnswer(items), PLACES);
+    if (page === null) throw new Error("not a page");
+    const r = planPage("public", JSON.stringify({ place, blocks: page.blocks }), LIVE, REGISTRY);
+    if (!r.ok) throw new Error(r.error.type);
+    const plan: PagePlan = r.value;
+    const panels = (plan.type === "page" ? plan.items : []).flatMap((i): PanelResult[] => (i.type === "panel" && i.read ? [i.kind === "tonic.profile" ? { section: i.section, key: i.kind, read: profile, value: { lines: [] } } : { section: i.section, key: i.kind, read: { type: "answered", items: 1 }, value: { lines: ["answered"] } }] : []));
+    const composed = composePage(pageInput({ place, own: page.own.map((o) => ({ origin: "motif", items: o })), answer: { type: "planned", plan, motifs: { fugue: "Online", tonic: "Online" }, panels }, outcomeOf }));
+    if (composed.page === "not_found") return composed;
+    return { page: composed.page, status: composed.status, degraded: composed.degraded, html: renderPage(composed.view), md: renderMarkdownPage(composed.view) };
+  }
+  const NOTHING: readonly ReadResult[] = [{ type: "answered", items: 0 }, { type: "refused" }];
+
+  it("then first, last, between two sections, in the middle of one or between two lists, each leaves the same bytes as none", () => {
+    const [plain, section, deeper, list] = WORDS as [PageItem, PageItem, PageItem, PageItem];
+    const pages = [[plain, section], [section, plain], [section, section], [section, deeper], [section, list, list], [list, list], []];
+    for (const gone of GONE) for (const items of pages) for (let at = 0; at <= items.length; at++) for (const read of NOTHING) expect(compose([...items.slice(0, at), gone, ...items.slice(at)], "home", read), `${JSON.stringify(gone)} at ${at}`).toEqual(compose(items, "home", read));
+  });
+
+  it("then the same holds for any Page (seeded)", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const pick = random(seed);
+      const one = <T>(list: readonly T[]): T => list[pick(list.length)] as T;
+      const seen = Array.from({ length: pick(9) }, () => (pick(4) === 0 ? one(SHOWN) : one(WORDS)));
+      const mixed = [...seen];
+      for (let i = 0; i <= pick(5); i++) mixed.splice(pick(mixed.length + 1), 0, one(GONE));
+      const read = one(NOTHING);
+      const composed = compose(mixed, "home", read);
+      expect(composed, `seed ${seed}`).toEqual(compose(seen, "home", read));
+      if (composed.page === "not_found") throw new Error("the home page is never not found");
+      const ids = [...composed.html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]);
+      expect(new Set(ids).size, `seed ${seed}`).toBe(ids.length);
+    }
   });
 });
 

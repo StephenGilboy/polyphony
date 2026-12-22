@@ -4,7 +4,8 @@
 // that may send a Sign-in mail, the token checks share the run's one
 // sign-in, a Visitor's Public Grant: the Tool list, a curation Tool's
 // unknown-Tool error, the seed's public Lesson read with its framing line, a
-// search that finds only Lessons a Visitor may read (B24), and the
+// search that finds only Lessons a Visitor may read (B24), the Theme list in
+// the order the public seed Lessons give (REP-0014), and the
 // Owner-only seed Lesson answering as a missing id. Each passes against the
 // honest fake world and fails, naming itself, against a world wrong in
 // exactly one way; Lesson text never reaches the report.
@@ -12,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runLive } from "../../../../live/lib/main.mjs";
-import { CURATION_TOOL, LIBRARY_FRAMING, MISSING_ID, REPERTOIRE_PUBLIC_TOOLS, SEED } from "../../../../live/repertoire/index.mjs";
+import { CURATION_TOOL, LIBRARY_FRAMING, MISSING_ID, REPERTOIRE_PUBLIC_TOOLS, SEED, SEED_THEMES } from "../../../../live/repertoire/index.mjs";
 import { PUBLIC_TOOLS } from "../../../../live/tonic/index.mjs";
 import { PUBLIC_SCOPES } from "../../../../live/fermata/scenarios.mjs";
 import { stagingSeed } from "../../../../live/repertoire/staging-seed/seed.mjs";
@@ -22,7 +23,7 @@ import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, REPERTOIRE_ANSW
 const DEPLOYED = { components: [...STAGING_COMPONENTS.components, "motif-repertoire", "mail-capture"], stagingOnly: [], held: [] };
 const MOTIFS = ["echo", "tonic", "repertoire"];
 const MAIL = { POLYPHONY_LIVE_SIGN_IN_MAIL: "1" };
-const IDS = ["repertoire.scope-advertised", "repertoire.tools-listed", "repertoire.curation-hidden", "repertoire.read-public", "repertoire.search-lessons", "repertoire.owner-only-hidden"];
+const IDS = ["repertoire.scope-advertised", "repertoire.tools-listed", "repertoire.curation-hidden", "repertoire.read-public", "repertoire.search-lessons", "repertoire.themes-listed", "repertoire.owner-only-hidden"];
 
 async function run(world, { over = MAIL, components = DEPLOYED, select = "component:repertoire" } = {}) {
   const s = sink();
@@ -48,6 +49,15 @@ test("given the staging seed, the ids the live checks use are its Lessons': the 
   assert.deepEqual(seed[2].indexed.supersedes, [SEED.superseded]);
   assert.ok(seed.every((l) => l.indexed.search_text.toLowerCase().includes("sample")), "every seeded Lesson holds the search word");
   assert.ok(!seed.some((l) => l.id === MISSING_ID));
+});
+
+test("given the staging seed, the Themes the live check expects are its public Lessons', most used first, and its config lists them the other way round, so a list read from config alone fails", () => {
+  const count = new Map();
+  for (const l of stagingSeed().filter((x) => x.indexed.audience === "public")) for (const t of l.indexed.themes) count.set(t, (count.get(t) ?? 0) + 1);
+  assert.equal(new Set(count.values()).size, count.size, "no two are used equally, so the order is the counts' alone");
+  assert.deepEqual([...count].sort((a, b) => b[1] - a[1]).map(([t]) => t), [...SEED_THEMES]);
+  const config = JSON.parse(readFileSync(new URL("../../../../live/repertoire/staging-seed/config.json", import.meta.url), "utf8"));
+  assert.deepEqual(config.themes, [...SEED_THEMES].reverse());
 });
 
 test("given repertoire-core, the framing line the checks expect is its LIBRARY_FRAMING", () => {
@@ -82,6 +92,10 @@ for (const [misbehave, id] of [
   ["repertoire-search-owner-only", "repertoire.search-lessons"],
   ["repertoire-search-owner-only-text", "repertoire.search-lessons"],
   ["repertoire-search-proposal", "repertoire.search-lessons"],
+  ["repertoire-themes-not-a-list", "repertoire.themes-listed"],
+  ["repertoire-themes-from-config", "repertoire.themes-listed"],
+  ["repertoire-themes-missing", "repertoire.themes-listed"],
+  ["repertoire-themes-twice", "repertoire.themes-listed"],
   ["repertoire-owner-only-read", "repertoire.owner-only-hidden"],
   ["repertoire-not-found-differs", "repertoire.owner-only-hidden"],
 ]) {
