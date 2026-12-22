@@ -332,6 +332,104 @@ security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_ove
     grep -q '^TF_CLI_CONFIG_FILE=' <<<"$out" || fail "the environment wasn't set up"
 }
 
+# A scratch repo that holds only what infra_tofu_env reads, so a scenario can
+# interfere with its CLI config without touching the one the suites share.
+tofu_env_repo() {
+    mkdir -p "$1/development/scripts/infra"
+    cp -R "$ROOT/development/scripts/infra/lib" "$1/development/scripts/infra/lib"
+}
+
+# wait_for <file>: until it exists, 20 s at most.
+wait_for() {
+    local i
+    for ((i = 0; i < 400; i++)); do
+        [[ ! -e "$1" ]] || return 0
+        sleep 0.05
+    done
+    return 1
+}
+
+security_given_two_scripts_that_set_up_tofu_at_once_then_neither_ever_sees_the_others_half_written_cli_config() {
+    local repo="$SCRATCH/two-setups" sync="$SCRATCH/two-setups-sync" rc=0
+    given "a script checking its CLI config (FU-856)"
+    tofu_env_repo "$repo"
+    mkdir -p "$sync"
+    when "another script in the same tree is stopped part way through writing its own"
+    (
+        export INFRA_TOFU="$HERE/stub/tofu"
+        # shellcheck source=development/scripts/infra/lib/tofu-env.sh
+        source "$repo/development/scripts/infra/lib/tofu-env.sh"
+        other_setup() {
+            # shellcheck disable=SC2317 # infra_tofu_env calls it
+            infra_cli_config() {
+                : >"$sync/writing"
+                wait_for "$sync/go-on"
+                printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$1"
+            }
+            unset -f node
+            infra_tofu_env "$repo"
+        }
+        # The first check runs while the other script is stopped; any later
+        # one runs after it has finished, as in the run that failed silently.
+        # shellcheck disable=SC2317 # infra_tofu_env calls it
+        node() {
+            if [[ ! -e "$sync/writing" ]]; then
+                (other_setup >"$sync/other.log" 2>&1; echo "$?" >"$sync/other-rc.part"; mv "$sync/other-rc.part" "$sync/other-rc") &
+                wait_for "$sync/writing" || echo "the other script never started writing"
+            else
+                : >"$sync/go-on"
+                wait_for "$sync/other-rc" || echo "the other script never ended"
+            fi
+            command node "$@"
+        }
+        rc=0
+        infra_tofu_env "$repo" >"$sync/first.log" 2>&1 || rc=$?
+        [[ -z "${TF_CLI_CONFIG_FILE:-}" ]] || cp "$TF_CLI_CONFIG_FILE" "$sync/first.tfrc"
+        : >"$sync/go-on"
+        wait_for "$sync/other-rc"
+        exit "$rc"
+    ) || rc=$?
+    then_ "the first script's setup passes, and the config it hands tofu is whole while the other is still writing"
+    ((rc == 0)) || { show "exit $rc, output: $(cat "$sync/first.log")"; fail "the first script's setup failed"; }
+    grep -q 'include = \["registry.opentofu.org/cloudflare/cloudflare"\]' "$sync/first.tfrc" || { show "$(cat "$sync/first.tfrc")"; fail "tofu got a half-written config"; }
+    then_ "the other script's setup passes too, and no temporary file is left"
+    [[ "$(cat "$sync/other-rc")" == 0 ]] || { show "$(cat "$sync/other.log")"; fail "the other script's setup failed"; }
+    [[ "$(ls -A "$repo/target/tofu")" == cli.tfrc ]] || { show "$(ls -A "$repo/target/tofu")"; fail "a temporary file is left"; }
+}
+
+security_given_a_cli_config_check_that_fails_only_once_then_the_setup_stops_and_says_why() {
+    local repo="$SCRATCH/fails-once" why out rc
+    for why in "infra: cli-config: planted" ""; do
+        given "a CLI config in place, and a check that fails once, $([[ -n "$why" ]] && echo "with a finding" || echo "saying nothing"), and would pass the next time (FU-856)"
+        rm -rf "$repo"
+        tofu_env_repo "$repo"
+        mkdir -p "$repo/target/tofu"
+        echo "the config in place" >"$repo/target/tofu/cli.tfrc"
+        when "a script sets up tofu"
+        rc=0
+        out="$(
+            export INFRA_TOFU="$HERE/stub/tofu"
+            # shellcheck source=development/scripts/infra/lib/tofu-env.sh
+            source "$repo/development/scripts/infra/lib/tofu-env.sh"
+            # shellcheck disable=SC2317 # infra_tofu_env calls it
+            node() {
+                [[ ! -e "$repo/checked" ]] || return 0
+                : >"$repo/checked"
+                [[ -z "$why" ]] || echo "$why"
+                return 7
+            }
+            infra_tofu_env "$repo" 2>&1
+        )" || rc=$?
+        then_ "it fails, names the check, its exit status and what it printed"
+        ((rc != 0)) || fail "a refused config was used"
+        grep -q "CLI config.*exit 7" <<<"$out" || { show "$out"; fail "the failure doesn't say which check failed and how"; }
+        grep -qF -- "$why" <<<"$out" || { show "$out"; fail "the check's finding is hidden"; }
+        then_ "the config in place stays, with no temporary file beside it"
+        [[ "$(cat "$repo/target/tofu/cli.tfrc")" == "the config in place" ]] || fail "the refused config replaced it"
+        [[ "$(ls -A "$repo/target/tofu")" == cli.tfrc ]] || { show "$(ls -A "$repo/target/tofu")"; fail "a temporary file is left"; }
+    done
+}
+
 # A scratch copy of the shared root, verbatim apart from a local backend in
 # place of R2 (so tofu plans it offline): its variables, import blocks and
 # resources are the committed ones.
