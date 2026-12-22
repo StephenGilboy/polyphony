@@ -4,7 +4,7 @@
 // index key is the testkit's other key, and the Owner a made-up Subject.
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, POSTS, type ToolResult, body, count, floor, fugueClaims, fugueWith, postText, publish, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
+import { DB, PAGE_TOOLS, POSTS, type ToolResult, body, count, floor, fugueClaims, fugueWith, postText, publish, putIndex, reset, sha256, signIndex } from "./fixtures/world.ts";
 import { OWNER_TOOLS } from "../src/domain/manifest.ts";
 import { REFUSED, logsOf, sign } from "./helpers.ts";
 
@@ -86,7 +86,8 @@ const NEW_TOOLS: [string, unknown][] = [
 
 describe("security: only the Owner, with the Tool's Scope, reaches a publishing Tool", () => {
   it("the refusal cases below call every Owner Tool the manifest has", () => {
-    expect(NEW_TOOLS.map(([tool]) => tool).sort()).toEqual([...OWNER_TOOLS].sort());
+    // The Page Tools (FUG-0014) have their own refusal cases in pages.test.ts.
+    expect([...NEW_TOOLS.map(([tool]) => tool), ...PAGE_TOOLS].sort()).toEqual([...OWNER_TOOLS].sort());
   });
 
   it("given Public claims (fugue:read only), when each new Tool is called, then not_found and nothing is written", async () => {

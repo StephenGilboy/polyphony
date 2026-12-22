@@ -22,7 +22,8 @@
 //   cli.mjs workers staging --result <file> --access <file> --storage <file>
 //                                               deploy Workers through the guard, with staging's
 //                                               Access facts and storage ids (access-facts.sh); apply
-//                                               D1 migrations first and prepare held Workers' storage
+//                                               D1 migrations first, prepare held Workers' storage
+//                                               and write staging's seeds (REP-0007)
 //   cli.mjs workers production --result <file>
 //   cli.mjs with-workers-dev <staging|production> -- <command...>
 //                                               runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN and
@@ -48,6 +49,7 @@ import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKe
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 import { runFugueD1Check } from "../checks/fugue-d1.mjs";
+import { runRepertoireD1Check } from "../checks/repertoire-d1.mjs";
 import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
@@ -142,7 +144,11 @@ function storageFacts(file, env = "staging") {
 
 // The storage check each prepared Worker gets (FU-440), and each deployed one after its migrations (D-356):
 // exec runs one atomic batch through the guard.
-const STORAGE_CHECKS = { fermata: runFermataD1Check, "motif-fugue": runFugueD1Check };
+const STORAGE_CHECKS = { fermata: runFermataD1Check, "motif-fugue": runFugueD1Check, "motif-repertoire": runRepertoireD1Check };
+
+// Staging's seeds (REP-0007), loaded only when one runs: a seed loads its Motif's WASM and its Worker's SQL,
+// which no production job needs.
+const STAGING_SEEDS = { "motif-repertoire": async () => (await import("../../../live/repertoire/staging-seed/seed.mjs")).seedStaging };
 
 // Staging's Access facts, from the file access-facts.sh wrote, checked as the
 // guard checks them, then masked (CAD-0002). A refusal names no value.
@@ -339,6 +345,12 @@ const commands = {
         }
       }, { schemaOnly: mode === "schema" });
     };
+    // After the bound-name check (FU-450), so the id is this Worker's own staging database.
+    const seedStorage = async (c) => {
+      const seed = await STAGING_SEEDS[c]();
+      const id = filled(c).d1_databases[0].database_id;
+      return (await seed({ env, write: (statements) => api.d1Batch(id, statements) })).length;
+    };
     // Read here, in this process, for a subject-pepper, owner-email or owner-totp row; never in genv.
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
@@ -351,7 +363,7 @@ const commands = {
     const rawLibrary = env === "staging" ? process.env[REPERTOIRE_CONFIG_VAR] : undefined;
     for (const t of repertoireMasks(rawLibrary)) mask(t);
     const repertoireConfig = typeof rawLibrary === "string" && rawLibrary !== "" ? readRepertoireConfig(rawLibrary, repertoireSourcesFrom(process.env), env, { required: stagingSeedVocabulary() }) : undefined;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

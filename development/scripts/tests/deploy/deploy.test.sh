@@ -252,7 +252,7 @@ chmod +x "$FAKEBIN/pnpm"
 use_fake_pnpm() {
     export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log" FAKE_D1="$SCRATCH/fermata-d1.sqlite" FAKE_D1_STUB="$HERE/stub/d1.mjs" FAKE_REPO_ROOT="$ROOT"
     : >"$FAKE_PNPM_LOG"
-    rm -f "$FAKE_D1" "${FAKE_D1%.sqlite}-fugue.sqlite"
+    rm -f "$FAKE_D1" "${FAKE_D1%.sqlite}-fugue.sqlite" "${FAKE_D1%.sqlite}-repertoire.sqlite"
 }
 
 # The live hook starts the suite with an allowlisted environment (OPS-0003),
@@ -351,9 +351,10 @@ ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
 FUGUE_D1_ID="11111111-2222-4333-8444-66666666f011"
+REPERTOIRE_D1_ID="11111111-2222-4333-8444-77777777e007"
 FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
 TONIC_KV_ID="fedcba9876543210fedcba9876543210"
-STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'","repertoire":"'"$REPERTOIRE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
 # Staging's capture address (INFRA-0007), from the mail_capture_address output.
@@ -425,9 +426,10 @@ production_routes() {
     out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
     printf '%s' "$out"
 }
-# fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, and Tonic's KV (FU-450).
+# fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, Fugue's and Repertoire's D1 and
+# Tonic's KV (FU-450), and for the seed's batches on Repertoire's D1 (REP-0007 PR 2).
 fermata_storage() {
-    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"method":"POST","url":"/accounts/[^/]+/d1/database/%s/query$","d1Batch":true},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -451,11 +453,14 @@ repo_with_pepper_row() {
     rm -rf "$copy"
     mkdir -p "$copy"
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
-    # The built Fugue WASM and the package's workspace links are git-ignored;
-    # the deploy's config check loads them.
-    mkdir -p "$copy/edge/packages/fugue/node_modules"
-    cp -R "$ROOT/edge/packages/fugue/wasm" "$copy/edge/packages/fugue/"
-    cp -P -R "$ROOT/edge/packages/fugue/node_modules/@polyphony" "$copy/edge/packages/fugue/node_modules/"
+    # Fugue's and Repertoire's built WASM and the packages' workspace links are
+    # git-ignored; the deploy's config check and staging's seed load them.
+    local pkg
+    for pkg in fugue repertoire; do
+        mkdir -p "$copy/edge/packages/$pkg/node_modules"
+        cp -R "$ROOT/edge/packages/$pkg/wasm" "$copy/edge/packages/$pkg/"
+        cp -P -R "$ROOT/edge/packages/$pkg/node_modules/@polyphony" "$copy/edge/packages/$pkg/node_modules/"
+    done
     printf '{\n  "workers": { "motif-echo": [{ "name": "SUBJECT_PEPPER", "kind": "subject-pepper" }] }\n}\n' >"$copy/development/scripts/deploy/secrets.json"
     printf '%s\n' "$copy"
 }
@@ -1018,7 +1023,7 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
 
 given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo, Fermata and Cadence, not yet on staging; Fugue, Tonic and Overture, held, Fugue's storage prepared) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo, Fermata and Cadence, not yet on staging; Fugue, Tonic and Overture; Repertoire held, its storage prepared) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
@@ -1126,6 +1131,15 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     then_ "Fugue's storage check runs on staging's D1 before any Worker deploys, as for every deployed Worker with one (D-356; FUG-0011 PR 4)"
     grep -q "argv=exec wrangler d1 execute DB --env staging --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's storage check didn't run"; }
     if grep -q 'motif-fugue: held' <<<"$out"; then show "$out"; fail "Fugue is still held"; fi
+    then_ "held Repertoire's storage is prepared: its migrations, its storage check, then the synthetic seed as one batch a Lesson on its own D1; Repertoire isn't deployed (REP-0007 PR 2)"
+    grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's migrations weren't applied"; }
+    grep -q "argv=exec wrangler d1 execute DB --env staging --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's storage check didn't run"; }
+    [[ "$(grep -c "^POST .*/d1/database/$REPERTOIRE_D1_ID/query auth=yes$" "$STUB_API_LOG")" == 3 ]] || { show "$(cat "$STUB_API_LOG")"; fail "the seed isn't one request for each of its three Lessons"; }
+    [[ "$(grep -c '^POST .*/d1/' "$STUB_API_LOG")" == 3 ]] || { show "$(cat "$STUB_API_LOG")"; fail "another database was written"; }
+    grep -q '"params":\["L-' "$STUB_API_LOG.d1" || fail "the seed's values aren't bound parameters"
+    grep -q 'motif-repertoire: held; storage prepared' <<<"$out" || { show "$out"; fail "Repertoire's held line missing"; }
+    grep -q 'motif-repertoire: staging seed written (3 sample Lessons)' <<<"$out" || { show "$out"; fail "the seed's line missing"; }
+    if grep -q "argv=exec wrangler \(deploy\|secret\) .*workers/motif-repertoire/" "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "held Repertoire was deployed or given a secret"; fi
     grep -q 'staging: done' <<<"$out" || { show "$out"; fail "no done line"; }
     then_ "the Access facts are masked before anything could print them, and appear nowhere else"
     grep -qxF "::add-mask::$ACCESS_AUD" <<<"$out" || fail "the audience isn't masked"
@@ -1286,6 +1300,8 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     done
     if grep -q 'motif-fugue: held' <<<"$out"; then show "$out"; fail "Fugue is still held"; fi
     if grep -q 'workers/motif-echo/\|workers/mail-capture/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only Worker was touched"; fi
+    then_ "Repertoire gets no migration, check, seed or deploy on production (REP-0007)"
+    if grep -q 'workers/motif-repertoire/' "$FAKE_PNPM_LOG" || grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "Repertoire's storage was touched on production"; fi
     then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
     grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
     grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"

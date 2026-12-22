@@ -1,0 +1,57 @@
+{
+  "today": "2026-12-21",
+  "lessons": [
+    {
+      "random": "0000000000000a01",
+      "audience": "public",
+      "proposal": {
+        "title": "Sample: run the slow checks before every merge",
+        "what_happened": "A sample team merged on the fast checks alone, and a broken build reached its test site twice in one week.",
+        "what_we_learned": "Run the slow checks before every merge, so a broken build never reaches the test site.",
+        "applies_when": "when a sample project decides which checks run before a merge",
+        "themes": ["testing"],
+        "basis": "observed",
+        "evidence": [],
+        "source_label": "Sample project",
+        "happened": "2026-10",
+        "review_note": "Staging's sample Lesson, public.",
+        "synthetic": true
+      }
+    },
+    {
+      "random": "0000000000000a02",
+      "audience": "owner",
+      "proposal": {
+        "title": "Sample: keep a rollback note beside each deploy",
+        "what_happened": "A sample deploy had to be undone, and nobody had written down which version came before it.",
+        "what_we_learned": "Write the previous version beside each deploy, so undoing it takes one step.",
+        "applies_when": "when a sample project changes how it deploys",
+        "themes": ["deploys"],
+        "basis": "judgement",
+        "evidence": [],
+        "source_label": "Sample project",
+        "happened": "2026-11",
+        "review_note": "Staging's sample Lesson that only the Owner may read.",
+        "synthetic": true
+      }
+    },
+    {
+      "random": "0000000000000a03",
+      "audience": "public",
+      "supersedes": [{ "lesson": 0, "kind": "narrows" }],
+      "proposal": {
+        "title": "Sample: run the slow checks once a day when they rarely fail",
+        "what_happened": "The sample team measured its slow checks for a month: they held up every merge and found one fault.",
+        "what_we_learned": "Run the slow checks once a day, and before a merge only when the change touches what they cover.",
+        "applies_when": "when the slow checks of a sample project rarely fail",
+        "themes": ["testing", "deploys"],
+        "basis": "measured",
+        "evidence": [{ "link": "https://example.org/sample-measurement" }],
+        "source_label": "Sample project",
+        "happened": "2026-12",
+        "review_note": "Staging's sample Lesson that supersedes another.",
+        "synthetic": true
+      }
+    }
+  ]
+}

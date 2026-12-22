@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageDiff",
+  "description": "A Page draft against the served Page.",
+  "type": "object",
+  "properties": {
+    "blocks": {
+      "description": "The Blocks and Panels added, removed or changed, each printed.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BlockChange"
+      }
+    },
+    "fields": {
+      "description": "The fields that differ (`title`, `published`, `updated`,\n`revision`), in document order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FieldChange"
+      }
+    },
+    "slots": {
+      "description": "The Slots publishing it would move (FUG-0014 PR 2a): empty from\n[`page_diff`], filled by\n[`page_publish_diff`](crate::page_publish_diff).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SlotChange"
+      }
+    },
+    "status": {
+      "description": "New, a revision, or the same.",
+      "$ref": "#/$defs/DraftStatus"
+    }
+  },
+  "required": [
+    "status",
+    "fields",
+    "blocks",
+    "slots"
+  ],
+  "$defs": {
+    "BlockChange": {
+      "description": "One Block that differs. `at` counts in the draft, `was` in the served\nPost, both from 0.",
+      "oneOf": [
+        {
+          "description": "A Block only the draft has.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "It, printed.",
+              "type": "string"
+            },
+            "at": {
+              "description": "Its place in the draft.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "change": {
+              "type": "string",
+              "const": "added"
+            }
+          },
+          "required": [
+            "change",
+            "at",
+            "after"
+          ]
+        },
+        {
+          "description": "A Block only the served Post has.",
+          "type": "object",
+          "properties": {
+            "before": {
+              "description": "It, printed.",
+              "type": "string"
+            },
+            "change": {
+              "type": "string",
+              "const": "removed"
+            },
+            "was": {
+              "description": "Its place in the served Post.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "change",
+            "was",
+            "before"
+          ]
+        },
+        {
+          "description": "A served Block the draft replaces.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "The draft's Block, printed.",
+              "type": "string"
+            },
+            "at": {
+              "description": "Its place in the draft.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "before": {
+              "description": "The served Block, printed.",
+              "type": "string"
+            },
+            "change": {
+              "type": "string",
+              "const": "changed"
+            },
+            "was": {
+              "description": "Its place in the served Post.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "change",
+            "was",
+            "at",
+            "before",
+            "after"
+          ]
+        }
+      ]
+    },
+    "DraftStatus": {
+      "description": "Whether a draft is a new Post, a revision of the served one, or the same.",
+      "oneOf": [
+        {
+          "description": "No Post is served under its slug.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It differs from the served Post.",
+          "type": "string",
+          "const": "revision"
+        },
+        {
+          "description": "It is the served Post.",
+          "type": "string",
+          "const": "same"
+        }
+      ]
+    },
+    "FieldChange": {
+      "description": "One field that differs: its name, the served value and the draft's.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "The draft's value.",
+          "type": "string"
+        },
+        "before": {
+          "description": "The served value; absent for a new Post.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "field": {
+          "description": "`title`, `summary`, `tags`, `published`, `updated` or `revision`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "after"
+      ]
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Slot": {
+      "description": "A named place on the site that one published Page fills. The list is\nclosed: `home` only.",
+      "oneOf": [
+        {
+          "description": "The site's home page, `/`.",
+          "type": "string",
+          "const": "home"
+        }
+      ]
+    },
+    "SlotChange": {
+      "description": "One Slot changing hands: which Page held it before and which holds it\nafter (none for no Page).",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "The Page that held it, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PostSlug"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slot": {
+          "description": "The Slot.",
+          "$ref": "#/$defs/Slot"
+        },
+        "to": {
+          "description": "The Page that holds it now, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PostSlug"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "slot"
+      ]
+    }
+  }
+}

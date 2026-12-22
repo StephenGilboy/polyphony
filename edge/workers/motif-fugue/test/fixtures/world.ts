@@ -23,6 +23,8 @@ export const POSTS = base.POSTS as unknown as {
 
 export const MANIFEST = fugueManifest(CONTRACT_VERSION);
 export const TOOLS = MANIFEST.tools.map((t) => t.name);
+/** The Owner's Page Tools (FUG-0014). */
+export const PAGE_TOOLS = ["fugue.discard_page_draft", "fugue.draft_page", "fugue.pages", "fugue.publish_page", "fugue.show_page_draft", "fugue.unpublish_page"];
 /** The three reading Tools (FUG-0003); the rest are the Owner's (FUG-0004). */
 export const READ_TOOLS = ["fugue.latest", "fugue.search", "fugue.read"];
 
@@ -182,7 +184,7 @@ export async function seedNote(id: string, words: string, publishedAt: number, o
 
 // ------------------------------------------------------------- reset
 
-const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends"];
+const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys", "post_drafts", "post_history", "sends", "page_drafts", "page_history"];
 
 /** Empties D1 and R2, and puts back the two one-row tables' rows. */
 export async function reset(): Promise<void> {
@@ -190,6 +192,8 @@ export async function reset(): Promise<void> {
     ...TABLES.map((t) => DB.prepare(`DELETE FROM ${t}`)),
     DB.prepare("DELETE FROM index_state"),
     DB.prepare("INSERT INTO index_state (id, generation) VALUES (1, 0)"),
+    DB.prepare("DELETE FROM page_index_state"),
+    DB.prepare("INSERT INTO page_index_state (id, generation) VALUES (1, 0)"),
     DB.prepare("DELETE FROM search_state"),
     DB.prepare("INSERT INTO search_state (id, post_after, note_after) VALUES (1, NULL, NULL)"),
   ]);

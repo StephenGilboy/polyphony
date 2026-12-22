@@ -107,7 +107,7 @@ pub fn split_signed_index(text: &str) -> String {
 
 /// The floor as the shell passes it: 0 for none yet, otherwise a
 /// generation.
-fn floor(n: f64) -> Result<Option<Generation>, BindingError> {
+pub(crate) fn floor(n: f64) -> Result<Option<Generation>, BindingError> {
     match whole(n, "floor")? {
         0 => Ok(None),
         g => Generation::new(g).map(Some).ok_or_else(|| shape("floor")),

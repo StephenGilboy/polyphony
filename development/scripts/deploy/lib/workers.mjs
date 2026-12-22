@@ -13,6 +13,10 @@
 // `d1 migrations apply <binding> --remote`; a failure stops the run. A held
 // Worker named in held.json's prepare_storage is prepared on staging only:
 // its migrations, then its storage check (checks/), and it is not deployed.
+//
+// Staging's seed (REP-0007): on staging only, a Worker with a seed gets its
+// synthetic sample rows after its migrations and storage check, before any
+// Worker deploys; a failure stops the run.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -213,9 +217,12 @@ function call(guard, component, args, what) {
  * any deploy when it's a migration or a storage check. repertoireConfig:
  * readRepertoireConfig's result for the job's Library config (REP-0007), or
  * undefined; a deployed Worker with a repertoire-config row and no sound
- * config stops the run before anything else runs.
+ * config stops the run before anything else runs. seeded: the Workers with a
+ * staging seed, and seedStorage(component) -> how many sample Lessons it
+ * wrote, or a throw (REP-0007); a list for any other environment is refused.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
+  if (seeded.length && env !== "staging") throw new Error(`staging seed: refused for ${env}: only staging is seeded`);
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
@@ -253,6 +260,10 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
     if (!checkStorage) throw new Error(`storage check (D-356): ${c}: no storage check is wired`);
     const problems = await checkStorage(c, env === "production" ? "schema" : "full");
     if (problems.length) throw new Error(`storage check (D-356): ${c}: ${problems.join("; ")}`);
+  }
+  for (const c of targets.filter((t) => seeded.includes(t))) {
+    if (!seedStorage) throw new Error(`staging seed: ${c}: no seed is wired`);
+    lines.push(`${c}: staging seed written (${await seedStorage(c)} sample Lessons)`);
   }
   if (components.length === 0) {
     lines.push(stagingOnly.length || held.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");

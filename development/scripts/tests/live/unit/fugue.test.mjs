@@ -32,7 +32,7 @@ const ok = (text, id) => line(text, id).startsWith(`live-check: ok ${id}:`);
 
 test("given the Tool lists, Fugue's Public Tools are exactly its manifest's Tools with a Public scope, and the Owner Tool called needs a Private one", () => {
   const tools = fugueTools();
-  assert.equal(tools.length, 17, "every Tool in Fugue's manifest was read");
+  assert.equal(tools.length, 23, "every Tool in Fugue's manifest was read");
   assert.ok(tools.every((t) => typeof t.name === "string" && t.name.startsWith("fugue.")));
   assert.deepEqual([...FUGUE_PUBLIC_TOOLS].sort(), tools.filter((t) => PUBLIC_SCOPES.includes(t.scope)).map((t) => t.name).sort());
   assert.equal(tools.find((t) => t.name === OWNER_TOOL)?.scope, "fugue:read_private", "the Owner Tool the nightly calls only reads");

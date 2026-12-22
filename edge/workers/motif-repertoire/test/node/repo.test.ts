@@ -67,9 +67,10 @@ describe("the environments conventions and the deploy guard", () => {
     });
   });
 
-  it("is held from every deploy until REP-0007", () => {
-    const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[] };
+  it("is held from every deploy until REP-0007 PR 3, with its storage prepared on staging (PR 2)", () => {
+    const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[]; prepare_storage?: string[] };
     expect(held.workers).toContain("motif-repertoire");
+    expect(held.prepare_storage).toEqual(["motif-repertoire"]);
   });
 });
 

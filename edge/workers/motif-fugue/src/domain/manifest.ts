@@ -19,6 +19,12 @@ export const TOOL_UNPUBLISH_POST = "fugue.unpublish_post";
 export const TOOL_RESTORE_VERSION = "fugue.restore_version";
 export const TOOL_POST_VERSIONS = "fugue.post_versions";
 export const TOOL_WITHDRAW_VERSION = "fugue.withdraw_version";
+export const TOOL_DRAFT_PAGE = "fugue.draft_page";
+export const TOOL_SHOW_PAGE_DRAFT = "fugue.show_page_draft";
+export const TOOL_DISCARD_PAGE_DRAFT = "fugue.discard_page_draft";
+export const TOOL_PUBLISH_PAGE = "fugue.publish_page";
+export const TOOL_UNPUBLISH_PAGE = "fugue.unpublish_page";
+export const TOOL_PAGES = "fugue.pages";
 export const TOOL_RESPOND = "fugue.respond";
 export const TOOL_REACT = "fugue.react";
 export const TOOL_VOTE = "fugue.vote";
@@ -37,6 +43,19 @@ const REPLACES = {
   type: "integer",
   minimum: 0,
   description: "The generation of the index you read (from the last publish's answer, or 0 if nothing was ever published). Refused as replaces_stale if anything was published since.",
+};
+
+const PAGE_SLUG = { type: "string", description: "The Page's slug." };
+const PAGE_VERSION = { type: "string", description: "A Page version: the SHA-256 of its text, as draft_page, show_page_draft and pages give it." };
+const PAGE_REPLACES = {
+  type: "integer",
+  minimum: 0,
+  description: "The generation of the Page index you read (from fugue.pages or the last Page publish's answer, or 0 if no Page was ever published). Refused as replaces_stale if a Page was published since.",
+};
+const SLOT = {
+  type: "string",
+  enum: ["home", "none"],
+  description: "home: this Page fills the home page, taking it from any Page that held it. none: it holds no Slot. Leave it out to keep the Slot it holds now.",
 };
 
 export function fugueManifest(contract: string): ToolManifest {
@@ -236,6 +255,65 @@ export function fugueManifest(contract: string): ToolManifest {
         input_schema: { type: "object", properties: { slug: SLUG, version: VERSION }, required: ["slug", "version"], additionalProperties: false },
         required_scope: "fugue:write",
         annotations: DESTROYS,
+      },
+      {
+        name: TOOL_DRAFT_PAGE,
+        description:
+          "Owner only. Stores a Page document as its slug's Page draft (replacing any earlier one) once every check passes, and answers its version, whether it is new, a revision or the same as published, and what it changes. A refused draft lists each finding by path and rule and stores nothing. Nothing is published.",
+        input_schema: {
+          type: "object",
+          properties: {
+            page: {
+              type: "object",
+              description: "The Page document: slug, title, published, updated, revision and blocks (text, code and quote Blocks, and Panel Blocks).",
+            },
+          },
+          required: ["page"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:write",
+        annotations: WRITES,
+      },
+      {
+        name: TOOL_SHOW_PAGE_DRAFT,
+        description: "Owner only. One Page draft, checked again: its version, what it changes against the published Page, and which Slots publishing it with slot would move.",
+        input_schema: { type: "object", properties: { slug: PAGE_SLUG, slot: SLOT }, required: ["slug"], additionalProperties: false },
+        required_scope: "fugue:read_private",
+        annotations: READ_ONLY,
+      },
+      {
+        name: TOOL_DISCARD_PAGE_DRAFT,
+        description: "Owner only. Deletes a slug's Page draft. The published Page is untouched.",
+        input_schema: { type: "object", properties: { slug: PAGE_SLUG }, required: ["slug"], additionalProperties: false },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
+      {
+        name: TOOL_PUBLISH_PAGE,
+        description:
+          "Owner only. Publishes the slug's Page draft, or changes only the Slot of the version already published: the version you name must be that draft's or the published one (after reading show_page_draft). Every check runs again on the stored text, then Fugue signs the new Page index. The answer names every Slot it moved.",
+        input_schema: {
+          type: "object",
+          properties: { slug: PAGE_SLUG, version: PAGE_VERSION, replaces: PAGE_REPLACES, slot: SLOT },
+          required: ["slug", "version", "replaces"],
+          additionalProperties: false,
+        },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
+      {
+        name: TOOL_UNPUBLISH_PAGE,
+        description: "Owner only. Takes a Page off the list and frees its Slot; its versions stay stored.",
+        input_schema: { type: "object", properties: { slug: PAGE_SLUG, replaces: PAGE_REPLACES }, required: ["slug", "replaces"], additionalProperties: false },
+        required_scope: "fugue:write",
+        annotations: DESTROYS,
+      },
+      {
+        name: TOOL_PAGES,
+        description: "Owner only. The published Pages (slug, version, revision, Slot) from the signed Page index with its generation, which Page fills each Slot, and the stored Page drafts.",
+        input_schema: { type: "object", properties: {}, additionalProperties: false },
+        required_scope: "fugue:read_private",
+        annotations: READ_ONLY,
       },
     ],
   };

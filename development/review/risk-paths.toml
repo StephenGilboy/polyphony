@@ -51,6 +51,10 @@ glob = "development/scripts/environments/*"
 reason = "Owner merges: which environment gets what"
 
 [[tier.rule]]
+glob = "development/live/repertoire/staging-seed/*"
+reason = "Owner merges: the rows the staging deploy writes, run beside its token"
+
+[[tier.rule]]
 glob = "development/scripts/lib/bootstrap/*"
 reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 

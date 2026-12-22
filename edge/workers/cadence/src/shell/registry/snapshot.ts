@@ -12,7 +12,9 @@
 // flight past that timeout is abandoned, so the next due request starts a
 // new one and a late answer never replaces a newer copy. A failed
 // read keeps the old copy and its read time, and is logged once
-// (registry_read_failed, no detail).
+// (registry_read_failed, no detail). A page read (CAD-0011) may stop waiting
+// sooner (waitMs), which never shortens the read itself, and takes over a
+// read it started (onRead) so the read outlives the page for whoever joined.
 //
 // The routing table comes from Counterpoint's BoundMotifs.fromSnapshot
 // (digest check and acceptance, D-30), rebuilt only when the bound Motifs'
@@ -148,13 +150,21 @@ function routingFor(env: Record<string, unknown>, h: Held): Routing {
   return routing;
 }
 
+/** What a door that may end before the read does asks for (CAD-0011). */
+export type SnapshotWait = {
+  /** The longest this request waits for the read; never longer than the read timeout. The read itself is not shortened. */
+  readonly waitMs?: number;
+  /** Called with the read at the moment this request starts one, never for one it joined. The promise never rejects. */
+  readonly onRead?: (read: Promise<void>) => void;
+};
+
 /**
  * This isolate's snapshot for a request at `nowMs`: reads the registry
  * first when Counterpoint says a read is due. Without a usable Health
  * policy, nothing is read and the answer is config:health_policy (fail
  * closed).
  */
-export async function snapshotFor(env: Record<string, unknown>, nowMs: number, readTimeoutMs = REGISTRY_READ_TIMEOUT_MS): Promise<SnapshotView> {
+export async function snapshotFor(env: Record<string, unknown>, nowMs: number, readTimeoutMs = REGISTRY_READ_TIMEOUT_MS, wait: SnapshotWait = {}): Promise<SnapshotView> {
   const policy = readPolicy(env[POLICY_SETTING]);
   if (!policy.ok) return { ok: false, reason: "config:health_policy" };
   const h = heldFor(env);
@@ -174,9 +184,10 @@ export async function snapshotFor(env: Record<string, unknown>, nowMs: number, r
         if (h.inFlight === p) h.inFlight = null;
       });
       h.inFlight = p;
+      wait.onRead?.(p);
     }
     try {
-      await within(h.inFlight, readTimeoutMs, "registry read");
+      await within(h.inFlight, Math.min(wait.waitMs ?? readTimeoutMs, readTimeoutMs), "registry read");
     } catch {
       // This request stops waiting; the read itself may still finish for a later one.
     }
