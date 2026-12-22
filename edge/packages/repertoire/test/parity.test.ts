@@ -66,7 +66,7 @@ function packageCall(entry: string, a: string[]): unknown {
     case "check_config":
       return repertoire.checkConfig(str(a[0]), env(a[1]));
     case "themes":
-      return repertoire.themes(str(a[0]), env(a[1]));
+      return repertoire.themes(str(a[0]), obj(a[1]), env(a[2]));
     case "lessons":
       return repertoire.lessons(obj(a[0]), obj(a[1]), obj(a[2]), str(a[3]), env(a[4]));
     case "lookup":

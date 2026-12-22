@@ -31,7 +31,7 @@ const w = <T>(v: unknown) => v as T;
 /** Every export but limits and oversized: its arguments as exports.txt names them, a good case, and the package call. */
 const ENTRIES: Record<string, Entry> = {
   check_config: { names: ["config", "environment"], kinds: ["text", "text"], good: "a synthetic config, locally", call: (a) => repertoire.checkConfig(t(a[0]), e(a[1])) },
-  themes: { names: ["config", "environment"], kinds: ["text", "text"], good: "the Theme vocabulary", call: (a) => repertoire.themes(t(a[0]), e(a[1])) },
+  themes: { names: ["config", "used", "environment"], kinds: ["text", "wire", "text"], good: "the Theme vocabulary", call: (a) => repertoire.themes(t(a[0]), w(a[1]), e(a[2])) },
   lessons: {
     names: ["viewer", "ids", "records", "today", "environment"],
     kinds: ["wire", "wire", "wire", "text", "text"],
@@ -267,7 +267,7 @@ describe("security: input that can't reach Rust unchanged is refused before any 
       });
     }
     expect(checked).toBeGreaterThan(200);
-    expect(value(repertoire.themes(CONFIG, LOCAL))).toEqual(["ci", "merging", "security-checks", "testing"]);
+    expect(value(repertoire.themes(CONFIG, [], LOCAL))).toEqual(["ci", "merging", "security-checks", "testing"]);
   });
 
   it("refuses a wire that JSON.stringify can't write (a cycle, a BigInt): MalformedInput", () => {

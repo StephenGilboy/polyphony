@@ -64,6 +64,7 @@ mod sketch;
 mod stored;
 mod synthetic;
 mod text;
+mod themes;
 mod url;
 
 pub use audience::{Audience, Lookup, PublishedView, View, Viewer, lookup, view, visible};
@@ -100,4 +101,5 @@ pub use text::{
     AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,
     WhatWeLearned,
 };
+pub use themes::known_themes;
 pub use url::HttpsUrl;

@@ -9,7 +9,7 @@
 import { type CallerWire, framedLessons, framedLookup, indexRow, searchScope, searchWords, themes } from "@polyphony/repertoire";
 import type { CallInput } from "../domain/input.ts";
 import type { Served } from "../domain/config.ts";
-import { type ToolOutcome, UNKNOWN_THEME, failure, knownThemes, readAnswer, searchAnswer, themesAnswer } from "../domain/tools.ts";
+import { type ToolOutcome, failure, readAnswer, searchAnswer, themesAnswer } from "../domain/tools.ts";
 import { type Audiences, type LogWho, READ_INCOMING_CAP, type RepertoireStore, SEARCH_INCOMING_CAP } from "./storage.ts";
 
 /**
@@ -34,9 +34,15 @@ export function dayOf(now: number): string {
   return new Date(now * 1000).toISOString().slice(0, 10);
 }
 
-/** repertoire.themes: the config's vocabulary. Reads no storage. */
-export function themesTool(ctx: ToolContext): ToolOutcome {
-  return themesAnswer(themes(ctx.config, ctx.environment));
+/**
+ * repertoire.themes: the Themes on the published Lessons the core's
+ * search_scope lets the caller see, then the config's (D-401). A Theme only
+ * a hidden Lesson has is never read, so the answer is the one without it.
+ */
+export async function themesTool(ctx: ToolContext): Promise<ToolOutcome> {
+  const scope = searchScope(ctx.caller);
+  if (!scope.ok) return failure(scope.error);
+  return themesAnswer(themes(ctx.config, await ctx.store.usedThemes(scope.value.audiences), ctx.environment));
 }
 
 /**
@@ -67,21 +73,16 @@ export async function readTool(ctx: ToolContext, id: string): Promise<ToolOutcom
 
 /**
  * repertoire.search: the core's MATCH string for the words (refused words
- * are invalid_arguments), the Themes checked against the core's vocabulary,
- * then one page of hits from the table and Audiences the core's
+ * are invalid_arguments), then one page of hits from the table and Audiences the core's
  * search_scope names, filtered before LIMIT. For each hit, the Lessons it
  * supersedes and the two lowest-id Lessons that supersede it, each load
  * Audience-filtered; then the core's framed page. No hit: the framing and
- * licence lines alone.
+ * licence lines alone, for a Theme no visible Lesson has too, so a filter
+ * never tells a hidden Lesson's Theme from an unused one (D-352).
  */
 export async function searchTool(ctx: ToolContext, words: string, themeFilter: readonly string[] | null): Promise<ToolOutcome> {
   const match = searchWords(words);
   if (!match.ok) return failure(match.error);
-  if (themeFilter !== null) {
-    const vocabulary = themes(ctx.config, ctx.environment);
-    if (!vocabulary.ok) return failure(vocabulary.error);
-    if (!knownThemes(themeFilter, vocabulary.value)) return UNKNOWN_THEME;
-  }
   const scope = searchScope(ctx.caller);
   if (!scope.ok) return failure(scope.error);
   const audiences: Audiences = scope.value.audiences;

@@ -35,7 +35,10 @@ describe("given a Visitor's Grant with repertoire:read (the Public Scope)", () =
     await client.close();
   });
 
-  it("when repertoire.themes is called, then the real Repertoire answers its Library config's Themes through the binding", async () => {
+  // Every reading Tool reads D1 (repertoire.themes since REP-0014), and Repertoire's here has
+  // no tables, so the call shows the binding reaches the real Repertoire and that it fails
+  // closed. What it answers from a Library is its own tests' and the nightly's to check.
+  it("when repertoire.themes is called and Repertoire's storage can't answer, then the call reaches the real Repertoire through the binding, and the client gets a Tool error with nothing from it", async () => {
     const h = await harness(freshEnv());
     const call = modernCall("repertoire.themes");
     const { result: r, records } = await logsOf(async () => post(h, call.body, { ...call.headers, authorization: `Bearer ${testToken("repertoire")}` }));
@@ -43,9 +46,9 @@ describe("given a Visitor's Grant with repertoire:read (the Public Scope)", () =
     const rpc = await rpcOf(r);
     expect(rpc["error"]).toBeUndefined();
     const result = rpc["result"] as { isError?: boolean; content: { type: string; text: string }[] };
-    expect(result.isError ?? false).toBe(false);
-    expect(result.content[0]?.text).toContain("testing");
-    expect(records.find((x) => x["tool"] === "repertoire.themes")).toMatchObject({ motif: "repertoire", outcome: "ok" });
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: "text", text: "The tool failed." }]);
+    expect(records.find((x) => x["tool"] === "repertoire.themes")).toMatchObject({ motif: "repertoire", outcome: "tool_error", reason: "tools-call:motif:unavailable" });
   });
 });
 

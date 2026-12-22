@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ThemesAnswer",
-  "description": "The configured Theme vocabulary, in the config's order: a list of\nThemes. The security Themes, Source labels, hosts and private terms are\nnot in it.",
+  "description": "The known Themes (D-401): those in use on the published Lessons the\ncaller may see, most used first, then the config's Themes and security\nThemes, each once. Which of them are security Themes isn't said, and the\nSource labels, hosts and private terms are not in it.",
   "type": "array",
   "items": {
     "$ref": "#/$defs/Theme"
