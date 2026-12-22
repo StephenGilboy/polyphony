@@ -86,4 +86,10 @@ describe("given a composed page (OVT-0010, D-384)", () => {
   it("then a 503 says when to come back", () => {
     for (const h of [headers("ok", true, 503), headers("ok", false, 503), headers("paused", false, 503)]) expect(h).toEqual({ ...pageHeaders("markdown", true), "cache-control": "no-store", "retry-after": "45" });
   });
+
+  it("then only a home page says where its words come from (OVT-0011)", () => {
+    const page = { page: "ok", degraded: false, status: 200 } as const;
+    for (const source of ["page", "config"] as const) expect(composedHeaders("html", true, page, 45, source)).toEqual({ ...composedHeaders("html", true, page, 45), "polyphony-home-source": source });
+    expect(composedHeaders("html", true, page, 45)).not.toHaveProperty("polyphony-home-source");
+  });
 });
