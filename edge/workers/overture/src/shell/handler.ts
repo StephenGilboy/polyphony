@@ -115,7 +115,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       if (pages !== null) {
         const input = { ...homeInput(model), kinds: panelKinds(linkPlaces(config.config)) };
         const blocksText = JSON.stringify({ place: "home", blocks: input.own.map(() => ({ type: "own" })) } satisfies PageBlocks);
-        const page = await servePage(env["PUBLIC_CHAT"], { input, blocksText, pages, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line));
+        const page = await servePage(env["PUBLIC_CHAT"], { input, blocksText, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
         return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
       }
       return answer(200, format === "markdown" ? renderMarkdown(model) : renderHtml(model), pageHeaders(format, hsts), head);

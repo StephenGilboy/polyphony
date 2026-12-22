@@ -9,8 +9,8 @@ branch: story/REP-0012-seed-lessons
 model_tier: top
 paths:
   - development/runbooks/repertoire-seed.md
-depends_on: [REP-0010, REP-0009]
-decisions: [D-347, D-349]
+depends_on: [REP-0010, REP-0009, REP-0014]
+decisions: [D-347, D-349, D-401]
 blocked_by_oq: []
 acceptance:
   - "A runbook development/runbooks/repertoire-seed.md says how a seed batch is prepared outside this repo, privacy-checked and imported"
