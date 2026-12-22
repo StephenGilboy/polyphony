@@ -9,6 +9,7 @@ export interface AssetIntegrity {
   readonly site: string;
   readonly accent: string;
   readonly trap: string;
+  readonly lateScroll: string;
   readonly form: string;
   readonly chat: string;
 }
@@ -43,6 +44,9 @@ export const humanStubScript = `\n<script src="/__site/human.js" integrity="sha3
 
 /** The deferred script of the focus-trap fixture. */
 export const trapScript = (assets: AssetIntegrity) => `\n<script src="/assets/trap.js" integrity="${assets.trap}" defer></script>`;
+
+/** The deferred script of the late-scroll fixture. */
+export const lateScrollScript = (assets: AssetIntegrity) => `\n<script src="/assets/late-scroll.js" integrity="${assets.lateScroll}" defer></script>`;
 
 export function renderPage(model: FixturePage): string {
   const skip = model.skipLink === false ? "" : '<a class="skip" id="skip" href="#main">Skip to content</a>\n';

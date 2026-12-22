@@ -218,6 +218,7 @@ function walkKey(page: Page, key: "Tab" | "Shift+Tab"): string {
 
 async function press(page: Page, key: "Tab" | "Shift+Tab"): Promise<number> {
   await page.keyboard.press(walkKey(page, key));
+  await page.evaluate(inpage.afterKeyPress);
   return page.evaluate(inpage.activeStop);
 }
 

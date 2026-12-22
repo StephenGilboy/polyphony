@@ -11,7 +11,7 @@ import * as inpage from "../src/browser/inpage.ts";
 import { checkSite, engineOf, familyOf, focusStopMeasures, openSample, walkOrder, type CheckFamily } from "../src/browser/run.ts";
 import { renderSamples } from "../src/browser/site.ts";
 import { describeFindings, findingKey } from "../src/findings.ts";
-import { cleanSite, defectSites, fieldSite, hiddenTextSite } from "../fixtures/site.ts";
+import { cleanSite, defectSites, fieldSite, hiddenTextSite, lateScrollSite } from "../fixtures/site.ts";
 
 const distinct = (names: readonly string[]) => [...new Set(names)].sort();
 
@@ -82,6 +82,13 @@ test.describe("the focus measures are stable", () => {
     expect(runs[2]).toEqual(runs[0]);
     const later = await focusStopMeasures(browser, fieldSite, "/", "#name", engine, { pauseMs: 600 });
     expect(later.afterPng).toEqual(runs[0]?.afterPng);
+  });
+});
+
+test.describe("the keyboard walk measures after the focus scroll", () => {
+  test("given a stop that is scrolled into view a task after Tab focuses it, when the walk runs, then nothing is found", async ({ browser, browserName }) => {
+    const { findings } = await checkSite(browser, lateScrollSite, engineOf(browserName), {}, new Set<CheckFamily>(["walk"]));
+    expect(findings, describeFindings(findings)).toEqual([]);
   });
 });
 

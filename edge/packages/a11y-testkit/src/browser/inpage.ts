@@ -109,6 +109,20 @@ export function collectStops(): StopsInfo {
   return { count: stops.length, names: stops.map(nameOf), positive: all.filter((el) => el.tabIndex > 0).map(nameOf), skipLinkOk, untabbable };
 }
 
+/**
+ * Resolves once the key press that just moved focus has finished. WebKit
+ * scrolls a newly focused element into view on a zero-delay timer
+ * (LocalFrameView::scheduleScrollToFocusedElement), not during the key
+ * press, so a read straight after Tab can find the stop still below the
+ * fold, where elementFromPoint misses it and the walk calls it covered
+ * (nightly runs 49205022978, 50644486003, 50961600301). A timer set after
+ * that one fires after it, and the frame after lays the scroll out, so
+ * every measure after this sees the page the visitor sees.
+ */
+export function afterKeyPress(): Promise<void> {
+  return new Promise((done) => setTimeout(() => requestAnimationFrame(() => done()), 0));
+}
+
 /** Index of the focused element among the stops, or -1. */
 export function activeStop(): number {
   const stops = window.__a11yStops ?? [];
