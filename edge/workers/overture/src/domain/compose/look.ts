@@ -13,15 +13,13 @@ const LIKE_ADDRESS = /:\/\/|[^\s.]\.[^\s.]/;
 
 const isSpace = (i: Inline) => i.kind === "words" && i.text.trim() === "";
 
-/** Only live links, with nothing but spaces between them and the host that `link` in text.ts puts after a label. */
+/** Only live links, with nothing but spaces between them and the host that `link` in text.ts puts after a label. A paragraph always says something, so there is one at least. */
 function onlyLinks(content: readonly Inline[]): boolean {
-  let links = 0;
   let before: { readonly label: string; readonly host: string } | null = null;
   for (const i of content) {
     if (i.kind === "link") {
       const href = safeHref(i.href);
       if (href === null) return false;
-      links++;
       before = { label: i.label, host: ` (${new URL(href).host})` };
       continue;
     }
@@ -30,7 +28,7 @@ function onlyLinks(content: readonly Inline[]): boolean {
     } else if (!isSpace(i)) return false;
     before = null;
   }
-  return links > 0;
+  return true;
 }
 
 const isCode = (item: readonly Inline[]) => {
@@ -44,7 +42,7 @@ const isShort = (item: readonly Inline[]) => item.every((i) => i.kind === "words
 export function dressed(block: Block, cards: number): Block {
   switch (block.kind) {
     case "paragraph":
-      return block.role === undefined && onlyLinks(block.inline) ? { ...block, look: "buttons" } : block;
+      return onlyLinks(block.inline) ? { ...block, look: "buttons" } : block;
     case "list":
       return block.items.every(isCode) ? { ...block, cardsFrom: cards + 1 } : block;
     case "steps":

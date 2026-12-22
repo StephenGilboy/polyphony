@@ -257,7 +257,7 @@ describe("given the sample home Page", () => {
     if (composed.page === "not_found") throw new Error("not found");
     const html = renderPage(composed.view);
     const inHtml = [...html.matchAll(/<h[12][^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(inHtml).toEqual(["Example Site", "Connect your agent", "Four principles", "Built here: Example Project", "Then ask", "About this site"]);
+    expect(inHtml).toEqual(["Example Site", "Connect your agent", "Four principles", "Built here", "Then ask", "About this site"]);
     expect([...renderMarkdownPage(composed.view).matchAll(/^#{1,2} (.*)$/gm)].map((m) => m[1])).toEqual(inHtml);
     expect(await checkMarkup(html)).toEqual([]);
   });
