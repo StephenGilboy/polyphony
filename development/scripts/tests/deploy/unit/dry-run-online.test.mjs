@@ -132,7 +132,7 @@ test("given made-by-this-run stand-ins, the lines name them", () => {
   assert.match(out, /storage\.d1\.fermata: made by this run; a stand-in was used/);
 });
 
-test("given the dry run before approval (D-373), the five secrets get stand-ins that read as well-formed, are never a sample value, and are each named", () => {
+test("given the dry run before approval (D-373), the six secrets get stand-ins that read as well-formed, are never a sample value, and are each named", () => {
   const vars = Object.fromEntries(Object.entries(SAMPLE_DEPLOY_CONFIG).map(([k, v]) => [k, /HOST|ZONE/.test(k) ? `${v}`.replace(/example/g, "exampel") : `${v} (real)`]));
   for (const n of Object.keys(SECRET_STAND_INS)) delete vars[n];
   const b = beforeApprovalVars(vars);
@@ -142,7 +142,7 @@ test("given the dry run before approval (D-373), the five secrets get stand-ins 
   assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_SUBJECT_PEPPER));
   assert.ok(totpSecretFits(SECRET_STAND_INS.POLYPHONY_OWNER_TOTP_SECRET));
   assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_CLAIMS_SEED), "D-388: the seed's stand-in is 32 bytes of unpadded base64url");
-  assert.deepEqual(Object.keys(SECRET_STAND_INS).sort(), ["POLYPHONY_ACCESS_OWNER_IDENTITY", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
+  assert.deepEqual(Object.keys(SECRET_STAND_INS).sort(), ["POLYPHONY_ACCESS_OWNER_IDENTITY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
   for (const [n, v] of Object.entries(SECRET_STAND_INS)) {
     assert.notEqual(v, SAMPLE_DEPLOY_CONFIG[n], `${n} isn't the sample's`);
     assert.ok(b.lines.includes(`${n}: checked after approval; a stand-in was used`), n);

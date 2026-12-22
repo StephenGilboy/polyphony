@@ -17,6 +17,9 @@ import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/c
 import { FERMATA_D1_CHECK, runFermataD1Check, syntheticGrantId } from "../../../deploy/checks/fermata-d1.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
+// The backup signing root (OPS-0005), well-formed, made here so no file holds one.
+const SIGNING_ROOT = Buffer.alloc(32, 0x22).toString("base64url");
+
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const SHA = "a".repeat(40);
 const empty = readManifest({ workers: {} });
@@ -182,22 +185,25 @@ test("given Fermata's manifest rows, the deploy puts the environment's Subject p
     { name: "OWNER_TOTP_KEY", kind: "random32" },
     // CAD-0005 (FU-497): production's widget secret; staging puts nothing for it (D-267).
     { name: "TURNSTILE_SECRET", kind: "turnstile-secret" },
+    // OPS-0005 (D-397): what Fermata signs its copies' index with.
+    { name: "BACKUP_SIGNING_KEY", kind: "backup-signing-key" },
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
   // A synthetic 160-bit base32 secret, built in parts so the secrets scan never takes it for a key.
   const ownerTotpSecret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
-  const r = planGenerated({ manifest: only, env: "staging", deployed: ["fermata"], subjectPepper: pepper, ownerEmail: "owner@example.test", ownerTotpSecret, passphrase: "staging-passphrase-for-tests-only" });
+  const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: only, env: "staging", deployed: ["fermata"], subjectPepper: pepper, ownerEmail: "owner@example.test", ownerTotpSecret, passphrase: "staging-passphrase-for-tests-only" });
   assert.deepEqual(r.problems, []);
-  const { SIGN_IN_LINK_KEY: linkKey, OWNER_BACKUP_PEPPER: backupPepper, OWNER_TOTP_KEY: sealKey, ...rest } = r.put.fermata;
+  const { SIGN_IN_LINK_KEY: linkKey, OWNER_BACKUP_PEPPER: backupPepper, OWNER_TOTP_KEY: sealKey, BACKUP_SIGNING_KEY: signingKey, ...rest } = r.put.fermata;
   // FER-0012 (D-374): staging's is the bootstrap's too, never derived from the passphrase.
   assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test", OWNER_TOTP_SECRET: ownerTotpSecret });
+  assert.equal(JSON.parse(signingKey).kid.replace(/-[0-9a-f]{8}$/, ""), "fermata");
   assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
   assert.notEqual(linkKey, pepper);
   assert.equal(Buffer.from(backupPepper, "base64url").length, 32, "the backup code pepper is 32 random bytes");
   assert.equal(Buffer.from(sealKey, "base64url").length, 32, "the TOTP seal key is 32 random bytes");
   assert.equal(new Set([sealKey, backupPepper, linkKey, pepper]).size, 4, "four separate secrets (threat model B9)");
-  const missing = planGenerated({ manifest: only, env: "staging", deployed: ["fermata"], subjectPepper: pepper, passphrase: "staging-passphrase-for-tests-only" });
+  const missing = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: only, env: "staging", deployed: ["fermata"], subjectPepper: pepper, passphrase: "staging-passphrase-for-tests-only" });
   assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
   assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));
 });
