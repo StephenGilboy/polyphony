@@ -375,7 +375,9 @@ mod properties {
         fn any_listed_page_answers_by_slug_and_its_slot(
             revision in 1u64..50,
             take in any::<bool>(),
-            name in "[a-z][a-z0-9]{0,10}",
+            // At most nine digits: `page_json` puts the name in the Page's
+            // text, where ten in a row are refused as a phone number (D-51).
+            name in "[a-z][a-z0-9]{0,9}",
         ) {
             let d = draft(&name, revision);
             let slot = if take { SlotChoice::Take(Slot::Home) } else { SlotChoice::Keep };
