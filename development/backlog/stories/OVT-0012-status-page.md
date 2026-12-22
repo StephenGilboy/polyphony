@@ -34,6 +34,7 @@ acceptance:
   - "Given a Viewer who can see no live Motif, when /status is asked for, then it shows the gateway and pause lines and 'Nothing here is public yet.', and no list"
   - "the route table gains /status for Overture, and llms.txt lists it"
   - "a staging live scenario reads /status and finds every staging Motif the public Viewer can see"
+  - "the STATUS_PAGE flag is gone, and the spine and the notes link to /status"
 security:
   - "Given any status answer and live components (property test), when a Motif the Viewer can't see or that isn't live is added in any state, then status_summary's answer is unchanged"
   - "Given the public Viewer, when /status is rendered, then it holds no reason, manifest digest or history"
