@@ -78,7 +78,22 @@ describe("given Panels that show nothing", () => {
   });
 
   it("then a kind Overture has no renderer for is absent", () => {
-    expect(compose({ answer: planned([{ kind: "echo.wave", read: ANSWERED, value: {} }]) }).html).toBe(compose({}).html);
+    expect(compose({ answer: planned([{ kind: "echo.wave", read: ANSWERED, value: { lines: ["A wave"] } }]) }).html).toBe(compose({}).html);
+  });
+
+  it("then a kept Panel Cadence gave no result for shows its note, not nothing", () => {
+    const answer = planned([latest]);
+    if (answer.type !== "planned") throw new Error("not planned");
+    const p = compose({ answer: { ...answer, panels: [] } });
+    expect(p.degraded).toBe(true);
+    expect(p.md).toContain("Latest can't load right now.");
+  });
+
+  it("security: then a Motif's name is escaped like any other text", () => {
+    const kinds = new Map([["fugue.latest", { heading: "Latest", motif: "<b>*x*</b>", missing: "", empty: "", blocks: () => [{ kind: "paragraph", inline: [{ kind: "text", text: "w" }] } as const] }]]);
+    const p = compose({ answer: planned([latest]), kinds });
+    expect(p.html).toContain("From &lt;b&gt;*x*&lt;/b&gt;.");
+    expect(p.md).toContain("From \\<b\\>\\*x\\*\\</b\\>.");
   });
 
   it("then a path Page the plan can't find is not found", () => {
