@@ -56,7 +56,11 @@ repo_copy() {
     done
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
-        (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
+        # Not target/gate/local: a local gate running this suite writes its
+        # log there, and tar fails on a folder that changes as it reads it
+        # (FU-862). Listed by name: GNU tar and macOS's bsdtar anchor an
+        # --exclude pattern differently, so none leaves out just this folder.
+        (cd "$ROOT/target" && find gate -mindepth 1 -maxdepth 1 ! -name local -print0 | tar --null -T - -cf -) | (cd "$dest/target" && tar --no-same-owner -xf -)
     fi
     commit_all "$dest" "base"
 }
@@ -1554,6 +1558,47 @@ given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data() {
     [[ ! -e "$ws/target/advisories" ]] || fail "a scratch copy carries target/advisories"
 }
 
+given_a_local_gate_writing_its_run_log_when_a_scratch_copy_is_made_then_only_that_log_is_left_out() {
+    local fx="$SCRATCH/running" ws="$SCRATCH/copy-running" writer rc=0 want got
+    given "a repo with the gate's fetched tools, and a local gate writing its run log and record in target/gate/local (FU-862)"
+    mkdir -p "$fx/edge" "$fx/target/gate/bin/local" "$fx/target/gate/dl" "$fx/target/gate/providers/gate/local" "$fx/target/gate/local"
+    printf 'target/\n' >"$fx/.gitignore"
+    printf 'pinned\n' >"$fx/target/gate/pinset"
+    # Fetched files whose paths look like the run log's must still be copied.
+    local f
+    for f in bin/tool bin/local/tool dl/local providers/gate/local/provider.zip; do printf '%s\n' "$f" >"$fx/target/gate/$f"; done
+    (cd "$fx" && git init -q -b main)
+    # Enough old logs that a copy of the folder can't end between two writes.
+    (cd "$fx/target/gate/local" && seq -f 'old-%g.log' 2000 | xargs touch)
+    # What lib/local_gate.py does while a gate runs, without its pauses:
+    # append to the log, replace current.json.
+    (
+        cd "$fx/target/gate/local"
+        while :; do
+            echo line >>run.log
+            echo '{}' >current.tmp
+            mv current.tmp current.json
+        done
+    ) &
+    writer=$!
+    when "a scenario makes its scratch copy"
+    # In a subshell with set -e, as a scenario calls it, not in a condition.
+    set +e
+    (set -e; ROOT="$fx"; repo_copy "$ws")
+    rc=$?
+    set -e
+    kill "$writer"
+    wait "$writer" 2>/dev/null || true
+    then_ "the copy succeeds"
+    ((rc == 0)) || fail "the scratch copy failed (exit $rc) while a gate was writing its log"
+    then_ "it holds every other file under target/gate, and nothing of the run"
+    want="$(cd "$fx/target/gate" && find . -path ./local -prune -o -type f -print | sort)"
+    got="$(cd "$ws/target/gate" && find . -type f | sort)"
+    [[ "$(wc -l <<<"$want")" -eq 5 ]] || fail "the fixture lost a file: $want"
+    [[ "$got" == "$want" ]] || fail "the copy differs: $(diff <(echo "$want") <(echo "$got") | head -5)"
+    [[ ! -e "$ws/target/gate/local" ]] || fail "the copy carries target/gate/local"
+}
+
 # ------------------------------------------------------------- CTR-0003
 
 security_given_a_tools_table_where_a_tool_lacks_a_platform_row_when_fetching_then_tools_fails_naming_it() {
@@ -2385,6 +2430,7 @@ scenarios=(
     given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first
     given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform
     given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data
+    given_a_local_gate_writing_its_run_log_when_a_scratch_copy_is_made_then_only_that_log_is_left_out
     given_the_a11y_pause_when_the_browsers_and_a11y_steps_run_then_they_do_nothing_and_say_why
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
     given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes
