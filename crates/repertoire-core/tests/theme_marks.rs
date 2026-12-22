@@ -3,6 +3,7 @@
 //! published Lesson and in no config, with the close ones, and one that no
 //! public Lesson has yet.
 
+use proptest::prelude::*;
 use repertoire_core::{
     Audience, ClientLabel, Date, FlagInput, LessonId, NetInput, ProposalRef, Record,
     RepertoireConfig, StoredProposal, Theme, ThemesInUse, approval_form, check_config,
@@ -102,12 +103,14 @@ fn given_a_new_theme_then_the_form_marks_it_under_the_themes_with_the_close_ones
 }
 
 #[test]
-fn given_a_new_theme_with_nothing_close_then_the_empty_part_is_left_out() {
+fn given_a_new_theme_with_nothing_close_then_the_form_says_so() {
     let m = message(
         &[&stored(&["deploys"], "public", 1)],
         ThemesInUse::default(),
     );
-    assert!(m.contains("\nNew Theme: deploys. Publishing this Lesson adds it to the list."));
+    assert!(m.contains(
+        "\nNew Theme: deploys (none close). Publishing this Lesson adds it to the list."
+    ));
 }
 
 #[test]
@@ -168,7 +171,7 @@ fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said
     let form = approval_form(&ours(), &[&s], &[], ThemesInUse::default())
         .unwrap_or_else(|e| unreachable!("a form: {e:?}"));
     assert!(form.items[0].security_change);
-    assert!(form.message.contains("\nNew Theme: deploys."));
+    assert!(form.message.contains("\nNew Theme: deploys (none close)."));
     assert!(!form.message.contains(LIMIT));
 }
 
@@ -200,7 +203,7 @@ fn given_a_theme_known_since_the_form_was_made_then_the_stored_bytes_and_their_h
         all: &used,
         public: &used,
     };
-    let hash = |t| approval_form(&ours(), &[&s], &[], t).map(|f| f.items[0].stored_sha256);
+    let hash = |t| approval_form(&ours(), &[&s], &[], t).map(|f| f.items[0].stored_sha256.clone());
     assert_eq!(hash(ThemesInUse::default()), hash(known));
 }
 
@@ -246,4 +249,23 @@ fn given_a_lesson_to_widen_then_the_form_names_its_themes_no_public_lesson_has()
         "a configured Theme is listed to everyone already"
     );
     assert!(!widen(&themes(&["deploys", "hosting"])).contains("Not on any public"));
+}
+
+proptest! {
+    /// The Worker tests at import, without Themes in use, that a Proposal can
+    /// be shown in a form, so no mark may break the form's link check later.
+    #[test]
+    fn no_mark_ever_reads_as_a_link(
+        own in "(www|data|mailto|file|tel|[a-z]{1,4})(-(www|data|[a-z0-9]{1,3}))?",
+        other in "(www|data|mailto|file|tel|[a-z]{1,4})(-(www|data|[a-z0-9]{1,3}))?",
+        used in prop::collection::btree_set("(www|data|file|[a-z]{1,4})(-www)?", 0..4),
+    ) {
+        let used: Vec<&str> = used.iter().map(String::as_str).collect();
+        let used = themes(&used);
+        let list = [stored(&[&own], "public", 1), stored(&[&other], "owner", 2)];
+        for public in [&used[..], &[]] {
+            let in_use = ThemesInUse { all: &used, public };
+            prop_assert!(approval_form(&ours(), &[&list[0], &list[1]], &[], in_use).is_ok());
+        }
+    }
 }

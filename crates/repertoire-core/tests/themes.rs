@@ -132,7 +132,8 @@ mod new_ones {
             ("caching", "hashing"),
             ("logging", "login"),
             ("v10", "v100"),
-            ("ci-cost", "cd-speed"),
+            ("ci-cost", "ci-speed"),
+            ("model", "modal"),
         ] {
             assert!(!pair(a, b), "{a}/{b}");
         }
@@ -282,7 +283,8 @@ mod new_ones {
         /// A Theme is always close to itself, however odd its spelling.
         #[test]
         fn a_theme_is_close_to_itself(theme in "[a-z0-9]([a-z0-9-]{0,12}[a-z0-9])?") {
-            prop_assert_eq!(close(&theme, &themes(&[&theme])), vec![theme.as_str()]);
+            let list = themes(&[&theme]);
+            prop_assert_eq!(close(&theme, &list), vec![theme.as_str()]);
         }
     }
 }
