@@ -4,7 +4,7 @@
 // the binding and stored with storeRecord, on real D1.
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_AUDIENCE_SET, TOOL_SEARCH, TOOL_THEMES, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
-import { USED_THEMES_CAP } from "../src/shell/storage.ts";
+import { RepertoireStore, USED_THEMES_CAP } from "../src/shell/storage.ts";
 import { CHAT, DB, OWNER, VISITOR, body, call, curate, lesson, reset, store, textOf } from "./fixtures/world.ts";
 
 beforeEach(reset);
@@ -70,6 +70,33 @@ describe("security: a hidden Lesson's Themes (D-352, B24)", () => {
     }
     expect(await answers()).toEqual(before);
     expect(await listed(OWNER)).toEqual(["testing", "hidden-topic", "merging", "ci", "security-checks"]);
+  });
+
+  it("given many Themes on hidden Lessons, when a Visitor lists Themes, then D1 reads no more rows than without them", async () => {
+    let read = -1;
+    const counting = {
+      prepare: (sql: string) => ({
+        bind: (...values: unknown[]) => ({
+          all: async () => {
+            const result = await DB.prepare(sql).bind(...values).all();
+            read = result.meta.rows_read;
+            return result;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    const rowsRead = async () => {
+      expect(await new RepertoireStore(counting).usedThemes(["public"])).toEqual(["testing"]);
+      return read;
+    };
+    await lesson({ n: 100, audience: "public", themes: ["testing"] });
+    const before = await rowsRead();
+    expect(before).toBeGreaterThan(0);
+    for (const [i, audience] of HIDDEN.entries()) {
+      const l = await lesson({ n: i + 1, audience, themes: ["merging"] });
+      for (let t = 0; t < 20; t += 1) await tag(l.id, `hidden-${t}`);
+    }
+    expect(await rowsRead()).toBe(before);
   });
 
   it("given a public Lesson narrowed to the Owner, then its Theme leaves a Visitor's list at the next call and stays on the Owner's", async () => {
