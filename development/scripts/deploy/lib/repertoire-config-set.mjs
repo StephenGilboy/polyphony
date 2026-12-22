@@ -1,25 +1,31 @@
 #!/usr/bin/env node
 // REP-0007 PR 1: the Owner's one step for Repertoire's Library config. A
 // GitHub secret can't be read back, so this script judges the config from a
-// file on the Owner's machine and sets the staging environment's
+// file on the Owner's machine and sets the environment's
 // POLYPHONY_REPERTOIRE_CONFIG secret itself, only when nothing is wrong.
+// staging's (REP-0007) and production's (REP-0010, D-400).
 //
 // Pre-flight first, read-only, every gap in one list: gh found and logged
 // in, the repository known, the environment there, POLYPHONY_CONTENT_LICENCE
 // readable in it (the deploy composes the config's content_licence from it),
-// the file readable, Repertoire's loader built. Then the config, composed
-// exactly as the deploy composes it and judged by the same
-// readRepertoireConfig (Repertoire's own loader, and staging's seed
-// vocabulary). Every problem names a member and a rule, never a value; the
+// the file outside every git checkout, this repository's or another's (it
+// holds private terms, so it must not be one `git add` from a commit) and
+// readable, Repertoire's loader built. Then the config, composed exactly
+// as the deploy composes it and judged by the same
+// readRepertoireConfig (Repertoire's own loader, staging's seed vocabulary,
+// production's need for private terms). A term under three characters gets a
+// warning, by position. Every problem names a member and a rule, never a value; the
 // value goes to `gh secret set` on stdin only, never in an argument or a
 // line printed. --check judges and sets nothing.
 // Exit 0 when sound (and set, without --check), 1 on any gap, 2 on usage.
 // Usage: repertoire-config-set.mjs <environment> <file> [--check] [--repo <owner/name>]
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
 
-export const USAGE = "usage: repertoire-config-set.sh <staging> <file> [--check] [--repo <owner/name>]";
+export const USAGE = "usage: repertoire-config-set.sh <staging|production> <file> [--check] [--repo <owner/name>]";
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** argv -> { env, file, check, repo } or { usage: message }. */
@@ -37,18 +43,51 @@ export function parseArgs(argv) {
   }
   if (pos.length !== 2) return { usage: USAGE };
   [out.env, out.file] = pos;
-  if (!REPERTOIRE_CONFIG_ENVIRONMENTS.includes(out.env)) return { usage: `${USAGE}\nonly ${REPERTOIRE_CONFIG_ENVIRONMENTS.join(", ")}'s Library config is wired; production's comes with REP-0010` };
+  if (!REPERTOIRE_CONFIG_ENVIRONMENTS.includes(out.env)) return { usage: USAGE };
   return out;
+}
+
+/** Whether dir holds a .git entry: a folder in a clone, a file in a worktree. One that can't be looked at counts as there. */
+function holdsGit(dir) {
+  try {
+    lstatSync(join(dir, ".git"));
+    return true;
+  } catch (e) {
+    return e.code !== "ENOENT";
+  }
+}
+
+/**
+ * Whether file, symlinks followed, is somewhere it could be committed: under
+ * root (this script's own checkout), or under any folder that holds a .git
+ * entry, so in any clone or worktree of any repository. It asks the disk, not
+ * git, so a git that fails can't let a file through. realpathSync.native
+ * gives the name as the disk spells it, since a Mac's paths ignore case. A
+ * file that can't be resolved is false: reading it fails next, and says so.
+ */
+export function insideCheckout(file, root) {
+  let real;
+  try {
+    real = realpathSync.native(file);
+  } catch {
+    return false;
+  }
+  const own = realpathSync.native(root);
+  for (let dir = dirname(real); ; dir = dirname(dir)) {
+    if (dir === own || holdsGit(dir)) return true;
+    if (dir === dirname(dir)) return false;
+  }
 }
 
 /**
  * The whole run with its outside world passed in (tests give fakes):
  * gh(args, input?) -> { status, stdout, stderr }; readFile(path) -> text
- * (throws when unreadable); loaderBuilt: Repertoire's WASM is there; repo:
+ * (throws when unreadable); inCheckout(path) -> whether it is inside a
+ * git checkout; loaderBuilt: Repertoire's WASM is there; repo:
  * the default repository, or undefined. Returns { code, lines }; lines are
  * what to print, never a value.
  */
-export function runSet({ argv, gh, readFile, loaderBuilt, repo: defaultRepo, seedVocabulary = stagingSeedVocabulary }) {
+export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defaultRepo, seedVocabulary = stagingSeedVocabulary }) {
   const args = parseArgs(argv);
   if (args.usage) return { code: 2, lines: [args.usage] };
   const { env, file, check } = args;
@@ -73,23 +112,27 @@ export function runSet({ argv, gh, readFile, loaderBuilt, repo: defaultRepo, see
     }
   }
   let text;
-  try {
-    text = readFile(file);
-  } catch {
-    gaps.push(`the config file can't be read (${file})`);
+  if (inCheckout(file)) gaps.push(`the config file is inside a git checkout (a folder above it holds .git), where it could be committed; move it somewhere no repository covers (${file})`);
+  else {
+    try {
+      text = readFile(file);
+    } catch {
+      gaps.push(`the config file can't be read (${file})`);
+    }
   }
   if (!loaderBuilt) gaps.push("Repertoire's config loader isn't built (development/scripts/check.sh --only fetch --only tools --only edge-wasm)");
   if (gaps.length) return report(gaps, "nothing was set");
   // The deploy composes content_licence in, so the check composes it here too.
   const raw = text.replace(/\r?\n$/, "");
-  const r = readRepertoireConfig(raw, { contentLicence: licence }, env, { required: seedVocabulary() });
+  const r = readRepertoireConfig(raw, { contentLicence: licence }, env, env === "staging" ? { required: seedVocabulary() } : {});
   if (!r.ok) return report(r.reasons.map((g) => `${env}: ${g}`), "nothing was set");
-  if (check) return { code: 0, lines: [`repertoire-config-set: ${env}'s Library config is sound (--check: nothing set)`] };
+  const warnings = shortPrivateTerms(raw).map((i) => `repertoire-config-set: warning: private_terms[${i}] is under three characters; it would refuse most Lessons and turn every match in the deploy's log into ***. Prefer whole names`);
+  if (check) return { code: 0, lines: [...warnings, `repertoire-config-set: ${env}'s Library config is sound (--check: nothing set)`] };
   // Stored as one line: the deploy (like GitHub's runner) masks each line of a secret, so an indented file
-  // would mask every `{` and `}` in staging's log (code review round 1). Judged sound above, so it parses.
+  // would mask every `{` and `}` in the deploy's log (code review round 1). Judged sound above, so it parses.
   const s = gh(["secret", "set", REPERTOIRE_CONFIG_VAR, "--repo", repo, "--env", env], JSON.stringify(JSON.parse(raw)));
   if (s.status !== 0) return report([`gh secret set ${REPERTOIRE_CONFIG_VAR} --env ${env} failed${httpStatus(s.stderr)}`], "it may not be set; run this again");
-  return { code: 0, lines: [`repertoire-config-set: ${env}'s Library config is sound; ${REPERTOIRE_CONFIG_VAR} is set in ${env}`] };
+  return { code: 0, lines: [...warnings, `repertoire-config-set: ${env}'s Library config is sound; ${REPERTOIRE_CONFIG_VAR} is set in ${env}`] };
 }
 
 /** gh's HTTP status alone (never the rest of its stderr, which could echo input): " (HTTP 403)", or "". */
@@ -117,6 +160,7 @@ if (import.meta.main) {
     const r = spawnSync("gh", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
     return { status: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
   };
+  const root = fileURLToPath(new URL("../../../../", import.meta.url));
   const loaderBuilt = (() => {
     try {
       readFileSync(new URL("../../../../edge/packages/repertoire/wasm/repertoire_wasm_bg.wasm", import.meta.url));
@@ -125,7 +169,7 @@ if (import.meta.main) {
       return false;
     }
   })();
-  const r = runSet({ argv: process.argv.slice(2), gh, readFile: (f) => readFileSync(f, "utf8"), loaderBuilt, repo: process.env.GITHUB_REPOSITORY || repoFromGit() });
+  const r = runSet({ argv: process.argv.slice(2), gh, readFile: (f) => readFileSync(f, "utf8"), inCheckout: (f) => insideCheckout(f, root), loaderBuilt, repo: process.env.GITHUB_REPOSITORY || repoFromGit() });
   for (const l of r.lines) (r.code === 0 ? console.log : console.error)(l);
   process.exit(r.code);
 }
