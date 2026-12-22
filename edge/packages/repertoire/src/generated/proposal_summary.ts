@@ -31,8 +31,14 @@ export interface ProposalSummary {
         label: string;
       };
   /**
-   * Up to three published Lessons it may repeat, as the Worker found
-   * them with `duplicate_words` (REP-0005), in that order.
+   * The rest of the Lessons found, in that order: the closest in the
+   * library, with too little in common to call duplicates.
+   */
+  closest_lessons: LessonId[];
+  /**
+   * The published Lessons it likely repeats: of the up to three the
+   * Worker found with `duplicate_words`, those that share enough of its
+   * telling words (FU-865), in the order found.
    */
   likely_duplicates: LessonId[];
   /**

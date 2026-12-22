@@ -42,7 +42,16 @@ pub struct LessonsAnswer {
 /// At most [`MAX_RECORDS_PER_CALL`]; each read by `read_record`, one id
 /// once, and none synthetic in production (D-349).
 pub(crate) fn records(text: &str, env: Environment) -> Result<Vec<Record>, BindingError> {
-    stored_list(text, "records", MAX_RECORD_BYTES, env, |b| {
+    records_as(text, "records", env)
+}
+
+/// [`records`] for a list passed as `argument`, in the order given.
+pub(crate) fn records_as(
+    text: &str,
+    argument: &str,
+    env: Environment,
+) -> Result<Vec<Record>, BindingError> {
+    stored_list(text, argument, MAX_RECORD_BYTES, env, |b| {
         read_record(b).ok().map(|r| (r.id(), r))
     })
 }

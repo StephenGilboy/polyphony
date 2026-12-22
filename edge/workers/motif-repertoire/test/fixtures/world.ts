@@ -98,6 +98,7 @@ export async function proposalRows(): Promise<{ reference: string; state: string
 export type ImportSpec = {
   readonly title?: string;
   readonly learned?: string;
+  readonly applies?: string;
   readonly themes?: readonly string[];
   readonly happened?: string;
   readonly audience?: string;
@@ -111,7 +112,7 @@ export function importText(spec: ImportSpec = {}): string {
     title: spec.title ?? "Record a baseline before removing a check",
     what_happened: spec.happened ?? "The local gate took 40 minutes.",
     what_we_learned: spec.learned ?? "Record a baseline first.",
-    applies_when: "when a check is about to be removed",
+    applies_when: spec.applies ?? "when a check is about to be removed",
     themes: spec.themes ?? ["ci"],
     basis: "measured",
     evidence: [],

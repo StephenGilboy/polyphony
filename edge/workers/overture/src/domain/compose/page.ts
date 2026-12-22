@@ -9,9 +9,12 @@
 // because the package loads its WASM as it is imported and the page
 // registry, which imports this, also runs outside Workers.
 import type { MotifState, PagePlan, PanelOn, PanelOutcome, PanelOutcomeInput, PlanItem, ReadResult, ViewerTier } from "@polyphony/counterpoint";
+import type { SiteLink } from "../config.ts";
 import type { Block, PageAssets, PageView, Section } from "../home.ts";
 import { asOf } from "./as-of.ts";
-import { type SpineFlags, type SpinePart, connectSection, placedPart, siteFooter } from "./spine.ts";
+import { type Piece, cut } from "./sections.ts";
+import { type SpineFlags, type SpinePart, connectSection, placedPart, siteFooter, siteLinks } from "./spine.ts";
+import type { TextItem } from "./text.ts";
 
 /** One Panel kind as Overture shows it. */
 export interface PanelKind {
@@ -41,6 +44,12 @@ export interface PageHead {
 export interface OwnSection {
   readonly origin: Origin;
   readonly section: Section;
+}
+
+/** One run of a Page's own words, between its Panels: the composer cuts it into sections (sections.ts). */
+export interface OwnText {
+  readonly origin: Origin;
+  readonly items: readonly TextItem[];
 }
 
 /** What Cadence's page read got for one kept Panel: `section` is the plan's number for it. */
@@ -79,7 +88,9 @@ export interface PageInput {
   readonly assets: PageAssets;
   readonly flags: SpineFlags;
   readonly head: PageHead;
-  readonly own: readonly OwnSection[];
+  readonly own: readonly (OwnSection | OwnText)[];
+  /** SITE_LINKS: `/` shows them whatever its words come from (D-383). */
+  readonly links: readonly SiteLink[];
   readonly answer: PageAnswer;
   readonly kinds: ReadonlyMap<string, PanelKind>;
   /** By Copy key. */
@@ -106,7 +117,7 @@ export type ComposedPage =
     };
 
 /** What the page's middle holds, before it is numbered. */
-type Part = { readonly part: "own"; readonly section: Section } | { readonly part: "spine"; readonly kind: SpinePart } | { readonly part: "panel"; readonly heading: string; readonly noted: string | null; readonly blocks: readonly Block[] };
+type Part = { readonly part: "own"; readonly piece: Piece } | { readonly part: "spine"; readonly kind: SpinePart } | { readonly part: "panel"; readonly heading: string; readonly noted: string | null; readonly blocks: readonly Block[] };
 
 export function composePage(input: PageInput): ComposedPage {
   const { answer, flags } = input;
@@ -116,14 +127,22 @@ export function composePage(input: PageInput): ComposedPage {
   const general = answer.type === "unknown" || answer.type === "unplanned";
   // A Motif's words need this request's leave: Lockdown off. The caller passes them only if their Motif isn't Disabled.
   const shown = (origin: Origin) => origin === "config" || answer.type === "planned" || answer.type === "unplanned";
-  const parts = answer.type === "planned" ? planned(input, answer) : input.own.filter((o) => shown(o.origin)).map((o): Part => ({ part: "own", section: o.section }));
+  const parts = answer.type === "planned" ? planned(input, answer) : input.own.filter((o) => shown(o.origin)).map(ownPart);
   const placed = new Set(parts.flatMap((p) => (p.part === "spine" ? [p.kind] : [])));
   const connect = connectSection(input.mcpUrl, flags, paused, placed);
   const head: PageHead = shown(input.head.origin) ? input.head : { origin: "config", title: input.siteName, heading: input.siteName, blocks: [] };
 
-  const middle = numbered(parts, input);
-  const first: Section = { id: "intro", level: 1, heading: head.heading, place: "main", blocks: general ? [...head.blocks, missing(GENERAL_LINE, flags)] : head.blocks };
-  const rest = connect === null ? middle : input.place === "home" ? [connect, ...middle] : [...middle, connect];
+  // The last step, over what shows: a Panel left out has no part here to leave a trace of.
+  const { intro, sections } = cut(numbered(parts, input));
+  const first: Section = {
+    id: "intro",
+    level: 1,
+    heading: head.heading,
+    place: "main",
+    blocks: [...head.blocks, ...intro, ...(input.place === "home" ? siteLinks(input.links) : []), ...(general ? [missing(GENERAL_LINE, flags)] : [])],
+    ...(head.origin === "motif" ? { byMotif: true as const } : {}),
+  };
+  const rest = connect === null ? sections : input.place === "home" ? [connect, ...sections] : [...sections, connect];
   const reasons = [...new Set(parts.flatMap((p) => (p.part === "panel" && p.noted !== null ? [p.noted] : [])))];
   const contentGone = paused || !shown(input.head.origin) || input.own.some((o) => !shown(o.origin));
   return {
@@ -151,6 +170,8 @@ const missing = (text: string, flags: SpineFlags): Block => ({
   inline: flags.statusPage ? [{ kind: "text", text: `${text} ` }, { kind: "page", label: "See status.", path: "/status" }] : [{ kind: "text", text }],
 });
 
+const ownPart = (o: OwnSection | OwnText): Part => ({ part: "own", piece: "section" in o ? { section: o.section } : { text: o.items } });
+
 type Planned = Extract<PageAnswer, { type: "planned" }>;
 
 function planned(input: PageInput, answer: Planned): Part[] {
@@ -159,7 +180,7 @@ function planned(input: PageInput, answer: Planned): Part[] {
   return items.flatMap((item): Part[] => {
     if (item.type === "own") {
       const own = input.own[item.own];
-      return own === undefined ? [] : [{ part: "own", section: own.section }];
+      return own === undefined ? [] : [ownPart(own)];
     }
     if (item.kind === "site.mcp_url" || item.kind === "site.chat") {
       if (seen.has(item.kind)) return [];
@@ -215,17 +236,17 @@ function panel(input: PageInput, answer: Planned, item: Extract<PlanItem, { type
   }
 }
 
-/** The page's middle as sections: Panels that show something are numbered 1 to n, so no id or landmark skips where one was left out. */
-function numbered(parts: readonly Part[], input: PageInput): Section[] {
+/** The page's middle, ready to cut: Panels that show something are numbered 1 to n, so no id or landmark skips where one was left out. */
+function numbered(parts: readonly Part[], input: PageInput): Piece[] {
   let n = 0;
-  return parts.map((p): Section => {
+  return parts.map((p): Piece => {
     switch (p.part) {
       case "own":
-        return p.section;
+        return p.piece;
       case "spine":
-        return placedPart(p.kind, input.mcpUrl, input.flags);
+        return { section: placedPart(p.kind, input.mcpUrl, input.flags) };
       case "panel":
-        return { id: `panel-${++n}`, level: 2, heading: p.heading, place: "main", blocks: p.blocks };
+        return { section: { id: `panel-${++n}`, level: 2, heading: p.heading, place: "main", blocks: p.blocks } };
     }
   });
 }

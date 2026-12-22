@@ -232,6 +232,10 @@ for p in "${foreign[@]}"; do
     done < <(merged_pulls_of "$p")
 done
 
+# The notes main already holds at the merge base: an APPROVE in them reviewed
+# an earlier PR of the chain, never this one (FU-863).
+git show "$merge_base:$notes_rel" >"$facts/main-notes.md" 2>/dev/null || rm -f "$facts/main-notes.md"
+
 # The PR's own commits (none of the merged bases'), oldest first, and the
 # one that added the latest Code review APPROVE, with its verdict line.
 own=()
@@ -338,6 +342,7 @@ while read -r sha parents; do
     mkdir -p "$d"
     printf '%s\n' "$sha" >"$d/sha"
     if ((${#ps[@]} > 1)); then
+        : >"$d/merge"
         for p in "${ps[@]:1}"; do
             git merge-base --is-ancestor "$p" "$base_tip" || ((stacked_ok)) || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
         done
@@ -416,6 +421,9 @@ if [[ -f "$facts/frozen-story.md" ]]; then
     scope_args=(--story-file "$facts/frozen-story.md" --story-id "$id" --story-path "$story_rel")
     [[ ! -f "$work/base-readiness.md" ]] || scope_args+=(--base-readiness "$work/base-readiness.md")
     [[ ! -f "$work/head-readiness.md" ]] || scope_args+=(--head-readiness "$work/head-readiness.md")
+    # Files the story's paths gained after the work began pass only when the
+    # Code review APPROVE names them (FU-863), judged on that commit's story.
+    [[ ! -f "$facts/reviewed-story.md" ]] || scope_args+=(--reviewed-story-file "$facts/reviewed-story.md" --late-files "$facts/late-files")
     scope_out="$("${PY[@]}" "$SCRIPTS/changed-scope.py" "${scope_args[@]}" <"$facts/changed")" && rc=0 || rc=$?
     ((rc <= 1)) || refuse "the scope check failed to run"
     ((rc == 0)) || [[ -n "$scope_out" ]] || refuse "the scope check failed without naming a problem"

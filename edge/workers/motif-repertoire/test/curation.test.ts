@@ -10,7 +10,7 @@ import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, 
 
 beforeEach(reset);
 
-type Summary = { reference: string; themes: string[]; basis: string; source_label: string; client: { kind: string; label: string }; proposed: string; security_change: boolean; likely_duplicates: string[] };
+type Summary = { reference: string; themes: string[]; basis: string; source_label: string; client: { kind: string; label: string }; proposed: string; security_change: boolean; likely_duplicates: string[]; closest_lessons: string[] };
 
 const NOT_OPEN = { kind: "err", code: "not_found", message: "no open Proposal with that reference" };
 
@@ -128,6 +128,17 @@ describe("repertoire.import", () => {
     for (const id of s?.likely_duplicates ?? []) expect([owners.id, ...pub.map((l) => l.id)]).toContain(id);
   });
 
+  it("given a Lesson about something else that shares one search word, then it is a closest Lesson, never a likely duplicate, at import and in the list (FU-865)", async () => {
+    const same = await lesson({ n: 1, audience: "public", title: "Write the answer first", learned: "Write each expected answer down." });
+    const other = await lesson({ n: 2, audience: "owner", title: "Run the slow checks daily", learned: "Slow suites cost merges." });
+    const [s] = await imported([importText({ title: "Write each expected answer before a run", learned: "Expected answers come first.", applies: "when a person runs a trial", themes: ["ci"] })]);
+    expect(s?.likely_duplicates).toEqual([same.id]);
+    expect(s?.closest_lessons).toEqual([other.id]);
+    const [listed] = body<{ open: Summary[] }>(await curate(TOOL_PROPOSALS, {})).open;
+    expect(listed?.likely_duplicates).toEqual([same.id]);
+    expect(listed?.closest_lessons).toEqual([other.id]);
+  });
+
   it("flags a Proposal touching a security control: its security-change flag is the core's", async () => {
     const [s] = await imported([importText({ themes: ["security-checks"] })]);
     expect(s?.security_change).toBe(true);
@@ -149,6 +160,17 @@ describe("repertoire.proposals", () => {
     expect(byRef[made[0]?.reference ?? ""]?.likely_duplicates).toEqual([dup.id]);
     expect(byRef[made[1]?.reference ?? ""]?.security_change).toBe(true);
     for (const words of ["Baseline the local gate", "Security review", "40 minutes", "Record a baseline", "Worth a look"]) expect(textOf(r)).not.toContain(words);
+  });
+
+  it("given a Lesson withdrawn since the import, then the list names it neither as a likely duplicate nor as a closest Lesson", async () => {
+    const stays = await lesson({ n: 1, audience: "public", title: "Baseline the local gate" });
+    const goes = await lesson({ n: 2, audience: "public", title: "Baseline the local gate" });
+    const [s] = await imported([importText({ title: "Baseline the local gate" })]);
+    expect(s?.likely_duplicates).toEqual([stays.id, goes.id]);
+    await withdrawn(goes);
+    const [listed] = body<{ open: Summary[] }>(await curate(TOOL_PROPOSALS, {})).open;
+    expect(listed?.likely_duplicates).toEqual([stays.id]);
+    expect(listed?.closest_lessons).toEqual([]);
   });
 
   it("leaves out declined and approved Proposals", async () => {

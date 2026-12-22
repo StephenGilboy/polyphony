@@ -2,7 +2,8 @@
 """Which changed paths a story may touch (PLAT-0004).
 
 Usage: changed-scope.py --story-file FILE --story-id ID [--story-path PATH]
-           [--base-readiness FILE --head-readiness FILE] < changed-paths
+           [--base-readiness FILE --head-readiness FILE]
+           [--reviewed-story-file FILE --late-files FILE] < changed-paths
 
 --story-path names the story's file on main: then only that story file is
 the story's own, not any other stories/<ID>-*.md.
@@ -21,6 +22,11 @@ and PR notes files, followups.md, any decision or follow-up entry file
 only its generated block differs, and Cargo.lock when a Cargo.toml in scope
 changed. Paths holding glob characters or a newline, or not UTF-8, are
 violations: something downstream might read them as globs.
+
+--story-file is the story frozen before the first code commit. A path that only
+the story as reviewed (--reviewed-story-file) covers was added late (FU-863): it
+passes when the reviewer named it, exactly, in --late-files (one path a line)
+and it is not one only the Owner merges (merge_lane.OWNER_PATHS).
 
 Python stdlib only; the frontmatter reader and glob checks come from
 backlog-lint.py, loaded by path (`python3 -I` leaves this folder off
@@ -46,19 +52,21 @@ ENTRY_FILE = re.compile(r"(?:requirements/decisions/D|development/backlog/follow
 READINESS = "development/backlog/readiness.md"
 BEGIN_PREFIX = "<!-- backlog-lint:begin"
 END_PREFIX = "<!-- backlog-lint:end"
+OUTSIDE = "outside the story's paths"
 GLOB_CHARS = set("*?[]{}\\\n")
 
 
-def _lint():
-    spec = importlib.util.spec_from_file_location("backlog_lint", HERE / "backlog-lint.py")
+def _load(name: str, rel: str):
+    spec = importlib.util.spec_from_file_location(name, HERE / rel)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["backlog_lint"] = mod
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
-LINT = _lint()
+LINT = _load("backlog_lint", "backlog-lint.py")
+LANE = _load("merge_lane", "lib/merge_lane.py")
 
 
 def _seg_match(pattern: str, text: str) -> bool:
@@ -139,8 +147,33 @@ def scope_violations(
             (c == "Cargo.toml" or c.endswith("/Cargo.toml")) and any(matches(c, g) for g in globs) for c in changed
         ):
             continue
-        out.append(f"{p}: outside the story's paths")
+        out.append(f"{p}: {OUTSIDE}")
     return out
+
+
+def late_violation(path: str, allowed: list[str]) -> str | None:
+    """Why a path the story gained after the work began is refused, or None
+    when the Code review APPROVE allows it (FU-863)."""
+    if LANE.owner_paths([path]):
+        return f"{path}: added to the story's paths after the work began, and only the Owner merges it, whatever the review says"
+    if path not in allowed:
+        return (
+            f"{path}: added to the story's paths after the work began, and the Code review APPROVE does not name it "
+            "under `#### Late files`; ask for another Code review round"
+        )
+    return None
+
+
+def _globs(story_file: str) -> tuple[list[str], list[str]]:
+    """The story's `paths:` and the problems that make them unusable."""
+    try:
+        fm = LINT.read_frontmatter(Path(story_file).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, LINT.ReadError) as e:
+        return [], [f"{story_file}: cannot read the story: {e}"]
+    globs = list(fm.fields.get("paths") or ())
+    if not globs:
+        return [], [f"{story_file}: the story has no paths:"]
+    return globs, [f"story paths: {g!r} is refused: {LINT.glob_problem(g)}" for g in globs if LINT.glob_problem(g)]
 
 
 def main(argv: list[str]) -> int:
@@ -150,21 +183,13 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--base-readiness")
     ap.add_argument("--head-readiness")
     ap.add_argument("--story-path")
+    ap.add_argument("--reviewed-story-file")
+    ap.add_argument("--late-files")
     try:
         args = ap.parse_args(argv[1:])
     except SystemExit:
         return 2
-    try:
-        story = Path(args.story_file).read_text(encoding="utf-8")
-        fm = LINT.read_frontmatter(story)
-    except (OSError, UnicodeDecodeError, LINT.ReadError) as e:
-        print(f"{args.story_file}: cannot read the story: {e}")
-        return 1
-    globs = list(fm.fields.get("paths") or ())
-    if not globs:
-        print(f"{args.story_file}: the story has no paths:")
-        return 1
-    bad = [f"story paths: {g!r} is refused: {LINT.glob_problem(g)}" for g in globs if LINT.glob_problem(g)]
+    globs, bad = _globs(args.story_file)
     if bad:
         print("\n".join(bad))
         return 1
@@ -177,7 +202,21 @@ def main(argv: list[str]) -> int:
 
     raw = sys.stdin.buffer.read()
     changed = [b.decode("utf-8", "replace") for b in raw.split(b"\0") if b]
-    problems = scope_violations(args.story_id, globs, changed, read(args.base_readiness), read(args.head_readiness), args.story_path)
+
+    def violations(paths: list[str]) -> list[str]:
+        return scope_violations(args.story_id, paths, changed, read(args.base_readiness), read(args.head_readiness), args.story_path)
+
+    problems = violations(globs)
+    if problems and args.reviewed_story_file:
+        late_globs, bad = _globs(args.reviewed_story_file)
+        if bad:
+            print("\n".join(problems + bad))
+            return 1
+        # Refused under the frozen paths but not under the reviewed ones: late.
+        still = set(violations(late_globs))
+        allowed = (read(args.late_files) or "").split("\n")
+        late = [p for p in changed if f"{p}: {OUTSIDE}" in problems and f"{p}: {OUTSIDE}" not in still]
+        problems = [x for x in problems if x in still] + [v for p in late if (v := late_violation(p, allowed))]
     for line in problems:
         print(line)
     return 1 if problems else 0
