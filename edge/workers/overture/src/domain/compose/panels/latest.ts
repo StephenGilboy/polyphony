@@ -2,11 +2,9 @@
 // A Post's title is plain text until Posts have pages (FUG-0010). A featured
 // Response comes with only its id, so it isn't shown.
 import type { LinkPlace } from "../../chat/places.ts";
-import type { Block, Inline } from "../../home.ts";
+import type { Block } from "../../home.ts";
 import type { PanelKind } from "../page.ts";
-import { day, each, fields, line, textBlocks } from "../text.ts";
-
-const t = (text: string): Inline[] => [{ kind: "text", text }];
+import { day, each, fields, line, textBlocks, words } from "../text.ts";
 
 function item(v: unknown, places: readonly LinkPlace[]): Block[] | null {
   const f = fields(v);
@@ -15,16 +13,16 @@ function item(v: unknown, places: readonly LinkPlace[]): Block[] | null {
       const [title, summary, on] = [line(f.title), line(f.summary), day(f.feed_at)];
       if (title === null || summary === null || on === null) return null;
       return [
-        { kind: "heading", level: 3, inline: t(title) },
-        { kind: "paragraph", role: "date", inline: t(on) },
-        { kind: "paragraph", inline: t(summary) },
+        { kind: "heading", level: 3, inline: [words(title)] },
+        { kind: "paragraph", role: "date", inline: [words(on)] },
+        { kind: "paragraph", inline: [words(summary)] },
       ];
     }
     case "note": {
       const [text, on] = [textBlocks(f.text, places, 3), day(f.published)];
       if (text === null || on === null) return null;
       // A Note has no title: its day is its heading, so a reader can move from item to item.
-      return text.length === 0 ? [] : [{ kind: "heading", level: 3, inline: t(`Note, ${on}`) }, ...text];
+      return text.length === 0 ? [] : [{ kind: "heading", level: 3, inline: [words(`Note, ${on}`)] }, ...text];
     }
     case "featured":
       return [];

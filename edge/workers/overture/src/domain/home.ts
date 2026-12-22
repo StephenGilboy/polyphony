@@ -65,6 +65,8 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFla
 
 export type Inline =
   | { readonly kind: "text"; readonly text: string }
+  /** A Motif's words (OVT-0010): text in which no bare address becomes a link. */
+  | { readonly kind: "words"; readonly text: string }
   | { readonly kind: "strong"; readonly text: string }
   /** A Motif's emphasis (OVT-0010); `compose/text.ts` bounds how deep it nests. */
   | { readonly kind: "styled"; readonly tag: "em" | "strong"; readonly content: readonly Inline[] }

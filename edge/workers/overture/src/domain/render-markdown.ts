@@ -1,15 +1,22 @@
 // Each page's Markdown twin (D-80): pure, from the same sections as the
 // HTML, so the headings and facts are the same, in the same order. Config
 // text is escaped (escape.ts); only an https link is live. No HTML.
-import { markdownInline, markdownLine, markdownText, safeHref } from "./escape.ts";
+import { markdownInline, markdownLine, markdownText, markdownWords, safeHref } from "./escape.ts";
 import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
-/** A URL as a Markdown link destination: parentheses encoded, so it can't close the link early. */
-const destination = (url: string) => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+/**
+ * A URL as a Markdown link destination, so that the address read is the one
+ * written: `URL` leaves parentheses, and a backslash or backtick in a query
+ * or fragment, as they are, and each could end the link early or hide its
+ * end. An `&name;` would be read as an entity, such as a slash in a path.
+ */
+const destination = (url: string) => url.replace(/[()\\`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/&(?=#?[a-z0-9]+;)/gi, "&amp;");
 
 /** Code as a Markdown code span: its fence is longer than any run of backticks inside, so nothing in it can close it. */
 function codeSpan(text: string): string {
-  const fence = "`".repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  // Not Math.max(...runs): a Motif's answer can hold more runs than a call takes arguments.
+  const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
+  const fence = "`".repeat(longest + 1);
   const pad = /^[ `]|[ `]$/.test(text) ? " " : "";
   return `${fence}${pad}${text}${pad}${fence}`;
 }
@@ -23,27 +30,41 @@ function styled(tag: "em" | "strong", content: string): string {
   return `${content.slice(0, start)}${mark}${inner}${mark}${content.slice(start + inner.length)}`;
 }
 
-const parts = (list: readonly Inline[]): string =>
-  list
-    .map((p) => {
-      switch (p.kind) {
-        case "text":
-          return markdownInline(p.text);
-        case "strong":
-          return `**${markdownText(p.text)}**`;
-        case "styled":
-          return styled(p.tag, parts(p.content));
-        case "code":
-          return codeSpan(p.text);
-        case "page":
-          return `[${markdownText(p.label)}](${destination(p.path)})`;
-        case "link": {
-          const href = safeHref(p.href);
-          return href === null ? markdownInline(p.label) : `[${markdownText(p.label)}](${destination(href)})`;
-        }
-      }
-    })
-    .join("");
+function part(p: Exclude<Inline, { kind: "code" }>): string {
+  switch (p.kind) {
+    case "text":
+      return markdownInline(p.text);
+    case "words":
+      return markdownWords(p.text);
+    case "strong":
+      return `**${markdownText(p.text)}**`;
+    case "styled":
+      return styled(p.tag, parts(p.content));
+    case "page":
+      return `[${markdownText(p.label)}](${destination(p.path)})`;
+    case "link": {
+      const href = safeHref(p.href);
+      return href === null ? markdownInline(p.label) : `[${markdownText(p.label)}](${destination(href)})`;
+    }
+  }
+}
+
+/** Code with nothing written between is one code span: side by side, the end of one fence and the start of the next would read as a longer fence, and what follows would not be code. */
+function parts(list: readonly Inline[]): string {
+  let out = "";
+  let code = "";
+  for (const p of list) {
+    if (p.kind === "code") {
+      code += p.text;
+      continue;
+    }
+    const next = part(p);
+    if (next === "") continue;
+    out += (code === "" ? "" : codeSpan(code)) + next;
+    code = "";
+  }
+  return code === "" ? out : out + codeSpan(code);
+}
 
 const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
 

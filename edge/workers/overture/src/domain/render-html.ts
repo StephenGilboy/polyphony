@@ -12,6 +12,7 @@ function inline(parts: readonly Inline[]): string {
     .map((p) => {
       switch (p.kind) {
         case "text":
+        case "words":
           return html(p.text);
         case "strong":
           return `<strong>${html(p.text)}</strong>`;

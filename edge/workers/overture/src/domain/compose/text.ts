@@ -40,6 +40,9 @@ export function cleanText(s: string): string {
   return out.replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 }
 
+/** Text a Motif wrote, already cleaned. */
+export const words = (text: string): Inline => ({ kind: "words", text });
+
 /** One line of text with something in it to read. */
 export function line(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -58,30 +61,35 @@ export function day(v: unknown): string | null {
 /** What the content says, without its marks. */
 const plain = (content: readonly Inline[]): string => content.map((i) => (i.kind === "styled" ? plain(i.content) : "text" in i ? i.text : i.label)).join("");
 
-/** A link: live only at a D-375 place; anywhere else, its words with the real host beside them. */
-function link(label: string, raw: string, places: readonly LinkPlace[]): Inline {
+/** Whether words already show the host an address goes to: they are that host, or an address on it. */
+const showsHost = (words: string, host: string) => words === host || /^https?:\/\/([^/?#\s]*)/i.exec(words)?.[1]?.toLowerCase() === host;
+
+/** A link: live only at a D-375 place; anywhere else, only its words. Either way with the real host beside them, unless they show it. */
+function link(label: string, raw: string, places: readonly LinkPlace[]): Inline[] {
   const u = URL.canParse(raw) ? new URL(raw) : null;
-  const text = label.trim() === "" ? (u?.host ?? "") : label;
+  if (u === null || u.host === "") return [words(label)];
+  const shown = label.trim() === "" ? u.host : label;
+  const host = showsHost(shown, u.host) ? "" : ` (${u.host})`;
   // An address with a hidden character in it is never live: what shows must be where it goes.
-  if (u !== null && cleanText(raw) === raw && linkAllowed(u, places)) return { kind: "link", label: text, href: u.href };
-  return { kind: "text", text: u === null || u.host === "" || text === u.host ? text : `${text} (${u.host})` };
+  if (cleanText(raw) !== raw || !linkAllowed(u, places)) return [words(`${shown}${host}`)];
+  return [{ kind: "link", label: shown, href: u.href }, words(host)];
 }
 
 function inlines(v: unknown, places: readonly LinkPlace[], depth: number): Inline[] | null {
   if (depth > MAX_DEPTH) return null;
-  return each(v, (item): Inline | null => {
+  return each(v, (item): Inline[] | null => {
     const f = fields(item);
     switch (f?.kind) {
       case "text":
-        return typeof f.text === "string" ? { kind: "text", text: cleanText(f.text) } : null;
+        return typeof f.text === "string" ? [words(cleanText(f.text))] : null;
       case "code":
-        return typeof f.text === "string" ? { kind: "code", text: cleanText(f.text) } : null;
+        return typeof f.text === "string" ? [{ kind: "code", text: cleanText(f.text) }] : null;
       case "soft_break":
-        return { kind: "text", text: " " };
+        return [words(" ")];
       case "emphasis":
       case "strong": {
         const content = inlines(f.content, places, depth + 1);
-        return content === null ? null : { kind: "styled", tag: f.kind === "strong" ? "strong" : "em", content };
+        return content === null ? null : [{ kind: "styled", tag: f.kind === "strong" ? "strong" : "em", content }];
       }
       case "link": {
         const content = inlines(f.content, places, depth + 1);
@@ -90,7 +98,9 @@ function inlines(v: unknown, places: readonly LinkPlace[], depth: number): Inlin
       default:
         return null;
     }
-  })?.filter((i) => plain([i]) !== "") ?? null;
+  })
+    ?.flat()
+    .filter((i) => plain([i]) !== "") ?? null;
 }
 
 const says = (content: readonly Inline[]) => plain(content).trim() !== "";
