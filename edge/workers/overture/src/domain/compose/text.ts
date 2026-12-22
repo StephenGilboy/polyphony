@@ -6,7 +6,7 @@
 import { type LinkPlace, linkAllowed } from "../chat/places.ts";
 import { unsafeChar } from "../config.ts";
 import type { Block, Inline } from "../home.ts";
-import { dayOf } from "./as-of.ts";
+import { dayOf, monthOf } from "./as-of.ts";
 
 /** Deeper than Fugue ever nests (4); past it the tree is refused, not walked. */
 const MAX_DEPTH = 8;
@@ -32,11 +32,12 @@ export function each<T>(v: unknown, read: (item: unknown) => T | null): T[] | nu
 /**
  * A Motif's text as one line: line breaks and tabs become spaces, and the
  * characters a reader can't see go: controls and bidi controls (config.ts's
- * list), and the invisible ones chat.js removes too.
+ * list), and the invisible ones chat.js removes too. Half a surrogate pair
+ * becomes U+FFFD first, or two halves could join into one of those later.
  */
 export function cleanText(s: string): string {
   let out = "";
-  for (const c of s.replace(/[\t\n\r\u2028\u2029]+/g, " ")) if (!unsafeChar(c.codePointAt(0) ?? 0)) out += c;
+  for (const c of s.toWellFormed().replace(/[\t\n\r\u2028\u2029]+/g, " ")) if (!unsafeChar(c.codePointAt(0) ?? 0)) out += c;
   return out.replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 }
 
@@ -58,6 +59,22 @@ export function day(v: unknown): string | null {
   return Number.isNaN(d.getTime()) || d.toISOString() !== v.replace("Z", ".000Z") ? null : dayOf(d);
 }
 
+/** A Motif's month, `2026-10`, in words. */
+export function month(v: unknown): string | null {
+  return typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? monthOf(new Date(`${v}-01T00:00:00Z`)) : null;
+}
+
+/** Code as it was written, line breaks and tabs kept; the characters a reader can't see go, as in cleanText. */
+export function code(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v
+    .replace(/\r\n?/g, "\n")
+    .split(/([\n\t])/)
+    .map((part) => (part === "\n" || part === "\t" ? part : cleanText(part)))
+    .join("");
+  return t.trim() === "" ? null : t;
+}
+
 /** What the content says, without its marks. */
 const plain = (content: readonly Inline[]): string => content.map((i) => (i.kind === "styled" ? plain(i.content) : "text" in i ? i.text : i.label)).join("");
 
@@ -65,7 +82,7 @@ const plain = (content: readonly Inline[]): string => content.map((i) => (i.kind
 const showsHost = (words: string, host: string) => words === host || /^https?:\/\/([^/?#\s]*)/i.exec(words)?.[1]?.toLowerCase() === host;
 
 /** A link: live only at a D-375 place; anywhere else, only its words. Either way with the real host beside them, unless they show it. */
-function link(label: string, raw: string, places: readonly LinkPlace[]): Inline[] {
+export function link(label: string, raw: string, places: readonly LinkPlace[]): Inline[] {
   const u = URL.canParse(raw) ? new URL(raw) : null;
   if (u === null || u.host === "") return [words(label)];
   const shown = label.trim() === "" ? u.host : label;
@@ -105,13 +122,20 @@ function inlines(v: unknown, places: readonly LinkPlace[], depth: number): Inlin
 
 const says = (content: readonly Inline[]) => plain(content).trim() !== "";
 
+/** Where a run of Text Blocks stands in the page's outline: the heading it is under, and the last level it used. */
+export interface Outline {
+  readonly under: 2 | 3;
+  last: number;
+}
+
+export const outline = (under: 2 | 3): Outline => ({ under, last: under });
+
 /**
- * A Text Block's nodes as Blocks under a heading of level `under`. Its own
- * headings move below that one and never skip a level, so the page's outline
- * stays whole whatever level the author started at.
+ * A Text Block's nodes as Blocks. Its headings move below the one it is
+ * under and never skip a level, so the page's outline stays whole whatever
+ * level the author started at; a Post's Blocks share one `at`.
  */
-export function textBlocks(v: unknown, places: readonly LinkPlace[], under: 2 | 3): Block[] | null {
-  let last: number = under;
+export function textBlocks(v: unknown, places: readonly LinkPlace[], at: Outline): Block[] | null {
   const blocks = each(fields(v)?.nodes, (node): Block[] | null => {
     const f = fields(node);
     switch (f?.kind) {
@@ -123,8 +147,8 @@ export function textBlocks(v: unknown, places: readonly LinkPlace[], under: 2 | 
         const inline = inlines(f.content, places, 0);
         if (inline === null || typeof f.level !== "number" || !Number.isInteger(f.level) || f.level < 1) return null;
         if (!says(inline)) return [];
-        last = Math.min(6, last + 1, under + 1 + Math.max(0, f.level - TOP_LEVEL));
-        return [{ kind: "heading", level: last as 3 | 4 | 5 | 6, inline }];
+        at.last = Math.min(6, at.last + 1, at.under + 1 + Math.max(0, f.level - TOP_LEVEL));
+        return [{ kind: "heading", level: at.last as 3 | 4 | 5 | 6, inline }];
       }
       case "list": {
         const items = each(f.items, (i) => inlines(i, places, 0))?.filter(says);

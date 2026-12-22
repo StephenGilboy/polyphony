@@ -3,32 +3,11 @@
 import { readFileSync } from "node:fs";
 import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
-import { linkPlaces } from "../../src/domain/chat/places.ts";
-import { composePage } from "../../src/domain/compose/page.ts";
-import { panelKinds } from "../../src/domain/compose/panels/index.ts";
-import { renderPage } from "../../src/domain/render-html.ts";
-import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
-import { pageInput, planned } from "../fixtures/compose.ts";
 import { FEATURED, type LatestItem, type Node, SAMPLE_LATEST, latest, note, paragraph, post } from "../fixtures/fugue.ts";
-import { sampleConfig } from "../fixtures/site.ts";
+import { marks, panelPage, tags } from "../fixtures/panels.ts";
 import { hostileStrings } from "./generate.ts";
 
-const KINDS = panelKinds(linkPlaces(sampleConfig()));
-
-function compose(value: unknown) {
-  const p = composePage(pageInput({ kinds: KINDS, answer: planned([{ kind: "fugue.latest", read: { type: "answered", items: 1 }, value }]), outcomeOf: (i) => ({ type: i.read.type === "answered" ? "fresh" : "note" }) }));
-  if (p.page === "not_found") throw new Error("not found");
-  const panel = p.view.sections.find((s) => s.id === "panel-1");
-  const [html, md] = [renderPage(p.view), renderMarkdownPage(p.view)];
-  return {
-    degraded: p.degraded,
-    shown: panel !== undefined,
-    page: html,
-    /** The Panel alone, from its source line on. */
-    html: /<p class="source">[^]*?(?=\n<\/section>)/.exec(html)?.[0] ?? "",
-    md: /From Fugue\.[^]*?(?=\n\n## )/.exec(md)?.[0] ?? "",
-  };
-}
+const compose = (value: unknown) => panelPage("fugue.latest", value);
 const text = (t: string) => ({ kind: "text", text: t }) as const;
 const linked = (label: string, url: string) => compose(latest(note(paragraph({ kind: "link", content: [text(label)], url }))));
 
@@ -190,15 +169,7 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
         ),
       ),
     );
-  const tags = (h: string) => h.replace(/href="https:\/\/example\.com\/[^"<>]*"/g, "href").match(/<[^>]*>/g)?.join("") ?? "";
   const benign = filled("x");
-  /** The twin with every code span, allowed address and escape taken out: what is left can only be the renderer's own marks. */
-  const marks = (md: string) =>
-    md
-      .replace(/(?<![\\`])(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, "")
-      .replace(/\]\(https:\/\/example\.com\/[^\s()<>`\\]*\)/g, "]()")
-      .replace(/\\[^]/g, "")
-      .replace(/[^`*_[\]()<>#|~!\n]/g, "");
 
   it("then the page has the same elements and the twin the same marks as with plain words (seeded)", () => {
     for (const s of [...hostileStrings(400), "</section><script>alert(1)</script>", "](https://evil.example)", "```\n# x", "``````", " `", "` "]) {
@@ -230,6 +201,18 @@ describe("security: given markup, Markdown or hidden characters anywhere in the 
 
   it("then code is fenced by more backticks than its longest run, wherever that run is", () => {
     expect(compose(latest(note(paragraph({ kind: "code", text: "a```b`c" })))).md).toContain("````a```b`c````");
+  });
+
+  it("then two halves of a hidden character can't join into it", () => {
+    for (const cut of [["a\udb40\u200b\udc61b"], ["a\udb40", "\udc61b"], ["a\udb40", "\u200b", "\udc61b"]]) {
+      const p = compose(latest(note(paragraph(...cut))));
+      expect(p.html, JSON.stringify(cut)).toContain("<p>a\ufffd\ufffdb</p>");
+      expect(p.md, JSON.stringify(cut)).toContain("a\ufffd\ufffdb");
+    }
+  });
+
+  it("then emphasis on a space alone is only the space, not marks around it", () => {
+    expect(compose(latest(note(paragraph("a", { kind: "strong", content: [text(" ")] }, "b")))).md).toMatch(/\na b$/);
   });
 
   it("then two code spans side by side are one, so nothing in the second is read as Markdown", () => {

@@ -43,6 +43,11 @@ function block(b: Block): string {
       return `<p${b.role === undefined ? "" : ` class="${b.role}"`}>${inline(b.inline)}</p>`;
     case "heading":
       return `<h${b.level}>${inline(b.inline)}</h${b.level}>`;
+    case "code":
+      // Long lines scroll inside the block, so it takes focus and has a name (WCAG 2.1.1); a group, since a landmark per block would crowd the page's own.
+      return `<pre class="code" role="group" tabindex="0" aria-label="${attr(b.language === null ? "Code" : `Code, ${b.language}`)}"><code>${html(b.text)}</code></pre>`;
+    case "quote":
+      return `<blockquote>\n${b.blocks.map(block).join("\n")}\n</blockquote>`;
     case "list":
       return `<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>`;
     case "steps":

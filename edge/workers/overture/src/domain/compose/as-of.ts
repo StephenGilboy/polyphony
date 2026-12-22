@@ -7,6 +7,9 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 /** A day in UTC, in words: "12 December 2026". */
 export const dayOf = (d: Date): string => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 
+/** A month in words: "October 2026". */
+export const monthOf = (d: Date): string => `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+
 /** `madeAt` and `now` in Unix seconds, `madeAt` no later than `now`. The date is given when it isn't today's in UTC, and the year when it isn't this year's. */
 export function asOf(madeAt: number, now: number): string {
   const [made, today] = [new Date(madeAt * 1000), new Date(now * 1000)];

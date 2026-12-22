@@ -65,7 +65,7 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: SpineFla
 
 export type Inline =
   | { readonly kind: "text"; readonly text: string }
-  /** A Motif's words (OVT-0010): text in which no bare address becomes a link. */
+  /** A Motif's words (OVT-0010): text whose bare addresses the twin escapes, so that they aren't links. */
   | { readonly kind: "words"; readonly text: string }
   | { readonly kind: "strong"; readonly text: string }
   /** A Motif's emphasis (OVT-0010); `compose/text.ts` bounds how deep it nests. */
@@ -80,6 +80,9 @@ export type Block =
   | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" | "missing" | "as-of" | "date" }
   /** A heading inside a section, under its h2. */
   | { readonly kind: "heading"; readonly level: 3 | 4 | 5 | 6; readonly inline: readonly Inline[] }
+  /** A code block a keyboard can scroll; `language` names it. */
+  | { readonly kind: "code"; readonly text: string; readonly language: string | null }
+  | { readonly kind: "quote"; readonly blocks: readonly Block[] }
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "mcp-url"; readonly url: string }

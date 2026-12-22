@@ -17,9 +17,15 @@
       - link "Ask in the chat":
         - /url: /chat
       - text: ": the same questions in your browser, with nothing to install."
+  - region "Profile":
+    - heading "Profile" [level=2]
+    - paragraph: The profile can't be loaded right now.
   - region "Latest posts and notes":
     - heading "Latest posts and notes" [level=2]
     - paragraph: The latest posts and notes can't be loaded right now.
+  - region "Post":
+    - heading "Post" [level=2]
+    - paragraph: This post can't be loaded right now.
 - contentinfo:
   - navigation "About this site":
     - heading "About this site" [level=2]

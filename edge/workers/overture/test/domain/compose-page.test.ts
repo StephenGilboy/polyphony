@@ -44,6 +44,16 @@ describe("given a page whose parts are all there", () => {
   });
 });
 
+describe("given empty items between two code spans", () => {
+  it("then the twin still writes the code as one span", () => {
+    const code = (text: string) => ({ kind: "code", text }) as const;
+    const empty = [{ kind: "words", text: "" }, { kind: "styled", tag: "em", content: [] }] as const;
+    const { view } = compose({});
+    const md = renderMarkdownPage({ ...view, sections: [{ id: "a", level: 2, heading: "A", place: "main", blocks: [{ kind: "paragraph", inline: [code("a"), ...empty, code("b")] }] }] });
+    expect(md).toBe("## A\n\n`ab`\n");
+  });
+});
+
 describe("given Panels that show nothing", () => {
   const drop = (i: PanelOutcomeInput): PanelOutcome => (i.read.type === "refused" ? { type: "withdrawn" } : { type: "fresh" });
   it.each([

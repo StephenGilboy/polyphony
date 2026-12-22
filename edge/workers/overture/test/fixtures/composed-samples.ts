@@ -7,11 +7,12 @@ import { composePage } from "../../src/domain/compose/page.ts";
 import { panelKinds } from "../../src/domain/compose/panels/index.ts";
 import type { PageAssets, PageView } from "../../src/domain/home.ts";
 import { NOW, pageInput, planned } from "./compose.ts";
-import { SAMPLE_LATEST } from "./fugue.ts";
+import { SAMPLE_LATEST, SAMPLE_POST } from "./fugue.ts";
 import { sampleConfig } from "./site.ts";
+import { SAMPLE_PROFILE } from "./tonic.ts";
 
 /** Every kind with an answer that shows all it can. */
-export const KIND_SAMPLES: Readonly<Record<string, unknown>> = { "fugue.latest": SAMPLE_LATEST };
+export const KIND_SAMPLES: Readonly<Record<string, unknown>> = { "tonic.profile": SAMPLE_PROFILE, "fugue.latest": SAMPLE_LATEST, "fugue.read": SAMPLE_POST };
 
 const HOURS_3 = 3 * 3_600;
 

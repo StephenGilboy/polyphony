@@ -17,6 +17,21 @@
       - link "Ask in the chat":
         - /url: /chat
       - text: ": the same questions in your browser, with nothing to install."
+  - region "Profile":
+    - heading "Profile" [level=2]
+    - paragraph: From Tonic.
+    - paragraph: As of 14:05 UTC, 3 hours ago.
+    - heading "Robin Example" [level=3]
+    - paragraph: Somewhere in Exampleland
+    - paragraph: Software engineer who builds small, careful web services
+    - paragraph: Robin Example is an invented person used to test Tonic. Robin writes backend services, cares about accessible pages and likes tidy test suites.
+    - list:
+      - listitem: Robin's code on Example Forge (forge.example.org)
+      - listitem: Robin's writing (blog.example.net)
+    - heading "Where this comes from" [level=4]
+    - list:
+      - listitem: "The headline: Robin's professional profile (profiles.example.com); Robin Example's own statement"
+      - listitem: "The summary: Robin Example's own statement"
   - region "Latest posts and notes":
     - heading "Latest posts and notes" [level=2]
     - paragraph: From Fugue.
@@ -44,6 +59,35 @@
     - heading "A first post" [level=3]
     - paragraph: 12 December 2026
     - paragraph: What this place is for.
+  - region "Post":
+    - heading "Post" [level=2]
+    - paragraph: From Fugue.
+    - paragraph: As of 14:05 UTC, 3 hours ago.
+    - heading "A first post" [level=3]
+    - paragraph: 12 December 2026, updated 14 December 2026
+    - paragraph: What this place is for.
+    - heading "Why" [level=4]
+    - paragraph: Because.
+    - group "Code, rust":
+      - code: "fn main() { println!(\"a line long enough that a phone has to scroll it sideways to read the whole of it\"); }"
+    - blockquote:
+      - paragraph: Quoted words.
+      - paragraph: And more.
+    - paragraph: "Quoted from: A Writer, 1843"
+    - paragraph:
+      - strong: "A question for readers:"
+      - text: What should come next?
+    - paragraph:
+      - strong: "A poll:"
+      - text: Which part was best?
+    - list:
+      - listitem: The start
+      - listitem: The end
+    - paragraph:
+      - text: "Licence:"
+      - link "An Example Licence":
+        - /url: https://example.com/licence
+      - text: (example.com). Shared under an example licence.
 - contentinfo:
   - navigation "About this site":
     - heading "About this site" [level=2]
