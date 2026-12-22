@@ -7,6 +7,7 @@ import {
   type FugueConfig,
   type FugueKeys,
   type IndexVerifyingKeys,
+  type PageAddress,
   type PostIndex,
   type PostText,
   type SenderWire,
@@ -18,7 +19,9 @@ import {
   noteSearchRow,
   noteSearchSync,
   notFound,
+  pageListing,
   postSearchText,
+  publicPage,
   publicPost,
   searchBatch,
   searchPage,
@@ -36,6 +39,7 @@ import {
   notFoundAnswer,
   outcome,
   readAnswer,
+  reasonOf,
   searchAnswer,
   wordsRefused,
 } from "../domain/tools.ts";
@@ -106,6 +110,32 @@ export async function read(ctx: ToolContext, slug: string): Promise<ToolOutcome>
   // More grouped counts than the core can take: no Post, never a tally cut short.
   if (overCeiling) return outcome(INTERNAL, "tallies-over-ceiling", counts());
   const a = readAnswer(publicPost(index.index, slug, text, answers, ctx.config), notFound(ctx.config));
+  return outcome(a.result, a.reason ?? floorNote(index), counts({ items: a.result.kind === "ok" ? 1 : 0 }));
+}
+
+// ------------------------------------------------------------------ page
+
+/**
+ * fugue.page (FUG-0014): the Page the signed Page index lists at `at`, by
+ * slug or by Slot. A Page reaches a reader only through that index: no
+ * index, a refused one, nothing listed there, a missing or changed text
+ * all answer the one not-found answer, byte for byte the same.
+ */
+export async function readPage(ctx: ToolContext, at: PageAddress): Promise<ToolOutcome> {
+  const index = await ctx.store.currentPageIndex(ctx.indexKeys, ctx.environment);
+  if (index.kind === "unavailable") return outcome(UNAVAILABLE, index.reason, counts());
+  const missing = (reason: string) => {
+    const a = notFoundAnswer(notFound(ctx.config), reason);
+    return outcome(a.result, a.reason, counts());
+  };
+  if (index.kind === "none") return missing("index-missing");
+  if (index.kind === "refused") return missing(index.reason);
+  const listed = pageListing(index.index, at);
+  if (!listed.ok) return outcome(INTERNAL, reasonOf(listed.error), counts());
+  if (listed.value === null) return missing("not-listed");
+  const text = await ctx.store.pageText(listed.value.version);
+  if (text === undefined) return missing("version-missing");
+  const a = readAnswer(publicPage(index.index, at, text, ctx.config), notFound(ctx.config));
   return outcome(a.result, a.reason ?? floorNote(index), counts({ items: a.result.kind === "ok" ? 1 : 0 }));
 }
 

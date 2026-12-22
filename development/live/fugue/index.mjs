@@ -4,7 +4,7 @@
 // protected resource metadata and by Fermata's metadata. The token checks
 // run only on a run that may send a Sign-in mail (the nightly), reusing that
 // run's one sign-in (signInOnce):
-//   tools-listed        Fugue's eight Public Tools are listed, no Owner Tool
+//   tools-listed        Fugue's nine Public Tools are listed, no Owner Tool
 //   owner-tools-hidden  an Owner Tool (fugue.drafts) gets the unknown-Tool
 //                       error, as for a Tool Fugue doesn't have (D-196)
 //   latest              fugue.latest answers no items (and no cursor before
@@ -19,6 +19,10 @@
 //                       Response is sent, listed by fugue.my_responses,
 //                       withdrawn, and no longer listed; the Post gets a
 //                       Reaction, and a Vote when it has a Poll
+//   page                fugue.page by the Slot home answers Fugue's not-found
+//                       answer (no staging home Page) or a Page read at home:
+//                       a slug, a title, Blocks and its Page Blocks placed
+//                       home (FUG-0014); both slug and slot are refused
 // The Public Grant can't publish, so the respond round trip runs only once
 // the Owner has published a staging Post; until then the check says so.
 // Answer bodies are registered as secrets before any line is written; the
@@ -155,6 +159,24 @@ async function roundTrip(ctx, slug, before) {
   return pass(`a Response sent, listed, withdrawn and gone; a Reaction counted; ${voted}`);
 }
 
+/** fugue.page by the Slot home: the not-found answer, or a Page read at home; both slug and slot refused. */
+async function homePage(ctx) {
+  const both = await call(ctx, "fugue.page", { slug: UNLISTED_SLUG, slot: "home" });
+  if (!both.ok) return fail(both.detail);
+  if (both.result.isError !== true) return fail("fugue.page with both a slug and a slot answered without an error");
+  const r = await call(ctx, "fugue.page", { slot: "home" });
+  if (!r.ok) return fail(r.detail);
+  const body = bodyOf(r.result);
+  if (body === undefined) return fail(r.result.isError === true ? "fugue.page answered a tool error" : "fugue.page answered without a public answer");
+  if (messageOf(body) && Object.keys(body).length === 1) return pass("no staging home Page: fugue.page answered Fugue's not-found answer");
+  if (typeof body.slug !== "string" || body.slug.length === 0 || typeof body.title !== "string") return fail("fugue.page answered a Page without a slug or title");
+  if (!Array.isArray(body.blocks)) return fail("fugue.page answered a Page without Blocks");
+  if (body.slot !== "home") return fail("fugue.page by the Slot home answered a Page that doesn't hold it");
+  const panels = body.panels;
+  if (panels?.place !== "home" || !Array.isArray(panels.blocks) || panels.blocks.length !== body.blocks.length) return fail("fugue.page answered Page Blocks that don't match the Page read at home");
+  return pass(`the home Page: ${body.blocks.length} Block(s), placed home`);
+}
+
 export const scenarios = Object.freeze([
   scenario(
     "scope-advertised",
@@ -179,7 +201,7 @@ export const scenarios = Object.freeze([
   ),
   scenario(
     "tools-listed",
-    "Given a Visitor's Grant from a real sign-in on staging, when the client lists tools, then Fugue's eight Public Tools are listed and none of its Owner Tools",
+    "Given a Visitor's Grant from a real sign-in on staging, when the client lists tools, then Fugue's nine Public Tools are listed and none of its Owner Tools",
     "B2",
     async (ctx) => {
       const r = await signedCall(ctx, "tools/list", {});
@@ -229,6 +251,13 @@ export const scenarios = Object.freeze([
       const post = l.items.find((i) => i.kind === "post");
       return post === undefined ? respondUnlisted(ctx, mine.references) : roundTrip(ctx, post.slug, mine.references);
     },
+    withSignIn,
+  ),
+  scenario(
+    "page",
+    "Given the same Grant, when fugue.page is called for the Slot home, then it answers Fugue's not-found answer or the home Page with its Page Blocks placed home, and a call naming both a slug and a slot is refused",
+    "B2",
+    homePage,
     withSignIn,
   ),
 ]);

@@ -63,6 +63,8 @@ import type { NextIndexStatus } from "./generated/next_index_status.ts";
 import type { PostIndex as PostIndexJson } from "./generated/post_index.ts";
 import type { PublicNoteAnswer } from "./generated/public_note.ts";
 import type { PublicPostAnswer } from "./generated/public_post.ts";
+import type { PublicPageAnswer, Slot as PublicSlot } from "./generated/public_page.ts";
+import type { ListedPage } from "./generated/listed_page.ts";
 import type { ReactionChange } from "./generated/reaction_change.ts";
 import type { ReactionTallies } from "./generated/reaction_tallies.ts";
 import type { ReactionCountsAnswer } from "./generated/reaction_counts.ts";
@@ -92,7 +94,7 @@ export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWi
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement, PollCountsAnswer, ReactionCountsAnswer };
 export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
 export type { CheckedDraft, NextIndexStatus, PostDiff };
-export type { NextPageIndexStatus, PageDiff, PageIndexJson };
+export type { ListedPage, NextPageIndexStatus, PageDiff, PageIndexJson, PublicPageAnswer, PublicSlot };
 export type { MyResponseWire, MyResponsesAnswer, WithdrawnAnswer };
 export type { BindingError, Result } from "./runtime.ts";
 
@@ -879,6 +881,57 @@ export function publicPost(index: PostIndex, slug: string, postText: string, ans
   if (problem) return fail(problem);
   const text = answersJson.value;
   return rt.call(() => raw.public_post(i.get(), slug, postText, text, c.get()));
+}
+
+/**
+ * Whether a Page index this isolate already holds is still at least the
+ * Page index's own `floor` (0 for none yet): `null`, or the core's
+ * `index_went_back`. Run it on every call that serves a cached Page index.
+ */
+export function pageIndexAtLeast(index: PageIndex, floor: number): Result<null> {
+  const i = stateOf(pageIndexes, index);
+  if (i === undefined || !isFloor(floor)) return fail(MALFORMED);
+  return rt.call(() => raw.page_index_at_least(i.get(), floor));
+}
+
+/** Where fugue.page reads: exactly one of a slug and a Slot's name (FUG-0014). */
+export type PageAddress = { readonly slug: string } | { readonly slot: string };
+
+/** The address as the binding takes it: "" for the one not given. A malformed address is never passed on. */
+function addressWords(at: PageAddress): [string, string] | undefined {
+  if (at === null || typeof at !== "object") return undefined;
+  const slug: unknown = "slug" in at ? at.slug : "";
+  const slot: unknown = "slot" in at ? at.slot : "";
+  return typeof slug === "string" && typeof slot === "string" ? [slug, slot] : undefined;
+}
+
+/** The slug and version the Page index lists at `at`, whose stored text fugue.page reads; null when it lists nothing there. */
+export function pageListing(index: PageIndex, at: PageAddress): Result<ListedPage> {
+  const i = stateOf(pageIndexes, index);
+  const words = addressWords(at);
+  if (i === undefined || words === undefined) return fail(MALFORMED);
+  const [slug, slot] = words;
+  const problem = firstProblem(rt.check(slug, "page_listing", "slug"), rt.check(slot, "page_listing", "slot"));
+  return problem ? fail(problem) : rt.call(() => raw.page_listing(i.get(), slug, slot));
+}
+
+/**
+ * fugue.page's public answer for the Page `index` lists at `at`, from
+ * `pageText`, which must be that listed version. A version the index doesn't
+ * list there, or changed bytes, are refused; the shell answers not-found.
+ */
+export function publicPage(index: PageIndex, at: PageAddress, pageText: string, config: FugueConfig): Result<PublicPageAnswer> {
+  const i = stateOf(pageIndexes, index);
+  const c = stateOf(configs, config);
+  const words = addressWords(at);
+  if (i === undefined || c === undefined || words === undefined) return fail(MALFORMED);
+  const [slug, slot] = words;
+  const problem = firstProblem(
+    rt.check(slug, "public_page", "slug"),
+    rt.check(slot, "public_page", "slot"),
+    rt.check(pageText, "public_page", "page_text"),
+  );
+  return problem ? fail(problem) : rt.call(() => raw.public_page(i.get(), slug, slot, pageText, c.get()));
 }
 
 /** The public answer for a Note. */

@@ -8,7 +8,11 @@ import {
   type PageIndex,
   checkPageDraft,
   importIndexSigningKey,
+  notFound,
   pageDiff,
+  pageIndexAtLeast,
+  pageListing,
+  publicPage,
   publishPageIndex,
   signNextPageIndex,
   unpublishPageIndex,
@@ -146,5 +150,47 @@ describe("acceptance: Pages are drafted, diffed, published into Slots and unpubl
     expect(rules(unpublishPageIndex(first, "about", 1, "staging", NOW, config))).toEqual(["not_listed"]);
     const gone = value(unpublishPageIndex(first, "welcome", 1, "staging", NOW, config));
     expect(gone.status).toEqual({ unchanged: false, generation: 2, slots: [{ slot: "home", from: "welcome", to: null }] });
+  });
+});
+
+// ------------------------------------------------------------ PR 3: fugue.page
+
+describe("security: fugue.page reads a Page only as the signed Page index lists it (PR 3)", () => {
+  it("given text that isn't the listed version, a slug or Slot not listed, or a bad address, then refused, never answered", async () => {
+    const { config } = await world();
+    const index = await published(undefined, "welcome", "home");
+    const other = await drafted(pageText("welcome", 1, "Planted words."));
+    const r = publicPage(index, { slot: "home" }, other.text, config);
+    expect(rules(r)).toEqual(["hash_mismatch"]);
+    expect(JSON.stringify(r)).not.toContain("Planted words");
+    expect(value(pageListing(index, { slug: "about" }))).toBeNull();
+    expect(rules(publicPage(index, { slug: "about" }, other.text, config))).toEqual(["not_listed"]);
+    for (const at of [{ slot: "none" }, { slot: "footer" }, { slug: "Not A Slug" }, { slug: "welcome", slot: "home" }, {}]) {
+      expect(errorOf(pageListing(index, at as never)).type, JSON.stringify(at)).not.toBe("Refused");
+    }
+    expect(errorOf(publicPage({ index: index.index } as never, { slot: "home" }, other.text, config)).type).toBe("MalformedInput");
+  });
+
+  it("given a held Page index, then pageIndexAtLeast passes at its generation and refuses it under a higher floor", async () => {
+    const index = await published(undefined, "welcome", "home");
+    expect(value(pageIndexAtLeast(index, 1))).toBeNull();
+    expect(rules(pageIndexAtLeast(index, 2))).toEqual(["index_went_back"]);
+  });
+});
+
+describe("acceptance: fugue.page's answer by Slot and by slug (PR 3)", () => {
+  it("given welcome in home, then the listed version is found by both, and the answer holds its Blocks and Page Blocks placed where it was read", async () => {
+    const { config } = await world();
+    const index = await published(undefined, "welcome", "home");
+    const d = await drafted(pageText("welcome", 1));
+    expect(value(pageListing(index, { slot: "home" }))).toEqual({ slug: "welcome", version: d.version });
+    expect(value(pageListing(index, { slug: "welcome" }))).toEqual({ slug: "welcome", version: d.version });
+    const home = value(publicPage(index, { slot: "home" }, d.text, config));
+    expect(home.body).toMatchObject({ slug: "welcome", slot: "home", revision: 1 });
+    expect(home.body.panels).toEqual({ place: "home", blocks: [{ type: "own" }, { type: "panel", kind: "fugue.latest", args: {} }] });
+    expect(value(publicPage(index, { slug: "welcome" }, d.text, config)).body.panels.place).toBe("path");
+    // The same frame as every public answer, so not-found and a Page differ only in body.
+    const missing = value(notFound(config));
+    expect({ ...home, body: null }).toEqual({ ...missing, body: null });
   });
 });

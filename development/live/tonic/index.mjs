@@ -17,7 +17,7 @@ import { rpcOf } from "../cadence/index.mjs";
 /** Tonic's Tools (edge/packages/tonic/src/domain/manifest.ts; the unit test pins them). */
 export const TONIC_TOOLS = Object.freeze(["tonic.contact", "tonic.profile", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.skills", "tonic.work_history"]);
 /** Fugue's Public Tools (FUG-0011: Fugue is deployed on staging; edge/workers/motif-fugue/src/domain/manifest.ts, the unit test pins them). */
-export const FUGUE_PUBLIC_TOOLS = Object.freeze(["fugue.latest", "fugue.my_responses", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"]);
+export const FUGUE_PUBLIC_TOOLS = Object.freeze(["fugue.latest", "fugue.my_responses", "fugue.page", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"]);
 /** Repertoire's reading Tools (REP-0007: Repertoire is deployed on staging; edge/workers/motif-repertoire/src/domain/manifest.ts, the unit test pins them). */
 export const REPERTOIRE_PUBLIC_TOOLS = Object.freeze(["repertoire.read", "repertoire.search", "repertoire.themes"]);
 /** Every Tool a Public Grant may see on staging: Echo's, Tonic's, Fugue's and Repertoire's Public ones (the unit test pins them against the manifests). */

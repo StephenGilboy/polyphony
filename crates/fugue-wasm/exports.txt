@@ -48,8 +48,10 @@ note_markdown: text
 note_search_row: body body_sha256
 note_search_sync: after notes indexed
 oversized: entry argument
+page_index_at_least:
 page_index_signing_input: kid
 page_index_status:
+page_listing: slug slot
 page_publish_diff: served_text draft_text slot
 page_publish_diff_without_index: draft_text slot
 page_texts:
@@ -63,6 +65,7 @@ post_diff: served_text draft_text environment own_credential
 post_diff_without_index: draft_text environment own_credential
 post_search_text: slug text
 public_note: text
+public_page: slug slot page_text
 public_post: slug post_text answers
 publish_first_index: slug version draft_text push
 publish_first_page_index: slug version draft_text slot

@@ -21,6 +21,7 @@ import {
   TOOL_POST_VERSIONS,
   TOOL_PUBLISH_POST,
   TOOL_REACT,
+  TOOL_PAGE,
   TOOL_READ,
   TOOL_RESPOND,
   TOOL_RESTORE_VERSION,
@@ -38,7 +39,7 @@ import { discardDraft, draftPost, drafts, showDraft } from "./shell/drafts.ts";
 import { discardPageDraft, draftPage, pages, publishPage, showPageDraft, unpublishPage } from "./shell/page-tools.ts";
 import { postVersions, publishPost, restoreVersion, unpublishPost, withdrawVersion } from "./shell/publishing.ts";
 import { type Env, type MotifDomain, handleCall, manifestJson } from "./shell/motif.ts";
-import { type ToolContext, latest, read, search, storageFailure } from "./shell/reading.ts";
+import { type ToolContext, latest, read, readPage, search, storageFailure } from "./shell/reading.ts";
 import { respond } from "./shell/responding.ts";
 import { myResponses, withdraw } from "./shell/listing.ts";
 import { react, vote } from "./shell/tallying.ts";
@@ -56,6 +57,8 @@ async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
         return await search(ctx, args.words);
       case TOOL_READ:
         return await read(ctx, args.slug);
+      case TOOL_PAGE:
+        return await readPage(ctx, args.at);
       case TOOL_RESPOND:
         return await respond(ctx, args.slug, args.response);
       case TOOL_REACT:

@@ -22,6 +22,8 @@ paths:
   - edge/workers/cadence/test/fugue.test.ts
   - development/scripts/deploy/checks/fugue-d1.mjs
   - development/live/fugue/**
+  - development/live/tonic/index.mjs
+  - development/scripts/tests/live/unit/fake.mjs
   - development/scripts/tests/live/unit/fugue.test.mjs
   - GLOSSARY.md
 depends_on: [FUG-0004, CTR-0009]
