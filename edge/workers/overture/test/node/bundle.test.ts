@@ -42,8 +42,10 @@ describe("security: the production bundle", () => {
     for (const marker of ["fake AI: no step left", "Hello from the fake.", "lockdown unreachable"]) expect(bundle.text).not.toContain(marker);
   });
 
-  it("loads no WASM: until pages are read through Cadence, nothing needs Counterpoint's (OVT-0010 PR 4)", () => {
-    expect(Object.keys(bundle.meta.inputs).filter((p) => p.endsWith(".wasm") || p.includes("packages/counterpoint"))).toEqual([]);
+  it("loads Counterpoint's WASM and no other: what a Panel shows is its rule (OVT-0010 PR 4)", () => {
+    const names = readdirSync(join(scratch, "out")).filter((f) => f.endsWith(".wasm"));
+    expect(names).toHaveLength(1);
+    expect(names[0]).toMatch(/-counterpoint_wasm_bg\.wasm$/);
   });
 
   it("never uploads a source map, and nothing it serves points to one or carries a preview banner", () => {

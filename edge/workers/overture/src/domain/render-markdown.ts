@@ -82,7 +82,23 @@ function parts(list: readonly Inline[]): string {
 
 const inline = (list: readonly Inline[]): string => markdownLine(parts(list));
 
-function block(b: Block): string {
+type Marker = "first" | "second";
+
+/** The lists a Motif can write: one right after another of its sort takes the other marker, or Markdown would read the two as one. */
+const isList = (b: Block | undefined): boolean => b?.kind === "list" || b?.kind === "steps";
+
+function blocks(list: readonly Block[]): string {
+  let marker: Marker = "first";
+  return list
+    .map((b, i) => {
+      marker = isList(b) && list[i - 1]?.kind === b.kind && marker === "first" ? "second" : "first";
+      return block(b, marker);
+    })
+    .join("\n\n");
+}
+
+function block(b: Block, marker: Marker): string {
+  const bullet = marker === "first" ? "-" : "*";
   switch (b.kind) {
     case "paragraph":
       return inline(b.inline);
@@ -93,16 +109,14 @@ function block(b: Block): string {
       return `${fence}${b.language ?? ""}\n${b.text}\n${fence}`;
     }
     case "quote":
-      return b.blocks
-        .map(block)
-        .join("\n\n")
+      return blocks(b.blocks)
         .split("\n")
         .map((l) => (l === "" ? ">" : `> ${l}`))
         .join("\n");
     case "list":
-      return b.items.map((i) => `- ${inline(i)}`).join("\n");
+      return b.items.map((i) => `${bullet} ${inline(i)}`).join("\n");
     case "steps":
-      return b.items.map((i, n) => `${n + 1}. ${inline(i)}`).join("\n");
+      return b.items.map((i, n) => `${n + 1}${marker === "first" ? "." : ")"} ${inline(i)}`).join("\n");
     case "mcp-url":
       return `\`\`\`\n${b.url}\n\`\`\``;
     case "questions":
@@ -124,7 +138,8 @@ function block(b: Block): string {
 }
 
 function section(s: Section): string {
-  return [`${"#".repeat(s.level)} ${markdownText(s.heading)}`, ...s.blocks.map(block)].join("\n\n");
+  const heading = `${"#".repeat(s.level)} ${markdownText(s.heading)}`;
+  return s.blocks.length === 0 ? heading : `${heading}\n\n${blocks(s.blocks)}`;
 }
 
 /** The Home page's twin. */
