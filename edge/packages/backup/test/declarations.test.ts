@@ -57,9 +57,9 @@ describe("Given the keys a component writes", () => {
     const kv = fermata.stores.find((s) => s.kind === "kv");
     if (kv?.kind !== "kv") throw new Error("no KV");
     const declared = [...kv.prefixes, ...Object.keys(kv.leftOut)];
-    const used = env["OAUTH_KEY_PREFIXES"] as string[];
-    expect(used).toContain("client:");
-    expect(used.filter((p) => !declared.includes(p))).toEqual([]);
+    // Not keys: list cursors, the text a key is hashed from, OAuth's own URNs and the library's name for its cache.
+    const notKeys = ["grants:", "tokens:", "oauth-transaction-key:", "urn:", "workers-oauth-provider:"];
+    expect([...declared, ...notKeys].toSorted()).toEqual((env["OAUTH_KEY_LIKE"] as string[]).toSorted());
   });
 
   it("no Grant or token is ever in what Fermata copies", () => {
