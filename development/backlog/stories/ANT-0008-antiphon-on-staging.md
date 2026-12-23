@@ -9,6 +9,8 @@ branch: story/ANT-0008-antiphon-staging
 model_tier: top
 paths:
   - edge/workers/motif-antiphon/wrangler.jsonc
+  - edge/workers/motif-antiphon/src/shell/backup.ts
+  - edge/packages/backup/test/**
   - edge/workers/cadence/wrangler.jsonc
   - infra/**
   - development/scripts/live-checks/antiphon/**
