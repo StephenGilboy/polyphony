@@ -18,7 +18,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 
 | # | Story | Reviewed | From | Decisions, follow-ups | Waits for | Checked at |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | FER-0014 **(next to build)** Consent page warnings, and Fermata checks Access on staging (option B, picked) | round 3 | #511 | FU-902, FU-903 | nothing; its PR 3 needs Stephen's merge | 1d622358 |
+| 1 | FER-0014 **(coming off in #545)** Consent page warnings, and Fermata checks Access on staging (option B, picked) | round 3 | #511 | FU-902, FU-903 | nothing; its PR 3 needs Stephen's merge | 1d622358 |
 | 2 | CTR-0011 Signed claims are for one call | round 2 | #503 | D-409, FU-899 | nothing; #503 goes to `main` itself | 5302f9dd |
 | 3 | OPS-0008 One spend ceiling for every model call | round 2 | #508 | D-421 | PLAT-0025 PR 2 (#524's plan, going to `main` itself), for its PR 3 only | 5302f9dd |
 | 4 | REP-0008 How an agent session holds the Agent Grant | round 3 | #512 | D-420 | OPS-0005, which edits the same incident page; its PR 2 also waits for a Fermata story | 5302f9dd |
