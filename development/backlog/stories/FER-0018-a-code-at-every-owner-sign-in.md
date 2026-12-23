@@ -18,7 +18,7 @@ paths:
   - development/self-hosting.md
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - GLOSSARY.md
-depends_on: [FER-0007, FER-0012, FER-0017, OPS-0006]
+depends_on: [FER-0007, FER-0012, FER-0017, FER-0019, OPS-0006]
 decisions: [D-34, D-195, D-325, D-330, D-331, D-358, D-360]
 blocked_by_oq: [OQ-25]
 acceptance:
