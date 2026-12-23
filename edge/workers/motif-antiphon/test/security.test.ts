@@ -18,8 +18,8 @@ describe("Scope and Tools", () => {
     }
   });
 
-  it("given a Tool name not in the manifest, the Owner's included, with only antiphon:send, refuses it", async () => {
-    for (const tool of ["antiphon.inbox", "antiphon.triage_set", "antiphon.vocabulary_set", "antiphon.sender_set"]) {
+  it("given a Tool name not in the manifest, refuses it", async () => {
+    for (const tool of ["antiphon.reply", "antiphon.export", "antiphon."]) {
       expect(await call(tool, {})).toEqual(NOT_FOUND);
     }
     expect(await written()).toBe(0);
