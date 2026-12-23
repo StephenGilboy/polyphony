@@ -225,8 +225,8 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/.well-known/openid-configuration", match: "prefix" },
   ],
   // Production serves the home page and its twin (D-369), the legal pages,
-  // the page shell's assets that Fermata's pages load (D-261) and the chat
-  // (OVT-0007); the connect page and the discovery files stay on staging
+  // the page shell's assets that Fermata's pages load (D-261), the chat
+  // (OVT-0007) and robots.txt (FU-909); the connect page and the discovery files stay on staging
   // until their stories (OVT-0004).
   overture: [
     { path: "/connect", match: "prefix", environments: ["staging"] },
@@ -242,6 +242,8 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/privacy.md", match: "exact" },
     { path: "/terms", match: "exact" },
     { path: "/terms.md", match: "exact" },
+    // FU-909: the crawlers' rules; not a page, so no twin.
+    { path: "/robots.txt", match: "exact" },
   ],
   // Staging's mail capture store (D-280, INFRA-0007): staging only.
   "mail-capture": [{ path: "/_mail-capture", match: "prefix", environments: ["staging"] }],

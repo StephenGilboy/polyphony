@@ -2,7 +2,7 @@
 // a signing key, all made up in the test.
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { generateX25519Identity, identityToRecipient } from "age-encryption";
+import { generateHybridIdentity, identityToRecipient } from "age-encryption";
 import { backup as fermata } from "../../../../workers/fermata/src/shell/backup.ts";
 import { backup as fugue } from "../../../../workers/motif-fugue/src/shell/backup.ts";
 import { backup as repertoire } from "../../../../workers/motif-repertoire/src/shell/backup.ts";
@@ -85,8 +85,8 @@ export interface Keys {
   readonly verifier: IndexVerifier;
 }
 export async function makeKeys(component: string): Promise<Keys> {
-  const owner = await generateX25519Identity();
-  const github = await generateX25519Identity();
+  const owner = await generateHybridIdentity();
+  const github = await generateHybridIdentity();
   const pair = (await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])) as CryptoKeyPair;
   return {
     owner,

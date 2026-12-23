@@ -1,6 +1,6 @@
 // Overture, the public site (D-80). Its routes are the route table's, on
 // the deploy's host and zone (D-44, D-260); production's are the home page,
-// the legal pages, /connect/assets (CAD-0005, D-369) and /chat (OVT-0007). Every request runs the Worker
+// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007) and /robots.txt (FU-909). Every request runs the Worker
 // first, so its one headers module answers everything, and the assets
 // binding serves only what the Worker asks for (FU-100's assets rule).
 // The site config is deploy config (D-104): local holds a neutral sample;
@@ -76,7 +76,8 @@
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" }
+        { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/robots.txt", "zone_name": "{{zone}}" }
       ],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
       "vars": {
@@ -121,7 +122,8 @@
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" }
+        { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/robots.txt", "zone_name": "{{zone}}" }
       ],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
       "vars": {

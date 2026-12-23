@@ -1,6 +1,6 @@
 ---
 id: FU-811
-picked_up_by: "A later story"
+picked_up_by: "OPS-0007"
 status: "open"
 ---
 

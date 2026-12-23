@@ -48,6 +48,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 9 | PLAT-0022 Plans check proportion and empty states, and a release lists every follow-up tied to it | PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019, PLAT-0020 and PLAT-0021 merged | yes |
 | 9 | PLAT-0023 A change to release files or runbooks runs the script suites that read them, not every suite | PLAT-0010, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019 and PLAT-0022 merged | no |
 | 10 | PLAT-0021 Production's config is resolved and checked, changing nothing, before any production release | INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018 and PLAT-0019 merged | yes |
+| 10 | PLAT-0025 Private settings are environment secrets, and the deploy prints names only | INFRA-0003, INFRA-0004, PLAT-0020, PLAT-0021, PLAT-0022, PLAT-0023, FUG-0011 and OVT-0007 merged | no |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged | yes |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged | yes |
 | unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged | no |
@@ -79,6 +80,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged | yes |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged | yes |
 | unplaced | CTR-0010 Counterpoint's input-required ToolResult - form elicitation requests and their checks | CTR-0004 merged | yes |
+| unplaced | CTR-0011 Signed claims are for one call - its Tool, its arguments and only the Scope it needs | CTR-0010, CAD-0012 and CAD-0013 merged | no |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged | yes |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged | yes |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged | yes |
@@ -88,6 +90,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged | yes |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged | no |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged | yes |
+| unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged | yes |
@@ -111,10 +114,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged | no |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged | no |
 | unplaced | OPS-0004 Observability and alerts - logs without personal data, error and spend alerts to the Owner | INFRA-0004, INFRA-0005 and OPS-0006 merged | yes |
-| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006, FER-0009 and CAD-0013 merged | no |
+| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013 and OPS-0010 merged | no |
 | unplaced | OPS-0006 Incident runbooks - what to do when something leaks, floods or costs too much | INFRA-0002, INFRA-0005 and PLAT-0007 merged | yes |
 | unplaced | OPS-0007 Rotate every other secret on a schedule - API and service tokens, Turnstile, peppers, the state passphrase | INFRA-0004, INFRA-0005, FER-0001, OPS-0006, OPS-0009 and FER-0008 merged | no |
 | unplaced | OPS-0008 One spend ceiling for every model call, shared across the chat and every Motif | CAD-0002, OPS-0004 and OPS-0006 merged | no |
+| unplaced | OPS-0010 Backups are sealed to post-quantum recovery keys before production's first copy | INFRA-0004, FER-0002 and OPS-0006 merged | no |
 | unplaced | OVT-0001 Overture Worker, the home page and Markdown twins | INFRA-0001, INFRA-0003, ACC-0001 and FER-0004 merged | yes |
 | unplaced | OVT-0002 Agent discovery - llms.txt, AI Catalog and MCP Server Card | OVT-0001 and CAD-0003 merged | no |
 | unplaced | OVT-0003 Cadence's PublicChat entrypoint, fixed to the Public scope | CAD-0003, CAD-0004 and CTR-0005 merged | yes |
