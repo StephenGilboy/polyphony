@@ -31,7 +31,16 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 11 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 and OVT-0011 PR 5 | 5302f9dd |
 | 12 | REP-0006 The poisoning eval set and canary Lessons | round 3 | #514 | D-432 | REP-0014 PR 3 for PR 1; OVT-0014 PR 1 for PR 2. Its PR 1 alone unblocks REP-0004 | 5302f9dd |
 | 13 | CAD-0008 Motif status as a Tool, the Owner's switch as a command | round 2 | #523 | D-433, FU-929 | nothing for PR 1; CTR-0011 PR 3 for PRs 2 to 4; Stephen's yes to a read-only staging trial, before PR 3 | 5302f9dd |
-| 14 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 5, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 14 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | FU-894 (#529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
+| 15 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 5, Pages and Posts published on production, FU-724 | 5302f9dd |
+
+### Reviewed, waiting for Stephen's choice
+
+Nothing here starts, and no plan for its builds is written, until Stephen has chosen.
+
+| Story | Reviewed | From | Decisions, follow-ups | The choice | Checked at |
+| --- | --- | --- | --- | --- | --- |
+| FER-0011 Passkeys for Owner steps: the study, with FER-0015 and FER-0016 proposed | round 3 | #518 | D-410, FU-904, FU-905 | passkey first and then authenticator codes off, a passkey beside codes, or codes only | 5302f9dd |
 
 ### Reviewed as an epic, each story still to be planned
 
@@ -66,3 +75,9 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 - **CAD-0008 and CTR-0011.** Once CTR-0011 is on `main`, add it to CAD-0008's `depends_on`. #523 couldn't, because the lint refuses a story that isn't there.
 - **CAD-0008 and OVT-0004** can land in either order. If OVT-0004 is first, CAD-0008's PR 2 adds its `visitorTools` file to `paths:`.
 - **CAD-0008** also adds CAD-0015 (a page for the same switch), which has no plan yet. It edits MUI-0002, OPS-0005, FU-065, OVT-0012, the CAD epic page and the model cost spike page.
+- **FER-0011 needs Stephen's own merge**, because it carries D-410. *Passkey first, then codes off:* FER-0015 (three PRs) comes after FER-0013, FER-0014 and FER-0019, whose emailed link adding a passkey must also need; FER-0016 follows once Stephen has used passkeys on production for a while. *A passkey beside codes:* FER-0016 drops out and D-410 changes before it goes to `main`. *Codes only:* both stories and D-410 drop out. FER-0015 and FER-0016 each still need a plan and a plan review.
+- **FU-904** (where Polyphony uses 256-bit elliptic curves) is in FER-0011's commit and doesn't depend on that choice. It can come off alone.
+- **REP-0016: three choices Stephen hasn't confirmed.** The Librarian runs on a Cloudflare model inside Repertoire, not as an agent with a Grant (D-412). Only public Lessons go into the index (D-411). Search words, Visitors' included, go to Workers AI (D-411). What Stephen did decide is to add search by meaning and then a Librarian that writes plainly.
+- **REP-0016's PR 2** must settle one point from the last review: a Lesson that always errors, alone in its run, becomes words-only after five runs. The code review treats the rule and its test as required.
+- **REP-0018** gains REP-0015 in `depends_on` once #509's stories are in the same place as this one.
+- **REP-0016 and REP-0006** both edit the REP epic page.

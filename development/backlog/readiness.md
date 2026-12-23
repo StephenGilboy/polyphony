@@ -90,8 +90,8 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged |
-| unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 (not yet written) merged |
-| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017 and OPS-0006 merged; OQ-25 open |
+| unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011 and FER-0012 merged |
+| unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
@@ -156,6 +156,9 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged |
 | unplaced | REP-0013 The app-only Proposal view | REP-0004, REP-0006, REP-0011, MUI-0001 and CTR-0008 merged |
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged |
+| unplaced | REP-0016 Search by meaning - a question in anyone's words finds the Lessons that answer it | REP-0010 and OPS-0008 merged |
+| unplaced | REP-0017 Combined Lessons - one Lesson that draws on several and says what each one adds | REP-0014 merged |
+| unplaced | REP-0018 The Librarian - reads across Lessons and proposes combined ones in plain words | REP-0006, REP-0016, REP-0017 and OPS-0008 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |
@@ -163,7 +166,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
 | unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged |
-| planned | CAD-0014, FER-0014 | story not yet written |
+| planned | CAD-0014, FER-0013, FER-0014 | story not yet written |
 
 <!-- backlog-lint:end -->
 
