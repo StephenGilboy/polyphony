@@ -6,9 +6,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
 import { COMPONENT_RE, NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
-import { NOT_LISTED } from "../../../../../development/scripts/deploy/lib/workers.mjs";
 import type { SiteConfig } from "../../src/domain/config.ts";
-import { COMPONENTS, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
+import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
 import { duration, privacyPage, privacyView } from "../../src/domain/legal/privacy.ts";
 import { renderPrivacyHtml } from "../../src/domain/pages.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
@@ -39,17 +38,14 @@ describe("given a site named after its Owner", () => {
 });
 
 describe("given the facts each component holds", () => {
-  it("then every Worker under edge/workers/ has facts, is one the deploy never sends to production, or is on staging only and waits for its words", () => {
+  it("then every Worker under edge/workers/ has facts or is one the deploy never sends to production", () => {
     // A Worker is a directory with a component's name and a wrangler.jsonc; other tests make scratch directories (.motif-template-check-*) beside them while they run.
     const root = new URL("../../../", import.meta.url);
     const workers = readdirSync(root, { withFileTypes: true })
       .filter((d) => d.isDirectory() && COMPONENT_RE.test(d.name) && existsSync(new URL(`${d.name}/wrangler.jsonc`, root)))
       .map((d) => d.name)
       .sort();
-    expect([...COMPONENTS, ...NEVER_LISTED, ...NOT_LISTED].sort()).toEqual(workers);
-    // One without words can't reach production: taking it off this list's file fails here until it has facts (OPS-0005 PR 4).
-    const { workers: stagingOnly } = JSON.parse(readFileSync(new URL("../../development/scripts/deploy/staging-only.json", root), "utf8")) as { workers: string[] };
-    expect(NOT_LISTED.filter((c) => !stagingOnly.includes(c))).toEqual([]);
+    expect([...COMPONENTS, ...NEVER_LISTED].sort()).toEqual(workers);
     expect([...NEVER_LISTED]).toEqual([...NEVER_PRODUCTION]);
     for (const c of COMPONENTS) expect(FACTS[c].name, c).not.toBe("");
   });
@@ -110,6 +106,21 @@ describe("given a visitor opens /privacy", () => {
     expect(after).not.toContain("366 days");
   });
 
+  it("then it says how long the nightly copies last, as the bucket's own rules hold them, and what Forget me can't reach at once (OPS-0005)", () => {
+    const h = html({ live: ["fermata", "backup"] });
+    expect(sectionOf(h, FACTS.backup.name)).toContain("A sealed copy lasts up to 30 days, and 90 at the most.");
+    expect(sectionOf(h, FACTS.fermata.name)).toContain("If you use Forget me, your SubjectId and the time are kept for 90 days");
+    const deleting = sectionOf(h, "Deleting your data");
+    expect(deleting).toContain("Sealed copies made before you pressed it still hold your address until they are deleted, up to 30 days later (90 at the most).");
+    expect(deleting).toContain("everyone who has used Forget me since it was made is removed again");
+    expect(deleting).toContain("a request made since the last good copy may need making again");
+    const production = readFileSync(new URL("../../../../../infra/roots/production/terraform.tfvars", import.meta.url), "utf8");
+    expect(production).toContain(`backup = { r2 = true, keep = { lock_days = ${COPY_DAYS}, delete_days = ${COPY_DAYS_MOST} } }`);
+    expect(production).toContain(`fermata = { d1 = true, kv = true, r2 = true, keep = { delete_days = ${COPY_DAYS_MOST} } }`);
+    // Where no copy is made, the page doesn't speak of one.
+    expect(html({ live: ["fermata"] })).not.toContain("Sealed copies");
+  });
+
   it("then Fermata's facts name its Grants page sessions and every cookie it sets", () => {
     const fermata = sectionOf(html({ live: ["fermata"] }), FACTS.fermata.name);
     expect(fermata).toContain("Grants page sessions");
@@ -158,8 +169,8 @@ describe("given /privacy with Accept text/markdown", () => {
 });
 
 describe("security: given the privacy page", () => {
-  it("then the only numbers on it are retention periods, lifetimes and the log period: no limit number (D-06)", () => {
-    const allowed = new Set<string>([String(REQUEST_LOG_DAYS)]);
+  it("then the only numbers on it are retention periods, lifetimes, and how long the logs and the copies last: no limit number (D-06)", () => {
+    const allowed = new Set<string>([REQUEST_LOG_DAYS, COPY_DAYS, COPY_DAYS_MOST].map(String));
     for (const r of RETENTION) allowed.add(duration(r.keep_hours * 3600).split(" ")[0] ?? "");
     for (const s of Object.values(SAMPLE_LIFETIMES)) allowed.add(duration(s).split(" ")[0] ?? "");
     for (const body of [textOf(html({ live: EVERY })), markdown({ live: EVERY })]) {

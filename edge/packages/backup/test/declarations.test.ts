@@ -77,10 +77,10 @@ describe("Given the keys a component writes", () => {
 
   it("only a store that may be empty in good health says so", () => {
     const allowed = COMPONENTS.flatMap((d) => d.stores.filter((s) => s.mayBeEmpty === true).map((s) => `${d.component}/${s.store}`));
-    expect(allowed).toEqual(["fermata/clients"]);
+    expect(allowed).toEqual(["fermata/clients", "fermata/safety"]);
     expect(tonic.stores).toHaveLength(1);
-    // Client registration is open, so anyone can fill it: the one store a copy may go without.
+    // Client registration is open, so anyone can fill it, and a restore never replays a safety log that came from a copy: the two a copy may go without.
     const spare = COMPONENTS.flatMap((d) => d.stores.filter((s) => s.kind !== "d1" && s.spareWhenTooLarge === true).map((s) => `${d.component}/${s.store}`));
-    expect(spare).toEqual(["fermata/clients"]);
+    expect(spare).toEqual(["fermata/clients", "fermata/safety"]);
   });
 });

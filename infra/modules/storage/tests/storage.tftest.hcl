@@ -96,6 +96,30 @@ run "locks_each_set_and_deletes_everything_in_the_end" {
   }
 }
 
+# OPS-0005 (D-398): the safety log's entries go, and it has no lock.
+run "deletes_without_a_lock_where_none_is_asked_for" {
+  command = plan
+  variables {
+    components = { fermata = { r2 = true, keep = { delete_days = 90 } } }
+  }
+  assert {
+    condition     = length(cloudflare_r2_bucket_lock.this) == 0
+    error_message = "no lock_days, no lock"
+  }
+  assert {
+    condition     = one(cloudflare_r2_bucket_lifecycle.this["fermata"].rules).enabled && one(cloudflare_r2_bucket_lifecycle.this["fermata"].rules).delete_objects_transition.condition.max_age == 7776000
+    error_message = "every object goes after delete_days"
+  }
+}
+
+run "refuses_a_deletion_at_once" {
+  command = plan
+  variables {
+    components = { fermata = { r2 = true, keep = { delete_days = 0 } } }
+  }
+  expect_failures = [var.components]
+}
+
 run "refuses_a_lock_that_outlives_the_deletion" {
   command = plan
   variables {

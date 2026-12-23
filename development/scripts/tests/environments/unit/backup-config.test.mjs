@@ -100,8 +100,8 @@ test("security: given any Worker but backup binding a Backup entrypoint, or back
   }
 });
 
-test("given the backup Worker, it has no route in any environment, and the privacy notice doesn't name it yet", () => {
+test("given the backup Worker, it has no route in any environment, and the privacy notice names it", () => {
   const c = read("backup");
   for (const level of [c, c.env.staging, c.env.production]) assert.deepEqual([level.routes, level.route, level.assets].filter((x) => x !== undefined && x.length !== 0), []);
-  assert.deepEqual(liveComponentsFor(["backup", "cadence", "mail-capture"]), ["cadence"]);
+  assert.deepEqual(liveComponentsFor(["backup", "cadence", "mail-capture"]), ["backup", "cadence"]);
 });

@@ -32,7 +32,28 @@ beforeEach(async () => {
     for (const k of page.keys) await kv.delete(k.name);
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor !== undefined);
+  // So does local R2: every test starts with an empty safety log.
+  const log = workerEnv["SAFETY_LOG"] as R2Like;
+  for (const o of (await log.list()).objects) await log.delete(o.key);
 });
+
+export type R2Like = {
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  put(key: string, value: string): Promise<unknown>;
+  delete(key: string): Promise<void>;
+  list(): Promise<{ objects: { key: string }[] }>;
+};
+
+/** Every entry in the safety log, by key. */
+export async function safetyLog(): Promise<Record<string, Record<string, unknown>>> {
+  const log = workerEnv["SAFETY_LOG"] as R2Like;
+  const all: Record<string, Record<string, unknown>> = {};
+  for (const o of (await log.list()).objects) all[o.key] = JSON.parse((await (await log.get(o.key))?.text()) ?? "null") as Record<string, unknown>;
+  return all;
+}
+
+/** A safety log whose bucket refuses every write. */
+export const FULL_LOG = { put: () => Promise.reject(new Error("r2 down")), list: () => Promise.reject(new Error("r2 down")) };
 
 /** A send_email binding that records what it was asked to send, or throws `failWith` as Email Service does. */
 export function recordingMail(failWith?: { code?: string; message?: string }) {

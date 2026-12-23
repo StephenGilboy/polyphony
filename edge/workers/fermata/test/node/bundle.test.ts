@@ -118,7 +118,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     ]);
     // The Sign-in mail's binding sends from one address: a .test one locally, the deploy's derived sender elsewhere.
     expect(config.send_email).toEqual([{ name: "SIGN_IN_MAIL", allowed_sender_addresses: [env === undefined ? "sign-in@fermata.test" : "{{sign-in-sender}}"] }]);
-    expect(config.r2_buckets).toEqual([]);
+    // The safety log (OPS-0005).
+    expect(config.r2_buckets).toEqual([{ binding: "SAFETY_LOG", bucket_name: `polyphony-fermata-${env ?? "local"}` }]);
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);
     expect(config.secrets_store_secrets ?? []).toEqual([]);
