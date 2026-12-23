@@ -28,7 +28,7 @@ export async function runReadTool(args: ReadArgs, ctx: ToolContext): Promise<Too
   try {
     switch (args.tool) {
       case TOOL_INBOX:
-        return await inboxTool(args, ctx.store);
+        return await inboxTool(args, ctx);
       case TOOL_MESSAGE:
         return await messageTool(args.reference, ctx.store);
       case TOOL_SENDERS:
@@ -47,7 +47,7 @@ const broke = (r: Result<unknown>): boolean => !r.ok && r.error.type === "Intern
  * use; what a row says always comes from the records. A copy that disagrees
  * is put right for the next call.
  */
-async function inboxTool(filter: InboxFilter, store: AntiphonStore): Promise<ToolOutcome> {
+async function inboxTool(filter: InboxFilter, { store, now }: ToolContext): Promise<ToolOutcome> {
   const { page, last } = pageOf(await store.inbox(filter));
   const rows: InboxRow[] = [];
   let drift = false;
@@ -64,7 +64,7 @@ async function inboxTool(filter: InboxFilter, store: AntiphonStore): Promise<Too
     drift = true;
     // Refused when a record has changed since: whoever changed it wrote the
     // copies. Any other failure leaves the drift for the next call.
-    await store.repairCopies(row.reference, row, copies).catch(() => undefined);
+    await store.repairCopies(row.reference, row, copies, Math.floor(now / 60)).catch(() => undefined);
   }
   return inboxAnswer(rows, last, drift);
 }

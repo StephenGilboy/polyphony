@@ -3,7 +3,9 @@
 // every value read goes to antiphon-core (through @polyphony/antiphon),
 // which checks it again.
 import { type Copies, type InboxFilter, type InboxPlace, type MarkPlace, PAGE } from "../domain/inbox.ts";
+import { type MarkName, type State, TOOL_STATE_SET, TOOL_TRIAGE_SET } from "../domain/names.ts";
 import type { VocabularyVersion } from "../domain/owner.ts";
+import type { Change } from "../domain/writing.ts";
 
 // The parts of workerd's D1 binding Antiphon uses, declared here rather
 // than pulling in @cloudflare/workers-types.
@@ -64,6 +66,13 @@ export type InboxStored = StoredRow & InboxPlace & { readonly category: string; 
 export type MessageStored = StoredRow & { readonly form_vocabulary: string | null; readonly plan: string | null; readonly sent_at: number | null };
 /** A Mark, never with its SubjectId. `stored`: a Message of theirs that is still kept. */
 export type MarkStored = MarkPlace & { readonly reference: string; readonly mark: string; readonly stored: string | null; readonly dropped: number | null };
+
+/** When the Owner wrote something, and through which Grant. */
+export type By = { readonly minute: number; readonly grant: string };
+/** Whom a reference names: the Mark set through it, and the Message that has it, null where there is none. */
+export type MarkTarget = { readonly subject: string | null; readonly stored: string | null };
+/** What the store knows of a sender: their Mark, and whether a Message of theirs is handled and isn't Spam (D-445). */
+export type SenderFacts = { readonly mark: MarkName; readonly handled: boolean };
 
 const RECORDS = "m.reference, m.stored, m.state, m.arrived_minute AS minute, t.record AS triage, c.record AS correction";
 const FROM_RECORDS = "FROM messages m LEFT JOIN triage t ON t.reference = m.reference LEFT JOIN corrections c ON c.reference = m.reference";
@@ -199,24 +208,112 @@ export class AntiphonStore {
 
   /**
    * What writes a Message's copies, and the only thing that does after its
-   * send: for the batch that also writes the record they come from.
+   * send: for the batch that also writes the record they come from. The 30
+   * days Spam is kept start at `minute` when it wasn't Spam before (D-448).
    */
-  private copyStatements(reference: string, copies: Copies): D1PreparedStatement[] {
+  private copyStatements(reference: string, copies: Copies, minute: number): D1PreparedStatement[] {
     const db = this.db;
     return [
-      db.prepare("UPDATE messages SET priority = ?, shown_category = ? WHERE reference = ?").bind(copies.priority, copies.category, reference),
+      db
+        .prepare("UPDATE messages SET priority = ?1, shown_category = ?2, spam_minute = CASE ?1 WHEN 0 THEN COALESCE(spam_minute, ?3) END WHERE reference = ?4")
+        .bind(copies.priority, copies.category, minute, reference),
       db.prepare("DELETE FROM message_tags WHERE reference = ?").bind(reference),
       ...copies.tags.map((tag) => db.prepare("INSERT INTO message_tags (reference, tag) VALUES (?, ?)").bind(reference, tag)),
     ];
   }
 
   /** Puts a Message's copies right, unless it is gone or a record isn't what was `read` any more: then it throws and changes nothing. */
-  async repairCopies(reference: string, read: Records, copies: Copies): Promise<void> {
+  async repairCopies(reference: string, read: Records, copies: Copies, minute: number): Promise<void> {
+    await this.guarded(this.recordsGuard(reference, read), this.copyStatements(reference, copies, minute));
+  }
+
+  /** Runs `writes` in one batch, unless `guard` inserts a 0: then it throws and changes nothing (0002_vocabulary.sql). */
+  private async guarded(guard: D1PreparedStatement, writes: readonly D1PreparedStatement[]): Promise<void> {
+    await this.db.batch([guard, ...writes, this.db.prepare("DELETE FROM write_guard")]);
+  }
+
+  /** Holds while the Message is there and both its records are what was `read`. */
+  private recordsGuard(reference: string, read: Records): D1PreparedStatement {
+    return this.db
+      .prepare(`INSERT INTO write_guard (ok) SELECT EXISTS (SELECT 1 ${FROM_RECORDS} WHERE m.reference = ? AND t.record IS ? AND c.record IS ?)`)
+      .bind(reference, read.triage, read.correction);
+  }
+
+  /** A Message's change record. */
+  private changed(reference: string, tool: string, c: Change, by: By): D1PreparedStatement {
+    return this.db
+      .prepare("INSERT INTO changes (reference, tool, field, previous, next, minute, grant_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(reference, tool, c.field, c.previous, c.next, by.minute, by.grant);
+  }
+
+  /** Stores the Correction, its copies and what it changed, unless a record isn't what was `read` any more: then it throws. */
+  async setCorrection(reference: string, read: Records, correction: string, copies: Copies, changes: readonly Change[], by: By): Promise<void> {
+    await this.guarded(this.recordsGuard(reference, read), [
+      this.db.prepare("INSERT INTO corrections (reference, record) VALUES (?, ?) ON CONFLICT (reference) DO UPDATE SET record = excluded.record").bind(reference, correction),
+      ...this.copyStatements(reference, copies, by.minute),
+      ...changes.map((c) => this.changed(reference, TOOL_TRIAGE_SET, c, by)),
+    ]);
+  }
+
+  /**
+   * Sets a Message's state, unless it isn't `from` any more: then it throws.
+   * Leaving handled keeps handled_minute, so the Message is never due sooner
+   * than it was (D-448).
+   */
+  async setState(reference: string, from: string, to: State, by: By): Promise<void> {
     const db = this.db;
-    await db.batch([
-      db.prepare(`INSERT INTO write_guard (ok) SELECT EXISTS (SELECT 1 ${FROM_RECORDS} WHERE m.reference = ? AND t.record IS ? AND c.record IS ?)`).bind(reference, read.triage, read.correction),
-      ...this.copyStatements(reference, copies),
-      db.prepare("DELETE FROM write_guard"),
+    await this.guarded(db.prepare("INSERT INTO write_guard (ok) SELECT EXISTS (SELECT 1 FROM messages WHERE reference = ? AND state = ?)").bind(reference, from), [
+      db.prepare("UPDATE messages SET state = ?1, handled_minute = CASE ?1 WHEN 'handled' THEN ?2 ELSE handled_minute END WHERE reference = ?3").bind(to, by.minute, reference),
+      this.changed(reference, TOOL_STATE_SET, { field: "state", previous: from, next: to }, by),
+    ]);
+  }
+
+  /** Whom `reference` names, by the Mark set through it and by its Message. */
+  async markTarget(reference: string): Promise<MarkTarget> {
+    const row = await this.db
+      .prepare("SELECT (SELECT subject FROM senders WHERE reference = ?1) AS subject, (SELECT stored FROM messages WHERE reference = ?1) AS stored")
+      .bind(reference)
+      .first<MarkTarget>();
+    return row ?? { subject: null, stored: null };
+  }
+
+  /** What antiphon-core's `standing` needs to know of a verified sender (ANT-0004's facts). */
+  async senderFacts(subject: string): Promise<SenderFacts> {
+    const row = await this.db
+      .prepare(
+        "SELECT (SELECT mark FROM senders WHERE subject = ?1) AS mark, " +
+          "EXISTS (SELECT 1 FROM messages WHERE sender_key = ?1 AND state = 'handled' AND priority <> 0) AS handled",
+      )
+      .bind(subject)
+      .first<{ mark: MarkName | null; handled: number }>();
+    return { mark: row?.mark ?? "none", handled: row?.handled === 1 };
+  }
+
+  /**
+   * Sets a sender's Mark through `reference`, or takes it back, and records
+   * the change. It throws unless the Mark is still `from` and `reference`
+   * still names this sender.
+   */
+  async setMark(subject: string, reference: string, from: MarkName, to: MarkName, by: By): Promise<void> {
+    const db = this.db;
+    const guard = db
+      .prepare(
+        "INSERT INTO write_guard (ok) SELECT COALESCE((SELECT mark FROM senders WHERE subject = ?1), 'none') = ?2 AND " +
+          "(EXISTS (SELECT 1 FROM messages WHERE reference = ?3 AND sender_key = ?1) OR EXISTS (SELECT 1 FROM senders WHERE reference = ?3 AND subject = ?1))",
+      )
+      .bind(subject, from, reference);
+    const set =
+      to === "none"
+        ? db.prepare("DELETE FROM senders WHERE subject = ?").bind(subject)
+        : db
+            .prepare(
+              "INSERT INTO senders (subject, mark, reference, marked_minute) VALUES (?, ?, ?, ?) " +
+                "ON CONFLICT (subject) DO UPDATE SET mark = excluded.mark, reference = excluded.reference, marked_minute = excluded.marked_minute",
+            )
+            .bind(subject, to, reference, by.minute);
+    await this.guarded(guard, [
+      set,
+      db.prepare("INSERT INTO mark_changes (sender_key, previous, next, minute, grant_id) VALUES (?, ?, ?, ?, ?)").bind(subject, from, to, by.minute, by.grant),
     ]);
   }
 
