@@ -111,10 +111,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
 | unplaced | OPS-0004 Observability and alerts - logs without personal data, error and spend alerts to the Owner | INFRA-0004, INFRA-0005 and OPS-0006 merged |
-| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006, FER-0009 and CAD-0013 merged |
+| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013 and OPS-0010 merged |
 | unplaced | OPS-0006 Incident runbooks - what to do when something leaks, floods or costs too much | INFRA-0002, INFRA-0005 and PLAT-0007 merged |
 | unplaced | OPS-0007 Rotate every other secret on a schedule - API and service tokens, Turnstile, peppers, the state passphrase | INFRA-0004, INFRA-0005, FER-0001, OPS-0006, OPS-0009 and FER-0008 merged |
 | unplaced | OPS-0008 One spend ceiling for every model call, shared across the chat and every Motif | CAD-0002, OPS-0004 and OPS-0006 merged |
+| unplaced | OPS-0010 Backups are sealed to post-quantum recovery keys before production's first copy | INFRA-0004, FER-0002 and OPS-0006 merged |
 | unplaced | OVT-0001 Overture Worker, the home page and Markdown twins | INFRA-0001, INFRA-0003, ACC-0001 and FER-0004 merged |
 | unplaced | OVT-0002 Agent discovery - llms.txt, AI Catalog and MCP Server Card | OVT-0001 and CAD-0003 merged |
 | unplaced | OVT-0003 Cadence's PublicChat entrypoint, fixed to the Public scope | CAD-0003, CAD-0004 and CTR-0005 merged |
