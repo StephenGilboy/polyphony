@@ -33,6 +33,7 @@ acceptance:
   - "Given Lessons that hold every word of a search, when it runs, then they come first, in the order they come today, and the Lessons closest in meaning fill the rest of the page"
   - "Given a public Lesson that isn't in the index yet, when a caller searches, then the page is the word search's own (FU-894) and meaning only fills places it leaves empty, so no search finds less than it would without the index"
   - "Given a public Lesson the model answered unusably once, when a caller searches, then it still counts as not in the index yet, and the next scheduled run tries it again"
+  - "Given a public Lesson the model fails on every time, even when it is the only one left, then after five runs it is found by words only; and given the model is down for everyone, then nothing is counted"
   - "Given a Lesson that is found by words only (not public, past the most the index compares, or refused by the model again and again), when a caller who may see it searches, then its word hits take turns on the page with the hits by meaning, however many other Lessons match the words better"
   - "Given a page of hits, when it is answered, then each hit says whether it matched the words or is only close in meaning, and the answer says a close Lesson may not be about the question; no score is given"
   - "Given no Lesson the caller may see, or none with the Themes asked for, when they search, then the answer is the empty page it is today"
@@ -53,9 +54,9 @@ security:
   - "Given a flood of searches past the day's spend for search, when more come, then each is answered by the word search and nothing more is spent, because no model is called before the spend counter has said yes (D-29)"
   - "Given local dev and every test, then no model is called: there is no `ai` binding at the local level (D-387)"
 tasks:
-  - "PR 1: the core's ordering, the vector's stored form and the longer search text, with the binding"
+  - "PR 1: the core's ordering, the vector's stored form, with the binding"
   - "PR 2: the index - table, filling after approval and on a schedule, Withdrawal, backup, the bindings"
-  - "PR 3: repertoire.search uses it on staging - the page, the deadline, the Tool's description, the 20 questions"
+  - "PR 3: repertoire.search uses it on staging - the page, the deadline, the longer search text and the Tool's description, the 20 questions"
   - "PR 4: production and the privacy page's line, once the 20 questions pass"
 ---
 
