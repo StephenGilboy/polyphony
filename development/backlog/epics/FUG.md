@@ -12,7 +12,7 @@ It is the second Motif a Visitor can write to (after Antiphon), the first whose 
 - **Dropped on the floor (D-114).** A safety classifier and a sorter, both Workers AI with no Tools, feed a pure Rust rule: Dropped (text deleted, sender never told), Held (unsure, failed or over cap) or Collected. Civil disagreement is never dropped; an eval set proves it. Repeat offenders are muted.
 - **Stephen chooses what's heard (D-115).** Private by default. He features Responses whose sender consented in a confirmation they made themselves, from his own client; lists show summaries, never raw text; a daily Digest email tells him what's new.
 - **Agents follow along (D-116).** `fugue.latest` with a Feed cursor; Atom and JSON Feed for everything else. Push waits for Cadence streams (FU-173).
-- **Hybrid (D-117).** Overture serves `/posts`, `/notes` and the feeds as pages with Markdown twins, read through a read-only PublicChat method. No comment box: "answer with your agent" or "answer in the chat". MCP App views for the post and Stephen's responses list.
+- **Hybrid (D-117).** Overture serves `/posts`, `/notes` and the feeds as pages with Markdown twins, read through a read-only PublicChat method. No comment box: "answer with your agent" or "answer in the chat". MCP App views for the post and Stephen's responses list are parked (D-434).
 - **Personal data, kept briefly (D-118).** Dropped text is never kept; the rest is purged on a schedule; Forget me reaches Fugue.
 - **Non-commercial (D-119, D-130).** Posts and Notes are CC BY-NC-SA 4.0; every answer, page and feed says so; robots.txt carries Content Signals with `ai-train=no`.
 
@@ -43,7 +43,7 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | FUG-0005 | Responses, Reactions and Votes under `fugue:respond` | top | FUG-0004 |
 | FUG-0006 | Moderation: the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | top | FUG-0005 |
 | FUG-0007 | Stephen's Tools: Responses, featuring, muting, Notes and the daily Digest | top | FUG-0006, CTR-0005 |
-| FUG-0008 | Views: the post view and the responses view as MCP Apps | top | FUG-0009, MUI-0001, CTR-0008 |
+| FUG-0008 | Views: the post view and the responses view as MCP Apps (parked, D-434) | top | FUG-0009, MUI-0001, CTR-0008 |
 | FUG-0009 | Retention, the daily purge and Fugue's side of Forget me | top | FUG-0007 |
 | FUG-0012 | Cadence's PublicChat methods for Fugue's click-only writes (page reads moved to CAD-0011) | top | FUG-0005, OVT-0003, CTR-0005 |
 | FUG-0010 | Overture's reading pages, feeds and robots.txt | top | OVT-0010, OVT-0011, CAD-0011, FUG-0011 |
@@ -62,7 +62,7 @@ Public, `fugue:read`:
 | --- | --- | --- |
 | `fugue.latest` | optional Feed cursor, optional kinds | what was published since: Posts (title, summary, slug), Notes, newly featured Responses; a new cursor |
 | `fugue.search` | words, optional kinds | matching Posts and Notes with slugs and a short excerpt; D1 full-text search over published text only |
-| `fugue.read` | a Post slug | the Post's Blocks, Polls with counts, Reaction counts, featured Responses, licence and how to answer; post view where the host supports MCP Apps |
+| `fugue.read` | a Post slug | the Post's Blocks, Polls with counts, Reaction counts, featured Responses, licence and how to answer |
 
 Public, `fugue:respond` (never in the chat model Scope set):
 
@@ -81,7 +81,7 @@ Private (Owner only, D-115):
 | Tool | Scope | Does |
 | --- | --- | --- |
 | `fugue.responses` | `fugue:read_private` | Responses by Post, Disposition and state, with kind, stated name, consent and machine summary; never the raw text; dropped counts |
-| `fugue.response` | `fugue:read_private` | one Response in full, labelled as the reader's words; app-only where the host supports MCP Apps |
+| `fugue.response` | `fugue:read_private` | one Response in full, labelled as the reader's words |
 | `fugue.disposition_set` | `fugue:write` | collect or drop a Held Response (by reference) |
 | `fugue.feature`, `fugue.unfeature` | `fugue:write` | show or hide a consenting Response under its Post |
 | `fugue.state_set` | `fugue:write` | mark seen or handled |

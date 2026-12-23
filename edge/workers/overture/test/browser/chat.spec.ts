@@ -160,8 +160,13 @@ test.describe("given the chat page in Chromium", () => {
     await ask(page, "Who are you?");
     const answer = page.locator("#chat-turns article").nth(1);
     await expect(answer).toHaveAttribute("aria-busy", "true");
+    // From Send to the first text a sighted visitor sees words that say it is working, and nothing that moves (FU-831, D-122).
+    await expect(answer.locator(".working")).toBeVisible();
+    await expect(answer.locator(".working")).toHaveText("Answering...");
+    expect(await answer.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     await expect(answer.locator(".tools")).toHaveText("Looked up Example Owner's profile");
     await expect(answer.locator(".answer")).toHaveText("First paragraph.");
+    await expect(answer.locator(".working")).toHaveCount(0);
     await expect(page.locator("#chat-stop")).toBeVisible();
     await expect(answer).toHaveAttribute("aria-busy", "false");
     await expect(answer.locator(".answer p")).toHaveText(["First paragraph.", "Second, with a link (example.com)."]);

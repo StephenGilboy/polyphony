@@ -4,7 +4,7 @@ context: Platform
 epic: REP
 title: The story process consults the library and proposes Lessons
 type: platform
-wave: null   # after REP-0007, REP-0008, REP-0004 and OVT-0015 (propose open in production)
+wave: null   # after REP-0007, REP-0008, REP-0004 and OVT-0015 (which opens propose on production, D-434)
 branch: story/REP-0009-process
 model_tier: mid
 paths:

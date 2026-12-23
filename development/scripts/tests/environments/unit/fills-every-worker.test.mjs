@@ -72,3 +72,19 @@ for (const env of ["staging", "production"]) {
     }
   });
 }
+
+// OPS-0010 (D-437): two recovery keys' public halves take 3,918 characters of the 5 KB a Worker variable holds.
+test("given every data Worker's config with both recovery keys and full-length ids, BACKUP_SETTINGS fits a Worker variable in both environments", () => {
+  for (const env of ["staging", "production"]) {
+    const { components, prepare } = repoComponentsFor(REPO, env);
+    const configs = readConfigs(REPO, [...components, ...prepare]);
+    const holders = components.filter((c) => configs[c].env?.[env]?.vars?.BACKUP_SETTINGS !== undefined);
+    assert.deepEqual(holders.sort(), ["fermata", "motif-fugue", "motif-repertoire", "motif-tonic"], env);
+    for (const c of holders) {
+      const r = deployConfigFor(c, env, configs[c], SAMPLE_HOSTS, factsFor(env, components));
+      assert.ok(r.ok, `${c} in ${env}: ${r.reason}`);
+      const size = Buffer.byteLength(r.value.env[env].vars.BACKUP_SETTINGS);
+      assert.ok(size > 3918 && size <= 5000, `${c} in ${env}: ${size} bytes`);
+    }
+  }
+});

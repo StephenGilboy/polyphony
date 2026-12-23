@@ -1,11 +1,12 @@
 // INFRA-0004: the local bootstrap's pieces (D-47, D-172, FU-130, FU-150, FU-151).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
-import { SIGNERS, backupVariableProblems, newIdentity, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
+import { SIGNERS, backupVariableProblems, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -123,6 +124,8 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // that "appears" there, as one on an environment the plan missed would).
 // githubCase: store names in capitals, as GitHub does with every secret and
 // variable name.
+/** A whole recovery key, not a text that only says how one starts (D-437). */
+const SHOWN_KEY = /AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}/g;
 const SCOPE = { account: "com.cloudflare.api.account", zone: "com.cloudflare.api.account.zone" };
 
 function world({ unoffered = [], groups: groupsOver, stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
@@ -246,7 +249,7 @@ function world({ unoffered = [], groups: groupsOver, stale = [], secrets = {}, v
   // The Owner pastes back the recovery key he was last shown (OPS-0005), unless a test answers otherwise.
   const ask = async (prompt) => {
     calls.push(["ask", prompt]);
-    return shown.join("\n").match(/AGE-SECRET-KEY-1[0-9A-Z]+/g)?.at(-1) ?? "";
+    return shown.join("\n").match(SHOWN_KEY)?.at(-1) ?? "";
   };
   return { calls, shown, derived, secrets, variables, gh, cf, state, derive, confirm, ask, show: (t) => shown.push(t) };
 }
@@ -1315,7 +1318,7 @@ test("given a re-run, production's claims seed is kept; only --rotate claims rep
 });
 
 // OPS-0005 PR 2 (D-397): the recovery keys. savedKeys: what the Owner was shown, staging's then production's.
-const savedKeys = (w) => w.shown.join("\n").match(/AGE-SECRET-KEY-1[0-9A-Z]+/g) ?? [];
+const savedKeys = (w) => w.shown.join("\n").match(SHOWN_KEY) ?? [];
 const BACKUP_NAMES = ["POLYPHONY_RECOVERY_KEY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_BACKUP_RECIPIENTS", "POLYPHONY_BACKUP_VERIFYING_KEYS"];
 const backupWrites = (w) => w.calls.filter((c) => /^set/.test(c[0]) && /RECOVERY|BACKUP/.test(c[2]));
 const silent = { log: () => {}, inputs, rotate: [] };
@@ -1362,7 +1365,7 @@ test("given a key that is never pasted back, nothing about it is stored, and the
 test("given a mistyped paste and then the right one, the run goes on", async () => {
   const w = world();
   let n = 0;
-  await runBootstrap({ ...w, ...silent, ask: async (p) => (n++ === 0 ? "AGE-SECRET-KEY-1TYPO" : ` ${await w.ask(p)}\n`) });
+  await runBootstrap({ ...w, ...silent, ask: async (p) => (n++ === 0 ? "AGE-SECRET-KEY-PQ-1TYPO" : ` ${await w.ask(p)}\n`) });
   assert.ok(w.secrets.production.POLYPHONY_RECOVERY_KEY);
 });
 
@@ -1529,6 +1532,168 @@ test("given a signer added later, the bootstrap asks for the saved key and adds 
   assert.deepEqual(after.current.map((k) => k.component), SIGNERS);
   assert.deepEqual(after.accepted, [old]);
   assert.equal(w.secrets.staging.POLYPHONY_RECOVERY_KEY, github);
+});
+
+// OPS-0010 (D-437): keys of the older kind, replaced once, before production's first copy.
+// Public halves of throwaway keys the standard age tool made (`age-keygen`), nobody's.
+const OLDER = ["age199xxekg67a0zmcd9wcgyjkykephk7xvgeqk98hyfqljxwpk7c3sssw09ad", "age1h2zmmzkr33y6cej60hn8frd69sqfjvu0ly4mw0j0ttpjert7dgls777gfl"];
+const OLDER_GITHUB = "older-github-recovery-key";
+const driftName = (env) => `${env.toUpperCase()}_POLYPHONY_BACKUP_VERIFYING_KEYS`;
+
+/** Both environments complete, with those in `which` on keys of the older kind. */
+async function olderWorld(which = ["staging", "production"]) {
+  const w = world();
+  await runBootstrap({ ...w, ...silent });
+  w.olderRoots = {};
+  for (const env of which) {
+    const root = randomBytes(32).toString("base64url");
+    w.olderRoots[env] = root;
+    w.secrets[env].POLYPHONY_RECOVERY_KEY = JSON.stringify({ current: { id: "github-0lder", identity: OLDER_GITHUB }, accepted: [] });
+    w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT = root;
+    w.variables[env].POLYPHONY_BACKUP_RECIPIENTS = JSON.stringify([{ id: "owner-0lder", recipient: OLDER[0] }, { id: "github-0lder", recipient: OLDER[1] }]);
+    w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS = JSON.stringify({ current: publicHalves(env, root), accepted: [{ component: "fermata", kid: "fermata-older", x: "older" }] });
+    w.variables.drift[driftName(env)] = w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS;
+  }
+  w.calls.length = 0;
+  w.shown.length = 0;
+  return w;
+}
+const backupCalls = (w) => w.calls.filter((c) => /^(set|delete)/.test(c[0]) && /RECOVERY|BACKUP/.test(c[2]));
+/** An environment the next run would report as kept. */
+const looksComplete = (w, env) => BACKUP_NAMES.every((n) => (w.secrets[env][n] ?? w.variables[env][n]) !== undefined) && !w.variables[env].POLYPHONY_BACKUP_RECIPIENTS.includes(OLDER[0]);
+/** Everything in it follows from `saved`, and nothing of the older keys is left. */
+function assertBelongsTogether(w, env, saved, at) {
+  const { POLYPHONY_BACKUP_RECIPIENTS: recipients, POLYPHONY_BACKUP_VERIFYING_KEYS: verifyingKeys } = w.variables[env];
+  const github = JSON.parse(w.secrets[env].POLYPHONY_RECOVERY_KEY);
+  assert.deepEqual(JSON.parse(recipients), [recipientEntry("owner", saved), recipientEntry("github", github.current.identity)], at);
+  assert.equal(w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT, signingRootOf(env, saved), at);
+  assert.deepEqual(backupVariableProblems({ env, recipients, verifyingKeys, root: w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT }), [], at);
+  assert.deepEqual(JSON.parse(verifyingKeys).accepted, [], `${at}: what the older root signed isn't accepted, on purpose`);
+}
+/** The Owner: pastes the newest key he was shown for the environment that is asked about. */
+const ownerPastes = (w) => async (p) => {
+  const env = /staging/.test(p) ? "staging" : "production";
+  return w.shown.filter((t) => t.startsWith(`${env}'s recovery key`)).at(-1)?.match(SHOWN_KEY)?.[0] ?? "";
+};
+/** gh, stopping before the nth change to one environment's recovery values or drift's copy of them. */
+function stopping(w, env, stop) {
+  let n = 0;
+  const cut = (f) => async (at, name, value) => {
+    if (((at === env && BACKUP_NAMES.includes(name)) || name === driftName(env)) && ++n === stop) throw new Error("stopped");
+    return f(at, name, value);
+  };
+  return { ...w.gh, setSecret: cut(w.gh.setSecret), setVariable: cut(w.gh.setVariable), deleteSecret: cut(w.gh.deleteSecret) };
+}
+const stoppedOr = (run) => run.then(() => false, (e) => (assert.match(e.message, /^stopped$/), true));
+
+test("security: given a replacement cut off before any of its writes, and the run that finishes it cut off too, an environment that looks complete always belongs together, and the last run finishes", async () => {
+  for (const env of ["staging", "production"]) {
+    let cuts = 0;
+    for (let first = 1, cutFirst = true; cutFirst; first++) {
+      for (let second = 1, cutSecond = true; cutSecond; second++) {
+        const at = `${env}, stopped at ${first}, then at ${second}`;
+        const w = await olderWorld([env]);
+        const lines = [];
+        const run = (gh) => runBootstrap({ ...w, ...silent, log: (l) => lines.push(l), ask: ownerPastes(w), gh });
+        const whole = async () => {
+          if (looksComplete(w, env)) assertBelongsTogether(w, env, await ownerPastes(w)(env), at);
+        };
+        cutFirst = await stoppedOr(run(stopping(w, env, first)));
+        await whole();
+        cutSecond = await stoppedOr(run(stopping(w, env, second)));
+        await whole();
+        await run(w.gh);
+        assertBelongsTogether(w, env, await ownerPastes(w)(env), at);
+        assert.equal(w.variables.drift[driftName(env)], w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS, at);
+        const said = [...lines, JSON.stringify(w.calls)].join("\n");
+        for (const secret of [...savedKeys(w), OLDER_GITHUB, w.olderRoots[env], JSON.parse(w.secrets[env].POLYPHONY_RECOVERY_KEY).current.identity, w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT]) assert.ok(!said.includes(secret), `${at}: a key or root in a log line`);
+        cuts++;
+      }
+    }
+    assert.ok(cuts > 25, `${env}: ${cuts} pairs of cut-offs`);
+  }
+});
+
+test("security: given a replacement, GitHub's older key goes first and its new one is the last thing written", async () => {
+  const w = await olderWorld();
+  await runBootstrap({ ...w, ...silent });
+  for (const env of ["staging", "production"]) {
+    const writes = backupCalls(w).filter((c) => c[1] === env || c[2] === driftName(env)).map((c) => `${c[0]} ${c[1]} ${c[2]}`);
+    assert.equal(writes[0], `deleteSecret ${env} POLYPHONY_RECOVERY_KEY`);
+    assert.equal(writes.at(-1), `setSecret ${env} POLYPHONY_RECOVERY_KEY`);
+    assert.ok(writes.includes(`setVariable drift ${driftName(env)}`));
+  }
+});
+
+test("given older keys in both environments, the Owner saves each new key beside the older one, and the run says which older key can go now and which still opens copies", async () => {
+  const w = await olderWorld();
+  const lines = [];
+  await runBootstrap({ ...w, ...silent, log: (l) => lines.push(l) });
+  assert.equal(savedKeys(w).length, 2);
+  for (const env of ["staging", "production"]) {
+    const shown = w.shown.find((t) => t.startsWith(`${env}'s recovery key`));
+    assert.match(shown, /as a new entry.*beside the older one, never over it/);
+    assert.match(shown, /older one starts AGE-SECRET-KEY-1, the new one AGE-SECRET-KEY-PQ-1/);
+    assert.ok(lines.some((l) => l.startsWith(`${env} recovery keys: `) && /assumes production has no copies/.test(l)), env);
+  }
+  const said = (env) => lines.filter((l) => l.startsWith(`${env} recovery keys: `)).at(-1);
+  assert.match(said("production"), /older key .*AGE-SECRET-KEY-1.* opens nothing.*delete it/);
+  assert.match(said("staging"), /keep .*older key .*AGE-SECRET-KEY-1.* until .*90 days/);
+  assert.ok(!lines.some((l) => /void/.test(l)), "no earlier attempt, so nothing is void");
+  w.calls.length = 0;
+  await runBootstrap({ ...w, ...silent, log: (l) => lines.push(l) });
+  assert.deepEqual(backupCalls(w), [], "a second run keeps them");
+});
+
+test("given a replacement cut off before the recipients, the next run says a key saved from that attempt is void; cut off after them, it finishes from the saved key and still says what to do with the older one", async () => {
+  const early = await olderWorld(["staging"]);
+  await assert.rejects(runBootstrap({ ...early, ...silent, gh: stopping(early, "staging", 2) }), /stopped/);
+  let lines = [];
+  await runBootstrap({ ...early, ...silent, log: (l) => lines.push(l) });
+  assert.match(lines.join("\n"), /staging recovery keys: .*new key you saved from an earlier attempt is void/);
+  assert.equal(savedKeys(early).length, 2);
+  const late = await olderWorld(["staging"]);
+  await assert.rejects(runBootstrap({ ...late, ...silent, gh: stopping(late, "staging", 3) }), /stopped/);
+  lines = [];
+  await runBootstrap({ ...late, ...silent, log: (l) => lines.push(l) });
+  assert.equal(savedKeys(late).length, 1, "no second key");
+  assert.match(lines.join("\n"), /keep .*older key .* until/);
+});
+
+test("security: given a new key that isn't pasted back, the older keys stay as they were", async () => {
+  const w = await olderWorld();
+  const before = JSON.stringify([w.secrets, w.variables]);
+  await assert.rejects(runBootstrap({ ...w, ...silent, ask: async () => "not it" }), /staging recovery key: not pasted back/);
+  assert.equal(JSON.stringify([w.secrets, w.variables]), before);
+});
+
+test("security: given one older recipient beside a new one, that is not a pair to replace: the run stops and changes nothing", async () => {
+  const w = await olderWorld(["staging"]);
+  const [owner, github] = JSON.parse(w.variables.staging.POLYPHONY_BACKUP_RECIPIENTS);
+  for (const mixed of [[owner, recipientEntry("github", newIdentity())], [recipientEntry("owner", newIdentity()), github]]) {
+    w.variables.staging.POLYPHONY_BACKUP_RECIPIENTS = JSON.stringify(mixed);
+    await assert.rejects(runBootstrap({ ...w, ...silent }), /staging: POLYPHONY_BACKUP_RECIPIENTS doesn't read; nothing about its recovery keys was changed/);
+    assert.deepEqual(backupCalls(w), []);
+  }
+});
+
+// The replacement is safe only while production has no copies, so OPS-0005 PR 4, which takes
+// `backup` off staging-only.json, removes it. This looks at what the step does, not at its names.
+test("security: given the backup Worker may go to production, older recovery keys make the bootstrap change nothing", async () => {
+  const { workers } = JSON.parse(readFileSync(new URL("../../../deploy/staging-only.json", import.meta.url), "utf8"));
+  for (const env of ["staging", "production"]) {
+    const w = await olderWorld([env]);
+    const said = await runBootstrap({ ...w, ...silent }).then(() => "", (e) => e.message);
+    const changed = backupCalls(w).length > 0;
+    if (!changed) assert.match(said, new RegExp(`${env}: POLYPHONY_BACKUP_RECIPIENTS doesn't read; nothing`), "it stopped at the keys, not before them");
+    assert.ok(!changed || workers.includes("backup"), `the bootstrap still replaces ${env}'s older recovery keys while the backup Worker may go to production, where that would strand every copy: remove the replacement (OPS-0010's plan, points 10 and 11)`);
+  }
+});
+
+test("security: given a Node that can't make the new keys, the bootstrap stops before anything is written or asked", async () => {
+  const w = world();
+  await assert.rejects(runBootstrap({ ...w, ...silent, nodeProblem: () => "this Node can't" }), /^Error: this Node can't$/);
+  assert.deepEqual([w.calls, w.shown, w.derived], [[], [], []]);
 });
 
 test("security: given a recovery value in the config file, or a --rotate for one, the bootstrap refuses before any write", async () => {
