@@ -122,3 +122,46 @@ Non-blocking:
 4. The name check is gone. The line rests on a clean checkout, no secret, no private input and KIT-0003's file list, plus a scan that never prints its match.
 
 Every non-blocking point is taken. **Also changed since round 2, for the next reviewer:** KIT-0001 and D-406 gain the Motif's version, display name and Scopes with their effects, because phase 2's planning found that the approval page shows them and the fingerprint didn't cover them; KIT-0004 refuses a tag that differs from the version. Phase 2 no longer waits for CAD-0014, because its planning puts the pages on Fermata.
+
+### Round 3 (plan): APPROVE (top tier, 2026-12-23)
+Reviewed 43b978f0 on `main` d5cfd014, with phase 2's plan as #528 has it (50720c81).
+
+The four findings of the second round are answered, and nothing here needs a choice from Stephen beyond the two he is already asked for: accepting D-405's risk by merging, and a yes before the trial. KIT-0001 can start on merge. KIT-0005 still gets its own plan and plan review, and that plan must settle the four points below. Each has a way out that stays inside the story.
+
+**For KIT-0005's plan (its reviewer should refuse a plan without them)**
+1. **The drift check can't see who may pass the tag rule.** GitHub returns a ruleset's `bypass_actors` only to a caller with write access to the ruleset (REST, "Get a repository ruleset"), and `GH_SETTINGS_READ_TOKEN` is read-only on purpose. So the weekly check sees the rule missing, off or weakened, but not a new name on its bypass list, which is the part that matters most. The story's drift line and D-405's "checked for drift" promise more than that. `diff.mjs` already has the pattern for this (`notVisible`, FU-706).
+   *Settled when:* the check never reports the bypass list as matching when it couldn't read it; the pre-flight, with Stephen's login, compares it; and the weekly check uses what a reader does get, such as the ruleset's `updated_at` against the value recorded when the settings were applied, and `current_user_can_bypass`. No job gets a token that can write settings. D-405's sentence is corrected in the same PR.
+2. **Once the tag exists, the tag rule protects nothing.** The rule stops a tag being created. Publishing on a tag that is already there creates none, so between pushing the tag and publishing, any token with `contents: write` could publish its own files under the version, or change the draft after it was read back. This normally lasts seconds, but a run that stops there leaves it open until someone starts it again. The line "or publishes a release under one, then GitHub's tag rule refuses" is not true in that state.
+   *Settled when:* the files are read back before the tag is pushed and publishing is the very next call; a run that fails after pushing the tag removes it with the key; the published files are compared once more afterwards, and a difference fails loudly; the drift check reports a `motif-kit-v*` tag with no release; and what remains is written in the threat model.
+3. **The workflow's token may be refused once `main` has moved on.** Creating or updating a release answers 404 to `GITHUB_TOKEN` when the target commit's workflow files differ from the default branch's (REST, "Create a release" and "Update a release"). An approval can wait for days, so this is a normal case, not a rare one. The docs say the target is ignored when the tag exists, but the draft is made before the tag.
+   *Settled when:* the trial also publishes from a commit behind `main` whose workflow files differ, and the plan fixes the order of calls from what it shows.
+4. **The fallback is weaker than the first choice, and D-405 doesn't describe it.** With Stephen's administrator role as the bypass, a session using his login can push the tag directly, with no approval to give and no rule to change. D-405 says GitHub refuses everyone but the approved job.
+   *Settled when:* if the trial leads to the fallback, D-405 and the accepted risk are rewritten for it and Stephen merges that before PR 1's settings are applied. It isn't a swap the builder may make alone.
+
+**The second round's findings**
+- *1:* answered. Every file that decides the version, the tag or whether to publish, and every script the publishing job runs, is on the list and held by a test. `risk-paths.toml` is in `paths:`.
+- *2:* answered. The control is outside the workflow file, the untested part is named in D-405, the story and the threat model, and the trial comes before any code. Points 1, 2 and 4 above are what is left of it.
+- *3:* answered. Checking, packing and publishing share the merged commit, a draft is refilled, a tag on another commit is refused, and `none` publishes nothing. Calling `check.yml` with a full plan is right: a called workflow in the same repository comes from the caller's commit, and `check.yml` plans a push as affected-only today, so it does need the new input.
+- *4:* answered.
+
+**What was asked for**
+- *GitHub's docs, read 2026-12-23:* a tag ruleset can restrict creating, updating and deleting; `DeployKey` is a bypass type with no id, so it means any deploy key, as the story says; the guide's bypass list leaves deploy keys out, as the story says; an environment hands over its secrets only after approval; required reviewers work on this plan because the repository is public; an immutable release's tag name can't be used again even after deletion. Read live: immutable releases are on, and `main`'s ruleset has an empty bypass list, so the new key can't push to `main`.
+- *Prevent self-review off:* right, and the same as `production-gate` runs today until agents have their own account.
+- *The trial:* sound, with points 2 and 3 added. Tell Stephen when asking that a trial release is public while it exists, and that its tag name is used up for good.
+- *The accepted risk:* honest and in the right two places. A third way belongs beside "approve the run or change the rule": his login can also add a write deploy key, which passes the rule. The drift check does see that one.
+- *KIT-0001 and D-406's version, name and Scopes:* right. They match what #528 reads from the checked Release, and the read and write rule agrees with `ToolSpec::may_write` (D-404).
+
+Non-blocking:
+- KIT-0003 wasn't updated for the new fields. Its sample Tool has no read-only mark, so KIT-0001 would refuse it, and nothing there says `motif.json` holds the version, the display name and the Scopes' words, though KIT-0004 reads the version from it.
+- KIT-0001 bounds the version and the display name but not a Scope's title and sentence. Refuse empty and overlong ones too.
+- KIT-0001's "without the read-only mark" should say that the mark is `readOnlyHint` stated as true or false, so that `false` isn't read as missing.
+- A display name can still pose as part of Polyphony ("Fermata", "Tonic"). The page quotes it and names the repository; phase 2 should decide if that is enough.
+- GitHub deletes a deploy key when the personal or OAuth token that made it is deleted or revoked. Publishing then fails closed. The runbook and the pre-flight should say so.
+- KIT-0005's PR 1 makes the weekly drift check red until Stephen applies the settings. Its Owner step should say when to run it.
+
+#### Not checked
+- Everything the trial is for: no GitHub setting, tag, key or release was tried, and points 2 and 3 rest on GitHub's docs, not on a run.
+- What access `GH_SETTINGS_READ_TOKEN` really has. That it is read-only comes from `diff.mjs` and FU-706.
+- npm 12's behaviour and the 2026-12-22 trial: taken from the first round and the plan.
+- #503, #509 and #528 are still in review, so what the epic says of them may change. #528 was read only for how it uses the Release file.
+- CI on this PR. Only the backlog lint was run here.
