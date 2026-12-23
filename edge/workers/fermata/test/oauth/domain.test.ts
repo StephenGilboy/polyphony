@@ -262,6 +262,26 @@ describe("clients", () => {
   it.each([[undefined], [""], ["a‮b"], ["a​b"], ["a\u0000b"], ["x".repeat(MAX_CHARS.client_name + 1)], [7]])("refuses %j as a Client label", (n) => {
     expect(clientLabel(n)).toEqual({ ok: false });
   });
+  it.each([
+    ["a space", " "],
+    ["no-break spaces", "\u00a0\u00a0"],
+    ["an ideographic space", "\u3000"],
+    ["a line separator", "\u2028"],
+    ["the empty Braille cell", "\u2800"],
+    ["the Khmer inherent vowels", "\u17b4\u17b5"],
+    ["tag characters", "\u{e0020}\u{e0041}"],
+    ["a supplementary variation selector", "\u{e0100}"],
+    ["the null notehead", "\u{1d159}"],
+    ["the blank hieroglyphs", "\u{13441}\u{13442}"],
+    ["a combining mark with no letter", "\u034f\u0301"],
+    ["a private-use character", "\ue000"],
+    ["a mix of them", " \u2800\u3000 "],
+  ])("security: refuses a name that would look blank on the page: %s", (_, n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it.each(["C", "7", "?", "→", "🎹", "名", "ا", "हि", " Padded Client ", "Fixture\u00a0Client", "𓂀"])("keeps a name a person can see, exactly as given: %j", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: true, value: n });
+  });
   it("fits a client id the Audit log can hold, and no longer", () => {
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id))).toBe(true);
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id + 1))).toBe(false);

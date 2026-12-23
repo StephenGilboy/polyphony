@@ -140,6 +140,19 @@ export function clean(value: string, max: number): boolean {
   return true;
 }
 
+// A character that leaves a mark on the page: a letter, number, punctuation
+// or symbol, except the few that Unicode files there but draws as nothing
+// (default-ignorable letters such as the Hangul fillers, the empty Braille
+// cell, the null notehead and the two blank hieroglyphs). Spaces, controls,
+// format characters, lone combining marks and private-use or unassigned
+// code points don't count.
+const VISIBLE = /[[\p{L}\p{N}\p{P}\p{S}]--[\p{Default_Ignorable_Code_Point}\u{2800}\u{1D159}\u{13441}\u{13442}]]/v;
+
+/** Whether a person can see anything of this name on a page. */
+export function visibleName(name: string): boolean {
+  return VISIBLE.test(name);
+}
+
 function isEvent(e: string): e is AuditEvent {
   return (AUDIT_EVENTS as readonly string[]).includes(e);
 }

@@ -16,7 +16,7 @@ import {
   publicScopes,
   splitScopeRequest,
 } from "@polyphony/counterpoint";
-import { type EndEvent, MAX_CHARS, clean } from "../audit/audit.ts";
+import { type EndEvent, MAX_CHARS, clean, visibleName } from "../audit/audit.ts";
 import { isSubjectId } from "../subject/subject.ts";
 import { RECORD_GRACE_SECONDS, isGrantId } from "./grant.ts";
 
@@ -268,9 +268,14 @@ export function endEntry(proof: Proof | null, state: { readonly granted: boolean
   return proof === "owner_revoked" ? "revoked_by_owner" : "revoked";
 }
 
-/** A client's name as its Client label: plain text the Audit log can hold, never missing (a client without one is refused before sign-in). */
+/**
+ * A client's name as its Client label: plain text the Audit log can hold,
+ * never missing or blank (a client without one is refused before sign-in).
+ * The blank rule is beside the Audit log's `clean` and not in it, so a Grant or
+ * hold already recorded under a blank name can still be ended and logged.
+ */
 export function clientLabel(name: unknown): Made<string> {
-  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name)) return NO;
+  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name) || !visibleName(name)) return NO;
   return ok(name);
 }
 
