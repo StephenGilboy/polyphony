@@ -28,8 +28,10 @@ A directory under `edge/workers/` without a `wrangler.jsonc` is skipped here; th
 
 ## `test-limit-check.mjs`: workerd tests have a 20 s limit (FU-940)
 
-`edge-lint` runs it over every `vitest.config.ts` in `edge/`. Each project that uses `cloudflareTest(...)` must set `testTimeout` to 20,000 or more: a project's first test pays workerd's cold start, which passes Vitest's 5 s default on a busy runner (FU-500). It reads the files as text, because loading some of them builds other Workers, so write the project in the shape it can read:
+`edge-lint` runs it over every script file in `edge/` that imports `@cloudflare/vitest-plugin`, whatever its name or folder. Each project that uses `cloudflareTest(...)` must set `testTimeout` to 20,000 or more: a project's first test pays workerd's cold start, which passes Vitest's 5 s default on a busy runner (FU-500). It reads the files as text, because loading some of them builds other Workers, so write the project in the shape it can read:
 
 ```ts
 { plugins: [cloudflareTest({ ... })], test: { name, include, testTimeout: 20_000 } }
 ```
+
+`{ ...project, test: { ... } }` needs the limit in its own `test` too, because that replaces the project's. The check can't follow a project into a file that doesn't import the plugin, so don't change its `test` there.
