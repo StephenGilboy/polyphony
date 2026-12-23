@@ -10,7 +10,13 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 
 ## First five minutes
 
-1. If the Owner's token may be loose, turn Lockdown on: it revokes every Grant and Cadence refuses every call until the Owner clears it with a fresh code (D-37). It works even if the attacker holds an Owner token, because it needs the second factor. Steps: [Lockdown](../lockdown.md).
+1. Owner: if your token may be loose, turn Lockdown on from the terminal on your Mac, in the repository's folder. It needs no authenticator or backup code. Every Grant stops working and Cadence refuses every call until you clear it (D-37). An Owner token alone can't clear it.
+
+   ```sh
+   development/scripts/lockdown/lockdown.sh on production
+   ```
+
+   If it stops, or to see what it doesn't cover: [Lockdown from the terminal](../lockdown.md#from-the-terminal).
 2. If only one Visitor's token is loose, revoking that Grant is enough; the Visitor reconnects.
 3. Write down the time and what is known.
 
@@ -29,7 +35,7 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 
 - Wait a minute after the revoke or the Lockdown before you judge what changed or restore any data: new calls are refused at once, but a change that had already started can take about 30 seconds from its start to finish (D-404).
 - Read the Audit log for what the token did while it was loose. Undo what it changed; restoring data from a backup is in [restoring data](../restore.md).
-- Owner: clear Lockdown with a fresh code once the key is rotated; everyone reconnects.
+- Owner: clear Lockdown once the key is rotated ([Lockdown](../lockdown.md)); everyone reconnects.
 
 ## Tell people
 

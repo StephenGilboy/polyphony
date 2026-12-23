@@ -19,6 +19,8 @@ Pull request CI and `main`'s check narrow the same way. The suites a targeted ru
 
 If the `affected` suite says a suite or member reads an area that wouldn't select it, add the suite to that area's row in `AREAS` (`affected.py`), or give the read a reason in `ACCEPTED_READS`. If it names a line it can't follow, write the path in a way it can (`"$ROOT/development/..."`), or, for a message that only mentions the path, list it in `SUITE_MESSAGES` or `MEMBER_MESSAGES` (`tests/affected/cases.py`). It can't see every read. Examples: one through `git` or a copy of the repository, a relative path after a `cd`, a bare path in `merge.test.sh`, a read in a script listed in `PATH_TABLES`, a folder name or a whole scripts folder held in a variable, and a path kept in a data file (the plan, `development/backlog/plans/PLAT-0023.md`, lists the known ones). Put a suite that does that in its row yourself.
 
+With no flags of your own, the network steps run first and every later step then runs in a namespace with no network (`unshare -rn`), as in CI. That is what lets the suites' offline proof count those steps instead of running each again (FU-926), so expect two `gate passed` lines before the summary. With your own flags, `check.sh` runs once with the network, and a run that includes the suites takes about 10 minutes longer. A machine that blocks namespaces also gets one run, and there a run that includes the suites fails: their offline scenario needs a namespace.
+
 It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`, `targeted`, `full`, or `partial` for `--only`/`--fast`):
 
 ```text

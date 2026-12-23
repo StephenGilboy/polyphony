@@ -122,21 +122,21 @@ export const NO_FORMS: ToolOutcome = Object.freeze(
   outcome({ kind: "err", code: "unavailable", message: "This needs a client that shows forms, such as Claude Code. Nothing was written." }, "no_elicitation"),
 );
 
-/** Proposals whose form would pass CTR-0010's limits (drift 1): refused, nothing written. */
-export const TOO_MANY_FOR_ONE_FORM: ToolOutcome = Object.freeze(
+/** A text whose form would pass CTR-0010's limits: refused, nothing written. Only an extreme Proposal reaches it (long links, many line breaks); import takes it. */
+export const TOO_LONG_FOR_A_FORM: ToolOutcome = Object.freeze(
   outcome(
-    { kind: "err", code: "invalid_arguments", message: "These Proposals don't fit in one form. Approve fewer at a time. Nothing was published." },
-    "too_many_for_one_form",
+    { kind: "err", code: "invalid_arguments", message: "That text doesn't fit in a form. Nothing was written." },
+    "too_long_for_a_form",
   ),
 );
 
 /** The form refusals that mean "too much for one form", the rest being a fault of the Worker's own. */
 const TOO_LARGE: ReadonlySet<string> = new Set(["message_too_long", "field_count", "too_large"]);
 
-/** Counterpoint's refusal of a form the Worker built: too large is TOO_MANY_FOR_ONE_FORM, anything else internal. */
+/** Counterpoint's refusal of a form the Worker built: too large is TOO_LONG_FOR_A_FORM, anything else internal. */
 export function formRefused(error: CounterpointError): ToolOutcome {
-  if (error.type === "InputRequiredTooLarge") return TOO_MANY_FOR_ONE_FORM;
-  if (error.type === "InvalidForm" && TOO_LARGE.has(error.detail.why)) return TOO_MANY_FOR_ONE_FORM;
+  if (error.type === "InputRequiredTooLarge") return TOO_LONG_FOR_A_FORM;
+  if (error.type === "InvalidForm" && TOO_LARGE.has(error.detail.why)) return TOO_LONG_FOR_A_FORM;
   return outcome({ kind: "err", code: "internal", message: "internal" }, `form:${error.type === "InvalidForm" ? error.detail.why : error.type}`);
 }
 

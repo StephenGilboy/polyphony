@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
+    "@polyphony/access-gate": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*"
   },

@@ -152,11 +152,10 @@ describe("an import that repeats an open Proposal (FU-881)", () => {
 
 describe("the Owner's forms", () => {
   it("given a new Theme, then the form and the framed Proposal mark it, with the close ones and what the security check can't see", async () => {
-    const refs = await propose(["flaky-tests"], ["ci", "test-flakes"]);
-    const { message } = await askApprove(refs);
-    expect(message).toContain("\nThemes: flaky-tests\nNew Theme: flaky-tests (close to: testing; also new on Proposal 2 as test-flakes). Publishing this Lesson adds it to the list.\nThe security check can miss a new Theme");
-    expect(message).toContain("\nNew Theme: test-flakes (close to: testing; also new on Proposal 1 as flaky-tests). ");
-    const framed = body<{ text: string }>(await curate(TOOL_PROPOSAL, { reference: refs[0] })).text;
+    const [a = ""] = await propose(["flaky-tests"], ["ci", "test-flakes"]);
+    const { message } = await askApprove([a]);
+    expect(message).toContain("\nThemes: flaky-tests\nNew Theme: flaky-tests (close to: testing). Publishing this Lesson adds it to the list.\nThe security check can miss a new Theme");
+    const framed = body<{ text: string }>(await curate(TOOL_PROPOSAL, { reference: a })).text;
     expect(framed).toContain("\nNew Theme: flaky-tests (close to: testing). ");
   });
 
@@ -170,7 +169,7 @@ describe("the Owner's forms", () => {
     expect((await open()).map((s) => [s.themes, s.new_themes])).toEqual([[["hosting"], []]]);
     await curate(TOOL_WITHDRAW, { id: done.published[0]?.id, reason: "mistaken" });
     expect(await listed()).not.toContain("hosting");
-    expect((await askApprove([b])).message).toContain("\nNew Theme: hosting (none spelled alike). ");
+    expect((await askApprove([b])).message).toContain("\nNew Theme: hosting (none found spelled alike). ");
   });
 
   it("given the Theme became known after the form was shown, then the Owner's answer still publishes", async () => {

@@ -30,6 +30,7 @@
 mod after_send;
 mod caps;
 mod envelope;
+mod owner;
 mod send;
 mod triage;
 mod wire;
@@ -37,6 +38,7 @@ mod wire;
 pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
+pub use owner::Corrected;
 pub use send::Accepted;
 pub use triage::{
     FactsWire, FloodWire, ModelWire, NotifyAnswer, PlannedWire, StandingWire, StateWire,
@@ -174,6 +176,66 @@ pub fn notify(
 #[wasm_bindgen]
 pub fn owner_email(vocabulary: &str, stored: &str, triage: &str, reference: &str) -> String {
     answer(triage::owner_email(vocabulary, stored, triage, reference))
+}
+
+/// Checks the Owner's change to a Stored Message and writes the Stored correction ([`Corrected`]).
+#[wasm_bindgen]
+pub fn correct(vocabulary: &str, stored: &str, previous: Option<String>, change: &str) -> String {
+    answer(owner::correct(
+        vocabulary,
+        stored,
+        previous.as_deref(),
+        change,
+    ))
+}
+
+/// The Priority, Category and Tags a Stored Message has now, and who set each (`InEffect`).
+#[wasm_bindgen]
+pub fn in_effect(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
+    answer(owner::in_effect(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message's row in the Owner's inbox, without the request, the Answers or the Reply contact (`InboxEntry`).
+#[wasm_bindgen]
+pub fn inbox_entry(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
+    answer(owner::inbox_entry(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message in full, for the Owner (`OwnerView`). `vocabulary` is the
+/// version whose form it was answered on.
+#[wasm_bindgen]
+pub fn owner_view(
+    vocabulary: &str,
+    stored: &str,
+    triage: Option<String>,
+    correction: Option<String>,
+) -> String {
+    answer(owner::owner_view(
+        vocabulary,
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A verified sender's `Standing` from the Owner's `Mark` and their handled Messages.
+#[wasm_bindgen]
+pub fn standing(mark: &str, handled: bool) -> String {
+    answer(owner::standing(mark, handled))
+}
+
+/// The SubjectId a Mark set through this Stored Message is kept under, or `ChatSender`.
+#[wasm_bindgen]
+pub fn marked_sender(stored: &str) -> String {
+    answer(owner::marked_sender(stored))
 }
 
 /// Checks the priority policy config (`PolicyConfig`).

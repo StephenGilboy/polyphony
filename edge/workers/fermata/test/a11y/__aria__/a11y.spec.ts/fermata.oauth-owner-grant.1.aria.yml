@@ -7,6 +7,10 @@
   - region "A Fixture Client With A Long Descriptive Name":
     - heading "A Fixture Client With A Long Descriptive Name" [level=2]
     - paragraph:
+      - text: This app's details come from
+      - strong: a-rather-long-subdomain.client-example-host.example.test
+      - text: . Check that it's the app you meant.
+    - paragraph:
       - text: With the right code, you go back to
       - strong: a-rather-long-subdomain.client-example-host.example.test
       - text: ", and it can use:"

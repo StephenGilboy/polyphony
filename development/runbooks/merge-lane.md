@@ -56,7 +56,7 @@ Two PRs can each be green and still break a pnpm lockfile once both are on `main
   development/scripts/merged-lockfile.sh <PR>
   ```
 
-  Exit 0 is fine, 1 means the merge would break a lockfile (the line says which entry), 3 means it could not check, which is not a pass. Its answer holds for the two commits it prints. When several PRs merge in a row, run it before each one.
+  Exit 0 is fine, 1 means the merge would break a lockfile (the line says which entry) or removes one and keeps its workspace, 3 means it could not check, which is not a pass. Its answer holds for the two commits it prints. When several PRs merge in a row, run it before each one.
 - A merge from GitHub's own button doesn't run it. Before you put a PR on the Owner's list, run it, and say so when two PRs on the list both change `package.json` files or a lockfile: the second one needs the check again after the first merges.
 
 To mend a refused PR: merge `main` into it, make the versions in the `package.json` files agree, run `pnpm install --lockfile-only --fix-lockfile` in the folder of the lockfile it names, and push (without `--fix-lockfile` pnpm stops on the missing entry). It covers pnpm lockfiles only; `Cargo.lock` and the bootstrap's `package-lock.json` are still checked first by `main`'s own run.

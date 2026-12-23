@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InEffect",
+  "description": "The Priority, Category and Tags a Message has now.",
+  "type": "object",
+  "properties": {
+    "category": {
+      "description": "The Category: the Owner's, else the one the sender chose. Triage only\nsuggests one.",
+      "$ref": "#/$defs/Effective2"
+    },
+    "priority": {
+      "description": "The Priority: the Owner's, else Triage's, else Normal.",
+      "$ref": "#/$defs/Effective"
+    },
+    "tags": {
+      "description": "The Tags, sorted: the Owner's, else Triage's, else none.",
+      "$ref": "#/$defs/Effective3"
+    }
+  },
+  "required": [
+    "priority",
+    "category",
+    "tags"
+  ],
+  "$defs": {
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Effective": {
+      "description": "A value in effect and who set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who set it.",
+          "$ref": "#/$defs/SetBy"
+        },
+        "value": {
+          "description": "The value.",
+          "$ref": "#/$defs/Priority"
+        }
+      },
+      "required": [
+        "value",
+        "by"
+      ]
+    },
+    "Effective2": {
+      "description": "A value in effect and who set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who set it.",
+          "$ref": "#/$defs/SetBy"
+        },
+        "value": {
+          "description": "The value.",
+          "$ref": "#/$defs/CategoryId"
+        }
+      },
+      "required": [
+        "value",
+        "by"
+      ]
+    },
+    "Effective3": {
+      "description": "A value in effect and who set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who set it.",
+          "$ref": "#/$defs/SetBy"
+        },
+        "value": {
+          "description": "The value.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagId"
+          }
+        }
+      },
+      "required": [
+        "value",
+        "by"
+      ]
+    },
+    "Priority": {
+      "description": "How soon the Owner hears: Spam < Low < Normal < High < Urgent.",
+      "oneOf": [
+        {
+          "description": "Stored as spam; never notified.",
+          "type": "string",
+          "const": "spam"
+        },
+        {
+          "description": "In the inbox Tools only.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "In the daily Digest.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "One email at once.",
+          "type": "string",
+          "const": "high"
+        },
+        {
+          "description": "One email at once; only a Known sender's Message, or one the Owner\ncorrected, can be Urgent.",
+          "type": "string",
+          "const": "urgent"
+        }
+      ]
+    },
+    "SetBy": {
+      "description": "Who set a value that is in effect.",
+      "oneOf": [
+        {
+          "description": "The Owner, with a Correction.",
+          "type": "string",
+          "const": "owner"
+        },
+        {
+          "description": "Triage's Decision.",
+          "type": "string",
+          "const": "triage"
+        },
+        {
+          "description": "The sender, who chose the Category.",
+          "type": "string",
+          "const": "sender"
+        },
+        {
+          "description": "Nobody yet: there is no Correction and no Stored triage record.",
+          "type": "string",
+          "const": "default"
+        }
+      ]
+    },
+    "TagId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

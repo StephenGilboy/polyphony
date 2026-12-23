@@ -12,7 +12,7 @@ import {
   serviceTokenClaims,
 } from "@polyphony/testkit/access";
 import { beforeAll, describe, expect, it } from "vitest";
-import { verifyAccessAssertion } from "../src/index.ts";
+import { readAccessFacts, verifyAccessAssertion } from "../src/index.ts";
 
 const NOW = 1_765_000_000;
 let key: AccessTestKey;
@@ -72,5 +72,38 @@ describe("verifyAccessAssertion", () => {
     const both = JSON.stringify({ keys: [other.publicJwk, key.publicJwk] });
     expect((await verify(await accessAssertion(other, serviceTokenClaims(NOW)), both)).ok).toBe(true);
     expect((await verify(await accessAssertion(key, serviceTokenClaims(NOW)), both)).ok).toBe(true);
+  });
+});
+
+describe("readAccessFacts (FER-0014): the one rule for how the two settings are written", () => {
+  it("answers both settings when each is well formed", () => {
+    expect(readAccessFacts(TEST_ACCESS_TEAM, TEST_ACCESS_AUD)).toEqual({ ok: true, value: { teamDomain: TEST_ACCESS_TEAM, aud: TEST_ACCESS_AUD } });
+  });
+
+  it.each([
+    undefined,
+    null,
+    7,
+    "",
+    "{{access-team-domain}}",
+    "team.example.test",
+    "http://team.example.test",
+    "https://team",
+    "https://Team.example.test",
+    "https://team.example.test/",
+    "https://team.example.test:8443",
+    "https://user@team.example.test",
+    "https://team.example.test\n",
+    " https://team.example.test",
+  ])("names the team as the problem, never its value, when it is %j", (team) => {
+    expect(readAccessFacts(team, TEST_ACCESS_AUD)).toEqual({ ok: false, problem: "missing-access-team" });
+  });
+
+  it.each([undefined, null, 7, "", "{{access-aud}}", "two words", "a/b", "a".repeat(129), "aud\n"])("names the audience as the problem, never its value, when it is %j", (aud) => {
+    expect(readAccessFacts(TEST_ACCESS_TEAM, aud)).toEqual({ ok: false, problem: "missing-access-aud" });
+  });
+
+  it("names the team first when both are wrong", () => {
+    expect(readAccessFacts(undefined, undefined)).toEqual({ ok: false, problem: "missing-access-team" });
   });
 });
