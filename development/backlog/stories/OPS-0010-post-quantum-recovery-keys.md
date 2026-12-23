@@ -23,10 +23,12 @@ decisions: [D-47, D-396, D-397, D-399]
 blocked_by_oq: []
 acceptance:
   - "Given an environment with no recovery keys, when the bootstrap runs, then both keys it makes are post-quantum hybrid keys, and a part sealed to them opens with either one, here and with the standard age tool"
-  - "Given an environment whose recovery keys are the older kind, when the bootstrap runs, then it makes the Owner a new key, takes it back pasted, replaces all four values and drift's copy, and says that the older key can be deleted"
+  - "Given an environment whose recovery keys are the older kind, when the bootstrap runs, then it makes the Owner a new key, takes it back pasted, replaces all four values and drift's copy, and says which older key can be deleted now and which opens copies that still exist"
   - "Given that replacement stopped at any write, when the bootstrap runs again, then it finishes or starts afresh, and no half-replaced environment is ever reported as kept"
   - "Given every data Worker's deploy config with both keys in it, when it is built, then BACKUP_SETTINGS fits a Worker variable, and one that doesn't is refused by name"
-  - "Given staging after the change, when the nightly run ends, then each component has a usable copy sealed to the new keys only"
+  - "Given staging after the change, when the nightly run ends, then each component has a usable copy, and the header of a part read from the bucket shows two hybrid recipients and nothing else"
+  - "Given a fixed part sealed once by the standard age tool, when the tests run, then it still opens"
+  - "Given a Node that can't make the new keys, when the bootstrap or its dry run starts, then it stops before anything is written and says which Node is needed"
 security:
   - "Given a recipient of the older kind, alone or beside a new one, when a deploy or a Worker reads it, then it is refused and nothing is sealed"
   - "Given a new recovery key, when the older key is known, then nothing about the new key, its public half or the signing root can be worked out from it"
