@@ -5,7 +5,7 @@ Reviewed stories that are ready to build and wait for their turn. This branch is
 ## How it works
 
 1. **On.** A plan joins when its last plan review is APPROVE and its author has pushed the story update. Its PR becomes one commit here, `shelf(<ID>): reviewed plan from #<n> at <sha>`. `readiness.md` is never part of that commit: it is regenerated. Clashing story numbers, and plans that contradict each other or touch the same story, are settled before the plan joins. Then its PR is closed with a link here.
-2. **Off.** When a builder is free, the plan is read against `main` as it is that day: what merged since *Checked at*, and every decision and dependency it names. The story's commit is cherry-picked onto a branch from `main`, `backlog-lint.py --write` is run, and a small PR says what the Owner accepts by merging. The Owner merges it, and the build starts from `main`.
+2. **Off.** When a builder is free, the plan is read against `main` as it is that day: what merged since *Checked at*, and every decision and dependency it names. Every commit here named `shelf(<ID>)` for that story, oldest first, is cherry-picked onto a branch from `main`, `backlog-lint.py --write` is run, and a small PR says what the Owner accepts by merging. The Owner merges it, and the build starts from `main`.
    - Nothing it relies on changed: the review stands.
    - Something it relies on changed: the plan is fixed and gets a fresh plan review before that PR.
 3. **Sweep.** Weekly, and after a big change on `main`: merge `main` in, compare each plan with what merged since its *Checked at*, and mark it current, fix, re-review or drop. A dropped plan is the Owner's call.
@@ -19,7 +19,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | # | Story | Reviewed | From | Decisions, follow-ups | Waits for | Checked at |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | CTR-0011 Signed claims are for one call | round 2 | #503 | D-409, FU-899 | nothing; #503 goes to `main` itself | 5302f9dd |
-| 2 | OPS-0008 One spend ceiling for every model call | round 2 | #508 | D-421 | PLAT-0025 PR 2, for its PR 3 only | 5302f9dd |
+| 2 | OPS-0008 One spend ceiling for every model call | round 2 | #508 | D-421 | PLAT-0025 PR 2 (#524's plan, going to `main` itself), for its PR 3 only | 5302f9dd |
 | 3 | REP-0008 How an agent session holds the Agent Grant | round 3 | #512 | D-420 | OPS-0005, which edits the same incident page; its PR 2 also waits for a Fermata story | 5302f9dd |
 | 4 | OVT-0004 The connection page | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; OVT-0011 PR 5 for PR 3 | 5302f9dd |
 | 5 | INFRA-0009 Tokens are checked against their specs | round 3 | #521 | D-424 | OPS-0005 PR 5 for PR 1; a green drift run and OPS-0007 PRs 1 to 3 for PR 2 | 5302f9dd |
@@ -27,6 +27,9 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 7 | PLAT-0024 Each trust boundary names its proof | round 2 | #504 | none | PLAT-0023 PR 2 (#500) | 5302f9dd |
 | 8 | TON-0006 Public GitHub projects in Tonic | round 3 | #521 | D-423 | nothing | 5302f9dd |
 | 9 | KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
+| 10 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes for PR 6 | 5302f9dd |
+| 11 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 and OVT-0011 PR 5 | 5302f9dd |
+| 12 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 5, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed as an epic, each story still to be planned
 
@@ -50,3 +53,6 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
 - **#506** takes the number B27 in the threat model. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then.
+- **OVT-0002 comes off before #520's commit**, whose texts cite D-413. Published Pages are listed by default, which Stephen decided on 2026-12-23. The rest of D-413 is proposed.
+- **OVT-0004, OVT-0002 and ACC-0005** each add rows to Overture's routes, page list and handler. The later build rebases.
+- **OPS-0008** has two commits here: the plan, and notes for its PR 3 from PLAT-0025's review.
