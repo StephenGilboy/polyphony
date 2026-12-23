@@ -207,7 +207,13 @@ mod security_private {
                 "{theme}"
             );
         }
-        for theme in ["project", "placeholder", "projects-placeholder"] {
+        // Not the term, or glued to another word, as in a Lesson's text.
+        for theme in [
+            "project",
+            "placeholder",
+            "projects-placeholder",
+            "projectplaceholdernotes",
+        ] {
             assert_eq!(judged(&ours(), &[theme]), [], "{theme}");
         }
     }
@@ -346,6 +352,9 @@ mod security_flag {
             ("keyrotation", "key-rotation"),
             ("pay-roll", "payroll"),
             ("our-pay-roll", "payroll"),
+            // Misspelt, or with a look-alike.
+            ("t0ken-expiry", "tokens"),
+            ("h0sting", "hosting"),
         ] {
             assert!(beside(theme, security), "{theme} beside {security}");
         }
@@ -375,6 +384,19 @@ mod security_flag {
         ] {
             assert!(!beside(theme, security), "{theme} beside {security}");
         }
+        // Security words respelled, with no security Theme for them.
+        for theme in [
+            "ratelimit",
+            "supplychain",
+            "noauth",
+            "0auth",
+            "t0ken-expiry",
+        ] {
+            assert!(!flagged(&ours(), &[theme]), "{theme}");
+        }
+        // A security Theme split over two Themes.
+        let split = config(&[], &["data-handling"], &[]);
+        assert!(!flagged(&split, &["data", "handling"]));
         assert!(beside("accessibility", "access"));
     }
 }
