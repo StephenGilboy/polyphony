@@ -9,7 +9,7 @@ import { refusal } from "../../src/domain/chat/answers.ts";
 import { MESSAGE_MARGIN, capDay } from "../../src/domain/chat/cap.ts";
 import { DEFAULT_MODEL } from "../../src/domain/chat/models.ts";
 import { SAMPLE_CAPS, chatVar } from "../fixtures/chat.ts";
-import { answeringAi } from "../fixtures/fake-ai.ts";
+import { answeringAi, scriptedAi } from "../fixtures/fake-ai.ts";
 import { fakePublicChat } from "../fixtures/fake-public-chat.ts";
 import { captured, envWith as baseEnv } from "../helpers.ts";
 import { NOW, deps, fakeVerify, post, startWith, uniqueToken } from "./helpers.ts";
@@ -51,14 +51,14 @@ function limiter(allow: (key: string) => boolean = () => true) {
 
 describe("given a turn that passes every check (acceptance 2)", () => {
   it("then it streams the answer with no-store, and the cap counts the request and the tokens the model reported", async () => {
-    const env = envWith();
+    const env = envWith({ AI: scriptedAi([{ toolCalls: [{ name: "tonic_profile", arguments: {} }] }, { text: "Hello from the fake." }]) });
     const now = freshDay();
     const result = await turn({ env, now });
     expect(result.status).toBe(200);
     expect(result.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
     expect(result.headers.get("cache-control")).toBe("no-store");
-    expect(await result.text()).toBe('event: text\ndata: {"text":"Hello from the fake."}\n\nevent: done\ndata: {}\n\n');
-    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 1, tokens: 100 });
+    expect(await result.text()).toBe('event: tool\ndata: {"tool":"tonic_profile"}\n\nevent: text\ndata: {"text":"Hello from the fake."}\n\nevent: done\ndata: {}\n\n');
+    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 2, tokens: 200 });
   });
 });
 
@@ -158,8 +158,9 @@ describe("security: given sizes past their limits (security 9, 20)", () => {
 
   it("then history past its limits is trimmed oldest first, so the reservation counts only what is kept", async () => {
     const history = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 === 0 ? "user" : "assistant", content: "x".repeat(300) }));
-    // A model that reports no usage keeps each reservation whole, so the count is the bound.
-    const reserved = async (h: unknown[], caps: Record<string, unknown> = SAMPLE_CAPS) => {
+    // A model that reports no usage keeps each reservation whole, and a cap of one request stops the turn after its first call, so the count is that call's bound.
+    const once = { ...SAMPLE_CAPS, "glm-flash": { requests: 1, tokens: 50_000_000 } };
+    const reserved = async (h: unknown[], caps: Record<string, unknown> = once) => {
       const env = envWith({ AI: answeringAi("ok", null), CHAT: chatVar(undefined, { caps }) });
       const now = freshDay();
       const r = await turn({ env, now, body: turnBody({ history: h }) });

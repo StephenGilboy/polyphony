@@ -4,7 +4,7 @@ context: Gateway
 epic: MUI
 title: The Motif status view
 type: edge
-wave: null   # after MUI-0001 and CAD-0008
+wave: null   # parked (D-434); after MUI-0001 and CAD-0008
 branch: story/MUI-0002-status-view
 model_tier: top
 paths:
@@ -32,6 +32,8 @@ tasks:
 ---
 
 ## Intent
+**Parked (2026-12-23, D-434):** don't build or plan this yet. Views in chat apps wait until a Motif in this repository has a good reason for one; D-434 says what counts and what comes back first. Until then `cadence.motifs` answers in text (CAD-0008), and the status page (OVT-0012) shows the same on the web.
+
 One place, inside the chat client, where a Visitor sees which public Motifs are up and the Owner sees and switches every Motif, proving the registry and the views together (D-64).
 
 ## Out of scope

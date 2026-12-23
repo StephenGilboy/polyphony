@@ -43,7 +43,8 @@ test("given the recipients and the commit, a data Worker's BACKUP_SETTINGS names
 });
 
 test("security: given missing or malformed recipients, or no full commit, the deploy refuses, naming the variable and never the value", () => {
-  for (const bad of [undefined, "", "not json", "[]", JSON.stringify([RECIPIENTS[0]]), JSON.stringify([{ ...RECIPIENTS[0], recipient: "age1leaky" }, RECIPIENTS[1]])]) {
+  const older = { ...RECIPIENTS[1], recipient: "age199xxekg67a0zmcd9wcgyjkykephk7xvgeqk98hyfqljxwpk7c3sssw09ad" }; // a throwaway key of the older kind (D-437)
+  for (const bad of [undefined, "", "not json", "[]", JSON.stringify([RECIPIENTS[0]]), JSON.stringify([RECIPIENTS[0], older]), JSON.stringify([{ ...RECIPIENTS[0], recipient: older.recipient }, older]), JSON.stringify([{ ...RECIPIENTS[0], recipient: "age1leaky" }, RECIPIENTS[1]])]) {
     const r = deployConfigFor("motif-tonic", "staging", read("motif-tonic"), SAMPLE_HOSTS, facts({ backupRecipients: bad }));
     assert.equal(r.ok, false, String(bad));
     assert.match(r.reason, /POLYPHONY_BACKUP_RECIPIENTS/);
@@ -54,6 +55,17 @@ test("security: given missing or malformed recipients, or no full commit, the de
     assert.equal(r.ok, false, String(bad));
     assert.match(r.reason, /GITHUB_SHA/);
   }
+});
+
+// OPS-0010 (D-437): a public half is 1,959 characters, and a Worker variable holds 5 KB.
+// fills-every-worker.test.mjs holds every real config under the limit.
+test("given settings too large for a Worker variable, the deploy refuses, naming the variable and the limit, never a value", () => {
+  const c = read("motif-tonic");
+  c.env.staging.r2_buckets = Array.from({ length: 30 }, (_, i) => ({ binding: `BUCKET_${i}`, bucket_name: `made-up-bucket-with-a-long-name-${i}` }));
+  const r = deployConfigFor("motif-tonic", "staging", c, SAMPLE_HOSTS, facts());
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /BACKUP_SETTINGS.* 5000 /);
+  assert.doesNotMatch(r.reason, /age1|made-up/);
 });
 
 test("given the verifying keys, the backup Worker gets them and its own bucket; without them the deploy refuses, naming the variable", () => {

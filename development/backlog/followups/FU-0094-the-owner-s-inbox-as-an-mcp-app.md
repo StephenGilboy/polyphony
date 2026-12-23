@@ -1,6 +1,6 @@
 ---
 id: FU-094
-picked_up_by: "After MUI-0001 and ANT-0006"
+picked_up_by: "After MUI-0001 (parked, D-434) and ANT-0006"
 status: "open"
 ---
 

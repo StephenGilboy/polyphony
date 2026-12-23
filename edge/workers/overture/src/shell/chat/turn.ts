@@ -14,7 +14,7 @@ import { messageFits, trimHistory, turnOf } from "../../domain/chat/history.ts";
 import { opening } from "../../domain/chat/loop.ts";
 import { callableModel } from "../../domain/chat/models.ts";
 import { systemPrompt } from "../../domain/chat/prompt.ts";
-import { emptyStateText, openOf, toolsOf } from "../../domain/chat/public.ts";
+import { emptyStateText, openOf, toolsOf, unlookedText } from "../../domain/chat/public.ts";
 import { TURN_BODY_MAX, parseJson } from "../../domain/chat/request.ts";
 import { encodeEvent, textEvents } from "../../domain/chat/sse.ts";
 import { CONNECT_PAGE } from "../../domain/home.ts";
@@ -103,7 +103,7 @@ export async function takeTurn(request: Request, ctx: ChatContext, site: TurnSit
     return refused("unavailable", "guard");
   }
   if (!reserved.ok) return reserved.full ? refused("cap", undefined, model.code) : refused("unavailable", "guard_input", model.code);
-  const run = converse({ ai, publicChat, guard, model, cap, limits: config.limits, now, messages, tools, reservation: reserved.id, reserved: bound, signal: request.signal });
+  const run = converse({ ai, publicChat, guard, model, cap, limits: config.limits, now, messages, unlooked: unlookedText(site.ownerName, connectHint(CONNECT_PAGE)), tools, reservation: reserved.id, reserved: bound, signal: request.signal });
   return { kind: "stream", body: run.body, model: model.code, ended: run.ended, names: tools.map((t) => t.name) };
 }
 
