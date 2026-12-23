@@ -925,6 +925,8 @@ def security_given_this_repository_when_a_folder_or_copy_its_suites_read_changes
 MEMBER_MESSAGES = {
     ("edge/packages/a11y-testkit/src/browser/preflight.ts", "run development/scripts/check.sh --only tools"),
     ("edge/packages/a11y-testkit/src/snapshot.ts", "SNAPSHOT_HELP = `development/backlog/stories/"),
+    ("edge/workers/fermata/src/domain/sign_in/volume.ts", 'follow "Sign-in emails" in development/runbooks/alerts.md'),
+    ("edge/workers/fermata/test/oauth/sign_in_volume_mail.test.ts", 'follow "Sign-in emails" in development/runbooks/alerts.md'),
 }
 # The same for lines a suite reaches that name an area.
 SUITE_MESSAGES = {
