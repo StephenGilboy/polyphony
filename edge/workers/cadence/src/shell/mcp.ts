@@ -42,7 +42,7 @@
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
 import { type FetchCerts, accessGate, fetchTeamCerts } from "@polyphony/access-gate";
-import { type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
+import { type AllowedCall, type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
@@ -60,7 +60,7 @@ import type { TokenAuthority } from "./authority.ts";
 import { keysFor } from "./keys.ts";
 import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog } from "./log.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
-import { type PreparedCall, callMotif } from "./call_motif.ts";
+import { callMotif } from "./call_motif.ts";
 import { boundMotifIds } from "./motifs.ts";
 import { breakersFor, recordCall } from "./breakers.ts";
 import { snapshotFor } from "./registry/snapshot.ts";
@@ -152,7 +152,7 @@ async function readBody(request: Request, max: number): Promise<Body> {
 
 type Prepared = {
   readonly tools: ToolSpec[] | null;
-  readonly call: PreparedCall | null;
+  readonly call: AllowedCall | null;
   /** Whether the call's Tool may write (D-404). */
   readonly mayWrite?: boolean;
   /** The Tool Counterpoint found but whose Motif can't take calls now: answered with the fixed result, no Motif contacted. */
@@ -263,24 +263,24 @@ export function createCadence(options: CadenceOptions): Cadence {
         // D-60's one ordered check (CTR-0007, D-392): Lockdown (already answered by Fermata's token check), no snapshot,
         // unknown Tool, Scope, then availability. The same answer in every state for a caller without the Scope.
         const gate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: breakersFor(env) };
-        const claims = view.routing.motifs.checkCall(ctx, message.toolName, now, gate, view.policy);
-        if (!claims.ok && registryUnavailable(claims.error)) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "registry_unavailable") };
-        if (!claims.ok && claims.error.type === "MotifUnavailable") {
+        const allowed = view.routing.motifs.checkCall(ctx, message.toolName, now, gate, view.policy);
+        if (!allowed.ok && registryUnavailable(allowed.error)) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "registry_unavailable") };
+        if (!allowed.ok && allowed.error.type === "MotifUnavailable") {
           // Counterpoint routed the Tool before it refused, so both may be named.
           const routed = view.routing.motifs.route(message.toolName);
           if (routed.ok) log.motif = routed.value.motif;
           log.tool = message.toolName;
           prepared = { tools: null, call: null, unavailable: message.toolName };
-        } else if (!claims.ok) {
-          const answer = callRefusal(claims.error, resourceMetadata);
-          return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
+        } else if (!allowed.ok) {
+          const answer = callRefusal(allowed.error, resourceMetadata);
+          return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${allowed.error.type}` } : answer, message.id);
         } else {
           // Counterpoint matched the Tool to a bound Motif, so both may be named now.
-          log.motif = claims.value.audience;
+          log.motif = allowed.value.motif;
           log.tool = message.toolName;
           // It can't fail for a Tool the check just matched; if it ever did, the cautious answer is a write.
           const routed = view.routing.motifs.route(message.toolName);
-          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value }, mayWrite: !routed.ok || routed.value.may_write };
+          prepared = { tools: null, call: allowed.value, mayWrite: !routed.ok || routed.value.may_write };
           if (view.snapshot !== null) allowedBy = { policy: view.policy, version: view.snapshot.registry.version };
         }
       }
@@ -299,8 +299,8 @@ export function createCadence(options: CadenceOptions): Cadence {
           return MOTIF_UNAVAILABLE_RESULT;
         }
         const call = prepared.call;
-        // Only the Tool the body named, whose claims Counterpoint already gave.
-        if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
+        // Only the Tool the body named, which Counterpoint already allowed.
+        if (call === null || req.params.name !== call.tool) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
         const binding = bindingOf.get(call.motif);
         if (binding === undefined) return GENERIC_FAILURE;
         // What the Motif learns of the client (CAD-0012): only a 2026-07-28 request's capabilities and a retried call's requestState and inputResponses, read from Cadence's own parse.

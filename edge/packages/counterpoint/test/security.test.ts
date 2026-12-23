@@ -1,9 +1,11 @@
 // CTR-0003 security scenarios (D-35), in the Workers runtime: the Web Crypto
 // and WASM loading a deployed Worker has.
 import {
-  BoundMotifs,
-  type VerifiedClaims,
+  type AllowedCall,
   authorizeCall,
+  BoundMotifs,
+  claimsFor,
+  CONTRACT_VERSION,
   createVerifyingKeys,
   importSigningKey,
   isVerifiedClaims,
@@ -11,13 +13,14 @@ import {
   motifForBinding,
   parseManifest,
   signClaims,
+  type VerifiedClaims,
   verifyClaims,
 } from "@polyphony/counterpoint";
 import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, TEST_NOW, namedCall, testClaims } from "@polyphony/testkit/claims";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as raw from "../wasm/counterpoint_wasm.js";
 import { Live } from "../src/runtime";
-import { ECHO, attackerKey, constructorsReachable, errorOf, keyEntry, manifestJson, reachable, received, signer, testKeys, value } from "./helpers";
+import { NO_TEXTS, ECHO, attackerKey, constructorsReachable, errorOf, keyEntry, manifestJson, reachable, received, signer, testKeys, value } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -52,9 +55,10 @@ describe("security: claims issued for a read Tool, sent to a write Tool of the s
   it("are refused, though the token held both Scopes (D-409)", async () => {
     const keys = await testKeys();
     const bound = new BoundMotifs();
-    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
+    // A Motif from before Contract 0.2.2: its claims name no call, so the Scope alone refuses.
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO.replace(CONTRACT_VERSION, "0.2.1")));
     const ctx = { issuer: TEST_ISSUER, subject: testClaims().subject, grant: "grant-1", token_scopes: "echo:read echo:write", request: "req-1" };
-    const claims = value(bound.claimsForCall(ctx, "echo.say", TEST_NOW));
+    const claims = value(claimsFor(value(bound.claimsForCall(ctx, "echo.say", TEST_NOW)), NO_TEXTS));
     const verified = value(await verifyClaims(value(await signClaims(claims, await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
     const manifest = value(parseManifest(ECHO));
     expect(value(authorizeCall(manifest, received("echo.say"), verified))).toBeNull();
@@ -112,6 +116,43 @@ describe("security: claims signed for one call (D-409)", () => {
     const v = await verified();
     expect(v.claims.call).toBeUndefined();
     for (const call of [full, { ...full, requestState: "\ud800" }, { ...full, metaJson: 7 }]) expect(value(authorizeCall(manifest(), call, v))).toBeNull();
+  });
+});
+
+describe("security: a call Cadence's checks allowed (D-409)", () => {
+  const ctx = { issuer: TEST_ISSUER, subject: testClaims().subject, grant: "grant-1", token_scopes: "echo:read echo:write", request: "req-1" };
+  const texts = { argsJson: '{"text":"hé"}', metaJson: '{"a":1}', requestState: "", inputResponsesJson: "[]" };
+  function allowed(contract = CONTRACT_VERSION): AllowedCall {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO.replace(CONTRACT_VERSION, contract)));
+    return value(bound.claimsForCall(ctx, "echo.say", TEST_NOW));
+  }
+
+  it("gives claims that name it to a Motif from 0.2.2 on, and none to an older one", () => {
+    for (const contract of ["0.2.2", "0.2.10"]) {
+      expect(value(claimsFor(allowed(contract), texts)).call).toEqual({ tool: "echo.say", sha256: "5b8088f53c878faedf2739dbcd2c824dc7b4adf1c9103a9a9717476ac2fd3cac" });
+    }
+    for (const contract of ["0.2.0", "0.2.1"]) expect(Object.keys(value(claimsFor(allowed(contract), texts)))).not.toContain("call");
+  });
+
+  it("can't be signed before its texts are known, and only the one Counterpoint gave gives claims", async () => {
+    const s = await signer(TEST_KEY, await testKeys());
+    const a = allowed();
+    expect((await signClaims(a as never, s)).ok).toBe(false);
+    for (const forged of [{ ...a }, Object.create(a), null, "x", { claims: testClaims(), named: true, tool: "echo.write" }]) {
+      expect(errorOf(claimsFor(forged as never, texts))).toEqual({ type: "MalformedInput" });
+    }
+    expect(Object.isFrozen(a)).toBe(true);
+  });
+
+  it("is refused with texts that can't be hashed as they are, in either form", () => {
+    for (const contract of ["0.2.1", CONTRACT_VERSION]) {
+      const a = allowed(contract);
+      expect(errorOf(claimsFor(a, { ...texts, requestState: "\ud800" }))).toEqual({ type: "MalformedInput" });
+      expect(errorOf(claimsFor(a, { ...texts, argsJson: undefined }))).toEqual({ type: "MalformedInput" });
+      expect(errorOf(claimsFor(a, { ...texts, requestState: "a".repeat(2 * 1024 * 1024) })).type).toBe("CallTextsTooLarge");
+      expect(errorOf(claimsFor(a, null as never))).toEqual({ type: "MalformedInput" });
+    }
   });
 });
 

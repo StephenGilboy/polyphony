@@ -39,7 +39,7 @@ pub use calls::{
     Bound, CallContextWire, ChatCallContextWire, last_used_due, last_used_interval_secs,
     motif_for_binding,
 };
-pub use claims::{Keys, assemble, call_digest, signing_input, split};
+pub use claims::{Keys, assemble, call_digest, claims_for, signing_input, split};
 pub use elicitation::{
     check_answers, check_input_required, form_elicitation_declared, mcp_input_required, read_retry,
 };

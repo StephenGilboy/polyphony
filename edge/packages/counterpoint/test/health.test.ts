@@ -4,19 +4,21 @@
 // then the security lines that matter at the edge, once through the exports.
 import {
   BoundMotifs,
-  CONTRACT_VERSION,
+  breakerAllows,
+  breakerStep,
   type CallFailure,
+  type CallTexts,
+  claimsFor,
+  CONTRACT_VERSION,
+  fold,
   type HealthEvent,
   type HealthPolicy,
   type IsolateBreakers,
+  judgeProbe,
   type MotifHealth,
+  motifStatusFor,
   type ProbeAnswer,
   type Registry,
-  breakerAllows,
-  breakerStep,
-  fold,
-  judgeProbe,
-  motifStatusFor,
   registryApply,
   snapshotUse,
   visibleToolsAvailable,
@@ -99,7 +101,8 @@ describe("parity with native Counterpoint, one case list per export", () => {
       const r = c.chat
         ? motifs.chatCheckCall(c.ctx as never, c.tool as string, c.now as number, gate, policy)
         : motifs.checkCall(c.ctx as never, c.tool as string, c.now as number, gate, policy);
-      expect(plain(r)).toEqual(c.out);
+      // What Cadence signs: the allowed call finished with the case's texts (D-409).
+      expect(plain(r.ok ? claimsFor(r.value, c.texts as CallTexts) : r)).toEqual(c.out);
     }
   });
 
