@@ -155,6 +155,11 @@ export function visibleName(name: string): boolean {
   return VISIBLE.test(name);
 }
 
+/** Whether a name stays on one line wherever it is shown: no line or paragraph separator (U+2028, U+2029). `clean` refuses the other line breaks. */
+export function oneLine(name: string): boolean {
+  return !/[\p{Zl}\p{Zp}]/u.test(name);
+}
+
 function isEvent(e: string): e is AuditEvent {
   return (AUDIT_EVENTS as readonly string[]).includes(e);
 }

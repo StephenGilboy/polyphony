@@ -276,7 +276,7 @@ describe("security: Client labels", () => {
     expect((await auditFor(grantOf(tokens.access_token)))[0]?.["client_name"]).toBe("<script>alert(1)</script>");
   });
 
-  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined], ["only spaces", "\u00a0 \u3000"], ["only characters drawn as nothing", "\u2800\u{1d159}"], ["only an object replacement character and spaces", " \ufffc\u3000"]])(
+  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined], ["only spaces", "\u00a0 \u3000"], ["only characters drawn as nothing", "\u2800\u{1d159}"], ["only an object replacement character and spaces", " \ufffc\u3000"], ["on two lines", "Fixture Client\u2028Checked"]])(
     "given a client name that is %s, then it is refused before sign-in, locally, echoing nothing",
     async (_why, name) => {
       const f = fermataFor();
@@ -318,7 +318,7 @@ describe("security: apps that already have a blank name", () => {
     expect(calls(f)).toHaveLength(before);
   });
 
-  it.each(["\u2800", "\ufffc"])("given a Client ID Metadata Document whose name is blank (%j), then it is refused before sign-in", async (name) => {
+  it.each(["\u2800", "\ufffc", "Fixture\u2029Client"])("given a Client ID Metadata Document whose name is blank or on two lines (%j), then it is refused before sign-in", async (name) => {
     const id = "https://client.example.test/blank.json";
     stubCimd({ [id]: () => cimdDoc(id, { client_name: name }) });
     const f = fermataFor();
@@ -327,10 +327,11 @@ describe("security: apps that already have a blank name", () => {
     expect(calls(f)).toEqual([]);
   });
 
-  it("given a Grant recorded under a blank name, then the Audit log still takes the entry that ends it", () => {
+  it("given a Grant recorded under a blank name, or one on two lines, then the Audit log still takes the entry that ends it", () => {
     const entry = { event: "revoked", subjectId: identityOf("staging").ownerSubjectId, grantId: "grant-1", client: { id: "client-1", name: " " }, scopes: "echo:read" };
     expect(makeAuditEntry(entry).ok).toBe(true);
     expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "\ufffc" } }).ok).toBe(true);
+    expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "Fixture\u2028Client" } }).ok).toBe(true);
   });
 });
 

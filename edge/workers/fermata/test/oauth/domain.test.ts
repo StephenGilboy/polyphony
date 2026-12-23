@@ -284,7 +284,10 @@ describe("clients", () => {
   it("security: a Hangul filler is nothing to see by this rule alone, not only because the Audit log refuses it", () => {
     for (const filler of ["\u115f", "\u1160", "\u3164", "\uffa0"]) expect(visibleName(filler)).toBe(false);
   });
-  it.each(["C", "7", "?", "→", "🎹", "名", "ا", "हि", " Padded Client ", "Fixture\u00a0Client", "𓂀"])("keeps a name a person can see, exactly as given: %j", (n) => {
+  it.each(["Fixture\u2028Client", "Fixture\u2029Client", "Fixture Client\u2028", "Fixture\nClient", "Fixture\r\nClient", "Fixture\u0085Client"])("security: refuses a name that could be shown on more than one line: %j", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it.each(["C", "7", "?", "→", "🎹", "名", "ا", "हि", " Padded Client ", "Fixture\u00a0Client", "𓂀", "app.example.test"])("keeps a name a person can see, exactly as given: %j", (n) => {
     expect(clientLabel(n)).toEqual({ ok: true, value: n });
   });
   it("fits a client id the Audit log can hold, and no longer", () => {
