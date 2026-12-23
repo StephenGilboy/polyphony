@@ -94,6 +94,7 @@ DOCS_FILES = (
     "development/architecture.md",
     "development/implementer-brief.md",
     "development/threat-model.md",
+    "development/threat-proofs.toml",
 )
 # Dependency and package-manager files at any depth: a lockfile or package
 # manager config inside a member reaches beyond it (the hygiene suite checks
