@@ -309,14 +309,14 @@ test("given last half-year's synthetic entry is past D-39's year, FU-440's stora
   assert.match((await runFermataD1Check(exec, { now: old })).join("\n"), /DELETE of a young Audit entry/);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from the environment's variables, production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from the environment's secrets (D-428), production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
-  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
+  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ secrets\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
   // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
-  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
-  // D-373: production-plan holds production's variables for its dry run before the approval.
-  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
+  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ secrets\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
+  // D-373, D-428: production-plan holds production's private settings for its dry run before the approval.
+  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ secrets\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
   for (const [name, next] of [["staging-live", "production-plan"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /FERMATA_LIFETIMES/, name);
 });
 
@@ -346,14 +346,14 @@ test("security: given a job whose run uses the sign-in limits, a bad shape refus
   assert.deepEqual(checkJob("staging-live", { ...base, POLYPHONY_FERMATA_SIGN_IN_LIMITS: good }, { placeholders: uses }), []);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_SIGN_IN_LIMITS from the environment's variables, and production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_SIGN_IN_LIMITS from the environment's secrets (D-428), and production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
-  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
+  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ secrets\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
   // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
-  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
-  // D-373: production-plan holds production's variables for its dry run before the approval.
-  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
+  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ secrets\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
+  // D-373, D-428: production-plan holds production's private settings for its dry run before the approval.
+  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ secrets\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
   for (const [name, next] of [["staging-live", "production-plan"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /SIGN_IN_LIMITS/, name);
 });
 

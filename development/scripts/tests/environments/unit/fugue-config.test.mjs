@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { SAMPLE_HOSTS } from "../../../../../edge/packages/testkit/src/environments.ts";
 import { VAR_PLACEHOLDERS, checkWorker, deployConfigFor } from "../../../environments/lib/rules.mjs";
 import { FUGUE_CHAT_SUBJECT, FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, FUGUE_SOURCES, fugueConfigProblem, fugueSourcesFrom, readFugueConfig } from "../../../environments/lib/fugue.mjs";
-import { FUGUE_CONFIG_VAR as GUARD_FUGUE_VAR, planWranglerCall } from "../../../environments/lib/guard.mjs";
+import { FUGUE_CONFIG_VAR as GUARD_FUGUE_VAR, PRIVATE_CONFIG, planWranglerCall } from "../../../environments/lib/guard.mjs";
 import { CONDITIONAL_VARS, PLAN_MIRRORED_VARS, checkJob, missingFor } from "../../../deploy/lib/config.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { loadConfig } from "../../../../../edge/packages/fugue/src/node.ts";
@@ -166,9 +166,9 @@ test("security: given no POLYPHONY_FUGUE_CONFIG or one Fugue refuses, the deploy
   }
 });
 
-test("given a job whose run holds {{fugue-config}}, it refuses at its start without the variable or with one Fugue refuses; the variable is mirrored to production-plan", () => {
+test("given a job whose run holds {{fugue-config}}, it refuses at its start without the variable or with one Fugue refuses; it is private, so nothing mirrors it (D-428)", () => {
   assert.deepEqual(CONDITIONAL_VARS[FUGUE_CONFIG_VAR], [FUGUE_CONFIG_PLACEHOLDER]);
-  assert.ok(PLAN_MIRRORED_VARS.includes(FUGUE_CONFIG_VAR));
+  assert.ok(PRIVATE_CONFIG.includes(FUGUE_CONFIG_VAR) && !PLAN_MIRRORED_VARS.includes(FUGUE_CONFIG_VAR));
   const sources = Object.fromEntries(Object.entries(FUGUE_SOURCES).map(([k, n]) => [n, SOURCES[k]]));
   const placeholders = new Set([FUGUE_CONFIG_PLACEHOLDER]);
   for (const job of ["staging", "production", "production-plan"]) {

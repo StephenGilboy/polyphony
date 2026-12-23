@@ -42,3 +42,32 @@ test("security: given a production job that doesn't read production-plan's confi
     assert.ok(p.some((x) => /production must read needs\.production-plan\.outputs\.config/.test(x)), p.join("\n"));
   }
 });
+
+// PLAT-0025 PR 2 (D-428): a variable's value shows in the run's log, so a deploy workflow reads only the public ones.
+const LINE = "          POLYPHONY_CADENCE_GRANT_LIMIT: ${{ secrets.POLYPHONY_CADENCE_GRANT_LIMIT }}\n";
+const inEveryJob = (line) => TEXT.replaceAll(LINE, `${LINE}          X: ${line}\n`);
+
+test("security: given a private setting read from vars, in any letter case, the policy refuses it, naming it", () => {
+  assert.equal(TEXT.split(LINE).length, 4, "three jobs read it as a secret");
+  for (const ref of ["vars.POLYPHONY_CADENCE_GRANT_LIMIT", "vars.polyphony_cadence_grant_limit", "Vars.POLYPHONY_CADENCE_GRANT_LIMIT", "VARS.POLYPHONY_CADENCE_GRANT_LIMIT", "vars.POLYPHONY_SOMETHING_NEW", "format('}}{0}', vars.POLYPHONY_FUGUE_CONFIG)"]) {
+    const p = problems(inEveryJob(`\${{ ${ref} }}`));
+    const name = /vars\.([A-Za-z_]+)/i.exec(ref)[1];
+    assert.ok(p.some((x) => x.includes(`${name} isn't a public variable`)), `${ref}: ${p.join("\n") || "(no problems)"}`);
+  }
+});
+
+test("security: given a vars reference that names no variable (bracket form, the whole object, spaces), the policy refuses it", () => {
+  for (const ref of ["vars['POLYPHONY_CADENCE_GRANT_LIMIT']", "vars['POLYPHONY_SITE_NAME']", "toJSON(vars)", "toJson( VARS )", "vars .POLYPHONY_CADENCE_GRANT_LIMIT", "vars.*"]) {
+    const p = problems(inEveryJob(`\${{ ${ref} }}`));
+    assert.ok(p.some((x) => x.includes("a vars reference that names no variable")), `${ref}: ${p.join("\n") || "(no problems)"}`);
+  }
+});
+
+test("security: given an if: without ${{ }} that reads a private setting, in a job or a step, the policy refuses it", () => {
+  const step = TEXT.replace("      - id: plan\n", "      - id: plan\n        if: contains(vars.POLYPHONY_OVERTURE_CHAT, '60')\n");
+  const job = TEXT.replace("    if: github.ref == 'refs/heads/main'\n", "    if: vars.POLYPHONY_OVERTURE_CHAT != ''\n");
+  for (const text of [step, job]) {
+    assert.notEqual(text, TEXT);
+    assert.ok(problems(text).some((x) => x.includes("vars.POLYPHONY_OVERTURE_CHAT isn't a public variable")), problems(text).join("\n"));
+  }
+});

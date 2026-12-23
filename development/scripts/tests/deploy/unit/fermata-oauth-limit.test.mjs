@@ -39,21 +39,22 @@ test("security: given a job whose run uses the grant limit, a bad shape refuses 
   assert.deepEqual(checkJob("staging-live", { ...base("staging-live"), [VAR]: JSON.stringify({ limit: 41, period: 60 }) }, { placeholders: uses }), []);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_OAUTH_LIMIT from the environment's variables, and production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_OAUTH_LIMIT from the environment's secrets (D-428), and production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
-  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ vars\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
+  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ secrets\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
   // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
-  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ vars\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
-  // D-373: production-plan holds production's variables for its dry run before the approval.
-  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ vars\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
+  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ secrets\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
+  // D-373, D-428: production-plan holds production's private settings for its dry run before the approval.
+  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ secrets\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
   for (const [name, next] of [["staging-live", "production-plan"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /FERMATA_OAUTH_LIMIT/, name);
 });
 
-test("given the repo settings, staging's and production's environments list the variable (CAD-0005)", () => {
+test("given the repo settings, staging's and production's environments list it as a secret, never a variable (CAD-0005, D-428)", () => {
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   const envs = settings.environments;
-  const vars = (name) => (Array.isArray(envs) ? envs.find((e) => e.name === name) : envs[name])?.variables ?? [];
-  assert.ok(vars("staging").includes(VAR));
-  assert.ok(vars("production").includes(VAR));
+  for (const name of ["staging", "production-plan", "production"]) {
+    assert.ok(envs[name].secrets.includes(VAR), name);
+    assert.ok(!envs[name].variables.includes(VAR), name);
+  }
 });

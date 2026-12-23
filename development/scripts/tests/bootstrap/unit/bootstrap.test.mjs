@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { SIGNERS, backupVariableProblems, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
+import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
 test("given the token specs, both deploy tokens can make and change Queues, and the plan and drift tokens read them (FUG-0011 PR 3: Fugue's Queue)", () => {
@@ -1212,6 +1213,22 @@ test("given the retired variables as GitHub keeps them, in capitals, they are st
   await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
   assert.equal(w.calls.filter((c) => c[0] === "deleteVariable").length, 5);
   for (const [env, names] of Object.entries(RETIRED_VARS)) assert.deepEqual((await w.gh.variableNames(env)).filter((n) => names.some((r) => r.toUpperCase() === n)), [], `${env} holds none of them`);
+});
+
+test("security: given an older config that still names private settings, the bootstrap writes none of them, says which command does, and shows no value (D-428)", async () => {
+  const old = Object.fromEntries(PRIVATE_CONFIG.map((n, i) => [n, `{"limit":9999${i}}`]));
+  const variables = { staging: { ...old, POLYPHONY_SITE_NAME: "Example" }, "production-plan": old, production: { ...old, polyphony_cadence_grant_limit: "{}" } };
+  for (const rotate of [[], [PRIVATE_CONFIG[0]]]) {
+    const w = world();
+    const lines = [];
+    await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withConfig({ variables, secrets: { ...ownerSecrets(), production: { ...ownerSecrets().production, ...old } } }), rotate });
+    for (const env of ["staging", "production-plan", "production"]) {
+      for (const [kind, names] of [["variable", await w.gh.variableNames(env)], ["secret", await w.gh.secretNames(env)]]) assert.deepEqual(names.filter((n) => PRIVATE_CONFIG.includes(n.toUpperCase())), [], `${env}: no private ${kind}`);
+      assert.ok(lines.some((l) => l.startsWith(`${env}: skipped `) && l.includes("private-config.sh")), env);
+    }
+    assert.ok((await w.gh.variableNames("staging")).includes("POLYPHONY_SITE_NAME"), "a public one is still written");
+    assert.ok(!lines.join("\n").includes("9999"), "no value");
+  }
 });
 
 test("security: given a --rotate name of the retired Tonic step, the bootstrap refuses before anything changes", async () => {
