@@ -16,8 +16,14 @@ paths:
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
   - edge/workers/fermata/package.json
+  - edge/workers/fermata/vitest.config.ts
   - edge/workers/fermata/wrangler.jsonc
   - edge/packages/access-gate/**
+  - edge/packages/testkit/**
+  - edge/packages/site-shell/README.md
+  - edge/packages/site-shell/src/**
+  - edge/packages/site-shell/test/**
+  - edge/workers/overture/test/node/manifest.test.ts
   - edge/workers/cadence/src/**
   - edge/workers/cadence/test/access_certs.test.ts
   - edge/workers/cadence/package.json
@@ -29,6 +35,7 @@ paths:
   - development/scripts/tests/live/**
   - development/scripts/environments/parity-allowed.json
   - development/threat-model.md
+  - development/runbooks/staging-access.md
 depends_on: [FER-0004, FER-0007, CAD-0002]
 decisions: [D-34, D-46, D-123, D-255, D-261]
 blocked_by_oq: []
@@ -38,6 +45,7 @@ acceptance:
   - "Given a request whose way back is this device, when the consent page is shown, then a box before the buttons says access goes to a program on this device, that any program here could be using this app's name, and to approve only a sign-in the person just started"
   - "Given a held request whose way back is this device, when the Owner code page is shown, first or after a refused or locked code, then the same box says to enter the code only for a sign-in the person just started"
   - "Given a request whose way back is a website, when either page is shown, then there is no box"
+  - "Given any request, when either page is shown, then the app's name, the line on where its name comes from, the host access goes to, the Scopes and the words that start with 'Didn't start this?' are there, box or no box"
   - "Given a request whose way back is this device, when it is approved, then it completes as before: the pages warn and never block"
   - "Given staging, when a request carries a valid Access assertion, then Fermata answers it as before"
   - "Given staging without its Access settings, when Fermata starts, then it refuses to serve and names the settings only"
@@ -52,7 +60,7 @@ security:
   - "Given a refused assertion, then no log line or answer holds it, any part of it or the identity in it"
 tasks:
   - say where the app's name comes from and warn on a way back to this device, on every consent and Owner code page
-  - move the Access gate that Cadence and the mail capture each copy into one package, with no change in behaviour
+  - move the Access gate and the rule for its two settings, which Cadence and the mail capture each copy, into one package, with no change in behaviour
   - give Fermata the gate on staging
 ---
 
