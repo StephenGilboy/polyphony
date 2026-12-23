@@ -10,3 +10,4 @@ group: "2026-12-06 Motif registry and Motif UIs"
 - **Web pages only when needed.** A Motif gets an Overture page only when something can't be done in a chat client, by its own story and decision. Overture's chat rendering Motif views as an MCP Apps host is Overture's to plan.
 - Counterpoint's contract grows a minor version for this (CTR-0008), alongside FU-011's annotations, output schema and structured content if they haven't landed yet.
 *Why:* it matches how visitors and their agents already work, it keeps every Motif private behind Cadence, and the sandboxed-iframe model is the host's to enforce.
+*Amended 2026-12-23 by D-434:* no Motif has a view yet, and the stories that serve them are parked until one has a good reason for it. Overture's chat won't render Motif views and OVT-0008 is withdrawn (PROPOSED there).

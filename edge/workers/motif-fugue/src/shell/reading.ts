@@ -72,6 +72,15 @@ function floorNote(index: { floorUpdateFailed: boolean }): string | null {
   return index.floorUpdateFailed ? "floor-update-failed" : null;
 }
 
+/**
+ * A published Page served without a Panel, whose kind this Fugue no longer
+ * has (FU-877): the read is an ordinary success, so only the log tells. The
+ * word is fixed, never the kind or anything from the Page.
+ */
+function panelNote(read: ReturnType<typeof publicPage>): string | null {
+  return read.ok && read.value.panelLeftOut ? "panel-left-out" : null;
+}
+
 /** The listed version of `slug` in `index`, if it lists it (only to know which R2 key to read; Rust re-checks it). */
 export function listedVersion(index: PostIndex, slug: string): string | undefined {
   return index.index.posts.find((p) => p.slug === slug)?.version;
@@ -135,8 +144,10 @@ export async function readPage(ctx: ToolContext, at: PageAddress): Promise<ToolO
   if (listed.value === null) return missing("not-listed");
   const text = await ctx.store.pageText(listed.value.version);
   if (text === undefined) return missing("version-missing");
-  const a = readAnswer(publicPage(index.index, at, text, ctx.config), notFound(ctx.config));
-  return outcome(a.result, a.reason ?? floorNote(index), counts({ items: a.result.kind === "ok" ? 1 : 0 }));
+  const read = publicPage(index.index, at, text, ctx.config);
+  const a = readAnswer(read.ok ? { ok: true, value: read.value.answer } : read, notFound(ctx.config));
+  // A failed floor update goes first: it may not come again, and a lost Panel is there on every read.
+  return outcome(a.result, a.reason ?? floorNote(index) ?? panelNote(read), counts({ items: a.result.kind === "ok" ? 1 : 0 }));
 }
 
 // ---------------------------------------------------------------- latest

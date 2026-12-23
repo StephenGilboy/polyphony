@@ -120,7 +120,7 @@ async function respondUnlisted(ctx, mine) {
   const after = await myResponses(ctx);
   if (!after.ok) return fail(after.detail);
   if (after.references.length !== mine.length) return fail("a Response to an unlisted Post was listed");
-  return pass(`no staging Post published: fugue.respond reached Fugue and got its not-found answer; fugue.my_responses listed ${mine.length}`);
+  return pass(`WARNING: no staging Post published, so sending, listing and withdrawing a Response, a Reaction and a Vote weren't checked: fugue.respond reached Fugue and got its not-found answer; fugue.my_responses listed ${mine.length}`);
 }
 
 /** With a Post: send, list, withdraw, gone; then a Reaction, and a Vote if the Post has a Poll. */
@@ -168,7 +168,7 @@ async function homePage(ctx) {
   if (!r.ok) return fail(r.detail);
   const body = bodyOf(r.result);
   if (body === undefined) return fail(r.result.isError === true ? "fugue.page answered a tool error" : "fugue.page answered without a public answer");
-  if (messageOf(body) && Object.keys(body).length === 1) return pass("no staging home Page: fugue.page answered Fugue's not-found answer");
+  if (messageOf(body) && Object.keys(body).length === 1) return pass("WARNING: no staging home Page, so reading one wasn't checked: fugue.page answered Fugue's not-found answer");
   if (typeof body.slug !== "string" || body.slug.length === 0 || typeof body.title !== "string") return fail("fugue.page answered a Page without a slug or title");
   if (!Array.isArray(body.blocks)) return fail("fugue.page answered a Page without Blocks");
   if (body.slot !== "home") return fail("fugue.page by the Slot home answered a Page that doesn't hold it");

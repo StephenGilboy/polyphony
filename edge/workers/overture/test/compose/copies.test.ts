@@ -8,10 +8,11 @@ import type { PagesConfig } from "../../src/domain/compose/config.ts";
 import { RestingKeys } from "../../src/domain/compose/resting.ts";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import { copyKeys } from "../../src/shell/pages/outcomes.ts";
-import { type PageLine, servePage } from "../../src/shell/pages/serve.ts";
+import { servePage } from "../../src/shell/pages/serve.ts";
+import type { PageLine } from "../../src/shell/pages/visit.ts";
 import { KINDS, NOW, own, pageInput } from "../fixtures/compose.ts";
 
-const PAGES: PagesConfig = { pageDeadlineMs: 2_000, readDeadlineMs: 1_000, refreshDeadlineMs: 5_000, copyFreshSecs: 60, copyStaleSecs: 3_600, retrySecs: 45 };
+const PAGES: PagesConfig = { pageDeadlineMs: 2_000, readDeadlineMs: 1_000, sourceDeadlineMs: 500, refreshDeadlineMs: 5_000, copyFreshSecs: 60, copyStaleSecs: 3_600, retrySecs: 45 };
 const ONLINE: MotifHealth = { state: "Online", reason: "ProbeRecovered", failures: 0, successes: 0, last_change_at: 1, last_probe_at: 1, probe_due: false, digest: "0".repeat(64) };
 const REGISTRY: Registry = { version: 1, history: [], motifs: { fugue: ONLINE, tonic: ONLINE } };
 const LATEST = { type: "panel", kind: "fugue.latest", args: {} } as const satisfies PageBlock;
@@ -452,6 +453,41 @@ describe("given the Cache API itself in trouble", () => {
     expect((await w.ask()).body).toContain("post one");
     expect(w.logged.map((l) => [l.outcome, l.line.reason])).toEqual([["page_ok", null], ["page_copy_failed", "store"]]);
     expect(JSON.stringify(w.logged)).not.toMatch(/post one|panel-copy/);
+  });
+});
+
+describe("given what OVT-0010's review asked to pin (OVT-0011)", () => {
+  it("then a refresh asks only for the keys it holds", async () => {
+    const w = world([LATEST, PROFILE]);
+    w.reads["fugue.latest"] = (refresh) => (refresh ? answered("slow post") : failed("deadline"));
+    await w.ask();
+    expect(w.calls.map((c) => c.kinds)).toEqual([["fugue.latest", "tonic.profile"], ["fugue.latest"]]);
+  });
+
+  it("then a removal that fails is one line in the log, naming nothing", async () => {
+    const w = world();
+    w.reads["fugue.latest"] = () => ({ read: { type: "refused" }, code: "not_found" });
+    const open = caches.open.bind(caches);
+    vi.spyOn(caches, "open").mockImplementation(async (name) => {
+      const cache = await open(name);
+      return { match: cache.match.bind(cache), delete: () => Promise.reject(new Error("no")) } as unknown as Cache;
+    });
+    await w.ask();
+    expect(w.logged.map((l) => [l.outcome, l.line.reason])).toEqual([["page_ok", null], ["page_copy_failed", "remove"]]);
+    expect(JSON.stringify(w.logged)).not.toContain(LATEST_KEY);
+  });
+
+  it("then an isolate's requests share one Resting table", async () => {
+    const skipped: unknown[] = [];
+    const down = {
+      readPage: (text: string, _ms: number, skip: readonly string[]) => {
+        skipped.push(skip);
+        const r = planPage("public", text, ["fugue"], REGISTRY);
+        return Promise.resolve(new TextEncoder().encode(JSON.stringify({ lockdown: "off", plan: r.ok && r.value, motifs: { fugue: "Online" }, panels: [{ section: 1, key: LATEST_KEY, ...failed("transport") }] })));
+      },
+    };
+    for (let i = 0; i < 2; i++) await servePage(down, { input: pageInput({ kinds: KINDS }), blocksText: JSON.stringify({ place: "home", blocks: [LATEST] }), pages: PAGES, environment: "test-shared", origin: "https://site.example", format: "markdown", hsts: true, startedMs: Date.now() }, () => undefined);
+    expect(skipped).toEqual([[], [LATEST_KEY]]);
   });
 });
 

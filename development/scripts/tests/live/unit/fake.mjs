@@ -9,6 +9,7 @@
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
 import { readFileSync } from "node:fs";
+import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { honestFermata } from "../fermata-fake.mjs";
 
 export const STAGING = "staging.example.test";
@@ -332,6 +333,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // and answers its own 404 on its unbuilt staging routes; it sets X-Content-Type-Options (PLAT-0020).
     const overture = { "x-content-type-options": "nosniff" };
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
+    // FU-909: the crawlers' rules, byte for byte.
+    if (url.pathname === "/robots.txt") return m("overture-unconfigured") ? html(503) : new Response(ROBOTS, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...overture } });
     // OVT-0007: staging's chat, wired (fakeChat below plays Overture's chat routes).
     // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
     const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };
@@ -345,6 +348,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
 
   async function production(url, init, h) {
     if (m("cadence-on-production") && url.pathname.startsWith("/mcp")) return cadence(url, init, h);
+    // FU-640: production's Cadence reads a bearer and takes no token of staging's.
+    if (url.pathname === "/mcp" && h.authorization !== undefined) return json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer error="invalid_token"' });
     if (productionWorkers && url.pathname.startsWith("/mcp")) return m("production-5xx") ? html(502) : json(405, { error: "method_not_allowed" }, { allow: "POST" });
     return html(404);
   }

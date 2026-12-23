@@ -132,7 +132,7 @@ pub use page_index::{
     SignablePageIndex, Slot, SlotChange, SlotChoice, accept_page_index, next_page_index,
     page_publish_diff, planned_slot_changes, slot_changes,
 };
-pub use page_public::{PageAddress, PublicPage, listed_page, public_page};
+pub use page_public::{PageAddress, PublicPage, ServedPage, listed_page, public_page};
 pub use post::{Post, check_post};
 pub use public::{
     ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, HOW_TO_ANSWER, LatestItem, LatestPage,

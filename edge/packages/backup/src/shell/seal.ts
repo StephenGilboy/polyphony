@@ -10,7 +10,7 @@ import { BackupError } from "../domain/error.ts";
 /** A recovery key's public half and its id. */
 export interface RecoveryRecipient {
   readonly id: string;
-  /** `age1...` */
+  /** `age1pq1...`: a post-quantum hybrid key (D-437). */
   readonly recipient: string;
 }
 export interface IndexSigner {
@@ -22,8 +22,13 @@ export interface IndexVerifier extends IndexSigner {
   readonly component: string;
 }
 
+/** Whether a public half is of the post-quantum hybrid kind. A part sealed to one of the older kind too is only as strong as that one. */
+export const isHybrid = (r: RecoveryRecipient): boolean => r.recipient.startsWith("age1pq1");
+
 export async function seal(plain: Uint8Array, recipients: readonly RecoveryRecipient[]): Promise<Uint8Array> {
   if (recipients.length === 0) throw new BackupError("there is no recovery key to seal to");
+  // The library would seal to a mix without a word.
+  if (!recipients.every(isHybrid)) throw new BackupError("a recovery key is of the older kind, so nothing is sealed to it");
   try {
     const e = new Encrypter();
     for (const r of recipients) e.addRecipient(r.recipient);
@@ -34,7 +39,7 @@ export async function seal(plain: Uint8Array, recipients: readonly RecoveryRecip
 }
 
 /**
- * Opens a part with a recovery key (`AGE-SECRET-KEY-1...`). The library's
+ * Opens a part with a recovery key (`AGE-SECRET-KEY-PQ-1...`). The library's
  * own errors quote a key it can't read, so none of them ever leaves here,
  * not even as a cause.
  */

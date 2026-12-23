@@ -95,9 +95,9 @@ describe("security: Lockdown stops every Grant (D-360)", () => {
     expect(await f.authority().validateToken(access)).toEqual({ ok: false });
   });
 
-  it("security: given Fermata can't read Lockdown, when a token is checked, then it is refused (fail closed)", async () => {
+  it("security: given Fermata can't read Lockdown, when a token is checked, then it answers unavailable, never a pass (fail closed)", async () => {
     const { f, access } = await signedIn();
     await db.prepare("DROP TABLE lockdown_events").run();
-    expect((await f.authority().validateToken(access)).ok).toBe(false);
+    expect(await f.authority().validateToken(access)).toEqual({ ok: false, unavailable: true });
   });
 });

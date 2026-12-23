@@ -4,6 +4,7 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import { CHAT_CSP, CSP } from "../src/domain/headers.ts";
+import { ROBOTS_TEXT } from "../src/domain/robots.ts";
 import { ASSET_NAMES } from "../src/domain/routes.ts";
 import { LOCAL_MCP_URL, STAGING_MCP_URL } from "./fixtures/site.ts";
 import { SECURITY_HEADERS, captured, envWith, get } from "./helpers.ts";
@@ -51,6 +52,23 @@ describe("given a visitor or an agent on /", () => {
   });
 });
 
+describe("given a browser tab showing one of Overture's pages (FU-927)", () => {
+  it.each(["/", "/privacy", "/terms", "/chat"])("then %s names its favicon, the file it names is served, and the page's CSP lets the browser load it from this site only", async (path) => {
+    const r = await get(path);
+    const icons = [...(await r.text()).matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(icons).toEqual(["/connect/assets/favicon.svg"]);
+    for (const icon of icons) expect((await get(icon)).status, icon).toBe(200);
+    expect(r.headers.get("content-security-policy")).toContain("img-src 'self';");
+  });
+
+  it("security: then the SVG icon holds shapes only: no script, no style, no event handler and no reference to anything else", async () => {
+    const svg = await (await get("/connect/assets/favicon.svg")).text();
+    expect([...new Set([...svg.matchAll(/<([^\s/>]+)/g)].map((m) => m[1]))].sort()).toEqual(["path", "svg"]);
+    expect([...new Set([...svg.matchAll(/\s([\w:-]+)=/g)].map((m) => m[1]))].sort()).toEqual(["d", "fill", "shape-rendering", "viewBox", "xmlns"]);
+    expect(svg.replace('xmlns="http://www.w3.org/2000/svg"', "")).not.toMatch(/url\(|https?:|data:/);
+  });
+});
+
 describe("given PAGES, which switches composed pages on (OVT-0010)", () => {
   it("then absent, empty or malformed, / and its twin answer the same bytes and headers, and only a malformed one is logged, once, without its value", async () => {
     const answers = async (env: Record<string, unknown>) =>
@@ -81,7 +99,7 @@ describe("given SITE_NUMBERS, which the deploy fills (OVT-0011)", () => {
 
 describe("given the stable asset paths (acceptance 10; D-87, D-261)", () => {
   it("then each is served from the assets binding, its bytes hashing to the manifest, with its type and the security headers", async () => {
-    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/ };
+    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/, svg: /^image\/svg\+xml$/ };
     for (const name of ASSET_NAMES) {
       const r = await get(`/connect/assets/${name}`);
       expect(r.status, name).toBe(200);
@@ -153,6 +171,35 @@ describe("given a visitor or an agent on /terms (OVT-0009)", () => {
   });
 });
 
+describe("given a crawler on /robots.txt (FU-909)", () => {
+  it("then it gets the rules as plain text, and HEAD the same with no body", async () => {
+    const r = await get("/robots.txt");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await r.text()).toBe(ROBOTS_TEXT);
+    const head = await get("/robots.txt", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
+
+  // A crawler reads a 5xx here as "stay away from the whole site" (RFC 9309), so nothing that can fail is asked.
+  it("then the same bytes come back with no binding and no site config at all, so Lockdown, Cadence or Fugue being away changes nothing", async () => {
+    const { result: r } = await captured(() => get("/robots.txt", { env: {} }));
+    expect(r.status).toBe(200);
+    expect(await r.text()).toBe(ROBOTS_TEXT);
+    for (const h of SECURITY_HEADERS) expect(r.headers.get(h), h).not.toBeNull();
+  });
+
+  it("then with composed pages on and Cadence failing, the same bytes come back and Cadence is never asked", async () => {
+    let asked = 0;
+    const PUBLIC_CHAT = new Proxy({}, { get: () => () => { asked += 1; throw new Error("away"); } });
+    const r = await get("/robots.txt", { env: envWith({ PUBLIC_CHAT, PAGES: "{}" }) });
+    expect(r.status).toBe(200);
+    expect(await r.text()).toBe(ROBOTS_TEXT);
+    expect(asked).toBe(0);
+  });
+});
+
 describe("given the chat's script (OVT-0006)", () => {
   it("then /connect/assets/chat.js is served as JavaScript, the bytes its manifest hash names", async () => {
     const r = await get("/connect/assets/chat.js");
@@ -172,6 +219,7 @@ describe("given every response kind (acceptance 6; D-262)", () => {
     ["privacy twin", () => get("/privacy.md"), 200],
     ["terms page", () => get("/terms"), 200],
     ["terms twin", () => get("/terms.md"), 200],
+    ["robots.txt", () => get("/robots.txt"), 200],
     ["asset", () => get("/connect/assets/page.js"), 200],
     ["404", () => get("/nope"), 404],
     ["405", () => get("/", { method: "POST" }), 405],

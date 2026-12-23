@@ -20,6 +20,8 @@
 //                   /connect/assets/ (Fermata's pages load them)
 //   home-page       / and its twin /index.md answer 200 (D-369), and
 //                   /connect is not served (it waits for OVT-0004)
+//   robots          /robots.txt answers 200 with exactly Overture's text
+//                   (FU-909): a crawler reads a 5xx there as "stay away"
 //   chat            /chat answers 200 with the question box, a sitekey that
 //                   isn't one of Cloudflare's test keys and the chat CSP; a
 //                   turn with no session is refused (session) and the dummy
@@ -29,6 +31,7 @@
 // "none deployed". http:// isn't probed: the live checks request https only.
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { workerReason } from "../lib/http.mjs";
+import { checkRobots } from "../overture/robots.mjs";
 import { TURNSTILE_DUMMY_TOKEN, fail, guarded, jsonOf, livePublicScopes, pass, sameScopes } from "../fermata/scenarios.mjs";
 
 /** Cloudflare's Turnstile test sitekeys (1x, 2x, 3x 00000000000000000000AA/BB/FF): production must never serve one (D-267). */
@@ -113,6 +116,7 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
+  scenario("robots", "Given production, when a crawler requests /robots.txt, then it answers 200 with exactly Overture's text, and nothing put in front of it", "B19", deployed("overture"), (ctx) => checkRobots(ctx)),
   scenario("chat", "Given production, when /chat is requested, a turn is posted with no session and the dummy Turnstile token is posted for a session, then the page is the configured chat with a real sitekey, and both posts are refused before any model call", "B17", deployed("overture"), async (ctx) => {
     const bad = [];
     const good = [];
