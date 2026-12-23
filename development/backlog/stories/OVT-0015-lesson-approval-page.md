@@ -32,7 +32,7 @@ paths:
   - development/runbooks/owner-sign-in.md
   - GLOSSARY.md
 depends_on: [FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010]
-decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-436]
+decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-432, D-434, D-436]
 blocked_by_oq: []
 acceptance:
   - "Given open Proposals and a signed-in Owner, when the page opens, then it says how many wait and which need care, and Start reading opens the first"
@@ -61,7 +61,7 @@ acceptance:
   - "Given the keyboard, when Enter is pressed in a reading form, then nothing is chosen for publishing"
   - "Given a list that was cut off, then the page says what was done, and Finish does the rest without a new code"
   - "Given the page is live on production, when repertoire.approve is called, then it answers how many wait and the page's link, and publishes nothing"
-  - "Given the page works on production, and REP-0006's reader harness has a current live report, then repertoire.propose opens there, and a production live check sees it in the manifest (moved from REP-0013)"
+  - "Given the page works on production, and REP-0006's reader harness has a current live report, then repertoire.propose opens there, and the Owner's own signed-in check after that release sees it in the Tool list, while the production live check, which holds no credential, still doesn't (moved from REP-0013)"
   - "Your Lessons and Connections share one line of links at the top, only in the Owner's view; Your Motifs joins it with the plug-in page"
 security:
   - "Given anyone without an Owner session, when they open any of these paths, then the page is the same fixed sign-in page, whether or not Repertoire is live or anything waits"
@@ -91,4 +91,4 @@ The Owner opens one page, reads each proposed Lesson in full, decides, and confi
 - Accessibility automation is paused (D-354, FU-724). The page is plain HTML with labels, headings and focus order from the start.
 
 ## Out of scope
-Making a published Lesson private or withdrawing it (the Tools do). The plug-in Motif page. Opening the Shelf Tools on production (REP-0019, in #536).
+Making a published Lesson private or withdrawing it (the Tools do). The plug-in Motif page. Opening the Shelf Tools on production (REP-0019).
