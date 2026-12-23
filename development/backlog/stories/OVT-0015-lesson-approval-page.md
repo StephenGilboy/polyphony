@@ -37,6 +37,7 @@ acceptance:
   - "Given a likely duplicate, then both texts show side by side, one above the other on a phone"
   - "Given a new Theme, then the page says it is new, that it joins the list only on publishing, and which existing Themes are close"
   - "Given kept choices, when the Owner confirms, then the page lists each one with a way to change it, and takes one Owner code"
+  - "Given a choice kept in another tab after the last screen opened, when the Owner confirms, then the list is shown again with it, before any code is asked for"
   - "Given the choices were carried out, then the page says how many were published and turned down, and names each that changed and is still open"
   - "Given the return from Fermata, then the page moves to an address without the reference, which shows the last result again on every reload"
   - "Every page here has a sign-out button that ends the Owner session, also after the Grants session has ended"

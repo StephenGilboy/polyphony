@@ -17,6 +17,9 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - development/runbooks/lesson-review.md
+  - development/runbooks/repertoire-restore.md
+  - development/scripts/deploy/checks/repertoire-d1.mjs
+  - development/scripts/tests/deploy/unit/repertoire-storage.test.mjs
   - GLOSSARY.md
 depends_on: [REP-0014, CAD-0014]
 decisions: [D-24, D-344, D-345, D-346, D-347, D-352, D-401]
@@ -27,7 +30,8 @@ acceptance:
   - "Given a likely duplicate, when the page shows it, then the answer holds the published Lesson's own text beside the Proposal's (FU-883)"
   - "Given the Owner's choice for a Proposal (publish for an Audience, decline with a reason, or leave it), when it is sent, then it is kept with the stored hash of what was shown, and nothing is published or closed yet"
   - "Given kept choices, when the Owner asks to confirm them, then Repertoire fixes the list and answers its digest and counts"
-  - "Given a used Confirmation for that digest, when Repertoire carries it out, then every listed Proposal is published or closed, and each one that changed since it was shown is left open and named"
+  - "Given a used Confirmation for that digest, when Repertoire carries it out, then every listed Proposal is published or closed, and each one that wasn't is named with why; one that only changed since it was shown stays open"
+  - "Given one item that is refused, when the list is carried out, then its result says so and the rest still go through"
   - "Given a confirmed list that was cut off, when it is continued, then only what is left is done, with no new code"
   - "Given a list was carried out, when the page asks for the last result with only the session, then it is the same answer again, also after a reload or a lost answer"
   - "Given no open Proposals, when the page asks for the pile, then it is empty and says how many Lessons are published"
@@ -35,7 +39,11 @@ security:
   - "Given a flagged Proposal, when a choice to publish it comes without the security tick, then it is refused"
   - "Given a digest that is not the fixed list's, when it is carried out, then nothing is published"
   - "Given a list already carried out, when it is asked for again, then nothing is published twice and the answer is the first result"
-  - "Given a choice changed after the list was fixed, then the old list can no longer be carried out"
+  - "Given a choice kept in another tab after the last screen was shown, when the list is fixed, then it is refused and nothing unseen is confirmed"
+  - "Given a choice changed after the list was fixed, then the old list can no longer be carried out or finished, also when it was already confirmed and cut off"
+  - "Given a confirmed list cut off over an hour ago, when it is continued, then nothing is published"
+  - "Given two runs of one list at once, then each item is done once and both report what really happened"
+  - "Given claims with a Page Scope for anyone but the Owner, then the call is refused before any storage is read"
   - "Given the Owner's agents with repertoire:curate over /mcp, when they call any review Tool, then it is refused"
   - "Given a Proposal's text with markup, links, invisible characters or instructions, when the page's answer is built, then it is the stored plain text in a field marked as the proposer's words"
   - "Given any review call, then no Proposal or Lesson text appears in a log line"
