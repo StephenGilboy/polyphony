@@ -3,7 +3,7 @@
 // (test/fixtures/direct.ts for chosen bindings).
 import { OTHER_TEST_KEY, TEST_KEY, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { REFUSED, logsOf, nowSeconds, result, sign } from "./helpers.ts";
+import { REFUSED, logsOf, nowSeconds, received, result, sign } from "./helpers.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { DB, antiphonClaims, body, reset, written } from "./fixtures/world.ts";
@@ -135,7 +135,7 @@ describe("security: claims (B3)", () => {
     ];
     for (const signed of cases) {
       for (const tool of ["antiphon.intake", "antiphon.send", "antiphon.my_messages"]) {
-        expect(result(await handleCall(antiphonDomain, e, signed, tool, JSON.stringify(tool === "antiphon.my_messages" ? {} : message())))).toEqual(REFUSED);
+        expect(result(await handleCall(antiphonDomain, e, signed, received(tool, JSON.stringify(tool === "antiphon.my_messages" ? {} : message()))))).toEqual(REFUSED);
       }
     }
     expect(spy.calls).toEqual([]);

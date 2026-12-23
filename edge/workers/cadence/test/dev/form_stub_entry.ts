@@ -19,7 +19,7 @@ export class EchoMotif extends WorkerEntrypoint<Env> {
   }
 
   async call(signedClaims: string, tool: string, argsJson: string, metaJson: string | null, requestState: string | null, inputResponsesJson: string | null): Promise<string> {
-    const echo = (s: string, t: string, a: string) => handleCall(domain, this.env, s, t, a);
+    const echo = (s: string, t: string, a: string) => handleCall(domain, this.env, s, { tool: t, argsJson: a, metaJson, requestState, inputResponsesJson });
     return formStubCall(echo, signedClaims, tool, argsJson, metaJson, requestState, inputResponsesJson);
   }
 }

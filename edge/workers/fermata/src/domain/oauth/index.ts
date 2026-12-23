@@ -16,7 +16,7 @@ import {
   publicScopes,
   splitScopeRequest,
 } from "@polyphony/counterpoint";
-import { type EndEvent, MAX_CHARS, clean } from "../audit/audit.ts";
+import { type EndEvent, MAX_CHARS, clean, oneLine, visibleName } from "../audit/audit.ts";
 import { isSubjectId } from "../subject/subject.ts";
 import { RECORD_GRACE_SECONDS, isGrantId } from "./grant.ts";
 
@@ -268,9 +268,16 @@ export function endEntry(proof: Proof | null, state: { readonly granted: boolean
   return proof === "owner_revoked" ? "revoked_by_owner" : "revoked";
 }
 
-/** A client's name as its Client label: plain text the Audit log can hold, never missing (a client without one is refused before sign-in). */
+/**
+ * A client's name as its Client label: plain text the Audit log can hold,
+ * never missing or blank, and on one line (a client without one is refused
+ * before sign-in). Those two rules are beside the Audit log's `clean` and not
+ * in it, so a Grant or hold already recorded under such a name can still be
+ * ended and logged. A name may look like a web address, since real apps are
+ * named that way: whatever shows it must show it as text, never as a link.
+ */
 export function clientLabel(name: unknown): Made<string> {
-  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name)) return NO;
+  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name) || !visibleName(name) || !oneLine(name)) return NO;
   return ok(name);
 }
 

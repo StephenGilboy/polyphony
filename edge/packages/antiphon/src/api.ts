@@ -40,6 +40,7 @@ import type { NotifyConfig } from "./generated/notify_config.ts";
 import type { OwnerEmail } from "./generated/owner_email.ts";
 import type { OwnerView } from "./generated/owner_view.ts";
 import type { PolicyConfig } from "./generated/policy_config.ts";
+import type { PublicChanges } from "./generated/public_changes.ts";
 import type { Retention } from "./generated/retention.ts";
 import type { SenderWire } from "./generated/sender_wire.ts";
 import type { StateWire } from "./generated/state_wire.ts";
@@ -48,7 +49,7 @@ import type { Vocabulary } from "./generated/vocabulary.ts";
 import { MALFORMED, type Result, Runtime, fail, utf8Length } from "./runtime.ts";
 
 export type { Accepted, Acknowledgement, ConfirmRequest, Corrected, FactsWire, FloodStep, FloodWire, InboxEntry, InEffect, Intake, Limits, Mark, ModelWire, MyMessage, OwnerView };
-export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
+export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, PublicChanges, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
 export type { AntiphonError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -133,6 +134,22 @@ export function checkVocabulary(vocabulary: string): Result<Vocabulary> {
 /** The Categories a visitor may choose from. */
 export function publicCategories(vocabulary: string): Result<PublicCategory[]> {
   return run("public_categories", [["vocabulary", { text: vocabulary }]], (v) => raw.public_categories(s(v[0])));
+}
+
+/**
+ * Checks a new Vocabulary and says what it makes public over `previous`, the
+ * current one's text (null when none is set), and each form's revision.
+ * `StoredInvalid` when `previous` can't be read.
+ */
+export function publicChanges(previous: string | null, vocabulary: string): Result<PublicChanges> {
+  return run(
+    "public_changes",
+    [
+      ["previous", { maybeText: previous }],
+      ["vocabulary", { text: vocabulary }],
+    ],
+    (v) => raw.public_changes(maybe(v[0]), s(v[1])),
+  );
 }
 
 /** Checks a partial Message (the request text): the next intake step. Stores nothing. */

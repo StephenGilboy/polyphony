@@ -41,6 +41,7 @@ export type Limits = {
   readonly max_probe_timeout_ms: number;
   readonly max_input_required_bytes: number;
   readonly max_retry_bytes: number;
+  readonly max_call_text_bytes: number;
 };
 
 /** Which of Counterpoint's byte limits a string is checked against. */

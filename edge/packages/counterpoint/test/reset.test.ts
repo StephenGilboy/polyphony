@@ -9,7 +9,7 @@ import { BoundMotifs, type HealthPolicy, type Result, authorizeCall, judgeProbe,
 import { TEST_KEY, TEST_NOW, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import * as raw from "../wasm/counterpoint_wasm.js";
-import { ECHO, signer, testKeys, value } from "./helpers";
+import { ECHO, received, signer, testKeys, value } from "./helpers";
 
 let internals = 0;
 
@@ -52,7 +52,7 @@ describe("security: a reset of the real WASM module", () => {
     async (first) => {
       const s = await setUp();
       const calls = {
-        manifest: () => answersOrInternal(authorizeCall(s.manifest, "echo.say", s.verified), { ok: true, value: null }),
+        manifest: () => answersOrInternal(authorizeCall(s.manifest, received("echo.say"), s.verified), { ok: true, value: null }),
         keys: async () => answersOrInternal(await verifyClaims(s.signed, s.keys, "echo", TEST_NOW), { ok: true, value: s.verified }),
         bound: () => answersOrInternal(s.bound.route("echo.say"), { ok: true, value: s.route }),
       };
@@ -61,14 +61,14 @@ describe("security: a reset of the real WASM module", () => {
       await calls[first]();
 
       // Later calls answer correctly through every object made before the reset.
-      expect(value(authorizeCall(s.manifest, "echo.say", s.verified))).toBeNull();
-      expect(authorizeCall(s.manifest, "echo.write", s.verified)).toEqual({ ok: false, error: { type: "UnknownTool", detail: "echo.write" } });
+      expect(value(authorizeCall(s.manifest, received("echo.say"), s.verified))).toBeNull();
+      expect(authorizeCall(s.manifest, received("echo.write"), s.verified)).toEqual({ ok: false, error: { type: "UnknownTool", detail: "echo.write" } });
       expect(value(await verifyClaims(s.signed, s.keys, "echo", TEST_NOW)).claims).toEqual(s.verified.claims);
       expect(value(s.bound.route("echo.say"))).toEqual(s.route);
       expect(value(s.bound.visibleTools("echo:read")).map((t) => t.name)).toEqual(["echo.say"]);
       // And objects made after it.
       const again = await setUp();
-      expect(value(authorizeCall(again.manifest, "echo.say", again.verified))).toBeNull();
+      expect(value(authorizeCall(again.manifest, received("echo.say"), again.verified))).toBeNull();
     },
   );
 
@@ -89,8 +89,8 @@ describe("security: a reset of the real WASM module", () => {
     const refused = { ok: false, error: { type: "UnknownTool", detail: "echo.write" } } as const;
     for (let i = 0; i < 5; i++) {
       raw.__wbg_reset_state();
-      answersOrInternal(authorizeCall(s.manifest, "echo.write", s.verified), refused);
-      expect(authorizeCall(s.manifest, "echo.write", s.verified)).toEqual(refused);
+      answersOrInternal(authorizeCall(s.manifest, received("echo.write"), s.verified), refused);
+      expect(authorizeCall(s.manifest, received("echo.write"), s.verified)).toEqual(refused);
     }
   });
 

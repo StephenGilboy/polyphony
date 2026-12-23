@@ -36,6 +36,8 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `subjectKind` read the configured Owner. `parseLifetimes` checks the four
   configured lifetimes; `signInLinkState`, `grantLifetime`,
   `grantExpiresAt`, `accessTokenLifetime` and `mayRefresh` are the rules.
+- **Access's key list** (FER-0014): `isAccessKeyList(answer)` says whether an
+  answer is a key list `verifyAccessAssertion` can use. Rust reads it.
 - **Access's settings** (FER-0014): `readAccessFacts(team, aud)` reads the two
   values `verifyAccessAssertion` takes from a Worker's settings. It checks
   only how they are written and names what is wrong, never the value. It is

@@ -6,17 +6,20 @@ import type { Args } from "../domain/args.ts";
 import { type SendLimits, countWindows, isLimitReached, referenceFrom } from "../domain/limits.ts";
 import { type Caller, type MineEntry, type ToolOutcome, internal, limitRefusal, mineEntry, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
 import type { Form } from "../domain/words.ts";
+import { runOwnerTool } from "./owner.ts";
 import type { BurstLimiter } from "./motif.ts";
 import type { AntiphonStore, Queue, Stored } from "./storage.ts";
 
 /**
  * What a Tool may use: the clock (seconds, read once per call), the caller
- * from the verified claims, the store, the send limits (null: not
+ * and Grant from the verified claims, the store, the send limits (null: not
  * configured), the burst guard (null: none bound) and the Triage Queue.
  */
 export type ToolContext = {
   readonly now: number;
   readonly caller: Caller;
+  /** The Grant the call came through: what an Owner's change is recorded under. */
+  readonly grant: string;
   readonly store: AntiphonStore;
   readonly limits: SendLimits | null;
   readonly burst: BurstLimiter | null;
@@ -33,6 +36,8 @@ export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome
     case "antiphon.my_messages":
       if (ctx.caller.kind === "chat") return refusedChat();
       return myMessagesTool(ctx.caller.subject, ctx);
+    default:
+      return runOwnerTool(args, ctx);
   }
 }
 

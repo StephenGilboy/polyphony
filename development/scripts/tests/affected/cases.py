@@ -1018,6 +1018,7 @@ def drift(a, ws, messages=frozenset()) -> list[str]:
 LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/advisories/advisories.py", "os.listdir(db_root)"): (2, "the fetched advisory database, not the repository"),
     ("development/scripts/backlog-lint.py", "os.scandir(d)"): "the backlog step, which always runs",
+    ("development/scripts/backlog-lint.py", "notes.iterdir()"): "the backlog step, which always runs",
     ("development/scripts/deploy/lib/workers.mjs", "readdirSync(workersDir)"): "the Workers; adding or removing one runs everything",
     ("development/scripts/edge/bundle.mjs", "readdirSync(out)"): "a build it just made",
     ("development/scripts/edge/console-check.mjs", "readdirSync(dir)"): "the edge-lint step, which always checks the whole of edge/",

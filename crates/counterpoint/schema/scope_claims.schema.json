@@ -8,6 +8,17 @@
       "description": "The Motif the claims are meant for.",
       "$ref": "#/$defs/MotifId"
     },
+    "call": {
+      "description": "The one call the claims are for; absent when they name none.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NamedCall"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "expires_at": {
       "description": "When the claims expire; refused at and after this time.",
       "$ref": "#/$defs/UnixSeconds"
@@ -67,6 +78,25 @@
       "minLength": 1,
       "pattern": "^[a-z][a-z0-9_]{0,31}$"
     },
+    "NamedCall": {
+      "description": "The one call the claims are for (D-409): its Tool, and one SHA-256 over\nthe texts sent beside the claims.",
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "description": "The digest of the call's texts: 64 lower-case hex characters.",
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "tool": {
+          "description": "The Tool, one of the audience Motif's.",
+          "$ref": "#/$defs/ToolName"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "tool"
+      ]
+    },
     "RequestId": {
       "type": "string",
       "maxLength": 64,
@@ -87,6 +117,13 @@
       },
       "uniqueItems": true
     },
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "Subject": {
       "description": "A verified SubjectId, or exactly `chat` for the chat Subject.",
       "oneOf": [
@@ -104,6 +141,12 @@
       "maxLength": 43,
       "minLength": 1,
       "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "ToolName": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$"
     },
     "UnixSeconds": {
       "description": "Whole seconds since the Unix epoch, at most 2^53 - 1.",

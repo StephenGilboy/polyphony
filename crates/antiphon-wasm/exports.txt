@@ -22,6 +22,7 @@ oversized: entry argument
 owner_email: vocabulary stored triage reference
 owner_view: vocabulary stored triage correction
 public_categories: vocabulary
+public_changes: previous vocabulary
 retention: stored triage
 standing: mark
 triage: vocabulary stored model facts policy

@@ -123,6 +123,10 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...base, POLYPHONY_ENVIRONMENT: "production", ACCESS_AUD: undefined }).ok).toBe(true);
   });
 
+  it("security: has no Access gate in production, even with both Access settings present", () => {
+    expect(parseConfig({ ...base, POLYPHONY_ENVIRONMENT: "production" })).toMatchObject({ ok: true, value: { access: null } });
+  });
+
   it("reads the MCP server name, required in staging and production, polyphony-local when local has none (D-367)", () => {
     const c = parseConfig(base);
     expect(c.ok && c.value.serverName).toBe("polyphony-staging");

@@ -912,18 +912,56 @@ export async function verifyClaims(signed: string, keySet: VerifyingKeys, audien
 }
 
 /**
- * Whether verified claims let their holder call `toolName`, as the Motif's
- * own manifest lists it (Counterpoint's `authorize_call`). Only claims
+ * A call as it arrived over the service binding, beside its claims: the
+ * Tool's name and the call texts (CTR-0011, D-409). A Motif passes on every
+ * value it was given, exactly as given: every key is required, so leaving one
+ * out doesn't compile, and losing one on the way changes the digest and the
+ * call is refused. An absent text is null or undefined, never "".
+ */
+export type ReceivedCall = {
+  readonly tool: unknown;
+  readonly argsJson: unknown;
+  readonly metaJson: unknown;
+  readonly requestState: unknown;
+  readonly inputResponsesJson: unknown;
+};
+
+/**
+ * Counterpoint's digest of the call texts, or undefined when they can't be
+ * hashed as they are: arguments that aren't text, a text that isn't
+ * well-formed (encoding would change it) or too many bytes together. What
+ * that means for the call is authorize_call's to say.
+ */
+function digestOf(call: ReceivedCall): string | undefined {
+  const { argsJson } = call;
+  const [meta, state, responses] = [call.metaJson, call.requestState, call.inputResponsesJson].map((t) => t ?? undefined);
+  let bytes = 0;
+  for (const t of [argsJson, ...[meta, state, responses].filter((t) => t !== undefined)]) {
+    if (rt.check(t) !== undefined) return undefined;
+    bytes += utf8Length(t as string);
+  }
+  if (!(bytes <= rt.limits.max_call_text_bytes)) return undefined;
+  const r = rt.call<string>(() => raw.call_digest(argsJson as string, meta as string | undefined, state as string | undefined, responses as string | undefined));
+  return r.ok ? r.value : undefined;
+}
+
+/**
+ * Whether verified claims let their holder make this call (Counterpoint's
+ * `authorize_call`): claims that name a call must name this Tool and these
+ * texts (WrongCall), and allow the Scope the Motif's own manifest asks for
+ * it. Asked before the Motif parses any of the texts. Only claims
  * verifyClaims returned are accepted; Counterpoint re-derives them from the
  * exact signed text, keys, audience and time verifyClaims used.
  */
-export function authorizeCall(manifest: ParsedManifest, toolName: string, verified: VerifiedClaims): Result<null> {
+export function authorizeCall(manifest: ParsedManifest, call: ReceivedCall, verified: VerifiedClaims): Result<null> {
   const c = stateOf(checked, verified);
   const live = stateOf(manifests, manifest);
   if (live === undefined || c === undefined) return fail(MALFORMED);
-  const problem = rt.check(toolName);
+  const { tool } = call;
+  const problem = rt.check(tool);
   if (problem) return fail(problem);
-  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), toolName));
+  const received = digestOf(call);
+  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), tool as string, received));
 }
 
 type SignerState = { readonly kid: string; readonly cryptoKey: CryptoKey };
@@ -1035,6 +1073,18 @@ export async function verifyAccessAssertion(token: string, keysJson: string, iss
   }
   if (!good) return fail({ type: "AccessAssertionRefused", detail: "BadSignature" });
   return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
+}
+
+/**
+ * Whether `answer` is a JWK Set that `verifyAccessAssertion` can look a key up
+ * in (FER-0014), so a caller holds nothing else as a team's certs. Rust
+ * reads the whole list for a key id no assertion can have (the empty one):
+ * "no such key" is its answer for a list it could read.
+ */
+export function isAccessKeyList(answer: unknown): answer is string {
+  if (typeof answer !== "string" || rt.check(answer, "accessKeys") !== undefined) return false;
+  const r = rt.call(() => raw.access_key_for(answer, ""));
+  return !r.ok && r.error.type === "AccessAssertionRefused" && r.error.detail === "UnknownKey";
 }
 
 /** The two settings that name staging's Access: the team (the assertions' issuer, `https://<team>.cloudflareaccess.com`) and the application's audience tag. */

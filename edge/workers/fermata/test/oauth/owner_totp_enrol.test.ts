@@ -173,7 +173,7 @@ describe("setting up a new authenticator", () => {
     expect(done.match(SHOWN)).toBeNull();
     expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: true, replaced: false })]);
     expect(await events()).toContain("owner_totp_enrolled");
-    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site (staging)");
     expect(m?.to).toBe(OWNER_EMAIL);
     expect(m?.text).not.toContain("backup codes no longer work");
     f.clock.now += 30;
@@ -291,7 +291,7 @@ describe("setting up a new authenticator", () => {
     expect(sets.filter((s) => s["replaced_at"] === null)).toHaveLength(1);
     expect(sets.find((s) => s["set_id"] === "a".repeat(32))?.["replaced_at"]).not.toBeNull();
     expect(await events()).toEqual(expect.arrayContaining(["owner_backup_code_used", "owner_totp_enrolled", "owner_backup_set_made"]));
-    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site (staging)");
     expect(m?.text).toContain("The old backup codes no longer work.");
   });
 
@@ -521,7 +521,7 @@ describe("security: re-enrolment signs out the Owner's other Grants sessions", (
     const { secret } = await started(f, cookie);
     const done = await (await confirmed(f, cookie, secret)).text();
     expect(done).toContain("Every other browser signed in to this page was signed out.");
-    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site (staging)");
     expect(m?.text).toContain("Every other browser signed in to your connections page was signed out.");
   });
 

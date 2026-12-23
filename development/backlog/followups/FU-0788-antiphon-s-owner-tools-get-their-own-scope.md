@@ -1,7 +1,7 @@
 ---
 id: FU-788
 picked_up_by: "ANT-0006"
-status: "open"
+status: "done: this PR"
 release: ANT-0009
 ---
 

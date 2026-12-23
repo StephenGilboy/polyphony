@@ -72,6 +72,25 @@ trap 'rm -rf "$work"' EXIT
 facts="$work/facts"
 mkdir -p "$facts/commits"
 : >"$work/problems"
+# read_file <commit> <path> <out>: writes the file as of that commit; 1, and
+# no <out>, when the commit has no such file. Anything git can't read refuses:
+# a failed read must never look like "there is nothing there" (FU-793).
+read_file() {
+    local entry
+    rm -f "$3"
+    entry="$(git ls-tree --full-tree "$1" -- "$2" 2>"$work/err")" || refuse "cannot read $2 at ${1:0:7}: $(cat "$work/err")"
+    [[ -n "$entry" ]] || return 1
+    git show "$1:$2" >"$3" 2>"$work/err" || refuse "cannot read $2 at ${1:0:7}: $(cat "$work/err")"
+}
+# plan_approved <plan file>: whether its last Plan review is an APPROVE. The
+# rules answer yes or no; anything else is a failure to read it, and refuses.
+plan_approved() {
+    case "$("${PY[@]}" "$rules" plan-approved "$1" 2>"$work/err" || true)" in
+        yes) return 0 ;;
+        no) return 1 ;;
+        *) refuse "cannot tell whether the plan is approved: $(tail -n1 "$work/err")" ;;
+    esac
+}
 problem() { printf '%s\n' "$*" >>"$work/problems"; }
 
 PY=(python3 -I)
@@ -121,11 +140,12 @@ merge_base="$(git merge-base "$base_tip" "$head_sha")" || refuse "the branch sha
 notes_rel="development/backlog/pr-notes/$id.md"
 readiness_rel="development/backlog/readiness.md"
 story_rel="" plan_rel="" fu_rel=""
-git diff --no-renames --name-only -z "$merge_base" "$head_sha" >"$facts/changed"
+git diff --no-renames --name-only -z "$merge_base" "$head_sha" >"$facts/changed" 2>"$work/err" || refuse "cannot read what the branch changes: $(cat "$work/err")"
 if ((fix)); then
     # A fix PR: no story or plan. Its follow-up file is read at the head (the
     # PR may file it) and must be the only one with its number.
-    fu_rel="$(git ls-tree --name-only "$head_sha" development/backlog/followups/ | grep -E "^development/backlog/followups/FU-0*${id#FU-}-[a-z0-9-]+\.md$" || true)"
+    git ls-tree --name-only "$head_sha" development/backlog/followups/ >"$work/names" 2>"$work/err" || refuse "cannot list the follow-ups at ${head_sha:0:7}: $(cat "$work/err")"
+    fu_rel="$(grep -E "^development/backlog/followups/FU-0*${id#FU-}-[a-z0-9-]+\.md$" "$work/names" || true)"
     [[ -z "$fu_rel" || "$(wc -l <<<"$fu_rel")" -eq 1 ]] || refuse "more than one follow-up file for $id at the head"
     [[ -z "$fu_rel" ]] || git show "$head_sha:$fu_rel" >"$facts/followup.md"
     [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$notes_rel")" ]] || problem "the branch does not change its PR notes $notes_rel (the PR title names $id)"
@@ -147,31 +167,45 @@ if ((fix)); then
         rm -rf "$tdir"
     done
 else
-    story_rel="$(git ls-tree --name-only "$base_tip" development/backlog/stories/ | grep -E "^development/backlog/stories/$id-[^/]+\.md$" || true)"
+    git ls-tree --name-only "$base_tip" development/backlog/stories/ >"$work/names" 2>"$work/err" || refuse "cannot list the stories on main: $(cat "$work/err")"
+    story_rel="$(grep -E "^development/backlog/stories/$id-[^/]+\.md$" "$work/names" || true)"
     [[ -n "$story_rel" && "$(wc -l <<<"$story_rel")" -eq 1 ]] || refuse "no story file for $id on main: unknown story id"
     plan_rel="development/backlog/plans/$id.md"
 
-    plans_changed="$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- development/backlog/plans/ | grep -v -x "$plan_rel" || true)"
+    plans_changed="$(tr '\0' '\n' <"$facts/changed" | { grep '^development/backlog/plans/' || true; } | { grep -v -x -F "$plan_rel" || true; })"
     [[ -z "$plans_changed" ]] || problem "the branch changes a plan other than $plan_rel ($(head -n1 <<<"$plans_changed")); exactly one plan, the story's, may change"
     # A chain PR after its plan PR merged (FU-774): main's plan already carries a
     # Plan review APPROVE, so the branch need not change the plan, but it must
     # change its PR notes. Main at the merge base then stands before the branch's
     # first commit in the order walk below (merge_rules.check_order, `base`).
     base_plan_approved=0
-    if git cat-file -e "$merge_base:$plan_rel" 2>/dev/null; then
-        git show "$merge_base:$plan_rel" >"$work/base-plan.md"
-        "${PY[@]}" "$rules" plan-approved "$work/base-plan.md" && base_plan_approved=1
+    if read_file "$merge_base" "$plan_rel" "$facts/base-plan.md" && plan_approved "$facts/base-plan.md"; then
+        base_plan_approved=1
+    fi
+    # A branch cut before its plan merged, and never caught up, would be judged
+    # as if main had no plan, by the branch's own copy of it (FU-793).
+    if read_file "$base_tip" "$plan_rel" "$facts/main-tip-plan.md" && ((!base_plan_approved)) &&
+        plan_approved "$facts/main-tip-plan.md"; then
+        problem "main has an approved plan for this story that the branch hasn't merged; merge main and run again"
     fi
     if ((base_plan_approved)); then
         mkdir -p "$facts/base-commit"
         printf '%s\n' "$merge_base" >"$facts/base-commit/sha"
-        cp "$work/base-plan.md" "$facts/base-commit/plan"
-        git cat-file -e "$merge_base:$story_rel" 2>/dev/null && git show "$merge_base:$story_rel" >"$facts/base-commit/story"
+        cp "$facts/base-plan.md" "$facts/base-commit/plan"
+        read_file "$merge_base" "$story_rel" "$facts/base-commit/story" || true
         [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$notes_rel")" ]] || problem "the branch changes neither its plan $plan_rel nor its PR notes $notes_rel (the PR title names $id)"
     else
         [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
     fi
 fi
+
+# walk <out> <rev-list argument>...: lists commits into a file. A list git
+# broke off refuses; read from a pipe, the commits it lacks would go unseen.
+walk() {
+    local out="$1"
+    shift
+    git rev-list "$@" >"$out" 2>"$work/err" || refuse "cannot list the branch's commits: $(cat "$work/err")"
+}
 
 # A caught-up stacked PR (PLAT-0015, D-361): its base PR squash-merged, so
 # its branch carries commits that are not on main. It is judged by content:
@@ -211,6 +245,7 @@ record_pull() {
 
 foreign=()
 ours_merge=""
+walk "$work/walk" --merges --parents "$base_tip..$head_sha"
 while read -r mc first rest; do
     for p in $rest; do
         if ! git merge-base --is-ancestor "$p" "$base_tip"; then
@@ -222,7 +257,7 @@ while read -r mc first rest; do
             ours_merge="$mc"
         fi
     done
-done < <(git rev-list --merges --parents "$base_tip..$head_sha")
+done <"$work/walk"
 for p in "${foreign[@]}"; do
     while IFS=$'\t' read -r num phead psquash; do
         [[ -n "$num" ]] || continue
@@ -235,23 +270,25 @@ for p in "${foreign[@]}"; do
     done < <(merged_pulls_of "$p")
 done
 
-# The notes main already holds at the merge base: an APPROVE in them reviewed
-# an earlier PR of the chain, never this one (FU-863).
-git show "$merge_base:$notes_rel" >"$facts/main-notes.md" 2>/dev/null || rm -f "$facts/main-notes.md"
+# The notes main already holds, at the merge base and at its tip: an APPROVE in
+# them reviewed another PR, never this one (FU-863). The tip's catch a verdict
+# copied from main by a branch that never merged it (FU-872).
+read_file "$merge_base" "$notes_rel" "$facts/main-notes.md" || true
+read_file "$base_tip" "$notes_rel" "$facts/main-tip-notes.md" || true
 
 # The PR's own commits (none of the merged bases'), oldest first, and the
 # one that added the latest Code review APPROVE, with its verdict line.
 own=()
 own_notes=()
+walk "$work/walk" --reverse --topo-order "$base_tip..$head_sha" "${walk_excl[@]}"
 while read -r c; do
     own+=("$c")
-    if git cat-file -e "$c:$notes_rel" 2>/dev/null; then
-        git show "$c:$notes_rel" >"$stack_work/n-${#own[@]}"
+    if read_file "$c" "$notes_rel" "$stack_work/n-${#own[@]}"; then
         own_notes+=("$stack_work/n-${#own[@]}")
     else
         own_notes+=("-")
     fi
-done < <(git rev-list --reverse --topo-order "$base_tip..$head_sha" "${walk_excl[@]}")
+done <"$work/walk"
 approved="" verdict_line=""
 if ((${#own[@]} > 0)); then
     got="$("${PY[@]}" "$SCRIPTS/lib/stack_check.py" approved "${own_notes[@]}")"
@@ -334,6 +371,7 @@ fi
 # whose merged content differs from every parent (`--cc`: content staged
 # into the merge and conflict resolutions). A clean merge of main adds none.
 n=0
+walk "$work/walk" --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}"
 while read -r sha parents; do
     read -ra ps <<<"$parents"
     if ((${#ps[@]} == 0)); then
@@ -354,25 +392,25 @@ while read -r sha parents; do
         git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"
     fi
     if ((!fix)); then
-        git cat-file -e "$sha:$plan_rel" 2>/dev/null && git show "$sha:$plan_rel" >"$d/plan"
-        git cat-file -e "$sha:$story_rel" 2>/dev/null && git show "$sha:$story_rel" >"$d/story"
+        read_file "$sha" "$plan_rel" "$d/plan" || true
+        read_file "$sha" "$story_rel" "$d/story" || true
     fi
-    git cat-file -e "$sha:$notes_rel" 2>/dev/null && git show "$sha:$notes_rel" >"$d/notes"
-done < <(git rev-list --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}")
+    read_file "$sha" "$notes_rel" "$d/notes" || true
+done <"$work/walk"
 
-git cat-file -e "$merge_base:$readiness_rel" 2>/dev/null && git show "$merge_base:$readiness_rel" >"$work/base-readiness.md"
-git cat-file -e "$head_sha:$readiness_rel" 2>/dev/null && git show "$head_sha:$readiness_rel" >"$work/head-readiness.md"
+read_file "$merge_base" "$readiness_rel" "$work/base-readiness.md" || true
+read_file "$head_sha" "$readiness_rel" "$work/head-readiness.md" || true
 
 # What the message is built from: the head's files, new decisions, trailers.
 # A fix PR's message comes from its follow-up file in place of a story and plan.
 if ((fix)); then
     [[ -z "$fu_rel" ]] || printf '%s\n' "$fu_rel" >"$facts/followup_path"
 else
-    git show "$head_sha:$story_rel" >"$facts/story.md" 2>/dev/null || true
-    git show "$head_sha:$plan_rel" >"$facts/plan.md" 2>/dev/null || true
+    read_file "$head_sha" "$story_rel" "$facts/story.md" || : >"$facts/story.md"
+    read_file "$head_sha" "$plan_rel" "$facts/plan.md" || : >"$facts/plan.md"
     printf '%s\n' "$story_rel" >"$facts/story_path"
 fi
-git show "$head_sha:$notes_rel" >"$facts/notes.md" 2>/dev/null || true
+read_file "$head_sha" "$notes_rel" "$facts/notes.md" || : >"$facts/notes.md"
 # Entry files (PLAT-0011): requirements/decisions/D-<n>-*.md and
 # development/backlog/followups/FU-<n>-*.md. entry_ids TREE prints the ids
 # a tree holds, from the file names and from the old one-page files.
@@ -380,8 +418,8 @@ entry_dirs=(requirements/decisions/ development/backlog/followups/)
 entry_ids() {
     {
         git ls-tree -r --name-only "$1" -- "${entry_dirs[@]}" | sed -nE 's#^.*/(D|FU)-0*([0-9]+)-[a-z0-9-]+\.md$#\1-\2#p'
-        { git show "$1:requirements/decisions.md" 2>/dev/null || true; } | { grep -oE '^### D-[0-9]+' || true; } | sed 's/^### //'
-        { git show "$1:development/backlog/followups.md" 2>/dev/null || true; } | { grep -oE '^\| FU-[0-9]+' || true; } | sed 's/^| //'
+        { ! read_file "$1" requirements/decisions.md "$work/page" || cat "$work/page"; } | { grep -oE '^### D-[0-9]+' || true; } | sed 's/^### //'
+        { ! read_file "$1" development/backlog/followups.md "$work/page" || cat "$work/page"; } | { grep -oE '^\| FU-[0-9]+' || true; } | sed 's/^| //'
     } | sed -E 's/^(D|FU)-0*([0-9])/\1-\2/'
 }
 entry_ids "$merge_base" | sort -u >"$work/ids-base"
@@ -404,6 +442,7 @@ if [[ -s "$work/ids-new" ]]; then
     mapfile -t new_ids <"$work/ids-new"
     claims_out="$("$SCRIPTS/numbers.sh" --repo "$repo" check-claims --for "$id" --taken "$work/ids-main" "${new_ids[@]}" 2>&1)" && rc=0 || rc=$?
     ((rc <= 1)) || refuse "the number check failed to run: $claims_out"
+    ((rc == 0)) || [[ -n "$claims_out" ]] || refuse "the number check failed without naming a problem"
     [[ -z "$claims_out" ]] || printf '%s\n' "$claims_out" | sed 's/^numbers: //' >>"$work/problems"
 fi
 git log --no-merges --format=%B "$base_tip..$head_sha" | { grep -iE '^co-authored-by:' || true; } >"$facts/trailers"
@@ -420,6 +459,11 @@ fi
 ((rc == 0)) || [[ -n "$rules_out" ]] || refuse "the merge rules failed without naming a problem"
 [[ -z "$rules_out" ]] || printf '%s\n' "$rules_out" >>"$work/problems"
 
+# A path a chain PR adds is main's for the next PR, so the reviewer sees it even
+# when this PR changes no file under it.
+if [[ -s "$facts/added-paths" ]]; then
+    echo "note: this PR adds $(paste -sd ' ' "$facts/added-paths") to the story's paths with no new Plan review" >&2
+fi
 if [[ -f "$facts/frozen-story.md" ]]; then
     scope_args=(--story-file "$facts/frozen-story.md" --story-id "$id" --story-path "$story_rel")
     [[ ! -f "$work/base-readiness.md" ]] || scope_args+=(--base-readiness "$work/base-readiness.md")
