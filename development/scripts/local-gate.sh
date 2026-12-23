@@ -9,7 +9,8 @@
 #              with main, exactly as pull request CI makes it, and passed to
 #              check.sh as GATE_AFFECTED_PLAN. A plan that can't be made
 #              (no main, a shallow clone, an affected.py error) runs
-#              everything and says why. main still runs everything (D-270).
+#              everything and says why. The full run is nightly and before
+#              production (D-363).
 #              A run of the whole plan takes the network steps first, then
 #              every later step in a namespace with no network, as CI does,
 #              so the suites' offline proof need not run them all again
@@ -36,7 +37,7 @@ case "${1:-}" in
     --status) exec python3 -I "$LIB" status --root "$ROOT" ;;
     --last) exec python3 -I "$LIB" last --root "$ROOT" ;;
     -h | --help)
-        sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --full) full=1 && shift ;;

@@ -43,6 +43,7 @@ export const TESTKIT_ASSETS: PageAssets = {
   accent: { href: "/assets/accent.js", integrity: sri("accent.js") },
   page: { href: "/assets/page.js", integrity: sri("page.js") },
   chat: { href: "/assets/chat.js", integrity: sri("chat.js") },
+  icon: "/assets/favicon.svg",
 };
 
 function config(vars: Record<string, string>) {
@@ -143,6 +144,7 @@ async function turnStream(body: string): Promise<string> {
     limits: chatConfig.limits,
     now: 0,
     messages: opening(systemPrompt(chatSite), [], turn.message),
+    unlooked: "The scripted model always looks something up.",
     tools: TOOLS,
     reservation: "a11y-first",
     reserved: 1,

@@ -202,7 +202,15 @@ fn kind_of(v: &J) -> Option<&str> {
     })
 }
 
-fn page_items(p: &mut Problems, v: &J, unknown: UnknownKinds) -> Option<Vec<PageItem>> {
+/// A Page as read, and whether a Panel was left out of it
+/// ([`UnknownKinds::LeftOut`] only).
+pub(crate) struct ReadPage {
+    pub(crate) page: SitePage,
+    pub(crate) panel_left_out: bool,
+}
+
+/// The Page's items in order, and whether a Panel was left out.
+fn page_items(p: &mut Problems, v: &J, unknown: UnknownKinds) -> Option<(Vec<PageItem>, bool)> {
     let items = json::array(p, v, "$.blocks", MAX_BLOCKS)?;
     if items.is_empty() {
         p.push(FugueError::new("$.blocks", Rule::TooFew));
@@ -233,26 +241,28 @@ fn page_items(p: &mut Problems, v: &J, unknown: UnknownKinds) -> Option<Vec<Page
             }
         }
     }
-    (p.seen() == before).then_some(out)
+    // With no problem found, only a Panel left out makes the Page shorter.
+    let left_out = out.len() < items.len();
+    (p.seen() == before).then_some((out, left_out))
 }
 
 /// Checks a Page document: its fields, each Block by the Post's rules (no
 /// Poll or Prompt), and each Panel Block against Counterpoint's closed list.
 pub fn check_page(bytes: &[u8]) -> Result<SitePage, Vec<FugueError>> {
-    read_page(bytes, UnknownKinds::Refused)
+    read_page(bytes, UnknownKinds::Refused).map(|read| read.page)
 }
 
-fn read_page(bytes: &[u8], unknown: UnknownKinds) -> Result<SitePage, Vec<FugueError>> {
+fn read_page(bytes: &[u8], unknown: UnknownKinds) -> Result<ReadPage, Vec<FugueError>> {
     let root = json::read(bytes, MAX_PAGE_BYTES)?;
     let mut p = Problems::new();
-    let page = page_fields(&mut p, &root, unknown);
-    match page {
-        Some(page) if p.is_empty() => {
+    let read = page_fields(&mut p, &root, unknown);
+    match read {
+        Some(read) if p.is_empty() => {
             // Counterpoint's own check over the Page Blocks as planned, so a
             // rule added there alone still reaches a draft and a publish.
-            check_page_blocks(&page.page_blocks(PagePlace::Path))
+            check_page_blocks(&read.page.page_blocks(PagePlace::Path))
                 .map_err(|e| vec![counterpoint_refusal(&e)])?;
-            Ok(page)
+            Ok(read)
         }
         _ => Err(p.into_vec()),
     }
@@ -271,7 +281,7 @@ fn counterpoint_refusal(e: &CounterpointError) -> FugueError {
     }
 }
 
-fn page_fields(p: &mut Problems, root: &J, unknown: UnknownKinds) -> Option<SitePage> {
+fn page_fields(p: &mut Problems, root: &J, unknown: UnknownKinds) -> Option<ReadPage> {
     let o = json::object(
         p,
         root,
@@ -311,13 +321,17 @@ fn page_fields(p: &mut Problems, root: &J, unknown: UnknownKinds) -> Option<Site
         .and_then(|n| u64::try_from(n).ok())
         .map(Revision::new);
     let blocks = o.get("blocks").and_then(|v| page_items(p, v, unknown));
-    Some(SitePage {
-        slug: slug?,
-        title: title?,
-        published: published?,
-        updated: updated?,
-        revision: revision?,
-        blocks: blocks?,
+    let (blocks, panel_left_out) = blocks?;
+    Some(ReadPage {
+        page: SitePage {
+            slug: slug?,
+            title: title?,
+            published: published?,
+            updated: updated?,
+            revision: revision?,
+            blocks,
+        },
+        panel_left_out,
     })
 }
 
@@ -424,18 +438,19 @@ pub fn stored_page_version(
     version: &ContentHash,
     bytes: &[u8],
 ) -> Result<SitePage, Vec<FugueError>> {
-    stored_version(slug, version, bytes, UnknownKinds::Refused)
+    stored_version(slug, version, bytes, UnknownKinds::Refused).map(|read| read.page)
 }
 
 /// As [`stored_page_version`], for readers: a Panel of a kind this list
 /// doesn't have is left out, as D-382 says for unknown kinds, and the rest
 /// is served. Every other rule holds. Without this a rollback that takes a
-/// kind from the list would make a published Page not found.
+/// kind from the list would make a published Page not found. Whether one
+/// was left out is told beside the Page (FU-877).
 pub(crate) fn served_page_version(
     slug: &PostSlug,
     version: &ContentHash,
     bytes: &[u8],
-) -> Result<SitePage, Vec<FugueError>> {
+) -> Result<ReadPage, Vec<FugueError>> {
     stored_version(slug, version, bytes, UnknownKinds::LeftOut)
 }
 
@@ -444,17 +459,17 @@ fn stored_version(
     version: &ContentHash,
     bytes: &[u8],
     unknown: UnknownKinds,
-) -> Result<SitePage, Vec<FugueError>> {
+) -> Result<ReadPage, Vec<FugueError>> {
     let one = |e: FugueError| vec![no_sample(e)];
     if &ContentHash::of(bytes) != version {
         return Err(one(FugueError::new("$", Rule::HashMismatch)));
     }
-    let page =
+    let read =
         read_page(bytes, unknown).map_err(|v| v.into_iter().map(no_sample).collect::<Vec<_>>())?;
-    if page.slug() != slug {
+    if read.page.slug() != slug {
         return Err(one(FugueError::new("$.slug", Rule::SlugMismatch)));
     }
-    Ok(page)
+    Ok(read)
 }
 
 /// One Page item printed for a person to read: a Block as the Post diff

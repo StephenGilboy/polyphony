@@ -171,7 +171,7 @@ p.actions { margin: 1rem 0; }
 :is(section, .continued) > :is(h4, h5, h6) { font-size: 1rem; line-height: 1.5; margin: 1.25rem 0 0.25rem; overflow-wrap: break-word; }
 :is(section, .continued, .intro) > :is(p, ul, ol):not(.questions) code { padding: 0 0.25rem; font: inherit; background: var(--raised); }
 .source, .as-of, .date { margin: 0.25rem 0; color: var(--muted); font-size: 0.875rem; }
-:is(section, .continued, .intro) > pre.code { overflow-x: auto; padding: 0.75rem; font-size: 0.9375rem; background: var(--raised); border: 1px solid var(--border); }
+:is(main, section, .continued, .intro) > pre.code { overflow-x: auto; padding: 0.75rem; font-size: 0.9375rem; background: var(--raised); border: 1px solid var(--border); }
 blockquote { margin: 1rem 0; padding: 0 1rem; border-left: 4px solid var(--border); }
 .missing { padding: 0.75rem 1rem; border: 1px solid var(--border); }
 
@@ -238,6 +238,8 @@ select { min-height: 2.75rem; padding: 0 0.5rem; max-width: 100%; }
 .turns article:first-child > p { margin: 0; padding: 0.5rem 0.75rem; background: var(--page); border-left: 4px solid var(--accent); }
 .turns .tools { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0; padding: 0; list-style: none; }
 .turns .tools:empty { display: none; }
+/* "Answering...", from Send to the first text: words only, nothing moves (D-122, FU-831). */
+.turns .working { color: var(--muted); margin: 0.5rem 0 0; }
 .turns .answer > :first-child { margin-top: 0.5rem; }
 .turns pre { overflow-x: auto; padding: 0.5rem; background: var(--page); border: 1px solid var(--border); }
 .ask { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border-top: 1px solid var(--border); }

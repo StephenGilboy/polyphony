@@ -4,6 +4,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/production/index.mjs";
+import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { scenarios as routes } from "../../../../live/routes/index.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
@@ -36,6 +37,12 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p.startsWith("/connect/assets/")) return wrong === "no-assets" ? text(522) : text(200, "text/css");
     if (p === "/") return wrong === "no-home" ? text(522) : text(200);
     if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : text(200, "text/markdown");
+    if (p === "/robots.txt") {
+      if (wrong === "no-robots") return text(522);
+      // Cloudflare's managed robots.txt, turned on in the zone, goes in front of the site's own.
+      const body = wrong === "managed-robots" ? `# BEGIN Cloudflare Managed content\n${ROBOTS}` : wrong === "robots-disallow" ? ROBOTS.replace("Allow: /", "Disallow: /") : ROBOTS;
+      return new Response(body, { status: 200, headers: { "content-type": wrong === "robots-html" ? "text/html" : "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } });
+    }
     if (p === "/connect" && wrong === "connect-served") return text(200);
     // The chat (OVT-0007 PR 4): the configured page with production's widget; no session, no turn; the dummy token refused.
     const nosniff = { "x-content-type-options": "nosniff" };
@@ -91,6 +98,10 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["no-home", "production.home-page", /\/ answered 522/],
     ["no-home-twin", "production.home-page", /\/index\.md answered 404/],
     ["connect-served", "production.home-page", /\/connect answered 200/],
+    ["no-robots", "production.robots", /^\/robots\.txt answered 522$/],
+    ["managed-robots", "production.robots", /^\/robots\.txt answered 200, but not with Overture's own text/],
+    ["robots-disallow", "production.robots", /not with Overture's own text/],
+    ["robots-html", "production.robots", /not as text\/plain/],
     ["no-chat", "production.chat", /^\/chat answered 522/],
     ["chat-test-sitekey", "production.chat", /a Cloudflare test sitekey/],
     ["chat-page-csp", "production.chat", /its CSP doesn't allow Turnstile's script/],
@@ -150,7 +161,7 @@ test("given production as launched, every production route scenario passes: each
     const r = await s.run(ctx);
     assert.equal(r.ok, true, `${s.id}: ${r.detail}`);
   }
-  for (const path of ["/", "/index.md", "/privacy", "/connect/assets", "/chat", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
+  for (const path of ["/", "/index.md", "/privacy", "/robots.txt", "/connect/assets", "/chat", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
   for (const path of ["/connect"]) assert.ok(!w.seen.some((x) => x.path === path), path);
   for (const s of w.seen) assert.ok(!Object.keys(s.headers ?? {}).some((h) => /^cf-access/i.test(h)), s.path);
 });

@@ -44,7 +44,7 @@ paths:
   - development/threat-model.md
   - development/self-hosting.md
   - GLOSSARY.md
-depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013]
+depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013, OPS-0010]
 decisions: [D-47, D-39, D-99, D-06, D-37, D-46, D-118, D-142, D-351, D-360, D-374, D-376, D-396, D-397, D-398, D-399]
 blocked_by_oq: []
 acceptance:
@@ -81,6 +81,7 @@ security:
   - "Given the `backup` Worker's bindings, when it is taken over, then it can read no component's data and can't remove a locked set."
   - "Given a store with one row in it and no marker, when the deploy runs, then it isn't touched; given the one-component command without the approval, then it can't start."
   - "Given a pull request or an unapproved production job, when it runs, then it can't read production's recovery key."
+  - "Given an environment whose recipients are set back to older-kind keys, when the bootstrap runs, then it stops and changes nothing (PR 4 removes OPS-0010's one-time replacement)"
   - "Given one component's copy fails, when the run ends, then that component's older copies aren't pruned and the Owner is told."
 tasks:
   - "PR 1: the backup package (dump, seal, sign, verify, restore plan)"

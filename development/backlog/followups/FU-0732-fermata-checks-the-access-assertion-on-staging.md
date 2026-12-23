@@ -1,6 +1,6 @@
 ---
 id: FU-732
-picked_up_by: "FU-152's Fermata part, before or with the next Fermata staging change"
+picked_up_by: "FER-0014"
 status: "open"
 ---
 
