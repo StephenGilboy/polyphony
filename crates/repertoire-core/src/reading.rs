@@ -160,10 +160,11 @@ impl CloseWord {
         }
     }
 
-    /// Whether `other` is a form of this word or begins with it, so that one
-    /// word in a Lesson could be taken for both.
+    /// Whether `other` is a form of this word, or is found by it anyway, so
+    /// that one word in a Lesson could be taken for both. A word that isn't
+    /// widened finds only itself: "per" says nothing about "permission".
     fn covers(&self, other: &Self) -> bool {
-        self.stem == other.stem || other.text.starts_with(&self.text)
+        self.stem == other.stem || (self.widened && other.text.starts_with(&self.text))
     }
 
     fn term(&self) -> String {
@@ -175,8 +176,8 @@ impl CloseWord {
 /// its first [`MAX_CLOSE_WORDS`] telling words, or its only one. Two, because
 /// a question about something else often shares one word with some Lesson. A
 /// telling word has three or more letters or digits and is in neither word
-/// list. Words of which one covers the other ("work" and "worker") count
-/// once, as the shorter, so no one word in a Lesson is ever two. A word whose
+/// list. When one covers another ("work" and "worker") they count once, as the
+/// shorter, so no one word in a Lesson is ever two. A word whose
 /// stem has four or more letters also finds its other forms, by prefix; a
 /// shorter stem would find too many other words. `None` when no telling word
 /// is left.
@@ -189,8 +190,10 @@ fn close_words(text: &str) -> Option<SearchMatch> {
         .map(CloseWord::new)
         .enumerate()
         .collect();
-    // Shortest first, so a word is only ever dropped for one that is kept.
-    words.sort_by_key(|(place, w)| (w.text.len(), *place));
+    // Shortest first, and of "saving" and "savings" (both searched as
+    // "saving") the widened one first, so whatever covers a word comes
+    // before it.
+    words.sort_by_key(|(place, w)| (w.text.len(), !w.widened, *place));
     let mut kept: Vec<(usize, CloseWord)> = Vec::new();
     for (place, word) in words {
         if !kept.iter().any(|(_, k)| k.covers(&word)) {

@@ -195,7 +195,7 @@ mod words {
     }
 
     #[test]
-    fn a_word_that_begins_another_counts_as_the_same_word_in_either_order() {
+    fn a_word_that_finds_another_counts_as_the_same_word_in_either_order() {
         for (text, one) in [
             ("work worker", r#""work"*"#),
             ("worker work", r#""work"*"#),
@@ -203,7 +203,8 @@ mod words {
             ("policy policies", r#""polic"*"#),
             ("policies policy", r#""polic"*"#),
             ("deploys deployment", r#""deploy"*"#),
-            ("running run", r#""run""#),
+            ("saving savings", r#""saving"*"#),
+            ("savings saving", r#""saving"*"#),
             ("adds add", r#""add""#),
             ("added adds adde", r#""adds""#),
         ] {
@@ -216,10 +217,24 @@ mod words {
     }
 
     #[test]
-    fn short_words_that_only_look_alike_stay_two_words() {
+    fn a_short_word_removes_no_other_word_that_begins_with_it() {
+        for (text, both) in [
+            ("per permission", r#"("per" AND "permission"*)"#),
+            ("approval app", r#"("approval"* AND "app")"#),
+            ("log login", r#"("log" AND "login"*)"#),
+            ("add address", r#"("add" AND "addres"*)"#),
+            ("run runbook", r#"("run" AND "runbook"*)"#),
+            ("running run", r#"("runn"* AND "run")"#),
+            ("file filter", r#"("file" AND "filter"*)"#),
+            ("gate gateway", r#"("gate" AND "gateway"*)"#),
+        ] {
+            assert_eq!(close(text).as_deref(), Some(both), "{text}");
+        }
         assert_eq!(
-            close("file filter").as_deref(),
-            Some(r#"("file" AND "filter"*)"#)
+            close("per permission person").as_deref(),
+            Some(
+                r#"("per" AND "permission"*) OR ("per" AND "person"*) OR ("permission"* AND "person"*)"#
+            )
         );
     }
 
@@ -253,18 +268,27 @@ mod words {
             }
         }
 
-        /// So no one word in a Lesson can be both words of a pair.
+        /// No one word in a Lesson is ever both words of a pair, whatever
+        /// forms and lengths the search mixes.
         #[test]
-        fn no_word_of_a_close_match_begins_another(
-            text in "((run|work|deploy|polic|add|gate)(s|es|ed|er|ers|ing|ies|y|e|ment)? ){1,12}"
+        fn no_word_meets_two_words_of_a_close_match(
+            words in prop::collection::vec(
+                "(run|sav|car|per|app|log|add|gat|work|deploy|polic|permission)(s|es|ed|er|ing|ings|ies|y|e|ment|ly|le)?(s|ed|ing)?",
+                1..7
+            )
         ) {
-            let m = close(&text).unwrap_or_default();
-            let words: BTreeSet<&str> = m.split('"').skip(1).step_by(2).collect();
-            prop_assert!(!words.is_empty());
-            for a in &words {
-                for b in &words {
-                    prop_assert!(a == b || !b.starts_with(a), "{a} {b}");
+            let m = close(&words.join(" ")).unwrap_or_default();
+            let parts: Vec<&str> = m.split('"').collect();
+            let mut terms = BTreeSet::new();
+            for pair in parts.get(1..).unwrap_or_default().chunks(2) {
+                if let [text, after] = pair {
+                    terms.insert((*text, after.starts_with('*')));
                 }
+            }
+            prop_assert!(!terms.is_empty());
+            for w in &words {
+                let met = terms.iter().filter(|(t, any)| w == t || (*any && w.starts_with(t)));
+                prop_assert!(met.count() <= 1, "{w} in {m}");
             }
         }
 

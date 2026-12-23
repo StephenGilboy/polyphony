@@ -134,9 +134,22 @@ describe("repertoire.search", () => {
     ["Who deploys a deployment of troops?", "Deployment"],
     ["Which policy beats other policies?", "Policies"],
     ["Is a policy better than policies?", "Policy"],
-  ])("given %s, when a Lesson shares only the word %s, then that one word never counts as two (FU-894)", async (words, title) => {
+    ["Is saving the same as savings?", "Saving"],
+    ["Where is the app approval?", "Phone app colours"],
+    ["per permission", "Pages per minute"],
+  ])("given %s, when a Lesson (%s) shares only one word, then that one word never counts as two (FU-894)", async (words, title) => {
     await lesson({ n: 1, audience: "public", title });
     expect(body<Page>(await call(TOOL_SEARCH, { words })).found).toEqual([]);
+  });
+
+  it.each([
+    ["Which permission is asked once per person?", "New permission needs a person to sign in"],
+    ["Does the log show login errors?", "Login errors hide the cause"],
+    ["Can the owner add an address?", "The owner changes an address"],
+    ["How long does a run of the runbook take?", "Runbook takes long"],
+  ])("given %s, then a short word in it never hides a longer one, so the Lesson (%s) is found (FU-894)", async (words, title) => {
+    const l = await lesson({ n: 1, audience: "public", title });
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words })))).toEqual([l.id]);
   });
 
   it("given Themes, then close Lessons are filtered by them too (FU-894)", async () => {
