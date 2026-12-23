@@ -27,6 +27,8 @@ paths:
   - development/scripts/repo-settings/settings.json
   - development/scripts/lib/workflow-policy.mjs
   - development/scripts/lib/merge_rules.py
+  - development/scripts/lib/merge_lane.py
+  - development/review/risk-paths.toml
   - development/scripts/tests/environments/**
   - development/scripts/tests/deploy/**
   - development/scripts/tests/bootstrap/**

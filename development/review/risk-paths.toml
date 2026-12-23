@@ -71,6 +71,10 @@ glob = "development/scripts/lib/tools.table"
 reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 
 [[tier.rule]]
+glob = "development/scripts/lib/workflow-policy.mjs"
+reason = "Owner merges: how workflows may read variables, and code his private settings command runs"
+
+[[tier.rule]]
 glob = "development/scripts/check.sh"
 reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
