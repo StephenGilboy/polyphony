@@ -32,5 +32,5 @@ A page links the files in this order, with `integrity` from the manifest (the a1
 - `<header class="site-header">` holding `<p class="site-name">` with the site name.
 - `<main id="main" tabindex="-1">`, with one `h1`, and `h2` sections.
 - `<footer class="site-footer">`.
-- Inside `main`: `.panel` (a raised box), `.prompt` (a console line in `pre`), `.button` (44 px), `.status` (a `role="status"` region), `.field` (a label above an input, its hint and error) and `.error-summary` (D-123's focusable list of errors).
+- Inside `main`: `.panel` (a raised box), `.prompt` (a console line in `pre`), `.button` (44 px), `.status` (a `role="status"` region), `.field` (a label above an input, its hint and error), `.error-summary` (D-123's focusable list of errors) and `.missing` (a bordered note: something a person should notice, such as FER-0014's box). `SHELL_CLASSES` is this list; a test on each side holds it.
 - Colours only through the tokens; no inline style or script (D-86's CSP).

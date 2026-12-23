@@ -60,8 +60,17 @@ describe("authorizationServerOptions", () => {
     expect(o.accessTokenTTL).toBe(LIFETIMES.access_token);
     expect(o.refreshTokenIdleTTL).toBeUndefined();
     expect(o.allowTokenExchangeGrant).toBe(false);
-    expect(o.allowPrivateUseRedirectUris).toBe(false);
     expect(OAUTH_PATHS.metadata).toBe("/.well-known/oauth-authorization-server/oauth");
+  });
+});
+
+describe("security: redirects to an app's own scheme (FER-0014)", () => {
+  it("are refused, which the box on the consent and Owner code pages depends on: it sees only a host, and cursor://some.host/ goes to a program on this device", () => {
+    const { issuer, resource } = oauthOf("staging");
+    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES, liveMotifs: ALL_LIVE });
+    if (!r.ok) throw new Error("options refused");
+    // Before turning this on, give clientIdentity (src/domain/oauth/client_identity.ts) the redirect's scheme too.
+    expect(r.value.allowPrivateUseRedirectUris).toBe(false);
   });
 });
 
