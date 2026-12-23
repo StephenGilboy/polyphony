@@ -4,6 +4,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/overture/index.mjs";
+import { ROBOTS } from "../../../../live/overture/robots.mjs";
+import { ROBOTS_TEXT } from "../../../../../edge/workers/overture/src/domain/robots.ts";
 import { createHttp } from "../../../../live/lib/http.mjs";
 import { eventKinds } from "../../../../live/overture/chat.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
@@ -47,6 +49,32 @@ test("given one page or the asset not served, the check fails naming it", async 
 test("given Overture not deployed, the check targets nothing", () => {
   assert.deepEqual(legal.targets(ctxOf(staging(), ["cadence"])), []);
   assert.deepEqual(legal.targets(ctxOf(staging())), ["overture"]);
+});
+
+// FU-909: robots.txt, byte for byte.
+const robots = scenarios.find((s) => s.id === "overture.robots");
+
+test("given the live checks' copy of robots.txt, it is the text Overture serves", () => {
+  assert.equal(ROBOTS, ROBOTS_TEXT);
+});
+
+test("given staging, the robots check asks through Access and passes only on Overture's exact text", async () => {
+  assert.deepEqual([robots.environments, robots.needs], [["staging"], ["access"]]);
+  assert.deepEqual(robots.targets(ctxOf(staging(), ["cadence"])), []);
+  const serve = (status, body, type = "text/plain; charset=utf-8") => {
+    const seen = [];
+    return { seen, fetch: async (url, init) => { seen.push({ path: new URL(url).pathname, headers: init.headers }); return new Response(body, { status, headers: { "content-type": type } }); } };
+  };
+  const good = serve(200, ROBOTS);
+  const r = await robots.run(ctxOf(good));
+  assert.equal(r.ok, true, r.detail);
+  assert.deepEqual(good.seen.map((s) => s.path), ["/robots.txt"]);
+  assert.ok(Object.keys(good.seen[0].headers).some((h) => h.toLowerCase().startsWith("cf-access-client")));
+  for (const [status, body, type] of [[522, ROBOTS], [200, `# managed\n${ROBOTS}`], [200, `${ROBOTS}\n`], [200, ""], [200, ROBOTS, "text/html"]]) {
+    const bad = await robots.run(ctxOf(serve(status, body, type)));
+    assert.equal(bad.ok, false, `${status} ${type}`);
+    assert.doesNotMatch(bad.detail, /User-agent|managed\n/, "a body is never reported");
+  }
 });
 
 // OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.
