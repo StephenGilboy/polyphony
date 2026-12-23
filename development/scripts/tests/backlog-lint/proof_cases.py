@@ -109,6 +109,11 @@ class Proofs(unittest.TestCase):
     def test_given_a_model_whose_table_has_no_boundary_then_it_is_a_finding(self) -> None:
         self.finds({MODEL: "# Threat model\n", PROOFS: ""}, "no boundary")
 
+    def test_given_a_boundary_row_that_is_not_a_plain_number_then_it_is_a_finding(self) -> None:
+        for odd in ("**B2**", "[B2](#b2)", "B2a", ""):
+            with self.subTest(odd):
+                self.finds({MODEL: model("B1", odd)}, "write a boundary's row")
+
     def test_given_a_boundary_still_to_come_then_it_needs_no_entry_but_may_not_have_one(self) -> None:
         base = (self.root / PROOFS).read_text(encoding="utf-8")
         self.clean({MODEL: model("B1", "B2"), PROOFS: 'still_to_come = ["B2"]\n' + base})
@@ -204,6 +209,26 @@ class Proofs(unittest.TestCase):
         ):
             with self.subTest(other):
                 self.finds({PROOFS: test_entry(), TEST: good + other + "\n"}, "B1", TEST, "skips, focuses or defers")
+
+    def test_given_a_test_with_a_title_and_no_body_then_nothing_in_its_file_is_a_proof(self) -> None:
+        good = f'it("{TITLE}", () => {{}});\n'
+        for other in (
+            'it("x");',
+            'test("x",);',
+            'it(`x ${y}`);',
+            'it("x", { timeout: 5 });',
+            'it("x", undefined, 5);',
+            'it.concurrent("x");',
+            'it.each([1, 2])("x %s");',
+        ):
+            with self.subTest(other):
+                self.finds({PROOFS: test_entry(), TEST: good + other + "\n"}, "B1", TEST, "skips, focuses or defers")
+        self.finds({PROOFS: test_entry(), TEST: f'it("{TITLE}");\n'}, "B1", TEST, "skips, focuses or defers")
+
+    def test_given_a_body_written_another_way_then_the_test_still_counts(self) -> None:
+        for body in ("shared", "{ timeout: 5 }, () => {}", "async function () {}", "check(1, 2)", "() => {}, 5"):
+            with self.subTest(body):
+                self.clean({PROOFS: test_entry(), TEST: f'it("{TITLE}", {body});\n'})
 
     def test_given_a_test_inside_a_skipped_describe_then_it_is_no_proof(self) -> None:
         self.finds({PROOFS: test_entry(), TEST: f'describe.skip("all", () => {{\n  it("{TITLE}", () => {{}});\n}});\n'}, "skips, focuses or defers")

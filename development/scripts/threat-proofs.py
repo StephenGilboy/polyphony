@@ -23,7 +23,10 @@ the module: the boundary also names a root's `module` block and its source.
 
 Pure functions over text; the caller passes in how to read a file. The code
 readers (JavaScript, Rust, OpenTofu) know comments, strings and brackets, no
-more. Nothing in a file is evaluated.
+more. Nothing in a file is evaluated. So these stay with the reviewer: whether
+the test fails when its guard is broken (a title can mislead), it.each([]), a
+test inside `if (false)`, a Rust test under a #[cfg] that is off, a live
+scenario no list exports, a module block with count = 0 or in another root.
 """
 
 from __future__ import annotations
@@ -222,9 +225,34 @@ def not_run_forms(tokens: list[Token]) -> int | None:
     return None
 
 
+def no_body(tokens: list[Token]) -> int | None:
+    """The place of the first test with a title and nothing to run: it("x")
+    is a todo to Vitest, whatever options or time limit come after the title."""
+    for i, t in enumerate(tokens):
+        if t.kind not in ("text", "built") or not _names_a_test(tokens, i):
+            continue
+        depth, body = 1, False
+        for j in range(i, len(tokens)):
+            if _is(tokens, j, "(", "[", "{", "${"):
+                depth += 1
+            elif _is(tokens, j, ")", "]", "}"):
+                depth -= 1
+                if depth == 0:
+                    break
+            elif depth == 1 and _is(tokens, j, ",") and j + 1 < len(tokens):
+                after = tokens[j + 1]
+                body = body or not (_is(tokens, j + 1, "{", ")", "undefined", "null") or after.value[:1].isdigit())
+        each = _is(tokens, j + 1, "(")  # it.each("...")("title", ...): the call after it has the title
+        if not body and not each:
+            return t.at
+    return None
+
+
 def check_test(text: str, title: str) -> None:
     tokens = js_tokens(text)
     at = not_run_forms(tokens)
+    if at is None:
+        at = no_body(tokens)
     if at is not None:
         raise Problem(f"line {_line(text, at)} skips, focuses or defers a test, so nothing in the file is a proof")
     _once(sum(t.kind == "text" and t.value == title and _names_a_test(tokens, i) for i, t in enumerate(tokens)), "test", title)
@@ -566,13 +594,22 @@ def boundaries(model: str) -> list[str]:
     return BOUNDARY_ROW.findall(section.group(1)) if section else []
 
 
+def odd_rows(model: str) -> list[str]:
+    """The table rows, after the heading and the line under it, whose first
+    cell isn't a plain B<n>: their boundary would need no entry."""
+    section = re.search(r"^## Trust boundaries$([\s\S]*?)(?=^## |\Z)", model, re.M)
+    rows = re.findall(r"^[ \t]*(\|[^|\n]*\|)", section.group(1), re.M) if section else []
+    return [row for row in rows[2:] if not BOUNDARY_ROW.match(row)]
+
+
 def check(model: str, proofs: str, statuses: dict[str, str], read: Callable[[str], str]) -> list[str]:
     """Everything wrong with the proofs, one line each. statuses: each
     follow-up's, by FU-n. read gives a file's text or raises Problem."""
     known = boundaries(model)
     if not known:
         return [f"{MODEL} has no boundary under ## Trust boundaries"]
-    out = [f"{b} is in {MODEL}'s table twice" for b in sorted({b for b in known if known.count(b) > 1})]
+    out = [f"{MODEL}: write a boundary's row as '| B<n> |', not {row!r}" for row in odd_rows(model)]
+    out += [f"{b} is in {MODEL}'s table twice" for b in sorted({b for b in known if known.count(b) > 1})]
     try:
         data = tomllib.loads(proofs)
     except tomllib.TOMLDecodeError as e:

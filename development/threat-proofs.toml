@@ -64,8 +64,8 @@ name = "given a refresh token two rotations old, when the Grant's client present
 
 [[B1]]
 guard = "a client's metadata document is never followed through a redirect"
-test = "edge/workers/fermata/test/oauth/security.test.ts"
-name = "given a document URL that redirects, then the redirect is not followed and the client is refused"
+test = "edge/workers/fermata/test/node/library.test.ts"
+name = "caps a Client ID Metadata Document at 5 KB and 10 s, follows no redirect, and keeps the 60 s KV floor and the 90-day registration life"
 
 [[B1]]
 guard = "a client's metadata document can't be fetched from a private address"
@@ -75,8 +75,8 @@ setting = "compatibility_flags[global_fetch_strictly_public]"
 
 [[B1]]
 guard = "Client labels are plain text"
-test = "edge/workers/fermata/test/oauth/security.test.ts"
-name = "given a client name holding markup, then the seam gets it as plain text and the Audit log holds it unchanged"
+test = "edge/workers/fermata/test/pages/pages.test.ts"
+name = "then a Client label, a host, a Scope or a typed email can't add markup"
 
 [[B1]]
 guard = "forged codes write no end entry"
@@ -142,9 +142,14 @@ test = "edge/workers/fermata/test/oauth/security.test.ts"
 name = "given any HTTP request naming validateToken, recordLastUsed or lockdownState, then it is 404 or an OAuth error, never an answer"
 
 [[B4]]
-guard = "another audience's token, or an ended Grant's, is refused"
+guard = "another audience's token is refused"
 test = "edge/workers/fermata/test/oauth/acceptance.test.ts"
 name = "or one refusal, the same for a token that is unknown, expired, revoked, malformed or for another audience"
+
+[[B4]]
+guard = "an ended Grant's token is refused"
+test = "edge/workers/fermata/test/oauth/grants.test.ts"
+name = "then the answer is still revoked, the line is logged, and the TokenAuthority refuses its token while the library holds it"
 
 [[B4]]
 guard = "a token for another audience is refused on staging"
@@ -191,7 +196,7 @@ name = "given arguments named like claims, Scopes or a Subject, then the Motif g
 [[B5]]
 guard = "only Lockdown's off opens the chat"
 test = "edge/workers/cadence/test/public_chat.test.ts"
-name = "opens only on Fermata's off"
+name = "given Lockdown answers %s, then status() is closed, every call is refused and no Motif is contacted (D-37)"
 
 [[B5]]
 guard = "only Overture binds PublicChat"
