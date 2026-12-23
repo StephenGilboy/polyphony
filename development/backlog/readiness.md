@@ -79,6 +79,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
 | unplaced | CTR-0010 Counterpoint's input-required ToolResult - form elicitation requests and their checks | CTR-0004 merged |
+| unplaced | CTR-0012 The rules for approving a Motif from another repository and for its updates | CTR-0011 (not yet written) merged |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged; OQ-04 open; OQ-05 open |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |
@@ -88,6 +89,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged |
+| unplaced | FER-0015 Your Motifs - look up a Motif in another repository and approve exactly one version | FER-0013 (not yet written) and CTR-0012 merged |
+| unplaced | FER-0016 Pause, start again and remove a Motif from another repository | FER-0015 merged |
+| unplaced | FER-0017 A Motif's updates - wait, tell the Owner, install, and ask when a version wants more | FER-0016 merged |
+| unplaced | FER-0018 The Owner chooses which private features each app may use, added Motifs included | CTR-0011 (not yet written) and FER-0017 merged |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
@@ -151,7 +156,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
 | unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged |
-| planned | CTR-0006 | story not yet written |
+| planned | CTR-0006, CTR-0011, FER-0013 | story not yet written |
 
 <!-- backlog-lint:end -->
 
