@@ -443,7 +443,7 @@ class Listed:
     def members_files(self, path: str, text: str) -> dict[str, bool]:
         """Member file -> whether only a copy's path names it."""
         out: dict[str, bool] = {}
-        held: dict[str, set[str]] = {}  # a shell variable -> the member paths it was set to
+        held: dict[str, set[tuple[str, str]]] = {}  # a shell variable -> how each member path it was set to is named, and the path
         shell = path.endswith(".sh")
         for line in text.split("\n"):
             names = "edge/" in line or "crates/" in line or "@" in line
@@ -451,7 +451,7 @@ class Listed:
                 continue
             named = [(how, p) for how, p in self.paths(line) if p.startswith(("edge/", "crates/"))] if names else []
             if held:
-                named += [("copy", p + m.group(2)) for m in SHELL_USE.finditer(line) for p in held.get(m.group(1), ())]
+                named += [(how, p + m.group(2)) for m in SHELL_USE.finditer(line) for how, p in held.get(m.group(1), ())]
             for how, p in named:
                 if (path, p.rstrip("/") + "/") in ACCEPTED_READS:
                     continue
@@ -468,7 +468,7 @@ class Listed:
                     if member_of(f, self.ws) and not is_wrangler_config(f):
                         out[f] = out.get(f, True) and how == "copy"
             if shell and named and (a := SETS.match(line)):
-                held.setdefault(a.group(1), set()).update(p.rstrip("/") for _, p in named)
+                held.setdefault(a.group(1), set()).update(("root" if how == "root" else "copy", p.rstrip("/")) for how, p in named)
         return out
 
     def documents(self, text: str) -> set[str]:

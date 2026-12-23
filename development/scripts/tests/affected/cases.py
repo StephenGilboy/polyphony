@@ -733,6 +733,7 @@ def security_given_a_member_folder_a_script_lists_when_a_file_in_it_changes_then
         "with the Worker in a variable": (unit, "readdirSync(join(REPO, `edge/workers/${worker}/migrations`));\n"),
         "after the root in a template": (unit, "readdirSync(`${root}/edge/workers/k/migrations`);\n"),
         "from a shell variable": ("development/scripts/tests/lockdown/lockdown.test.sh", f'M="$ROOT/{folder}"\npython3 x.py "$M"\n'),
+        "under a shell variable that holds the Worker": ("development/scripts/tests/lockdown/lockdown.test.sh", 'w="$ROOT/edge/workers/k"\nls "$w/migrations"\n'),
         "by a glob, the quote closed early": ("development/scripts/tests/lockdown/lockdown.test.sh", f'cat "$ROOT"/{folder}/*.sql\n'),
     }
     for i, (form, (reader, text)) in enumerate(forms.items()):
@@ -869,10 +870,18 @@ def security_given_this_repository_when_a_folder_or_copy_its_suites_read_changes
     if gone:
         fail(f"the tables name what isn't there any more: {gone}")
     say("Then", "every call in a script that lists a folder lists one whose changes run it, or has a reason")
+    KNOWN = 'const dir = join(REPO, "edge/packages/q/src");\n'
     plants = {
         "a folder built from a variable": ("development/scripts/tests/z/l.mjs", 'for (const f of readdirSync(join(edge, "packages", p, "data"))) read(f);\n', "l.mjs:1 lists a folder affected.py can't tell"),
         "a folder of a package, in pieces": ("development/scripts/tests/z/l.py", 'files = sorted((ROOT / "edge" / "packages" / "q" / "src").iterdir())\n', "l.py:1 lists a folder affected.py can't tell"),
         "documents, in a script the suites run": ("development/scripts/lib/l.mjs", 'const dir = join(repo, "requirements");\nreaddirSync(join(repo, "development/backlog/stories"));\n', "l.mjs:2 lists a folder, and a change to development/backlog/stories/X.md"),
+        "a member's folder, split after the folder of the members": ("development/scripts/tests/z/l.mjs", 'readdirSync(join(REPO, "edge/workers", w, "src/shell"));\n', "l.mjs:1 lists a folder affected.py can't tell"),
+        "a member's folder, split after the member": ("development/scripts/tests/z/l.py", 'files = (ROOT / "crates/c" / "src").glob("*.rs")\n', "l.py:1 lists a folder affected.py can't tell"),
+        "a folder of a member that a variable holds": ("development/scripts/tests/z/l.mjs", 'const dir = join(REPO, "edge/workers/k");\nreaddirSync(`${dir}/src`);\n', "l.mjs:2 lists a folder affected.py can't tell"),
+        "an unknown folder in a variable that also holds a known one": ("development/scripts/tests/z/l.mjs", KNOWN + 'test("b", () => {\n  const dir = join(REPO, area, "src");\n  readdirSync(dir);\n});\n', "l.mjs:4 lists a folder affected.py can't tell"),
+        "an unknown folder in a parameter named like a known one": ("development/scripts/tests/z/l.mjs", 'const dir = join(REPO, "edge/packages/q/src");\nconst names = (dir) => readdirSync(dir);\n', "l.mjs:2 lists a folder affected.py can't tell"),
+        "an unknown folder in a loop's variable named like a known one": ("development/scripts/tests/z/l.mjs", 'const dir = join(REPO, "edge/packages/q/src");\nfor (const dir of dirs) readdirSync(dir);\n', "l.mjs:2 lists a folder affected.py can't tell"),
+        "a folder that isn't there": ("development/scripts/tests/z/l.mjs", 'readdirSync(join(REPO, "edge/packages/q/src/s", "x"));\n', "l.mjs:1 lists a folder affected.py can't tell"),
     }
     for i, (what, (f, text, want)) in enumerate(plants.items()):
         root, _ = targeted_repo(s, f"p{i}")
@@ -1008,6 +1017,9 @@ LISTINGS: dict[tuple[str, str], str] = {
     ("development/scripts/runbook-check.py", "(root / STORIES).glob(\"*.md\")"): "the backlog step, which always runs",
     ("development/scripts/runbook-check.py", "(root / PR_NOTES).glob(\"*.md\")"): "the backlog step, which always runs",
     ("development/scripts/runbook-check.py", "(root / INCIDENTS).glob(\"*.md\")"): "the backlog step, which always runs",
+    ("development/scripts/tests/deploy/unit/fermata.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
+    ("development/scripts/tests/deploy/unit/fugue.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
+    ("development/scripts/tests/deploy/unit/repertoire-storage.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/gate/gate.test.sh", "glob.glob(os.path.join(root, pat))"): "the crates' folders; adding or removing one changes Cargo.lock, which runs everything",
     ("development/scripts/tests/gate/gate.test.sh", "os.walk(root)"): "looks for .cargo/ config; a crate or edge package has none, and one elsewhere runs everything",
     ("development/scripts/tests/lockdown/lockdown.test.sh", "os.path.join(migrations, \"*.sql\")"): "$MIGRATIONS, which the script sets to a path the planner reads",
@@ -1016,36 +1028,85 @@ LISTINGS: dict[tuple[str, str], str] = {
 LISTING_CALL = re.compile(r"\b(?:readdir|opendir|r?glob|iglob|scandir|iterdir|listdir|os\.walk)(?:Sync)?\s*\(")
 
 
+def folders_of(line: str) -> list[str]:
+    """What each call in a line lists: its arguments, as far as the line
+    goes, and for a method the object it is called on."""
+    out = []
+    for m in LISTING_CALL.finditer(line):
+        depth, end = 1, m.end()
+        while end < len(line) and depth:
+            depth += {"(": 1, ")": -1}.get(line[end], 0)
+            end += 1
+        start = m.start()
+        if line[:start].endswith("."):
+            depth, start = 0, start - 1
+            while start and (depth or line[start - 1] == ")" or re.match(r"[\w.]", line[start - 1])):
+                start -= 1
+                depth += {")": 1, "(": -1}.get(line[start], 0)
+        out.append(line[start:end])
+    return out
+
+
+def bindings(name: str, lines: list[str]) -> list[str]:
+    """The lines that give a variable a value: an assignment anywhere in the
+    line, a loop, a parameter or a destructuring."""
+    n = rf"(?<![\w.$]){name}\b"
+    gives = re.compile(
+        rf"{n}\s*=(?![=>])|\bfor\b[^:;]*{n}[^:;]*\b(?:of|in)\b|\bfunction\b[^(]*\([^)]*{n}|\bdef\s+\w+\([^)]*{n}"
+        rf"|\([^()]*{n}[^()]*\)\s*=>|{n}\s*=>|\b(?:const|let|var)\s*[\[{{][^=]*{n}[^=]*[\]}}]\s*="
+    )
+    return [x for x in lines if gives.search(x)]
+
+
 def unlisted(a, ws, reasons=()) -> list[str]:
     """Each call that lists a folder, in a script, that the planner can't
-    place: one that names no path it knows, or whose files wouldn't run what
+    place: one that names no folder it knows, or whose files wouldn't run what
     lists them. The planner's rule finds a folder by its path in the text, so
     this looks for the call instead and asks what it lists."""
     out = []
     listed = a.Listed(ws, ws.reach.files)
+
+    def folders(text: str) -> set[str] | None:
+        """The folders a piece of a script names, or None when it doesn't say
+        which: none at all, one that isn't there, or one that stops at a
+        member's own folder or above it, where the rest is said elsewhere."""
+        named = {p for how, p in listed.paths(text) if how != "copy"}
+        if any((p.startswith(("edge/", "crates/")) and not listed.below_member(p)) or not listed.matching(p) for p in named):
+            return None
+        # infra/, workflows and the scripts themselves: drift's to judge.
+        others = {p for p, _ in a.built_paths(text, ws.reach.known) if p.startswith(("infra", ".github", "development/scripts"))}
+        return named if named or others else None
+
     for t in sorted(ws.reach.files):
         if not t.startswith("development/scripts/") or not t.endswith(a.CODE) or t in a.PATH_TABLES or t in a.PATTERN_TABLES:
             continue
         lines = [(n, x) for n, x in enumerate((ws.reach.read_text(t) or "").split("\n"), 1) if not a.COMMENT.match(x)]
-        sets: dict[str, list[str]] = {}
-        for _, x in lines:
-            if m := a.SETS.match(x):
-                sets.setdefault(m.group(1), []).append(x)
         for n, x in lines:
             if not LISTING_CALL.search(x) or any(t == f and part in x for f, part in reasons):
                 continue
-            of = [x] + [y for w in set(re.findall(r"\w+", x)) for y in sets.get(w, ())]
-            named = {p for y in of for how, p in listed.paths(y) if how != "copy"}
+            named: set[str] | None = set()
+            for call in folders_of(x):
+                found = folders(call)
+                if found is None and not listed.paths(call):
+                    # Through a variable: every line that gives it a value has
+                    # to say, or a known folder would hide an unknown one.
+                    for w in sorted(set(re.findall(r"[A-Za-z_]\w*", call))):
+                        each = [folders(y) for y in bindings(w, [y for _, y in lines])]
+                        if any(e is not None for e in each):
+                            found = None if None in each else set().union(*each)
+                            break
+                named = None if found is None or named is None else named | found
+            if named is None:
+                out.append(f"{t}:{n} lists a folder affected.py can't tell, so a change there may not run what lists it: {x.strip()[:120]}")
+                continue
+            reads = ws.script_reads if a.is_release_script(t) else ws.beyond_release
+            suites = a.suites_of(t, ws) if t.startswith(a.SUITES) else set()
             missed = [
                 f for p in named for f in listed.matching(p)
-                if (listed.below_member(p) and a.member_of(f, ws) and not a.is_wrangler_config(f) and f not in ws.script_reads)
-                or (p.startswith(a.DOCS_PREFIXES) and a.classify(f, ws)[0] == a.DOCS and not ws.suite_reads.get(f, set()) & (a.suites_of(t, ws) if t.startswith(a.SUITES) else set()))
+                if (a.member_of(f, ws) and not a.is_wrangler_config(f) and f not in reads)
+                or (p.startswith(a.DOCS_PREFIXES) and a.classify(f, ws)[0] == a.DOCS and not ws.suite_reads.get(f, set()) & suites)
             ]
-            # infra/, workflows and the scripts themselves: drift's to judge.
-            others = {p for y in of for p, _ in a.built_paths(y, ws.reach.known) if p.startswith(("infra", ".github", "development/scripts"))}
-            if not named and not others:
-                out.append(f"{t}:{n} lists a folder affected.py can't tell, so a change there may not run what lists it: {x.strip()[:120]}")
-            elif missed:
+            if missed:
                 out.append(f"{t}:{n} lists a folder, and a change to {min(missed)} doesn't run what lists it")
     return out
 
