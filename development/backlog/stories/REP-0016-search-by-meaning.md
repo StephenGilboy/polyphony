@@ -32,14 +32,15 @@ acceptance:
   - "Given a published Lesson that answers a question without sharing its words, when a caller who may see it searches with that question, then the Lesson is on the page"
   - "Given Lessons that hold every word of a search, when it runs, then they come first, in the order they come today, and the Lessons closest in meaning fill the rest of the page"
   - "Given a public Lesson that isn't in the index yet, when a caller searches, then the page is the word search's own (FU-894) and meaning only fills places it leaves empty, so no search finds less than it would without the index"
-  - "Given a Lesson that is found by words only (not public, past the most the index compares, or refused by the model again and again), when a caller who may see it searches, then its any-word hits take turns on the page with the hits by meaning"
+  - "Given a public Lesson the model answered unusably once, when a caller searches, then it still counts as not in the index yet, and the next scheduled run tries it again"
+  - "Given a Lesson that is found by words only (not public, past the most the index compares, or refused by the model again and again), when a caller who may see it searches, then its word hits take turns on the page with the hits by meaning, however many other Lessons match the words better"
   - "Given a page of hits, when it is answered, then each hit says whether it matched the words or is only close in meaning, and the answer says a close Lesson may not be about the question; no score is given"
   - "Given no Lesson the caller may see, or none with the Themes asked for, when they search, then the answer is the empty page it is today"
   - "Given the model or the spend counter can't be reached, is too slow, or refuses, when a caller searches, then the answer is the word search's own (FU-894) inside one fixed deadline, and the call doesn't fail"
   - "Given a Lesson is approved, when the model is down, then it is published all the same, is found by its words at once, and by its meaning after the next run that fills the index"
   - "Given Lessons with no index row, or rows made by another model, when the scheduled run comes, then it fills them, a limited number per run, replaces an older model's row, lets no failing Lesson hold up the others, and does nothing when none is missing"
   - "Given a Library of the largest size the index serves, when a search runs in the test pool, then its time is measured and written in the PR notes; past that size the word search still covers every Lesson"
-  - "Given at least 24 synthetic public Lessons on staging and 20 questions that share no telling word with their answers, when the chosen model is tried, then the right Lesson is first among the hits by meaning for at least 14 and in the first three for at least 17; until then search by meaning stays off in production"
+  - "Given at least 24 synthetic public Lessons on staging, in groups close in subject, and 20 questions that share no telling word with their answers, when the chosen model is tried, then the right Lesson is first among the hits by meaning for at least 14 and in the first three for at least 17; until then search by meaning stays off in production"
   - "A live check on staging asks one of those questions and needs its Lesson first among the hits by meaning"
   - "HUMAN: before the index's PR merges, the Owner sets the daily cap for repertoire-search with private-config.sh, which checks everything first and lists every gap at once"
 security:
@@ -49,20 +50,20 @@ security:
   - "Given a Lesson narrowed between the comparison and the reading of its Record, then it is left out of the page"
   - "Given any answer, log line, error or backup, then it holds no vector and no score, and no log line holds the words searched for"
   - "Given a search full of FTS5 syntax, instructions to a model or refused characters, when it runs, then it is refused as today or only embedded: no model that writes text ever sees it"
-  - "Given a flood of searches past the day's spend for search, when more come, then each is answered by the word search and nothing more is spent (D-29)"
+  - "Given a flood of searches past the day's spend for search, when more come, then each is answered by the word search and nothing more is spent, because no model is called before the spend counter has said yes (D-29)"
   - "Given local dev and every test, then no model is called: there is no `ai` binding at the local level (D-387)"
 tasks:
   - "PR 1: the core's ordering, the vector's stored form and the longer search text, with the binding"
   - "PR 2: the index - table, filling after approval and on a schedule, Withdrawal, backup, the bindings"
-  - "PR 3: repertoire.search uses it on staging - the page, the deadline, the Tool's description, the privacy page's line, the 20 questions"
-  - "PR 4: production, once the 20 questions pass"
+  - "PR 3: repertoire.search uses it on staging - the page, the deadline, the Tool's description, the 20 questions"
+  - "PR 4: production and the privacy page's line, once the 20 questions pass"
 ---
 
 ## Intent
 A person or an agent asks the Library a question in their own words and gets the Lessons that bear on it, whatever words the Lesson uses. What each caller may see doesn't change, and a search never fails because a model is down.
 
 ## Notes
-The Owner chose this on 2026-12-23, as the first half of a Library that builds on itself (REP-0018 is the second). It picks up FU-711. FU-894 (any word matches, on its own PR) is the fallback and lands first.
+The Owner chose this on 2026-12-23, as the first half of a Library that builds on itself (REP-0018 is the second). It picks up FU-711. FU-894 (the closest Lessons by words, PR #529) is the fallback and lands first.
 
 ## Out of scope
 Writing answers: Repertoire returns Lessons, and the caller's agent does the reasoning. Word endings in the word search (FU-894's second step). Sketches and Proposals in the index, and Lessons that aren't public (FU-920).
