@@ -57,8 +57,9 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 and OPS-0008 merged |
 | unplaced | ANT-0005 Notifications - the Owner's email, Digests and flood mode | ANT-0004 merged |
 | unplaced | ANT-0006 The Owner's switchboard Tools and the Vocabulary | ANT-0003 and CTR-0005 merged |
-| unplaced | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | ANT-0003 merged |
-| unplaced | ANT-0008 Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | ANT-0005, ANT-0006, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
+| unplaced | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | ANT-0003 and ANT-0006 merged |
+| unplaced | ANT-0008 Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | ANT-0005, ANT-0006, ANT-0007, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
+| unplaced | ANT-0009 Antiphon on production | ANT-0008 merged |
 | unplaced | ARP-0002 arpeggio-wasm and the TS binding the Worker uses | ARP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ARP-0003 Arpeggio Worker - public Boards and try-your-own ranking under arpeggio:read | ARP-0002 and MOT-0001 merged |
 | unplaced | ARP-0004 The Owner's Tools - Boards, Rubrics, Options, scores, publishing and private reads | ARP-0003 and CTR-0005 merged |

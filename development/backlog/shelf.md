@@ -46,7 +46,9 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 26 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
 | 27 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
 | 28 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
-| 29 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 29 | ANT-0006 The Owner's inbox Tools | round 4 | #517 | D-444 to D-446, FU-963 | nothing | d8ac9a8c |
+| 30 | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | round 3 | #517 | D-447, D-448 | ANT-0006; CTR-0011 for PR 2 | d8ac9a8c |
+| 31 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
 
@@ -71,7 +73,10 @@ Nothing here starts until Stephen has chosen.
 ## Things to know before taking one off
 
 - **INFRA-0009 and TON-0006** share one commit, and so do **OVT-0014 and PLAT-0024** with the notes on FU-839 to FU-843. To take one alone, take its own files from the commit (its plan, story, decision and epic row).
-- **OPS-0008 and #504** both change ANT-0004 and FUG-0006. The shelf holds both changes; whichever comes off second will show a small conflict there. Keep both.
+- **OPS-0008, #504 and #517** all change ANT-0004, and the first two also change FUG-0006. The shelf holds every change; whichever comes off later will show a small conflict there. Keep all of them.
+- **ANT-0006 and ANT-0007** share one commit and come off together. It also adds ANT-0009 (Antiphon on production, no plan yet), splits production out of ANT-0008, and moves the go-live follow-ups to ANT-0009. ANT-0004 shows a small conflict even when the commit comes off alone: take only its own two lines.
+- **ANT-0009 can't merge while FU-093 is open** (Forget me reaching each Motif). FU-093 has no story yet.
+- **What Stephen accepts by merging #517's plans:** opening a Message doesn't mark it read; Blocked senders aren't told, and nothing they write is kept (D-444); a steered agent could publish form wording before anyone notices (the guard itself is Stephen's choice, D-446); senders see 30 days of their own Messages (D-447); nightly copies leave out Messages and Marks; production waits for FU-093.
 - **OVT-0014 and OPS-0008** both correct boundary B17 in the threat model, and **PLAT-0024** edits the same file. The later build adapts.
 - **REP-0008** needs FER-0017 for its PR 2. Merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
