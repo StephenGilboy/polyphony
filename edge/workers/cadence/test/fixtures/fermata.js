@@ -22,6 +22,8 @@ const ANSWERS = {
   "fermata-refused": () => ({ ok: false }),
   // Lockdown is on (FER-0009, D-360): Fermata's own LOCKED_ANSWER.
   "fermata-locked": () => ({ ok: false, locked: true }),
+  // Fermata couldn't check the token (FU-880): its own UNAVAILABLE_ANSWER.
+  "fermata-unavailable": () => ({ ok: false, unavailable: true }),
   "fermata-ill-shaped": () => ({ ok: true, subjectId: "short", grantId: "g", scopes: "echo:read", expiresAt: LATER }),
   "fermata-extra-key": () => ({ ok: false, why: "a reason Fermata never sends" }),
   "fermata-throws": () => {
