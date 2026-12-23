@@ -54,7 +54,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001 and OVT-0001 merged |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged |
-| unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 merged |
+| unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 and OPS-0008 merged |
 | unplaced | ANT-0005 Notifications - the Owner's email, Digests and flood mode | ANT-0004 merged |
 | unplaced | ANT-0006 The Owner's switchboard Tools and the Vocabulary | ANT-0003 and CTR-0005 merged |
 | unplaced | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | ANT-0003 merged |
@@ -93,7 +93,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
 | unplaced | FUG-0004 The Owner publishes Posts through Fugue - drafts, diff, signed publish, unpublish | FUG-0003 merged |
 | unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged |
-| unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 merged |
+| unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 and OPS-0008 merged |
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
