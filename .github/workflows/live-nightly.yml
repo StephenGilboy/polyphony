@@ -1,5 +1,7 @@
 # The nightly live checks (OPS-0003; D-250, D-150, D-170). The same two steps
-# as deploy.yml's staging-live job, against staging every night, so drift and
+# as deploy.yml's staging-live job, against staging every night (plus
+# production's host, for the one request that shows production refuses a
+# staging token: only the nightly holds one, FU-640), so drift and
 # an expiring credential (CI's Access service token) fail a run without a
 # merge. Main only, in the staging-live environment, which holds only
 # staging's read-only state credential and passphrase. No concurrency group:
@@ -46,4 +48,5 @@ jobs:
           TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
           TF_STATE_PASSPHRASE: ${{ secrets.TF_STATE_PASSPHRASE }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
+          POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
         run: development/scripts/deploy/staging-live.sh check

@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::config::PublicFrame;
 use crate::error::{FugueError, Rule};
 use crate::ids::{PostSlug, Revision, Timestamp};
-use crate::page::{PageItem, served_page_version};
+use crate::page::{PageItem, ReadPage, served_page_version};
 use crate::page_index::{PageIndex, PageIndexEntry, Slot};
 use crate::public::PublicAnswer;
 use crate::text::Title;
@@ -98,28 +98,54 @@ impl PublicPage {
     }
 }
 
+/// What [`public_page`] read: the answer a reader gets, and beside it, for
+/// the shell's log only, whether a Panel was left out (FU-877). It has no
+/// `Serialize`, so the word can't travel with the answer: a reader sees no
+/// difference (D-382).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServedPage {
+    answer: PublicAnswer<PublicPage>,
+    panel_left_out: bool,
+}
+
+impl ServedPage {
+    /// The reader's answer.
+    pub fn answer(&self) -> &PublicAnswer<PublicPage> {
+        &self.answer
+    }
+    /// Whether the published Page holds a Panel of a kind this list doesn't
+    /// have, which the answer lacks. It never says which kind.
+    pub fn panel_left_out(&self) -> bool {
+        self.panel_left_out
+    }
+}
+
 /// `fugue.page`'s answer for the Page listed at `at`, from the stored
 /// `bytes` of the version the index lists there. Refused, with no sample,
 /// if the index lists nothing there (`not_listed`), or the bytes are not
 /// that version (`hash_mismatch`), not a Page under its slug
 /// (`slug_mismatch`, or any Page rule) or not at its revision
 /// (`revision_mismatch`). A Panel of a kind this list doesn't have is left
-/// out, and the rest is served (D-402).
+/// out, and the rest is served (D-402); [`ServedPage::panel_left_out`] says
+/// so.
 pub fn public_page(
     index: &PageIndex,
     at: &PageAddress,
     bytes: &[u8],
     frame: &PublicFrame,
-) -> Result<PublicAnswer<PublicPage>, Vec<FugueError>> {
+) -> Result<ServedPage, Vec<FugueError>> {
     let Some(entry) = listed_page(index, at) else {
         return Err(vec![FugueError::new("$", Rule::NotListed)]);
     };
-    let page = served_page_version(entry.slug(), entry.version(), bytes)?;
+    let ReadPage {
+        page,
+        panel_left_out,
+    } = served_page_version(entry.slug(), entry.version(), bytes)?;
     if page.revision() != entry.revision() {
         return Err(vec![FugueError::new("$.revision", Rule::RevisionMismatch)]);
     }
     let panels = page.page_blocks(at.place());
-    Ok(PublicAnswer::new(
+    let answer = PublicAnswer::new(
         PublicPage {
             slug: page.slug().clone(),
             title: page.title().clone(),
@@ -131,5 +157,9 @@ pub fn public_page(
             panels,
         },
         frame,
-    ))
+    );
+    Ok(ServedPage {
+        answer,
+        panel_left_out,
+    })
 }

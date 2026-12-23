@@ -185,12 +185,31 @@ describe("acceptance: fugue.page's answer by Slot and by slug (PR 3)", () => {
     const d = await drafted(pageText("welcome", 1));
     expect(value(pageListing(index, { slot: "home" }))).toEqual({ slug: "welcome", version: d.version });
     expect(value(pageListing(index, { slug: "welcome" }))).toEqual({ slug: "welcome", version: d.version });
-    const home = value(publicPage(index, { slot: "home" }, d.text, config));
+    const read = value(publicPage(index, { slot: "home" }, d.text, config));
+    expect(read.panelLeftOut).toBe(false);
+    const home = read.answer;
     expect(home.body).toMatchObject({ slug: "welcome", slot: "home", revision: 1 });
     expect(home.body.panels).toEqual({ place: "home", blocks: [{ type: "own" }, { type: "panel", kind: "fugue.latest", args: {} }] });
-    expect(value(publicPage(index, { slug: "welcome" }, d.text, config)).body.panels.place).toBe("path");
+    expect(value(publicPage(index, { slug: "welcome" }, d.text, config)).answer.body.panels.place).toBe("path");
     // The same frame as every public answer, so not-found and a Page differ only in body.
     const missing = value(notFound(config));
     expect({ ...home, body: null }).toEqual({ ...missing, body: null });
+  });
+
+  it("given a published Page with a Panel kind this Fugue doesn't have, then panelLeftOut says so and the answer never does (FU-877)", async () => {
+    const { config, indexKeys } = await world();
+    const known = pageText("welcome", 1);
+    const gone = pageText("welcome", 1, undefined, [{ kind: "panel", panel: "site.later", args: { secret: "zucchini" } }]);
+    const read = async (text: string) => {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+      const version = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const json = JSON.stringify({ environment: "staging", generation: 1, pages: [{ slug: "welcome", version, revision: 1, slot: "home" }], unpublished: [] });
+      const index = value(await verifyPageIndex(await signIndex(json, undefined, undefined, "fugue-page-index-v1"), indexKeys, "staging", 0));
+      return value(publicPage(index, { slot: "home" }, text, config));
+    };
+    const [whole, cut] = [await read(known), await read(gone)];
+    expect(whole.panelLeftOut).toBe(false);
+    expect(cut.panelLeftOut).toBe(true);
+    expect(JSON.stringify(cut.answer)).toBe(JSON.stringify(whole.answer));
   });
 });
