@@ -58,7 +58,7 @@ export async function seed(s: Seed = {}): Promise<string> {
   if (s.drifted !== true && (record !== null || correction !== null)) {
     const now = inEffect(stored, record, correction);
     if (!now.ok) throw new Error(`in_effect: ${now.error.type}`);
-    await store().repairCopies(reference, { triage: record, correction }, copiesOf(now.value), 0);
+    await store().repairCopies(reference, { triage: record, correction }, copiesOf(now.value));
   }
   return reference;
 }

@@ -5,7 +5,6 @@
 // vocabulary.test.ts.
 import { acceptMessage, standing } from "@polyphony/antiphon";
 import { beforeEach, describe, expect, it } from "vitest";
-import { copiesOf } from "../src/domain/inbox.ts";
 import type { D1Database } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
@@ -383,12 +382,18 @@ describe("security: a steered agent can't erase the inbox", () => {
     expect(isNow((await minutes(reference)).spam)).toBe(true);
   });
 
-  it("a copy put right by the inbox starts or stops the 30 days too", async () => {
+  it("listing the inbox never starts the 30 days, and puts a stale start away", async () => {
     const reference = await seed({ correction: { priority: "spam" }, drifted: true });
     await refs();
-    expect(isNow((await minutes(reference)).spam)).toBe(true);
-    await store().repairCopies(reference, { triage: null, correction: (await rows("SELECT record FROM corrections"))[0]?.record as string }, copiesOf({ priority: { value: "low" }, category: { value: "speaking" }, tags: { value: [] } } as never), now());
+    expect(await refs({ priority: "spam" })).toEqual([reference]);
     expect((await minutes(reference)).spam).toBeNull();
+    // The Owner's next Correction starts them.
+    await triageSet(reference, { tags: [TAG] });
+    expect(isNow((await minutes(reference)).spam)).toBe(true);
+    const other = await seed();
+    await run("UPDATE messages SET priority = 0, spam_minute = 5 WHERE reference = ?", other);
+    await refs();
+    expect((await minutes(other)).spam).toBeNull();
   });
 
   it("taking a Message out of handled keeps when it was handled, handled twice doesn't restart it, and handled again does", async () => {

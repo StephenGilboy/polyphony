@@ -188,8 +188,8 @@ describe("antiphon.inbox", () => {
   it("given the records changed since they were read, or the Message is gone, doesn't put a stale copy back", async () => {
     const reference = await seed({ correction: { priority: "high" } });
     const stale = { priority: 0, category: "question", tags: ["x"] };
-    await expect(store().repairCopies(reference, { triage: null, correction: null }, stale, 0)).rejects.toThrow("antiphon_changed");
-    await expect(store().repairCopies("AN-0000000000000", { triage: null, correction: null }, stale, 0)).rejects.toThrow("antiphon_changed");
+    await expect(store().repairCopies(reference, { triage: null, correction: null }, stale)).rejects.toThrow("antiphon_changed");
+    await expect(store().repairCopies("AN-0000000000000", { triage: null, correction: null }, stale)).rejects.toThrow("antiphon_changed");
     expect(await refs({ priority: "high", category: "speaking" })).toEqual([reference]);
     expect((await DB.prepare("SELECT COUNT(*) AS n FROM message_tags").first<{ n: number }>())?.n).toBe(0);
   });
