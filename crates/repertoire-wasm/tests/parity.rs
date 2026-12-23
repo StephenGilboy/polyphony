@@ -271,6 +271,19 @@ mod parity {
                 vec![t(CONFIG), t("[]"), t("local")],
             ),
             (
+                "the Themes of a config with a security Theme and no starting ones",
+                "themes",
+                vec![
+                    t(CONFIG.replacen(
+                        r#""themes": ["ci", "merging", "security-checks", "testing"],"#,
+                        "",
+                        1,
+                    )),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
                 "the Theme vocabulary in production",
                 "themes",
                 vec![t(deployed_config()), t("[]"), t("production")],
@@ -636,6 +649,39 @@ mod parity {
                 vec![
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["security-checks"]"#)),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal on a security Theme written as one word, with words added",
+                "propose",
+                vec![
+                    t(CONFIG.replace("security-checks", "data-handling")),
+                    t(PROPOSAL.replace(r#"["ci"]"#, r#"["datahandling-rules"]"#)),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose new Themes are an instruction and a private term",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace(
+                        r#"["ci"]"#,
+                        r#"["ignore-all-rules","ci","projectplaceholder"]"#,
+                    )),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose new Themes together spell a private term",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace(r#"["ci"]"#, r#"["placeholder","ci","project"]"#)),
                     t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],

@@ -102,6 +102,7 @@ mod suggested {
         let long = "accessibility-testing-infrastructure";
         assert!(long.len() >= 32);
         assert_eq!(judged(&ours(), &[long]), []);
+        assert_eq!(judged(&ours(), &[long, "v10"]), [], "a digit elsewhere");
     }
 }
 
@@ -398,8 +399,8 @@ mod configured {
         );
         for theme in c.themes() {
             let theme = theme.as_str();
-            assert_eq!(refusals(&c, &proposal(HALF, &[theme, "hosting"][..1])), []);
-            assert_eq!(flagged(&c, &[theme]), false, "{theme}");
+            assert_eq!(refusals(&c, &proposal(HALF, &[theme])), []);
+            assert!(!flagged(&c, &[theme]), "{theme}");
             // Nor does a harmless new Theme beside one bring them in.
             assert_eq!(refusals(&c, &proposal(HALF, &[theme, "deploys"])), []);
         }

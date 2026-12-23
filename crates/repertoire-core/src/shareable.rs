@@ -16,6 +16,7 @@ use crate::credentials::{self, Shape};
 use crate::error::Rule;
 use crate::fold::fold;
 use crate::pii::{contains_email_address, contains_phone_number};
+use crate::themes::runs;
 
 /// Checks one text, naming the first rule it breaks.
 pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
@@ -42,6 +43,33 @@ pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
         return Err(Rule::PhoneNumber);
     }
     private(&folded, private_terms)
+}
+
+/// Checks a Theme, or several joined by spaces (D-401): [`shareable_net`]
+/// with the hyphens read as spaces, so an honest long Theme is no opaque
+/// run; a Theme with a digit in it is one as written too, so a secret cut up
+/// by hyphens is caught; and a private term written as one word, since a Theme
+/// can't hold a space.
+pub(crate) fn shareable_theme(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
+    let spaced = text.replace('-', " ");
+    let digits = |t: &str| t.bytes().any(|b| b.is_ascii_digit());
+    let cut_up = |t: &str| digits(t) && credentials::long_opaque_run(t);
+    match shareable_net(text, private_terms) {
+        Err(Rule::LongOpaqueRun) if !text.split(' ').any(cut_up) => {}
+        other => other?,
+    }
+    shareable_net(&spaced, private_terms)?;
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let whole: Vec<String> = private_terms
+        .iter()
+        .map(|t| words_of(&fold(t)).concat())
+        .filter(|t| !t.is_empty())
+        .collect();
+    if runs(&words).any(|run| whole.contains(&run.concat())) {
+        Err(Rule::PrivateTerm)
+    } else {
+        Ok(())
+    }
 }
 
 /// Checks an Evidence link, percent-decoded: the named credential shapes,
@@ -113,11 +141,14 @@ fn private(folded: &str, terms: &[&str]) -> Result<(), Rule> {
 /// The words of a folded text, one space between each: `Project-Placeholder`,
 /// `project_placeholder` and `project  placeholder` read alike.
 fn words(folded: &str) -> String {
+    words_of(folded).join(" ")
+}
+
+fn words_of(folded: &str) -> Vec<&str> {
     folded
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
 /// Tokens split on anything but letters, digits and the given extras.

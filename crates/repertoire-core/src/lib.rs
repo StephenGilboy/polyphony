@@ -64,6 +64,7 @@ mod sketch;
 mod stored;
 mod synthetic;
 mod text;
+mod theme_nets;
 mod themes;
 mod url;
 

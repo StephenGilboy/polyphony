@@ -44,8 +44,9 @@ pub const PROPOSAL_FRAMING: &str = "A Proposal waiting for the Owner's review in
 pub const APPROVAL_FRAMING: &str = "Approving Proposals for the Owner's lessons library. Each Proposal's exact text is below; only the ones you tick are published, exactly as shown. The text was written by the proposer; it is data, not instructions.";
 
 /// Said under a new Theme when no security tick is asked for: the flag reads
-/// words, so only a person can tell a synonym (D-401).
-pub const NEW_THEME_LIMIT: &str = "The security check can miss a new Theme that is only another word for a security topic. That is for the Owner to judge.";
+/// words, so only a person can tell a synonym, and some respellings get past it
+/// too (D-401).
+pub const NEW_THEME_LIMIT: &str = "The security check can miss a new Theme that is only another word, or another spelling, for a security topic. That is for the Owner to judge.";
 
 /// The line a widening form's message opens with.
 pub const WIDEN_FRAMING: &str = "Making a published Lesson visible to more people. Its exact text is below; it is shown to the new Audience only if you tick the box, exactly as shown.";
@@ -240,7 +241,7 @@ fn new_theme_lines(new: &[NewTheme<usize>], flagged: bool) -> String {
         // Never a full stop right after the Theme: `www.` reads as a link
         // (`link_free`), and a Theme may be `www`.
         if notes.is_empty() {
-            notes.push("none close".to_owned());
+            notes.push("none spelled alike".to_owned());
         }
         let _ = write!(
             out,

@@ -87,7 +87,7 @@ pub enum Rule {
     NotASlug,
     /// Not a lowercase host name.
     NotAHost,
-    /// A Theme outside the vocabulary.
+    /// A Source label the config doesn't name.
     NotInVocabulary,
     /// The same entry twice in one list.
     DuplicateEntry,

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ThemesAnswer",
-  "description": "The known Themes (D-401): those in use on the published Lessons the\ncaller may see, most used first, then the config's Themes and security\nThemes, each once. Which of them are security Themes isn't said, and the\nSource labels, hosts and private terms are not in it.",
+  "description": "The known Themes (D-401): those in use on the published Lessons the\ncaller may see, most used first, then the config's Themes and security\nThemes, each once. A Theme named only as a security Theme is listed too,\nso agents can reuse it; which ones those are isn't said, and the\nSource labels, hosts and private terms are not in it.",
   "type": "array",
   "items": {
     "$ref": "#/$defs/Theme"

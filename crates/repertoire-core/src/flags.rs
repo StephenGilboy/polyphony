@@ -9,6 +9,7 @@
 use crate::config::RepertoireConfig;
 use crate::fold::fold;
 use crate::lesson::{ApprovedText, Evidence, Record, SupersedeKind};
+use crate::themes::holds_theme;
 
 /// Word starts that touch a security control: D-346's list (authentication,
 /// secrets, signing, permissions, supply chain, "disable", "skip",
@@ -77,15 +78,18 @@ const SECURITY_PHRASES: &[&str] = &[
 ];
 
 /// Whether `text` touches a security control: a security Theme from the
-/// config, a word or phrase from the fixed lists in the folded text, or a
+/// config, a Theme the config doesn't name that holds one or names a
+/// security control itself (D-401), a word or phrase from the fixed lists in the folded text, or a
 /// `contradicts` link to a stored Lesson whose flag is set (withdrawn or
 /// not). A `contradicts` link to a Lesson not in `stored` is flagged too:
 /// a caller that passes too few Lessons gets the tick, not silence.
 pub fn security_change(text: &ApprovedText, config: &RepertoireConfig, stored: &[&Record]) -> bool {
-    let theme = text
-        .themes
-        .iter()
-        .any(|t| config.security_themes().contains(t));
+    let security = config.security_themes();
+    let theme = text.themes.iter().any(|t| {
+        security.contains(t)
+            || !config.names(t)
+                && (touches(t.as_str()) || security.iter().any(|s| holds_theme(t, s)))
+    });
     let mut texts = vec![
         text.title.as_str(),
         text.what_happened.as_str(),

@@ -1,8 +1,8 @@
-//! The Owner's Library config (D-349, D-104): the Theme vocabulary and which
-//! Themes touch security, the Source labels, the Evidence host allowlist,
+//! The Owner's Library config (D-349, D-104): the starting Themes, if any, and
+//! which Themes touch security, the Source labels, the Evidence host allowlist,
 //! the private terms the shareable net refuses, the content licence, the
-//! Shelf expiry and the Proposal caps (D-345 "numbers in config"). Every field is required and nothing has a default that
-//! names anyone; the repository holds only synthetic samples.
+//! Shelf expiry and the Proposal caps (D-345 "numbers in config"). Every field but
+//! `themes` is required, and nothing has a default that names anyone; the repository holds only synthetic samples.
 
 use std::collections::BTreeSet;
 
@@ -32,7 +32,7 @@ impl Theme {
         &self.0
     }
 
-    /// Checks a Theme's spelling (not that it is in the vocabulary).
+    /// Checks a Theme's spelling (not whether the config names it).
     pub fn check(s: &str) -> Result<Self, Rule> {
         slug(s, MAX_THEME_CHARS).map(|()| Self(s.to_owned()))
     }
@@ -134,13 +134,20 @@ pub struct RepertoireConfig {
 }
 
 impl RepertoireConfig {
-    /// The Theme vocabulary.
+    /// The starting Themes (D-401): listed before any Lesson uses them. May
+    /// be empty.
     pub fn themes(&self) -> &[Theme] {
         &self.themes
     }
-    /// The Themes that touch a security control (D-346 item 3).
+    /// The Themes that touch a security control (D-346 item 3), whether or
+    /// not they are starting Themes too.
     pub fn security_themes(&self) -> &[Theme] {
         &self.security_themes
+    }
+    /// Whether the Owner's config names `theme`. Any other is an agent's
+    /// words, and gets the checks in `theme_nets.rs`.
+    pub(crate) fn names(&self, theme: &Theme) -> bool {
+        self.themes.contains(theme) || self.security_themes.contains(theme)
     }
     /// The Source labels.
     pub fn source_labels(&self) -> &[SourceLabel] {
@@ -206,7 +213,6 @@ impl Synthetic for RepertoireConfig {
 }
 
 const REQUIRED: &[&str] = &[
-    "themes",
     "security_themes",
     "source_labels",
     "evidence_hosts",
@@ -217,7 +223,7 @@ const REQUIRED: &[&str] = &[
     "max_import_batch",
     "approval_expiry_minutes",
 ];
-const OPTIONAL: &[&str] = &["synthetic"];
+const OPTIONAL: &[&str] = &["themes", "synthetic"];
 const KNOWN: &[&str] = &[
     "themes",
     "security_themes",
@@ -247,9 +253,10 @@ pub fn check_config(bytes: &[u8]) -> Result<RepertoireConfig, Vec<RepertoireErro
 fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
     let obj = object(p, v, "$", REQUIRED, OPTIONAL)?;
     // A missing field is already reported by `object`.
-    let themes = obj
-        .get("themes")
-        .and_then(|v| list(p, v, "$.themes", MAX_VOCABULARY, 1, Theme::check));
+    let themes = match obj.get("themes") {
+        None => Some(Vec::new()),
+        Some(v) => list(p, v, "$.themes", MAX_VOCABULARY, 0, Theme::check),
+    };
     let security_themes = obj
         .get("security_themes")
         .and_then(|v| list(p, v, "$.security_themes", MAX_VOCABULARY, 0, Theme::check));
@@ -308,16 +315,6 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
             false
         }
     };
-    if let (Some(vocab), Some(security)) = (&themes, &security_themes) {
-        for (i, t) in security.iter().enumerate() {
-            if !vocab.contains(t) {
-                p.push(RepertoireError::new(
-                    index("$.security_themes", i),
-                    Rule::NotInVocabulary,
-                ));
-            }
-        }
-    }
     Some(RepertoireConfig {
         themes: themes?,
         security_themes: security_themes?,

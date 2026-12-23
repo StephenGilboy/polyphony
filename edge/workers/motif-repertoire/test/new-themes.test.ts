@@ -25,8 +25,8 @@ async function form(tool: string, args: unknown, key: string): Promise<{ message
 
 const askApprove = (references: string[]) => form(TOOL_APPROVE, { references }, "approve");
 
-function publish(references: string[], handle: string): Promise<AnyResult> {
-  const content = Object.fromEntries(references.flatMap((_, i) => [[`publish_${i + 1}`, true], [`audience_${i + 1}`, "public"]]));
+function publish(references: string[], handle: string, more: Record<string, boolean> = {}): Promise<AnyResult> {
+  const content = { ...Object.fromEntries(references.flatMap((_, i) => [[`publish_${i + 1}`, true], [`audience_${i + 1}`, "public"]])), ...more };
   return curateWith(TOOL_APPROVE, { references }, { meta: FORM_META, requestState: handle, inputResponses: JSON.stringify({ approve: { action: "accept", content } }) });
 }
 
@@ -96,9 +96,8 @@ describe("security: what a suggested Theme is checked for (B23, D-401)", () => {
     for (const reference of flagged) {
       expect(needs.get(reference)).toBe(true);
       const { handle } = await askApprove([reference]);
-      const done = body<Approved>(await publish([reference], handle));
-      expect(done.published).toEqual([]);
-      expect(done.skipped).toHaveLength(1);
+      const done = body<Approved>(await publish([reference], handle, { security_1: false }));
+      expect(done).toEqual({ published: [], skipped: [{ reference, reason: "security_unconfirmed" }] });
     }
     expect(await listed()).not.toContain("authn-rules");
   });

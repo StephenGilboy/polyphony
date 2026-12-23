@@ -143,6 +143,23 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
     }
 }
 
+/// Whether `theme` names the topic of `other`, respelled or with words
+/// added: it holds every word of it, or a run of its whole words, written as
+/// one, is the other written as one (`datahandling-rules`, `data-handling`).
+/// Joined forms are compared for equality only: by its first letters
+/// `release-notes` would hold `release-integrity`.
+pub(crate) fn holds_theme(theme: &Theme, other: &Theme) -> bool {
+    let (all, part) = (words(theme), words(other));
+    let joined = stem(&part.concat());
+    part.iter().all(|p| all.iter().any(|w| same_word(w, p)))
+        || runs(&all).any(|run| stem(&run.concat()) == joined)
+}
+
+/// Every run of neighbours in `words`.
+pub(crate) fn runs<'a, 'w>(words: &'a [&'w str]) -> impl Iterator<Item = &'a [&'w str]> {
+    (0..words.len()).flat_map(move |i| (i + 1..=words.len()).map(move |j| &words[i..j]))
+}
+
 fn words(theme: &Theme) -> Vec<&str> {
     theme
         .as_str()
