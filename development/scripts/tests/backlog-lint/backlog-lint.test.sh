@@ -477,6 +477,36 @@ status:"
     done
 }
 
+given_a_done_story_with_a_follow_up_its_release_needs_when_the_lint_runs_then_only_an_open_one_is_refused() {
+    local b f v line
+    given "a done story and a follow-up that must close before its release (release:, D-371)"
+    when "the lint runs"
+    b="$(backlog donerelease)"
+    printf '# Follow-ups\n\n| Id | Follow-up | Picked up by | Status |\n| --- | --- | --- | --- |\n| FU-001 | A thing. | TST-0001 | open |\n' >"$b/development/backlog/followups.md"
+    python3 -I "$ROOT/development/scripts/lib/number_ledger.py" split "$b" >/dev/null
+    f="$(ls "$b"/development/backlog/followups/FU-0001-*.md)"
+    replace_in "$f" 'status: "open"' $'release: TST-0001\nstatus: "open"'
+    then_ "an open one is refused, naming the story and the follow-up, and --write leaves the table alone"
+    expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
+    expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001" -- --write
+    v='status: "open"'
+    for line in 'status: "open: waits for a later PR"' 'status: open'; do
+        replace_in "$f" "$v" "$line"
+        v="$line"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
+    done
+    then_ "a closed or waived one passes"
+    for line in 'status: "done (TST-0001)"' 'status: "waived: Stephen 2026-12-14, not needed"'; do
+        replace_in "$f" "$v" "$line"
+        v="$line"
+        expect_clean "$b"
+    done
+    then_ "an open one passes while its story isn't done"
+    replace_in "$f" "$v" 'status: "open"'
+    replace_in "$f" "release: TST-0001" "release: TST-0002"
+    expect_clean "$b"
+}
+
 given_a_boundary_story_without_security_when_the_lint_runs_then_it_fails() {
     local b c
     given "a story in Contract, Gateway, Access or Motif with no security list (each in turn)"
@@ -833,6 +863,9 @@ given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinis
     b="$(backlog donequestion)"
     replace_in "$b/$STORIES/TST-0002-second.md" $'\ntype: ' $'\nstatus: done\ntype: '
     expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | yes |"
+    replace_in "$b/$STORIES/TST-0002-second.md" "status: done" "status: withdrawn"
+    then_ "nor does a withdrawn one's: it won't be built"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | withdrawn |"
 }
 
 given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage() {
@@ -894,6 +927,7 @@ scenarios=(
     given_a_depends_on_cycle_when_the_lint_runs_then_it_fails_and_still_finishes
     given_a_story_listing_an_unknown_decision_or_open_question_when_the_lint_runs_then_it_fails
     given_a_follow_up_naming_its_release_when_the_lint_runs_then_the_release_must_be_one_story
+    given_a_done_story_with_a_follow_up_its_release_needs_when_the_lint_runs_then_only_an_open_one_is_refused
     given_a_boundary_story_without_security_when_the_lint_runs_then_it_fails
     given_a_story_with_a_context_not_named_in_d31_platform_or_motif_when_the_lint_runs_then_it_fails
     given_a_story_with_no_intent_or_an_empty_one_when_the_lint_runs_then_it_fails
