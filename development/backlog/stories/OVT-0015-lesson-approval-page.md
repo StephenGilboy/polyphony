@@ -11,13 +11,16 @@ paths:
   - edge/workers/overture/**
   - edge/packages/site-shell/**
   - edge/workers/fermata/src/domain/pages/**
+  - edge/workers/fermata/src/domain/sign_in/**
   - edge/workers/fermata/test/**
   - development/scripts/environments/**
   - development/scripts/deploy/**
+  - development/scripts/infra/**
   - development/scripts/tests/**
   - infra/**
   - edge/packages/testkit/**
   - edge/workers/motif-repertoire/**
+  - edge/workers/cadence/test/**
   - edge/packages/repertoire/**
   - crates/repertoire-core/**
   - crates/repertoire-wasm/**
@@ -25,6 +28,8 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - development/runbooks/lesson-review.md
+  - development/runbooks/deploy.md
+  - development/runbooks/owner-sign-in.md
   - GLOSSARY.md
 depends_on: [FER-0013, CAD-0014, REP-0015, OVT-0010]
 decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386]
@@ -43,19 +48,25 @@ acceptance:
   - "Every page here has a sign-out button that ends the Owner session, also after the Grants session has ended"
   - "Given nothing waits, then the page says 'Nothing to review.' and how many Lessons are published"
   - "Given Repertoire doesn't answer, then the page says so and keeps its links; choices already made are not lost"
+  - "Given a code that was refused, expired or replaced, when the browser returns, then the page says this code published nothing and the choices are kept, and never shows an older list's result"
+  - "Given a list that is still being published, then the page says how many are done and offers no Finish yet"
+  - "Given the code field, then the list beside it is exactly the list the code confirms"
+  - "Given a Proposal that changed while it was being read, when a choice is pressed, then no choice is kept and it opens again"
+  - "Given any page here, then its title, one main heading, regions, labels, link names and error summary make sense to a screen reader without seeing the page, and never pass the proposer's words off as Polyphony's"
+  - "Given the keyboard, when Enter is pressed in a reading form, then nothing is chosen for publishing"
   - "Given a list that was cut off, then the page says what was done, and Finish does the rest without a new code"
   - "Given the page is live on production, when repertoire.approve is called, then it answers how many wait and the page's link, and publishes nothing"
-  - "Your Lessons and Connections share one line of links at the top; Your Motifs joins it with the plug-in page"
+  - "Your Lessons and Connections share one line of links at the top, only in the Owner's view; Your Motifs joins it with the plug-in page"
 security:
   - "Given anyone without an Owner session, when they open any of these paths, then the page is the same fixed sign-in page, whether or not Repertoire is live or anything waits"
   - "Given Proposal text holding HTML, a script, a link, control characters or a fake button, when it is shown, then it is plain text on the proposer's sheet and nothing in it can be pressed or loaded"
   - "Given a cross-site or cross-origin POST, then it is refused and no choice is kept"
   - "Given any of these pages, then it is Cache-Control private, no-store, carries no script, may not be framed, and its forms post only to this site and carry its real origin, in Chromium, Firefox and WebKit"
   - "Given the Owner code field, then it posts to Fermata's own path and Overture never receives the code"
-  - "Given the return from Fermata is reloaded, opened again or prefetched, then nothing happens twice"
+  - "Given the return from Fermata is reloaded, opened again, opened in a second tab, prefetched or asked for with HEAD, then nothing happens twice"
   - "Given Overture's logs, then no cookie, reference, Proposal text or choice appears"
 tasks:
-  - routes, forms and the signed-out page; then reading and choosing; then confirming and the result
+  - routes, forms and the signed-out page; then reading; choosing and moving; confirming; the return and results
   - routes in the table for staging and production; a live check, signed out
   - repertoire.approve answers with the link, and its form is removed
 ---
