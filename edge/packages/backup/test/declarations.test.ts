@@ -40,7 +40,7 @@ describe("Given every Worker that binds a store", () => {
       cadence: "its registry is rebuilt by the probe",
       "mail-capture": "staging's test mail only",
       "motif-antiphon": "held from every deploy; FU-871 adds it before that ends",
-      overture: "its counters reset",
+      overture: "its counters reset, and its Copy of the home Page is made again from Fugue's answer (D-402)",
     };
     expect([...COMPONENTS.map((d) => d.component), ...Object.keys(without)].toSorted()).toEqual((env["WORKERS_WITH_STORES"] as string[]).toSorted());
   });

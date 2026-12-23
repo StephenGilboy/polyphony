@@ -339,7 +339,7 @@ workers_absent() {
     for c in "${STAGING_WORKERS[@]}"; do
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
     done
-    # Fermata's storage, its bound D1 and KV, and Tonic's KV: their real names (FU-450).
+    # Fermata's storage, its bound D1 and KV, and Tonic's and Overture's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # workers_live <tag> [sourced]: each is live on staging with that tag; with
@@ -356,7 +356,7 @@ workers_live() {
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
       {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg")"
     done
-    # Fermata's storage, its bound D1 and KV, and Tonic's KV: their real names (FU-450).
+    # Fermata's storage, its bound D1 and KV, and Tonic's and Overture's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # source_fps: each staging Worker's source fingerprint for this job's values, as JSON.
@@ -395,7 +395,7 @@ hook_routes() {
 }
 # Staging's Access facts as `tofu output -json` gives them (CAD-0002): fixture
 # values, checked for like sentinels where they must be masked. With them,
-# staging's storage ids by component (FER-0004): Fermata's D1 and KV, Tonic's KV.
+# staging's storage ids by component (FER-0004): Fermata's D1 and KV, Tonic's KV, Overture's KV.
 ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
@@ -403,7 +403,8 @@ FUGUE_D1_ID="11111111-2222-4333-8444-66666666f011"
 REPERTOIRE_D1_ID="11111111-2222-4333-8444-77777777e007"
 FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
 TONIC_KV_ID="fedcba9876543210fedcba9876543210"
-STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'","repertoire":"'"$REPERTOIRE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
+OVERTURE_KV_ID="00112233445566778899aabbccddeeff"
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'","repertoire":"'"$REPERTOIRE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","overture":"'"$OVERTURE_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
 # Staging's capture address (INFRA-0007), from the mail_capture_address output.
@@ -461,7 +462,7 @@ production_routes() {
     done
     out+=",$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
     out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
-    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID")"
+    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID")"
     local h='https://example\\.net'
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"],\"scopes_supported\":[\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\",\"scopes_supported\":[\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\",\"offline_access\"]},\"headers\":{\"content-type\":\"application/json\"}}"
@@ -483,9 +484,9 @@ production_routes() {
     printf '%s' "$out"
 }
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, Fugue's and Repertoire's D1 and
-# Tonic's KV (FU-450), and for the seed's batches on Repertoire's D1 (REP-0007 PR 2).
+# Tonic's and Overture's KV (FU-450), and for the seed's batches on Repertoire's D1 (REP-0007 PR 2).
 fermata_storage() {
-    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"method":"POST","url":"/accounts/[^/]+/d1/database/%s/query$","d1Batch":true},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"method":"POST","url":"/accounts/[^/]+/d1/database/%s/query$","d1Batch":true},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -1140,6 +1141,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
     grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
     grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
+    grep -q "\"id\": \"$OVERTURE_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Overture's KV id wasn't filled from staging's storage output"
     # FUG-0011 PR 4: Fugue is released: its migrations run as a deployed Worker's, its D1 id is filled, and it gets its six secrets.
     local fugue_line
     fugue_line="$(grep "motif-fugue: deployed ${SHA_NEW:0:12}; generated " <<<"$out" || true)"
@@ -1481,7 +1483,7 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
     plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
-    given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
+    given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's or Overture's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
     job_env production
     use_fake_pnpm
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
@@ -1490,11 +1492,12 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{},"kv":{},"r2":{},"queues":{}}}' production_outputs
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
-    then_ "the dry run refuses after the digest matches, naming every gap in both Workers at once, and the pre-flight still ran"
+    then_ "the dry run refuses after the digest matches, naming every gap in all three Workers at once, and the pre-flight still ran"
     grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
     grep -q '^dry-run: refused: fermata: env.production.d1_databases\[0\].database_id: ' <<<"$out" || { show "$out"; fail "Fermata's D1 gap isn't named"; }
     grep -q '^dry-run: refused: fermata: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Fermata's KV gap isn't named"; }
     grep -q '^dry-run: refused: motif-tonic: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Tonic's gap isn't named"; }
+    grep -q '^dry-run: refused: overture: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Overture's gap isn't named"; }
     grep -q '^dry-run: cadence: config resolved' <<<"$out" || { show "$out"; fail "Cadence, which fills, isn't listed"; }
     grep -q '^dry-run: fermata: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Fermata isn't listed as having gaps"; }
     grep -q '^dry-run: motif-tonic: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Tonic isn't listed as having gaps"; }

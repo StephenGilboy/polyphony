@@ -25,7 +25,9 @@ const SITE = { description: "A fixture site for the deploy's tests.", examples: 
 const CHAT_CAPS = Object.fromEntries(CALLABLE_CODES.map((c, i) => [c, { requests: 201 + i, tokens: 60001 + i }]));
 const OVERTURE_CHAT = JSON.stringify({ session_seconds: 1802, limits: { message_chars: 2002, history_turns: 12, history_chars: 12002, tool_result_chars: 4002, tool_calls: 3, output_tokens: 1002 }, caps: CHAT_CAPS, per_network: { limit: 19, period: 60 }, per_session: { limit: 9, period: 60 } });
 const OVERTURE_SITEKEY = ["0x4AAAAAAA", "FixtureChat", "key02"].join("");
-const facts = (over = {}) => ({ access: ACCESS, lifetimes: LIFETIMES, liveComponents: LIVE, contentLicence: "CC BY-NC-SA 4.0", licenceHolder: "Robin Fixture", siteName: "Fixture Site", ownerDisplayName: "Robin Fixture", overtureSite: JSON.stringify(SITE), overtureChat: OVERTURE_CHAT, overtureTurnstileSitekey: OVERTURE_SITEKEY, ...over });
+// OVT-0011 PR 4: Overture keeps the home Page's last good answer in its own KV namespace.
+const STORAGE = { d1: {}, kv: { overture: "00112233445566778899aabbccddeeff" } };
+const facts = (over = {}) => ({ access: ACCESS, storage: STORAGE, lifetimes: LIFETIMES, liveComponents: LIVE, contentLicence: "CC BY-NC-SA 4.0", licenceHolder: "Robin Fixture", siteName: "Fixture Site", ownerDisplayName: "Robin Fixture", overtureSite: JSON.stringify(SITE), overtureChat: OVERTURE_CHAT, overtureTurnstileSitekey: OVERTURE_SITEKEY, ...over });
 const overture = () => {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/overture/wrangler.jsonc"), "utf8"));
   assert.ok(parsed.ok);
