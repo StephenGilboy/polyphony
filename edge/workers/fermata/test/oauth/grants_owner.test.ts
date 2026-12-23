@@ -6,7 +6,7 @@
 // shares FER-0007's window, replay store, hourly lockout and alerts; a
 // request without an Owner session, from another site or without a TOTP
 // secret spends none of the Owner's budget. Revoking others: grants_owner_revoke.test.ts.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
@@ -14,9 +14,10 @@ import { insertGrantsSession } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
+import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
 const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
@@ -139,7 +140,7 @@ describe("given the Owner's Grants session, when a valid code is entered", () =>
     const f = fermata();
     const { cookie } = await sessionFor(f, OWNER, realNow() - LIFETIMES.sign_in_link + 2);
     const fresh = newCookie(await step(f, cookie, await codeFor()));
-    await new Promise((r) => setTimeout(r, 2_500));
+    vi.setSystemTime(Date.now() + 2_500);
     expect(await (await page(f, fresh)).text()).not.toContain("Your connections</h1>");
   });
 
