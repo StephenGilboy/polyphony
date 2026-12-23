@@ -10,7 +10,7 @@ describe("given the security headers", () => {
     expect(d.get("default-src")).toBe("'none'");
     expect(d.get("script-src")).toBe("'self'");
     expect(d.get("style-src")).toBe("'self'");
-    expect(d.get("img-src")).toBe("'none'");
+    expect(d.get("img-src")).toBe("'self'");
     expect(d.get("connect-src")).toBe("'none'");
     expect(d.get("base-uri")).toBe("'none'");
     expect(d.get("form-action")).toBe("'none'");
@@ -65,6 +65,7 @@ describe("given the chat page's headers (OVT-0006)", () => {
     expect(d.get("script-src")).toBe("'self' https://challenges.cloudflare.com");
     expect(d.get("frame-src")).toBe("https://challenges.cloudflare.com");
     expect(d.get("connect-src")).toBe("'self'");
+    expect(d.get("img-src")).toBe("'self'");
     for (const k of ["default-src", "style-src", "img-src", "base-uri", "form-action", "frame-ancestors", "require-trusted-types-for", "trusted-types"]) expect(d.get(k), k).toBe(directives(CSP).get(k));
     expect(CHAT_CSP).not.toMatch(/unsafe-|data:|blob:|\*|http:/);
   });
