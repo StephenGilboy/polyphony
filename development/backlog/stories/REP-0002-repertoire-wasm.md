@@ -3,6 +3,7 @@ id: REP-0002
 context: Library
 epic: REP
 title: repertoire-wasm and the TS binding the Worker uses
+status: done
 type: domain
 wave: null   # after REP-0001
 branch: story/REP-0002-repertoire-wasm

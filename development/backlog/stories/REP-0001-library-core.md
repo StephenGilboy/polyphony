@@ -3,6 +3,7 @@ id: REP-0001
 context: Library
 epic: REP
 title: Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing
+status: done
 type: domain
 wave: null   # may start before the launch (Owner, 2026-12-16); nothing in it deploys
 branch: story/REP-0001-library-core

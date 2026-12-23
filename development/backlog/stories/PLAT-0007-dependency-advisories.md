@@ -3,6 +3,7 @@ id: PLAT-0007
 context: Platform
 epic: PLAT
 title: Dependency advisories fail the gate
+status: done
 type: platform
 wave: null   # after ACC-0001
 branch: story/PLAT-0007-dependency-advisories

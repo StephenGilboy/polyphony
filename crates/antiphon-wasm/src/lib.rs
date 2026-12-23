@@ -199,6 +199,33 @@ pub fn in_effect(stored: &str, triage: Option<String>, correction: Option<String
     ))
 }
 
+/// A Stored Message's row in the Owner's inbox, without the request, the Answers or the Reply contact (`InboxEntry`).
+#[wasm_bindgen]
+pub fn inbox_entry(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
+    answer(owner::inbox_entry(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message in full, for the Owner (`OwnerView`). `vocabulary` is the
+/// version whose form it was answered on.
+#[wasm_bindgen]
+pub fn owner_view(
+    vocabulary: &str,
+    stored: &str,
+    triage: Option<String>,
+    correction: Option<String>,
+) -> String {
+    answer(owner::owner_view(
+        vocabulary,
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
 /// A verified sender's `Standing` from the Owner's `Mark` and their handled Messages.
 #[wasm_bindgen]
 pub fn standing(mark: &str, handled: bool) -> String {

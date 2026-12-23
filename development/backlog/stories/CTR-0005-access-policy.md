@@ -3,6 +3,7 @@ id: CTR-0005
 context: Contract
 epic: CTR
 title: Counterpoint access policy - Public and Private scopes, grantable Scopes, the Owner and Subject derivation
+status: done
 type: security
 wave: 6
 branch: story/CTR-0005-access-policy

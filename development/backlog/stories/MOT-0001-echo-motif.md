@@ -3,6 +3,7 @@ id: MOT-0001
 context: Motif
 epic: CAD
 title: Echo - the "Hello, World!" Motif and Motif template
+status: done
 type: edge
 wave: 6
 branch: story/MOT-0001-echo

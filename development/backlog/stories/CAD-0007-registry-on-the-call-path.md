@@ -3,6 +3,7 @@ id: CAD-0007
 context: Gateway
 epic: CAD
 title: Registry on the call path - fail fast and skip a failing manifest
+status: done
 type: edge
 wave: null   # after CAD-0006
 branch: story/CAD-0007-registry-call-path

@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@polyphony/access-gate": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*",
     "postal-mime": "4.2.1"

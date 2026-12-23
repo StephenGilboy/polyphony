@@ -3,6 +3,7 @@ id: INFRA-0007
 context: Platform
 epic: INFRA
 title: Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access
+status: done
 type: security
 wave: null   # before FER-0003's live sign-in replay (FU-463); after OPS-0003 and FER-0004
 branch: story/INFRA-0007-staging-mail-capture

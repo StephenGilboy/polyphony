@@ -1,7 +1,7 @@
 ---
 id: FU-777
 picked_up_by: "FUG-0011"
-status: "open: FUG-0011 PR 1 (D-388 seed: the rotation step) and PRs 2/3 (CADENCE_ISSUER, CADENCE_VERIFYING_KEYS row)"
+status: "done (FUG-0011: D-388's seed with `--rotate claims`, `CADENCE_ISSUER` per environment and the `CADENCE_VERIFYING_KEYS` row)"
 release: FUG-0011
 ---
 

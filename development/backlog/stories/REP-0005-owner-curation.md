@@ -3,6 +3,7 @@ id: REP-0005
 context: Library
 epic: REP
 title: The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import
+status: done
 type: edge
 wave: null   # after REP-0003 and CTR-0010 (Owner-only first version, 2026-12-20)
 branch: story/REP-0005-owner-curation

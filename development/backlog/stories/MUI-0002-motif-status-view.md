@@ -3,6 +3,7 @@ id: MUI-0002
 context: Gateway
 epic: MUI
 title: The Motif status view
+status: parked
 type: edge
 wave: null   # parked (D-434); after MUI-0001 and CAD-0008
 branch: story/MUI-0002-status-view

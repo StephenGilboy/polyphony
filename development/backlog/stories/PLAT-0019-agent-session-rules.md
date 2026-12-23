@@ -3,6 +3,7 @@ id: PLAT-0019
 context: Platform
 epic: PLAT
 title: Agent sessions have one job, reviews run fresh, and long sessions hand off
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0019-agent-session-rules

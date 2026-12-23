@@ -12,6 +12,7 @@ confirm_request: vocabulary message sender nonce
 correct: vocabulary stored previous change
 flood_step: state notify
 in_effect: stored triage correction
+inbox_entry: stored triage correction
 intake: vocabulary partial
 limits:
 marked_sender: stored
@@ -19,6 +20,7 @@ my_message: stored caller
 notify: vocabulary stored triage reference state notify
 oversized: entry argument
 owner_email: vocabulary stored triage reference
+owner_view: vocabulary stored triage correction
 public_categories: vocabulary
 retention: stored triage
 standing: mark

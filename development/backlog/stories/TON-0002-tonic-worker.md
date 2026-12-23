@@ -3,6 +3,7 @@ id: TON-0002
 context: Profile
 epic: TON
 title: Tonic Worker - verified Tool calls over the current signed Profile version
+status: done
 type: edge
 wave: null   # after TON-0001 and CTR-0003
 branch: story/TON-0002-worker
