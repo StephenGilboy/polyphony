@@ -764,6 +764,8 @@ export function start(doc, win, clock) {
     if (widget === null) {
       widget = ts.render(box, {
         sitekey,
+        // The action production's check requires (CHAT_TURNSTILE_ACTION): without it every real pass is refused (FU-893).
+        action: "chat",
         execution: "execute",
         appearance: "interaction-only",
         callback: (/** @type {string} */ t) => settle(t),
