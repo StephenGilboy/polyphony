@@ -43,6 +43,7 @@ export const PROBLEMS = [
   "owner_grant_read_failed",
   "owner_grant_release_failed",
   "owner_grant_locked",
+  "refresh_grant_read_failed",
   "refresh_record_failed",
   "refresh_retire_failed",
   "refresh_reuse_check_failed",
@@ -51,6 +52,7 @@ export const PROBLEMS = [
   "sign_in_mail_failed",
   "sign_in_store_failed",
   "subject_record_failed",
+  "token_request_failed",
 ] as const;
 
 /** Lines for what Fermata refused or did on purpose. */
