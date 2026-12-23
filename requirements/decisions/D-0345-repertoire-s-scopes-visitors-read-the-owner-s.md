@@ -23,3 +23,4 @@ group: "2026-12-13 Repertoire"
 *Why:* readers get the whole published library; the only path to public text runs through the Owner's second factor and the Owner's own reading of the exact words.
 *Alternatives:* a separate agent Subject kind with its own grantable Scopes (cleaner, but a change to Fermata and D-10 for one Motif; FU-713 if a second Motif wants it); Visitors' agents proposing in v1 (the largest poisoning and moderation surface, for a library that has no readers yet; FU-708); auto-publish after a reviewer agent approves (puts words under the Owner's name without the Owner).
 *Amended 2026-12-22 by D-401:* `repertoire.proposals` names known Themes only and counts new ones.
+*Amended 2026-12-23 by D-450:* `repertoire.proposals` and `repertoire.import` say that a Source label is new and don't show it until it is published.
