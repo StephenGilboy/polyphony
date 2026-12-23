@@ -30,6 +30,7 @@ acceptance:
 security:
   - "Given a Tool that is not on the list, when Overture asks for it, then it is refused before any Motif is contacted"
   - "Given the Tool that carries out a Confirmation, when it is called over /mcp with every Scope, then it is refused: only claims made for a used Confirmation reach it"
+  - "Given a token request naming a Page Scope, the Owner's included, then it is neither offered nor granted"
   - "Given no session, a refused one, or Fermata not answering, then no Motif is contacted and the answers are the same"
   - "Given Lockdown on or unknown, then no Motif is contacted"
   - "Given a call for the Owner's page, then its claims say so, so a Motif and the logs tell it from the Owner's agents, a Visitor and the public page read"
@@ -46,7 +47,7 @@ The site's own pages can read and change the Owner's things for a signed-in Owne
 ## Notes
 - D-386 and OVT-0013 say the Owner's pages are reads only. This story is where writes from a page are allowed, so its plan adds a PROPOSED decision amending D-386.
 - CTR-0011 (claims for one call, in plan review on 2026-12-23) should land first: the claims then name the Tool and cover the digest. Add it to `depends_on` once its story is on `main`.
-- A kind of Confirmation and its Tools join the list in the story that needs them. REP-0015's are the first; the plug-in Motif page's follow.
+- The list starts with REP-0015's Tools, which nothing answers until that story. The plug-in Motif page's kind and Tools join in their own story.
 
 ## Out of scope
 The Owner's view of composed pages (OVT-0013). Any page (OVT-0015).

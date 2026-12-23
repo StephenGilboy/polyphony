@@ -16,6 +16,11 @@ paths:
   - development/scripts/deploy/**
   - development/scripts/tests/**
   - infra/**
+  - edge/packages/testkit/**
+  - edge/workers/motif-repertoire/**
+  - edge/packages/repertoire/**
+  - crates/repertoire-core/**
+  - crates/repertoire-wasm/**
   - development/live/**
   - development/threat-model.md
   - development/review/abuse-cases.md
@@ -35,31 +40,34 @@ acceptance:
   - "Given the choices were carried out, then the page says how many were published and turned down, and names each that changed and is still open"
   - "Given nothing waits, then the page says 'Nothing to review.' and how many Lessons are published"
   - "Given Repertoire doesn't answer, then the page says so and keeps its links; choices already made are not lost"
+  - "Given a list that was cut off, then the page says what was done, and Finish does the rest without a new code"
+  - "Given the page is live on production, when repertoire.approve is called, then it answers how many wait and the page's link, and publishes nothing"
   - "Your Lessons and Connections share one line of links at the top; Your Motifs joins it with the plug-in page"
 security:
   - "Given anyone without an Owner session, when they open any of these paths, then the page is the same fixed sign-in page, whether or not Repertoire is live or anything waits"
   - "Given Proposal text holding HTML, a script, a link, control characters or a fake button, when it is shown, then it is plain text on the proposer's sheet and nothing in it can be pressed or loaded"
-  - "Given a cross-site or cross-origin POST, then it is refused and no choice is kept"
+  - "Given a cross-site or cross-origin POST, then it is refused and no choice is kept, and a form on this page sends its real origin"
   - "Given any of these pages, then it is Cache-Control private, no-store, carries no script, may not be framed, and its forms post only to this site"
   - "Given the Owner code field, then it posts to Fermata's own path and Overture never receives the code"
   - "Given the return from Fermata is reloaded, opened again or prefetched, then nothing happens twice"
   - "Given Overture's logs, then no cookie, reference, Proposal text or choice appears"
 tasks:
   - routes, forms and the signed-out page; then reading and choosing; then confirming and the result
-  - routes in the table for staging and production; a live check with nothing waiting
+  - routes in the table for staging and production; a live check, signed out
+  - repertoire.approve answers with the link, and its form is removed
 ---
 
 ## Intent
 The Owner opens one page, reads each proposed Lesson in full, decides, and confirms once. It is a page to read on, not a form to squeeze a text into (FU-892).
 
 ## Notes
-**Waiting for the Owner's pick** on the design board of 2026-12-23 (six choices; REP-0015's Notes say what each changes). The lines above follow the recommendation. No plan is written until the pick.
+**The Owner picked on 2026-12-23** (design board): REP-0015's Notes list the six choices. One code confirms the whole list.
 
 - Every page is Overture's (D-381). The confirm page after a wrong code and the Connections page are Fermata's (D-87), in the same look.
 - No JavaScript: each button is a form, so choices are kept on the server and survive a closed tab.
 - Links in Evidence show as host and path, in plain text.
 - A link opened from Claude Code should carry the Strict cookie, and one opened from another website won't. The signed-out page therefore also links to itself ("Already signed in? Continue"), which does carry it. A person checks this on staging in Safari and Chrome.
-- The path in the design is `/your/lessons`; the plan settles the names and how the routes are added.
+- The paths sit under `/your/`, a new prefix row.
 - Accessibility automation is paused (D-354, FU-724). The page is plain HTML with labels, headings and focus order from the start.
 
 ## Out of scope
