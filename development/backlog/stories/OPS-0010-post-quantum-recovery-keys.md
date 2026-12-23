@@ -33,6 +33,7 @@ security:
   - "Given a recipient of the older kind, alone or beside a new one, when a deploy or a Worker reads it, then it is refused and nothing is sealed"
   - "Given a new recovery key, when the older key is known, then nothing about the new key, its public half or the signing root can be worked out from it"
   - "Given any refusal or log line of the bootstrap's step, when it is read, then it holds no recovery key, old or new"
+  - "Given the bootstrap can still replace older keys, when the backup Worker is allowed in production, then the gate fails"
   - "Given a copy signed under the replaced signing root, when it is judged, then it is refused"
 tasks:
   - "One PR: the key format, the bootstrap's replacement, the two refusals, the size check, runbooks"
