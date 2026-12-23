@@ -24,6 +24,8 @@ export function planWranglerCall(
       env: "staging" | "production";
       args: string[];
       configPath: string;
+      command: string;
+      holds: "upload" | "secrets" | undefined;
       hosts: Hosts;
       access: AccessFacts | undefined;
       ownerSubjectId: string;

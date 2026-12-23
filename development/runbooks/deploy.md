@@ -51,7 +51,7 @@ In the same step as the pre-flight (both run, so one run names every gap of both
 - It bundles each Worker that fills with `wrangler deploy --dry-run` through the guard (nothing is uploaded).
 - It plans each Worker's generated secrets against the secret names it already has (values are made and dropped at once; only names are printed).
 
-The run's summary gets a "Production dry run" block: per Worker, `config resolved` (or `config has gaps (named below)` when it didn't fill or bundle) and the generated secrets it would write, by name (`generated secrets not planned (gaps below)` when the secrets manifest refused). The summary and the dry run's own lines are names only; `wrangler deploy --dry-run` still prints its own bindings table, var values included, to the job log, as the real deploy step does a minute later. A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
+The run's summary gets a "Production dry run" block: per Worker, `config resolved` (or `config has gaps (named below)` when it didn't fill or bundle) and the generated secrets it would write, by name (`generated secrets not planned (gaps below)` when the secrets manifest refused). The summary and the dry run's own lines are names only, and Wrangler is given stand-ins for every filled value that isn't public (D-428). A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
 
 ### The dry run before the approval (PLAT-0021 PR 3, D-373)
 
@@ -76,6 +76,21 @@ Prevent self-review stops Stephen approving a run he started (a direct push, a m
 A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging) and says so; the list must name only Workers that exist, or the deploy stops.
 
 Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage, secrets or config don't exist yet: today Antiphon (Fugue left the list in FUG-0011 PR 4, see "Fugue's release" below). The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
+
+## When an upload fails
+
+The deploy doesn't show Wrangler's own text about an upload or a stored secret, because an error can repeat a private setting (D-428). The guard's lines say what is known: the Worker, the exit status, and a cause.
+
+1. **"The Worker's dry run fails too":** the build is broken. The error is in the log just above, in full. Fix it in a PR.
+2. **A cause with Cloudflare's code:** do what the sentence says. The code is on Cloudflare's [errors page](https://developers.cloudflare.com/workers/observability/errors/), or it is a refused API token.
+3. **"The cause isn't on the guard's list":**
+   1. Re-run the failed job once. Cloudflare's own faults often pass; look at [its status page](https://www.cloudflarestatus.com/) too.
+   2. If it fails again, compare the Worker's `wrangler.jsonc` with its last good deploy: a new binding, route, cron or compatibility date is the usual cause.
+   3. In the Cloudflare dashboard, look at the Worker's deployments and the account's audit log. A refused upload may leave nothing there.
+   4. To read Wrangler's own error, the Owner runs the same upload to staging from their own machine, through a local copy of the guard changed to print it. Never do that in a workflow, and don't paste the text into an issue or a PR without checking it for settings.
+   5. Add the cause to the guard's list (`development/scripts/environments/README.md`, "What it prints"), so the next run names it.
+
+**Don't assume that nothing changed.** `wrangler deploy` uploads the Worker, releases it, then sets its routes and schedules, and it can stop at any of them. Look at the Worker's deployments in the dashboard before deciding. Running the job again is safe, but it skips a Worker whose live version is already tagged with this commit. If the log then says `already tagged` for the Worker that failed, its routes or schedules may be the part that is missing: merge the fix, or any other commit, and that run sets them. A failed `secret bulk` may have stored some of its secrets; the next run writes what is missing.
 
 ## D1 migrations, prepared storage and Fermata (FER-0004)
 
