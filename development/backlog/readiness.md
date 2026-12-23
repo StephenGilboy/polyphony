@@ -97,7 +97,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
-| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0008, OVT-0010 and CAD-0011 merged |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0010 and CAD-0011 merged |
 | unplaced | FUG-0011 Fugue on staging and production, Owner publishing first, readers' Responses closed in production | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
 | unplaced | FUG-0012 Cadence's PublicChat method for Fugue - the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
@@ -138,7 +138,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003 and REP-0007 merged |
 | unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, CAD-0012, FUG-0011, CAD-0005 and OPS-0003 merged |
 | unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 merged |
-| unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008, REP-0004 and REP-0013 merged |
+| unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008 and REP-0004 merged |
 | unplaced | REP-0010 Repertoire on production with an empty library | REP-0007 merged |
 | unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged |
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged |
