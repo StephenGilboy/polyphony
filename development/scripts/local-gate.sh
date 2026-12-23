@@ -36,7 +36,7 @@ case "${1:-}" in
     --status) exec python3 -I "$LIB" status --root "$ROOT" ;;
     --last) exec python3 -I "$LIB" last --root "$ROOT" ;;
     -h | --help)
-        sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --full) full=1 && shift ;;
