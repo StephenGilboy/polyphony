@@ -3,6 +3,7 @@ id: PLAT-0022
 context: Platform
 epic: PLAT
 title: Plans check proportion and empty states, and a release lists every follow-up tied to it
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0022-release-checks-in-plans

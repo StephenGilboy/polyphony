@@ -3,6 +3,7 @@ id: PLAT-0015
 context: Platform
 epic: PLAT
 title: The merge lane takes a caught-up stacked PR when its content is exactly what was reviewed
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0015-stacked-prs-merge-by-content

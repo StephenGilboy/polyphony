@@ -3,6 +3,7 @@ id: OVT-0009
 context: Site
 epic: OVT
 title: Privacy notice and terms of use, generated from the same config the code enforces
+status: done
 type: edge
 wave: null   # after OVT-0001
 branch: story/OVT-0009-privacy-and-terms

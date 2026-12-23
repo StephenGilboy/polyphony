@@ -3,6 +3,7 @@ id: ACC-0001
 context: Platform
 epic: ACC
 title: The a11y testkit and the gate's a11y step - axe matrix, keyboard walk, reflow, targets, motion, contrast table
+status: done
 type: platform
 wave: 2   # can start now: PLAT-0002 has merged
 branch: story/ACC-0001-a11y-testkit

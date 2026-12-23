@@ -3,6 +3,7 @@ id: FER-0002
 context: Access
 epic: FER
 title: Fermata storage - Subjects, last-used and the Audit log in D1
+status: done
 type: security
 wave: 8
 branch: story/FER-0002-fermata-storage

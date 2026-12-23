@@ -3,6 +3,7 @@ id: PLAT-0012
 context: Platform
 epic: PLAT
 title: One merge lane - a steward merges labelled PRs in order and keeps main green
+status: done
 type: platform
 wave: 8
 branch: story/PLAT-0012-merge-lane

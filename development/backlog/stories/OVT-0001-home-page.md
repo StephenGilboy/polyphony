@@ -3,6 +3,7 @@ id: OVT-0001
 context: Site
 epic: OVT
 title: Overture Worker, the home page and Markdown twins
+status: done
 type: edge
 wave: null   # after INFRA-0001 and INFRA-0003
 branch: story/OVT-0001-home
