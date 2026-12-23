@@ -39,7 +39,7 @@ tasks:
 The Owner sees the site as he can use it, private parts included, without Overture ever holding a token or a claim, and without any visitor being able to tell the Owner's parts exist (D-386).
 
 ## Notes
-Stephen picked this as the next step on 2026-12-19 (D-386, OQ-24 closed). On 2026-12-23 its Fermata half (the session, its sign-out and Lockdown) moved to FER-0013, which this story now depends on; the security lines stay here as checks on the pages. Visitors signed in on the web stay FU-798.
+Stephen picked this as the next step on 2026-12-19 (D-386, OQ-24 closed). On 2026-12-23 its Fermata half (the session, its sign-out and Lockdown) moved to FER-0013, which this story now depends on. CAD-0014 is a dependency only for Cadence's binding to Fermata's `OwnerPages`; this story uses none of its writes; the security lines stay here as checks on the pages. Visitors signed in on the web stay FU-798.
 
 ## Out of scope
 Visitors signed in on the web (FU-798). Draft previews (FU-797).

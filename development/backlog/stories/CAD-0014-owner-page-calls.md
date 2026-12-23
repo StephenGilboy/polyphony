@@ -25,6 +25,8 @@ acceptance:
   - "Given a live Owner session, when Overture asks for a listed Owner page call, then Cadence calls that one Tool with claims for the Owner that carry only the Scope it needs, and answers its result"
   - "Given an Owner page call that opens a Confirmation, when the Motif answers what is to be confirmed, then Cadence opens it with Fermata from the Motif's own digest and counts, never from anything Overture sent"
   - "Given a confirmed Confirmation, when Overture hands over its reference, then Cadence uses it once and calls the Tool its kind names, with its digest"
+  - "Given a Motif that can't be called, or Lockdown, when Overture hands over a confirmed reference, then the Confirmation is not used up"
+  - "Given a list was carried out, when Overture asks for the last result, then the session alone is enough"
   - "Given a Motif that is Offline, Disabled or slow, when an Owner page call is made, then the answer says which, within the page's deadline"
   - "Given a write that runs past the deadline, then it finishes and the answer says to check before trying again (CAD-0013)"
 security:
@@ -42,7 +44,7 @@ tasks:
 ---
 
 ## Intent
-The site's own pages can read and change the Owner's things for a signed-in Owner, and nothing a page, a browser or a taken-over Overture sends can widen that to another Tool, another person or something that wasn't confirmed.
+The site's own pages can read and change the Owner's things for a signed-in Owner, and nothing a page, a browser or a taken-over Overture sends can widen that to another Tool or another person, or publish without a fresh Owner code.
 
 ## Notes
 - D-386 and OVT-0013 say the Owner's pages are reads only. This story is where writes from a page are allowed, so its plan adds a PROPOSED decision amending D-386.

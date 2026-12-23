@@ -18,6 +18,8 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/fermata/**
   - edge/workers/cadence/test/**
+  - edge/workers/overture/src/domain/legal/**
+  - edge/workers/overture/test/**
   - development/scripts/deploy/**
   - development/scripts/environments/**
   - development/scripts/repo-settings/**
@@ -43,10 +45,16 @@ acceptance:
   - "Given an open Confirmation, when a valid Owner code is posted for it from any page on this site, then it is confirmed and the browser goes to that kind's fixed return path"
   - "Given a confirmed Confirmation, when Cadence uses it, then Fermata answers its kind and digest exactly once"
   - "Given the Owner signs out, then the Owner session, its Confirmations and the Grants session in that browser all end"
+  - "Given the Grants session has ended and the Owner session has not, when the Owner opens the Grants page, then it still offers to sign out"
+  - "Given a verified Grants session with no live Owner session, such as after a code entered during Lockdown, when Lockdown is off, then the page offers the code step again and a fresh code starts one"
+  - "Given the session's life is not set, when anything is deployed, then the deploy runs and names the setting, and no Owner session starts"
+  - "Given the privacy page, then it names the Owner session's cookie and records and how long they last"
   - "Given no Owner session was ever started, when the Owner opens a Confirmation's page, then it says 'You are not signed in here.' and links to the sign-in page"
 security:
   - "Given the Owner session cookie sent to /mcp as a cookie or a bearer token, then it is refused: it is never a Grant"
   - "Given a forged, altered, expired or signed-out cookie, when it is resolved, then the answer is the same single refusal"
+  - "Given an Owner session unused for an hour, when it is resolved, then it is refused, and no use ever moves its final end"
+  - "Given the Owner session cookie, then it has no Max-Age or Expires, so it ends with the browser"
   - "Given a live Owner session and no code, when a Confirmation is used before it is confirmed, then it is refused"
   - "Given a code confirmed for one digest, when anything else is asked with it, then Fermata only ever answers the digest it was opened with"
   - "Given a used, expired or replaced Confirmation, when it is posted to or used again, then it is refused"
@@ -54,7 +62,7 @@ security:
   - "Given wrong codes on Confirmations, when they are entered, then they share the one hourly budget and lockout of every Owner code, and a lockout ends the Confirmation"
   - "Given Lockdown turns on, by the button or from the terminal, then every Owner session and Confirmation made before it never works again, also after the clear, and none starts while it is on"
   - "Given a new authenticator is confirmed, then every Owner session but the one in that browser ends, with its Confirmations"
-  - "Given a cross-site POST to the confirm route, then it is refused and no code is counted"
+  - "Given a cross-site POST to the confirm route, then it is refused and no code is counted; a null Origin counts as cross-site"
   - "Given a Visitor's Grants session, then no Owner session can start from it"
   - "Given Fermata's storage can't answer, when a session is resolved or a Confirmation used, then it is refused"
   - "Given a D1 export, when someone reads it, then no session id or Confirmation reference in it can be used"

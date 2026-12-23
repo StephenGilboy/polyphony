@@ -29,6 +29,7 @@ acceptance:
   - "Given kept choices, when the Owner asks to confirm them, then Repertoire fixes the list and answers its digest and counts"
   - "Given a used Confirmation for that digest, when Repertoire carries it out, then every listed Proposal is published or closed, and each one that changed since it was shown is left open and named"
   - "Given a confirmed list that was cut off, when it is continued, then only what is left is done, with no new code"
+  - "Given a list was carried out, when the page asks for the last result with only the session, then it is the same answer again, also after a reload or a lost answer"
   - "Given no open Proposals, when the page asks for the pile, then it is empty and says how many Lessons are published"
 security:
   - "Given a flagged Proposal, when a choice to publish it comes without the security tick, then it is refused"
