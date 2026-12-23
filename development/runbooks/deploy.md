@@ -270,7 +270,8 @@ Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <de
 - "production: 429" or "503": usually a limit or an outage, but Cadence can also answer these after it has taken a token. Run the nightly again; if it repeats, find out from Cadence's logs which it was.
 - "production: 302" or another 3xx: not Cadence's answer. The variable probably holds staging's host, where Access redirects.
 - "production wasn't asked": no Sign-in mail arrived, usually because the hour's mails were spent. Run the nightly again an hour later.
-- Anything else: production didn't answer as Cadence does. Look at production first.
+- The detail starts "not reached", or names no answer from production: the staging part of the check failed, and production may or may not have been asked. Fix that and run the nightly again.
+- Anything else about production: it didn't answer as Cadence does. Look at production first.
 
 A pass has one limit: until FU-880 is merged, a production Fermata that can't read its storage gets the same 401.
 
