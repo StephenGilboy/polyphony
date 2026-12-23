@@ -18,10 +18,10 @@ paths:
   - development/threat-model.md
   - GLOSSARY.md
 depends_on: [FER-0004, FER-0007, FER-0014]
-decisions: [D-10, D-34, D-195, D-345, D-357, D-379]
+decisions: [D-10, D-34, D-195, D-345, D-357, D-379, D-449]
 blocked_by_oq: []
 acceptance:
-  - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then the page asks whether any of his agents will use the app. \"Yes, even if I use it too\" comes first and \"No, only me\" second, each answer lists the Scopes it gives, and the page starts with the answer the Owner picked on the design board (or with none)"
+  - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then the page asks whether any of his agents will use the app. \"Yes, even if I use it too\" comes first and \"No, only me\" second, each answer lists the Scopes it gives, and neither answer is selected when the page opens"
   - "Given the Owner answered yes and approved, then the Grant is held for his code, and once released it holds exactly repertoire:read, repertoire:shelf and repertoire:propose, whatever the app asked for"
   - "Given the \"No, only me\" answer, then the page says that anything that uses the app gets everything listed, and that it can publish when a listed Scope can; and when the Owner chooses it, the request goes on exactly as it does today"
   - "Given an approval arrives with no answer, whatever the page started with, then the page comes back with an error that names the question, the Sign-in link still works, and nothing is held or granted"
@@ -55,7 +55,7 @@ A connector on claude.ai can't say which Scopes it wants, so the Owner has no wa
 ## Notes
 - From REP-0008's plan, step 3. Picks up FU-326. REP-0008's PR 2 tries it with a real connector.
 - The set is D-345's Agent Grant. Changing it is a decision.
-- The Owner picks the page's starting answer on a design board before PR 2 is built. Every line above holds for each of the three.
+- The Owner picked the page's start on the design board on 2026-12-23: no answer selected (option A, D-449).
 - FU-326 also asked for choosing any Private Scope on the page. That part is dropped, not done: nobody needs it today.
 
 ## Out of scope
