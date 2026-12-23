@@ -820,7 +820,7 @@ expect_row() {
     [[ "$got" == "$3" ]] || { show "$got"; fail "expected: $3"; }
 }
 
-given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_and_what_is_withdrawn() {
+given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_parked_or_withdrawn() {
     local b v
     given "a story with status: done, one with status: withdrawn and one with none"
     when "--write runs"
@@ -830,12 +830,17 @@ given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_and
     expect_row "$b" TST-0001 "| 0 | TST-0001 First story | now | yes |"
     expect_row "$b" TST-0003 "| 1 | TST-0003 Third story | TST-0001 and TST-0009 (not yet written) merged | no |"
     [[ "$(row "$b" TST-0004)" == *"| withdrawn |" ]] || fail "TST-0004 isn't shown as withdrawn"
+    given "a story with status: parked that waits on an open question"
+    then_ "the column says parked, so it doesn't look ready to build, and the question is still named"
+    b="$(backlog parked)"
+    replace_in "$b/$STORIES/TST-0002-second.md" $'\ntype: ' $'\nstatus: parked\ntype: '
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged; OQ-01 open | parked |"
     given "a status that is neither, misspelt, empty text or a list"
     then_ "the lint refuses it, so a story is never silently shown as not done"
     for v in open Done true '""' '[done]'; do
         b="$(backlog badstatus)"
         replace_in "$b/$STORIES/TST-0001-first.md" "status: done" "status: $v"
-        expect_finding "$b" "^$STORIES/TST-0001-first\.md: bad-value: status must be one of done, withdrawn"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: bad-value: status must be one of done, parked, withdrawn"
     done
 }
 
@@ -938,7 +943,7 @@ scenarios=(
     given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared
     given_pairs_of_globs_when_the_overlap_check_compares_them_then_it_finds_every_shared_path
     given_the_backlog_when_writing_the_table_then_readiness_shows_each_story_and_what_must_merge_first
-    given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_and_what_is_withdrawn
+    given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_parked_or_withdrawn
     given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinished_stories_are_named
     given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage
     given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale
