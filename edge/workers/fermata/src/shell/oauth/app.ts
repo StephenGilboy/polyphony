@@ -38,7 +38,7 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       // FER-0009 (D-360): while Lockdown is on, or can't be read, nothing that issues runs.
       const gated = gatedRequest(route);
       if (gated !== null) {
-        const refused = await lockdownGate(gated, env, env["DB"] as D1Database, s.fermata.log);
+        const refused = await lockdownGate(request, gated, env, env["DB"] as D1Database, s.fermata.log);
         if (refused !== null) return refused;
       }
       const server = await serverFor(env);

@@ -4,7 +4,7 @@
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { MAX_CHARS, makeAuditEntry } from "../../src/domain/audit/audit.ts";
 import { MAX_TOKEN_REQUEST_BYTES } from "../../src/domain/oauth/index.ts";
 import { LIVE_TONIC_ONLY, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
@@ -276,7 +276,7 @@ describe("security: Client labels", () => {
     expect((await auditFor(grantOf(tokens.access_token)))[0]?.["client_name"]).toBe("<script>alert(1)</script>");
   });
 
-  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined]])(
+  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined], ["only spaces", "\u00a0 \u3000"], ["only characters drawn as nothing", "\u2800\u{1d159}"], ["only an object replacement character and spaces", " \ufffc\u3000"], ["on two lines", "Fixture Client\u2028Checked"]])(
     "given a client name that is %s, then it is refused before sign-in, locally, echoing nothing",
     async (_why, name) => {
       const f = fermataFor();
@@ -295,6 +295,44 @@ describe("security: Client labels", () => {
       expect(calls(f)).toEqual([]);
     },
   );
+});
+
+describe("security: apps that already have a blank name", () => {
+  /** Renames a registered client in the library's own record, as if it had registered before the rule. */
+  async function rename(f: ReturnType<typeof fermataFor>, clientId: string, name: string) {
+    const record = JSON.parse(String(await f.kv.get(`client:${clientId}`))) as Record<string, unknown>;
+    expect(record["clientName"]).toBe("Fixture Client");
+    await f.kv.put(`client:${clientId}`, JSON.stringify({ ...record, clientName: name }));
+  }
+
+  it("given one with a Grant, when it refreshes, then it keeps working, and when it asks for access again, then it is refused before sign-in", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    await rename(f, clientId, " \u2800 ");
+    expect((await f.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(200);
+    const before = calls(f).length;
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge: (await pkce()).challenge });
+    expect(r.status).toBe(400);
+    expect(r.headers.get("location")).toBeNull();
+    expect(calls(f)).toHaveLength(before);
+  });
+
+  it.each(["\u2800", "\ufffc", "Fixture\u2029Client"])("given a Client ID Metadata Document whose name is blank or on two lines (%j), then it is refused before sign-in", async (name) => {
+    const id = "https://client.example.test/blank.json";
+    stubCimd({ [id]: () => cimdDoc(id, { client_name: name }) });
+    const f = fermataFor();
+    const r = await f.client.authorize({ clientId: id, redirectUri: TEST_REDIRECT_URI, challenge: (await pkce()).challenge });
+    expect(r.status).toBe(400);
+    expect(calls(f)).toEqual([]);
+  });
+
+  it("given a Grant recorded under a blank name, or one on two lines, then the Audit log still takes the entry that ends it", () => {
+    const entry = { event: "revoked", subjectId: identityOf("staging").ownerSubjectId, grantId: "grant-1", client: { id: "client-1", name: " " }, scopes: "echo:read" };
+    expect(makeAuditEntry(entry).ok).toBe(true);
+    expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "\ufffc" } }).ok).toBe(true);
+    expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "Fixture\u2028Client" } }).ok).toBe(true);
+  });
 });
 
 describe("security: exact redirect URIs", () => {

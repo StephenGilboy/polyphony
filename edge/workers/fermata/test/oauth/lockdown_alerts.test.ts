@@ -9,6 +9,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
+import { lockdownMail } from "../../src/domain/lockdown/alert.ts";
 import { revokeAll } from "../../src/shell/lockdown/revoke_all.ts";
 import { fermataLog } from "../../src/shell/oauth/log.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
@@ -66,8 +67,8 @@ describe("given the Owner presses the panic button, then clears it", () => {
     expect((await switchTo(f, cookie, "off", await totpAt(0))).status).toBe(303);
     const sent = lockdownMails(f);
     expect(sent.map((m) => m.to)).toEqual([OWNER_EMAIL, OWNER_EMAIL]);
-    expect(sent[0]?.subject).toContain("Lockdown is on");
-    expect(sent[1]?.subject).toContain("Lockdown is off");
+    expect(sent[0]?.subject).toBe("Lockdown was turned on for Example Site (staging)");
+    expect(sent[1]?.subject).toBe("Lockdown was turned off for Example Site (staging)");
     expect(sent[0]?.text).toContain("from the Owner's Grants page");
     expect(await alerted()).toEqual([true, true]);
   });
@@ -81,6 +82,19 @@ describe("given the Owner presses the panic button, then clears it", () => {
   });
 });
 
+describe("FU-980: given a Lockdown switched on or off, from the web or the terminal", () => {
+  it("then its mail names the environment it came from, in the subject and the text, and never the other", () => {
+    for (const state of ["on", "off"] as const)
+      for (const via of ["web", "cli"] as const)
+        for (const [environment, other] of [["staging", "production"], ["production", "staging"]] as const) {
+          const m = lockdownMail({ to: OWNER_EMAIL, from: "sign-in@example.test", siteName: "Example Site", environment, alert: { state, via, at: 1_797_000_000 } });
+          expect(m.subject).toContain(`Example Site (${environment})`);
+          expect(m.text).toContain(`Example Site (${environment})`);
+          expect(`${m.subject}${m.text}`).not.toContain(other);
+        }
+  });
+});
+
 describe("given a Lockdown row from the terminal (lockdown.sh)", () => {
   it("then the hourly cron mails it once, and a second run sends nothing", async () => {
     const f = owner();
@@ -91,6 +105,16 @@ describe("given a Lockdown row from the terminal (lockdown.sh)", () => {
     expect(await alerted()).toEqual([true]);
     await cron(f);
     expect(lockdownMails(f)).toHaveLength(1);
+  });
+
+  it("FU-980: turned on and off again before the cron runs, then both mails say what happened and neither subject says what the state is", async () => {
+    const f = owner();
+    await db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('on', 'cli')").run();
+    await db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('off', 'cli')").run();
+    await cron(f);
+    const subjects = lockdownMails(f).map((m) => m.subject);
+    expect(subjects).toEqual(["Lockdown was turned on for Example Site (staging)", "Lockdown was turned off for Example Site (staging)"]);
+    for (const s of subjects) expect(s).not.toMatch(/\bis\b|\bnow\b/);
   });
 
   it("given the send fails, then the row stays un-alerted and the next run sends it", async () => {

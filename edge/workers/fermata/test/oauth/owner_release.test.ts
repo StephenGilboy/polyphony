@@ -393,3 +393,15 @@ describe("security: given any request, when Fermata logs or responds", () => {
     }
   });
 });
+
+describe("security: given a held request whose app now has a name nobody can see", () => {
+  it("when the right code is entered, then no Grant is made and nothing goes back to the app", async () => {
+    const { f, clientId } = await owner();
+    const { cookie } = await held(f, clientId);
+    const record = JSON.parse(String(await f.kv.get(`client:${clientId}`))) as Record<string, unknown>;
+    await f.kv.put(`client:${clientId}`, JSON.stringify({ ...record, clientName: "\u3000" }));
+    const r = await post(f, cookie, await codeFor());
+    expect(r.headers.get("location")).toBeNull();
+    expect(await events()).not.toContain("owner_grant_released");
+  });
+});
