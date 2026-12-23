@@ -19,5 +19,3 @@ export const MAX_HEADER_FIELDS = 200;
 export const MAX_TAKE_BODY_BYTES = 256;
 /** How far ahead of the Worker's clock a reader's `since` may be (clock skew). */
 export const MAX_CLOCK_SKEW_MS = 60 * 1000;
-/** The team's certs are fetched again for an unknown key at most this often. */
-export const CERTS_REFETCH_MS = 60 * 1000;

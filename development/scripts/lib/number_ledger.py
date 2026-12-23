@@ -286,6 +286,13 @@ def body(text: str) -> str:
     return "\n".join(_trim(lines[lines.index("---", 1) + 1 :])) if lines[0] == "---" else text.strip()
 
 
+def is_open(fields: dict[str, str]) -> bool:
+    """Whether a follow-up still waits for someone. Only a status that starts
+    with one of these words ends it: a misspelt or missing one counts as open,
+    so it shows up instead of dropping out of a release's list."""
+    return not re.match(r"(done|closed|moved|waived)\b", fields.get("status", ""))
+
+
 def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool = False, release: str | None = None) -> str:
     """Markdown listing every entry in number order; files maps name to text."""
     rows = sorted(((int(FILE_NAME.match(n).group(2)), t) for n, t in files.items() if FILE_NAME.match(n)), key=lambda r: r[0])
@@ -304,7 +311,7 @@ def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool 
     picked = []
     for _, t in rows:
         f = front(t)
-        if open_only and not f.get("status", "").startswith("open"):
+        if open_only and not is_open(f):
             continue
         if tied and (not f.get("release") or (release and f.get("release") != release)):
             continue

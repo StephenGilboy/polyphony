@@ -249,6 +249,27 @@ export const VAR_PLACEHOLDERS = {
   "{{backup-verifying-keys}}": ["staging", "production"],
 };
 
+/**
+ * The placeholders whose filled value anyone may read: the site shows it, or
+ * the repo makes it. Every other placeholder is private, a new one included
+ * until it is listed here (D-428), so only an upload is given its value.
+ */
+export const PUBLIC_PLACEHOLDERS = Object.freeze([
+  "{{mcp-url}}",
+  "{{oauth-issuer}}",
+  "{{sign-in-sender}}",
+  "{{privacy-href}}",
+  "{{mcp-server-name}}",
+  "{{site-name}}",
+  "{{tonic-frame}}",
+  "{{live-components}}",
+  "{{content-licence}}",
+  "{{licence-holder}}",
+  "{{fermata-turnstile-sitekey}}",
+  "{{owner-display-name}}",
+  ...OVERTURE_SITE_PLACEHOLDERS,
+]);
+
 /** Staging's chat sitekey: Cloudflare's always-passing test sitekey, as Fermata's staging (D-267). */
 export const OVERTURE_STAGING_SITEKEY = "1x00000000000000000000AA";
 
@@ -536,6 +557,7 @@ function checkRoutes(component, env, level, prefix, f) {
     return;
   }
   const got = [];
+  const want = routeTemplateFor(component, env);
   routes.forEach((r, i) => {
     const at = `${path}[${i}]`;
     if (!isObject(r)) {
@@ -557,12 +579,11 @@ function checkRoutes(component, env, level, prefix, f) {
         `${r.pattern} (zone ${r.zone_name}): hosts and zones are deploy config, never in the repo; write ${HOST_PLACEHOLDER}/<path> and ${ZONE_PLACEHOLDER} (D-104)`,
       );
     }
-    if (isWholeHost(r.pattern)) {
-      f.add(at, "whole-host-route", `${r.pattern} takes the whole host; nothing on the host but the route table's paths is Polyphony's (D-44)`);
+    if (isWholeHost(r.pattern) && !(want.ok && want.value.some((w) => w.pattern === r.pattern))) {
+      f.add(at, "whole-host-route", `${r.pattern} takes the whole host; only the route table's catch-all row may (D-425)`);
     }
     got.push(`${r.pattern} (zone ${r.zone_name})`);
   });
-  const want = routeTemplateFor(component, env);
   if (!want.ok) {
     f.add(path, "route-table", want.reason);
     return;
@@ -1103,6 +1124,9 @@ export function checkAll(workers, stagingOnly = []) {
   return out;
 }
 
+/** Cloudflare's 5 KB per variable, read as the smaller 5,000. */
+const WORKER_VARIABLE_BYTES = 5000;
+
 /** One var with its placeholder filled ({ ok, value }), or the reason it can't be. */
 function fillVar(env, k, v, hosts, facts) {
   if (typeof v !== "string" || !has(VAR_PLACEHOLDERS, v)) return { ok: true, value: v };
@@ -1210,7 +1234,10 @@ function fillVar(env, k, v, hosts, facts) {
     const recipients = typeof facts?.backupRecipients === "string" ? parseRecipients(facts.backupRecipients) : null;
     if (recipients === null) return { ok: false, reason: `vars.${k}: ${v} needs ${RECIPIENTS}, from the bootstrap (D-397)` };
     if (!COMMIT_RE.test(String(facts.commit))) return { ok: false, reason: `vars.${k}: ${v} needs GITHUB_SHA, a full commit SHA` };
-    return { ok: true, value: JSON.stringify({ commit: facts.commit, recipients: recipients.map(({ id, recipient }) => ({ id, recipient })), resources: facts.boundResources }) };
+    const value = JSON.stringify({ commit: facts.commit, recipients: recipients.map(({ id, recipient }) => ({ id, recipient })), resources: facts.boundResources });
+    const size = Buffer.byteLength(value);
+    if (size > WORKER_VARIABLE_BYTES) return { ok: false, reason: `vars.${k}: ${v} is ${size} bytes, and a Worker variable holds ${WORKER_VARIABLE_BYTES} (D-437)` };
+    return { ok: true, value };
   }
   const access = facts?.access;
   if (v === "{{mail-capture-address}}") {
@@ -1341,4 +1368,18 @@ export function deployConfigGaps(component, env, config, hosts, facts) {
     return { ok: false, reasons: ["a placeholder is left in the generated config"] };
   }
   return { ok: true, value: out };
+}
+
+/**
+ * The config for every command that isn't an upload (D-428): the filled one,
+ * with each private var back to its placeholder's text and each Rate Limiting
+ * binding back to UNFILLED_LIMIT. checked is the Worker's own config, which
+ * says what each var was filled from.
+ */
+export function standInConfig(env, checked, filled) {
+  const level = { ...filled.env[env] };
+  const isPrivate = (v) => typeof v === "string" && v.includes("{{") && !PUBLIC_PLACEHOLDERS.includes(v);
+  if (isObject(level.vars)) level.vars = Object.fromEntries(Object.entries(level.vars).map(([k, v]) => [k, isPrivate(checked.env[env].vars[k]) ? checked.env[env].vars[k] : v]));
+  if (Array.isArray(level.ratelimits)) level.ratelimits = level.ratelimits.map((b) => ({ ...b, simple: { ...UNFILLED_LIMIT } }));
+  return { ...filled, env: { [env]: level } };
 }

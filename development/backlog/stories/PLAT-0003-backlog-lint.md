@@ -3,6 +3,7 @@ id: PLAT-0003
 context: Platform
 epic: PLAT
 title: Backlog lint, generated wave table
+status: done
 type: platform
 wave: 2
 branch: story/PLAT-0003-backlog-lint

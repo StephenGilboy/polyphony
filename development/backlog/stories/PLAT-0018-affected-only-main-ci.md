@@ -3,6 +3,7 @@ id: PLAT-0018
 context: Platform
 epic: PLAT
 title: main's CI checks what each merge affects; a full run nightly and before every production deploy
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0018-affected-only-main-ci

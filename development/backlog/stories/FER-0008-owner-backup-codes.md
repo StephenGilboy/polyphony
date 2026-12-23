@@ -3,6 +3,7 @@ id: FER-0008
 context: Access
 epic: FER
 title: Offline backup codes stand in for the Owner's TOTP code
+status: done
 type: security
 wave: null   # after FER-0007
 branch: story/FER-0008-backup-codes

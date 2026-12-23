@@ -104,7 +104,7 @@ Each finding names its rule in brackets.
 | `no-echo-in-production` | No `env.production` service binding names `polyphony-motif-echo-production`; the deploy also refuses a production run in which Echo is not on `staging-only.json` | D-18: Echo is the test Motif for local and staging, never public. |
 | `var-placeholder` | A var holding `{{` is exactly one of the placeholders above, in an environment that placeholder is filled in | D-104: the deploy fills only what it knows; a stray or misplaced placeholder would deploy as a literal. |
 | `id-placeholder` | A D1 or KV id holding `{{` is exactly its own component's placeholder for its own environment | FU-450: a Worker must never be filled with another component's or another environment's resource id. |
-| `whole-host-route` | No route whose path is `/*`, `*` or empty | D-44: nothing else on the host is Polyphony's. |
+| `whole-host-route` | No route whose path is `/*`, `*` or empty, except the route table's one catch-all row (Overture's) | D-425: only Overture answers the rest of the host. |
 | `route-shape` | A route is `{ pattern, zone_name }` only: no `custom_domain`, `zone_id`, `previews_enabled`, `enabled`, no bare strings | Custom domains and Previews routes bypass the table; zones are named, never by id (D-06). |
 | `binding-names` | Every level declares the same bindings, except a service binding to Echo, which `env.production` leaves out (D-18, CAD-0005) | Bindings aren't inherited, so a missing one is a runtime surprise. |
 | `var-names` | Every var set at the top level (local) is set in `env.staging.vars` and `env.production.vars` too; a deployed level may add its own | PLAT-0021: vars aren't inherited, so a var set only at local reaches no deployed Worker (launch night: Overture's site vars, fixed by FU-480). |
@@ -163,7 +163,18 @@ The guard, in order:
 4. allows only `deploy`, `versions upload`, `versions deploy`, `secret put|bulk|delete|list`, `tail`, `rollback`, `d1 migrations apply` and `d1 execute` (only `--remote`, `--json` and a required `--command`, for the deploy's storage check; never a file), each with its own short flag list; refuses `preview`, `dev` (local `wrangler dev` is run directly and never with `--remote`), `--`, and every flag that overrides the checked config (`--config`, `--cwd`, `--name`, `--route(s)`, `--env-file`, `--temporary`, provisioning flags, `--var`, `--keep-vars`, and others); refuses any flag value, inline (`--message=--temporary`) or as the next argument, that starts with `-`, since Wrangler would read it as another flag;
 5. refuses a staging or production call while a `.env*` or `.dev.vars*` file is in the Worker's directory or `edge/`;
 6. writes `<worker>/wrangler.deploy.<env>.json` (refusing if one is already there): the checked `wrangler.jsonc` with only that env, its routes the table's on that env's configured host and zone, its vars' placeholders filled (above), each listed Rate Limiting binding's numbers filled from its deploy config (`POLYPHONY_FERMATA_SIGN_IN_LIMITS`'s `per_network` for Fermata's `SIGN_IN_IP_LIMIT`, `POLYPHONY_CADENCE_GRANT_LIMIT` for Cadence's `GRANT_LIMIT`, CAD-0004), and no placeholder left;
-7. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.deploy.<env>.json`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`; removes the generated file whatever happens; and passes wrangler's exit code through.
+7. gives that filled config only to an upload (`deploy` or `versions upload` without `--dry-run`). Every other command gets one with a stand-in for each filled value that isn't public, and no command has a private setting (`PRIVATE_CONFIG` in `lib/guard.mjs`) in its environment (D-428);
+8. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.deploy.<env>.json`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`; removes the generated file whatever happens; and passes wrangler's exit code through.
+
+### What it prints (D-428)
+
+The guard holds back all of Wrangler's own text for an upload, `secret put` and `secret bulk`, because an error can repeat what was sent. It prints its own fixed lines instead:
+- **It worked:** the Worker, and for an upload its bindings and vars by kind and name.
+- **It failed:** the Worker, the exit status and a cause from its own list (`CAUSES_BY_CODE` and `CAUSES_BY_LINE`), or that the cause isn't listed. A failed upload is followed by the same Worker's dry run with stand-ins, whose output is shown, so a build error still shows in full.
+
+Every other command prints as Wrangler does. Uploads, dry runs and secret commands also run with `WRANGLER_LOG=error` and no log file.
+
+A new placeholder is private until it is added to `PUBLIC_PLACEHOLDERS` in `lib/rules.mjs`: until then a dry run shows its stand-in. A new deploy setting that holds a limit, cap or other operating number goes on `PRIVATE_CONFIG`. To add a cause, write its sentence in `lib/guard.mjs`; never copy Wrangler's text into the output. `development/runbooks/deploy.md`, "When an upload fails", says how to find one.
 
 A generated config is made only by the guard, never passed in with `--config`. Other placeholders (D-94's Owner address) are filled the same way by the story that adds their key.
 

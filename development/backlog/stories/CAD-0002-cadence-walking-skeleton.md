@@ -3,6 +3,7 @@ id: CAD-0002
 context: Gateway
 epic: CAD
 title: Cadence walking skeleton - MCP endpoint to Echo over a service binding
+status: done
 type: edge
 wave: 7
 branch: story/CAD-0002-skeleton

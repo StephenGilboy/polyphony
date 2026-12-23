@@ -7,7 +7,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { ROUTE_TABLE } from "../../../../../edge/packages/testkit/src/environments.ts";
 import { scenarios } from "../../../../live/routes/index.mjs";
-import { assetScenarios, caught, outsidePaths, outsideScenarios, routeScenarios, slugOf } from "../../../../live/routes/scenarios.mjs";
+import { assetScenarios, caught, isCatchAll, outsidePaths, outsideScenarios, queryScenarios, routeScenarios, slugOf } from "../../../../live/routes/scenarios.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
 import { parseSelector, select } from "../../../../live/lib/runner.mjs";
 import { scenarioProblems } from "../../../../live/lib/scenario.mjs";
@@ -24,8 +24,8 @@ function world(answer) {
   const seen = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
-    seen.push({ host: u.hostname, path: u.pathname, headers: init.headers ?? {} });
-    return answer(u.pathname, u.hostname);
+    seen.push({ host: u.hostname, path: u.pathname, search: u.search, headers: init.headers ?? {} });
+    return answer(u.pathname, u.hostname, u.search);
   };
   return { fetch, seen };
 }
@@ -43,12 +43,12 @@ const hasAccess = (h) => Object.keys(h).some((k) => /^cf-access-client-/i.test(k
 
 test("given the route table, there is one scenario per row per environment it serves, and every production row has a staging scenario too", () => {
   const expected = [];
-  for (const { component, row } of rows) {
+  for (const { component, row } of rows.filter((r) => !isCatchAll(r.row))) {
     if (inEnv(row, "staging") || inEnv(row, "production")) expected.push(`routes.staging-${component}-${slugOf(row.path)}`);
     if (inEnv(row, "production")) expected.push(`routes.production-${component}-${slugOf(row.path)}`);
   }
-  // FU-081/FU-481: paths just outside Overture's exact rows, and a page shell asset, in each environment.
-  for (const env of ["staging", "production"]) expected.push(`routes.${env}-overture-outside-exact`, `routes.${env}-overture-asset`);
+  // FU-081/FU-481/FU-921: paths outside Overture's rows, its pages with a query string, and a page shell asset, in each environment.
+  for (const env of ["staging", "production"]) expected.push(`routes.${env}-overture-query`, `routes.${env}-overture-outside-exact`, `routes.${env}-overture-asset`);
   assert.deepEqual(scenarios.map((s) => s.id).sort(), expected.sort());
   assert.ok(byId("routes.staging-overture-connect-assets"), "production's /connect/assets is asked on staging");
   assert.equal(byId("routes.production-overture-connect"), undefined, "a staging-only row is not asked on production");
@@ -144,40 +144,75 @@ test("given a table with a held Worker's row and a production-only row, the gene
   assert.equal(slugOf("/.well-known/ai-catalog.json"), "well-known-ai-catalog-json");
 });
 
-// FU-081 / FU-481 (OVT-0007 PR 3): an exact row catches its path only.
-test("given the route table, paths just outside Overture's exact rows are each exact path plus x or /, and none is caught by a row the environment routes", () => {
+// FU-081 / FU-481 / FU-921 (D-425): what no named row routes, the catch-all does, and Overture answers its 404.
+test("given the route table, the paths asked outside the rows are each exact path plus x or /, and each row the environment doesn't route, and only the catch-all routes them", () => {
   for (const env of ["staging", "production"]) {
     const paths = outsidePaths(ROUTE_TABLE, env, "overture");
     for (const p of ["/x", "/index.mdx", "/index.md/", "/privacyx", "/privacy/", "/terms.md/"]) assert.ok(paths.includes(p), `${env}: ${p}`);
     for (const p of paths) assert.equal(caught(ROUTE_TABLE, env, p), false, `${env}: ${p}`);
   }
+  const production = outsidePaths(ROUTE_TABLE, "production", "overture");
+  for (const p of ["/connect", "/llms.txt", "/.well-known/ai-catalog.json", "/_mail-capture"]) assert.ok(production.includes(p), `staging-only ${p} is asked on production`);
   assert.ok(outsidePaths(ROUTE_TABLE, "staging", "overture").includes("/llms.txtx"), "a staging-only exact row is probed on staging");
-  assert.ok(!outsidePaths(ROUTE_TABLE, "production", "overture").includes("/llms.txtx"), "but not on production");
-  // A prefix row catches every path that starts with it, so a near path it catches is never probed.
+  // A named prefix row catches every path that starts with it, so a near path it catches is never probed.
   assert.equal(caught(ROUTE_TABLE, "staging", "/connectx"), true);
   assert.equal(caught(ROUTE_TABLE, "production", "/connectx"), false);
-  assert.deepEqual(outsidePaths({ a: [{ path: "/p", match: "exact" }], b: [{ path: "/px", match: "prefix" }] }, "staging", "a"), ["/p/"]);
-  assert.deepEqual(outsideScenarios({ cadence: [{ path: "/mcp", match: "prefix" }] }), [], "a component with no exact row has no outside scenario");
+  const table = { a: [{ path: "/p", match: "exact" }, { path: "/", match: "prefix" }], b: [{ path: "/px", match: "prefix" }] };
+  assert.deepEqual(outsidePaths(table, "staging", "a"), ["/p/"]);
+  assert.equal(outsideScenarios(table).length, 2, "one per environment, for the component with the catch-all");
+  assert.deepEqual(outsideScenarios({ cadence: [{ path: "/mcp", match: "prefix" }] }), [], "a table with no catch-all has no outside scenario");
 });
 
-test("given paths outside the exact rows that no Worker answers (the origin's 522, a bare 404), the outside scenario passes on either environment, through Access on staging only", async () => {
+test("given paths outside the rows that Overture answers 404, the outside scenario passes on either environment, through Access on staging only", async () => {
   for (const env of ["staging", "production"]) {
-    const w = world((p) => (p === "/x" ? origin522() : new Response("nothing here", { status: 404 })));
+    const w = world(() => page(404));
     const r = await byId(`routes.${env}-overture-outside-exact`).run(ctxOf(env, w));
     assert.equal(r.ok, true, `${env}: ${r.detail}`);
-    assert.match(r.detail, /^no Worker answered: \/x answered 522; \/index\.mdx answered 404/);
+    assert.match(r.detail, /^\/x answered 404; \/index\.mdx answered 404/);
     assert.deepEqual(w.seen.map((s) => s.path), outsidePaths(ROUTE_TABLE, env, "overture"));
     for (const s of w.seen) assert.equal(hasAccess(s.headers), env === "staging", s.path);
   }
 });
 
-test("security: given an exact route that also catches a nearby path (a Worker's page, or its JSON reason), the outside scenario fails and names the path", async () => {
-  for (const [answer, detail] of [
-    [(p) => (p === "/privacy/" ? page(200) : origin522()), /^\/privacy\/ answered 200 with X-Content-Type-Options, but no row routes it$/],
-    [(p) => (p === "/x" ? reason(404, "not_found") : origin522()), /^\/x answered 404 with a Worker's JSON reason, but no row routes it$/],
+test("security: given a path outside the rows that no Worker answers (the origin's 522, a bare 404), or that is served or redirected, the outside scenario fails and names it", async () => {
+  for (const [path, answer, detail] of [
+    ["/x", origin522, /^\/x answered 522 without a Worker's signal, not Overture's 404$/],
+    ["/x", () => new Response("nothing here", { status: 404 }), /^\/x answered 404 without a Worker's signal, not Overture's 404$/],
+    ["/privacy/", () => page(200), /^\/privacy\/ answered 200, not Overture's 404$/],
+    ["/llms.txt", () => page(200), /^\/llms\.txt answered 200, not Overture's 404$/],
+    ["/x", () => new Response(null, { status: 301, headers: { location: "https://example.test/", ...nosniff } }), /^\/x answered 301, not Overture's 404$/],
   ]) {
-    const r = await byId("routes.production-overture-outside-exact").run(ctxOf("production", world(answer)));
-    assert.equal(r.ok, false);
+    const r = await byId("routes.production-overture-outside-exact").run(ctxOf("production", world((p) => (p === path ? answer() : page(404)))));
+    assert.equal(r.ok, false, String(detail));
+    assert.match(r.detail, detail);
+  }
+});
+
+// FU-921: a shared link carries tracking parameters (?fbclid=...), and an exact route misses them.
+test("given every page production serves, the query scenario asks each with a query string and needs its Worker's 200, through Access on staging only", async () => {
+  const pages = ROUTE_TABLE.overture.filter((r) => r.match === "exact" && inEnv(r, "production")).map((r) => r.path);
+  for (const p of ["/", "/index.md", "/privacy", "/terms", "/robots.txt"]) assert.ok(pages.includes(p), p);
+  for (const env of ["staging", "production"]) {
+    const w = world(() => page(200));
+    const r = await byId(`routes.${env}-overture-query`).run(ctxOf(env, w));
+    assert.equal(r.ok, true, `${env}: ${r.detail}`);
+    assert.deepEqual(w.seen.map((s) => s.path), pages);
+    for (const s of w.seen) {
+      assert.match(s.search, /^\?fbclid=/, s.path);
+      assert.equal(hasAccess(s.headers), env === "staging", s.path);
+    }
+  }
+  assert.deepEqual(queryScenarios({ cadence: [{ path: "/mcp", match: "prefix" }] }), [], "a component with no page has none");
+});
+
+test("given a page whose route misses a query string (the origin's 522), or that answers 404 or a bare 200 with one, the query scenario fails and names it", async () => {
+  for (const [answer, detail] of [
+    [origin522, /^\/\?fbclid=live-check answered 522: no Worker answered$/],
+    [() => page(404), /^\/\?fbclid=live-check answered 404, but production serves this page: it must answer 200$/],
+    [() => new Response("ok", { status: 200 }), /^\/\?fbclid=live-check answered 200 without a Worker's signal \(refused by other\)$/],
+  ]) {
+    const r = await byId("routes.production-overture-query").run(ctxOf("production", world((p, _h, search) => (p === "/" && search !== "" ? answer() : page(200)))));
+    assert.equal(r.ok, false, String(detail));
     assert.match(r.detail, detail);
   }
 });

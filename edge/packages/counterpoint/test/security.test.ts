@@ -48,6 +48,20 @@ describe("security: a signature that verifies over a payload that fails a Counte
   });
 });
 
+describe("security: claims issued for a read Tool, sent to a write Tool of the same Motif", () => {
+  it("are refused, though the token held both Scopes (D-409)", async () => {
+    const keys = await testKeys();
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
+    const ctx = { issuer: TEST_ISSUER, subject: testClaims().subject, grant: "grant-1", token_scopes: "echo:read echo:write", request: "req-1" };
+    const claims = value(bound.claimsForCall(ctx, "echo.say", TEST_NOW));
+    const verified = value(await verifyClaims(value(await signClaims(claims, await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const manifest = value(parseManifest(ECHO));
+    expect(value(authorizeCall(manifest, "echo.say", verified))).toBeNull();
+    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
+  });
+});
+
 describe("security: signed claims under the wrong key", () => {
   it("names a key the set doesn't hold: UnknownKey and no claims", async () => {
     const keys = await testKeys();
@@ -303,11 +317,11 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
     const all = [keys, s, manifest, verified, bound].flatMap((root) => reachable(root));
     expect(all.length).toBeGreaterThan(5);
-    for (const v of all) {
-      const isRaw = v instanceof raw.Keys || v instanceof raw.Manifest || v instanceof raw.Bound || v instanceof Live;
-      const hasPointer = v !== null && typeof v === "object" && "__wbg_ptr" in v;
-      expect(isRaw || hasPointer).toBe(false);
-    }
+    const isRaw = (v: unknown) => v instanceof raw.Keys || v instanceof raw.Manifest || v instanceof raw.Bound || v instanceof Live;
+    const hasPointer = (v: unknown) => v !== null && typeof v === "object" && "__wbg_ptr" in v;
+    const leaked = all.filter((v) => isRaw(v) || hasPointer(v));
+    const kinds = new Set(leaked.map((v) => (v as object).constructor?.name));
+    expect(leaked.length, `raw: ${[...kinds].join(", ")}`).toBe(0);
   });
 });
 

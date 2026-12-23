@@ -152,7 +152,7 @@
           "const": "not_a_host"
         },
         {
-          "description": "A Theme outside the vocabulary.",
+          "description": "A Source label the config doesn't name.",
           "type": "string",
           "const": "not_in_vocabulary"
         },

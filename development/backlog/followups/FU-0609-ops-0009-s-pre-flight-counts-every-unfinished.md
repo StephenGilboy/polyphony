@@ -1,6 +1,6 @@
 ---
 id: FU-609
-picked_up_by: "OPS-0009"
+picked_up_by: "OPS-0007"
 status: "open"
 ---
 

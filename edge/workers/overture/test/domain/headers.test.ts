@@ -10,7 +10,7 @@ describe("given the security headers", () => {
     expect(d.get("default-src")).toBe("'none'");
     expect(d.get("script-src")).toBe("'self'");
     expect(d.get("style-src")).toBe("'self'");
-    expect(d.get("img-src")).toBe("'none'");
+    expect(d.get("img-src")).toBe("'self'");
     expect(d.get("connect-src")).toBe("'none'");
     expect(d.get("base-uri")).toBe("'none'");
     expect(d.get("form-action")).toBe("'none'");
@@ -65,6 +65,7 @@ describe("given the chat page's headers (OVT-0006)", () => {
     expect(d.get("script-src")).toBe("'self' https://challenges.cloudflare.com");
     expect(d.get("frame-src")).toBe("https://challenges.cloudflare.com");
     expect(d.get("connect-src")).toBe("'self'");
+    expect(d.get("img-src")).toBe("'self'");
     for (const k of ["default-src", "style-src", "img-src", "base-uri", "form-action", "frame-ancestors", "require-trusted-types-for", "trusted-types"]) expect(d.get(k), k).toBe(directives(CSP).get(k));
     expect(CHAT_CSP).not.toMatch(/unsafe-|data:|blob:|\*|http:/);
   });
@@ -85,5 +86,11 @@ describe("given a composed page (OVT-0010, D-384)", () => {
 
   it("then a 503 says when to come back", () => {
     for (const h of [headers("ok", true, 503), headers("ok", false, 503), headers("paused", false, 503)]) expect(h).toEqual({ ...pageHeaders("markdown", true), "cache-control": "no-store", "retry-after": "45" });
+  });
+
+  it("then only a home page says where its words come from (OVT-0011)", () => {
+    const page = { page: "ok", degraded: false, status: 200 } as const;
+    for (const source of ["page", "config"] as const) expect(composedHeaders("html", true, page, 45, source)).toEqual({ ...composedHeaders("html", true, page, 45), "polyphony-home-source": source });
+    expect(composedHeaders("html", true, page, 45)).not.toHaveProperty("polyphony-home-source");
   });
 });

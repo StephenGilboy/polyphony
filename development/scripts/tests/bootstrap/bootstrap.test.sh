@@ -56,6 +56,26 @@ given_the_dry_run_when_it_runs_then_it_lists_the_steps_and_touches_nothing() {
     done
 }
 
+# OPS-0010 (D-437): a Node without SHAKE-256, as a preload makes this one.
+security_given_a_node_that_cannot_make_the_recovery_keys_then_the_dry_run_says_so_and_names_the_node_needed() {
+    local out
+    given "a Node whose node:crypto has no SHAKE-256"
+    cat >"$SCRATCH/no-shake.mjs" <<'PRELOAD'
+import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
+const { createHash } = crypto;
+crypto.createHash = (name, options) => {
+  if (/^shake/i.test(name)) throw new Error("Digest method not supported");
+  return createHash(name, options);
+};
+syncBuiltinESMExports();
+PRELOAD
+    when "bootstrap.sh --dry-run runs"
+    if out="$(env -u CI -u GITHUB_ACTIONS NODE_OPTIONS="--import=$SCRATCH/no-shake.mjs" "$BOOT" --dry-run 2>&1)"; then show "$out"; fail "it passed"; fi
+    then_ "it fails and names the Node the repo pins"
+    grep -q "Node $(<"$ROOT/.node-version")" <<<"$out" || { show "$out"; fail "wrong refusal"; }
+}
+
 given_the_unit_checks_when_they_run_then_they_pass() {
     given "the bootstrap's unit tests"
     when "node --test runs them"
@@ -96,6 +116,7 @@ scenarios=(
     security_given_ci_or_github_actions_then_bootstrap_refuses
     security_given_stdout_is_not_a_terminal_then_bootstrap_refuses
     given_the_dry_run_when_it_runs_then_it_lists_the_steps_and_touches_nothing
+    security_given_a_node_that_cannot_make_the_recovery_keys_then_the_dry_run_says_so_and_names_the_node_needed
     security_given_the_state_probe_then_it_reads_staging_s_root_without_a_lock_prints_nothing_and_answers_with_tofu_s_status
     given_the_unit_checks_when_they_run_then_they_pass
 )

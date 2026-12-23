@@ -220,50 +220,39 @@ mod owner_curation {
     }
 
     #[test]
-    fn given_proposals_then_the_form_binds_each_ones_stored_bytes_and_defaults_to_no() {
+    fn given_a_proposal_then_the_form_binds_its_stored_bytes_and_defaults_to_no() {
         let a = stored(&proposal(), "00000000000000f1", "local");
         let mut flagged = proposal();
         flagged["themes"] = json!(["security-checks"]);
         let b = stored(&flagged, "00000000000000f2", "local");
-        let form = value(&approval_form(
-            CONFIG,
-            &json!([a, b]).to_string(),
-            "[]",
-            "[]",
-            "[]",
-            "local",
-        ));
-        let message = form["message"].as_str().unwrap();
-        assert!(message.starts_with(repertoire_core::APPROVAL_FRAMING));
-        assert!(message.contains("github.com/example/repo/pull/1"));
-        assert!(!message.contains("://"));
-        assert_eq!(
-            form["items"][0]["stored_sha256"],
-            json!(Sha256Digest::of(a.as_bytes()).to_string())
-        );
-        assert_eq!(
-            form["items"][1]["stored_sha256"],
-            json!(Sha256Digest::of(b.as_bytes()).to_string())
-        );
-        assert_eq!(form["items"][1]["security"], json!("security_2"));
-        let props = &form["requested_schema"]["properties"];
-        for name in ["publish_1", "publish_2", "security_2"] {
-            assert_eq!(props[name]["type"], json!("boolean"), "{name}");
-            assert_eq!(props[name]["default"], json!(false), "{name}");
+        let form =
+            |list: Value| approval_form(CONFIG, &list.to_string(), "[]", "[]", "[]", "local");
+        for (stored, security) in [(&a, Value::Null), (&b, json!("security_1"))] {
+            let form = value(&form(json!([stored])));
+            let message = form["message"].as_str().unwrap();
+            assert!(message.starts_with("Audience: Public (yours to change). Security change: "));
+            assert!(message.contains(repertoire_core::APPROVAL_FRAMING));
+            assert!(message.contains("github.com/example/repo/pull/1"));
+            assert!(!message.contains("://"));
+            assert_eq!(form["items"].as_array().map(Vec::len), Some(1));
+            assert_eq!(
+                form["items"][0]["stored_sha256"],
+                json!(Sha256Digest::of(stored.as_bytes()).to_string())
+            );
+            assert_eq!(form["items"][0]["security"], security);
+            let props = &form["requested_schema"]["properties"];
+            assert_eq!(props["publish_1"]["default"], json!(false));
+            assert_eq!(props["audience_1"]["default"], json!("public"));
+            let tick = if security.is_null() {
+                Value::Null
+            } else {
+                json!(false)
+            };
+            assert_eq!(props["security_1"]["default"], tick);
         }
-        assert_eq!(props["audience_1"]["default"], json!("public"));
-        assert_eq!(props["security_1"], Value::Null);
-        assert_eq!(
-            error(&approval_form(
-                CONFIG,
-                &json!([a, a]).to_string(),
-                "[]",
-                "[]",
-                "[]",
-                "local"
-            )),
-            json!({"type": "StoredInvalid", "detail": {"argument": "proposals", "index": 1}})
-        );
+        // Two are refused whole: a form is about one Proposal (FU-895).
+        let refused = refused("proposals", Rule::TooMany);
+        assert_eq!(error(&form(json!([a, b]))), refused);
     }
 
     #[test]
@@ -273,13 +262,13 @@ mod owner_curation {
         odd["evidence"] = json!([{"link": "https://github.com/x?u=mailto:a"}]);
         let b = stored(&odd, "00000000000000f2", "local");
         let problems = vec![RepertoireError {
-            path: "$[1]".to_owned(),
+            path: "$[0]".to_owned(),
             rule: Rule::LinkOutsideEvidence,
         }];
         assert_eq!(
             error(&approval_form(
                 CONFIG,
-                &json!([a, b]).to_string(),
+                &json!([b]).to_string(),
                 "[]",
                 "[]",
                 "[]",
@@ -394,14 +383,11 @@ mod owner_curation {
         assert!(parse(&decline(&real, "wrong", "production"))["ok"] == true);
     }
 
-    /// A stored Proposal whose Themes are `themes`. An agent can't suggest a
-    /// new one until PR 3, so it is made with a known one and its Themes
-    /// changed; the reader checks a stored Theme's spelling only.
+    /// A stored Proposal whose Themes are `themes`.
     fn with_themes(themes: &Value, random: &str) -> String {
-        let s = stored(&proposal(), random, "local");
-        let old = format!(r#""themes":{}"#, proposal()["themes"]);
-        assert!(s.contains(&old));
-        s.replace(&old, &format!(r#""themes":{themes}"#))
+        let mut v = proposal();
+        v["themes"] = themes.clone();
+        stored(&v, random, "local")
     }
 
     #[test]

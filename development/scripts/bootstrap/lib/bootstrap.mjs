@@ -22,6 +22,7 @@ import { CLAIMS_SEED, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { PLAN_MIRRORED_VARS, RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
+import { hybridKeyProblem } from "../../backup/lib/recovery-keys.mjs";
 import { recoveryFindings, runRecoveryKeys } from "./recovery.mjs";
 import { PRODUCTION_MAIL_HOST, productionEmailTokenSpec, productionHost, runProductionMail } from "./production-mail.mjs";
 
@@ -482,11 +483,15 @@ export const CLAIMS_ROTATE = "claims";
  * says whether an environment exists yet, since the settings create them later); state(): runs
  * INFRA-0002's state bootstrap; show(text): shows a secret once; derive({ pepper,
  * email }) -> { email, subject_id } (makeDeriver); confirm(prompt) -> what
- * Stephen typed; ask(prompt): the same, not echoed; inputs:
+ * Stephen typed; ask(prompt): the same, not echoed; nodeProblem(): why this
+ * Node can't make the recovery keys, or null; inputs:
  * { accountId, zoneId, endpoint, owner, agent, config: { variables: { env: {..} | repo: {..} }, secrets: { env: {..} } } }.
  */
-export async function runBootstrap({ gh, cf, state, show, derive, confirm, ask, randomPepper, log = console.log, inputs, rotate = [] }) {
+export async function runBootstrap({ gh, cf, state, show, derive, confirm, ask, randomPepper, nodeProblem = hybridKeyProblem, log = console.log, inputs, rotate = [] }) {
   let changed = 0;
+  // A Node that can't make the recovery keys stops here, not at their step near the end (D-437).
+  const np = nodeProblem();
+  if (np !== null) throw new Error(np);
   // The Subject pepper's config rules, before anything changes (INFRA-0006).
   const sc = subjectConfigFindings(inputs.config, rotate);
   if (sc.problems.length) throw new Error(`config: ${sc.problems.join("; ")}`);
@@ -927,6 +932,9 @@ async function askHidden(prompt) {
 }
 
 function dryRun() {
+  // The run itself checks this first too, so a dry run finds it days ahead (D-437).
+  const np = hybridKeyProblem();
+  if (np !== null) throw new Error(np);
   const lines = [
     "check drift.yml is enabled (D-172)",
     `with POLYPHONY_STAGING_HOST known: once, through a one-off token (${emailSetupTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run), enable Email Routing DNS and the Email Sending subdomain on staging's host, refusing if Email Routing is off on the apex (FU-135); record the host as staging's ${STAGING_MAIL_HOST} (INFRA-0007)`,
@@ -939,7 +947,7 @@ function dryRun() {
     `delete production's retired ${RETIRED_BACKUP_CODES} if it is still there (Fermata makes backup codes, D-355)`,
     "generate staging's and production's Owner TOTP secret once each (random; never derived); show each once; --rotate owner-totp-staging or owner-totp replaces one (D-374)",
     `make production's ${CLAIMS_SEED} once (32 random bytes; production only; never shown); --rotate claims replaces it, and the next approved production run writes the new claims pair (D-388)`,
-    "make staging's and production's recovery keys once each (D-397): yours is shown once and must be pasted back before anything is stored; GitHub's and the backup signing root go to that environment's secrets, never shown, and their public halves to variables (drift gets a copy)",
+    "make staging's and production's recovery keys once each, or replace a pair of the older kind (D-397, D-437): yours is shown once and must be pasted back before anything is stored; GitHub's and the backup signing root go to that environment's secrets, never shown, and their public halves to variables (drift gets a copy)",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
     `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,

@@ -4,15 +4,18 @@
 import { OAuthAuthorizationServer } from "@cloudflare/workers-oauth-provider";
 import { authorizationServerOptions } from "../../domain/oauth/index.ts";
 import { type Fermata, startup } from "../startup.ts";
-import { callbackFor } from "./callback.ts";
+import { type BeforeRotation, callbackFor } from "./callback.ts";
 import { type OAuthErrorReport, logOAuthError } from "./log.ts";
 
 export type Env = Record<string, unknown>;
 export type Server = OAuthAuthorizationServer<Env>;
 export type OnError = (e: OAuthErrorReport) => void;
 
-/** A server for this Fermata whose library errors go to `onError` (logged, never changed). */
-export function buildServer(f: Fermata, onError: OnError = (e) => logOAuthError(f.log, e)): Server | null {
+/**
+ * A server for this Fermata whose library errors go to `onError` (logged, never changed). It refreshes only what
+ * `beforeRotation` has recorded (FU-944): without one, nothing.
+ */
+export function buildServer(f: Fermata, onError: OnError = (e) => logOAuthError(f.log, e), beforeRotation: BeforeRotation = async () => false): Server | null {
   const options = authorizationServerOptions({ issuer: f.issuer, resource: f.resource, lifetimes: f.lifetimes, liveMotifs: f.liveMotifs });
   if (!options.ok) return null;
   // refreshTokenIdleTTL is left unset: a Grant's refresh token has no idle life, only the Grant's fixed one.
@@ -20,7 +23,7 @@ export function buildServer(f: Fermata, onError: OnError = (e) => logOAuthError(
   return new OAuthAuthorizationServer<Env>({
     ...set,
     resources: [...set.resources],
-    tokenExchangeCallback: callbackFor(f),
+    tokenExchangeCallback: callbackFor(f, beforeRotation),
     onError: (e) => {
       onError(e);
     },

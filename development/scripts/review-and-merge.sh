@@ -18,9 +18,12 @@
 # dry run clean), 1 refused, 2 usage.
 #
 # Pure rules: lib/merge_rules.py, changed-scope.py, build-merge-message.py.
+# The pnpm lockfiles as main would hold them: merged-lockfile.sh (FU-891).
 set -euo pipefail
 
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=development/scripts/lib/merge_tree.sh
+source "$SCRIPTS/lib/merge_tree.sh"
 
 refuse() {
     echo "refused: $*" >&2
@@ -129,13 +132,13 @@ if ((fix)); then
     # What the jobs holding secrets run (lib/merge_reach.py), on main's tree
     # and the head's: a fix PR may change none of it, even a file a story PR
     # brought into reach that FIX_ALLOWED_EXCEPT doesn't name yet. The trees
-    # are read as data (git archive); nothing in them runs.
+    # are read as data (lib/merge_tree.sh); nothing in them runs.
     : >"$facts/reached"
     : >"$facts/reach-problems"
     for tree in "$base_tip" "$head_sha"; do
         tdir="$work/tree-${tree:0:12}"
-        mkdir -p "$tdir"
-        git archive "$tree" | tar -x -C "$tdir" || refuse "cannot read the tree of ${tree:0:7}"
+        rm -rf "$tdir"
+        write_tree "$tree" "$tdir" || refuse "cannot read the tree of ${tree:0:7}"
         out="$("${PY[@]}" "$SCRIPTS/lib/merge_reach.py" reached "$tdir")" && rc=0 || rc=$?
         ((rc <= 1)) || refuse "the reach of the jobs that hold secrets could not be read at ${tree:0:7}"
         grep -v '^problem: ' <<<"$out" >>"$facts/reached" || true
@@ -434,6 +437,14 @@ msg_out="$("${PY[@]}" "$SCRIPTS/build-merge-message.py" --dir "$facts" --out "$w
 ((rc <= 1)) || refuse "the message builder failed to run"
 ((rc == 0)) || [[ -n "$msg_out" ]] || refuse "the message builder failed without naming a problem"
 [[ -z "$msg_out" ]] || printf '%s\n' "$msg_out" >>"$work/problems"
+
+# Green alone is not green together: the pnpm lockfiles as main would hold
+# them after this merge (FU-891).
+lock_out="$("$SCRIPTS/merged-lockfile.sh" --commits "$base_tip" "$head_sha" 2>"$work/err")" && rc=0 || rc=$?
+# Being unable to check stops the merge, but never hides a rule already broken.
+((rc <= 1)) || [[ -s "$work/problems" ]] || refuse "$(cat "$work/err")"
+((rc != 1)) || [[ -n "$lock_out" ]] || refuse "the lockfile check failed without naming a problem"
+((rc != 1)) || { grep -v ': [^ ]*pnpm-lock\.yaml installs$' <<<"$lock_out" || true; } >>"$work/problems"
 
 if [[ -s "$work/problems" ]]; then
     echo "refused: PR #$pr ($id) is not ready to merge:" >&2

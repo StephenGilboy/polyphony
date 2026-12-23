@@ -3,6 +3,7 @@ id: OPS-0004
 context: Platform
 epic: OPS
 title: Observability and alerts - logs without personal data, error and spend alerts to the Owner
+status: done
 type: infra
 wave: null   # after INFRA-0004
 branch: story/OPS-0004-observability-and-alerts

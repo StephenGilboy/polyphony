@@ -1292,7 +1292,7 @@ fugue-core = { path = "../fugue-core" }'
     put crates/fugue-wasm/src/lib.rs 'pub fn w() {}'
     put crates/fugue-core/src/lib.rs 'pub fn c() {}'
     put crates/fugue-core/tests/t.rs '#[test] fn t() {}'
-    given "a live check reaching a file that imports Fugue's WASM glue, in a tree with no edge-wasm build (as review-and-merge.sh's git archive trees are)"
+    given "a live check reaching a file that imports Fugue's WASM glue, in a tree with no edge-wasm build (as the trees review-and-merge.sh writes are)"
     [[ ! -e edge/packages/fugue/wasm ]] || fail "the scenario's tree must have no WASM build"
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
     then_ "the walk passes, and the glue counts as the src/ of crates/fugue-wasm and its path dependency, not their tests"
@@ -1334,6 +1334,26 @@ security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reac
     fix_dry
     then_ "no fix PR merges until it can"
     expect_refused "can't be followed, so no fix PR merges until it can" "bare import 'lodash'"
+}
+
+security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused() {
+    new_world fix-reach-attributes
+    put_followup open
+    put development/scripts/deploy/lib/cli.mjs 'import { helper } from "../../../../edge/workers/demo/src/domain/helper.ts";'
+    put development/scripts/deploy/lib/.gitattributes "cli.mjs export-ignore"
+    put edge/workers/demo/src/domain/helper.ts 'export const helper = 1;'
+    commit_all "feat: a deploy file marked export-ignore"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put edge/workers/demo/src/domain/helper.ts 'export const helper = 2;'
+    commit_all "fix(FU-801): change the helper"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "a fix PR that changes a file only an export-ignored deploy file imports"
+    fix_dry
+    then_ "the walk reads the tree as a checkout holds it, and refuses it"
+    expect_refused 'may not change what the jobs that hold secrets run' 'edge/workers/demo/src/domain/helper.ts'
 }
 
 security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused() {
@@ -1549,6 +1569,7 @@ scenarios=(
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
+    security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_without_an_approve_or_its_not_checked_list_when_it_is_merged_then_it_is_refused

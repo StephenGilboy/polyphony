@@ -124,10 +124,12 @@ pub enum Rule {
     TooManyProblems,
     /// Stored bytes that aren't exactly what the writer makes.
     NotCanonical,
-    /// A Stored triage record for another Message.
+    /// A Stored triage record or Stored correction for another Message.
     OtherMessage,
     /// Sender facts that don't match the Stored Message's sender.
     OtherSender,
+    /// A Correction that sets nothing.
+    NothingToChange,
 }
 
 impl Rule {
@@ -168,6 +170,7 @@ impl Rule {
             Self::NotCanonical => "not_canonical",
             Self::OtherMessage => "other_message",
             Self::OtherSender => "other_sender",
+            Self::NothingToChange => "nothing_to_change",
         }
     }
 }

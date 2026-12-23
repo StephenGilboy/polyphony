@@ -47,8 +47,8 @@ const UNSERVED = Object.freeze([
   "/oauthx",
 ]);
 // Outside Fermata's routes: Cloudflare matches route paths case-sensitively,
-// so this never reaches Fermata. Whatever answers it (no Worker on staging
-// before Overture, so Cloudflare's 522) must not serve or redirect it.
+// so this never reaches Fermata. Whatever answers it (Overture's 404, D-425)
+// must not serve or redirect it.
 const OUTSIDE_ROUTES = Object.freeze(["/OAUTH/token"]);
 // The live check's DCR client: a fixed name and redirect URI on a reserved
 // domain, so nothing is ever sent anywhere. The library expires an unused

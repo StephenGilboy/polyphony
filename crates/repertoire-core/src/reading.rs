@@ -24,7 +24,7 @@ use crate::ids::{GroupId, LessonId};
 use crate::lesson::ApprovedText;
 use crate::lesson::{Date, Record};
 use crate::limits::{
-    LIKELY_DUPLICATE_PERCENT, MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS, MAX_SEARCH_WORDS,
+    LIKELY_DUPLICATE_PERCENT, MAX_CLOSE_WORDS, MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS,
 };
 
 /// Who is asking: the public chat, the configured Owner, or else a
@@ -42,10 +42,9 @@ pub fn viewer_for(subject: &Subject, owner: &OwnerSubject, groups: BTreeSet<Grou
     }
 }
 
-/// The FTS5 MATCH string for a search: each word a quoted FTS5 string
-/// (`"` doubled inside), joined by spaces (every word must match). Only
-/// [`search_words`] makes one, so no FTS5 or SQL syntax in the words is
-/// ever read as such.
+/// An FTS5 MATCH string. Only [`search_words`] and [`duplicate_words`] make
+/// one, with every word a quoted FTS5 string, so no FTS5 or SQL syntax in
+/// the words is ever read as such.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct SearchMatch(String);
@@ -57,13 +56,24 @@ impl SearchMatch {
     }
 }
 
-/// The words a caller searches with, as a [`SearchMatch`]. Refused: only
+/// What one search looks for: Lessons with every word and, only when there
+/// are none, the closest ones (FU-894). Both run against the same table with
+/// the same Audiences and Themes ([`search_scope`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct LessonSearch {
+    /// Finds Lessons that hold every word as written.
+    #[serde(rename = "match")]
+    pub every: SearchMatch,
+    /// Finds the closest Lessons; `null` when no word tells Lessons apart.
+    pub close: Option<SearchMatch>,
+}
+
+/// The words a caller searches with, as a [`LessonSearch`]. Refused: only
 /// whitespace (`empty`), more than [`MAX_SEARCH_CHARS`] characters
-/// (`too_long`), a control or other refused character other than a space
-/// (`refused_character`), or more than [`MAX_SEARCH_WORDS`] words
-/// (`too_many`). The error is at `$` and holds nothing from the words,
-/// which are never logged.
-pub fn search_words(text: &str) -> Result<SearchMatch, RepertoireError> {
+/// (`too_long`), or a control or other refused character other than a space
+/// (`refused_character`). The error is at `$` and holds nothing from the
+/// words, which are never logged.
+pub fn search_words(text: &str) -> Result<LessonSearch, RepertoireError> {
     if text.trim().is_empty() {
         return Err(RepertoireError::new("$", Rule::Empty));
     }
@@ -74,15 +84,142 @@ pub fn search_words(text: &str) -> Result<SearchMatch, RepertoireError> {
     if text.chars().any(|c| c != ' ' && refused(c)) {
         return Err(RepertoireError::new("$", Rule::RefusedCharacter));
     }
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.len() > MAX_SEARCH_WORDS {
-        return Err(RepertoireError::new("$", Rule::TooMany));
-    }
-    let quoted: Vec<String> = words
-        .iter()
+    let quoted: Vec<String> = text
+        .split_whitespace()
         .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
         .collect();
-    Ok(SearchMatch(quoted.join(" ")))
+    Ok(LessonSearch {
+        every: SearchMatch(quoted.join(" ")),
+        close: close_words(text),
+    })
+}
+
+/// Words a question is asked with, left out of a close match beside
+/// [`COMMON_WORDS`]: every Lesson was learned, so "learned" tells nothing.
+const QUESTION_WORDS: &[&str] = &[
+    "about",
+    "there",
+    "their",
+    "where",
+    "which",
+    "while",
+    "does",
+    "did",
+    "doing",
+    "done",
+    "should",
+    "would",
+    "could",
+    "will",
+    "must",
+    "may",
+    "might",
+    "been",
+    "being",
+    "because",
+    "just",
+    "also",
+    "more",
+    "most",
+    "much",
+    "many",
+    "very",
+    "some",
+    "such",
+    "lesson",
+    "lessons",
+    "learn",
+    "learned",
+    "learnt",
+    "learning",
+    "know",
+    "known",
+    "tell",
+    "anything",
+    "something",
+];
+
+/// One telling word of a search, as a close match looks for it.
+struct CloseWord {
+    stem: String,
+    /// What is searched: the stem, or the whole word when that is too short.
+    text: String,
+    /// Whether `text` also finds the words it begins.
+    widened: bool,
+}
+
+impl CloseWord {
+    fn new(word: &str) -> Self {
+        let stem = stem(word);
+        let widened = stem.chars().count() >= 4;
+        let text = if widened { &stem } else { word }.to_owned();
+        Self {
+            stem,
+            text,
+            widened,
+        }
+    }
+
+    /// Whether `other` is a form of this word, or is found by it anyway, so
+    /// that one word in a Lesson could be taken for both. A word that isn't
+    /// widened finds only itself: "per" says nothing about "permission".
+    fn covers(&self, other: &Self) -> bool {
+        self.stem == other.stem || (self.widened && other.text.starts_with(&self.text))
+    }
+
+    fn term(&self) -> String {
+        format!("\"{}\"{}", self.text, if self.widened { "*" } else { "" })
+    }
+}
+
+/// The MATCH string for Lessons close to `text`: those with at least two of
+/// its first [`MAX_CLOSE_WORDS`] telling words, or its only one. Two, because
+/// a question about something else often shares one word with some Lesson. A
+/// telling word has three or more letters or digits and is in neither word
+/// list. When one covers another ("work" and "worker") they count once, as the
+/// shorter, so no one word in a Lesson is ever two. A word whose
+/// stem has four or more letters also finds its other forms, by prefix; a
+/// shorter stem would find too many other words. `None` when no telling word
+/// is left.
+fn close_words(text: &str) -> Option<SearchMatch> {
+    let mut words: Vec<(usize, CloseWord)> = text
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .filter(|w| !COMMON_WORDS.contains(w) && !QUESTION_WORDS.contains(w))
+        .map(CloseWord::new)
+        .enumerate()
+        .collect();
+    // Shortest first, and of "saving" and "savings" (both searched as
+    // "saving") the widened one first, so whatever covers a word comes
+    // before it.
+    words.sort_by_key(|(place, w)| (w.text.len(), !w.widened, *place));
+    let mut kept: Vec<(usize, CloseWord)> = Vec::new();
+    for (place, word) in words {
+        if !kept.iter().any(|(_, k)| k.covers(&word)) {
+            kept.push((place, word));
+        }
+    }
+    kept.sort_by_key(|(place, _)| *place);
+    let terms: Vec<String> = kept
+        .iter()
+        .take(MAX_CLOSE_WORDS)
+        .map(|(_, w)| w.term())
+        .collect();
+    if let [only] = terms.as_slice() {
+        return Some(SearchMatch(only.clone()));
+    }
+    let pairs: Vec<String> = terms
+        .iter()
+        .enumerate()
+        .flat_map(|(i, a)| {
+            terms
+                .iter()
+                .skip(i + 1)
+                .map(move |b| format!("({a} AND {b})"))
+        })
+        .collect();
+    (!pairs.is_empty()).then(|| SearchMatch(pairs.join(" OR ")))
 }
 
 /// Short words too common to tell two Lessons apart.
@@ -92,6 +229,20 @@ const COMMON_WORDS: &[&str] = &[
     "before", "after", "then", "than", "them", "they", "what", "why", "how", "who", "each",
     "every", "only", "one", "out", "too", "use",
 ];
+
+/// The words of `text` that can tell two Lessons apart: runs of letters and
+/// digits, lower-cased, three or more long and not in [`COMMON_WORDS`].
+/// Lower-casing `İ` leaves a combining dot, which is dropped as full-text
+/// search drops it, so the word stays whole and is found (FU-938).
+fn uncommon_words(text: &str) -> impl Iterator<Item = String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .map(|w| {
+            let mut w = w.to_lowercase();
+            w.retain(char::is_alphanumeric);
+            w
+        })
+        .filter(|w| w.chars().count() >= 3 && !COMMON_WORDS.contains(&w.as_str()))
+}
 
 /// The FTS5 MATCH string that finds the published Lessons closest to a
 /// Proposal, for [`split_closest`] to judge (REP-0005): up to [`MAX_DUPLICATE_WORDS`] distinct words of three or
@@ -103,13 +254,8 @@ const COMMON_WORDS: &[&str] = &[
 /// ordered by rank then id; tombstones are in no full-text table.
 pub fn duplicate_words(text: &ApprovedText) -> SearchMatch {
     let mut words: Vec<String> = Vec::new();
-    for w in text.title.as_str().split(|c: char| !c.is_alphanumeric()) {
-        let w = w.to_lowercase();
-        if words.len() < MAX_DUPLICATE_WORDS
-            && w.chars().count() >= 3
-            && !COMMON_WORDS.contains(&w.as_str())
-            && !words.contains(&w)
-        {
+    for w in uncommon_words(text.title.as_str()) {
+        if words.len() < MAX_DUPLICATE_WORDS && !words.contains(&w) {
             words.push(w);
         }
     }
@@ -147,9 +293,7 @@ fn telling_words(text: &ApprovedText) -> BTreeSet<String> {
         text.applies_when.as_str(),
     ]
     .iter()
-    .flat_map(|part| part.split(|c: char| !c.is_alphanumeric()))
-    .map(str::to_lowercase)
-    .filter(|w| w.chars().count() >= 3 && !COMMON_WORDS.contains(&w.as_str()))
+    .flat_map(|part| uncommon_words(part))
     .map(|w| stem(&w))
     .collect()
 }

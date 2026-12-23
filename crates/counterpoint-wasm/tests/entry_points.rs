@@ -533,12 +533,13 @@ mod entry_points {
             json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"})
                 .to_string()
         };
-        let c = ok(&bound.claims_for_call(&ctx("echo:read tonic:read"), "echo.say", NOW));
+        let c =
+            ok(&bound.claims_for_call(&ctx("echo:read echo:write tonic:read"), "echo.say", NOW));
         assert_eq!(c["audience"], json!("echo"));
         assert_eq!(
             c["scopes"],
             json!(["echo:read"]),
-            "never another Motif's Scopes"
+            "only the Scope the Tool requires (D-409)"
         );
         assert_eq!(c["issued_at"], json!(NOW as u64));
         assert_eq!(c["expires_at"], json!(NOW as u64 + 30));

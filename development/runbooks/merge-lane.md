@@ -43,7 +43,23 @@ Any other type with a follow-up's id (`chore(FU-n)`, `test(FU-n)`) is still merg
 
 ## PRs that are not story PRs
 
-`review-and-merge.sh` merges only story PRs and fix PRs. For a labelled revert, backlog-only PR or Dependabot update, the steward checks it by hand: `check` green on its head, nothing under `requirements/` or a deploy path (those are Stephen's), and for a revert that it undoes exactly one squash commit on `main` (its tree matches `git revert` of that commit). Then it squash-merges through the API pinned to the head sha, like backlog PRs today. FU-601 moves this into the lane.
+`review-and-merge.sh` merges only story PRs and fix PRs. For a labelled revert, backlog-only PR or Dependabot update, the steward checks it by hand: `check` green on its head, nothing under `requirements/` or a deploy path (those are Stephen's), and for a revert that it undoes exactly one squash commit on `main` (its tree matches `git revert` of that commit). Then it checks the lockfiles (below) and squash-merges through the API pinned to the head sha, like backlog PRs today. FU-601 moves this into the lane.
+
+## Lockfiles that break only together
+
+Two PRs can each be green and still break a pnpm lockfile once both are on `main`, with no conflict: one bumps a version everywhere, the other adds a Worker on the old version (#497 and #501, 2026-12-23). `development/scripts/merged-lockfile.sh` (FU-891) merges the PR's head and `main` as they are now, without touching your checkout, and asks pnpm whether each lockfile the PR affects would still install. It takes a second or two, and a branch that is only behind `main` passes.
+
+- `review-and-merge.sh` runs it on every PR, so the lane does too. A refusal blocks the PR like any other rule; "could not check" (no network to install the pinned pnpm) is a retry.
+- Before a merge by hand, run it yourself, as the last thing before the merge:
+
+  ```sh
+  development/scripts/merged-lockfile.sh <PR>
+  ```
+
+  Exit 0 is fine, 1 means the merge would break a lockfile (the line says which entry) or removes one and keeps its workspace, 3 means it could not check, which is not a pass. Its answer holds for the two commits it prints. When several PRs merge in a row, run it before each one.
+- A merge from GitHub's own button doesn't run it. Before you put a PR on the Owner's list, run it, and say so when two PRs on the list both change `package.json` files or a lockfile: the second one needs the check again after the first merges.
+
+To mend a refused PR: merge `main` into it, make the versions in the `package.json` files agree, run `pnpm install --lockfile-only --fix-lockfile` in the folder of the lockfile it names, and push (without `--fix-lockfile` pnpm stops on the missing entry). It covers pnpm lockfiles only; `Cargo.lock` and the bootstrap's `package-lock.json` are still checked first by `main`'s own run.
 
 ## Decision and follow-up numbers
 

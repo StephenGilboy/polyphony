@@ -16,15 +16,21 @@
 // production's ai binding never reaches Cloudflare from a test (D-13, D-387).
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
-import { CADENCE_STAND_IN } from "./test/fixtures/cadence.ts";
+import { CADENCE_FAULTS, CADENCE_STAND_IN } from "./test/fixtures/cadence.ts";
 import { chatBindings } from "./test/fixtures/chat.ts";
 import { type Env, overtureBindings } from "./test/fixtures/site.ts";
 
 function workers(name: string, environment: Env, include: string[]) {
   const wrangler = environment === "local" ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
   // Local's PUBLIC_CHAT binding reaches a stand-in for Cadence, so the page read crosses a real one (OVT-0010).
-  const miniflare = { bindings: { ...overtureBindings(environment), ...chatBindings(environment) }, ...(environment === "local" ? { workers: [CADENCE_STAND_IN] } : {}) };
-  return { plugins: [cloudflareTest({ wrangler, miniflare, remoteBindings: false })], test: { name, include } };
+  const miniflare = { bindings: { ...overtureBindings(environment), ...chatBindings(environment) }, ...(environment === "local" ? { workers: [CADENCE_STAND_IN], serviceBindings: CADENCE_FAULTS } : {}) };
+  return {
+    plugins: [cloudflareTest({ wrangler, miniflare, remoteBindings: false })],
+    // CI runs every package's tests at once, and a project's first test also pays
+    // workerd's cold start, which can pass Vitest's 5 s default (FU-500). 20 s
+    // still shows a real hang.
+    test: { name, include, testTimeout: 20_000 },
+  };
 }
 
 export default defineConfig({
@@ -33,7 +39,8 @@ export default defineConfig({
       workers("staging", "staging", ["test/*.test.ts"]),
       workers("local", "local", ["test/env/local.test.ts", "test/chat/*.test.ts", "test/compose/*.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
-      { test: { name: "node", include: ["test/domain/*.test.ts", "test/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
+      // The bundle check builds with wrangler in beforeAll, so hooks get the tests' limit too (FU-500).
+      { test: { name: "node", include: ["test/domain/*.test.ts", "test/node/*.test.ts"], pool: "forks", testTimeout: 180_000, hookTimeout: 180_000 } },
     ],
   },
 });

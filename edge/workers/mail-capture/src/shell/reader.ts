@@ -5,9 +5,9 @@
 // it is CI's own service token, then the body, then the store's read-once
 // take. Every refusal by Access or identity is the same 403. Answers are
 // no-store and nosniff; nothing logs a link or a header value.
+import { accessGate, type FetchCerts } from "@polyphony/access-gate";
 import { MAX_TAKE_BODY_BYTES } from "../domain/limits.ts";
 import { admit, readerConfig, takeBody, takeHead } from "../domain/reader.ts";
-import { accessGate, type FetchCerts } from "./access_gate.ts";
 import { readBounded } from "./bounded.ts";
 import { type CaptureStoreNamespace, captureStore } from "./store.ts";
 

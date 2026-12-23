@@ -4,6 +4,8 @@
 // error summary that takes focus and names the field, and words that
 // never echo the code. Posts to /oauth/owner-grant; the pending is named
 // by its own cookie, never by anything in the form.
+import type { ClientIdentity } from "../oauth/client_identity.ts";
+import { DEVICE_NOTE_ID, deviceNote, sourceLine } from "./client_lines.ts";
 import { html } from "./escape.ts";
 import { type Shell, lifetimeInWords, page } from "./pages.ts";
 
@@ -14,6 +16,8 @@ export type OwnerCodeError = "refused" | "locked";
 export interface OwnerCodePage extends Shell {
   readonly clientLabel: string;
   readonly redirectHost: string;
+  /** Where the app's name comes from, and whether access goes to this device (FER-0014). */
+  readonly identity: ClientIdentity;
   readonly scopes: readonly string[];
   /** How long the pending waits, in seconds (Counterpoint's PENDING_LIFETIME_SECS). */
   readonly lifetime: number;
@@ -45,15 +49,16 @@ export function renderOwnerCode(m: OwnerCodePage): string {
     "Enter your code",
     `${summary}<section class="panel" aria-labelledby="client">
 <h2 id="client">${html(m.clientLabel)}</h2>
+${sourceLine(m.identity.source)}
 <p>With the right code, you go back to <strong>${html(m.redirectHost)}</strong>, and it can use:</p>
 <ul>
 ${scopes}
 </ul>
-<form method="post" action="${OWNER_CODE_ACTION}" novalidate aria-label="Your code">
+${deviceNote(m.identity, "code")}<form method="post" action="${OWNER_CODE_ACTION}" novalidate aria-label="Your code">
 <div class="field">
 <label for="code">Code from your authenticator app or a backup code</label>
 <p class="hint" id="code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes. This request waits for ${lifetimeInWords(m.lifetime)}.</p>
-${m.error === undefined ? "" : `<p class="error" id="code-error" data-error>${html(error)}</p>\n`}<input id="code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${m.typed === undefined ? "" : ` value="${html(m.typed)}"`} aria-describedby="code-hint${m.error === undefined ? "" : " code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
+${m.error === undefined ? "" : `<p class="error" id="code-error" data-error>${html(error)}</p>\n`}<input id="code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${m.typed === undefined ? "" : ` value="${html(m.typed)}"`} aria-describedby="code-hint${m.error === undefined ? "" : " code-error"}${m.identity.returnsToDevice ? ` ${DEVICE_NOTE_ID}` : ""}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" id="release" type="submit">Continue</button>
 </form>

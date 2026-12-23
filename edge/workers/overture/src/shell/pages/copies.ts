@@ -30,7 +30,7 @@ export function copyStore(environment: string, origin: string, staleSecs: number
         const cache = await open();
         await Promise.all(
           [...keys].map(async (key) => {
-            const copy = parsed(await cache.match(address(key)).then((r) => r?.text()).catch(() => undefined));
+            const copy = copyOf(await cache.match(address(key)).then((r) => r?.text()).catch(() => undefined));
             if (copy !== null) found.set(key, copy);
           }),
         );
@@ -41,8 +41,7 @@ export function copyStore(environment: string, origin: string, staleSecs: number
       return new Map(found);
     },
     async put(key, copy) {
-      const body = JSON.stringify({ made_at: copy.madeAt, value: copy.value });
-      await (await open()).put(address(key), new Response(body, { headers: { "content-type": "application/json", "cache-control": `public, max-age=${staleSecs}` } }));
+      await (await open()).put(address(key), new Response(copyText(copy), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${staleSecs}` } }));
     },
     async remove(key) {
       await (await open()).delete(address(key));
@@ -50,7 +49,11 @@ export function copyStore(environment: string, origin: string, staleSecs: number
   };
 }
 
-function parsed(text: string | undefined): Copy | null {
+/** A Copy as it is kept. */
+export const copyText = ({ madeAt, value }: Copy): string => JSON.stringify({ made_at: madeAt, value });
+
+/** A kept Copy read back: null if it is none. */
+export function copyOf(text: string | undefined): Copy | null {
   if (text === undefined) return null;
   try {
     const e = JSON.parse(text) as { made_at?: unknown; value?: unknown } | null;

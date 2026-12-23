@@ -15,8 +15,9 @@ use std::collections::BTreeMap;
 use antiphon_core::ClaimRefusal;
 use antiphon_core::Rule;
 use antiphon_core::limits::{
-    MAX_CLAIM_BYTES, MAX_CONFIG_BYTES, MAX_ID_CHARS, MAX_MESSAGE_BYTES, MAX_STORED_MESSAGE_BYTES,
-    MAX_STORED_TRIAGE_BYTES, MAX_SUGGESTION_BYTES, MAX_VOCABULARY_BYTES,
+    MAX_CHANGE_BYTES, MAX_CLAIM_BYTES, MAX_CONFIG_BYTES, MAX_ID_CHARS, MAX_MESSAGE_BYTES,
+    MAX_STORED_CORRECTION_BYTES, MAX_STORED_MESSAGE_BYTES, MAX_STORED_TRIAGE_BYTES,
+    MAX_SUGGESTION_BYTES, MAX_VOCABULARY_BYTES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -50,6 +51,9 @@ const FLOOD_BYTES: usize = 64;
 /// Digest minute) and a count.
 const STATE_BYTES: usize = 192;
 
+/// The longest Mark: `blocked`.
+const MARK_CHARS: usize = "blocked".len();
+
 /// A nonce: 16 bytes in lower-case hex.
 const NONCE_CHARS: usize = 32;
 
@@ -76,7 +80,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 45] = [
+const CAPS: [Cap; 63] = [
     (
         "check_vocabulary",
         "vocabulary",
@@ -85,6 +89,18 @@ const CAPS: [Cap; 45] = [
     ),
     (
         "public_categories",
+        "vocabulary",
+        MAX_VOCABULARY_BYTES,
+        Over::Core,
+    ),
+    (
+        "public_changes",
+        "previous",
+        MAX_VOCABULARY_BYTES,
+        Over::Stored,
+    ),
+    (
+        "public_changes",
         "vocabulary",
         MAX_VOCABULARY_BYTES,
         Over::Core,
@@ -199,6 +215,72 @@ const CAPS: [Cap; 45] = [
         "notify",
         MAX_CONFIG_BYTES,
         Over::Core,
+    ),
+    ("correct", "vocabulary", MAX_VOCABULARY_BYTES, Over::Core),
+    ("correct", "stored", MAX_STORED_MESSAGE_BYTES, Over::Stored),
+    (
+        "correct",
+        "previous",
+        MAX_STORED_CORRECTION_BYTES,
+        Over::Stored,
+    ),
+    ("correct", "change", MAX_CHANGE_BYTES, Over::Core),
+    (
+        "in_effect",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
+    ),
+    ("in_effect", "triage", MAX_STORED_TRIAGE_BYTES, Over::Stored),
+    (
+        "in_effect",
+        "correction",
+        MAX_STORED_CORRECTION_BYTES,
+        Over::Stored,
+    ),
+    ("owner_view", "vocabulary", MAX_VOCABULARY_BYTES, Over::Core),
+    (
+        "inbox_entry",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
+    ),
+    (
+        "inbox_entry",
+        "triage",
+        MAX_STORED_TRIAGE_BYTES,
+        Over::Stored,
+    ),
+    (
+        "inbox_entry",
+        "correction",
+        MAX_STORED_CORRECTION_BYTES,
+        Over::Stored,
+    ),
+    (
+        "owner_view",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
+    ),
+    (
+        "owner_view",
+        "triage",
+        MAX_STORED_TRIAGE_BYTES,
+        Over::Stored,
+    ),
+    (
+        "owner_view",
+        "correction",
+        MAX_STORED_CORRECTION_BYTES,
+        Over::Stored,
+    ),
+    ("standing", "mark", MARK_CHARS, Over::Wire),
+    (
+        "marked_sender",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
     ),
     ("oversized", "entry", NAME_BYTES, Over::Entry),
     ("oversized", "argument", NAME_BYTES, Over::Entry),
