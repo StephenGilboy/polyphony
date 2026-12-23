@@ -32,8 +32,8 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 12 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 and OVT-0011 PR 5 | 5302f9dd |
 | 13 | REP-0006 The poisoning eval set and canary Lessons | round 3 | #514 | D-432 | REP-0014 PR 3 for PR 1; OVT-0014 PR 1 for PR 2. Its PR 1 alone unblocks REP-0004 | 5302f9dd |
 | 14 | CAD-0008 Motif status as a Tool, the Owner's switch as a command | round 2 | #523 | D-433, FU-929 | nothing for PR 1; CTR-0011 PR 3 for PRs 2 to 4; Stephen's yes to a read-only staging trial, before PR 3 | 5302f9dd |
-| 15 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | FU-894 (#529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
-| 16 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0011 PR 5; #527 for PR 3; FUG-0017 on production for PR 4 | 5302f9dd |
+| 15 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
+| 16 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0011 PR 5; FUG-0017 on production for PR 4 | 5302f9dd |
 | 17 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
 | 18 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
 | 19 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013; CTR-0011 PR 3. Can run beside FER-0019 | 1d622358 |
