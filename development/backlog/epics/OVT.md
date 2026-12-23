@@ -30,8 +30,9 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0010 | Composed pages: the spine, Panels for the Viewer, copies, notes and deadlines | Site | top | CTR-0009, CAD-0011, OVT-0006 |
 | OVT-0011 | The home page and /pages/ from Fugue Pages; the site copy leaves the deploy config | Site | top | OVT-0010, FUG-0014, FUG-0011 |
 | OVT-0012 | The status page, from cadence.motifs | Site | top | OVT-0010, CAD-0011, CAD-0008 |
-| OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0007, FER-0009 |
 | OVT-0014 | The chat's attack and fair-question evals, scored by the worst of several tries (FU-839) | Site | top | OVT-0005, OVT-0006 |
+| OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0013, CAD-0014 |
+| OVT-0015 | Your Lessons: the page where the Owner reads and publishes Lessons | Site | top | FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010 |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 
@@ -49,6 +50,10 @@ Stephen: Overture owns all the UI; Motifs stay headless and agent-first; Pages a
 - **Who a web viewer is** (D-386, decided by Stephen 2026-12-19): public on the web now; the Owner's own view next (OVT-0013).
 
 Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then OVT-0011 and OVT-0012 (OVT-0012 also after CAD-0008), then OVT-0013. FUG-0010 builds on OVT-0010. OVT-0011 waits on FUG-0011 (Fugue on staging and production), which has a long chain behind it (FUG-0008, FUG-0010, OVT-0008); if the site copy should leave the GitHub variable sooner, a narrower story that only deploys Fugue answering `fugue.page` could replace that dependency.
+
+## The Owner's own pages (2026-12-23)
+
+Pages where the Owner manages something, first Your Lessons (OVT-0015), then the plug-in Motifs' page. They share one line of links, one sign-in (FER-0013) and one way for a page to call a Motif (CAD-0014). They don't wait for OVT-0013, which makes the public pages render for the Owner. Order: FER-0013, then CAD-0014 and REP-0015 with FER-0019 beside them, then OVT-0015.
 
 ## New trust boundary
 

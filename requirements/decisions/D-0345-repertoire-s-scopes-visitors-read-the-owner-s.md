@@ -24,3 +24,4 @@ group: "2026-12-13 Repertoire"
 *Alternatives:* a separate agent Subject kind with its own grantable Scopes (cleaner, but a change to Fermata and D-10 for one Motif; FU-713 if a second Motif wants it); Visitors' agents proposing in v1 (the largest poisoning and moderation surface, for a library that has no readers yet; FU-708); auto-publish after a reviewer agent approves (puts words under the Owner's name without the Owner).
 *Amended 2026-12-22 by D-401:* `repertoire.proposals` names known Themes only and counts new ones.
 *Amended 2026-12-23 by D-420 (PROPOSED):* the daily cap and `repertoire.my_proposals` cover the Proposals made with `repertoire.propose` through any of the Owner's Grants.
+*Amended 2026-12-23 by D-435:* on the Owner's own page, one code approves a list of up to 50, and titles and full text show there, since no model reads it. Over MCP nothing changes.

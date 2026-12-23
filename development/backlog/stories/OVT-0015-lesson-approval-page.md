@@ -1,0 +1,94 @@
+---
+id: OVT-0015
+context: Site
+epic: OVT
+title: Your Lessons - the page where the Owner reads and publishes Lessons
+type: edge
+wave: null   # after REP-0015
+branch: story/OVT-0015-lesson-approval-page
+model_tier: top
+paths:
+  - edge/workers/overture/**
+  - edge/packages/site-shell/**
+  - edge/workers/fermata/src/domain/pages/**
+  - edge/workers/fermata/src/domain/sign_in/**
+  - edge/workers/fermata/test/**
+  - development/scripts/environments/**
+  - development/scripts/deploy/**
+  - development/scripts/infra/**
+  - development/scripts/tests/**
+  - infra/**
+  - edge/packages/testkit/**
+  - edge/workers/motif-repertoire/**
+  - edge/workers/cadence/test/**
+  - edge/packages/repertoire/**
+  - crates/repertoire-core/**
+  - crates/repertoire-wasm/**
+  - development/live/**
+  - development/threat-model.md
+  - development/review/abuse-cases.md
+  - development/runbooks/lesson-review.md
+  - development/runbooks/deploy.md
+  - development/runbooks/owner-sign-in.md
+  - GLOSSARY.md
+depends_on: [FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010]
+decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-436]
+blocked_by_oq: []
+acceptance:
+  - "Given open Proposals and a signed-in Owner, when the page opens, then it says how many wait and which need care, and Start reading opens the first"
+  - "Given a Proposal, when it is open, then the whole text shows on a sheet marked as the proposer's words, at any length and on a phone, with nothing cut or folded"
+  - "Given a choice, when it is pressed, then it is kept and the next Proposal opens; Back, Leave it for later and Stop here and confirm all work"
+  - "Given a flagged Proposal, then the warning shows above the text and the tick sits beside the buttons"
+  - "Given a likely duplicate, then both texts show side by side, one above the other on a phone"
+  - "Given a new Theme, then the page says it is new, that it joins the list only on publishing, and which existing Themes are close"
+  - "Given kept choices, when the Owner confirms, then the page lists each one with a way to change it, and takes one Owner code"
+  - "Given a choice kept in another tab after the last screen opened, when the Owner confirms, then the list is shown again with it, before any code is asked for"
+  - "Given the choices were carried out, then the page says how many were published and turned down, and names each that changed and is still open"
+  - "Given the return from Fermata, then the page moves to an address without the reference, which shows the last result again on every reload"
+  - "Every page here has a sign-out button that ends the Owner session, also after the Grants session has ended"
+  - "Given nothing waits, then the page says 'Nothing to review.' and how many Lessons are published"
+  - "Given Repertoire doesn't answer, then the page says so and keeps its links; choices already made are not lost"
+  - "Given a code that was refused, expired or replaced, when the browser returns, then the page says that opening it published nothing new and that unpublished choices are kept, and names the last confirmed list with the time it was confirmed"
+  - "Given a refused return whose result can't be read, then the page says it can't tell whether an earlier try went through, and to look again before confirming"
+  - "Given a newer list that hasn't started, then the page says when it was made, and to reload in a minute if its code was just entered or confirm it again if not"
+  - "Given the return is opened a second time after its list was published, then the page shows that list as published"
+  - "Given a newer list that waits for its code, when the result is reloaded, then the last confirmed list still shows beside it"
+  - "Given a kept choice that changed, became flagged or closed elsewhere, when the Owner opens the last screen, then it is named apart with why and the others can still be confirmed"
+  - "Given a list that is still being published, then the page says how many are done and offers no Finish yet"
+  - "Given the code field, then the list beside it is exactly the list the code confirms"
+  - "Given a Proposal that changed while it was being read, when a choice is pressed, then no choice is kept and it opens again"
+  - "Given any page here, then its title, one main heading, regions, labels, link names and error summary make sense to a screen reader without seeing the page, and never pass the proposer's words off as Polyphony's"
+  - "Given the keyboard, when Enter is pressed in a reading form, then nothing is chosen for publishing"
+  - "Given a list that was cut off, then the page says what was done, and Finish does the rest without a new code"
+  - "Given the page is live on production, when repertoire.approve is called, then it answers how many wait and the page's link, and publishes nothing"
+  - "Given the page works on production, and REP-0006's reader harness has a current live report, then repertoire.propose opens there, and a production live check sees it in the manifest (moved from REP-0013)"
+  - "Your Lessons and Connections share one line of links at the top, only in the Owner's view; Your Motifs joins it with the plug-in page"
+security:
+  - "Given anyone without an Owner session, when they open any of these paths, then the page is the same fixed sign-in page, whether or not Repertoire is live or anything waits"
+  - "Given Proposal text holding HTML, a script, a link, control characters or a fake button, when it is shown, then it is plain text on the proposer's sheet and nothing in it can be pressed or loaded"
+  - "Given a cross-site or cross-origin POST, then it is refused and no choice is kept"
+  - "Given any of these pages, then it is Cache-Control private, no-store, carries no script, may not be framed, and its forms post only to this site and carry its real origin, in Chromium, Firefox and WebKit"
+  - "Given the Owner code field, then it posts to Fermata's own path and Overture never receives the code"
+  - "Given the return from Fermata is reloaded, opened again, opened in a second tab, prefetched or asked for with HEAD, then nothing happens twice"
+  - "Given Overture's logs, then no cookie, reference, Proposal text or choice appears"
+tasks:
+  - routes, forms and the signed-out page; then reading; choosing and moving; confirming; the return and results
+  - routes in the table for staging and production; a live check, signed out
+  - repertoire.approve answers with the link, and its form is removed
+---
+
+## Intent
+The Owner opens one page, reads each proposed Lesson in full, decides, and confirms once. It is a page to read on, not a form to squeeze a text into (FU-892).
+
+## Notes
+**The Owner picked on 2026-12-23** (design board): REP-0015's Notes list the six choices. One code confirms the whole list.
+
+- Every page is Overture's (D-381). The confirm page after a wrong code and the Connections page are Fermata's (D-87), in the same look.
+- No JavaScript: each button is a form, so choices are kept on the server and survive a closed tab.
+- Links in Evidence show as host and path, in plain text.
+- A link opened from Claude Code should carry the Strict cookie, and one opened from another website won't. The signed-out page therefore also links to itself ("Already signed in? Continue"), which does carry it. A person checks this on staging in Safari and Chrome.
+- The paths sit under `/your/`, a new prefix row.
+- Accessibility automation is paused (D-354, FU-724). The page is plain HTML with labels, headings and focus order from the start.
+
+## Out of scope
+Making a published Lesson private or withdrawing it (the Tools do). The plug-in Motif page. Opening the Shelf Tools on production (REP-0019, in #536).

@@ -24,3 +24,4 @@ INFRA-0001's run (2026-12-07, `infra/spikes/route-precedence/FINDING.md`) confir
 - `workers_dev: false` and `preview_urls: false` on every Polyphony Worker, so the routed host is the only way in (as D-46).
 *Why:* the MCP URL is the token audience, so the routes must be settled before Fermata and Overture choose URLs. A lost request is a silent failure on someone else's server; an over-match is a loud 404 in our own code with a test behind it.
 *Alternatives:* the exact form (rejected: it silently drops requests with a query string, and needs an extra route for every bare prefix such as `/oauth`); `mcp.stephengilboy.com` for Cadence and Fermata (OQ-08's fallback, not needed: precedence works on the apex, and one host keeps the discovery URLs simple).
+*Added 2026-12-23 by D-436:* `/your/*` goes to Overture, for the Owner's own pages.
