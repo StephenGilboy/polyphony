@@ -317,6 +317,139 @@ mod security {
         );
     }
 
+    /// A Post whose one link is `url`, drafted: the rules that refuse it.
+    fn link_rules(url: &str) -> Vec<Rule> {
+        let doc = with_block(
+            post_json("a-post", 1),
+            0,
+            json!({"kind": "text", "text": format!("Read [it]({url}).")}),
+        );
+        match check_draft(&bytes(&doc), &rules()) {
+            Ok(_) => vec![],
+            Err(_) => refusals(&doc, &rules())
+                .into_iter()
+                .map(|(path, rule)| {
+                    assert_eq!(path, "$.blocks[0].text");
+                    rule
+                })
+                .collect(),
+        }
+    }
+
+    // FU-790. Every token is made up at test time from short parts.
+    #[test]
+    fn given_a_random_looking_token_anywhere_after_a_links_host_when_drafted_then_it_is_refused() {
+        // 24 letters and digits of both cases, no provider's shape.
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        // The same with the `-` and `_` of base64url.
+        let b64 = ["q7Rt-Zk2m", "Wx9P_b4Lc", "V8nd-H3sy"].concat();
+        // Lower-case letters and digits only.
+        let lower = ["q7rt", "zk2m", "wx9p", "b4lc", "v8nd", "h3sy"].concat();
+        for url in [
+            format!("https://api.example.com/v1/items?t={t}"),
+            format!("https://api.example.com/v1/items?a=1&t={t}&b=2"),
+            format!("https://hooks.example.com/services/T0A1/B0C2/{t}"),
+            format!("https://api.example.com/bot12345:{t}/send"),
+            format!("https://app.example.com/done#t={t}"),
+            format!("https://app.example.com/#{t}"),
+            format!("https://api.example.com/?t={b64}"),
+            format!("https://api.example.com/{lower}"),
+            // Prefixes the named shapes don't know.
+            format!("https://api.example.com/?t=sk_live_{t}"),
+            format!("https://api.example.com/?t=xoxb-12345-{t}"),
+            // Behind percent-encoding, once and twice, and inside a nested URL.
+            format!("https://api.example.com/?t=%71{}", &t[1..]),
+            format!("https://api.example.com/?t=%2571{}", &t[1..]),
+            format!("https://e.example.com/?to=https%3A%2F%2Fapi.example.com%2F%3Ft%3D{t}"),
+        ] {
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+    }
+
+    #[test]
+    fn given_a_long_unbroken_word_in_a_link_when_drafted_then_32_are_refused_and_31_are_not() {
+        let url = |n: usize| format!("https://e.example.com/{}", "w".repeat(n));
+        assert_eq!(link_rules(&url(32)), [Rule::LongOpaqueRun]);
+        assert_eq!(link_rules(&url(31)), []);
+    }
+
+    // A hex key looks like a commit or a digest, so only its parameter's
+    // name gives it away.
+    #[test]
+    fn given_a_parameter_named_like_a_credential_when_its_value_could_be_one_then_it_is_refused() {
+        let hex = "a1b2c3d4".repeat(4);
+        for name in [
+            "token",
+            "access_token",
+            "accessToken",
+            "api_key",
+            "api-key",
+            "apikey",
+            "key",
+            "client_secret",
+            "password",
+            "sig",
+            "X-Amz-Signature",
+            "auth",
+        ] {
+            for url in [
+                format!("https://e.example.com/a?{name}={hex}"),
+                format!("https://e.example.com/a?x=1&{name}={hex}"),
+                format!("https://e.example.com/a#{name}={hex}"),
+                format!(
+                    "https://e.example.com/r?to=https%3A%2F%2Fa.example.com%2F%3F{name}%3D{hex}"
+                ),
+            ] {
+                assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+            }
+        }
+        // Sixteen letters and digits can be a credential; fifteen, a word
+        // or a placeholder isn't read as one.
+        let value = |v: &str| link_rules(&format!("https://e.example.com/a?key={v}"));
+        assert_eq!(value(&hex[..16]), [Rule::LongOpaqueRun]);
+        for ordinary in [
+            &hex[..15],
+            "getting-started-with-agents",
+            "YOUR_API_KEY_HERE",
+            "",
+        ] {
+            assert_eq!(value(ordinary), [], "{ordinary}");
+        }
+    }
+
+    #[test]
+    fn given_a_named_shape_behind_percent_encoding_in_a_link_when_drafted_then_it_is_refused() {
+        let url = format!("https://e.example.com/?t=%67h{}{}", "p_", "xQ7".repeat(12));
+        assert_eq!(link_rules(&url), [Rule::CredentialShape]);
+    }
+
+    #[test]
+    fn given_an_ordinary_long_link_when_drafted_then_it_passes() {
+        let sha = "a1b2c3d4e5".repeat(4);
+        let digest = "a1b2c3d4".repeat(8);
+        for url in [
+            format!("https://code.example.com/o/r/commit/{sha}"),
+            format!("https://code.example.com/o/r/blob/{sha}/crates/core/src/lib.rs#L10-L24"),
+            format!("https://code.example.com/o/r/compare/{sha}...{sha}"),
+            format!("https://api.example.com/o/r/contents/a.rs?ref={sha}"),
+            format!("https://registry.example.com/image@sha256:{digest}"),
+            "https://e.example.com/item/3f2b8c1d-9a4e-4d7b-8c6f-1e2d3a4b5c6d".to_owned(),
+            "https://notes.example.com/My-Reading-List-a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8".to_owned(),
+            "https://video.example.com/watch?v=dQ4w9WgXcQ1&t=42s".to_owned(),
+            "https://docs.example.com/workers/runtime-apis/bindings/service-bindings/rpc/error-handling/"
+                .to_owned(),
+            "https://docs.example.com/en-us/dotnet/api/system.net.http.httprequestmessage#System_Net_Http_HttpRequestMessage"
+                .to_owned(),
+            "https://en.wiki.example.org/wiki/List_of_Unicode_characters_(U%2B2500_block)".to_owned(),
+            "https://e.example.com/2026/12/how-to-build-an-mcp-server-with-oauth-2-1-and-pkce-in-2026"
+                .to_owned(),
+            "https://e.example.com/search?q=what+is+the+model+context+protocol&page=2&utm_source=feed"
+                .to_owned(),
+        ] {
+            assert_eq!(link_rules(&url), [], "{url}");
+        }
+    }
+
     #[test]
     fn given_the_signing_key_material_anywhere_when_drafted_then_it_is_refused_as_the_run_credential()
      {
