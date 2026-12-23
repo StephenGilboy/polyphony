@@ -32,7 +32,7 @@ acceptance:
   - "Given the switch, when it is offered, then the page says that the backup codes and the sign-ins for his inbox, GitHub and Cloudflare must be reachable without the store that holds the passkey and without any of the devices he could lose together, suggests a printed copy of the codes, advises a second passkey in another store, and goes on only when he confirms"
   - "Given no passkey has completed an Owner step, or fewer than five unspent codes in such a set, a set with every code spent included, when the Owner opens the Grants page, then the switch is not offered and the page says what is missing"
   - "Given authenticator codes are off, when any Owner step is shown, the Grants page's first one included, then it asks for the passkey and shows no code field"
-  - "Given authenticator codes are off, when the Owner chooses 'Lost your passkey?', then the Grants page's first step and its Lockdown section show a backup code field, and any other Owner step leads to the Grants page"
+  - "Given authenticator codes are off, when the Owner chooses 'Lost your passkey?', then the Grants page shows a backup code field in three places, its first step, its Lockdown section and where adding a passkey starts, and any other Owner step leads to the Grants page"
   - "Given authenticator codes are off, when the Owner has said his passkey is lost and enters a backup code to open the Grants page, to start adding a passkey or to press Lockdown, then it works once, and he is emailed at once"
   - "Given authenticator codes are off, his only device stolen and exactly five unspent backup codes, when the Owner opens the Grants page, presses Lockdown, opens the page again after that session ended and adds a passkey, with one code each, then he has a working passkey and a new backup set, and one code was to spare"
   - "Given authenticator codes are off, when a passkey begun with a backup code is saved, then every earlier passkey stops in the same commit, and the page and the email say so"
@@ -72,6 +72,7 @@ A typed authenticator code can be tricked out of someone. While it works, an att
 - Switching codes off must not make the deploy secret work again, although with no stored enrolment it does today (D-374). The switch's own record outranks it until the deploy secret changes. An older Fermata doesn't know that record, so a rollback past this story makes the deploy secret work; the runbook says to rotate it first.
 - A restore of Fermata's database can bring back an older state of the switch. `restore.md` says to check it.
 - One place decides whether codes work (`checkOwnerCode`'s callers), so no Owner step is missed. FER-0013's Confirmations are one of them.
+- The build's plan answers notes 5, 6 and 8 of FER-0011's round 3 plan review.
 
 ## Out of scope
 Removing the authenticator feature: the bootstrap reset still depends on it.

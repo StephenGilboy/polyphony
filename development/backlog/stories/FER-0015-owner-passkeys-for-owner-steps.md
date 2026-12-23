@@ -4,7 +4,7 @@ context: Access
 epic: FER
 title: The Owner adds a passkey and uses it for Owner steps
 type: security
-wave: null   # after Stephen accepts D-410, and after FER-0013 and FER-0014
+wave: null   # after Stephen accepts D-410, and after FER-0013, FER-0014 and FER-0019
 branch: story/FER-0015-owner-passkeys
 model_tier: top
 paths:
@@ -63,6 +63,7 @@ security:
   - "Given an answer without the user-verified flag, then it is refused"
   - "Given an answer from an unknown or removed passkey, or with a bad signature, then the one same refusal is shown and nothing is released"
   - "Given only the Owner's open Grants page session, when someone adds or removes a passkey, then nothing changes without a fresh Owner step"
+  - "Given one captured Owner code and a live Grants session, but not the inbox, then no passkey can be added or replaced"
   - "Given failed passkey answers, then they never spend the codes' hourly budget, and a code lockout never blocks a passkey"
   - "Given D1's rows, when someone reads them, then no passkey public key is readable without its sealing key"
   - "Given a passkey answer, then neither it, its challenge nor the public key appears in a log line, Audit entry, email or URL"
@@ -84,7 +85,7 @@ The Owner confirms Owner steps with Touch ID or a password manager instead of ty
 
 ## Notes
 - The finding, sources and library choice are in `development/backlog/plans/FER-0011.md`. Check them again: the algorithm support page changes monthly.
-- When FER-0013 and FER-0014 are on `main`, add them to `depends_on`: they change the same pages. OVT-0015 and CAD-0014 join them if they are built first.
+- When FER-0013, FER-0014 and FER-0019 are on `main`, add them to `depends_on`. The first two change the same pages. FER-0019 brings the emailed link that adding or replacing a passkey must also need, beside the fresh Owner step. If this story is built first all the same, FER-0019 must cover passkeys before OVT-0015's route opens. OVT-0015 and CAD-0014 join them if they are built first.
 - **Confirmations.** Overture's Owner pages carry no script, so a passkey can't be used there. Fermata says, as it opens a Confirmation, whether a passkey is stored; Cadence passes that on; Overture shows "Continue to confirm" to `/oauth/confirm?c=` in place of the code field. Nothing about the passkey itself leaves Fermata. If OVT-0015 isn't built yet, it is built this way from the start.
 - **User handle:** random, one per passkey. A shared one lets a new passkey overwrite the old in the password manager before Fermata has saved it (WebAuthn §5.4).
 - **RP ID:** Fermata's own host in each environment. It is permanent: a new host ends every passkey.
@@ -95,6 +96,7 @@ The Owner confirms Owner steps with Touch ID or a password manager instead of ty
 - Chromium's virtual authenticator can drive the whole flow in tests. It can't show Touch ID, Safari or Bitwarden.
 - The Owner's check on staging: add a passkey in Apple Passwords in Safari (the first try is expected to fail, then ES256), release a Grant with it, confirm a Confirmation, replace it, remove it.
 - The page needs a design board before the plan is approved.
+- The build's plan answers notes 5, 7 and 8 of FER-0011's round 3 plan review.
 
 ## Out of scope
 Switching authenticator codes off (FER-0016). Moving off ES256 (FU-905). Passkeys for Visitors. Signing in with no emailed link.
