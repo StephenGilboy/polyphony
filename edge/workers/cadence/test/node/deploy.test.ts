@@ -121,6 +121,8 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
     }
     expect(reportedBindings(r.out)).toContain("MOTIF_FUGUE");
     expect(r.out).toContain(`polyphony-motif-fugue-${env}#FugueMotif`);
+    expect(reportedBindings(r.out)).toContain("MOTIF_REPERTOIRE");
+    expect(r.out).toContain(`polyphony-motif-repertoire-${env}#RepertoireMotif`);
     expect(reportedBindings(r.out)).toContain("MOTIF_TONIC");
     expect(r.out).toContain(`polyphony-motif-tonic-${env}#TonicMotif`);
     expect(reportedBindings(r.out)).toContain("FERMATA");

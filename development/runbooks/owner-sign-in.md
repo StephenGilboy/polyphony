@@ -19,9 +19,9 @@ In Claude Code, pin the scopes on the server's entry in `~/.claude.json`: every 
 
 When a new Motif adds a Public scope, add it here too; a pinned list asks for nothing else.
 
-### Repertoire's Scopes (REP-0007, staging)
+### Repertoire's Scopes (REP-0007, REP-0010)
 
-Repertoire is on staging (production with REP-0010). Its Public scopes are `repertoire:read` (read published Lessons) and `repertoire:join` (redeem an Invite, D-352); its Private ones are `repertoire:curate` (the Owner's curation Tools: `repertoire.proposals`, `.proposal`, `.import`, `.approve`, `.decline`, `.withdraw`, `.audience_set`), `repertoire:propose` and `repertoire:shelf` (D-345; their Tools come with REP-0004 and REP-0009). For the curation Tools on staging, pin, as the list above plus Repertoire's:
+Repertoire is on staging and, since REP-0010, on production. Its Public scopes are `repertoire:read` (read published Lessons) and `repertoire:join` (redeem an Invite, D-352); its Private ones are `repertoire:curate` (the Owner's curation Tools: `repertoire.proposals`, `.proposal`, `.import`, `.approve`, `.decline`, `.withdraw`, `.audience_set`), `repertoire:propose` and `repertoire:shelf` (D-345; their Tools come with REP-0004 and REP-0009). For the curation Tools on production, add `repertoire:read`, `repertoire:join` and `repertoire:curate` to the list on that server's entry. On staging, pin, as the list above plus Repertoire's:
 
 ```json
 "oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
