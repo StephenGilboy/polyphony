@@ -84,6 +84,7 @@ A missing or expired token is found in the read-only pre-check. A plain run stop
 
 - So the skip in `put` can't mix an old copy with a new one: a state token is made only where no copy exists.
 - On a new install the state step returns its values only when all roots are made, compared and fenced. If it stops first, because a comparison fails or the bucket already holds a state whose passphrase isn't known, it deletes the tokens **this run** made. Nobody has their values. If a delete fails too, or the run is killed, the next run lands in the third row.
+- When only some roots are new, the state step runs for those alone. The fence check tries their credentials on every root's bucket; a complete root's credentials can't be read back, so they aren't tried.
 - The storage address, which isn't part of a credential, is stored on its own. Today a missing copy of it alone starts the state step.
 
 **The steps by hand** are one new section in the bootstrap runbook: renew or make that one token in the dashboard, with the name, bucket and permission the finding gives and 90 days to run; write its key id and secret to every place the finding lists, typed hidden into `gh secret set`; then `--check-tokens`. For a new install that stopped halfway and has no state yet it is shorter: delete the root's tokens and secrets, and run again. A missing passphrase is never made afresh for a root with state; the runbook's lost-passphrase page has that case.
