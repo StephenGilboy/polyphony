@@ -134,7 +134,7 @@ export class AntiphonStore {
         .prepare(`INSERT INTO counts (key, window_start, n) SELECT ?, ?, 1 WHERE NOT (? AND ${blocked}) ON CONFLICT (key, window_start) DO UPDATE SET n = n + 1`)
         .bind(c.key, c.start, c.shared ? 1 : 0, m.senderKey),
     );
-    const over = counts.map(() => `COALESCE((SELECT n FROM counts WHERE key = ? AND window_start = ?), 0) + (? AND ${blocked}) > ?`).join(" OR ");
+    const over = counts.map(() => `(SELECT n FROM counts WHERE key = ? AND window_start = ?) + (? AND ${blocked}) > ?`).join(" OR ");
     const guard = db
       .prepare(`INSERT INTO limit_guard (reached) SELECT 1 WHERE ${over}`)
       .bind(...counts.flatMap((c) => [c.key, c.start, c.shared ? 1 : 0, m.senderKey, c.max]));
