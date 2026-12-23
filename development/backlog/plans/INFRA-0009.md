@@ -1,6 +1,6 @@
 ---
 story: INFRA-0009
-plan_round: 2
+plan_round: 3
 ---
 
 # Plan for INFRA-0009: Token permission groups are checked by scope before, after and between bootstrap runs
@@ -19,7 +19,9 @@ Read on `main` at d5cfd01.
   3. `tokenPolicies` silently drops a permission whose scope is neither account nor zone.
   4. Lists are read as one page. `findToken` looks at the first 50 tokens only: past that, the bootstrap would miss a token and make a second one with the same name.
   5. Nothing looks between runs. Drift's token is read-only and can't read tokens.
-  6. `rollToken` ends the old value before anything is compared. If a run stops between that and the write to GitHub, GitHub keeps a dead value, and a plain run says "kept".
+  6. `ensureTokenPermissions` looks at policies only. A token edited to have an address filter, a start date, another expiry or a disabled status is neither noticed nor corrected, and `rollToken` keeps the first two and the status.
+  7. `rollToken` ends the old value before anything is compared. If a run stops between that and the write to GitHub, GitHub keeps a dead value, and a plain run says "kept".
+- **What a state token's repair does today: nothing.** The state step runs only while a state secret is missing, and stops at "exists but its credentials weren't given" as soon as it meets a token that exists. Each state token is stored as a key id and a secret, most read-only ones in two environments.
 - **Drift is red.** `drift.yml` has run five times and failed five times, for reasons that have nothing to do with tokens. Another thread is getting it green.
 - **Who notices today:** staging's deploy token fails within a day if it loses a permission, because staging deploys daily. Production's fails at a release, after the approval. **A token that gained a permission is never noticed.**
 - **In flight on the same files:** OPS-0005 PR 5 (the Backblaze copy) and OPS-0007 (#513, plan). See "With the other two".
@@ -42,24 +44,55 @@ No dependency is added. One page carried a note asking agents to use its search 
 A new pure module, `development/scripts/infra/lib/token-policies.mjs`. It takes over `groupsAt`, `tokenPolicies`, `samePolicies` and `missingPermissionGroups` from `bootstrap.mjs`, so both bootstraps use the same code (`bootstrap.mjs` already imports from there).
 
 - Four scopes: account, zone, R2 bucket and user. **Any other scope is refused.** Groups Cloudflare marks as not selectable don't count as offered.
-- `tokenFindings(token, spec, groups, ids, now)`: from a token as Cloudflare reports it to a sorted list of findings. Each names the token and the permission: missing, not in its spec, at the wrong scope, or on a resource the spec doesn't name. A policy with an effect other than allow and a token that isn't active are findings too. **So are:** no expiry, an expiry further off than the spec's life, a condition such as an address filter, and a start date still to come. These name the field, never its value. A resource map with a nested or wildcard form (`all zones`) is a finding, since no spec has one. Each finding ends with the command that fixes it. A group id Cloudflare no longer lists is reported as "an unknown permission".
-- `stateTokenSpecs()`: the six state tokens in the same form as the four API tokens. The pre-check covers all ten, before the first write.
+- `tokenFindings(token, spec, groups, ids, now)`: from a token as Cloudflare reports it to a sorted list of findings. Each names the token and the permission: missing, not in its spec, at the wrong scope, or on a resource the spec doesn't name. A policy with an effect other than allow and a token that isn't active are findings too. **So are:** no expiry, an expiry further off than the spec's life, a condition such as an address filter, and a start date still to come. These name the field, never its value. A resource map with a nested or wildcard form (`all zones`) is a finding, since no spec has one. Each finding ends with the command that clears it (below). A group id Cloudflare no longer lists is reported as "an unknown permission".
+- `stateTokenSpecs()`: the six state tokens in the same form as the four API tokens. The check that every permission group exists covers all ten, before the first write.
 
 **Compare around every write, so that a stop never leaves CI with a dead token.**
 
 | Write | Order | If the comparison finds something, or the run stops |
 | --- | --- | --- |
-| Correct a token (`ensureTokenPermissions`) | write the policies, read back, compare | The value never changed, so CI goes on as before. A plain re-run tries again |
-| Make a token | make, read back, compare, **then** store in GitHub | The new token is deleted; nobody has its value. If the delete fails too, a re-run finds a token whose value GitHub holds nowhere: an API token is rolled, as today, and a state token is deleted and made again, instead of asking him to do it |
-| Roll a token (`rollToken`) | correct it, set the expiry, read back, compare, **then** delete the GitHub secret, roll and store the new value, with no check in between; compare once more at the end | Before the delete: the old value still works. Between the delete and the store: the secret is missing, which a plain re-run already repairs by rolling again. After it: GitHub has the new, working value |
+| Correct a token (`ensureToken`, below) | write everything the spec fixes, read back, compare | The value never changed, so CI goes on as before. A plain re-run tries again |
+| Make an API token | make, read back, compare, **then** store in GitHub | The new token is deleted; nobody has its value. If the delete fails too, a re-run finds a token whose secret is missing and rolls it, as today |
+| Roll an API token (`rollToken`) | correct it, set a fresh expiry, read back, compare, **then** delete the GitHub secret, roll and store the new value, with no check in between; compare once more at the end | Before the delete: the old value still works. Between the delete and the store: the secret is missing, which a plain re-run already repairs by rolling again. After it: GitHub has the new, working value |
 
-Deleting the secret first is what makes a stop visible: a dead value looks the same to GitHub as a good one, and a missing one doesn't. `--rotate staging-state` takes the same check before its roll. It needs no delete, because running it again starts with a fresh roll.
+Deleting the secret first is what makes a stop visible: a dead value looks the same to GitHub as a good one, and a missing one doesn't. It is deleted only when it is listed. **This is for API tokens and the reader, which have one copy each.** The delete sits in the bootstrap's API token loop, not in `rollToken`. A state token has several copies, and its two commands (`--rotate staging-state` today, OPS-0007's `--rotate tokens`) work another way: roll, write every copy, and after a stop the same command rolls again.
 
-**State tokens are corrected too.** Every plain bootstrap run now also runs `ensureTokenPermissions` on the six, values kept, whether or not a secret is missing. So the command that corrects any of our tokens is `bootstrap.sh`, with nothing added.
+`--rotate staging-state` compares in its `preflight`, so a finding is listed with the other gaps under "nothing was changed". An expiry that has passed doesn't block it, since the roll sets a new one.
+
+**Correcting a token** (`ensureToken`, in place of `ensureTokenPermissions`) writes everything the spec fixes and keeps the value: name, policies, active status, no address filter, no start date. An expiry that is missing or too far off becomes the spec's life from now; any other is kept. Every plain bootstrap run does this for the four API tokens, the six state tokens and, from PR 2, the reader, whether or not a secret is missing. Cloudflare's docs don't say what its update does with a field that is left out, so the read-back decides: a finding that is still there stops the run, before any roll.
+
+**What clears each finding:**
+
+| Finding | API token, reader | State token |
+| --- | --- | --- |
+| Permission missing, extra or at the wrong scope; wrong or nested resource; effect other than allow; disabled; address filter; start date; no expiry or one too far off | `bootstrap.sh` | `bootstrap.sh` |
+| The same, still there after `bootstrap.sh` (Cloudflare kept a field) | delete the token in the dashboard, then the next row | the steps by hand |
+| The spec has no token | `bootstrap.sh --rotate <name>`, which makes it and replaces the secret | the steps by hand |
+| Expired | `bootstrap.sh --rotate <name>` | staging's read-only: `--rotate staging-state`. The others: the steps by hand, until OPS-0007 PR 2 brings `--rotate tokens` |
+| A copy missing in GitHub (the bootstrap only; the weekly look can't list secrets) | `bootstrap.sh`, which rolls it | as for an expired one |
+| Two tokens with the name, or an unknown permission | the runbook: which to delete | the same |
+
+A missing or expired token is found in the read-only pre-check. A plain run stops there with nothing changed and names every such token with one command for all of them; it doesn't go on to fail partway. A token named in `--rotate` is let through.
+
+**The state step never repairs, and never deletes what might be in use.** The pre-check sorts each root by what exists, before the first write:
+
+| The root has | What the run does |
+| --- | --- |
+| both tokens, and every copy of both and of the passphrase | corrects the tokens in place. No value or passphrase is touched |
+| neither token, and no copy of either or of the passphrase | makes them, as today (a new install) |
+| anything else: one copy missing, one token missing, a passphrase missing | **stops, with nothing changed.** It names the missing copies and the steps by hand |
+
+- So the skip in `put` can't mix an old copy with a new one: a state token is made only where no copy exists.
+- On a new install the state step returns its values only when all roots are made, compared and fenced. If it stops first, because a comparison fails or the bucket already holds a state whose passphrase isn't known, it deletes the tokens **this run** made. Nobody has their values. If a delete fails too, or the run is killed, the next run lands in the third row.
+- The storage address, which isn't part of a credential, is stored on its own. Today a missing copy of it alone starts the state step.
+
+**The steps by hand** are one new section in the bootstrap runbook: renew or make that one token in the dashboard, with the name, bucket and permission the finding gives and 90 days to run; write its key id and secret to every place the finding lists, typed hidden into `gh secret set`; then `--check-tokens`. For a new install that stopped halfway and has no state yet it is shorter: delete the root's tokens and secrets, and run again. A missing passphrase is never made afresh for a root with state; the runbook's lost-passphrase page has that case.
+
+*Why no automatic repair of state tokens here:* it needs every copy overwritten, a check that no job is running and the fence proven again. That is what OPS-0007 PR 2 builds for all ten. Its `--rotate tokens` then clears a lost copy and an expired token. What is left after it, a state token that no longer exists, becomes a follow-up, written after APPROVE.
 
 A read that comes back stale is tried again for a few seconds before it counts.
 
-**`bootstrap.sh --check-tokens`**, alone and read-only: the same comparison over every token with a spec, on his machine, with the short-lived token the bootstrap already asks for. It changes nothing. It also names every other `polyphony-` token, which the public log never does.
+**`bootstrap.sh --check-tokens`**, alone and read-only: the same comparison over every token with a spec, on his machine, with the short-lived token the bootstrap already asks for. It changes nothing, and it runs before `runBootstrap`, whose first steps write. It also lists missing copies, and names every other `polyphony-` token, which the public log never does; control characters are stripped.
 
 **The errors.** The Cloudflare adapter puts the path in its errors, token id included. It now replaces every id in a path, as it already does for the account and the zone.
 
@@ -102,14 +135,16 @@ If Stephen prefers no new token, PR 2 isn't built and acceptance line 3 becomes 
 | --- | --- |
 | Order on `bootstrap.mjs`, `settings.json` and `config.mjs` | One PR open on these files at a time: OPS-0005 PR 5, then PR 1 here, then OPS-0007's PRs 1 to 3, then PR 2 here. OPS-0007's PRs 4 and 5 come later and don't hold this up. PR 1 here doesn't touch `settings.json`. **OPS-0007 PR 2 has a date (end of February). If this story is late, it goes first** and PR 1 rebases |
 | Backblaze's keys | Not Cloudflare tokens, so outside this story. Their permissions are OPS-0005 PR 5's to check |
-| "Each token has the permissions of its spec", in OPS-0007's `--rotate tokens` pre-flight | It calls `tokenFindings`. Whichever PR lands second joins them |
+| "Each token has the permissions of its spec", in OPS-0007's `--rotate tokens` pre-flight | It calls `tokenFindings`, and lets an expired token through. Whichever PR lands second joins them |
+| State tokens that expired or lost a copy | OPS-0007 PR 2 clears both, since it rolls each token and writes every copy. It changes the command those findings name |
+| A job that is running while its token is rolled | It loses the token midway, today as well. OPS-0007 PR 2 brings the check for running jobs; `--rotate <name>` and the roll for a missing secret use it from then on. Until then the runbook says to look first |
 | The reader's own expiry | PR 2 here adds its row to `inventory.json`, whose gate check insists, and to `--rotate tokens`, which then rolls eleven |
 | Expiry dates | OPS-0007 works them out from when GitHub last wrote each secret. The reader could read Cloudflare's real dates. Offered to that story, not assumed here |
 
 ### The chain
 | PR | What | Code / tests (lines) |
 | --- | --- | --- |
-| 1 | The shared module, state tokens in the pre-check and corrected, the order around each write, whole lists, `--check-tokens` | 210 / 320 (about 60 more moved) |
+| 1 | The shared module, correcting everything the spec fixes, state tokens sorted in the pre-check and corrected, the order around each write, whole lists, `--check-tokens`, the steps by hand | 250 / 390 (about 60 more moved) |
 | 2 | The reader token and its inventory row, the `tokens` job, runbooks | 130 / 210 |
 
 PR 1 is over the 400-line budget because the order around a write and the comparison it uses can't be tested apart.
@@ -130,7 +165,9 @@ Platform only. Glossary: none.
 | acceptance 1 | names only the bootstrap's specs | adds "for the four API tokens, the six state tokens and the reader" | State tokens were outside it |
 | acceptance 2 | "every permission group's scopes include its policy's scope" | "its permissions, scopes and resources are exactly its spec's", and "before its value is stored" | One rule covers more; a bad token never reaches CI |
 | acceptance 3 | "a deploy token whose permission group has drifted to the wrong scope" | "any of the bootstrap's tokens that differs from its spec" | Same check |
-| acceptance, new | | "Given a run that stops at any comparison or write, when the bootstrap runs again, then every token works and GitHub holds its value" | A stop after a roll could break a working token |
+| acceptance, new | | "Given a run that stops at any comparison or write, when the bootstrap runs again, then every API token works and GitHub holds its value, and no state token that GitHub holds any copy of was made, rolled or deleted" | A stop after a roll could break a working token |
+| acceptance, new | | "Given any finding, when the Owner runs the command it names, then the finding is gone; where there is no command yet, it gives the steps by hand" | A finding nobody can clear blocks every run |
+| acceptance, new | | "Given a root with some but not all of its state credentials, when the bootstrap runs, then it stops before any change and names what is missing" | A half-stored credential would mix old and new |
 | acceptance, new | | "Given `--check-tokens`, when the Owner runs it, then it compares every token and changes nothing" | A look before anything merges |
 | acceptance, new | | "Given more tokens than one page holds, when the bootstrap looks for one, then it finds it, and two with the same name stop the run" | State of the world, 4 |
 | security, new | | "Given the weekly check's credential, then it can read tokens and change nothing, and it is in the `drift` environment only" | The new token |
@@ -138,7 +175,7 @@ Platform only. Glossary: none.
 | security, new | | "Given the drift workflow, then only the `tokens` job gets the reader, and no OpenTofu process does" | Its providers are other people's code |
 | security, new | | "Given a token edited to have no expiry, a longer one, an address filter or a start date, then the check fails" | D-47 asks for an expiry |
 | Interface | `assertTokenScopes(token, groups)` | `tokenFindings(token, spec, groups, ids, now)` | Drift |
-| tasks | pin #71's check; record the Dec 11 repair | the first is done; the runbook gets one line on the repair and how to read a finding | Already pinned |
+| tasks | pin #71's check; record the Dec 11 repair | the first is done; the runbook gets one line on the repair, how to read a finding, the steps by hand, and that a production run approved while a token is being replaced refuses and needs its approval again | Already pinned |
 
 ## Decision impacts
 One new PROPOSED entry, written after APPROVE, so **the PR waits for Stephen**: *a read-only token that can read tokens checks CI's tokens weekly*. It amends D-47's list of CI credentials, and says what a thief of it would learn, in the words above. CI still can't make or change a token.
@@ -159,11 +196,12 @@ Accepted risk to propose with it: *someone with code running in that job, or hol
 - **Lying lists:** a `total_count` that is never reached ends with an error, not an endless loop.
 
 ## Test plan
-Security lines first, with the bootstrap's existing fakes. PR 1: a table of near-miss tokens for `tokenFindings`; a property test that a token made from a spec has no findings and any single change gives at least one; a stop at each comparison, delete and write in the table above, for an API token, a state token and the staging rotation, each followed by a second run that ends with a working value in GitHub. `--check-tokens` sends no request but reads. The moved functions keep their tests unchanged. PR 2: `token-check.sh` with a fake API for each outcome. After the merge, one drift run started by hand and green.
+Security lines first, with the bootstrap's existing fakes. PR 1: a table of near-miss tokens for `tokenFindings`; a property test that a token made from a spec has no findings and any single change gives at least one; a stop at each comparison, delete and write in the table above, for an API token, followed by a second run that ends with a working value in GitHub. **Every near-miss token is given to the command its finding names, and ends with no findings**, for an API token and a state token; a fake Cloudflare that keeps a left-out field ends in the second row's text, with the old value still working. The state step: a stop between any two copies on a new install, once with a state in the bucket and once without, then a second run that changes nothing and names the missing copies; each single copy, token and passphrase missing from a complete root, with no write sent; a stop before the values are returned leaves no token behind. The staging rotation: a finding in `preflight` changes nothing, and an expired token gets through. `--check-tokens` sends no request but reads. The moved functions keep their tests unchanged. PR 2: `token-check.sh` with a fake API for each outcome. After the merge, one drift run started by hand and green.
 
 ## Risks and questions
 - **How Cloudflare reports an R2 token's policy** hasn't been seen; only what the bootstrap sends has. If it reads back in another form, a good token would look wrong. His `--check-tokens` run from PR 1's branch shows it before anything depends on it. The same goes for the reader's user policy, in PR 2's run.
 - **Whether API Tokens Read may be given to a token made through the API** isn't stated. The pre-check finds out before any write. If not, PR 2 isn't built and the command stays.
+- **Until OPS-0007 PR 2, an expired or half-stored state token means steps by hand**, except staging's read-only one. The bootstrap stops at them today too, later and with less to go on. That PR is due before those tokens run out.
 - **PR 2 waits for others:** a green drift run on `main`, and OPS-0007's PRs 1 to 3. PR 1 is useful without it.
 - **For Stephen:** the reader token, yes or no (yes recommended), given by merging this plan; then the two steps above.
 
