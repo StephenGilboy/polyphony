@@ -391,6 +391,23 @@ describe("security: re-enrolment", () => {
     expect(mail?.text).toContain("They could see everyone's connections and end them.");
   });
 
+  it.each([
+    { name: "the code step", path: "/oauth/grants/owner", extra: {}, past: false },
+    { name: "new backup codes", path: "/oauth/grants/backup-codes", extra: {}, past: true },
+    { name: "Lockdown on", path: "/oauth/grants/lockdown", extra: { state: "on" }, past: true },
+    { name: "a new authenticator", path: START, extra: {}, past: true },
+  ])("given wrong codes enter the lockout at $name, then the mail says whether that sign-in had passed the code step", async ({ path, extra, past }) => {
+    const f = owner();
+    const { cookie } = await session(f, OWNER, past);
+    let last: Response | undefined;
+    for (let i = 0; i < 5; i++) last = await form(f, path, cookie, { code: String(200000 + i), ...extra });
+    expect(last?.status).toBe(429);
+    const mail = f.mail.sent.filter((m) => m.subject.startsWith("Wrong codes on your connections page"));
+    expect(mail).toHaveLength(1);
+    expect(mail[0]?.text.includes("by a sign-in that had already passed its code step")).toBe(past);
+    expect(mail[0]?.text.includes("They could see everyone's connections and end them.")).toBe(past);
+  });
+
   it("Given a Pending enrolment started in one Grants session, when another session or Subject posts a confirm code, then it is refused", async () => {
     const f = owner();
     const { cookie } = await session(f);
