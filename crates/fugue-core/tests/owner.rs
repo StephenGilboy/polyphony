@@ -317,6 +317,346 @@ mod security {
         );
     }
 
+    /// A Post whose one link is `url`, drafted: the rules that refuse it.
+    fn link_rules(url: &str) -> Vec<Rule> {
+        let doc = with_block(
+            post_json("a-post", 1),
+            0,
+            json!({"kind": "text", "text": format!("Read [it]({url}).")}),
+        );
+        match check_draft(&bytes(&doc), &rules()) {
+            Ok(_) => vec![],
+            Err(_) => refusals(&doc, &rules())
+                .into_iter()
+                .map(|(path, rule)| {
+                    assert_eq!(path, "$.blocks[0].text");
+                    rule
+                })
+                .collect(),
+        }
+    }
+
+    // FU-790. Every token is made up at test time from short parts.
+    #[test]
+    fn given_a_random_looking_token_anywhere_after_a_links_host_when_drafted_then_it_is_refused() {
+        // 24 letters and digits of both cases, no provider's shape.
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        // The same with the `-` and `_` of base64url.
+        let b64 = ["q7Rt-Zk2m", "Wx9P_b4Lc", "V8nd-H3sy"].concat();
+        // Lower-case letters and digits only.
+        let lower = ["q7rt", "zk2m", "wx9p", "b4lc", "v8nd", "h3sy"].concat();
+        let few_digits = ["qrtz7kwm", "2xpv9blc", "4vnd8hsy"].concat();
+        let no_digits = ["qRtZkWmX", "pVbLcVnD", "hSyTgJfN"].concat();
+        for url in [
+            format!("https://api.example.com/v1/items?t={t}"),
+            format!("https://api.example.com/v1/items?a=1&t={t}&b=2"),
+            format!("https://hooks.example.com/services/T0A1/B0C2/{t}"),
+            format!("https://api.example.com/bot12345:{t}/send"),
+            format!("https://app.example.com/done#t={t}"),
+            format!("https://app.example.com/#{t}"),
+            format!("https://api.example.com/?t={b64}"),
+            format!("https://api.example.com/{lower}"),
+            // Few digits, and none.
+            format!("https://api.example.com/{few_digits}"),
+            format!("https://api.example.com/{no_digits}"),
+            // Prefixes the named shapes don't know.
+            format!("https://api.example.com/?t=sk_live_{t}"),
+            format!("https://api.example.com/?t=xoxb-12345-{t}"),
+            // Behind percent-encoding, once and twice, and inside a nested URL.
+            format!("https://api.example.com/?t={}%62{}", &t[..12], &t[13..]),
+            format!("https://api.example.com/?t={}%2562{}", &t[..12], &t[13..]),
+            format!("https://e.example.com/?to=https%3A%2F%2Fapi.example.com%2F%3Ft%3D{t}"),
+        ] {
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+    }
+
+    #[test]
+    fn given_a_long_unbroken_word_in_a_link_when_drafted_then_32_are_refused_and_31_are_not() {
+        let url = |n: usize| format!("https://e.example.com/{}", "w".repeat(n));
+        assert_eq!(link_rules(&url(32)), [Rule::LongOpaqueRun]);
+        assert_eq!(link_rules(&url(31)), []);
+    }
+
+    #[test]
+    fn given_a_random_looking_run_in_a_link_when_drafted_then_24_are_refused_and_23_are_not() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let url = |t: &str| format!("https://e.example.com/{t}");
+        assert_eq!(link_rules(&url(&t)), [Rule::LongOpaqueRun]);
+        assert_eq!(link_rules(&url(&t[..23])), []);
+    }
+
+    #[test]
+    fn given_a_token_encoded_four_times_in_a_link_when_drafted_then_it_is_refused() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let url = format!("https://e.example.com/?t={}%25252562{}", &t[..12], &t[13..]);
+        assert_eq!(link_rules(&url), [Rule::LongOpaqueRun]);
+    }
+
+    // Two hosts' public ids look exactly like secrets, so they pass by host
+    // and place, and nothing else in the link does.
+    #[test]
+    fn given_a_google_file_or_youtube_playlist_link_when_drafted_then_only_its_id_is_exempt() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let (doc, form, list) = (format!("1{t}-{t}"), format!("1F{t}{t}"), format!("PL{t}"));
+        for url in [
+            format!("https://docs.google.com/document/d/{doc}/edit?usp=sharing"),
+            format!("https://docs.google.com/document/u/0/d/{doc}"),
+            format!("https://docs.google.com/forms/d/e/{form}/viewform"),
+            format!("https://docs.google.com/spreadsheets/d/e/2PACX-1v{t}/pubhtml#gid=0"),
+            format!("https://drive.google.com/file/d/{doc}/view"),
+            format!("https://drive.google.com/file/d/0B{t}/view"),
+            format!("https://drive.google.com/drive/folders/{doc}?usp=sharing"),
+            format!("https://www.youtube.com/playlist?list={list}"),
+            format!("https://youtube.com/watch?v=dQ4w9WgXcQ1&list={list}&index=2"),
+            format!("https://m.youtube.com/playlist?list={list}#top"),
+            format!("https://youtu.be/dQ4w9WgXcQ1?list={list}"),
+            format!("https://www.youtube.com/playlist?list=UU{t}"),
+            format!("https://www.youtube.com/playlist?list=OLAK5uy_{t}"),
+        ] {
+            assert_eq!(link_rules(&url), [], "{url}");
+        }
+        for url in [
+            // Elsewhere in the same link: before the id, then after it.
+            format!("https://docs.google.com/{t}/d/{doc}/edit"),
+            format!("https://drive.google.com/{t}/folders/{doc}"),
+            format!("https://www.youtube.com/watch?t={t}&list={list}"),
+            format!("https://www.youtube.com/{t}?list={list}"),
+            format!("https://docs.google.com/document/d/{doc}/edit?resourcekey=0-{t}"),
+            format!("https://docs.google.com/document/d/{doc}/edit?resourcekey=0-abcd1234abcd1234"),
+            format!("https://docs.google.com/document/d/{doc}/edit?t={t}"),
+            format!("https://docs.google.com/document/d/{doc}/{doc}"),
+            format!("https://docs.google.com/document/d/{doc}/d/{doc}"),
+            format!("https://docs.google.com/document/d/{doc}#{t}"),
+            format!("https://drive.google.com/file/{doc}"),
+            format!("https://www.youtube.com/playlist?list={list}&t={t}"),
+            format!("https://www.youtube.com/playlist?list={list}&list={list}"),
+            format!("https://www.youtube.com/playlist?a={list}"),
+            format!("https://www.youtube.com/playlist?xlist={list}"),
+            format!("https://www.youtube.com/a#list={list}"),
+            // In a query or fragment that only looks like the path.
+            format!("https://docs.google.com/a?b=/d/{doc}"),
+            format!("https://docs.google.com/a#/d/{doc}"),
+            // Not how these ids start, or not only an id.
+            format!("https://docs.google.com/document/d/{t}/edit"),
+            format!("https://www.youtube.com/playlist?list={t}"),
+            format!("https://drive.google.com/file/d/0C{t}/view"),
+            format!("https://docs.google.com/document/d/e/2PACY-{t}/pub"),
+            format!("https://docs.google.com/document/d/{doc}.{t}/edit"),
+            // Other hosts, and these hosts inside another link.
+            format!("https://docs.google.com.example.com/document/d/{doc}/edit"),
+            format!("https://docs.example.com/document/d/{doc}/edit"),
+            format!("https://docs.google.com/a/playlist?list={list}"),
+            format!("https://evilyoutube.com/playlist?list={list}"),
+            format!("https://evil-youtube.com/playlist?list={list}"),
+            format!("https://www.youtube.com.example.com/playlist?list={list}"),
+            format!("https://youtu.be.example.com/a?list={list}"),
+            format!("https://e.example.com/?to=https://docs.google.com/document/d/{doc}/edit"),
+        ] {
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+        // A real key where the id belongs.
+        for (key, rule) in [
+            (
+                format!("gh{}{}", "p_", "xQ7".repeat(12)),
+                Rule::CredentialShape,
+            ),
+            (
+                format!("AK{}{}", "IA", "ABCD2345".repeat(2)),
+                Rule::CredentialShape,
+            ),
+            (format!("sk_live_{t}"), Rule::LongOpaqueRun),
+            (format!("xoxb-12345-{t}"), Rule::LongOpaqueRun),
+            (format!("AI{}{t}{}", "za", &t[..11]), Rule::LongOpaqueRun),
+            (format!("eyJ{t}.eyJ{t}.{t}"), Rule::LongOpaqueRun),
+        ] {
+            for url in [
+                format!("https://docs.google.com/document/d/{key}/edit"),
+                format!("https://docs.google.com/forms/d/e/{key}/viewform"),
+                format!("https://drive.google.com/drive/folders/{key}"),
+                format!("https://www.youtube.com/playlist?list={key}"),
+            ] {
+                assert_eq!(link_rules(&url), [rule], "{url}");
+            }
+        }
+    }
+
+    #[test]
+    fn given_a_token_right_after_a_links_host_when_drafted_then_it_is_refused() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        for mark in ["/", "?t=", "?", "#t=", "#"] {
+            let url = format!("https://a.example.com{mark}{t}");
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+    }
+
+    // 24 characters are 23 pairs: six breaks are one pair in four, five are
+    // not.
+    #[test]
+    fn given_a_run_in_a_link_when_one_pair_in_four_is_a_break_then_it_is_refused_and_not_below() {
+        let url = |t: &str| format!("https://e.example.com/{t}");
+        assert_eq!(
+            link_rules(&url("abcd1efgh2ijkl3mnopqrstu")),
+            [Rule::LongOpaqueRun]
+        );
+        assert_eq!(link_rules(&url("abcd1efgh2ijklmnopqrstu3")), []);
+    }
+
+    // Standard base64: `/` and `+` don't cut a parameter's value short.
+    #[test]
+    fn given_a_base64_key_as_a_parameters_value_when_drafted_then_it_is_refused() {
+        for key in [
+            ["q7RtZk2mWx9", "/", "Pb4LcV8ndH3", "+", "sy6TfJ1gKe5Ru0Aq"].concat(),
+            ["q7RtZk2mWx9", "+", "Pb4LcV8ndH3", "/", "sy6TfJ1gKe5Q=="].concat(),
+        ] {
+            let encoded = key
+                .replace('/', "%2F")
+                .replace('+', "%2B")
+                .replace('=', "%3D");
+            for url in [
+                format!("https://e.example.com/a?t={key}"),
+                format!("https://e.example.com/a?t={encoded}"),
+                format!("https://e.example.com/a?x=1&t={encoded}"),
+                format!("https://e.example.com/a;t={encoded};x=1"),
+                format!("https://e.example.com/a#t={encoded}"),
+                format!("https://e.example.com/a?token={encoded}"),
+            ] {
+                assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+            }
+        }
+        for ordinary in [
+            "https://e.example.com/search?q=what+is+the+model+context+protocol+in+2026",
+            "https://e.example.com/a?next=/docs/v2/workers/runtime/apis/2026/12/overview",
+        ] {
+            assert_eq!(link_rules(ordinary), [], "{ordinary}");
+        }
+    }
+
+    // A hex key looks like a commit or a digest, so only its parameter's
+    // name gives it away.
+    #[test]
+    fn given_a_parameter_named_like_a_credential_when_its_value_could_be_one_then_it_is_refused() {
+        let hex = "a1b2c3d4".repeat(4);
+        for name in [
+            "token",
+            "access_token",
+            "accessToken",
+            "api_key",
+            "api-key",
+            "apikey",
+            "key",
+            "client_secret",
+            "password",
+            "passwd",
+            "pwd",
+            "pass",
+            "passphrase",
+            "credential",
+            "jwt",
+            "session",
+            "sid",
+            "code",
+            "hmac",
+            "access_token[]",
+            "sig",
+            "X-Amz-Signature",
+            "auth",
+        ] {
+            for url in [
+                format!("https://e.example.com/a?{name}={hex}"),
+                format!("https://e.example.com/a?x=1&{name}={hex}"),
+                format!("https://e.example.com/a;{name}={hex};x=1"),
+                format!("https://e.example.com/a#{name}={hex}"),
+                format!(
+                    "https://e.example.com/r?to=https%3A%2F%2Fa.example.com%2F%3F{name}%3D{hex}"
+                ),
+            ] {
+                assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+            }
+        }
+        // Sixteen letters and digits can be a credential; fifteen, a word
+        // or a placeholder isn't read as one.
+        let value = |v: &str| link_rules(&format!("https://e.example.com/a?key={v}"));
+        assert_eq!(value(&hex[..16]), [Rule::LongOpaqueRun]);
+        for ordinary in [
+            &hex[..15],
+            "getting-started-with-agents",
+            "YOUR_API_KEY_HERE",
+            "",
+        ] {
+            assert_eq!(value(ordinary), [], "{ordinary}");
+        }
+    }
+
+    #[test]
+    fn given_a_named_shape_behind_percent_encoding_in_a_link_when_drafted_then_it_is_refused() {
+        let url = format!("https://e.example.com/?t=%67h{}{}", "p_", "xQ7".repeat(12));
+        assert_eq!(link_rules(&url), [Rule::CredentialShape]);
+    }
+
+    // Decoding can join a character to a key's end, so the link is read as
+    // written too.
+    #[test]
+    fn given_a_named_shape_with_an_escape_after_it_in_a_link_when_drafted_then_it_is_refused() {
+        let id = format!("AK{}{}", "IA", "ABCD2345".repeat(2));
+        for after in ["", "%5F", "%41", "%2541", "%20"] {
+            let url = format!("https://e.example.com/?t={id}{after}");
+            assert_eq!(link_rules(&url), [Rule::CredentialShape], "{url}");
+        }
+    }
+
+    // The public ids' forms are exact.
+    #[test]
+    fn given_a_word_close_to_a_public_ids_form_in_a_link_when_drafted_then_it_is_refused() {
+        for word in [
+            format!("{}R24", "a1b2c3d4".repeat(7)),
+            format!("{}abcR24", "a1b2c3d4".repeat(8)),
+            "abcdmnop".repeat(5),
+            format!("{}q", "abcdmno".repeat(5)),
+            "A1b2c3d4".repeat(5),
+        ] {
+            let url = format!("https://e.example.com/{word}");
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+    }
+
+    #[test]
+    fn given_an_ordinary_long_link_when_drafted_then_it_passes() {
+        let sha = "a1b2c3d4e5".repeat(4);
+        let digest = "a1b2c3d4".repeat(8);
+        for url in [
+            format!("https://code.example.com/o/r/commit/{sha}"),
+            format!("https://code.example.com/o/r/blob/{sha}/crates/core/src/lib.rs#L10-L24"),
+            format!("https://code.example.com/o/r/compare/{sha}...{sha}"),
+            format!("https://api.example.com/o/r/contents/a.rs?ref={sha}"),
+            format!("https://registry.example.com/image@sha256:{digest}"),
+            format!("https://code.example.com/o/r/commit/{sha}#diff-{digest}R24"),
+            format!("https://code.example.com/o/r/commit/{sha}#diff-{digest}L10-R24"),
+            format!("https://e.example.com/view?url=https%3A%2F%2Fcode.example.com%2F{sha}%2Fa.md"),
+            format!("https://store.example.com/detail/a-tool/{}", "abcdmnop".repeat(4)),
+            "https://e.example.com/item/3f2b8c1d-9a4e-4d7b-8c6f-1e2d3a4b5c6d".to_owned(),
+            "https://e.example.com/item/3F2B8C1D-9A4E-4D7B-8C6F-1E2D3A4B5C6D".to_owned(),
+            "https://e.example.com/RuntimeErrors-InMyWorker-2026-12-v2".to_owned(),
+            // The host isn't read.
+            format!("https://{}.example.com/", "a1w2".repeat(9)),
+            "https://e.example.com/?key=https%3A%2F%2Fa.example.com%2F2026%2F12%2Fa-long-title"
+                .to_owned(),
+            "https://notes.example.com/My-Reading-List-a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8".to_owned(),
+            "https://video.example.com/watch?v=dQ4w9WgXcQ1&t=42s".to_owned(),
+            "https://docs.example.com/workers/runtime-apis/bindings/service-bindings/rpc/error-handling/"
+                .to_owned(),
+            "https://docs.example.com/en-us/dotnet/api/system.net.http.httprequestmessage#System_Net_Http_HttpRequestMessage"
+                .to_owned(),
+            "https://en.wiki.example.org/wiki/List_of_Unicode_characters_(U%2B2500_block)".to_owned(),
+            "https://e.example.com/2026/12/how-to-build-an-mcp-server-with-oauth-2-1-and-pkce-in-2026"
+                .to_owned(),
+            "https://e.example.com/search?q=what+is+the+model+context+protocol&page=2&utm_source=feed"
+                .to_owned(),
+        ] {
+            assert_eq!(link_rules(&url), [], "{url}");
+        }
+    }
+
     #[test]
     fn given_the_signing_key_material_anywhere_when_drafted_then_it_is_refused_as_the_run_credential()
      {

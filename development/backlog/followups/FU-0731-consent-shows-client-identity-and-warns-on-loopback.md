@@ -1,6 +1,6 @@
 ---
 id: FU-731
-picked_up_by: "A FER story after CAD-0005, or the next change to Fermata's consent and Owner code pages"
+picked_up_by: "FER-0014"
 status: "open"
 ---
 

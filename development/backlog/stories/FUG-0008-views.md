@@ -4,7 +4,7 @@ context: Publishing
 epic: FUG
 title: Views - the post view and the responses view as MCP Apps
 type: edge
-wave: null   # after FUG-0009, MUI-0001 and CTR-0008
+wave: null   # parked (D-434); after FUG-0009, MUI-0001 and CTR-0008
 branch: story/FUG-0008-views
 model_tier: top
 paths:
@@ -28,6 +28,8 @@ tasks:
 ---
 
 ## Intent
+**Parked (2026-12-23, D-434):** don't build or plan this yet. Views in chat apps wait until a Motif in this repository has a good reason for one; D-434 says what counts and what comes back first. Until then Posts are read as text in a chat and on Overture's pages, and the Owner works through Responses with Fugue's Tools (FUG-0007).
+
 Make Prompts and Polls feel interactive inside a reader's own client, and give Stephen a quick way to work through Responses, without a view ever being the only way to get the data.
 
 ## Out of scope

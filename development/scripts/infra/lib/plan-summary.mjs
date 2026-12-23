@@ -11,9 +11,14 @@
 // refused like any other replace.
 //
 // Usage:
-//   node plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift]
+//   node plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift [--behind-approval]]
 //     prints the summary; exit 0 = no changes, 2 = changes (in --drift mode
 //     any change or drift is a failure: exit 1, naming each resource).
+//     --behind-approval is for a root only the Owner's approval changes
+//     (production, shared): a planned change there is a merge that waits for
+//     its deploy, so it is named and passes. What moved in the account
+//     fails: a managed resource (tofu's drift), and an output that reads
+//     the account, since tofu shows a data source's change only there (FU-912).
 //     --tofu-exit is `tofu plan -detailed-exitcode`'s code: 2 means changes
 //     even when the summary finds none, so it never says "no changes" then.
 //   node plan-summary.mjs <plan.json> --apply-check [--tofu-exit <rc>] [--allow-destroy <address>]...
@@ -23,7 +28,8 @@
 //     when the same plan updates its generation (INFRA-0005). Without --tofu-exit an empty summary says only
 //     that nothing it can name changes, never "no changes".
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { declaredQueueUse } from "./queue-use.mjs";
 
 const ACTION = (actions) => {
   const a = [...actions].sort().join(",");
@@ -67,14 +73,40 @@ export const COMPUTED_DRIFT = Object.freeze({
 
 const resourceType = (rd) => rd.type ?? /(?:^|\.)([a-z0-9_]+)\.[A-Za-z0-9_-]+(?:\[[^\]]*\])?$/.exec(rd.address ?? "")?.[1];
 
+// FU-912: attributes a Worker's own deploy moves on a queue OpenTofu made.
+// They are ignored only when every producer and consumer the account now
+// shows is one edge/workers declares, and none it declares has gone.
+const QUEUE_USE = Object.freeze(["consumers", "consumers_total_count", "modified_on", "producers", "producers_total_count"]);
+
+/** True when a queue's drift is only the repo's own Workers binding it. use: declaredQueueUse(). */
+export function onlyDeclaredQueueUse(type, attributes, change, use) {
+  if (type !== "cloudflare_queue" || !attributes.length || !attributes.every((a) => QUEUE_USE.includes(a))) return false;
+  const name = change.after?.queue_name;
+  if (!use || !Object.hasOwn(use, name)) return false;
+  const declared = use[name];
+  return [["producers", "script"], ["consumers", "script_name"]].every(([kind, key]) => {
+    const names = (side) => (side?.[kind] ?? []).map((x) => (x?.type === "worker" ? (x[key] ?? x.script) : undefined));
+    const now = names(change.after);
+    const total = change.after[`${kind}_total_count`];
+    // A consumer that stays keeps its settings: retries, dead letter queue.
+    const id = (x) => x?.[key] ?? x?.script;
+    const kept = (side) => new Map((side?.[kind] ?? []).map((x) => [id(x), JSON.stringify(x)]));
+    const was = kept(change.before);
+    for (const [n, text] of kept(change.after)) if (was.has(n) && was.get(n) !== text) return false;
+    return now.every((n) => declared[kind].includes(n))
+      && names(change.before).every((n) => !declared[kind].includes(n) || now.includes(n))
+      && (total === undefined || total === null || total === now.length);
+  });
+}
+
 /** True when a drift names attributes and every one is computed for its type. */
 export function onlyComputedDrift(type, attributes) {
   const computed = Object.hasOwn(COMPUTED_DRIFT, type) ? COMPUTED_DRIFT[type] : [];
   return attributes.length > 0 && attributes.every((a) => computed.includes(a));
 }
 
-/** { changes: [{address, action, destroys, attributes?}], drift: [{address, action}], ignoredDrift: [{address, action, attributes}], outputs: [{name, action}] } */
-export function summarizePlan(plan) {
+/** { changes: [{address, action, destroys, attributes?}], drift: [{address, action}], ignoredDrift: [{address, action, attributes, why}], outputs: [{name, action}] } */
+export function summarizePlan(plan, { queueUse } = {}) {
   const changes = [];
   for (const rc of plan.resource_changes ?? []) {
     if (rc.mode === "data") continue;
@@ -100,7 +132,8 @@ export function summarizePlan(plan) {
     const d = { address: rd.address, action: actions.join(",") || "changed" };
     const attributes = changedAttributes(rd.change);
     if (attributes.length) d.attributes = attributes;
-    if (onlyComputedDrift(resourceType(rd), attributes)) ignoredDrift.push(d);
+    if (onlyComputedDrift(resourceType(rd), attributes)) ignoredDrift.push({ ...d, why: "provider-computed" });
+    else if (onlyDeclaredQueueUse(resourceType(rd), attributes, rd.change, queueUse)) ignoredDrift.push({ ...d, why: "declared in edge/workers" });
     else drift.push(d);
   }
   return { changes, drift, ignoredDrift, outputs };
@@ -135,9 +168,31 @@ export function refusedDestroys(summary, allow = []) {
     .filter((c) => !allow.includes(c.address) && !renewed.has(c.address));
 }
 
+// FU-912: the outputs of the roots behind the approval (production, shared)
+// that follow only managed resources, so a change to one is a merge waiting
+// for its deploy. Any other output, a new one too, counts as reading the
+// account until someone checks it and adds it here.
+export const WAITING_OUTPUTS = Object.freeze([
+  "alert_policies", "fermata_turnstile_secret", "fermata_turnstile_sitekey",
+  "overture_turnstile_secret", "overture_turnstile_sitekey", "state_buckets", "storage",
+]);
+
+/** The output changes that may come from the account, as `output.<name>`: neither listed above nor removed from the code. */
+export function accountOutputs(summary, plan) {
+  const code = plan.configuration?.root_module;
+  const removed = (o) => o.action === "delete" && isObject(code) && !Object.hasOwn(code.outputs ?? {}, o.name);
+  return summary.outputs.filter((o) => !WAITING_OUTPUTS.includes(o.name) && !removed(o)).map((o) => `output.${o.name}`);
+}
+
+/** Whether the state the plan started from holds any managed resource. */
+export function stateHoldsResources(plan) {
+  const has = (m) => (m?.resources ?? []).some((r) => r.mode === "managed") || (m?.child_modules ?? []).some(has);
+  return has(plan.prior_state?.values?.root_module);
+}
+
 export function formatSummary(summary) {
   const lines = [];
-  for (const d of summary.ignoredDrift ?? []) lines.push(`  ignored drift: ${d.address} (provider-computed: ${d.attributes.join(", ")})`);
+  for (const d of summary.ignoredDrift ?? []) lines.push(`  ignored drift: ${d.address} (${d.why}: ${d.attributes.join(", ")})`);
   for (const d of summary.drift) lines.push(`  drifted: ${d.address} (${d.action}${d.attributes ? `; changes: ${d.attributes.join(", ")}` : ""})`);
   for (const c of summary.changes) lines.push(`  ${c.action}: ${c.address}${c.attributes ? ` (changes: ${c.attributes.join(", ")})` : ""}`);
   for (const o of summary.outputs ?? []) lines.push(`  output ${o.action}: ${o.name}`);
@@ -147,14 +202,16 @@ export function formatSummary(summary) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const args = process.argv.slice(2);
   const file = args.shift();
-  if (!file) { console.error("usage: plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift | --apply-check [--allow-destroy <address>]...]"); process.exit(2); }
+  if (!file) { console.error("usage: plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift [--behind-approval] | --apply-check [--allow-destroy <address>]...]"); process.exit(2); }
   let drift = false;
+  let behindApproval = false;
   let applyCheck = false;
   let tofuExit = null;
   const allow = [];
   while (args.length) {
     const a = args.shift();
     if (a === "--drift") drift = true;
+    else if (a === "--behind-approval") behindApproval = true;
     else if (a === "--apply-check") applyCheck = true;
     else if (a === "--tofu-exit") tofuExit = args.shift() ?? "";
     else if (a === "--allow-destroy") allow.push(args.shift() ?? "");
@@ -162,7 +219,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   }
   let plan;
   try { plan = JSON.parse(readFileSync(file, "utf8")); } catch { console.error("the plan JSON could not be read"); process.exit(1); }
-  const s = summarizePlan(plan);
+  // Without the Worker configs nothing excuses a queue's bindings, so say why.
+  let queueUse;
+  try { queueUse = declaredQueueUse(fileURLToPath(new URL("../../../..", import.meta.url))); } catch (e) { console.error(`queues: ${e.message}`); }
+  const s = summarizePlan(plan, { queueUse });
   for (const l of formatSummary(s)) console.log(l);
   if (applyCheck) {
     for (const r of generationRenewals(s)) console.log(`allowed: ${r.address} is replaced by its generation bump`);
@@ -184,9 +244,24 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(drift ? 1 : 2);
   }
   if (drift) {
-    const differ = [...s.drift, ...allChanges(s)];
-    if (differ.length) {
-      console.log(`drift: ${differ.length} resource(s) or output(s) differ from the repo: ${differ.map((x) => x.address).join(", ")}`);
+    const planned = allChanges(s).map((x) => x.address);
+    let moved = [...s.drift.map((x) => x.address), ...planned];
+    if (behindApproval && moved.length) {
+      // A lost or emptied state looks like a root nothing was ever deployed to.
+      if (!stateHoldsResources(plan)) console.log("the state holds no resource: this root was never deployed, or its state is lost");
+      else {
+        moved = [...s.drift.map((x) => x.address), ...accountOutputs(s, plan)];
+        const waiting = planned.filter((a) => !moved.includes(a));
+        const list = `${waiting.length} planned change(s) not applied: ${waiting.join(", ")}`;
+        if (!moved.length) {
+          console.log(`no drift: no managed resource and no setting the code reads has moved; ${list}`);
+          process.exit(0);
+        }
+        if (waiting.length) console.log(list);
+      }
+    }
+    if (moved.length) {
+      console.log(`drift: ${moved.length} resource(s) or output(s) differ from the repo: ${moved.join(", ")}`);
       process.exit(1);
     }
     console.log("no changes: the account matches the repo");
