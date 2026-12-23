@@ -258,8 +258,23 @@ The live check suite (`development/live/`, OPS-0003) runs in three places, each 
 | `staging-live` (every merge) and `live-nightly.yml` (every night) | `without-need:workers-dev` | Access refuses every route without credentials, a made-up pair or a forged assertion, and admits CI's pair; Cadence's request gates and its 401 Bearer challenge |
 | `production` job, after the deploy | `without-need:access` | production's Workers' routes answer below 500 and their workers.dev hosts don't; no staging-only or held Worker answers on production |
 
-Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <detail>`, a failure also an `::error title=<id>::` annotation, and the run's summary has a table. The id's first word is the folder under `development/live/`; the detail gives status codes and fixed words only. A scenario that needs something the job doesn't hold fails naming it (`needs access`, `needs workers-dev`). The first `deploy.yml` run on `main` after OPS-0003 is the proof of the real shapes (Access's refusal by redirect or by 401/403).
+Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <detail>`, a failure also an `::error title=<id>::` annotation, and the run's summary has a table. The id's first word is the folder under `development/live/`; the detail gives status codes and fixed words only. A scenario that needs something the job doesn't hold fails naming it (`needs access`, `needs workers-dev`, `needs production-host`). `attack.audience` has its own steps below. The first `deploy.yml` run on `main` after OPS-0003 is the proof of the real shapes (Access's refusal by redirect or by 401/403).
 
-Re-running the nightly: run `live-nightly.yml` by hand (`workflow_dispatch`, no inputs) on `main`. A red nightly doesn't block promotion by itself, since promotion counts only `staging-live` in `deploy.yml` push runs on `main` (D-172); the next merge's `staging-live` meets the same drift or expired credential, so fix a red nightly before the next merge. A nightly that overlapped a staging deploy may see a half-deployed state: re-run it. `production-plan` refuses while `live-nightly.yml` is disabled (GitHub disables a public repo's scheduled workflows after 60 days without activity); enable it again in the Actions tab.
+**If `attack.audience` fails.** It asks production's Cadence to refuse a staging token, and only the nightly runs it.
+
+- "production ACCEPTED the staging token: 200": a staging token may work on production. In this order:
+  1. Check that the detail says 200, and that the variable is production's host: `gh variable get POLYPHONY_PRODUCTION_HOST --env staging-live`. With another host in it, correct the variable and run the nightly again.
+  2. Turn Lockdown on for production ([Lockdown](lockdown.md)). It signs everyone out.
+  3. Approve no production run until the cause is known.
+  4. Compare the two environments' Fermata: the storage each one is bound to, and the audience each one gives its tokens and Cadence expects.
+- "production: 429" or "503": usually a limit or an outage, but Cadence can also answer these after it has taken a token. Run the nightly again; if it repeats, find out from Cadence's logs which it was.
+- "production: 302" or another 3xx: not Cadence's answer. The variable probably holds staging's host, where Access redirects.
+- "production wasn't asked": no Sign-in mail arrived, usually because the hour's mails were spent. Run the nightly again an hour later.
+- The detail starts "not reached", or names no answer from production: the staging part of the check failed, and production may or may not have been asked. Fix that and run the nightly again.
+- Anything else about production: it didn't answer as Cadence does. Look at production first.
+
+A pass has one limit: until FU-880 is merged, a production Fermata that can't read its storage gets the same 401.
+
+Re-running the nightly: run `live-nightly.yml` by hand (`workflow_dispatch`, no inputs) on `main`. A red nightly doesn't block promotion by itself, since promotion counts only `staging-live` in `deploy.yml` push runs on `main` (D-172); the next merge's `staging-live` meets the same drift or expired credential, so fix a red nightly before the next merge. `attack.audience` is the exception: no deploy runs it, so a fix for production doesn't wait for a green nightly. A nightly that overlapped a staging deploy may see a half-deployed state: re-run it. `production-plan` refuses while `live-nightly.yml` is disabled (GitHub disables a public repo's scheduled workflows after 60 days without activity); enable it again in the Actions tab.
 
 Adding scenarios: a boundary story adds `development/live/<component>/index.mjs` (`development/live/README.md` is the contract). `staging-live`'s selection picks it up with no script change.
