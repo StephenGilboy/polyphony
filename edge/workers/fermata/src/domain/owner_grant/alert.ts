@@ -5,7 +5,7 @@
 // kept out of the Subject. No code, secret or SubjectId is ever an input.
 import type { Served } from "../config.ts";
 import { dateInWords, isoUtc } from "../pages/grants.ts";
-import { type SignInMail, address, hasControl } from "../sign_in/mail.ts";
+import { type SignInMail, address, hasControl, siteIn } from "../sign_in/mail.ts";
 
 /**
  * held: a Pending owner grant waits; denied: the code that entered the
@@ -78,9 +78,6 @@ export function countryOf(cf: unknown): string | null {
   const c = (cf as { country?: unknown } | null | undefined)?.country;
   return typeof c === "string" && /^[A-Z][A-Z0-9]$/.test(c) ? c : null;
 }
-
-/** The site and which copy of it wrote: a mail from staging must not read as one from production (FU-979). */
-const siteIn = (siteName: string, environment: Served): string => `${siteName} (${environment})`;
 
 const THIS_COMPUTER = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
 
