@@ -212,3 +212,54 @@ The direction is right, and PR 1 is worth having whatever the Owner decides abou
 - That finding 2's suggested source works: the docs show the calls, but I didn't run them.
 - OPS-0005 PR 5's code, which isn't pushed; its order is taken from the two plans.
 - Nothing was run: no test, gate or script. TON-0006, in the same pull request, has its own reviewer.
+
+### Round 2: CHANGES (top tier, 2026-12-23)
+
+Seven of round 1's nine findings are settled: 2, 3, 4, 6, 7, 8 and 9. Finding 1 is settled for the API tokens but not for the state tokens, and the answer to finding 5 brought a new gap. Both gaps are in PR 1. The reader token, its job and the choice put to the Owner need no more work.
+
+**The API token roll, stopped at each point** (checked against `runBootstrap`'s token loop, `checkJob` and `deploy_init`):
+
+| Point | GitHub and Cloudflare | A job that starts then | A plain re-run |
+| --- | --- | --- | --- |
+| Before the delete | the old value, working | works | tries again |
+| Deleted, not rolled | no secret; the old value still valid but held nowhere | refuses, naming the missing secret, before it plans or changes anything. No repository secret can stand in: `settings.json` allows none | rolls |
+| Rolled, not stored | no secret | the same | rolls again |
+| Stored, last comparison fails | the new value, working | works | compares again, no roll |
+
+So deleting first is right for the four API tokens and the reader, which each have one copy.
+
+1. **For five of the new findings, the command the plan names corrects nothing, and the bootstrap then stops on every run** (Approach 1, "the command that corrects any of our tokens is `bootstrap.sh`, with nothing added").
+   - `ensureTokenPermissions` compares policies only. If they match, it returns without a write. If they don't, its PUT sends back the token's own status, address filter, start date and expiry (`bootstrap.mjs`, `realCf`). `rollToken` keeps the first three too.
+   - So a token edited to have an address filter, a start date to come, a disabled status, no expiry or a longer one is found by the comparison and never corrected. The plain run fails at that token each time, before the steps after it. `--rotate <name>` fails as well for a filter, a start date or a status, because the comparison comes before the roll. Today such a token doesn't stop the bootstrap, so this would be a step back.
+   - Two more findings have the wrong command. *A spec with no token:* while its secret is still in GitHub, a plain run skips an API token, and never calls the state bootstrap for a state token. *An expired token:* it needs a roll, not a correction.
+
+   *Passes when:* the plan says that correcting a token writes everything the spec fixes (policies, status, no filter, no start date, an expiry within the spec's life) with the value kept; each kind of finding is paired with a command that clears it, a missing token and an expired one included, for an API token and for a state token; and a test takes each near-miss token, runs the named command and ends with no findings. If a state token has no such command until OPS-0007 PR 2, the finding says so and gives the steps by hand.
+2. **A state token's repair covers only the case where GitHub holds none of it, and it can delete a token before it knows it can finish** (the table's "Make a token" row; `state-bootstrap.mjs`; `stateSecrets` and `put` in `bootstrap.mjs`).
+   - *Some copies stored.* A state token is stored as a key id and a secret, and most read-only ones in two environments. The run writes them one at a time. After a stop in between, GitHub holds part of it, so "holds nowhere" is false and the run stops as today at "exists but its credentials weren't given".
+   - *Remaking it isn't enough.* `put` skips a name that is already there. The old copy would stay beside the new one, and a job would hold a dead key. The same skip can leave two environments with different passphrases for one root.
+   - *The passphrase.* `main()` calls the state bootstrap with no `known` values. Once a root has state, it stops at "already exists; pass the passphrase", which comes **after** the token step. With delete-and-remake in that step, the run would delete the token, make another, then stop and lose its value.
+
+   This breaks the plan's own new acceptance line ("a run that stops at any comparison or write"), and its test plan would meet it halfway through the build.
+   *Passes when:* the plan says how the run tells that a state token is incomplete (any copy missing, not all); that the repair overwrites **every** copy of that token; that a root's passphrase is left alone when all its copies are there; that a missing passphrase for a root with state refuses before any token is deleted, made or rolled; and that delete-first is for tokens with one copy, or how it works for several, since OPS-0007's `--rotate tokens` will roll these through the same function. The stop tests include one between two copies, once with state in the bucket and once without.
+
+**Round 1's findings, checked**
+- *2, the user id:* the source is named for both uses and is in the pre-check. Cloudflare's docs list API Tokens Read or Write for reading a token.
+- *3, the credential's reach:* only the `tokens` job gets it, `infra` and `settings` never do, `config.mjs` and `workflow-policy.mjs` are in the paths, and a test reads the workflow.
+- *4, red in a red run:* PR 2 waits for a green drift run, and `production-plan` does refuse while `drift.yml` is off (`cli.mjs`, `drift-enabled`).
+- *6 and 7, what is learnt and what is printed:* the wording matches the documented answer. The public log prints only names the code holds and counts the rest.
+- *8, `--check-tokens`:* read-only as planned, runs alone, and has a test that it sends only reads. Its branch in `main()` must come before `runBootstrap`, whose first steps write.
+- *9, the order and the inventory:* both fixed.
+
+**Non-blocking**
+- A job already running when a token is rolled loses it midway, perhaps in the middle of an apply. That is so today. OPS-0007 PR 2 brings a check for running jobs: use it for `--rotate <name>` and the missing-secret roll too, or add a runbook line until then.
+- A production run approved during the gap refuses and needs its approval again. One line in the runbook.
+- On the repairing re-run the secret is already gone, and `gh secret delete` fails on a missing one. Delete only when it is listed. The fake already fails this way.
+- For `--rotate staging-state`, put the comparison in `preflight`, so a finding is reported with the other gaps under "nothing was changed".
+- `--check-tokens` prints names the code doesn't know on the Owner's terminal. Strip control characters there too.
+
+#### Not checked
+- Whether Cloudflare lets the "Create Additional Tokens" token grant API Tokens Read, and how an R2 or a user policy reads back. The plan says when each is found out.
+- What Cloudflare's token update does with a field left out: its docs don't say. Finding 1's fix should send each field, or see it in the read-back.
+- That finding 2's stops happen as described on real services. Read from the code, not run.
+- OPS-0005 PR 5's code. The order is taken from the plans.
+- No test, gate or script was run. TON-0006, in the same pull request, has its own reviewer.
