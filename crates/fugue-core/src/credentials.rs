@@ -228,24 +228,58 @@ fn link_token(after_host: &str) -> bool {
         })
 }
 
+/// `after_host` as written without the one public id that looks like a
+/// secret in a link to `host`, if it holds one: a Google file's
+/// (the path segment after the first `d`, `d/e` or `folders`) or a YouTube
+/// playlist's (the first `list` parameter). Nowhere else, on no other host,
+/// and only when it starts as these ids do.
+fn without_known_id(host: &str, after_host: &str) -> Option<String> {
+    let before_fragment = after_host.split('#').next()?;
+    let path = before_fragment.split('?').next()?;
+    let (start, starts): (usize, &[&str]) = match host {
+        "docs.google.com" | "drive.google.com" => {
+            let after = |marker: &str| path.find(marker).map(|at| at + marker.len());
+            let start = after("/d/").or_else(|| after("/folders/"))?;
+            let published = path.get(start..)?.starts_with("e/");
+            (
+                if published { start + 2 } else { start },
+                &["1", "0B", "2PACX-"],
+            )
+        }
+        "youtube.com" | "www.youtube.com" | "m.youtube.com" | "youtu.be" => {
+            let mut at = path.len() + 1;
+            let query = before_fragment.get(at..)?;
+            let list = query.split('&').find_map(|part| {
+                let start = at;
+                at += part.len() + 1;
+                part.strip_prefix("list=").map(|_| start + "list=".len())
+            })?;
+            (list, &["PL", "UU", "OLAK5uy_"])
+        }
+        _ => return None,
+    };
+    let rest = before_fragment.get(start..)?;
+    let len = rest.find(['/', '?', '&']).unwrap_or(rest.len());
+    let id = rest.get(..len)?;
+    let known =
+        starts.iter().any(|s| id.starts_with(s)) && id.bytes().all(|c| word_char(c) || c == b'-');
+    let (before, after) = (after_host.get(..start)?, after_host.get(start + len..)?);
+    known.then(|| format!("{before}{after}"))
+}
+
 /// Any credential shape in a link URL, percent-decoded: the named shapes,
 /// then random-looking tokens and credential-named parameters after the
-/// host. Not [`long_opaque_run`]: a link's long words and hashes
-/// are its own.
+/// host, [`without_known_id`]. Not [`long_opaque_run`]: a link's long
+/// words and hashes are its own.
 pub(crate) fn link_shape(url: &str) -> Option<Rule> {
-    let mut decoded = url.to_owned();
-    for _ in 0..LINK_DECODES {
-        decoded = percent_decoded(&decoded);
-    }
-    if let Some(rule) = named_shape(&decoded) {
+    let decoded = |s: &str| (0..LINK_DECODES).fold(s.to_owned(), |s, _| percent_decoded(&s));
+    if let Some(rule) = named_shape(&decoded(url)) {
         return Some(rule);
     }
-    let rest = decoded.strip_prefix("https://").unwrap_or(&decoded);
-    // The host is not read: it holds no escape, so it ends where it did.
-    let after_host = rest.find(['/', '?', '#']).and_then(|end| rest.get(end..));
-    after_host
-        .is_some_and(link_token)
-        .then_some(Rule::LongOpaqueRun)
+    let rest = url.strip_prefix("https://").unwrap_or(url);
+    let (host, after_host) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let read = without_known_id(host, after_host).unwrap_or_else(|| after_host.to_owned());
+    link_token(&decoded(&read)).then_some(Rule::LongOpaqueRun)
 }
 
 /// Any credential shape in `s`, named shapes first.
