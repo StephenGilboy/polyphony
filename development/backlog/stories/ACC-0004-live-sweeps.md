@@ -18,7 +18,7 @@ paths:
   - development/scripts/tests/bootstrap/**
   - AGENTS.md
 depends_on: [ACC-0003, OVT-0001, OVT-0002, OVT-0011, FUG-0010]
-decisions: [D-121, D-123, D-126, D-354, D-380]
+decisions: [D-121, D-123, D-126, D-354, D-380, D-427]
 blocked_by_oq: []
 acceptance:
   - "Given the daily sweep, when it runs against production, then it checks /, /chat, /oauth/grants, every page /llms.txt lists and every Post /posts lists, without signing in and without sending anything; it says that it covers discoverable pages only, says when a list was old or cut short, and fails when one is incomplete or can't be read"

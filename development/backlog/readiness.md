@@ -51,7 +51,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
 | unplaced | ACC-0004 Live sweeps - production's public pages, once a day | ACC-0003, OVT-0001, OVT-0002, OVT-0011 and FUG-0010 merged |
-| unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001 and OVT-0001 merged |
+| unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001, OVT-0001, OVT-0002 and OVT-0011 merged |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged |
 | unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 merged |
