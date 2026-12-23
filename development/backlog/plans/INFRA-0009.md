@@ -133,3 +133,46 @@ Security lines first, with the bootstrap's existing fakes. PR 1: a table of near
 
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
+
+### Round 1: CHANGES (top tier, 2026-12-23)
+
+The direction is right, and PR 1 is worth having whatever the Owner decides about the token. The survey matches `main` except where a finding says otherwise. Cloudflare's docs support the recommended credential: API Tokens Read exists as a user permission; reading, listing and the permission groups accept it; making a token and rolling one ask for API Tokens Write; no read answers with a token's value.
+
+1. **A stop at a read-back can break a working token, and running again doesn't repair it** (Approach 1, "Running it again is safe").
+   - *After a roll:* the old value is already dead and the new one is thrown away, while GitHub still lists the secret. `runBootstrap` skips a token whose secret is there (`bootstrap.mjs`, the loop over `tokenSpecs()`), so the next plain run says all is well and the deploys fail. `state-rotation.mjs` rolls staging's read-only state token through the same `rollToken`.
+   - *After making a state token:* the next run stops at "exists but its credentials weren't given; pass them, or revoke the token" (`state-bootstrap.mjs`), which means a deletion by hand.
+   - *An existing state token with wrong permissions* would be red every week, and no command corrects it.
+
+   *Passes when:* everything that can be compared is compared before the roll, a finding after a roll still leaves GitHub with a working value or a plain re-run that repairs it, a state token made and then refused is deleted or replaced by the next run, and the plan names the command that corrects a state token. Each has a test that stops there and runs again.
+2. **Nothing says where the reader's user id comes from.** Its policy needs `com.cloudflare.api.user.<id>`. Cloudflare's `GET /user` asks for User Details Read, which the bootstrap's token doesn't have (runbook: API Tokens Edit only), and neither would the reader. The bootstrap has only an account id and a zone id.
+   *Passes when:* the plan names the source for the bootstrap and for the weekly look, and it is in the read-only pre-check. One to try: verify the token in use, read it by its id, and take the user from its own policy.
+3. **The new credential would sit beside OpenTofu and its providers.** `drift.sh` runs in one step whose environment holds every secret. `rootEnv` strips only the names listed for the job in `development/scripts/deploy/lib/config.mjs`, and that file isn't in the plan's paths. Left out, the reader reaches every provider, which is the plan's own reason for not widening drift's token. Listed as required, a missing reader stops all three plans too.
+   *Passes when:* the look is its own job in the `drift` environment, given only the reader and the ids it compares with, with no OpenTofu in it; the paths list each file that needs; and a test shows no other job or child process gets the reader.
+4. **A red result here would not be noticed.** `drift.yml` has five runs so far and all five failed. On Dec 21 both of its jobs were red, for reasons unrelated to tokens. A finding in the summary of a run that is always red is close to silent, and the plan only says drift "needs to be green". OPS-0007's plan gave its expiry check a workflow of its own for this reason.
+   *Passes when:* a token finding turns red something that is otherwise green: a workflow of its own, or a place in OPS-0007's `expiry.yml`, or PR 2 waits for a green drift run on `main`. If it leaves `drift.yml`, `production-plan` must also refuse when the new workflow is switched off, as it does for `drift.yml`.
+5. **The comparison misses the expiry and the conditions.** `tokenFindings` looks at policies, effect and status. A token edited to never expire passes, though D-47 asks for an expiry. So does one with an address filter or a start date the bootstrap never sets. Cloudflare returns all three.
+   *Passes when:* no expiry, an expiry further off than the spec's life, a condition and a start date in the future are findings, each with a near-miss test. They name the field, never its value.
+6. **What a thief learns is understated, and the Owner decides on it.** Besides names, permissions and last use, the answers hold the account, zone and bucket ids each token reaches, any address filter, each token's id (for an R2 token, the S3 access key id) and the last four characters of its value.
+   *Passes when:* the credential section, the accepted risk and the new decision say so. The recommendation can stand: `drift` already holds more in the state passphrases, and the reader can change nothing. Say plainly that what is new is the reach beyond this project's account.
+7. **The public log can print a name that isn't public.** The plan says the names it prints are in the repo already. A `polyphony-` token with no spec isn't, and the prefix is only a habit.
+   *Passes when:* the log prints only names the code knows (the specs, the one-off mail tokens, the retired ones). Any other `polyphony-` token is red and counted, and the Owner sees its name with a command on his own machine. The new security line says the same.
+8. **PR 2 can't be tried before it merges the way the plan says.** Risks relies on "PR 2's first run, before it merges" to show how an R2 policy reads back. The `drift` environment allows only `main`, and so does the workflow. The bootstrap run from the branch wouldn't show it either: it doesn't touch state tokens while their secrets exist.
+   *Passes when:* a read-only `bootstrap.sh --check-tokens` exists in both variants, not only as the fallback, and the Owner's one run from PR 2's branch ends with it over all eleven tokens. It also gives him finding 7's names.
+9. **The order with OPS-0007 is open-ended, and one file is missing.** "Then OPS-0007's PRs, then PR 2 here" includes its PR 4, which waits for OPS-0005 PR 9, and its PR 5; neither has a date. Its PR 1 also adds a gate that refuses a secret in `settings.json` with no row in `development/scripts/deploy/inventory.json`, which isn't in the paths here.
+   *Passes when:* PR 2 comes after OPS-0007's PRs 1 to 3 by number, and the paths and PR 2's row include the inventory. OPS-0005 PR 5 first, and OPS-0007 PR 2 going ahead if this is late, are both right.
+
+**Non-blocking**
+- The bootstrap's `call()` puts the path in its error, token id included (`Cloudflare API GET /user/tokens/<id> answered 403`). If the weekly look shares that adapter, the id reaches the public log. The leakage scenario should use exactly this failure.
+- Cloudflare's schema lets a policy's `resources` be a nested map (all zones in an account). Test that form as a widened token, and `account.*` and `zone.*` too.
+- A pull request that changes a token's spec is bootstrapped before it merges, so a weekly look in between is red. One line in the runbook saves a false alarm.
+- Say in the finding's text which command fixes it, as OPS-0007's check does.
+
+**For the Owner:** the reader token stays his choice, made by merging the plan. With findings 3, 4 and 6 settled I would also recommend yes. Without finding 4 it is a credential to hold and renew for a warning nobody sees.
+
+#### Not checked
+- Whether Cloudflare lets the "Create Additional Tokens" token grant API Tokens Read. The docs don't say; the pre-check would, before any write.
+- That Cloudflare refuses a write from an API Tokens Read token. Taken from the permissions its docs list, not tried.
+- How a real R2 token's policy, and a user policy, read back.
+- That finding 2's suggested source works: the docs show the calls, but I didn't run them.
+- OPS-0005 PR 5's code, which isn't pushed; its order is taken from the two plans.
+- Nothing was run: no test, gate or script. TON-0006, in the same pull request, has its own reviewer.
