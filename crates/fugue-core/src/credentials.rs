@@ -228,16 +228,16 @@ fn link_token(after_host: &str) -> bool {
         })
 }
 
-/// Any credential shape in a link URL: the named shapes, as written and
-/// percent-decoded, then random-looking tokens and credential-named
-/// parameters after the host, decoded. Not [`long_opaque_run`]: a link's long words and hashes
+/// Any credential shape in a link URL, percent-decoded: the named shapes,
+/// then random-looking tokens and credential-named parameters after the
+/// host. Not [`long_opaque_run`]: a link's long words and hashes
 /// are its own.
 pub(crate) fn link_shape(url: &str) -> Option<Rule> {
     let mut decoded = url.to_owned();
     for _ in 0..LINK_DECODES {
         decoded = percent_decoded(&decoded);
     }
-    if let Some(rule) = named_shape(url).or_else(|| named_shape(&decoded)) {
+    if let Some(rule) = named_shape(&decoded) {
         return Some(rule);
     }
     let rest = decoded.strip_prefix("https://").unwrap_or(&decoded);

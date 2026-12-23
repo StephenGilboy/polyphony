@@ -345,6 +345,8 @@ mod security {
         let b64 = ["q7Rt-Zk2m", "Wx9P_b4Lc", "V8nd-H3sy"].concat();
         // Lower-case letters and digits only.
         let lower = ["q7rt", "zk2m", "wx9p", "b4lc", "v8nd", "h3sy"].concat();
+        let few_digits = ["qrtz7kwm", "2xpv9blc", "4vnd8hsy"].concat();
+        let no_digits = ["qRtZkWmX", "pVbLcVnD", "hSyTgJfN"].concat();
         for url in [
             format!("https://api.example.com/v1/items?t={t}"),
             format!("https://api.example.com/v1/items?a=1&t={t}&b=2"),
@@ -354,12 +356,15 @@ mod security {
             format!("https://app.example.com/#{t}"),
             format!("https://api.example.com/?t={b64}"),
             format!("https://api.example.com/{lower}"),
+            // Few digits, and none.
+            format!("https://api.example.com/{few_digits}"),
+            format!("https://api.example.com/{no_digits}"),
             // Prefixes the named shapes don't know.
             format!("https://api.example.com/?t=sk_live_{t}"),
             format!("https://api.example.com/?t=xoxb-12345-{t}"),
             // Behind percent-encoding, once and twice, and inside a nested URL.
-            format!("https://api.example.com/?t=%71{}", &t[1..]),
-            format!("https://api.example.com/?t=%2571{}", &t[1..]),
+            format!("https://api.example.com/?t={}%62{}", &t[..12], &t[13..]),
+            format!("https://api.example.com/?t={}%2562{}", &t[..12], &t[13..]),
             format!("https://e.example.com/?to=https%3A%2F%2Fapi.example.com%2F%3Ft%3D{t}"),
         ] {
             assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
@@ -384,7 +389,7 @@ mod security {
     #[test]
     fn given_a_token_encoded_four_times_in_a_link_when_drafted_then_it_is_refused() {
         let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
-        let url = format!("https://e.example.com/?t=%25252571{}", &t[1..]);
+        let url = format!("https://e.example.com/?t={}%25252562{}", &t[..12], &t[13..]);
         assert_eq!(link_rules(&url), [Rule::LongOpaqueRun]);
     }
 
@@ -454,6 +459,7 @@ mod security {
             format!("https://store.example.com/detail/a-tool/{}", "abcdmnop".repeat(4)),
             "https://e.example.com/item/3f2b8c1d-9a4e-4d7b-8c6f-1e2d3a4b5c6d".to_owned(),
             "https://e.example.com/item/3F2B8C1D-9A4E-4D7B-8C6F-1E2D3A4B5C6D".to_owned(),
+            "https://e.example.com/RuntimeErrors-InMyWorker-2026-12-v2".to_owned(),
             // The host isn't read.
             format!("https://{}.example.com/", "a1w2".repeat(9)),
             "https://e.example.com/?key=https%3A%2F%2Fa.example.com%2F2026%2F12%2Fa-long-title"
