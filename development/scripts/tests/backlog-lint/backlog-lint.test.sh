@@ -750,7 +750,7 @@ open(p, "w").write(s)
 ' "$b/$READINESS"
     expect_finding "$b" "^$READINESS: table-drift: "
     when "--write runs"
-    then_ "it writes exactly the expected table (wave order, human gate, open questions, planned ids, an unplaced row and a planned row) and keeps the prose"
+    then_ "it writes exactly the expected table (wave order, human gate, open questions, planned ids, what is done, an unplaced row and a planned row) and keeps the prose"
     out="$(lint "$b" --write)" || { show "$out"; fail "--write failed"; }
     cmp -s "$b/$READINESS" "$FIX/base/$READINESS" || { show "$(diff "$FIX/base/$READINESS" "$b/$READINESS" || true)"; fail "the table differs from the golden one"; }
     then_ "a second --write changes nothing and the lint passes"
@@ -775,6 +775,64 @@ open(p, "w").write(s)
     replace_in "$b/$STORIES/TST-0001-first.md" "decisions: [D-01]" "decisions: [D-99]"
     expect_finding "$b" "^$STORIES/TST-0001-first\.md: decision: D-99" -- --write
     cmp -s "$b/$READINESS" "$FIX/base/$READINESS" || fail "--write wrote despite a finding"
+}
+
+# Prints a story's row in the regenerated table.
+row() {
+    local out
+    out="$(lint "$1" --write)" || { show "$out"; fail "--write failed"; }
+    grep -E "^\\| [a-z0-9]+ \\| $2 " "$1/$READINESS" || fail "no row for $2"
+}
+
+expect_row() {
+    local got
+    got="$(row "$1" "$2")"
+    [[ "$got" == "$3" ]] || { show "$got"; fail "expected: $3"; }
+}
+
+given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_and_what_is_withdrawn() {
+    local b v
+    given "a story with status: done, one with status: withdrawn and one with none"
+    when "--write runs"
+    then_ "the Done column says yes, withdrawn and no"
+    b="$(backlog status)"
+    replace_in "$b/$STORIES/TST-0004-fourth.md" $'\ntype: ' $'\nstatus: withdrawn\ntype: '
+    expect_row "$b" TST-0001 "| 0 | TST-0001 First story | now | yes |"
+    expect_row "$b" TST-0003 "| 1 | TST-0003 Third story | TST-0001 and TST-0009 (not yet written) merged | no |"
+    [[ "$(row "$b" TST-0004)" == *"| withdrawn |" ]] || fail "TST-0004 isn't shown as withdrawn"
+    given "a status that is neither, misspelt, empty text or a list"
+    then_ "the lint refuses it, so a story is never silently shown as not done"
+    for v in open Done yes true '""' '[done]'; do
+        b="$(backlog badstatus)"
+        replace_in "$b/$STORIES/TST-0001-first.md" "status: done" "status: $v"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: bad-value: status must be one of done, withdrawn"
+    done
+}
+
+given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinished_stories_are_named() {
+    local b
+    given "a story waiting on a question with no answer"
+    when "--write runs"
+    then_ "its row says the question is open"
+    b="$(backlog questions)"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged; OQ-01 open | no |"
+    given "the question's row names the Owner's decision, or says Closed"
+    then_ "the row no longer names it"
+    replace_in "$b/requirements/open-questions.md" "| A default. |" "| **Owner: D-01** (2026-12-14): seven days. |"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | no |"
+    b="$(backlog closed)"
+    replace_in "$b/requirements/open-questions.md" "| A default. |" "| **Closed: D-01.** |"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | no |"
+    given "a row that only mentions the Owner, or an answer the Owner hasn't accepted yet"
+    then_ "the question is still open"
+    b="$(backlog notyet)"
+    replace_in "$b/requirements/open-questions.md" "| A default. |" "| Ask the Owner: D-01 may settle it. **Answered by D-01 (proposed).** Closes when the Owner accepts it. |"
+    [[ "$(row "$b" TST-0002)" == *"; OQ-01 open | no |" ]] || fail "an unaccepted answer counted as the Owner's"
+    given "a done story that named a question nobody closed"
+    then_ "its row doesn't say the question is open: the story was built on its default"
+    b="$(backlog donequestion)"
+    replace_in "$b/$STORIES/TST-0002-second.md" $'\ntype: ' $'\nstatus: done\ntype: '
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | yes |"
 }
 
 given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage() {
@@ -846,6 +904,8 @@ scenarios=(
     given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared
     given_pairs_of_globs_when_the_overlap_check_compares_them_then_it_finds_every_shared_path
     given_the_backlog_when_writing_the_table_then_readiness_shows_each_story_and_what_must_merge_first
+    given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_and_what_is_withdrawn
+    given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinished_stories_are_named
     given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage
     given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale
 )
