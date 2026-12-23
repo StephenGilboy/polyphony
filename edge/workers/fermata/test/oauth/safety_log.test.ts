@@ -202,6 +202,10 @@ describe("given a new authenticator", () => {
     expect(log[`log/authenticator/${String(enrolment?.["enrolment_id"])}.json`]).toEqual({ v: 1, kind: "authenticator", at: f.clock.now, id: enrolment?.["enrolment_id"], replacesFp: enrolment?.["replaces_fp"] });
     const made = (await rows("owner_backup_sets")).find((s) => s["set_id"] !== SET);
     expect(log[`log/backup-set/${String(made?.["set_id"])}.json`]).toEqual({ v: 1, kind: "backup-set", at: f.clock.now, id: made?.["set_id"] });
+    // The hourly run writes the same entries again from D1 when they are gone.
+    await (owner().env["SAFETY_LOG"] as { delete(keys: string[]): Promise<void> }).delete(Object.keys(log));
+    await cron(owner());
+    expect(await safetyLog()).toMatchObject(log);
   });
 
   it("when the log can't be written, then the old authenticator stays", async () => {
@@ -234,6 +238,18 @@ describe("given the panic button", () => {
     expect(await kinds()).toEqual([]);
     await cron(owner());
     expect(await kinds()).toEqual(["lockdown"]);
+  });
+});
+
+describe("given the panic button and a backup code, with the log down", () => {
+  it("when it is pressed, then Lockdown is on without waiting, and the next hourly run adds the press and the code", async () => {
+    await liveSet();
+    const f = owner({ SAFETY_LOG: FULL_LOG });
+    const { result } = await captured(async () => post(f, "/oauth/grants/lockdown", await session(f), { state: "on", code: CODE }));
+    expect(result.headers.get("location")).toBe("/oauth/grants?lockdown=on");
+    expect((await rows("lockdown_events")).length).toBe(1);
+    await cron(owner());
+    expect(await kinds()).toEqual(["backup-set", "backup-spent", "lockdown"]);
   });
 });
 

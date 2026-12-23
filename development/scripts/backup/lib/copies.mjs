@@ -2,11 +2,14 @@
 // recent copy that could be restored, read from outside Cloudflare. The
 // nightly Worker can't say that it never ran, and Workers Issues may stay
 // quiet about a second problem while a first is open, so this check says
-// both: it goes red every day until the copies are right again.
+// both: it goes red every day until the copies are right again (a store that
+// shrank, for SHRUNK_SECONDS).
 //
 // It holds the public halves only, so it opens nothing. The rules are the
-// backup package's own, the ones the nightly run and a restore use.
+// backup package's own, the ones the nightly run and a restore use. Nothing it
+// loads may need a build: the workflow installs packages and no more.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 const EDGE = new URL("../../../../edge/", import.meta.url);
 const { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } = await import(new URL("packages/backup/src/index.ts", EDGE).href);
@@ -20,6 +23,17 @@ export const STALE_SECONDS = 2 * 24 * 60 * 60;
 
 /** How long the copy outside may take to start after the setup: it waits for a deploy, and production's for an approval. */
 export const OUTSIDE_STARTS_SECONDS = 7 * 24 * 60 * 60;
+
+/** A sharp shrink stays red this long, so a day GitHub skips doesn't hide it. */
+const SHRUNK_SECONDS = 3 * 24 * 60 * 60;
+
+/**
+ * The environments whose nightly copies have started, and those whose copies
+ * at Backblaze have. It is in the repository because nothing at either place
+ * can prove it: whoever deletes the copies would delete the proof too. Listed, an environment with nothing
+ * there is one that lost everything, never one that is new.
+ */
+export const { nightly: STARTED, backblaze: STARTED_OUTSIDE } = JSON.parse(readFileSync(new URL("../started.json", import.meta.url), "utf8"));
 
 const NO_INDEX = "it has no index";
 const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
@@ -62,9 +76,10 @@ async function judge(bucket, files, environment, described, verifiers, now) {
     if (bytes === null || (await sha256(bytes)) !== p.sha256) problems.push(`the ${p.store} part of ${component}'s copy from ${day(chosen.set)} UTC is not what was signed.`);
   }
   const verified = candidates.flatMap((c) => (c.index === undefined || "refused" in c ? [] : [c.index])).toSorted((a, b) => (a.set < b.set ? 1 : -1));
-  const [latest, before] = verified;
+  const [latest, ...older] = verified;
   for (const s of latest?.tooLarge ?? []) problems.push(`${component}'s last copy left out ${s}: it is too large to copy.`);
-  if (latest !== undefined && before !== undefined) for (const s of shrunkStores(described, before, latest)) problems.push(`${component}'s ${s} lost more than half of what it held.`);
+  const before = older.filter((c) => setTime(latest.set) - setTime(c.set) <= SHRUNK_SECONDS);
+  for (const s of new Set(before.flatMap((c) => shrunkStores(described, c, latest)))) problems.push(`${component}'s ${s} lost more than half of what it held.`);
   return problems;
 }
 
@@ -72,13 +87,16 @@ async function judge(bucket, files, environment, described, verifiers, now) {
  * One environment. `bucket` reads its copies ({ list, get }), and
  * `workerMadeAt` is when its backup Worker was first deployed, or null.
  */
-export async function checkCopies({ environment, bucket, workerMadeAt, verifyingKeys, now, components = COMPONENTS }) {
+export async function checkCopies({ environment, bucket, workerMadeAt, verifyingKeys, now, started = STARTED, components = COMPONENTS }) {
   const files = await bucket.list();
-  if (files.size === 0 && workerMadeAt === null) return { problems: [], note: "its backups haven't started" };
-  if (files.size === 0 && now - workerMadeAt <= STALE_SECONDS) return { problems: [], note: "its first copies are due" };
+  const listed = started.includes(environment);
+  if (!listed && files.size === 0 && workerMadeAt === null) return { problems: [], note: "its backups haven't started" };
+  if (!listed && files.size === 0 && now - workerMadeAt <= STALE_SECONDS) return { problems: [], note: "its first copies are due" };
   const verifiers = await parseVerifiers(verifyingKeys);
   const problems = workerMadeAt === null ? ["the backup Worker is gone, so no more copies are made."] : [];
   for (const c of components) problems.push(...(await judge(bucket, files, environment, c, verifiers, now)));
+  // Until it is listed, losing everything would look like never having started.
+  if (!listed && problems.length === 0 && now - workerMadeAt > STALE_SECONDS) problems.push("its backups have started: add it to development/scripts/backup/started.json.");
   return { problems, note: `${components.length} components checked` };
 }
 
@@ -99,15 +117,17 @@ async function wrongOutside(outside, bucket, index, component) {
 /**
  * The copy outside Cloudflare (D-399). `outside` is what B2 lists there by
  * name, `bucket` reads the copies in Cloudflare, and `setUpAt` is when the
- * setup made its keys. Whoever holds the Worker's key can put any file there
+ * setup made its keys, which only counts until the environment is listed: a
+ * --rotate sets it again. Whoever holds the Worker's key can put any file there
  * under any name, or hide ours, so nothing there is taken at its word: a copy
  * counts only if Cloudflare holds the same one, signed and usable, and a file
  * that Cloudflare doesn't hold is a problem of its own.
  */
-export async function checkOutside({ environment, outside, bucket, setUpAt, verifyingKeys, now, components = COMPONENTS }) {
+export async function checkOutside({ environment, outside, bucket, setUpAt, verifyingKeys, now, started = STARTED_OUTSIDE, components = COMPONENTS }) {
   const files = await bucket.list();
   const problems = [...outside.keys()].every((k) => files.has(k)) ? [] : ["Backblaze has files that Cloudflare doesn't: someone else may be adding them, or copies were lost from Cloudflare."];
-  if (outside.size === 0 && now - setUpAt <= OUTSIDE_STARTS_SECONDS) return { problems, note: "its first copies at Backblaze are due" };
+  const listed = started.includes(environment);
+  if (!listed && outside.size === 0 && now - setUpAt <= OUTSIDE_STARTS_SECONDS) return { problems, note: "its first copies at Backblaze are due" };
   const verifiers = await parseVerifiers(verifyingKeys);
   for (const described of components) {
     const { component } = described;
@@ -125,5 +145,6 @@ export async function checkOutside({ environment, outside, bucket, setUpAt, veri
       left = left.filter((c) => c.set !== chosen.set);
     }
   }
+  if (!listed && problems.length === 0 && now - setUpAt > STALE_SECONDS) problems.push("its copies at Backblaze have started: add it to development/scripts/backup/started.json.");
   return { problems, note: `${components.length} at Backblaze` };
 }

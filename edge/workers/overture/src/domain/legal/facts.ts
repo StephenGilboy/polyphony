@@ -63,7 +63,7 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     kept: [
       "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots.",
       "Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.",
-      `If you use Forget me, your SubjectId and the time are kept for ${SAFETY_LOG_DAYS} days, so that putting back an older copy of the site removes you again.`,
+      `If you use Forget me, your SubjectId and the time are kept for ${SAFETY_LOG_DAYS} days, and up to ${COPY_DAYS_MOST} more inside a sealed copy, so that putting back an older copy of the site removes you again.`,
       "A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.",
     ],
     processors: `${CLOUDFLARE} Sign-in emails are sent through Cloudflare's email service.`,

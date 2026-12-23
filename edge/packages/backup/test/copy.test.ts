@@ -5,7 +5,7 @@ import {
 } from "../src/index.ts";
 import { type Keys, KV, NOW, R2, SET, TINY, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
 import { currentKey, draftKey, historyKey, versionKey } from "../../tonic/src/domain/index.ts";
-import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/shell/storage.ts";
+import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/domain/storage-keys.ts";
 
 beforeEach(clear);
 

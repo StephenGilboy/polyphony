@@ -14,7 +14,7 @@ import { LIST_KEY, readDatedKey } from "./lib/outside-key.mjs";
 const RUNBOOK = "development/runbooks/restore.md";
 
 /** The exit code: 0 only when both environments were read and every copy is right. */
-export async function run({ env, api, now, say, open = backblaze, heldBack = HELD_BACK }) {
+export async function run({ env, api, now, say, started, startedOutside, open = backblaze, heldBack = HELD_BACK }) {
   let bad = false;
   for (const environment of ["staging", "production"]) {
     const name = `${environment.toUpperCase()}_${VERIFYING_KEYS}`;
@@ -30,12 +30,13 @@ export async function run({ env, api, now, say, open = backblaze, heldBack = HEL
         workerMadeAt: await api.workerMadeAt(bucket),
         verifyingKeys: env[name],
         now,
+        started,
       });
       for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
       if (problems.length === 0) say(`${environment}: ok, ${note}`);
       bad ||= problems.length > 0;
       if (heldBack.includes(environment)) say(`${environment}: nothing goes to Backblaze yet (FU-904)`);
-      else bad = (await outsideIsBad({ env, environment, bucket: copies, verifyingKeys: env[name], now, say, open })) || bad;
+      else bad = (await outsideIsBad({ env, environment, bucket: copies, verifyingKeys: env[name], now, say, started: startedOutside, open })) || bad;
     } catch (e) {
       // One environment that can't be read never hides the other.
       say(`::error::${environment}: its copies could not be checked: ${e.message}. See ${RUNBOOK}.`);
@@ -46,7 +47,7 @@ export async function run({ env, api, now, say, open = backblaze, heldBack = HEL
 }
 
 /** The same environment's copies at Backblaze, a problem of their own beside the others. */
-async function outsideIsBad({ env, environment, bucket, verifyingKeys, now, say, open }) {
+async function outsideIsBad({ env, environment, bucket, verifyingKeys, now, say, started, open }) {
   const name = `${environment.toUpperCase()}_${LIST_KEY}`;
   try {
     if (!env[name]) throw new Error(`${name} is not set; run development/scripts/backup/outside-store.sh (D-399)`);
@@ -54,7 +55,7 @@ async function outsideIsBad({ env, environment, bucket, verifyingKeys, now, say,
     if (dated === null) throw new Error(`${name} doesn't read; run outside-store.sh --rotate`);
     const store = await open(dated.key);
     if (store.buckets?.length !== 1) throw new Error(`${name} is not a key for one bucket`);
-    const { problems, note } = await checkOutside({ environment, outside: await listSets(store, store.buckets[0]), bucket, setUpAt: dated.madeAt, verifyingKeys, now });
+    const { problems, note } = await checkOutside({ environment, outside: await listSets(store, store.buckets[0]), bucket, setUpAt: dated.madeAt, verifyingKeys, now, started });
     for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
     if (problems.length === 0) say(`${environment}: ok, ${note}`);
     return problems.length > 0;
