@@ -150,6 +150,8 @@ test("given a deploy's run whose routes are still spreading, the run passes and 
     const text = s.out.stdout.join("\n");
     assert.equal(got, code, text);
     assert.equal(/live-check: waited \d+ s in all for a Worker to answer 1 request/.test(text), bad > 0, text);
+    assert.equal(/^::warning title=Live checks waited::waited \d+ s/m.test(text), bad > 0, text);
+    assert.equal(/^waited \d+ s in all/m.test(s.out.summary.join("\n")), bad > 0);
     assert.ok(clock <= SETTLE_MS);
   }
 });

@@ -110,6 +110,10 @@ function settling(statuses, { ms = 10_000, everyMs = 1_000 } = {}) {
     fetch: async () => {
       const status = statuses[Math.min(asked, statuses.length - 1)];
       asked += 1;
+      if (status === "timeout") {
+        clock += 4_000;
+        throw new DOMException("timed out", "TimeoutError");
+      }
       return new Response(status >= 500 ? `error code: ${status}` : "ok", { status });
     },
     stagingHost: "staging.example.test",
@@ -148,4 +152,24 @@ test("given any other answer, another host, or a request that isn't a GET, nothi
   const off = createHttp({ fetch: async () => new Response("", { status: 522 }), stagingHost: "staging.example.test" });
   assert.equal((await off.request(`https://${SETTLE_HOST}/x`)).status, 522);
   assert.deepEqual(off.waited(), { requests: 0, ms: 0 });
+});
+
+test("security: given requests that each wait a little, their waits add up to the one allowance, and the last gets only what is left", async () => {
+  // The first is answered after 4 s of the 10; the second never is.
+  const s = settling([522, 522, 522, 522, 200, 522]);
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/x`)).status, 200);
+  assert.deepEqual(s.http.waited(), { requests: 1, ms: 4_000 });
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/y`)).status, 522);
+  assert.equal(s.clock(), 10_000);
+  assert.deepEqual(s.http.waited(), { requests: 2, ms: 10_000 });
+});
+
+test("security: given a repeat that times out, the error reaches the caller and its time counts, so later requests have only what is left", async () => {
+  // 1 s of waiting and a repeat that takes 4 s to time out: 5 of the 10 are gone.
+  const s = settling([522, "timeout", 522]);
+  await assert.rejects(s.http.request(`https://${SETTLE_HOST}/x`), { name: "TimeoutError" });
+  assert.deepEqual(s.http.waited(), { requests: 1, ms: 5_000 });
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/y`)).status, 522);
+  assert.equal(s.clock(), 10_000);
+  assert.deepEqual(s.http.waited(), { requests: 2, ms: 10_000 });
 });
