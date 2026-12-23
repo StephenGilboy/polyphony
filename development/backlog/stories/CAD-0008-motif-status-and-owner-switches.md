@@ -41,7 +41,7 @@ paths:
   - development/runbooks/owner-sign-in.md
   - development/runbooks/README.md
   - development/runbooks/incidents/flood-on-antiphon-or-fugue.md
-depends_on: [CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004]
+depends_on: [CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004, CTR-0011]
 decisions: [D-433, D-61, D-60, D-160, D-379, D-10, D-24, D-34, D-37, D-38, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:

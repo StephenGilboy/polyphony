@@ -73,7 +73,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0005 First production deploy of the MCP endpoint, approved by the Owner after staging's live checks (human-gated) | CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003, INFRA-0004 and OVT-0009 merged |
 | unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007, CAD-0002 and FER-0004 merged |
 | unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged |
-| unplaced | CAD-0008 Motif status as a Tool, and the Owner's switch from the command line | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006 and OPS-0004 merged |
+| unplaced | CAD-0008 Motif status as a Tool, and the Owner's switch from the command line | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004 and CTR-0011 merged |
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
 | unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged |
