@@ -20,6 +20,7 @@ acceptance:
   - "Fugue's legal facts and retention table describe Responses, Reactions, Votes and the Send log, on staging first, before production opens (FU-702)"
   - "Fugue's moderation reserves through OPS-0008's spend ceiling before production opens (FU-758)"
   - "The plan decides whether a fugue:respond Grant made while Responses were closed needs fresh consent"
+  - "Given REP-0008's step 1 Grant, when Responses open on production, then it has been revoked first, checked on the Grants page, or was never made"
 security:
   - "Given production, when a Response is sent, then it is moderated, readable by the Owner and purged on its retention, as on staging (FU-785)"
 tasks:
