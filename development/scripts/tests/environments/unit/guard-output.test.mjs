@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { standInApi } from "../stand-in/api.mjs";
-import { GUARD, REPO, WORKERS, fakePnpm, jobEnv, marks, pinnedWrangler, privateSettings, runTo, scratchTree, shown } from "../stand-in/tree.mjs";
+import { GUARD, REPO, WORKERS, DEPLOY_ENV, fakePnpm, jobEnv, marks, pinnedWrangler, privateSettings, runTo, scratchTree, shown, unmarked } from "../stand-in/tree.mjs";
 import { CAUSES_BY_CODE, CAUSES_BY_LINE, PRIVATE_CONFIG, bindingLines, causeOf, failureLines, successLines } from "../../../environments/lib/guard.mjs";
 import { PUBLIC_PLACEHOLDERS, UNFILLED_LIMIT, VAR_PLACEHOLDERS, standInConfig } from "../../../environments/lib/rules.mjs";
 
@@ -158,6 +158,13 @@ test("security: given a command that stores a Worker's secrets, whether it succe
 });
 
 // The guard's calls, recorded.
+
+test("given random keys that hold a marked number by chance, the fixture makes them again, so a mark found below is always a private setting", () => {
+  const made = [{ KEY: "ab7351cd" }, { KEY: "ab8467cd" }, { KEY: "ab73510cd" }];
+  assert.deepEqual(unmarked(() => made.shift()), { KEY: "ab73510cd" });
+  assert.equal(made.length, 0);
+  for (const s of [A, B]) assert.deepEqual(shown(JSON.stringify(DEPLOY_ENV), s), []);
+});
 
 const OTHERS = [
   ["secret", "put", "KEY", "--env", "staging"],

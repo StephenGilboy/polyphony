@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 import { FUGUE_OWN } from "../unit/fugue-fixture.mjs";
-import { BACKUP_ENV } from "../unit/backup-fixture.mjs";
+import { newBackupEnv } from "../unit/backup-fixture.mjs";
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 export const GUARD = join(REPO, "development/scripts/environments/wrangler.mjs");
@@ -60,12 +60,21 @@ export const marks = (settings) => [...new Set([...Object.values(settings).join(
 /** The marks a text shows, a number only when it stands whole. */
 export const shown = (text, settings) => marks(settings).filter((m) => new RegExp(`(?<!\\d)${m}(?!\\d)`).test(text));
 
+/** `make()`'s first result that shows no mark of either set. Backup keys are random text, and about 1 pair in 60 holds a marked number by chance. */
+export function unmarked(make) {
+  for (;;) {
+    const env = make();
+    const text = JSON.stringify(env);
+    if (["a", "b"].every((set) => shown(text, privateSettings(set)).length === 0)) return env;
+  }
+}
+
 const D1 = "11111111-2222-4333-8444-555555555555";
 const KV = "0123456789abcdef0123456789abcdef";
 
 /** The rest of the deploy config, staging's. */
 export const DEPLOY_ENV = {
-  ...BACKUP_ENV,
+  ...unmarked(newBackupEnv),
   POLYPHONY_STAGING_HOST: "staging.owner-fixture.net",
   POLYPHONY_STAGING_ZONE: "owner-fixture.net",
   POLYPHONY_PRODUCTION_HOST: "owner-fixture.net",
