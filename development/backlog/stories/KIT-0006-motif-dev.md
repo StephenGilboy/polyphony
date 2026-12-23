@@ -6,7 +6,7 @@ title: motif dev - use a Motif from your own agent while you write it
 type: security
 wave: null   # after KIT-0003
 branch: story/KIT-0006-motif-dev
-model_tier: mid
+model_tier: top
 paths:
   - edge/packages/motif-kit/**
   - edge/pnpm-lock.yaml

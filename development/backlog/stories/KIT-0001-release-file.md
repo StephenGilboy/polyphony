@@ -33,6 +33,7 @@ security:
   - "Given a file whose Motif id is reserved or a built-in Motif's, when it is checked, then it is refused"
   - "Given a Tool or Scope outside the file's own Motif id, when it is checked, then it is refused"
   - "Given an address or site that is an IP address, a single-label or local name, holds a port, a user name, a wildcard, a non-ASCII or punycode label, or isn't https, when it is checked, then it is refused"
+  - "Given an address whose path holds a dot segment, percent-encoding, a backslash, an empty segment, a query or a fragment, when it is checked, then it is refused, so the text the Owner approves and the prefix that is enforced are the same"
   - "Given a field the format doesn't have, at any depth, or a repeated key, when it is checked, then it is refused by name, never ignored"
   - "Given a listed file whose path leaves the release, repeats another, or sits outside the fixed layout, or numbered table files with a gap, when it is checked, then it is refused"
   - "Given a manifest with a Motif view, when it is checked, then it is refused"

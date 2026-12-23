@@ -60,7 +60,7 @@ Tests import the stand-in from `@polyphony/motif-kit/testing`.
 - The 2026-12-22 trial packed a rough kit of about 340 KB that installed with plain npm. Starting points, not code to copy: the storage wrapper and the address check on branch `claude/project-thread-ug8ml9`.
 - The packed kit's own dependencies are exact versions from the npm registry. A dependency from a web address below it would be refused by npm 12 (D-405).
 - The proof runs in the gate only when the kit, or a package inside it, changes.
-- The kit accepts every environment by the same rule as built-in Motifs. Which one an installed Motif is told is hosting's question.
+- The kit tells the shared pipeline that a Motif serves `local`, `staging` and `production`. An author doesn't choose: where an installed Motif runs is the Owner's decision, made at approval, and hosting tells it which environment it is in.
 
 ## Out of scope
 The `motif` command (KIT-0004, KIT-0006). Publishing (KIT-0005). Secrets, private files and request-level rules. Forms to the person (CTR-0010) until a Motif needs one. Panels (FU-898).
