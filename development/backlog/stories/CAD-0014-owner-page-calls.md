@@ -19,7 +19,7 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - GLOSSARY.md
-depends_on: [FER-0013, CAD-0011, CAD-0013]
+depends_on: [FER-0013, CAD-0011, CAD-0013, CTR-0011]
 decisions: [D-02, D-04, D-24, D-37, D-60, D-61, D-82, D-381, D-382, D-386, D-394, D-426, D-429]
 blocked_by_oq: []
 acceptance:
