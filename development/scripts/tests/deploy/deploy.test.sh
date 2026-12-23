@@ -312,7 +312,7 @@ CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002; then
 # Fermata, which Cadence binds, FER-0003 PR 6; Overture, released with
 # CAD-0005).
-STAGING_WORKERS=(motif-echo motif-fugue motif-repertoire motif-tonic fermata cadence mail-capture overture)
+STAGING_WORKERS=(motif-echo motif-fugue motif-repertoire motif-tonic fermata backup cadence mail-capture overture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
@@ -1099,7 +1099,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-fugue/wrangler.deploy workers/motif-repertoire/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo, Fugue, Repertoire and Tonic first, then Fermata, then Cadence, then the mail capture store and Overture"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-fugue/wrangler.deploy workers/motif-repertoire/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/backup/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo, Fugue, Repertoire and Tonic first, then Fermata, then the backup Worker, Cadence, the mail capture store and Overture"; }
     then_ "before any deploy, Fermata (released to staging, D-318) gets its D1 migrations as a deployed Worker, with its own storage ids filled, then its storage check in full on D1 before any Worker deploys (D-356, FU-498)"
     [[ "$(grep -m1 -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG")" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
@@ -1376,6 +1376,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q "argv=exec wrangler d1 migrations apply DB --env production --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's production migrations weren't applied"; }
     grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
     grep -q 'mail-capture: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "mail capture's skip line missing"; }
+    grep -q 'backup: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "the backup Worker's skip line missing"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env production --remote --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's production migrations weren't applied (FUG-0011 PR 4)"; }
     grep -q "argv=exec wrangler d1 execute DB --env production --remote --json --command .*sqlite_master.* --config $ROOT/edge/workers/motif-fugue/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fugue's production storage check didn't run"; }
     local fugue_line
@@ -1384,7 +1385,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
         grep -q "$name" <<<"$fugue_line" || { show "$out"; fail "Fugue's production line missing, or without $name"; }
     done
     if grep -q 'motif-fugue: held' <<<"$out"; then show "$out"; fail "Fugue is still held"; fi
-    if grep -q 'workers/motif-echo/\|workers/mail-capture/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only Worker was touched"; fi
+    if grep -q 'workers/motif-echo/\|workers/mail-capture/\|workers/backup/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only Worker was touched"; fi
     then_ "Repertoire is released to production (REP-0010 PR 3): its migrations and its storage check on its own D1 before any Worker deploys, then its deploy with its claims half and the Library config as a secret, and never the synthetic seed"
     grep -q "argv=exec wrangler d1 migrations apply DB --env production --remote --config $ROOT/edge/workers/motif-repertoire/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Repertoire's production migrations weren't applied"; }
     local repertoire_check first_deploy

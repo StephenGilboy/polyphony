@@ -33,7 +33,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "CADENCE_ISSUER": "{{mcp-url}}", "TONIC_FRAME": "{{tonic-frame}}" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "TONIC_FRAME": "{{tonic-frame}}" },
       "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-staging}}" }]
     },
     "production": {
@@ -41,7 +41,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "production", "CADENCE_ISSUER": "{{mcp-url}}", "TONIC_FRAME": "{{tonic-frame}}" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "TONIC_FRAME": "{{tonic-frame}}" },
       "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-production}}" }]
     }
   }

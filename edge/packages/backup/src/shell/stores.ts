@@ -1,14 +1,13 @@
 // Reading each kind of store whole, from inside the Worker that owns it.
 import { type D1Store, type KeyedStore, isCopied } from "../domain/declaration.ts";
-import { COLUMNS_SQL, type ColumnRow, type D1Part, SCHEMA_SQL, type SchemaRow, countRows, planDump, tableRows } from "../domain/d1.ts";
-import { BackupError } from "../domain/error.ts";
+import { COLUMNS_SQL, type ColumnRow, type D1Part, SCHEMA_SQL, type SchemaRow, countRows, measureSql, planDump, tableRows } from "../domain/d1.ts";
+import { BackupError, TooLarge } from "../domain/error.ts";
 import { KV_MIN_SECONDS, type KvEntry, type KvPart, type R2Entry, type R2Part } from "../domain/part.ts";
 
 // The parts of workerd's bindings a copy uses, declared here rather than
 // pulling in @cloudflare/workers-types. All of them only read.
 export interface D1Result {
   readonly results: readonly Readonly<Record<string, unknown>>[];
-  readonly meta: { readonly size_after?: number };
 }
 export interface D1Source {
   prepare(sql: string): { all(): Promise<D1Result> };
@@ -34,9 +33,17 @@ export interface R2Source {
   get(key: string): Promise<(R2Meta & { arrayBuffer(): Promise<ArrayBuffer> }) | null>;
 }
 
-/** The most a store may hold to be read in one go inside a Worker's memory, and when to start saying so. */
-export const READ_BYTES = 16 * 1024 * 1024;
+/**
+ * The most a store may hold to be read in one go, and when to start saying
+ * so. A Worker has 128 MB, shared with the requests it is serving, and a
+ * store is held about five times over while it is encoded and sealed.
+ */
+export const READ_BYTES = 8 * 1024 * 1024;
 export const WARN_BYTES = READ_BYTES / 2;
+/** What one value costs in memory beyond its own bytes, in the same measure: many small rows weigh more than their text. */
+export const CELL_BYTES = 32;
+/** The same for one KV key or R2 object, whose metadata comes with it. */
+const ENTRY_BYTES = 256;
 const KV_AT_ONCE = 100;
 const R2_AT_ONCE = 6;
 
@@ -47,13 +54,15 @@ export interface Read<P> {
   readonly nearLimit: boolean;
 }
 
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
+
 /** Adds up what was read and stops before it can exhaust the Worker. */
 function meter(store: string) {
   let total = 0;
   return {
     add(bytes: number) {
       total += bytes;
-      if (total > READ_BYTES) throw new BackupError(`${store}: too large to copy in one read`);
+      if (total > READ_BYTES) throw new TooLarge(`${store}: too large to copy in one read`);
     },
     nearLimit: () => total > WARN_BYTES,
   };
@@ -71,10 +80,12 @@ function utf8(store: string, key: string, bytes: ArrayBuffer): string {
 export async function readD1(store: D1Store, db: D1Source): Promise<Read<D1Part>> {
   const first = await db.prepare(SCHEMA_SQL).all();
   const size = meter(store.store);
-  size.add(first.meta.size_after ?? 0);
   const schema = first.results as unknown as SchemaRow[];
   const columns = (await db.prepare(COLUMNS_SQL).all()).results as unknown as ColumnRow[];
   const plan = planDump(store, schema, columns);
+  const measured = (await db.prepare(measureSql(plan, CELL_BYTES)).all()).results[0]?.["measured"];
+  if (typeof measured !== "number") throw new BackupError(`${store.store}: its size could not be measured`);
+  size.add(measured);
   const sql = [SCHEMA_SQL, COLUMNS_SQL, ...plan.tables.map((t) => t.sql), ...(plan.hasSequence ? ["SELECT name, CAST(seq AS TEXT) AS seq FROM sqlite_sequence ORDER BY rowid"] : [])];
   const results = (await db.batch(sql.map((s) => db.prepare(s)))).map((r) => r.results);
   if (JSON.stringify(results.slice(0, 2)) !== JSON.stringify([schema, columns])) throw new BackupError(`${store.store}: its tables changed during the copy`);
@@ -120,7 +131,8 @@ export async function readKv(store: KeyedStore, kv: KvSource, now: number): Prom
           if (k.expiration !== undefined && k.expiration <= now + KV_MIN_SECONDS) continue;
           throw new BackupError(`${store.store}: a listed key could not be read`);
         }
-        size.add(value.length);
+        size.add(utf8Bytes(value));
+        size.add(ENTRY_BYTES + k.name.length + (k.metadata == null ? 0 : JSON.stringify(k.metadata).length));
         entries.push({ key: k.name, value, ...(k.metadata == null ? {} : { metadata: k.metadata }), ...(k.expiration === undefined ? {} : { expiration: k.expiration }) });
       }
     }
@@ -143,7 +155,7 @@ export async function readR2(store: KeyedStore, bucket: R2Source): Promise<Read<
   do {
     const page = await bucket.list(cursor === undefined ? {} : { cursor });
     const copied = page.objects.filter((o) => isCopied(store, o.key));
-    for (const o of copied) size.add(o.size);
+    for (const o of copied) size.add(o.size + ENTRY_BYTES);
     for (let i = 0; i < copied.length; i += R2_AT_ONCE) {
       const read = await Promise.all(copied.slice(i, i + R2_AT_ONCE).map((o) => text(o.key)));
       for (const r of read) {

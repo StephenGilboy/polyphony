@@ -1,7 +1,8 @@
 // A Motif's answer to a Tool call, as Cadence passes it on (CAD-0002,
 // security 4). Pure. A Motif's ToolResult (JSON text) becomes MCP text
 // content; an error, a malformed answer, a throw or a timeout becomes a
-// fixed, generic MCP Tool error, and any detail goes to the log only.
+// fixed, generic MCP Tool error, and any detail goes to the log only. A
+// timed-out write has a fixed text of its own (CAD-0013).
 
 export type McpCallResult = { readonly content: { type: "text"; text: string }[]; readonly isError?: true };
 
@@ -15,8 +16,18 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
   not_found: "Not found.",
 };
 
-/** The generic error for a Motif that threw, timed out or answered nothing usable. */
+/** The generic error for a Motif that threw, timed out on a read or answered nothing usable. */
 export const GENERIC_FAILURE: McpCallResult = FAILED;
+
+/**
+ * What a client is told when a Tool that may write didn't answer in time
+ * (D-404). The write may still be running, hence the wait, which is longer
+ * than Cadence holds it. Nothing about the Motif, the cause or a limit.
+ */
+export const WRITE_TIMED_OUT: McpCallResult = {
+  content: [{ type: "text", text: "This took too long to answer, so the change may or may not have gone through. Wait a minute, check whether it did, and only then try again." }],
+  isError: true,
+};
 
 /** A Motif's ToolResult JSON text as an MCP call result. */
 export function mapMotifAnswer(text: unknown): Mapped {

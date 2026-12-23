@@ -301,8 +301,8 @@ export class BoundMotifs {
     return problem ? fail(problem) : rt.call(() => live.get().visible_tools(scopes));
   }
 
-  /** The Motif and spec a Tool name routes to. */
-  route(toolName: string): Result<{ motif: string; tool: ToolSpec }> {
+  /** The Motif and spec a Tool name routes to, and whether calling the Tool may change something (D-404; never an access rule). */
+  route(toolName: string): Result<{ motif: string; tool: ToolSpec; may_write: boolean }> {
     const live = BoundMotifs.#of(this);
     if (live === undefined) return fail(MALFORMED);
     const problem = rt.check(toolName);

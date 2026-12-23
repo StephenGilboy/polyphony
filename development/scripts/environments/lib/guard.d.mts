@@ -39,5 +39,8 @@ export function planWranglerCall(
       licenceRequestPointer: string;
       fugueConfig: string | undefined;
       storage: StorageFacts | undefined;
+      backupRecipients: string | undefined;
+      backupVerifyingKeys: string | undefined;
+      commit: string | undefined;
     }
   | { ok: false; reason: string };

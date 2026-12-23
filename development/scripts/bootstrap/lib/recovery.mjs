@@ -56,7 +56,8 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
       return v;
     };
     // drift's copy of the public halves: the only other thing a saved key can be checked against.
-    const readDrift = async () => ((await gh.variableNames("drift")).some((n) => n.toUpperCase() === driftCopy(env)) ? parseVerifyingKeys(await gh.variableGet("drift", driftCopy(env))) : null);
+    const inDrift = (await gh.variableNames("drift")).some((n) => n.toUpperCase() === driftCopy(env));
+    const readDrift = async () => (inDrift ? parseVerifyingKeys(await gh.variableGet("drift", driftCopy(env))) : null);
     const recipients = await read(RECIPIENTS, parseRecipients);
     const verifying = await read(VERIFYING_KEYS, parseVerifyingKeys);
     const secrets = [RECOVERY_KEY, SIGNING_ROOT].filter((n) => have[env].has(n));
@@ -70,6 +71,8 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     let owner;
     let accepted = [];
     if (secrets.length === 0 && !recipients && !verifying) {
+      // drift's copy is written last, so this environment had keys once and its backups may still need them.
+      if (inDrift) throw new Error(`${env}: its four recovery values are gone, but drift still holds ${driftCopy(env)}, so it had keys before; no new key was made (${RUNBOOK})`);
       owner = makeIdentity();
       show(`${env}'s recovery key. Save it now in your password store as "Polyphony recovery key, ${env}". It opens every backup of ${env}, it is shown once, and it is stored nowhere else:\n  ${owner}`);
       await askForKey({ ask, log, env, accepts: (t) => t === owner, otherwise: `not pasted back, so it isn't in use and nothing about it was stored; delete what you saved for ${env} and run the bootstrap again for a new one` });

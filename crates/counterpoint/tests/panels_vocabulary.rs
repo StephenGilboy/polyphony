@@ -53,9 +53,9 @@ mod panels_vocabulary {
     }
 
     // acceptance 1: the closed list, each kind's Motif, read Tool, argument
-    // bounds, item cap and byte cap; site.mcp_url and site.chat call nothing.
+    // bounds, item cap and byte cap; the site.* kinds call nothing.
     #[test]
-    fn the_panel_vocabulary_is_a_closed_list_of_d382s_first_kinds() {
+    fn the_panel_vocabulary_is_a_closed_list_of_d382s_first_kinds_and_site_numbers() {
         let names: Vec<&str> = shipped().kinds().map(|k| k.name()).collect();
         assert_eq!(
             names,
@@ -65,6 +65,7 @@ mod panels_vocabulary {
                 "fugue.read",
                 "site.chat",
                 "site.mcp_url",
+                "site.numbers",
                 "tonic.profile"
             ]
         );
@@ -128,8 +129,8 @@ mod panels_vocabulary {
     }
 
     #[test]
-    fn site_mcp_url_and_site_chat_call_nothing() {
-        for name in ["site.mcp_url", "site.chat"] {
+    fn the_site_kinds_call_nothing() {
+        for name in ["site.mcp_url", "site.chat", "site.numbers"] {
             let k = shipped().kind(name).unwrap();
             assert_eq!(k.motif().as_str(), "site");
             assert!(k.reads_nothing());

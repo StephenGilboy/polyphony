@@ -22,8 +22,8 @@ mod parity {
     use std::path::PathBuf;
 
     use repertoire_core::{
-        Audience, Date, FlagInput, GroupId, LessonId, NetInput, Record, check_proposal,
-        publish as core_publish,
+        Audience, Date, FlagInput, GroupId, LessonId, NetInput, ProposalRef, Record,
+        check_proposal, publish as core_publish,
     };
     use repertoire_wasm::{
         add_sketch, approval, approval_form, audience_change, check_config, decline,
@@ -163,12 +163,23 @@ mod parity {
         out["value"]["hash"].as_str().unwrap().to_owned()
     }
 
+    /// PROPOSAL as stored, its Themes changed to `themes`: the binding can't
+    /// make one with a new Theme yet, and the reader checks spelling only.
+    fn with_themes(themes: &str) -> String {
+        let s = stored_proposal(PROPOSAL);
+        let at = s.find(r#""themes":["#).unwrap() + r#""themes":"#.len();
+        let end = at + s[at..].find(']').unwrap() + 1;
+        format!("{}{themes}{}", &s[..at], &s[end..])
+    }
+
     /// The hash the widening form for Lesson 2 (Owner only) to the public
     /// carries.
     fn widen_hash() -> String {
         let out: Value = serde_json::from_str(&audience_change(
+            CONFIG,
             &stored(2, "Owner lesson", Audience::Owner, false),
             "public",
+            "[]",
             "local",
         ))
         .unwrap();
@@ -699,6 +710,8 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
                     t(json!([stored(1, "Baseline a check", Audience::Public, false)]).to_string()),
+                    t("[]"),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -715,6 +728,8 @@ mod parity {
                             .collect::<Vec<_>>()
                     )
                     .to_string()),
+                    t("[]"),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -725,6 +740,8 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
+                    t("[]"),
+                    t("[]"),
                     t("[]"),
                     t("local"),
                 ],
@@ -741,6 +758,8 @@ mod parity {
                     ))),
                     t("[]"),
                     t("[]"),
+                    t("[]"),
+                    t("[]"),
                     t("production"),
                 ],
             ),
@@ -752,7 +771,13 @@ mod parity {
             (
                 "a proposal framed for a model",
                 "framed_proposal",
-                vec![t(CONFIG), t(stored_proposal(PROPOSAL)), t("[]"), t("local")],
+                vec![
+                    t(CONFIG),
+                    t(stored_proposal(PROPOSAL)),
+                    t("[]"),
+                    t("[]"),
+                    t("local"),
+                ],
             ),
             (
                 "a proposal contradicting a flagged lesson, framed",
@@ -764,6 +789,43 @@ mod parity {
                     )),
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
+                    t("[]"),
+                    t("local"),
+                ],
+            ),
+            (
+                "a summary with a new theme close to another proposal's",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(with_themes(r#"["testing","flaky-gates"]"#)),
+                    t("[]"),
+                    t("[]"),
+                    t(r#"["gate"]"#),
+                    t(json!([[ProposalRef::from_random(2).to_string(), ["gates"]]]).to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with a new theme, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_themes(r#"["flaky-gates"]"#)),
+                    t("[]"),
+                    t(r#"["gate"]"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with a new theme and one not public yet",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_themes(r#"["flaky-gates","gate"]"#)]).to_string()),
+                    t("[]"),
+                    t(r#"["gate"]"#),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -784,20 +846,24 @@ mod parity {
                     t(CONFIG),
                     t(json!([stored_proposal(PROPOSAL)]).to_string()),
                     t("[]"),
+                    t("[]"),
+                    t("[]"),
                     t("local"),
                 ],
             ),
             (
                 "an approval form for no proposals",
                 "approval_form",
-                vec![t(CONFIG), t("[]"), t("[]"), t("local")],
+                vec![t(CONFIG), t("[]"), t("[]"), t("[]"), t("[]"), t("local")],
             ),
             (
                 "a public lesson narrowed to the owner",
                 "audience_change",
                 vec![
+                    t(CONFIG),
                     t(stored(1, "Public lesson", Audience::Public, false)),
                     t("owner"),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -805,22 +871,26 @@ mod parity {
                 "an owner lesson widened to the public",
                 "audience_change",
                 vec![
+                    t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
+                    t("[]"),
                     t("local"),
                 ],
             ),
             (
                 "a tombstone's audience changed",
                 "audience_change",
-                vec![t(tombstone()), t("owner"), t("local")],
+                vec![t(CONFIG), t(tombstone()), t("owner"), t("[]"), t("local")],
             ),
             (
                 "a lesson moved to a group",
                 "audience_change",
                 vec![
+                    t(CONFIG),
                     t(stored(1, "Public lesson", Audience::Public, false)),
                     t(format!("group:{}", GroupId::from_random(7))),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -1047,14 +1117,18 @@ mod parity {
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
             ("propose", [c, p, r, x]) => propose(s(c), s(p), s(r), s(x)),
             ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
-            ("proposal_summary", [c, st, r, d, e]) => {
-                proposal_summary(s(c), s(st), s(r), s(d), s(e))
+            ("proposal_summary", [c, st, r, d, u, b, e]) => {
+                proposal_summary(s(c), s(st), s(r), s(d), s(u), s(b), s(e))
             }
             ("duplicate_words", [st, e]) => duplicate_words(s(st), s(e)),
-            ("framed_proposal", [c, st, r, e]) => framed_proposal(s(c), s(st), s(r), s(e)),
+            ("framed_proposal", [c, st, r, u, e]) => framed_proposal(s(c), s(st), s(r), s(u), s(e)),
             ("decline", [st, why, e]) => decline(s(st), s(why), s(e)),
-            ("approval_form", [c, ps, r, e]) => approval_form(s(c), s(ps), s(r), s(e)),
-            ("audience_change", [rec, a, e]) => audience_change(s(rec), s(a), s(e)),
+            ("approval_form", [c, ps, r, u, p, e]) => {
+                approval_form(s(c), s(ps), s(r), s(u), s(p), s(e))
+            }
+            ("audience_change", [c, rec, a, p, e]) => {
+                audience_change(s(c), s(rec), s(a), s(p), s(e))
+            }
             ("rewiden", [rec, a, h, e]) => rewiden(s(rec), s(a), s(h), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
             ("proposal_view", [st, e]) => proposal_view(s(st), s(e)),

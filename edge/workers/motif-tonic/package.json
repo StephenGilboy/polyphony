@@ -9,14 +9,14 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@polyphony/tonic": "workspace:*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }

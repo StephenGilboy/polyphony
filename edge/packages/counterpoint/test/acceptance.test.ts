@@ -78,6 +78,16 @@ describe("Bound Motifs at the Gateway", () => {
     expect(value(bound.visibleTools("echo:write")).map((t) => t.name)).toEqual(["echo.write"]);
   });
 
+  it("say whether a Tool may write (D-404), by Counterpoint's rule", () => {
+    const bound = new BoundMotifs();
+    const hinted = JSON.parse(manifestJson("tonic", [["tonic.ask", "tonic:read"], ["tonic.look", "tonic:write"]])) as { tools: Record<string, unknown>[] };
+    (hinted.tools[0] as Record<string, unknown>).annotations = { destructiveHint: true };
+    (hinted.tools[1] as Record<string, unknown>).annotations = { readOnlyHint: true };
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
+    value(bound.acceptManifest("MOTIF_TONIC", JSON.stringify(hinted)));
+    expect(["echo.say", "echo.write", "tonic.ask", "tonic.look"].map((t) => value(bound.route(t)).may_write)).toEqual([false, true, true, false]);
+  });
+
   it("issue claims for a call by Tool name, never with another Motif's Scopes", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));

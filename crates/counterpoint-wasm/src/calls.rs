@@ -114,11 +114,12 @@ impl ChatCallContextWire {
     }
 }
 
-/// A routed Tool: its Motif and its spec.
+/// A routed Tool: its Motif, its spec and whether it may write (D-404).
 #[derive(Serialize)]
 struct Routed<'a> {
     motif: &'a MotifId,
     tool: &'a ToolSpec,
+    may_write: bool,
 }
 
 /// Bound Motifs, kept in WASM for the isolate's life.
@@ -151,17 +152,18 @@ impl Bound {
         }))
     }
 
-    /// The Motif and spec a Tool name routes to.
+    /// The Motif and spec a Tool name routes to, and whether calling the
+    /// Tool may change something (D-404).
     pub fn route(&self, tool: &str) -> String {
         let tool = match ToolName::try_from(tool) {
             Ok(tool) => tool,
             Err(e) => return answer::<()>(Err(e)),
         };
-        answer(
-            self.0
-                .route(&tool)
-                .map(|(motif, tool)| Routed { motif, tool }),
-        )
+        answer(self.0.route(&tool).map(|(motif, tool)| Routed {
+            motif,
+            tool,
+            may_write: tool.may_write(),
+        }))
     }
 
     /// The Scope claims to sign for calling `tool` with the call context

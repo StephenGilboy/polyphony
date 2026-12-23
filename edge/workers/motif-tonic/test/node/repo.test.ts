@@ -12,7 +12,7 @@ const lib = join(repo, "development", "scripts", "environments", "lib");
 
 type Rules = {
   checkWorker(component: string, config: unknown): { findings: unknown[] };
-  deployConfigFor(component: string, env: string, config: unknown, hosts: unknown): { ok: boolean; reason?: string };
+  deployConfigGaps(component: string, env: string, config: unknown, hosts: unknown): { ok: boolean; reasons?: string[] };
 };
 const rules = (await import(join(lib, "rules.mjs"))) as Rules;
 const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string): { ok: true; value: unknown } | { ok: false } };
@@ -38,9 +38,11 @@ describe("the environments conventions and the deploy guard", () => {
   // TON-0005 PR 3: the frame is filled first, so with no deploy facts the guard stops there; the KV id would stop it next.
   it.each(["staging", "production"])("refuses to generate a %s deploy config while Tonic's frame and KV id are unfilled", (env) => {
     const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
-    const r = rules.deployConfigFor("motif-tonic", env, raw, hosts);
+    const r = rules.deployConfigGaps("motif-tonic", env, raw, hosts);
     expect(r.ok).toBe(false);
-    expect(r.reason).toMatch(/^vars\.TONIC_FRAME: \{\{tonic-frame\}\}: POLYPHONY_TONIC_FRAME is not set$/);
+    expect(r.reasons).toContain("vars.TONIC_FRAME: {{tonic-frame}}: POLYPHONY_TONIC_FRAME is not set");
+    // Its nightly copy is sealed to the recovery keys, so it doesn't deploy without them (OPS-0005).
+    expect(r.reasons).toContainEqual(expect.stringContaining("POLYPHONY_BACKUP_RECIPIENTS"));
   });
 
   it("each environment names its own KV namespace id", () => {

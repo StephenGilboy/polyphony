@@ -68,6 +68,17 @@ describe("given PAGES, which switches composed pages on (OVT-0010)", () => {
   });
 });
 
+describe("given SITE_NUMBERS, which the deploy fills (OVT-0011)", () => {
+  it("then a malformed one changes nothing on the page and is logged, once, without its value", async () => {
+    const plain = await (await get("/")).text();
+    const malformed = await captured(async () => { const env = envWith({ SITE_NUMBERS: '{"stars":"many"}' }); await get("/", { env }); return (await get("/", { env })).text(); });
+    expect(malformed.result).toBe(plain);
+    expect(malformed.lines).toHaveLength(1);
+    expect(malformed.lines[0]).toContain("config:SITE_NUMBERS");
+    expect(malformed.lines[0]).not.toContain("many");
+  });
+});
+
 describe("given the stable asset paths (acceptance 10; D-87, D-261)", () => {
   it("then each is served from the assets binding, its bytes hashing to the manifest, with its type and the security headers", async () => {
     const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/ };

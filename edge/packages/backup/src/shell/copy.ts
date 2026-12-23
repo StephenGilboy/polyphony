@@ -3,7 +3,7 @@
 // before the index, so half a copy is never one.
 import type { CopyIndex, Environment, IndexedPart } from "../domain/copy-index.ts";
 import type { Declaration } from "../domain/declaration.ts";
-import { BackupError } from "../domain/error.ts";
+import { BackupError, TooLarge } from "../domain/error.ts";
 import { type Part, SECRETS, encodePart } from "../domain/part.ts";
 import { acceptsSet, indexPath, partPath } from "../domain/set.ts";
 import { type IndexSigner, type RecoveryRecipient, seal, sha256, signIndex } from "./seal.ts";
@@ -36,6 +36,8 @@ interface Source {
   readonly kind: Part["kind"];
   readonly resource: string | undefined;
   readonly read: () => Promise<Read<Part>>;
+  /** It may be left out when it is too large. */
+  readonly spare: boolean;
 }
 
 function readSecrets(d: Declaration, env: CopyRequest["env"]): Read<Part> {
@@ -54,21 +56,37 @@ function read(s: Declaration["stores"][number], env: CopyRequest["env"], now: nu
   return s.kind === "kv" ? readKv(s, binding as KvSource, now) : readR2(s, binding as R2Source);
 }
 
+/** A store's own error could quote anything, so only its code leaves here (`D1_ERROR`, `10058`). */
+function storeError(store: string, e: unknown): BackupError {
+  if (e instanceof BackupError) return e;
+  const code = e instanceof Error ? /\b(?:D1_[A-Z_]{1,40}|[1-9]\d{2,4})\b/.exec(e.message)?.[0] : undefined;
+  return new BackupError(`${store}: could not be read${code === undefined ? "" : ` (${code})`}`);
+}
+
 /** The copy's files in order, the signed index last. One store is held in memory at a time. */
 export async function* copyComponent(r: CopyRequest): AsyncGenerator<CopyFile, void, void> {
   const d = r.declaration;
   if (!acceptsSet(r.set, r.now)) throw new BackupError("the set isn't for now");
   const parts: IndexedPart[] = [];
+  const tooLarge: string[] = [];
   const sources: readonly Source[] = [
-    ...d.stores.map((s) => ({ store: s.store, kind: s.kind, resource: r.resources[s.store], read: () => read(s, r.env, r.now) })),
-    ...(d.secrets.length === 0 ? [] : [{ store: SECRETS, kind: SECRETS, resource: "", read: async () => readSecrets(d, r.env) } satisfies Source]),
+    ...d.stores.map((s) => ({ store: s.store, kind: s.kind, resource: r.resources[s.store], read: async () => read(s, r.env, r.now), spare: s.kind !== "d1" && s.spareWhenTooLarge === true && s.mayBeEmpty === true })),
+    ...(d.secrets.length === 0 ? [] : [{ store: SECRETS, kind: SECRETS, resource: "", read: async () => readSecrets(d, r.env), spare: false } satisfies Source]),
   ];
-  for (const [order, s] of sources.entries()) {
+  for (const s of sources) {
     if (s.resource === undefined || (s.resource === "" && s.kind !== "secrets")) throw new BackupError(`${s.store}: its identity is not set`);
-    const { part, count, nearLimit } = await s.read();
+    let got: Read<Part>;
+    try {
+      got = await s.read();
+    } catch (e) {
+      if (!(s.spare && e instanceof TooLarge)) throw storeError(s.store, e);
+      tooLarge.push(s.store);
+      continue;
+    }
+    const { part, count, nearLimit } = got;
     const bytes = await seal(encodePart(part), r.recipients);
     parts.push({ store: s.store, kind: s.kind, resource: s.resource, count, bytes: bytes.length, sha256: await sha256(bytes) });
-    yield { path: partPath(r.set, d.component, order, s.store), bytes, nearLimit };
+    yield { path: partPath(r.set, d.component, parts.length - 1, s.store), bytes, nearLimit };
   }
   const index: CopyIndex = {
     v: 1,
@@ -79,6 +97,7 @@ export async function* copyComponent(r: CopyRequest): AsyncGenerator<CopyFile, v
     commit: r.commit,
     sealedTo: r.recipients.map((k) => k.id),
     startedEmpty: r.startedEmpty ?? [],
+    tooLarge,
     parts,
   };
   yield { path: indexPath(r.set, d.component), bytes: await signIndex(index, r.signer), nearLimit: false };

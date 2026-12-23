@@ -74,6 +74,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
 | unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged |
 | unplaced | CAD-0012 Cadence passes MCP elicitation through - the input-required answer and the retried call | CAD-0007, CTR-0010 and CAD-0003 merged |
+| unplaced | CAD-0013 A write that runs past Cadence's wait finishes, and the client is told to check before trying again | CAD-0007, CAD-0012 and FER-0009 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
@@ -110,7 +111,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
 | unplaced | OPS-0004 Observability and alerts - logs without personal data, error and spend alerts to the Owner | INFRA-0004, INFRA-0005 and OPS-0006 merged |
-| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006 and FER-0009 merged |
+| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006, FER-0009 and CAD-0013 merged |
 | unplaced | OPS-0006 Incident runbooks - what to do when something leaks, floods or costs too much | INFRA-0002, INFRA-0005 and PLAT-0007 merged |
 | unplaced | OPS-0007 Rotate every other secret on a schedule - API and service tokens, Turnstile, peppers, the state passphrase | INFRA-0004, INFRA-0005, FER-0001, OPS-0006, OPS-0009 and FER-0008 merged |
 | unplaced | OPS-0008 One spend ceiling for every model call, shared across the chat and every Motif | CAD-0002, OPS-0004 and OPS-0006 merged |

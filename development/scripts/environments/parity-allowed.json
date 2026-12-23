@@ -3,6 +3,12 @@
   "differences": [
     {
       "kind": "worker",
+      "subject": "backup: staging only",
+      "why": "The nightly copies are proven on staging first; OPS-0005's PR 4 starts production's and this entry goes.",
+      "ref": "D-396"
+    },
+    {
+      "kind": "worker",
       "subject": "mail-capture: staging only",
       "why": "Staging's Sign-in mail capture store; it must never have a way in on production.",
       "ref": "D-280"

@@ -23,7 +23,8 @@
 //      or a Motif that can't take calls now, is Unavailable; no Motif is
 //      contacted for any of these;
 //   7. the shared callMotif, exactly as /mcp calls a Motif, but offering
-//      no forms: the chat can't show one (CAD-0012).
+//      no forms: the chat can't show one (CAD-0012), and never as a write:
+//      the chat's Scope set holds no write Scope (D-91).
 // readPage and readSource (CAD-0011) are Overture's page read: other rules, in page_read.ts.
 // No last-used is written (the chat Grant is no one's). Each call writes
 // one request line, marked as chat by code (log.ts door).
@@ -184,7 +185,7 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         log.tool = tool;
         const binding = view.routing.bindingOf.get(claims.value.audience);
         if (binding === undefined) return refuse(log, { outcome: "internal", reason: "binding" }), GENERIC_FAILURE;
-        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, NO_FORMS, log, keys.signer, timeoutMs);
+        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, NO_FORMS, log, keys.signer, timeoutMs, false, null);
         // Shared with /mcp: one isolate's breakers per env object, whichever door the call came through.
         if (failure !== "not_called" && view.snapshot !== null) recordCall(env, claims.value.audience, failure, Math.floor(Date.now() / 1000), view.snapshot.registry.version, view.policy);
         // NO_FORMS means a form is never shown here; the check keeps the chat's answer a text result whatever changes.

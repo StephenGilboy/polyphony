@@ -7,6 +7,7 @@ import * as repertoire from "@polyphony/repertoire";
 import { beforeEach, describe, expect, it } from "vitest";
 import config from "../../../../development/live/repertoire/staging-seed/config.json";
 import samples from "../../../../development/live/repertoire/staging-seed/lessons.json";
+import { TEST_CONFIG } from "./fixtures/config.ts";
 import { type SeedRecord, seedRecords } from "../../../../development/live/repertoire/staging-seed/records.mjs";
 import { TOOL_READ, TOOL_SEARCH } from "../src/domain/manifest.ts";
 import { recordSql } from "../src/domain/record-sql.ts";
@@ -62,7 +63,7 @@ describe("staging's seed", () => {
     await writeSeed();
     const once = await rows();
     const gone = repertoire.withdraw(first.record, "mistaken", samples.today, "staging");
-    const narrowed = repertoire.audienceChange(later.record, "owner", "staging");
+    const narrowed = repertoire.audienceChange(TEST_CONFIG, later.record, "owner", [], "staging");
     if (!gone.ok || !narrowed.ok || !("stored_record" in narrowed.value)) throw new Error("the binding refused");
     await put(gone.value.stored_record);
     await put(narrowed.value.stored_record as string);

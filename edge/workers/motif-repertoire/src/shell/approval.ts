@@ -148,7 +148,7 @@ async function askApproval(ctx: ToolContext, references: readonly string[], audi
     stored.push(s);
     for (const r of linked.records) records.add(r);
   }
-  const form = approvalForm(ctx.config, stored, [...records], ctx.environment);
+  const form = approvalForm(ctx.config, stored, [...records], await ctx.store.usedThemes(audiences), await ctx.store.publicThemes(), ctx.environment);
   if (!form.ok) return failure(form.error);
   const request = formRequest(form.value);
   return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request }, config.value.approval_expiry_minutes);
@@ -169,7 +169,8 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   if (stored === undefined) return "changed";
   const linked = await linkedRecords(ctx, stored, audiences);
   if (!linked.ok) return linked.out;
-  const again = approvalForm(ctx.config, [stored], linked.records, ctx.environment);
+  // Only the stored bytes' hash is read, which no Theme's becoming known changes, so none are passed.
+  const again = approvalForm(ctx.config, [stored], linked.records, [], [], ctx.environment);
   if (!again.ok || again.value.items[0]?.stored_sha256 !== item.stored_sha256) return "changed";
   const approved = approval(ctx.config, stored, audience, linked.records, ctx.environment);
   if (!approved.ok) return failure(approved.error);
@@ -203,7 +204,7 @@ export async function widenTool(ctx: ToolContext, id: string, audience: string, 
   // the bytes must be the one the form was made from.
   const now = await ctx.store.record(id, audiences);
   if (now === undefined) return outcome(NO_LESSON, "not_found");
-  const change = audienceChange(now, audience, ctx.environment);
+  const change = audienceChange(ctx.config, now, audience, [], ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "widens" || change.value.form.record_sha256 !== refs.record_sha256) return LESSON_CHANGED;
   const widened = rewiden(now, audience, refs.hash, ctx.environment);
@@ -221,7 +222,7 @@ async function askWiden(ctx: ToolContext, id: string, audience: string, read: st
   if (!formsShown(ctx)) return NO_FORMS;
   const config = checkConfig(ctx.config, ctx.environment);
   if (!config.ok) return failure(config.error);
-  const change = audienceChange(read, audience, ctx.environment);
+  const change = audienceChange(ctx.config, read, audience, await ctx.store.publicThemes(), ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "widens") return LESSON_CHANGED;
   const f = change.value.form;

@@ -31,6 +31,8 @@ export interface CopyIndex {
   readonly sealedTo: readonly string[];
   /** Stores the Owner chose to start empty: no older copy is ever used again. */
   readonly startedEmpty: readonly string[];
+  /** Stores left out of this copy because they were too large to read. */
+  readonly tooLarge: readonly string[];
   /** In the order they were copied, which is each part's place in its path. */
   readonly parts: readonly IndexedPart[];
 }
@@ -66,7 +68,7 @@ export function parseIndex(payload: string): CopyIndex {
   const i = value as Partial<Record<keyof CopyIndex, unknown>> | null;
   const ok =
     typeof i === "object" && i !== null && i.v === 1 && ENVIRONMENTS.includes(i.environment) && isText(i.component) && isText(i.set) && setTime(i.set) !== null &&
-    isCount(i.madeAt) && isText(i.commit) && texts(i.sealedTo) && texts(i.startedEmpty) && Array.isArray(i.parts) && i.parts.every(isPart);
+    isCount(i.madeAt) && isText(i.commit) && texts(i.sealedTo) && texts(i.startedEmpty) && texts(i.tooLarge) && Array.isArray(i.parts) && i.parts.every(isPart);
   if (!ok) throw new BackupError("the index is malformed");
   const index = value as CopyIndex;
   if (new Set(index.parts.map((p) => p.store)).size !== index.parts.length) throw new BackupError("the index names a store twice");

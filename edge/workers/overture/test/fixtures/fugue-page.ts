@@ -44,6 +44,9 @@ export const SAMPLE_HOME = pageAnswer([
     ol("Build things that last.", "Be kind to the people who use them.", "Ask before you break something.", "Say what went wrong."),
     h(2, "Built here"),
     p("I built the server behind this page."),
+  ),
+  panelItem("site.numbers"),
+  textItem(
     p(linkTo("Read the source", "https://example.com/source"), " ", linkTo("How it was built", "https://example.com/how")),
     h(2, "Then ask"),
     ul(codeSpan("What is Example Owner working on?"), codeSpan("Which talks has Example Owner given?"), codeSpan("How can I get in touch with Example Owner?")),

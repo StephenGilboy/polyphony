@@ -9,9 +9,9 @@
 import { type Logger, logger } from "@polyphony/logging";
 
 /** Lines for something Cadence can't serve past: through `problem`, so Workers Issues groups them. */
-export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_left_out", "motif_breaker_open", "registry_read_failed", "registry_policy_unusable", "registry_unavailable", "limit_unavailable", "last_used_failed"] as const;
+export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_late_failed", "motif_left_out", "motif_breaker_open", "registry_read_failed", "registry_policy_unusable", "registry_unavailable", "limit_unavailable", "last_used_failed"] as const;
 /** Every other outcome. */
-export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped", "registry_probe_failed", "motif_transition", "limited", "lockdown", "input_required", "form_refused"] as const;
+export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped", "registry_probe_failed", "motif_transition", "limited", "lockdown", "input_required", "form_refused", "motif_late"] as const;
 
 export type CadenceOutcome = (typeof PROBLEMS)[number] | (typeof EVENTS)[number];
 export type CadenceLog = Logger<CadenceOutcome>;
@@ -95,4 +95,24 @@ export function writeRequestLog(env: Readonly<Record<string, unknown>>, r: Reque
   if (r.error !== undefined) log.error(r.error, fields);
   else if (r.outcome !== null && problems.has(r.outcome)) log.problem(r.outcome, fields);
   else log.event(r.outcome ?? "ok", fields);
+}
+
+/**
+ * One line for a write that ended after Cadence stopped waiting for it
+ * (CAD-0013), beside the request's own line and with its request id. `end`
+ * is a code word: the outcome its answer maps to, or that it threw or was
+ * cut. Never the answer or the error.
+ */
+export function writeLateLine(env: Readonly<Record<string, unknown>>, r: RequestLog, end: CadenceOutcome | "threw" | "cut", durationMs: number): void {
+  const names = [r.motif, r.tool].filter((n): n is string => n !== null);
+  const fields = {
+    request_id: r.request_id,
+    motif: r.motif,
+    tool: r.tool,
+    reason: [methodWord(r.method, r.door), end].filter((s) => s !== null).join(":"),
+    duration_ms: durationMs,
+  };
+  const log = cadenceLog(env, names);
+  if (end === "threw" || end === "cut") log.problem("motif_late_failed", fields);
+  else log.event("motif_late", fields);
 }

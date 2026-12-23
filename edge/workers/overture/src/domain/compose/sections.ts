@@ -1,12 +1,13 @@
 // A page's middle cut into sections (OVT-0011). Pure. It runs once every
 // Panel's outcome is known, over only what shows, so a Panel that was left
 // out can't be told from one that was never written.
+import type { ShowcaseFact } from "../config.ts";
 import type { Block, Inline, Section } from "../home.ts";
 import { dressed } from "./look.ts";
 import { type Outline, type TextItem, below, outline, plain } from "./text.ts";
 
-/** A section as it stands, or a run of a Page's own text. */
-export type Piece = { readonly section: Section } | { readonly text: readonly TextItem[] };
+/** A section as it stands, a run of a Page's own text, or the site's numbers, which join the text they follow. */
+export type Piece = { readonly section: Section } | { readonly text: readonly TextItem[] } | { readonly facts: readonly ShowcaseFact[] };
 
 export interface Cut {
   /** What a Page says before its first section: it follows the page's h1. */
@@ -40,10 +41,19 @@ export function cut(pieces: readonly Piece[]): Cut {
     sections.push({ ...section, level: 2, place: "main", blocks: open });
     return open;
   };
+  /** Where the next Block goes: text with no heading of its own after another section goes on without one. */
+  const into = (): Block[] => open ?? add({ id: "", heading: "", continues: true });
   for (const piece of pieces) {
     if ("section" in piece) {
       sections.push(piece.section);
       open = null;
+      continue;
+    }
+    if ("facts" in piece) {
+      // The section they stand in gets the frame, as "Built here" has (FU-753).
+      const last = sections.at(-1);
+      if (open !== null && open !== intro && last?.byMotif === true) sections[sections.length - 1] = { ...last, place: "showcase" };
+      into().push({ kind: "facts", items: piece.facts });
       continue;
     }
     for (const item of piece.text) {
@@ -52,14 +62,13 @@ export function cut(pieces: readonly Piece[]): Cut {
         add({ id: `page-${++numbered}`, heading: said(item.inline), byMotif: true });
         continue;
       }
-      const into: Block[] = open ?? add({ id: "", heading: "", continues: true });
       if (item.kind === "raw-heading") {
-        into.push(below(at, item.level - 1, item.inline));
+        into().push(below(at, item.level - 1, item.inline));
         continue;
       }
       const block = dressed(item, cards);
       if (block.kind === "list" && block.cardsFrom !== undefined) cards += block.items.length;
-      into.push(block);
+      into().push(block);
     }
   }
   return { intro: withLead(intro), sections };

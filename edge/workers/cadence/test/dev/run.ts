@@ -1,5 +1,5 @@
 // `pnpm run dev` (CAD-0002): Cadence and Echo in one local `wrangler dev`
-// session, the HUMAN check's set-up. wrangler 4.171.0 runs several Workers
+// session, the HUMAN check's set-up. wrangler 4.173.1 runs several Workers
 // in one session from several configs (`-c a -c b`; the first is the one it
 // serves), so this writes two local-only configs under target/cadence-dev/,
 // outside edge/workers/ where the environments check and the deploy look:

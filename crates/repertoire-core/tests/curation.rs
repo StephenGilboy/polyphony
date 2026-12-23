@@ -10,9 +10,9 @@ use proptest::prelude::*;
 use repertoire_core::{
     APPROVAL_FRAMING, Audience, AudienceChange, ClientLabel, Date, DeclineReason, FlagInput,
     FormChoice, FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal,
-    ProposalRef, Record, RepertoireConfig, Rule, StoredProposal, WIDEN_FRAMING, WithdrawalReason,
-    approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
-    index_row,
+    ProposalRef, Record, RepertoireConfig, Rule, StoredProposal, ThemesInUse, WIDEN_FRAMING,
+    WithdrawalReason, approval_form, audience_change, check_config, check_proposal,
+    duplicate_words, framed_proposal, index_row,
     limits::{
         MAX_APPROVAL_EXPIRY_MINUTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS,
     },
@@ -274,7 +274,7 @@ mod audience {
             Err(Rule::AlreadyWithdrawn)
         );
         assert_eq!(
-            widen_form(&t, Audience::Public),
+            widen_form(&config(), &t, Audience::Public, &[]),
             Err(Rule::AlreadyWithdrawn)
         );
     }
@@ -302,7 +302,7 @@ mod framing {
 
     #[test]
     fn a_proposal_for_a_model_opens_with_the_framing_then_the_flag_then_the_note_then_the_text() {
-        let text = framed_proposal(&config(), &stored(&sample()), &[]);
+        let text = framed_proposal(&config(), &stored(&sample()), &[], &[]);
         assert!(text.starts_with(PROPOSAL_FRAMING));
         let at = |s: &str| {
             text.find(s)
@@ -318,7 +318,7 @@ mod framing {
             ProposalRef::from_random(7)
         )));
         assert!(text.contains("\nWhat happened:\n  The local gate took 40 minutes.\n  We cut"));
-        let flagged = framed_proposal(&config(), &stored(&flagged()), &[]);
+        let flagged = framed_proposal(&config(), &stored(&flagged()), &[], &[]);
         assert!(flagged.contains("\nSecurity change: yes."));
     }
 
@@ -328,7 +328,7 @@ mod framing {
         if let Some(o) = v.as_object_mut() {
             o.remove("review_note");
         }
-        let text = framed_proposal(&config(), &stored(&v), &[]);
+        let text = framed_proposal(&config(), &stored(&v), &[], &[]);
         assert!(!text.contains("Review note"));
     }
 
@@ -349,7 +349,7 @@ mod framing {
                 ClientLabel::from_name(None, "client-1", &NetInput::default()),
                 date("2026-12-20"),
             );
-            let text = framed_proposal(&config(), &s, &[]);
+            let text = framed_proposal(&config(), &s, &[], &[]);
             prop_assert!(text.starts_with(PROPOSAL_FRAMING));
             // Only the renderer writes at the margin; every proposed line is
             // indented under its label.
@@ -587,7 +587,7 @@ mod form {
     fn the_form_shows_each_proposals_exact_text_and_asks_only_for_choices() {
         let a = stored_n(&sample(), 1);
         let b = stored_n(&with("audience", json!("owner")), 2);
-        let Ok(form) = approval_form(&config(), &[&a, &b], &[]) else {
+        let Ok(form) = approval_form(&config(), &[&a, &b], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         assert!(form.message.starts_with(APPROVAL_FRAMING));
@@ -652,7 +652,7 @@ mod form {
     #[test]
     fn publish_and_security_choices_default_to_false() {
         let a = stored_n(&flagged(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[]) else {
+        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         assert!(matches!(
@@ -671,7 +671,7 @@ mod form {
     #[test]
     fn a_proposal_that_touches_no_security_control_has_no_security_box() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[]) else {
+        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         assert_eq!(form.items[0].security, None);
@@ -682,7 +682,7 @@ mod form {
     #[test]
     fn a_suggested_group_defaults_to_the_owner() {
         let a = stored_n(&with("audience", json!(group().to_string())), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[]) else {
+        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         assert!(
@@ -693,7 +693,7 @@ mod form {
     #[test]
     fn each_item_binds_the_exact_stored_bytes_the_form_was_made_from() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[]) else {
+        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         let bytes = a.to_bytes();
@@ -710,7 +710,7 @@ mod form {
     #[test]
     fn evidence_links_are_shown_as_host_and_path_without_a_scheme() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[]) else {
+        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         assert!(
@@ -743,7 +743,7 @@ mod form {
             ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
             date("2026-12-20"),
         );
-        let Ok(form) = approval_form(&config, &[&a], &[]) else {
+        let Ok(form) = approval_form(&config, &[&a], &[], ThemesInUse::default()) else {
             unreachable!("a form")
         };
         assert!(form.message.contains("\n  example.org/notes"));
@@ -752,19 +752,30 @@ mod form {
 
     #[test]
     fn a_form_holds_one_to_ten_proposals_each_once() {
-        assert_eq!(approval_form(&config(), &[], &[]), Err(Rule::TooFew.into()));
+        assert_eq!(
+            approval_form(&config(), &[], &[], ThemesInUse::default()),
+            Err(Rule::TooFew.into())
+        );
         let many: Vec<StoredProposal> = (0..=MAX_FORM_PROPOSALS as u64)
             .map(|n| stored_n(&sample(), n))
             .collect();
         let refs: Vec<&StoredProposal> = many.iter().collect();
         assert_eq!(
-            approval_form(&config(), &refs, &[]),
+            approval_form(&config(), &refs, &[], ThemesInUse::default()),
             Err(Rule::TooMany.into())
         );
-        assert!(approval_form(&config(), &refs[..MAX_FORM_PROPOSALS], &[]).is_ok());
+        assert!(
+            approval_form(
+                &config(),
+                &refs[..MAX_FORM_PROPOSALS],
+                &[],
+                ThemesInUse::default()
+            )
+            .is_ok()
+        );
         let a = stored_n(&sample(), 1);
         assert_eq!(
-            approval_form(&config(), &[&a, &a], &[]),
+            approval_form(&config(), &[&a, &a], &[], ThemesInUse::default()),
             Err(FormRefusal {
                 index: Some(1),
                 rule: Rule::DuplicateEntry
@@ -775,7 +786,7 @@ mod form {
     #[test]
     fn a_widening_form_shows_the_lessons_exact_text_under_the_new_audience() {
         let owner = lesson(&sample(), Audience::Owner);
-        let Ok(Some(form)) = widen_form(&owner, Audience::Public) else {
+        let Ok(Some(form)) = widen_form(&config(), &owner, Audience::Public, &[]) else {
             unreachable!("a widening form")
         };
         assert!(form.message.starts_with(WIDEN_FRAMING));
@@ -799,9 +810,15 @@ mod form {
             matches!(&fields[0], (k, FormField::Boolean { default: false, .. }) if k == "widen")
         );
         // Narrowing or no change needs no form.
-        assert_eq!(widen_form(&owner, Audience::Owner), Ok(None));
+        assert_eq!(
+            widen_form(&config(), &owner, Audience::Owner, &[]),
+            Ok(None)
+        );
         let public = lesson(&sample(), Audience::Public);
-        assert_eq!(widen_form(&public, Audience::Owner), Ok(None));
+        assert_eq!(
+            widen_form(&config(), &public, Audience::Owner, &[]),
+            Ok(None)
+        );
     }
 
     // CTR-0010's form link check (#415 plan, drift 3, amended c2fcd60): the
@@ -850,7 +867,12 @@ mod form {
             stored_n(odd, 2),
             stored_n(&sample(), 3),
         ];
-        approval_form(&config(), &[&all[0], &all[1], &all[2]], &[])
+        approval_form(
+            &config(),
+            &[&all[0], &all[1], &all[2]],
+            &[],
+            ThemesInUse::default(),
+        )
     }
 
     const REFUSED_MIDDLE: Result<(), FormRefusal> = Err(FormRefusal {
@@ -906,7 +928,7 @@ mod form {
             Audience::Owner,
         );
         assert_eq!(
-            widen_form(&l, Audience::Public),
+            widen_form(&config(), &l, Audience::Public, &[]),
             Err(Rule::LinkOutsideEvidence)
         );
     }
@@ -932,7 +954,7 @@ mod form {
                 ))
                 .collect();
             let refs: Vec<&StoredProposal> = all.iter().collect();
-            let form = approval_form(&config(), &refs, &[]);
+            let form = approval_form(&config(), &refs, &[], ThemesInUse::default());
             prop_assert!(form.is_ok());
             let form = form.unwrap_or_else(|_| unreachable!());
             prop_assert!(form.message.starts_with(APPROVAL_FRAMING));

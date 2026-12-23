@@ -98,6 +98,10 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   licenceRequestPointer: plan.licenceRequestPointer,
   fugueConfig: plan.fugueConfig,
   storage: plan.storage,
+  // OPS-0005: what a data Worker seals its copy with, and what the backup Worker checks it with.
+  backupRecipients: plan.backupRecipients,
+  backupVerifyingKeys: plan.backupVerifyingKeys,
+  commit: plan.commit,
 });
 if (!generated.ok) refuse(generated.reason);
 try {

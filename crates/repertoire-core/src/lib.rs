@@ -74,8 +74,9 @@ pub use config::{
 };
 pub use curation::{
     APPROVAL_FRAMING, ApprovalForm, AudienceChange, DeclineReason, FormChoice, FormField, FormItem,
-    FormProperties, FormRefusal, FormSchema, ObjectWord, PROPOSAL_FRAMING, WIDEN_FRAMING,
-    WidenForm, approval_form, audience_change, framed_proposal, link_free, rewiden, widen_form,
+    FormProperties, FormRefusal, FormSchema, NEW_THEME_LIMIT, ObjectWord, PROPOSAL_FRAMING,
+    WIDEN_FRAMING, WidenForm, approval_form, audience_change, framed_proposal, link_free, rewiden,
+    widen_form,
 };
 pub use error::{RepertoireError, Rule};
 pub use flags::{SECURITY_WORDS, security_change, touches};
@@ -101,5 +102,5 @@ pub use text::{
     AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,
     WhatWeLearned,
 };
-pub use themes::known_themes;
+pub use themes::{NewTheme, ThemesInUse, close_themes, known_themes, new_themes};
 pub use url::HttpsUrl;

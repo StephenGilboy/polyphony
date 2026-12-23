@@ -57,7 +57,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     // issuer, Owner SubjectId and config are the deploy's placeholders (local: .dev.vars).
     const responses = { FUGUE_RESPONSES: env === "production" ? "closed" : "open" };
     // FUG-0011 PR 3: FUGUE_CONFIG is the deploy's {{fugue-config}} (local: .dev.vars).
-    const deployed = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FUGUE_CONFIG: "{{fugue-config}}" };
+    const deployed = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FUGUE_CONFIG: "{{fugue-config}}", BACKUP_SETTINGS: "{{backup-settings}}" };
     expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...responses, ...deployed });
     // Exactly D1 `DB`, R2 `POSTS` and the Queue producer `MODERATION` (FUG-0005), named for <env>; nothing else.
     const level = env ?? "local";

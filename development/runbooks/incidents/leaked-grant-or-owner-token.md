@@ -27,6 +27,7 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 
 ## Recover
 
+- Wait a minute after the revoke or the Lockdown before you judge what changed or restore any data: new calls are refused at once, but a change that had already started can take about 30 seconds from its start to finish (D-404).
 - Read the Audit log for what the token did while it was loose. Undo what it changed; restoring data from a backup is in [restoring data](../restore.md).
 - Owner: clear Lockdown with a fresh code once the key is rotated; everyone reconnects.
 

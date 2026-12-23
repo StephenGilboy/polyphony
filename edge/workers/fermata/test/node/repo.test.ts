@@ -59,13 +59,17 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
   type Svc = { binding?: string; service?: string; entrypoint?: string };
   const services = (c: { services?: Svc[]; env?: Record<string, { services?: Svc[] }> }): Svc[] => [...(c.services ?? []), ...Object.values(c.env ?? {}).flatMap((e) => e.services ?? [])];
 
-  it("given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or its TokenAuthority entrypoint", () => {
+  it("given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or its TokenAuthority entrypoint, except the backup Worker's, which binds only Backup (OPS-0005)", () => {
     const dirs = readdirSync(workersDir).filter((d) => statSync(join(workersDir, d)).isDirectory());
     expect(dirs.length).toBeGreaterThan(1);
     for (const d of dirs) {
       const read = jsonc.readJsonc(readFileSync(join(workersDir, d, "wrangler.jsonc"), "utf8"));
       if (!read.ok) throw new Error(`${d}: wrangler.jsonc doesn't parse`);
       for (const s of services(read.value as never)) {
+        if (d === "backup") {
+          expect(s.entrypoint, `${d} binds ${s.service}`).toBe("Backup");
+          continue;
+        }
         const reachesFermata = (s.service ?? "").startsWith("polyphony-fermata-") || s.entrypoint === "TokenAuthority";
         if (reachesFermata) expect(d, `${d} binds ${s.service}`).toBe("cadence");
       }

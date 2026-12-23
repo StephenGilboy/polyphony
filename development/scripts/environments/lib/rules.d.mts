@@ -34,5 +34,8 @@ export function deployConfigFor(
     siteName?: string | undefined;
     turnstileSitekey?: string | undefined;
     storage?: { d1?: Record<string, string>; kv?: Record<string, string> } | undefined;
+    backupRecipients?: string | undefined;
+    backupVerifyingKeys?: string | undefined;
+    commit?: string | undefined;
   },
 ): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string };

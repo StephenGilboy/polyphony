@@ -1,0 +1,60 @@
+// The `backup` Worker (OPS-0005, D-396): once a night it asks each Worker
+// that owns data for a sealed, signed copy of itself and puts it in one
+// bucket. It has no route, no secret, no Cloudflare token and no binding to
+// any store but that bucket, so taken over it can read nothing and forge
+// nothing, and the bucket's lock keeps it from removing a recent copy.
+//
+// Each service binding names a data Worker's `Backup` entrypoint, which no
+// other Worker may bind (the environments check's backup-entrypoint rule).
+// BACKUP_VERIFYING_KEYS holds public halves only (D-397).
+//
+// On staging only until OPS-0005's PR 4 starts production's copies
+// (development/scripts/deploy/staging-only.json). Cron times are UTC.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-backup-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "r2_buckets": [{ "binding": "COPIES", "bucket_name": "polyphony-backup-local" }],
+  "services": [
+    { "binding": "FERMATA", "service": "polyphony-fermata-local", "entrypoint": "Backup" },
+    { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-local", "entrypoint": "Backup" },
+    { "binding": "MOTIF_REPERTOIRE", "service": "polyphony-motif-repertoire-local", "entrypoint": "Backup" },
+    { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-local", "entrypoint": "Backup" }
+  ],
+  "env": {
+    "staging": {
+      "name": "polyphony-backup-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "BACKUP_VERIFYING_KEYS": "{{backup-verifying-keys}}" },
+      "triggers": { "crons": ["41 8 * * *"] },
+      "r2_buckets": [{ "binding": "COPIES", "bucket_name": "polyphony-backup-staging" }],
+      "services": [
+        { "binding": "FERMATA", "service": "polyphony-fermata-staging", "entrypoint": "Backup" },
+        { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-staging", "entrypoint": "Backup" },
+        { "binding": "MOTIF_REPERTOIRE", "service": "polyphony-motif-repertoire-staging", "entrypoint": "Backup" },
+        { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-staging", "entrypoint": "Backup" }
+      ]
+    },
+    "production": {
+      "name": "polyphony-backup-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "BACKUP_VERIFYING_KEYS": "{{backup-verifying-keys}}" },
+      "triggers": { "crons": ["41 8 * * *"] },
+      "r2_buckets": [{ "binding": "COPIES", "bucket_name": "polyphony-backup-production" }],
+      "services": [
+        { "binding": "FERMATA", "service": "polyphony-fermata-production", "entrypoint": "Backup" },
+        { "binding": "MOTIF_FUGUE", "service": "polyphony-motif-fugue-production", "entrypoint": "Backup" },
+        { "binding": "MOTIF_REPERTOIRE", "service": "polyphony-motif-repertoire-production", "entrypoint": "Backup" },
+        { "binding": "MOTIF_TONIC", "service": "polyphony-motif-tonic-production", "entrypoint": "Backup" }
+      ]
+    }
+  }
+}

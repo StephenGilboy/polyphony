@@ -38,6 +38,12 @@ export interface KeyedStore extends Common {
   /** The keys that are copied. A key under neither these nor `leftOut` fails the copy. */
   readonly prefixes: readonly string[];
   readonly pointers?: readonly Pointer[];
+  /**
+   * When it is too large to read, it alone is left out, and the signed index
+   * says so, instead of failing the component's whole copy. For a store that
+   * strangers can fill and a restore can do without; it must be `mayBeEmpty`.
+   */
+  readonly spareWhenTooLarge?: true;
   readonly leftOut: LeftOut;
 }
 

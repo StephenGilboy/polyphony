@@ -12,17 +12,18 @@ use counterpoint::Sha256Digest;
 use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
     ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
-    FormRefusal, LessonId, ProposalRef, Record, RepertoireError, Rule, StoredProposal, WidenForm,
-    WithdrawalReason, approval_form as core_approval_form, audience_change as core_audience_change,
-    deployable, duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal,
-    publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
-    security_change, widen_form, withdraw as core_withdraw,
+    FormRefusal, LessonId, ProposalRef, Record, RepertoireError, Rule, StoredProposal, ThemesInUse,
+    WidenForm, WithdrawalReason, approval_form as core_approval_form,
+    audience_change as core_audience_change, deployable, duplicate_words as core_duplicate_words,
+    framed_proposal as core_framed_proposal, publish as core_publish, read_record,
+    read_stored_proposal, rewiden as core_rewiden, security_change, widen_form,
+    withdraw as core_withdraw,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::caps::fit;
-use crate::config::read as read_config;
+use crate::config::{read as read_config, themes_in_use};
 use crate::envelope::{BindingError, invalid_wire};
 use crate::proposals::stored_proposal;
 use crate::reading::{SearchWordsAnswer, records, stored_list};
@@ -305,6 +306,7 @@ pub(crate) fn framed_proposal(
     config: &str,
     stored: &str,
     stored_records: &str,
+    used: &str,
     env: &str,
 ) -> Result<FramedProposal, BindingError> {
     fit(
@@ -313,6 +315,7 @@ pub(crate) fn framed_proposal(
             ("config", config),
             ("stored", stored),
             ("records", stored_records),
+            ("used", used),
             ("environment", env),
         ],
     )?;
@@ -320,9 +323,10 @@ pub(crate) fn framed_proposal(
     let config = read_config(config, env)?;
     let stored = stored_proposal(stored, env)?;
     let records = records(stored_records, env)?;
+    let used = themes_in_use(used, "used")?;
     let refs: Vec<&Record> = records.iter().collect();
     Ok(FramedProposal {
-        text: core_framed_proposal(&config, &stored, &refs),
+        text: core_framed_proposal(&config, &stored, &refs, &used),
     })
 }
 
@@ -341,6 +345,8 @@ pub(crate) fn approval_form(
     config: &str,
     proposals: &str,
     stored_records: &str,
+    used: &str,
+    public: &str,
     env: &str,
 ) -> Result<ApprovalForm, BindingError> {
     fit(
@@ -349,6 +355,8 @@ pub(crate) fn approval_form(
             ("config", config),
             ("proposals", proposals),
             ("records", stored_records),
+            ("used", used),
+            ("public", public),
             ("environment", env),
         ],
     )?;
@@ -362,9 +370,13 @@ pub(crate) fn approval_form(
         |b| read_stored_proposal(b).ok().map(|p| (p.reference(), p)),
     )?;
     let records = records(stored_records, env)?;
+    let in_use = ThemesInUse {
+        all: &themes_in_use(used, "used")?,
+        public: &themes_in_use(public, "public")?,
+    };
     let refs: Vec<&Record> = records.iter().collect();
     let list: Vec<&StoredProposal> = proposals.iter().collect();
-    core_approval_form(&config, &list, &refs).map_err(form_refusal)
+    core_approval_form(&config, &list, &refs, in_use).map_err(form_refusal)
 }
 
 /// The core's form refusal under `proposals`: at `$[i]` when one Proposal
@@ -383,21 +395,28 @@ fn form_refusal(refusal: FormRefusal) -> BindingError {
 }
 
 pub(crate) fn audience_change(
+    config: &str,
     record: &str,
     chosen: &str,
+    public: &str,
     env: &str,
 ) -> Result<AudienceChangeAnswer, BindingError> {
     fit(
         "audience_change",
         &[
+            ("config", config),
             ("record", record),
             ("audience", chosen),
+            ("public", public),
             ("environment", env),
         ],
     )?;
-    let record = stored_record(record, "record", environment(env)?)?;
+    let env = environment(env)?;
+    let config = read_config(config, env)?;
+    let record = stored_record(record, "record", env)?;
     let chosen = audience(chosen)?;
-    if let Some(form) = widen_form(&record, chosen).map_err(audience_refusal)? {
+    let public = themes_in_use(public, "public")?;
+    if let Some(form) = widen_form(&config, &record, chosen, &public).map_err(audience_refusal)? {
         return Ok(AudienceChangeAnswer::Widens { form });
     }
     match core_audience_change(&record, chosen).map_err(audience_refusal)? {

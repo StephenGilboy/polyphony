@@ -5,21 +5,21 @@
 # test hook.
 add_sketch: config draft context
 approval: config stored audience records environment
-approval_form: config proposals records environment
-audience_change: record audience environment
+approval_form: config proposals records used public environment
+audience_change: config record audience public environment
 check_config: config environment
 decline: stored reason environment
 duplicate_words: stored environment
 framed_lessons: config caller ids records today environment
 framed_lookup: config caller id records today environment
-framed_proposal: config stored records environment
+framed_proposal: config stored records used environment
 index_row: record environment
 lessons: viewer ids records today environment
 limits:
 lookup: viewer id records environment
 my_proposal: stored environment
 oversized: entry argument
-proposal_summary: config stored records duplicates environment
+proposal_summary: config stored records duplicates used beside environment
 proposal_view: stored environment
 propose: config proposal records context
 publish: config stored audience confirmed records security_confirmed context

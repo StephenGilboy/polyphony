@@ -30,12 +30,15 @@ export function contextFor(ctx: ToolContext): ContextWire {
   return { client_id: ctx.who.grant, client_name: null, environment: ctx.environment, random: randomBits(), today: dayOf(ctx.now), tool_names: [...NET_TOOL_NAMES] };
 }
 
-/** The stored Records of the Lessons a stored Proposal links to (the Owner sees every Audience), for the core's flag. */
-export async function linkedRecords(ctx: ToolContext, stored: string, audiences: Audiences): Promise<{ ok: true; records: string[] } | { ok: false; out: ToolOutcome }> {
+/** What a stored Proposal needs beside it: the linked Lessons' Records, and its own Themes, to compare the others with. */
+export type Linked = { readonly ok: true; readonly records: string[]; readonly themes: readonly string[] };
+
+/** The stored Records of the Lessons a stored Proposal links to (the Owner sees every Audience), for the core's flag, and its Themes. */
+export async function linkedRecords(ctx: ToolContext, stored: string, audiences: Audiences): Promise<Linked | { ok: false; out: ToolOutcome }> {
   const view = proposalView(stored, ctx.environment);
   if (!view.ok) return { ok: false, out: failure(view.error) };
   const ids = view.value.proposal.text.supersedes.map((s) => s.id);
-  return { ok: true, records: await ctx.store.records(ids, audiences) };
+  return { ok: true, records: await ctx.store.records(ids, audiences), themes: view.value.proposal.text.themes };
 }
 
 /** An Approval request's handle: 128 random bits from crypto.getRandomValues as 32 lower-case hex digits, the form's requestState. */

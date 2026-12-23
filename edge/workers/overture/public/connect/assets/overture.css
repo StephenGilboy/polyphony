@@ -25,6 +25,8 @@ body { margin: 0; line-height: 1.5; }
 main, .site-footer { max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
 h1 { font-size: 1.75rem; line-height: 1.25; margin: 1.5rem 0 1rem; }
 h2 { font-size: 1.25rem; line-height: 1.3; margin: 2rem 0 0.75rem; }
+/* A Page's headings are its author's words (OVT-0011): one long word must not make a phone scroll sideways. */
+h1, h2 { overflow-wrap: anywhere; }
 /* Headings read like comments in a console. The marks are decoration: their
    alternative text is empty, so readers don't say them. */
 h2::before { content: "# "; content: "# " / ""; color: var(--muted); }
@@ -152,12 +154,12 @@ main.home h1 { font-size: 2.5rem; line-height: 1.15; margin: 0 0 1.25rem; }
 .actions li { margin: 0; }
 /* The same as a paragraph of links in a Page's text (OVT-0011). */
 p.actions { margin: 1rem 0; }
-.action { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; text-decoration: none; border: 1px solid var(--accent); }
+.action { display: inline-flex; align-items: center; overflow-wrap: anywhere; min-height: 2.75rem; padding: 0 1.125rem; text-decoration: none; border: 1px solid var(--accent); }
 .action.primary { color: var(--on-accent); background: var(--accent); }
 /* A Page's short ordered list (OVT-0011): two columns on a wide screen, one
    on a phone; a rule above each item and its number large beside it. */
 .numbered { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem 2rem; margin: 0; padding: 0; list-style: none; counter-reset: numbered; }
-.numbered li { display: flex; align-items: baseline; gap: 1rem; margin: 0; padding-top: 0.5rem; font-size: 1.125rem; border-top: 1px solid var(--border); counter-increment: numbered; }
+.numbered li { display: flex; align-items: baseline; overflow-wrap: anywhere; gap: 1rem; margin: 0; padding-top: 0.5rem; font-size: 1.125rem; border-top: 1px solid var(--border); counter-increment: numbered; }
 .numbered li::before { content: counter(numbered); flex: none; font-size: 1.75rem; line-height: 1.2; color: var(--accent); }
 .site-footer.home { box-sizing: border-box; width: calc(100% - 3rem); max-width: 72rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-top: 3rem; padding: 0.5rem 0 2rem; }
 .site-footer.home .accent-picker { margin-top: 0; }

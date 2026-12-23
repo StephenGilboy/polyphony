@@ -12,13 +12,14 @@ import { SAMPLE_HOSTS } from "../../../../../edge/packages/testkit/src/environme
 import { VAR_PLACEHOLDERS, checkAll, checkWorker, deployConfigFor } from "../../../environments/lib/rules.mjs";
 import { TONIC_FRAME_VAR, planWranglerCall } from "../../../environments/lib/guard.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
+import { BACKUP_FACTS } from "./backup-fixture.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const FRAME = JSON.stringify({ owner: "Robin Example", about: "Tonic answers questions about Robin Example's published work.", source: "https://forge.example.org/robin/polyphony" });
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const STORAGE = { d1: {}, kv: { tonic: "0123456789abcdef0123456789abcdef" } };
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, tonicFrame: FRAME, ...over });
+const facts = (over = {}) => ({ ...BACKUP_FACTS, ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, tonicFrame: FRAME, ...over });
 
 /** Tonic's wrangler.jsonc with the frame's placeholder in a level's vars, plus `extra`. */
 function tonicWithPlaceholders(extra = {}) {

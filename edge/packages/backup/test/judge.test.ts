@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Candidate, type CopyIndex, type Declaration, KEEP_SECONDS, acceptsSet, chooseCopy, judgeStore, missingPart, partPath, setIdAt, setTime, setsToPrune,
+  type Candidate, type CopyIndex, type Declaration, KEEP_SECONDS, acceptsSet, chooseCopy, judgeStore, missingPart, partPath, setIdAt, setTime, setsToPrune, shrunkStores,
 } from "../src/index.ts";
 import { NOW, SET } from "./fixtures/world.ts";
 
@@ -20,7 +20,7 @@ type Counts = { db?: number; files?: number; log?: number };
 function index(n: number, counts: Counts = {}, over: Partial<CopyIndex> = {}): CopyIndex {
   const part = (store: string, kind: "d1" | "r2" | "secrets", resource: string, count: number) => ({ store, kind, resource, count, bytes: 1, sha256: "0".repeat(64) });
   return {
-    v: 1, environment: "production", component: "c", set: night(n), madeAt: NOW + n * DAY, commit: "abc", sealedTo: ["owner-1"], startedEmpty: [],
+    v: 1, environment: "production", component: "c", set: night(n), madeAt: NOW + n * DAY, commit: "abc", sealedTo: ["owner-1"], startedEmpty: [], tooLarge: [],
     parts: [part("db", "d1", "db-1", counts.db ?? 5), part("files", "r2", "files", counts.files ?? 5), part("log", "r2", "log", counts.log ?? 5), part("secrets", "secrets", "", 1)],
     ...over,
   };
@@ -140,5 +140,17 @@ describe("What a set may be called", () => {
       expect(() => partPath(SET, bad, 0, "db")).toThrow();
       expect(() => partPath(SET, "c", 0, bad)).toThrow();
     }
+  });
+});
+
+describe("Given tonight's copy beside the last good one", () => {
+  const shrunk = (before: Counts, after: Counts) => shrunkStores(DECLARATION, index(1, before), index(2, after));
+  it("when a store lost more than half of what it had, then it is named", () => {
+    expect(shrunk({ db: 10, files: 100 }, { db: 4, files: 49 })).toEqual(["db", "files"]);
+    expect(shrunk({ db: 10, files: 100 }, { db: 0, files: 50 })).toEqual(["db"]);
+  });
+  it("when it held only a few rows, kept half or grew, or may be empty, then it isn't", () => {
+    expect(shrunk({ db: 9, files: 10, log: 500 }, { db: 0, files: 5, log: 0 })).toEqual([]);
+    expect(shrunk({ db: 10 }, { db: 1000 })).toEqual([]);
   });
 });

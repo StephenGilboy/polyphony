@@ -32,6 +32,10 @@
   - region "Built here":
     - heading "Built here" [level=2]
     - paragraph: I built the server behind this page.
+    - list:
+      - listitem: 12 pull requests merged, each planned and reviewed
+      - listitem: 1,234 Rust tests on the rules
+      - listitem: 56 decisions, each with its reason
     - paragraph:
       - link "Read the source":
         - /url: https://example.com/source

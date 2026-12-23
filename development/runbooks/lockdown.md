@@ -33,6 +33,7 @@ To clear, run it with `off` once the cause is fixed. Use `staging` in place of `
 
 ## After a Lockdown
 
+- Wait a minute after the press before you judge what changed or restore any data: new calls are refused at once, but a change that had already started can take about 30 seconds from its start to finish (D-404).
 - Rotate Cadence's claim signing key before you clear (D-37): see [a compromised claim or publish key](incidents/compromised-claim-or-publish-key.md). This is a step by hand until FU-729.
 - Everyone reconnects after the clear: every Grant made before the press stays refused, so each client signs in again and makes a new one.
 

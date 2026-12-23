@@ -27,7 +27,7 @@ export const own = (origin: "config" | "motif", id: string): OwnSection => ({ or
 export type PanelSpec = { readonly kind: string; readonly read: ReadResult; readonly value?: unknown; readonly state?: MotifState };
 
 /** A planned answer: `"own"` for each of the page's own sections, a `site.*` kind, or a Panel with what its read got. */
-export function planned(items: readonly ("own" | "site.mcp_url" | "site.chat" | PanelSpec)[]): PageAnswer {
+export function planned(items: readonly ("own" | "site.mcp_url" | "site.chat" | "site.numbers" | PanelSpec)[]): PageAnswer {
   let [ownN, section] = [0, 0];
   const panels: PanelResult[] = [];
   const motifs: Record<string, MotifState> = {};
@@ -54,6 +54,7 @@ export function pageInput(over: Partial<PageInput>): PageInput {
     head: { origin: "config", title: "Connect your agent - Example Site", heading: "Example Site", blocks: [] },
     own: [],
     links: [],
+    numbers: [],
     answer: { type: "not_asked" },
     kinds: KINDS,
     copies: new Map(),

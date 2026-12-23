@@ -1464,6 +1464,21 @@ test("security: given both public variables gone, the saved key is checked again
   assert.equal(w.variables.staging.POLYPHONY_BACKUP_VERIFYING_KEYS, copy);
 });
 
+test("security: given all four values gone while drift still holds the public halves, no new key is made or shown and nothing is written; with drift's copy gone too, a new one is", async () => {
+  const { w } = await damaged(...BACKUP_NAMES);
+  const copy = w.variables.drift.STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS;
+  for (const left of [copy, "not json"]) {
+    w.variables.drift.STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS = left;
+    await assert.rejects(runBootstrap({ ...w, ...silent }), /staging: its four recovery values are gone.*STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS.*no new key was made.*bootstrap\.md/);
+    assert.deepEqual(backupWrites(w), []);
+    assert.deepEqual(savedKeys(w), []);
+    assert.deepEqual(w.calls.filter((c) => c[0] === "ask"), []);
+  }
+  delete w.variables.drift.STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS;
+  await runBootstrap({ ...w, ...silent });
+  assert.equal(savedKeys(w).length, 1);
+});
+
 test("security: given a first run cut off right after the recipients, a wrong key is refused against them and writes nothing; the saved one finishes", async () => {
   const w = world();
   const gh = { ...w.gh, setSecret: async (env, name, value) => {

@@ -105,6 +105,7 @@
       "compatibility_flags": ["global_fetch_strictly_public"],
       "vars": {
         "POLYPHONY_ENVIRONMENT": "staging",
+        "BACKUP_SETTINGS": "{{backup-settings}}",
         "FERMATA_ISSUER": "{{oauth-issuer}}",
         "FERMATA_RESOURCE": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
@@ -147,6 +148,7 @@
       "compatibility_flags": ["global_fetch_strictly_public"],
       "vars": {
         "POLYPHONY_ENVIRONMENT": "production",
+        "BACKUP_SETTINGS": "{{backup-settings}}",
         "FERMATA_ISSUER": "{{oauth-issuer}}",
         "FERMATA_RESOURCE": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",

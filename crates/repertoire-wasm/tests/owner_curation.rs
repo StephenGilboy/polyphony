@@ -10,7 +10,7 @@
 mod owner_curation {
     use counterpoint::Sha256Digest;
     use repertoire_core::{
-        Audience, Date, FlagInput, LessonId, NetInput, Record, RepertoireError, Rule,
+        Audience, Date, FlagInput, LessonId, NetInput, ProposalRef, Record, RepertoireError, Rule,
         WithdrawalReason, check_config, check_proposal, publish, read_record, withdraw,
     };
     use repertoire_wasm::{
@@ -138,8 +138,9 @@ mod owner_curation {
     fn given_the_closest_lessons_then_the_owners_list_tells_likely_duplicates_from_the_rest_and_shows_no_text()
      {
         let s = stored(&proposal(), "00000000000000ff", "local");
-        let summary =
-            |found: &Value| proposal_summary(CONFIG, &s, "[]", &found.to_string(), "local");
+        let summary = |found: &Value| {
+            proposal_summary(CONFIG, &s, "[]", &found.to_string(), "[]", "[]", "local")
+        };
         let same = lesson_of(proposal(), 2, Audience::Owner, false);
         let out = value(&summary(&json!([other(3), same, other(1)])));
         let id = |n| LessonId::from_random(n).to_string();
@@ -162,6 +163,8 @@ mod owner_curation {
                 &s,
                 "[]",
                 &found.to_string(),
+                "[]",
+                "[]",
                 "local",
             ))
         };
@@ -193,7 +196,7 @@ mod owner_curation {
     #[test]
     fn given_a_stored_proposal_then_a_model_reads_it_framed_as_labelled_data() {
         let s = stored(&proposal(), "00000000000000ff", "local");
-        let text = value(&framed_proposal(CONFIG, &s, "[]", "local"))["text"]
+        let text = value(&framed_proposal(CONFIG, &s, "[]", "[]", "local"))["text"]
             .as_str()
             .unwrap()
             .to_owned();
@@ -226,6 +229,8 @@ mod owner_curation {
             CONFIG,
             &json!([a, b]).to_string(),
             "[]",
+            "[]",
+            "[]",
             "local",
         ));
         let message = form["message"].as_str().unwrap();
@@ -253,6 +258,8 @@ mod owner_curation {
                 CONFIG,
                 &json!([a, a]).to_string(),
                 "[]",
+                "[]",
+                "[]",
                 "local"
             )),
             json!({"type": "StoredInvalid", "detail": {"argument": "proposals", "index": 1}})
@@ -274,6 +281,8 @@ mod owner_curation {
                 CONFIG,
                 &json!([a, b]).to_string(),
                 "[]",
+                "[]",
+                "[]",
                 "local"
             )),
             json!({"type": "Refused", "detail": {"argument": "proposals", "problems": problems}})
@@ -281,6 +290,8 @@ mod owner_curation {
         let form = value(&approval_form(
             CONFIG,
             &json!([a]).to_string(),
+            "[]",
+            "[]",
             "[]",
             "local",
         ));
@@ -293,7 +304,7 @@ mod owner_curation {
     #[test]
     fn given_a_lesson_then_narrowing_stores_at_once_and_widening_asks_with_the_exact_text() {
         let public = lesson(Audience::Public, false);
-        let out = value(&audience_change(&public, "owner", "local"));
+        let out = value(&audience_change(CONFIG, &public, "owner", "[]", "local"));
         assert_eq!(out["change"], json!("narrows"));
         assert_eq!(out["changed"], json!(true));
         let narrowed = out["stored_record"].as_str().unwrap();
@@ -301,13 +312,13 @@ mod owner_curation {
             read_record(narrowed.as_bytes()).map(|r| *r.audience()),
             Ok(Audience::Owner)
         );
-        let same = value(&audience_change(&public, "public", "local"));
+        let same = value(&audience_change(CONFIG, &public, "public", "[]", "local"));
         assert_eq!(
             same,
             json!({"change": "narrows", "stored_record": public, "changed": false})
         );
 
-        let widen = value(&audience_change(narrowed, "public", "local"));
+        let widen = value(&audience_change(CONFIG, narrowed, "public", "[]", "local"));
         assert_eq!(widen["change"], json!("widens"));
         let form = &widen["form"];
         assert_eq!(
@@ -337,7 +348,7 @@ mod owner_curation {
     fn given_a_tombstone_then_its_audience_never_changes() {
         let t = tombstone();
         assert_eq!(
-            error(&audience_change(&t, "owner", "local")),
+            error(&audience_change(CONFIG, &t, "owner", "[]", "local")),
             json!({"type": "AlreadyWithdrawn"})
         );
         assert_eq!(
@@ -356,12 +367,14 @@ mod owner_curation {
         assert_eq!(error(&decline(&s, "wrong", "production")), synthetic);
         assert_eq!(error(&duplicate_words(&s, "production")), synthetic);
         assert_eq!(
-            error(&framed_proposal(&config, &s, "[]", "production")),
+            error(&framed_proposal(&config, &s, "[]", "[]", "production")),
             synthetic
         );
         let list = error(&approval_form(
             &config,
             &json!([s]).to_string(),
+            "[]",
+            "[]",
             "[]",
             "production",
         ));
@@ -372,13 +385,129 @@ mod owner_curation {
         let l = lesson(Audience::Owner, true);
         let synthetic = refused("record", Rule::SyntheticInDeployed);
         assert_eq!(
-            error(&audience_change(&l, "public", "production")),
+            error(&audience_change(&config, &l, "public", "[]", "production")),
             synthetic
         );
         assert_eq!(error(&rewiden(&l, "public", HASH, "production")), synthetic);
         // Real values pass.
         let real = stored(&proposal(), "00000000000000ff", "production");
         assert!(parse(&decline(&real, "wrong", "production"))["ok"] == true);
+    }
+
+    /// A stored Proposal whose Themes are `themes`. An agent can't suggest a
+    /// new one until PR 3, so it is made with a known one and its Themes
+    /// changed; the reader checks a stored Theme's spelling only.
+    fn with_themes(themes: &Value, random: &str) -> String {
+        let s = stored(&proposal(), random, "local");
+        let old = format!(r#""themes":{}"#, proposal()["themes"]);
+        assert!(s.contains(&old));
+        s.replace(&old, &format!(r#""themes":{themes}"#))
+    }
+
+    #[test]
+    fn given_new_themes_then_the_list_says_where_and_what_they_are_close_to_and_never_their_words()
+    {
+        let s = with_themes(&json!(["testing", "flaky-gates"]), "00000000000000ff");
+        let r = |n| ProposalRef::from_random(n).to_string();
+        let beside = json!([
+            [r(1), ["gates"]],
+            [r(2), ["flaky-gate"]],
+            [r(3), ["testing"]],
+            [r(4), ["gate-costs"]],
+            [r(5), ["merge-gates"]],
+        ])
+        .to_string();
+        let used = json!(["gate", "hosting"]).to_string();
+        let out = value(&proposal_summary(
+            CONFIG, &s, "[]", "[]", &used, &beside, "local",
+        ));
+        assert_eq!(out["themes"], json!(["testing"]));
+        assert_eq!(
+            out["new_themes"],
+            json!([{
+                "position": 2,
+                "close_to": ["gate"],
+                "also_new_on": [r(2), r(1), r(4)],
+                "also_new_on_more": 1
+            }])
+        );
+        for words in ["flaky", "gates", "costs"] {
+            assert!(!out.to_string().contains(words), "{words}");
+        }
+        let known = json!(["flaky-gates"]).to_string();
+        let out = value(&proposal_summary(
+            CONFIG, &s, "[]", "[]", &known, "[]", "local",
+        ));
+        assert_eq!(out["themes"], json!(["testing", "flaky-gates"]));
+        assert_eq!(out["new_themes"], json!([]));
+    }
+
+    #[test]
+    fn given_themes_or_proposals_beside_not_as_stored_then_each_export_refuses_them_by_place() {
+        let s = stored(&proposal(), "00000000000000ff", "local");
+        let l = lesson(Audience::Owner, false);
+        let list = json!([s]).to_string();
+        let invalid = |argument: &str, i: u64| json!({"type": "StoredInvalid", "detail": {"argument": argument, "index": i}});
+        let bad = r#"["ok", "Not a slug"]"#;
+        for (argument, out) in [
+            (
+                "used",
+                proposal_summary(CONFIG, &s, "[]", "[]", bad, "[]", "local"),
+            ),
+            ("used", framed_proposal(CONFIG, &s, "[]", bad, "local")),
+            (
+                "used",
+                approval_form(CONFIG, &list, "[]", bad, "[]", "local"),
+            ),
+            (
+                "public",
+                approval_form(CONFIG, &list, "[]", "[]", bad, "local"),
+            ),
+            (
+                "public",
+                audience_change(CONFIG, &l, "public", bad, "local"),
+            ),
+        ] {
+            assert_eq!(error(&out), invalid(argument, 1), "{argument}");
+            assert!(!out.contains("slug"));
+        }
+        let refusal = |beside: Value| {
+            error(&proposal_summary(
+                CONFIG,
+                &s,
+                "[]",
+                "[]",
+                "[]",
+                &beside.to_string(),
+                "local",
+            ))
+        };
+        let r = ProposalRef::from_random(1).to_string();
+        for bad in [
+            json!(["P-short", ["ci"]]),
+            json!([r, ["Not a slug"]]),
+            json!([r, ["a", "b", "c", "d"]]),
+        ] {
+            assert_eq!(refusal(json!([[r, ["ci"]], bad])), invalid("beside", 1));
+        }
+        let wrong = json!({"type": "InvalidWire", "detail": {"argument": "beside"}});
+        for bad in [json!({}), json!([r]), json!([[r]]), json!([[r, ["ci"], 1]])] {
+            assert_eq!(refusal(bad), wrong);
+        }
+        let row = json!([r, ["ci"]]);
+        assert_eq!(refusal(json!(vec![&row; 51]))["type"], json!("TooLarge"));
+        assert!(
+            parse(&proposal_summary(
+                CONFIG,
+                &s,
+                "[]",
+                "[]",
+                "[]",
+                &json!(vec![&row; 50]).to_string(),
+                "local"
+            ))["ok"]
+                == true
+        );
     }
 
     #[test]
@@ -401,26 +530,47 @@ mod owner_curation {
             ),
             (
                 "framed_proposal",
-                vec!["config", "stored", "records", "environment"],
-                vec![CONFIG.into(), s.clone(), "[]".into(), "local".into()],
-                |a| framed_proposal(&a[0], &a[1], &a[2], &a[3]),
+                vec!["config", "stored", "records", "used", "environment"],
+                vec![
+                    CONFIG.into(),
+                    s.clone(),
+                    "[]".into(),
+                    "[]".into(),
+                    "local".into(),
+                ],
+                |a| framed_proposal(&a[0], &a[1], &a[2], &a[3], &a[4]),
             ),
             (
                 "approval_form",
-                vec!["config", "proposals", "records", "environment"],
+                vec![
+                    "config",
+                    "proposals",
+                    "records",
+                    "used",
+                    "public",
+                    "environment",
+                ],
                 vec![
                     CONFIG.into(),
                     json!([s]).to_string(),
                     "[]".into(),
+                    "[]".into(),
+                    "[]".into(),
                     "local".into(),
                 ],
-                |a| approval_form(&a[0], &a[1], &a[2], &a[3]),
+                |a| approval_form(&a[0], &a[1], &a[2], &a[3], &a[4], &a[5]),
             ),
             (
                 "audience_change",
-                vec!["record", "audience", "environment"],
-                vec![l.clone(), "public".into(), "local".into()],
-                |a| audience_change(&a[0], &a[1], &a[2]),
+                vec!["config", "record", "audience", "public", "environment"],
+                vec![
+                    CONFIG.into(),
+                    l.clone(),
+                    "public".into(),
+                    "[]".into(),
+                    "local".into(),
+                ],
+                |a| audience_change(&a[0], &a[1], &a[2], &a[3], &a[4]),
             ),
             (
                 "rewiden",

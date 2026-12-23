@@ -14,10 +14,10 @@
     "gen:check": "node scripts/gen-schema.ts --check"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@polyphony/counterpoint": "workspace:*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }
