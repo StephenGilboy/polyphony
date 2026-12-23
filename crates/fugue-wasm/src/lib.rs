@@ -66,11 +66,11 @@ pub use owner_index::{
     restore_draft_without_index, unpublish_index,
 };
 pub use pages::{
-    ListedPage, NextPageIndexHandle, NextPageIndexStatus, PageIndexHandle,
-    accept_signed_page_index_handle, check_page_draft_text, next_page_index_status,
+    ListedPage, NextPageIndexHandle, NextPageIndexStatus, PageIndexHandle, ServedPageHandle,
+    accept_signed_page_index_handle, check_page_draft_text, next_page_index_status, page_answer,
     page_index_at_least, page_index_signing_input, page_index_status, page_listing,
-    page_publish_diff, page_publish_diff_without_index, public_page, publish_first_page_index,
-    publish_page_index, split_signed_page_index, unpublish_page_index,
+    page_panel_left_out, page_publish_diff, page_publish_diff_without_index, public_page,
+    publish_first_page_index, publish_page_index, split_signed_page_index, unpublish_page_index,
 };
 pub use publishing::{
     Index, TextMarkdown, accept_post, check_note, check_post, first_index_entry,

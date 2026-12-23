@@ -411,12 +411,52 @@ describe("security: the TokenAuthority has no route", () => {
     expect(await rows("last_used")).toEqual([]);
   });
 
-  it("given the TokenAuthority's Audit read fails, then the token is refused (fail closed)", async () => {
-    const f = fermataFor();
-    const clientId = await registered(f);
-    const { tokens } = await f.client.signInAndRedeem(clientId);
-    f.env["DB"] = { prepare: () => { throw new Error("d1 down"); }, batch: () => Promise.reject(new Error("d1 down")) };
-    expect(await f.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+  // FU-880: a check that couldn't be made never passes, and never says the token is bad.
+  describe("given a live token and a TokenAuthority that can't check it", () => {
+    const signedIn = async () => {
+      const f = fermataFor();
+      const { tokens } = await f.client.signInAndRedeem(await registered(f));
+      return { f, access: tokens.access_token };
+    };
+    const down = () => {
+      throw new Error("store down");
+    };
+
+    it("when its Audit read fails, then it answers unavailable: no pass (fail closed) and no refusal", async () => {
+      const { f, access } = await signedIn();
+      f.env["DB"] = { prepare: down, batch: () => Promise.reject(new Error("d1 down")) };
+      expect(await f.authority().validateToken(access)).toEqual({ ok: false, unavailable: true });
+    });
+
+    it("when the token store fails, then it answers unavailable, and works again once the store does", async () => {
+      const { f, access } = await signedIn();
+      const kv = f.env["OAUTH_KV"];
+      f.env["OAUTH_KV"] = { get: () => Promise.reject(new Error("kv down")) };
+      const { result, lines } = await captured(() => f.authority().validateToken(access));
+      expect(result).toEqual({ ok: false, unavailable: true });
+      // One line saying so, with nothing of the token or the store's error in it.
+      expect(lines.map((l) => (JSON.parse(l) as { outcome: string }).outcome)).toEqual(["authority_check_failed"]);
+      expect(lines.join()).not.toMatch(/kv down/);
+      expect(lines.join()).not.toContain(access);
+      f.env["OAUTH_KV"] = kv;
+      expect((await f.authority().validateToken(access)).ok).toBe(true);
+    });
+
+    it("when Fermata refused to start, then it answers unavailable", async () => {
+      const { f, access } = await signedIn();
+      const broken = fermataFor({ over: { OWNER_SUBJECT_ID: "not-a-subject" } });
+      broken.env["OAUTH_KV"] = f.env["OAUTH_KV"];
+      expect(await broken.authority().validateToken(access)).toEqual({ ok: false, unavailable: true });
+    });
+
+    it("when every store is down, then a token no Grant could have is still refused: that needs no store", async () => {
+      const { f } = await signedIn();
+      f.env["DB"] = { prepare: down };
+      f.env["OAUTH_KV"] = { get: down };
+      for (const bad of ["garbage", "", "a:b:c", "x".repeat(513), 42, null]) {
+        expect(await f.authority().validateToken(bad), String(bad)).toEqual({ ok: false });
+      }
+    });
   });
 });
 

@@ -576,6 +576,70 @@ given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_nam
     grep -qF "differ from the repo: $addr" <<<"$out" || { show "$out"; fail "the failure doesn't name it"; }
 }
 
+security_given_a_setting_the_code_only_reads_changed_by_hand_when_the_drift_check_reads_tofus_plan_then_it_fails() {
+    need_tofu
+    local d="$SCRATCH/read-only-fact" out
+    # The pinned tofu, offline: another state file stands in for the zone.
+    account() { printf '{"version":4,"terraform_version":"1.6.0","serial":1,"lineage":"zone","outputs":{"https":{"value":"%s","type":"string"}},"resources":[]}\n' "$1" >"$d/account.tfstate"; }
+    root() {
+        printf 'terraform {\n  backend "local" {\n    path = "%s/state.tfstate"\n  }\n}\n' "$d"
+        printf 'data "terraform_remote_state" "zone" {\n  backend = "local"\n  config  = { path = "%s/account.tfstate" }\n}\n' "$d"
+        printf 'output "zone_facts" {\n  value = data.terraform_remote_state.zone.outputs.https\n}\n'
+        printf 'resource "terraform_data" "held" {\n  input = "a"\n}\n'
+        printf 'output "storage" {\n  value = "%s"\n}\n' "$1"
+        if [[ "$1" == new ]]; then printf 'resource "terraform_data" "merged" {\n  input = "b"\n}\n'; fi
+    }
+    check() {
+        gate_tofu -chdir="$d" plan -input=false -no-color -out="$d/p" >"$d/log" 2>&1 || { show "$(cat "$d/log")"; fail "tofu plan failed"; }
+        gate_tofu -chdir="$d" show -json -no-color "$d/p" >"$d/p.json"
+        out="$(node "$ROOT/development/scripts/infra/lib/plan-summary.mjs" "$d/p.json" --tofu-exit 2 --drift --behind-approval 2>&1)"
+    }
+    mkdir -p "$d"
+    given "an applied root whose zone_facts output reads the account"
+    account off
+    root old >"$d/main.tf"
+    gate_tofu -chdir="$d" init -input=false -no-color >"$d/log" 2>&1 || { show "$(cat "$d/log")"; fail "tofu init failed"; }
+    gate_tofu -chdir="$d" apply -auto-approve -input=false -no-color >"$d/log" 2>&1 || { show "$(cat "$d/log")"; fail "tofu apply failed"; }
+    when "the setting is changed by hand and nothing is merged"
+    account on
+    if check; then show "$out"; fail "a setting changed by hand passed"; fi
+    then_ "the check fails naming the output"
+    grep -q '^drift: .*output.zone_facts' <<<"$out" || { show "$out"; fail "the output isn't named"; }
+    when "a merge waits as well"
+    root new >"$d/main.tf"
+    if check; then show "$out"; fail "a setting changed by hand passed beside a merge"; fi
+    grep -q '^drift: .*output.zone_facts' <<<"$out" || { show "$out"; fail "the output isn't named"; }
+    when "the setting is put back and only the merge waits"
+    account off
+    check || { show "$out"; fail "a waiting merge failed"; }
+    then_ "it passes and names the merge"
+    grep -q 'not applied: terraform_data.merged, output.storage' <<<"$out" || { show "$out"; fail "the merge isn't named"; }
+}
+
+given_changes_waiting_for_the_production_approval_when_the_drift_check_runs_then_only_a_change_by_hand_fails() {
+    local out addr='module.storage.cloudflare_queue.this["fugue"]' hand='module.dns.cloudflare_dns_record.this["host"]'
+    # shellcheck disable=SC2016 # JavaScript, not shell
+    local state='const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.prior_state={values:{root_module:{resources:[{mode:"managed",address:"a.b"}]}}};require("fs").writeFileSync(f,JSON.stringify(j))'
+    given "production's storage merged to main and not yet approved (FU-912)"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change "$addr" '["create"]')]"
+    node -e "$state" "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "production's drift check runs"
+    out="$(plan_cmd production --drift)" || { show "$out"; fail "a waiting change failed the drift check"; }
+    then_ "it passes and names what waits"
+    grep -qF "planned change(s) not applied: $addr" <<<"$out" || { show "$out"; fail "the waiting change isn't named"; }
+    when "staging's drift check runs on the same plan (staging deploys with no approval)"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "staging's pending change passed"; fi
+    given "the production host record changed in the dashboard as well"
+    plan_json "$SCRATCH/plan.json" "[$(change "$addr" '["create"]'),$(change "$hand" '["update"]')]" "[$(change "$hand" '["update"]')]"
+    node -e "$state" "$SCRATCH/plan.json"
+    when "production's drift check runs"
+    if out="$(plan_cmd production --drift)"; then show "$out"; fail "a change by hand passed"; fi
+    then_ "it fails naming the record"
+    grep -qF "drifted: $hand" <<<"$out" || { show "$out"; fail "the drifted record isn't named"; }
+}
+
 given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so() {
     local out
     given "a plan with one change"
@@ -1216,6 +1280,8 @@ scenarios=(
     given_the_unit_checks_when_they_run_then_they_pass
     given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes
     given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_names_it
+    security_given_a_setting_the_code_only_reads_changed_by_hand_when_the_drift_check_reads_tofus_plan_then_it_fails
+    given_changes_waiting_for_the_production_approval_when_the_drift_check_runs_then_only_a_change_by_hand_fails
     given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so
     given_a_plan_that_deletes_or_replaces_when_apply_runs_then_it_refuses_unless_named
     given_a_rule_that_touches_a_polyphony_path_when_plan_runs_then_it_fails_naming_the_rule

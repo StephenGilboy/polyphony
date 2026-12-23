@@ -64,6 +64,14 @@ Anonymous internet clients; chat visitors; verified Visitors and their AI client
 
 ## Accepted risks
 
+*(Accepted by Stephen by merging PR 536, D-434.)* **No chat app has an app-only view while views are parked.** Three risks below (Antiphon's Messages, Fugue's Responses, Repertoire's Proposals) were accepted with such a view as one mitigation. Without it:
+- When the Owner asks any chat app for the full text, its model reads it. Hostile text, written by a stranger or an injected agent, could steer that model into using other Tools in the same client, other Motifs' Private ones included.
+- Today only Proposals can be read this way (`repertoire.proposal`), and only the Owner's own Grant can add one, by import, though an agent may have drafted its words. The risk grows when `antiphon.message` (ANT-0006) and `fugue.response` (FUG-0007) ship, and when agents may propose on production.
+- For Proposals it continues after the approval page (OVT-0015) is live. The page gives the Owner a way to read them that no model sees, but `repertoire.proposal` still answers in a chat.
+- What still holds: lists carry no raw text, and these Motifs' own Tools reach nothing outward.
+
+The Disable risk below counted on app-only visibility too. It doesn't arise while D-434 keeps Disable from being a Tool.
+
 - *(Accepted by Stephen on 2026-12-19.)* The Antiphon risk above applies equally to Fugue: if the Owner asks his model to act on a Response's full text (`fugue.response`), an injected Response could steer that model to use other Tools in the same client. Same mitigations: lists hold no raw text, full text sits in an app-only view where supported, and Fugue's own Tools reach nothing outward (D-115).
 - *(Accepted by Stephen on 2026-12-19.)* As with Tonic, someone holding Fugue's storage credential could put back an older signed Post index and so bring back a Post Stephen unpublished, for as long as its signing key is trusted. Rotating the publish key makes older versions unservable (D-48, D-112).
 - *(Accepted by Stephen on 2026-12-19.)* A featured Response is a reader's words returned to every Visitor's agent. However it is labelled and cleaned (links removed, plain text, D-51's net), its wording could still try to steer a reader's model (B6, B16). Fugue can't see or stop what another client's model does with quoted text. Mitigations: nothing is featured without Stephen reading it first and its sender agreeing; featured text is a labelled data field, capped in length; unfeature takes effect on the next call. Proposed 2026-12-07 with D-115.

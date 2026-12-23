@@ -127,7 +127,9 @@ function chatPanel(c: ChatPanel): string {
     "</section>",
     '<form class="ask" id="chat-form" hidden>',
     '<label for="chat-question">Your question (required)</label>',
-    `<textarea id="chat-question" name="message" rows="2" maxlength="${c.messageChars}" required></textarea>`,
+    `<textarea id="chat-question" name="message" rows="2" maxlength="${c.messageChars}" aria-describedby="chat-question-note" required></textarea>`,
+    // FU-830: the answers come before this box, so a reader's "next heading" from it passes them by.
+    '<p class="visually-hidden" id="chat-question-note">Answers appear above this box. Go to the previous heading to read them.</p>',
     '<div class="turnstile" id="chat-turnstile"></div>',
     '<div class="ask-actions">',
     '<button class="button" type="submit">Send</button>',

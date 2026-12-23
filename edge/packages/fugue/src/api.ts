@@ -916,11 +916,18 @@ export function pageListing(index: PageIndex, at: PageAddress): Result<ListedPag
 }
 
 /**
- * fugue.page's public answer for the Page `index` lists at `at`, from
- * `pageText`, which must be that listed version. A version the index doesn't
- * list there, or changed bytes, are refused; the shell answers not-found.
+ * What fugue.page read: `answer` is all a reader gets. `panelLeftOut` is for
+ * the log only (FU-877): the published Page holds a Panel of a kind this
+ * Fugue doesn't have, so the answer lacks it.
  */
-export function publicPage(index: PageIndex, at: PageAddress, pageText: string, config: FugueConfig): Result<PublicPageAnswer> {
+export type ServedPage = { readonly answer: PublicPageAnswer; readonly panelLeftOut: boolean };
+
+/**
+ * fugue.page's read of the Page `index` lists at `at`, from `pageText`,
+ * which must be that listed version. A version the index doesn't list
+ * there, or changed bytes, are refused; the shell answers not-found.
+ */
+export function publicPage(index: PageIndex, at: PageAddress, pageText: string, config: FugueConfig): Result<ServedPage> {
   const i = stateOf(pageIndexes, index);
   const c = stateOf(configs, config);
   const words = addressWords(at);
@@ -931,7 +938,21 @@ export function publicPage(index: PageIndex, at: PageAddress, pageText: string, 
     rt.check(slot, "public_page", "slot"),
     rt.check(pageText, "public_page", "page_text"),
   );
-  return problem ? fail(problem) : rt.call(() => raw.public_page(i.get(), slug, slot, pageText, c.get()));
+  if (problem) return fail(problem);
+  let read: raw.ServedPageHandle | undefined;
+  const answer = rt.call<PublicPageAnswer>(() => {
+    read = raw.public_page(i.get(), slug, slot, pageText, c.get());
+    return raw.page_answer(read);
+  });
+  if (read === undefined) return answer.ok ? fail(INTERNAL) : answer;
+  const r = read;
+  try {
+    if (!answer.ok) return answer;
+    const leftOut = rt.call<boolean>(() => raw.page_panel_left_out(r));
+    return leftOut.ok ? ok(Object.freeze({ answer: answer.value, panelLeftOut: leftOut.value })) : leftOut;
+  } finally {
+    free(r);
+  }
 }
 
 /** The public answer for a Note. */
@@ -1076,9 +1097,9 @@ function pageTexts(index: Live<raw.Index> | undefined, posts: unknown, notes: un
   return ok(t);
 }
 
-function free(texts: raw.PageTexts): void {
+function free(handle: raw.PageTexts | raw.ServedPageHandle): void {
   try {
-    texts.free();
+    handle.free();
   } catch {
     // A reset module has already dropped it.
   }
