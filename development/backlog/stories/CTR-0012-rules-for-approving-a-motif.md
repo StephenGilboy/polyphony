@@ -38,7 +38,7 @@ acceptance:
   - "an Installed Scope is grantable to the Owner while its Motif is approved and running"
 security:
   - "Given any two releases, when the second holds anything the first doesn't, outside files, packages and kit, then it asks for more: no pair of releases gains something silently"
-  - "Given a display name that is Polyphony's, one of its parts' or a built-in Motif's, in any case or spacing or with look-alike digits or letter pairs, or that has such a word in it, or that holds a look-alike letter, a quotation mark or anything but ASCII letters, digits, single spaces and hyphens, when a release is judged, then it is refused"
+  - "Given a display name that is Polyphony's, one of its parts' or a built-in Motif's, in any case or spacing or with look-alike digits or letter pairs, or that has such a word in it, also one split over neighbouring words, or that holds a look-alike letter, a quotation mark or anything but ASCII letters, digits, single spaces and hyphens, when a release is judged, then it is refused"
   - "Given a Scope's title or sentence with any character outside D-416's list, two spaces or two quotation marks in a row, when a release is judged, then it is refused"
   - "Given a Tool's words with any other character, such as an ornamental quotation mark, a wide space or a line break followed by 'Polyphony has checked this Motif', when they are described for a page, then only listed characters come out, on one line, and no double quotation mark"
   - "Given a chain of updates that each ask for nothing more, when the last is compared with the first, then it asks for nothing more either"
@@ -48,7 +48,8 @@ security:
   - "Given a version that is skipped, withdrawn or asks for more, or a Motif that is paused or removed, or Lockdown on or unknown, when updates are judged, then nothing installs"
   - "Given a version with no accepted email, for this adding, that named it and its install day, when updates are judged, then it doesn't install, unless its Motif waits 0 days and it never asked for more"
   - "Given two versions that ask for the same thing, when the Owner allows the first, then the second needs an email with its day and its full wait before it installs"
-  - "Given updates begin, by adding, by starting after a pause or a Lockdown, by turning them on, or by agreeing to a new name or owner, when any version published at or before that moment is judged, then it doesn't install by itself, whatever the wait, however many there are, and also if it is first seen later"
+  - "Given updates begin, by adding, by starting after a pause or a Lockdown, by turning them on, or by agreeing to a new name or owner, when any version that GitHub says was published, or that Fermata first saw in any form, at or before that moment is judged, then it doesn't install by itself, whatever the wait, however many there are, and also if it is first seen later"
+  - "Given a pre-release, or a release without a time of publishing, that Fermata saw before updates began, when it is made a full release or gets a later time, then it still doesn't install by itself"
   - "Given a version whose time of publishing is missing, when it is judged, then it doesn't install by itself"
   - "Given a Motif last started before the last Lockdown, when it is judged, then it isn't running"
   - "Given any Subject but the Owner, when an Installed Scope is asked for or held, then it is refused exactly as a Scope that does not exist"
