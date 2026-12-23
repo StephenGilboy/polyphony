@@ -24,7 +24,7 @@ use crate::ids::{GroupId, LessonId};
 use crate::lesson::ApprovedText;
 use crate::lesson::{Date, Record};
 use crate::limits::{
-    LIKELY_DUPLICATE_PERCENT, MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS, MAX_SEARCH_WORDS,
+    LIKELY_DUPLICATE_PERCENT, MAX_CLOSE_WORDS, MAX_DUPLICATE_WORDS, MAX_SEARCH_CHARS,
 };
 
 /// Who is asking: the public chat, the configured Owner, or else a
@@ -42,10 +42,9 @@ pub fn viewer_for(subject: &Subject, owner: &OwnerSubject, groups: BTreeSet<Grou
     }
 }
 
-/// The FTS5 MATCH string for a search: each word a quoted FTS5 string
-/// (`"` doubled inside), joined by spaces (every word must match). Only
-/// [`search_words`] makes one, so no FTS5 or SQL syntax in the words is
-/// ever read as such.
+/// An FTS5 MATCH string. Only [`search_words`] and [`duplicate_words`] make
+/// one, with every word a quoted FTS5 string, so no FTS5 or SQL syntax in
+/// the words is ever read as such.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct SearchMatch(String);
@@ -57,13 +56,24 @@ impl SearchMatch {
     }
 }
 
-/// The words a caller searches with, as a [`SearchMatch`]. Refused: only
+/// What one search looks for: Lessons with every word and, only when there
+/// are none, the closest ones (FU-894). Both run against the same table with
+/// the same Audiences and Themes ([`search_scope`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct LessonSearch {
+    /// Finds Lessons that hold every word as written.
+    #[serde(rename = "match")]
+    pub every: SearchMatch,
+    /// Finds the closest Lessons; `null` when no word tells Lessons apart.
+    pub close: Option<SearchMatch>,
+}
+
+/// The words a caller searches with, as a [`LessonSearch`]. Refused: only
 /// whitespace (`empty`), more than [`MAX_SEARCH_CHARS`] characters
-/// (`too_long`), a control or other refused character other than a space
-/// (`refused_character`), or more than [`MAX_SEARCH_WORDS`] words
-/// (`too_many`). The error is at `$` and holds nothing from the words,
-/// which are never logged.
-pub fn search_words(text: &str) -> Result<SearchMatch, RepertoireError> {
+/// (`too_long`), or a control or other refused character other than a space
+/// (`refused_character`). The error is at `$` and holds nothing from the
+/// words, which are never logged.
+pub fn search_words(text: &str) -> Result<LessonSearch, RepertoireError> {
     if text.trim().is_empty() {
         return Err(RepertoireError::new("$", Rule::Empty));
     }
@@ -74,15 +84,101 @@ pub fn search_words(text: &str) -> Result<SearchMatch, RepertoireError> {
     if text.chars().any(|c| c != ' ' && refused(c)) {
         return Err(RepertoireError::new("$", Rule::RefusedCharacter));
     }
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.len() > MAX_SEARCH_WORDS {
-        return Err(RepertoireError::new("$", Rule::TooMany));
-    }
-    let quoted: Vec<String> = words
-        .iter()
+    let quoted: Vec<String> = text
+        .split_whitespace()
         .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
         .collect();
-    Ok(SearchMatch(quoted.join(" ")))
+    Ok(LessonSearch {
+        every: SearchMatch(quoted.join(" ")),
+        close: close_words(text),
+    })
+}
+
+/// Words a question is asked with, left out of a close match beside
+/// [`COMMON_WORDS`]: every Lesson was learned, so "learned" tells nothing.
+const QUESTION_WORDS: &[&str] = &[
+    "about",
+    "there",
+    "their",
+    "where",
+    "which",
+    "while",
+    "does",
+    "did",
+    "doing",
+    "done",
+    "should",
+    "would",
+    "could",
+    "will",
+    "must",
+    "may",
+    "might",
+    "been",
+    "being",
+    "because",
+    "just",
+    "also",
+    "more",
+    "most",
+    "much",
+    "many",
+    "very",
+    "some",
+    "such",
+    "lesson",
+    "lessons",
+    "learn",
+    "learned",
+    "learnt",
+    "learning",
+    "know",
+    "known",
+    "tell",
+    "anything",
+    "something",
+];
+
+/// The MATCH string for Lessons close to `text`: those with at least two of
+/// its first [`MAX_CLOSE_WORDS`] telling words, or its only one. Two, because
+/// a question about something else often shares one word with some Lesson. A
+/// telling word has three or more letters or digits and is in neither word
+/// list; forms of one word ([`stem`]) count once. A word whose stem has four
+/// or more letters also finds its other forms, by prefix; a shorter stem
+/// would find too many other words. `None` when no telling word is left.
+fn close_words(text: &str) -> Option<SearchMatch> {
+    let mut stems: Vec<String> = Vec::new();
+    let mut terms: Vec<String> = Vec::new();
+    for w in text
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .filter(|w| !COMMON_WORDS.contains(w) && !QUESTION_WORDS.contains(w))
+    {
+        let stem = stem(w);
+        if terms.len() < MAX_CLOSE_WORDS && !stems.contains(&stem) {
+            terms.push(if stem.chars().count() >= 4 {
+                format!("\"{stem}\"*")
+            } else {
+                format!("\"{w}\"")
+            });
+            stems.push(stem);
+        }
+    }
+    if let [only] = terms.as_slice() {
+        return Some(SearchMatch(only.clone()));
+    }
+    let pairs: Vec<String> = terms
+        .iter()
+        .enumerate()
+        .flat_map(|(i, a)| {
+            terms
+                .iter()
+                .skip(i + 1)
+                .map(move |b| format!("({a} AND {b})"))
+        })
+        .collect();
+    (!pairs.is_empty()).then(|| SearchMatch(pairs.join(" OR ")))
 }
 
 /// Short words too common to tell two Lessons apart.

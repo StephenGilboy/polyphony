@@ -132,7 +132,7 @@ export function repertoireManifest(contract: string): ToolManifest {
         input_schema: {
           type: "object",
           properties: {
-            words: { type: "string", description: "Plain words to look for; every word must match. Operators and punctuation are read as words." },
+            words: { type: "string", description: "Plain words to look for, in at most 100 characters. Finds Lessons with every word or, when no Lesson has them all, the closest, which may be about something else. Operators and punctuation are read as words." },
             themes: { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true, description: "Only Lessons with one of these Themes, as repertoire.themes lists them." },
           },
           required: ["words"],

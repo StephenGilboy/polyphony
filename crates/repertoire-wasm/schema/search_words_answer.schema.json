@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SearchWordsAnswer",
-  "description": "The MATCH string for a search's words.",
+  "description": "One MATCH string: what `duplicate_words` answers.",
   "type": "object",
   "properties": {
     "match": {
@@ -14,7 +14,7 @@
   ],
   "$defs": {
     "SearchMatch": {
-      "description": "The FTS5 MATCH string for a search: each word a quoted FTS5 string\n(`\"` doubled inside), joined by spaces (every word must match). Only\n[`search_words`] makes one, so no FTS5 or SQL syntax in the words is\never read as such.",
+      "description": "An FTS5 MATCH string. Only [`search_words`] and [`duplicate_words`] make\none, with every word a quoted FTS5 string, so no FTS5 or SQL syntax in\nthe words is ever read as such.",
       "type": "string"
     }
   }

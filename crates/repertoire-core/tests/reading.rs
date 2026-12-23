@@ -8,10 +8,10 @@ use counterpoint::{OwnerSubject, Subject};
 use proptest::prelude::*;
 use repertoire_core::limits::{MAX_CLOSE_WORDS, MAX_SEARCH_CHARS};
 use repertoire_core::{
-    Audience, Date, FlagInput, GroupId, LIBRARY_FRAMING, LessonId, LessonSearch, NetInput, Record, RecordState,
-    RepertoireConfig, Rule, SearchAudiences, SearchTable, Viewer, WithdrawalReason, check_config,
-    check_proposal, index_row, licence_line, publish, render_lessons, render_library, search_scope,
-    search_words, viewer_for, withdraw,
+    Audience, Date, FlagInput, GroupId, LIBRARY_FRAMING, LessonId, LessonSearch, NetInput, Record,
+    RecordState, RepertoireConfig, Rule, SearchAudiences, SearchTable, Viewer, WithdrawalReason,
+    check_config, check_proposal, index_row, licence_line, publish, render_lessons, render_library,
+    search_scope, search_words, viewer_for, withdraw,
 };
 use serde_json::{Value, json};
 
@@ -175,7 +175,10 @@ mod words {
 
     #[test]
     fn one_telling_word_is_enough_when_it_is_the_only_one() {
-        assert_eq!(close("what about deploying?").as_deref(), Some(r#""deploy"*"#));
+        assert_eq!(
+            close("what about deploying?").as_deref(),
+            Some(r#""deploy"*"#)
+        );
     }
 
     #[test]
@@ -185,7 +188,10 @@ mod words {
 
     #[test]
     fn forms_of_one_word_count_once() {
-        assert_eq!(close("deploy deploys DEPLOYED").as_deref(), Some(r#""deploy"*"#));
+        assert_eq!(
+            close("deploy deploys DEPLOYED").as_deref(),
+            Some(r#""deploy"*"#)
+        );
     }
 
     #[test]
@@ -197,7 +203,9 @@ mod words {
 
     #[test]
     fn a_long_question_is_searched_by_its_first_telling_words() {
-        let words: Vec<String> = (0..MAX_CLOSE_WORDS + 2).map(|n| format!("word{n}x")).collect();
+        let words: Vec<String> = (0..MAX_CLOSE_WORDS + 2)
+            .map(|n| format!("word{n}x"))
+            .collect();
         let m = close(&words.join(" ")).unwrap_or_default();
         let has = |n: usize| m.contains(&format!("\"word{n}x\""));
         assert!((0..MAX_CLOSE_WORDS).all(has), "{m}");

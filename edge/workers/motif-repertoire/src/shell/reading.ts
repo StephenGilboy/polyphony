@@ -72,21 +72,27 @@ export async function readTool(ctx: ToolContext, id: string): Promise<ToolOutcom
 }
 
 /**
- * repertoire.search: the core's MATCH string for the words (refused words
+ * repertoire.search: the core's MATCH strings for the words (refused words
  * are invalid_arguments), then one page of hits from the table and Audiences the core's
- * search_scope names, filtered before LIMIT. For each hit, the Lessons it
+ * search_scope names, filtered before LIMIT: Lessons with every word or, when
+ * the caller can see none, the closest (FU-894). Both searches take the same
+ * filters, so a hidden Lesson neither appears nor decides which one answers.
+ * For each hit, the Lessons it
  * supersedes and the two lowest-id Lessons that supersede it, each load
  * Audience-filtered; then the core's framed page. No hit: the framing and
  * licence lines alone, for a Theme no visible Lesson has too, so a filter
  * never tells a hidden Lesson's Theme from an unused one (D-352).
  */
 export async function searchTool(ctx: ToolContext, words: string, themeFilter: readonly string[] | null): Promise<ToolOutcome> {
-  const match = searchWords(words);
-  if (!match.ok) return failure(match.error);
+  const search = searchWords(words);
+  if (!search.ok) return failure(search.error);
+  const { match, close } = search.value;
   const scope = searchScope(ctx.caller);
   if (!scope.ok) return failure(scope.error);
   const audiences: Audiences = scope.value.audiences;
-  const hits = await ctx.store.search(scope.value.table, match.value.match, audiences, themeFilter);
+  const page = (m: string) => ctx.store.search(scope.value.table, m, audiences, themeFilter);
+  const every = await page(match);
+  const hits = every.length === 0 && typeof close === "string" ? await page(close) : every;
   const records: string[] = [];
   const outgoing: string[] = [];
   for (const hit of hits) {
