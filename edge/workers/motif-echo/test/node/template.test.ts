@@ -3,7 +3,7 @@
 // Worker typechecks and passes the domain-import check (MOT-0001).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { namesFor, render } from "../../../../../development/templates/motif/new-motif.mjs";
 
@@ -44,6 +44,11 @@ beforeAll(() => {
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 describe("the template renders to a Worker whose generic files equal Echo's", () => {
+  it("outside edge/workers/, where other tests would take it for a Worker, and as deep as one (FU-752)", () => {
+    expect(relative(join(edge, "workers"), scratch).split(sep)[0]).toBe("..");
+    expect(relative(scratch, edge)).toBe(relative(echo, edge));
+  });
+
   it.each(GENERIC)("%s", (file) => {
     expect(readFileSync(join(scratch, file), "utf8")).toBe(readFileSync(join(echo, file), "utf8"));
   });
