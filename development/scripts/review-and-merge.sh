@@ -141,6 +141,21 @@ notes_rel="development/backlog/pr-notes/$id.md"
 readiness_rel="development/backlog/readiness.md"
 story_rel="" plan_rel="" fu_rel=""
 git diff --no-renames --name-only -z "$merge_base" "$head_sha" >"$facts/changed" 2>"$work/err" || refuse "cannot read what the branch changes: $(cat "$work/err")"
+# What the merge changes on main counts too: where main moved a file since the
+# branch began, git puts the branch's edit at the new path (FU-946).
+merged="$(git merge-tree --write-tree "$base_tip" "$head_sha" 2>"$work/err")" && rc=0 || rc=$?
+if ((rc == 0)); then
+    git diff --no-renames --name-only -z "$base_tip" "$merged" >"$work/merged-changes" 2>"$work/err" || refuse "cannot read what the merge changes: $(cat "$work/err")"
+    sort -zu "$facts/changed" "$work/merged-changes" >"$work/changed"
+    mv "$work/changed" "$facts/changed"
+else
+    merged=""
+    if ((rc == 1)); then
+        problem "the branch does not merge into main without a conflict; merge main and settle it there"
+    else
+        problem "git can't merge the branch into main: $(cat "$work/err")"
+    fi
+fi
 if ((fix)); then
     # A fix PR: no story or plan. Its follow-up file is read at the head (the
     # PR may file it) and must be the only one with its number.
@@ -149,13 +164,13 @@ if ((fix)); then
     [[ -z "$fu_rel" || "$(wc -l <<<"$fu_rel")" -eq 1 ]] || refuse "more than one follow-up file for $id at the head"
     [[ -z "$fu_rel" ]] || git show "$head_sha:$fu_rel" >"$facts/followup.md"
     [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$notes_rel")" ]] || problem "the branch does not change its PR notes $notes_rel (the PR title names $id)"
-    # What the jobs holding secrets run (lib/merge_reach.py), on main's tree
-    # and the head's: a fix PR may change none of it, even a file a story PR
+    # What the jobs holding secrets run (lib/merge_reach.py), on main's tree,
+    # the head's and the merged one: a fix PR may change none of it, even a file a story PR
     # brought into reach that FIX_ALLOWED_EXCEPT doesn't name yet. The trees
     # are read as data (lib/merge_tree.sh); nothing in them runs.
     : >"$facts/reached"
     : >"$facts/reach-problems"
-    for tree in "$base_tip" "$head_sha"; do
+    for tree in "$base_tip" "$head_sha" ${merged:+"$merged"}; do
         tdir="$work/tree-${tree:0:12}"
         rm -rf "$tdir"
         write_tree "$tree" "$tdir" || refuse "cannot read the tree of ${tree:0:7}"
@@ -250,7 +265,12 @@ while read -r mc first rest; do
     for p in $rest; do
         if ! git merge-base --is-ancestor "$p" "$base_tip"; then
             foreign+=("$p")
-        elif [[ "$(git rev-parse "$mc^{tree}")" == "$(git rev-parse "$first^{tree}")" ]] && ! git merge-base --is-ancestor "$p" "$first"; then
+            continue
+        fi
+        for t in "$mc" "$first"; do
+            git rev-parse "$t^{tree}" >"$work/tree-$t" 2>"$work/err" || refuse "cannot read merge commit ${mc:0:7}: $(cat "$work/err")"
+        done
+        if cmp -s "$work/tree-$mc" "$work/tree-$first" && ! git merge-base --is-ancestor "$p" "$first"; then
             # A merge of a main commit that took nothing from it: the
             # `-s ours` catch-up past a base's squash. The branch carries a
             # base PR's commits, even when it has no foreign parent.
@@ -275,6 +295,15 @@ done
 # copied from main by a branch that never merged it (FU-872).
 read_file "$merge_base" "$notes_rel" "$facts/main-notes.md" || true
 read_file "$base_tip" "$notes_rel" "$facts/main-tip-notes.md" || true
+# The notes at every commit of main that changed them, oldest first: rounds that
+# came with one commit landed as one PR (FU-946).
+mkdir -p "$facts/main-notes-log"
+walk "$work/walk" --reverse --first-parent "$base_tip" -- "$notes_rel"
+n=0
+while read -r c; do
+    read_file "$c" "$notes_rel" "$(printf '%s/main-notes-log/%05d' "$facts" "$n")" || true
+    n=$((n + 1))
+done <"$work/walk"
 
 # The PR's own commits (none of the merged bases'), oldest first, and the
 # one that added the latest Code review APPROVE, with its verdict line.
@@ -367,9 +396,13 @@ else
 fi
 
 # Commits oldest first. A merge commit is fine only when it brings in main,
-# and it is judged like any other commit by what it adds itself: the paths
-# whose merged content differs from every parent (`--cc`: content staged
-# into the merge and conflict resolutions). A clean merge of main adds none.
+# and it is judged like any other commit by what it adds itself: every path
+# where it differs from the merge git makes of the same two parents by itself
+# (FU-946). So git's own merge adds none, even when it combined both sides'
+# edits to one file, and any other content does: a hand edit, a conflict
+# resolved either way, a change of main's left out. A caught-up stacked PR
+# keeps the `--cc` list (paths that differ from every parent): its catch-up
+# merges differ by design, and its whole content was compared above.
 n=0
 walk "$work/walk" --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}"
 while read -r sha parents; do
@@ -387,7 +420,18 @@ while read -r sha parents; do
         for p in "${ps[@]:1}"; do
             git merge-base --is-ancestor "$p" "$base_tip" || ((stacked_ok)) || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
         done
-        git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
+        if ((stacked_ok)); then
+            git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
+        elif ((${#ps[@]} > 2)); then
+            problem "merge commit ${sha:0:7} has ${#ps[@]} parents; merge main on its own"
+            : >"$d/files"
+        else
+            # Exit 1 is a conflict: the tree then holds the conflict marks, so
+            # each such file differs from what was committed.
+            made="$(git merge-tree --write-tree "${ps[0]}" "${ps[1]}" 2>"$work/err")" && rc=0 || rc=$?
+            ((rc <= 1)) || refuse "git can't redo merge commit ${sha:0:7}: $(cat "$work/err")"
+            git diff --no-renames --name-only -z "$(head -n1 <<<"$made")" "$sha^{tree}" >"$d/files"
+        fi
     else
         git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"
     fi

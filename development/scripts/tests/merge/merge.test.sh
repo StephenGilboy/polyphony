@@ -917,7 +917,8 @@ given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_me
         put "$path" "changed"
     done
     commit_all "fix(FU-801): source, tests and assets"
-    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    put_fix_notes "### Round 1: APPROVE (2026-12-19, head abc1234)
+### Round 2: APPROVE (2026-12-19, head abc1235)"
     commit_all "docs(FU-801): round 2"
     given "a reviewed fix PR changing only allowed paths, its follow-up and its notes"
     fix_dry
@@ -1053,6 +1054,123 @@ security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reac
     fix_dry
     then_ "no fix PR merges until it can"
     expect_refused "can't be followed, so no fix PR merges until it can" "bare import 'lodash'"
+}
+
+# moved_by_main <world> <old path> <new path> [deploy script]: a fix PR edits
+# <old path>, and before it merges main moves that file to <new path>, with
+# that deploy script when one is given.
+moved_by_main() {
+    new_world "$1"
+    put_followup open
+    put "$2" "$(printf 'export const line%s = 1;\n' 1 2 3 4 5 6 7 8)"
+    commit_all "feat: the file"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$2" "$(printf 'export const line%s = 1;\n' 1 2 3 4 5 6 7; echo 'export const line8 = 2;')"
+    commit_all "fix(FU-801): change the file"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    mkdir -p "$(dirname "$3")"
+    g rm -q --cached "$2"
+    mv "$2" "$3"
+    [[ -z "${4:-}" ]] || put development/scripts/deploy/lib/cli.mjs "$4"
+    commit_all "refactor: move the file"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+}
+
+security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too() {
+    moved_by_main moved-reach edge/workers/demo/src/domain/a.ts edge/workers/demo/src/deploy/helper.ts \
+        'import { line1 } from "../../../../edge/workers/demo/src/deploy/helper.ts";'
+    given "a reviewed fix PR that edits a file which main has since moved to a path the deploy job imports"
+    fix_dry
+    then_ "the edit would land at the new path, so it is refused"
+    expect_refused 'may not change what the jobs that hold secrets run' 'edge/workers/demo/src/deploy/helper.ts'
+
+    moved_by_main moved-owner edge/workers/demo/src/domain/a.ts development/scripts/deploy/lib/a.ts
+    given "the same, moved to an owner path"
+    fix_dry
+    then_ "it needs the Owner"
+    expect_refused 'changes an owner path' 'development/scripts/deploy/lib/a.ts'
+
+    moved_by_main moved-open edge/workers/demo/src/domain/a.ts edge/workers/demo/src/domain/b.ts
+    given "the same, moved to a path a fix PR may change"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+security_given_main_starts_to_build_a_crate_a_fix_pr_adds_a_file_to_when_it_is_merged_then_it_is_refused() {
+    new_world merged-reach
+    put_followup open
+    put crates/demo/Cargo.toml '[package]'
+    put crates/demo/src/lib.rs 'pub fn f() {}'
+    commit_all "feat: a crate no deploy job builds"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put crates/demo/src/extra.rs 'pub fn g() {}'
+    commit_all "fix(FU-801): a new file in the crate"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    put development/scripts/infra/x.sh 'cargo run --package demo'
+    commit_all "feat: the deploy builds the crate"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+    given "a new file in a crate that main has since started to build in the deploy job, so neither side has both"
+    fix_dry
+    then_ "the tree after the merge has both, and it is refused"
+    expect_refused 'may not change what the jobs that hold secrets run' 'crates/demo/src/extra.rs'
+}
+
+given_a_branch_that_conflicts_with_main_when_it_is_judged_then_it_is_refused() {
+    new_world conflict
+    put_followup open
+    put "$FIX_CODE" "a"
+    commit_all "chore: the follow-up"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    put "$FIX_CODE" "c"
+    commit_all "feat: another change to the same line"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+    given "a reviewed fix PR and main that changed the same line"
+    fix_dry
+    then_ "nothing can say what the merge changes, so it is refused"
+    expect_refused 'does not merge into main without a conflict'
+}
+
+security_given_a_fix_pr_that_adds_git_attributes_when_it_is_merged_then_it_is_refused() {
+    new_world fix-attributes
+    put_followup open
+    commit_all "chore: the follow-up"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    put edge/workers/demo/src/domain/.gitattributes "*.ts ident"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "a reviewed fix PR that also says how git checks out a source folder"
+    fix_dry
+    then_ "it is refused, naming the file"
+    expect_refused 'a fix PR may change only source' 'edge/workers/demo/src/domain/.gitattributes'
 }
 
 security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused() {
@@ -1231,6 +1349,58 @@ given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then
     expect_refused 'no story file for FU-0801'
 }
 
+# ------------------------------ a merge of main keeps main's changes (FU-946)
+
+# main_moves_on <world>: a reviewed branch, and main since changed src/a.txt.
+main_moves_on() {
+    new_world "$1"
+    put src/a.txt "$(seq 9)"
+    commit_all "nine lines"
+    g push -q origin main 2>/dev/null
+    good_branch
+    [[ -z "${2:-}" ]] || g reset -q --hard HEAD~1
+    [[ -z "${2:-}" ]] || { put src/a.txt "$(seq 9 | sed "$2")"; commit_all "feat(TST-0001): more"; step_notes; }
+    g checkout -q main
+    put src/a.txt "$(seq 9 | sed 's/^9$/nine/')"
+    put other/o.txt "main's"
+    commit_all "main moves on"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+}
+
+security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused() {
+    local side
+    main_moves_on keeps_main
+    g merge -q --no-commit main
+    g checkout HEAD -- src/a.txt
+    commit_all "Merge main"
+    given "a merge of main after the Code review APPROVE that lacks one of main's changes"
+    dry
+    then_ "the file counts as changed after the review"
+    expect_refused 'changes src/a\.txt after the Code review APPROVE'
+
+    for side in ours theirs; do
+        main_moves_on "resolved_$side" 's/^9$/neun/'
+        g merge -q --no-commit main >/dev/null 2>&1 || true
+        g checkout -q "--$side" -- src/a.txt
+        commit_all "Merge main"
+        given "a conflict with main resolved by taking one side whole ($side)"
+        dry
+        then_ "it counts as changed after the review too"
+        expect_refused 'changes src/a\.txt after the Code review APPROVE'
+    done
+}
+
+given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes() {
+    main_moves_on own_merge 's/^1$/one/'
+    g merge -q --no-edit main
+    [[ "$(git show HEAD:src/a.txt | sed -n '1p;9p' | paste -sd' ')" == "one nine" ]] || fail "the merge does not hold both sides"
+    given "a merge of main that git made by itself, combining both sides' edits to one file"
+    dry
+    then_ "it adds nothing of its own, and passes"
+    expect_rc 0
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -1279,6 +1449,10 @@ scenarios=(
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
+    security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too
+    security_given_a_fix_pr_that_adds_git_attributes_when_it_is_merged_then_it_is_refused
+    security_given_main_starts_to_build_a_crate_a_fix_pr_adds_a_file_to_when_it_is_merged_then_it_is_refused
+    given_a_branch_that_conflicts_with_main_when_it_is_judged_then_it_is_refused
     security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
@@ -1286,6 +1460,8 @@ scenarios=(
     security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused
     given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused
+    security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused
+    given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"
