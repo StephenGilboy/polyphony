@@ -240,7 +240,8 @@ MODEL_TIERS = ("mid", "top")
 # What a story's `status:` may say (FU-780). done: its last PR is
 # merged and every check it asks for after the deploy is recorded. A story with
 # no status isn't finished, so forgetting it shows too little, never too much.
-STATUSES = ("done", "withdrawn")
+# Parked: the Owner put it off, so nobody starts it until the field goes.
+STATUSES = ("done", "parked", "withdrawn")
 # D-31's contexts, Contact (D-90), Publishing (D-110), Library (D-343), Platform, and Motif (D-35). A constant, not read from
 # D-31's table: check_contexts_table makes a decision edit fail loudly.
 ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Contact", "Publishing", "Library", "Site", "Platform", "Motif")
@@ -818,9 +819,9 @@ def render_table(stories: list[Story], planned: frozenset[str], open_oqs: frozen
         deps = [d if d in by_id else f"{d} (not yet written)" for d in s.depends_on]
         start = _and(deps) + " merged" if deps else "now"
         for q in s.blocked_by_oq:
-            if q in open_oqs and s.status not in STATUSES:
+            if q in open_oqs and s.status not in ("done", "withdrawn"):
                 start += f"; {q} open"
-        done = {"done": "yes", "withdrawn": "withdrawn"}.get(s.status, "no")
+        done = {"done": "yes", "parked": "parked", "withdrawn": "withdrawn"}.get(s.status, "no")
         wave = "unplaced" if s.wave is None else str(s.wave)
         rows.append(f"| {wave} | {cell.replace('|', chr(92) + '|')} | {start} | {done} |")
     later = sorted(planned - set(by_id), key=lambda i: (i.split("-")[0], int(i.split("-")[1])))
