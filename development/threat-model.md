@@ -2,7 +2,7 @@
 
 Last research refresh: 2026-12-15 (FER-0006 security review, `development/security/reviews/FER-0006.md`; see `development/security/research-log.md`, D-42).
 
-One page. What we protect, from whom, and where trust changes hands. Every attacker scenario in a story (D-35) should trace to a boundary here; `development/review/abuse-cases.md` lists the attack families to walk at each one. Update this page in the same PR as any change that adds or moves a boundary.
+One page. What we protect, from whom, and where trust changes hands. Every attacker scenario in a story (D-35) should trace to a boundary here; `development/review/abuse-cases.md` lists the attack families to walk at each one. Update this page in the same PR as any change that adds or moves a boundary. `development/threat-proofs.toml` names the tests and settings that prove each boundary's guards, and the backlog lint fails when one is gone (PLAT-0024).
 
 ## Assets
 
