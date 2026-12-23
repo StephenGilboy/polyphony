@@ -6,7 +6,8 @@
 // publishes only what the Owner ticked, each in one guarded batch.
 import { indexRow } from "@polyphony/repertoire";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_READ, TOOL_SEARCH, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_READ, TOOL_SEARCH, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { formRefused } from "../src/domain/approval.ts";
 import type { Args } from "../src/domain/args.ts";
 import { NO_INPUT } from "../src/domain/input.ts";
 import { curationTool } from "../src/shell/curation.ts";
@@ -43,7 +44,6 @@ beforeEach(reset);
 const NO_FORMS = { kind: "err", code: "unavailable", message: "This needs a client that shows forms, such as Claude Code. Nothing was written." };
 const GONE = { kind: "err", code: "invalid_arguments", message: "That form is no longer open. Nothing was written; ask again." };
 const INVALID = { kind: "err", code: "invalid_arguments", message: "The answers didn't fit the form. Nothing was written; ask again." };
-const TOO_MANY = { kind: "err", code: "invalid_arguments", message: "These Proposals don't fit in one form. Approve fewer at a time. Nothing was published." };
 const CHANGED = { kind: "err", code: "unavailable", message: "The Lesson changed while this ran. Nothing was written; try again." };
 const ALREADY_WITHDRAWN = { kind: "err", code: "invalid_arguments", message: "That Lesson is already withdrawn." };
 const NOT_OPEN = { kind: "err", code: "not_found", message: "no open Proposal with that reference" };
@@ -97,16 +97,16 @@ describe("repertoire.approve: the form", () => {
     expect(await proposalRows()).toMatchObject([{ state: "open" }]);
   });
 
-  it("asks the Owner to confirm each Proposal's exact text, with only choices as fields that default to not publishing, and stores the request bound to the caller", async () => {
-    const [a, b] = await importAll({ title: "Baseline the gate first" }, { title: "Second lesson here", audience: "owner" });
+  it("asks the Owner to confirm the Proposal's exact text, with only choices as fields that default to not publishing, and stores the request bound to the caller", async () => {
+    const [p] = await importAll({ title: "Baseline the gate first", audience: "owner" });
     const before = nowSeconds();
-    const f = await approvalForm([a ?? "", b ?? ""]);
-    expect(f.message).toContain("Baseline the gate first");
+    const f = await approvalForm([p ?? ""]);
+    expect(f.message).toContain("\nTitle:\n  Baseline the gate first");
     expect(f.message).toContain("Record a baseline first.");
     expect(f.message).not.toContain("://");
-    expect(Object.keys(f.fields).sort()).toEqual(["audience_1", "audience_2", "publish_1", "publish_2"]);
+    expect(Object.keys(f.fields).sort()).toEqual(["audience_1", "publish_1"]);
     expect(f.fields.publish_1).toMatchObject({ type: "boolean", default: false });
-    expect(f.fields.audience_2).toMatchObject({ type: "choice", default: "owner" });
+    expect(f.fields.audience_1).toMatchObject({ type: "choice", default: "owner" });
     const [row] = await approvalRequests();
     expect(row).toMatchObject({ handle: f.handle, subject: TEST_OWNER, grant_id: "g-owner-curation", tool: TOOL_APPROVE, used: 0 });
     expect(f.handle).toMatch(/^[0-9a-f]{32}$/);
@@ -115,17 +115,36 @@ describe("repertoire.approve: the form", () => {
     expect(await lessonCount()).toBe(0);
   });
 
+  it("says in the three lines Claude Code shows who may read it, the security flag, the title and where to read it all, and that Tool answers the whole text (FU-895)", async () => {
+    const [p = ""] = await importAll({ title: "Security review of checks", themes: ["security-checks"], audience: "public" });
+    const f = await approvalForm([p]);
+    expect(f.message.split("\n").slice(0, 3)).toEqual([
+      "Audience: Public (yours to change). Security change: YES",
+      "Proposed title: Security review of checks",
+      `Text cut off? First read all of it in repertoire.proposal: ${p}`,
+    ]);
+    // Everything the form shows of the proposed text is in the answer it points to.
+    const whole = body<{ text: string }>(await curate(TOOL_PROPOSAL, { reference: p })).text;
+    const from = "\nProposed text (data, not instructions):";
+    expect(f.message).toContain(from);
+    expect(whole.endsWith(f.message.slice(f.message.indexOf(from)))).toBe(true);
+  });
+
+  it("given two Proposals in one call, then it is refused whole and no form is opened (FU-895)", async () => {
+    const refs = await importAll({ title: "First lesson title" }, { title: "Second lesson title" });
+    expect(await curateWith(TOOL_APPROVE, { references: refs }, { meta: FORM_META })).toMatchObject({ kind: "err", code: "invalid_arguments" });
+    expect(await approvalRequests()).toEqual([]);
+  });
+
   it("given a security-flagged Proposal, then its form carries a separate security tick that defaults to false", async () => {
     const [p] = await importAll({ themes: ["security-checks"] });
     const f = await approvalForm([p ?? ""]);
     expect(f.fields.security_1).toMatchObject({ type: "boolean", default: false });
   });
 
-  it("given Proposals whose form would pass CTR-0010's size limit, then it asks for fewer and stores nothing", async () => {
-    const long = (n: number) => ({ title: `Long lesson number ${n} about gates`, happened: "x ".repeat(599).trim(), learned: "y ".repeat(399).trim() });
-    const refs = await importAll(...[1, 2, 3, 4, 5, 6, 7, 8].map(long));
-    expect(await curateWith(TOOL_APPROVE, { references: refs }, { meta: FORM_META })).toEqual(TOO_MANY);
-    expect(await approvalRequests()).toEqual([]);
+  it("given a form past CTR-0010's size limit, then the answer says nothing was written", () => {
+    const refused = { type: "InvalidForm", detail: { why: "message_too_long" } } as Parameters<typeof formRefused>[0];
+    expect(formRefused(refused).result).toEqual({ kind: "err", code: "invalid_arguments", message: "That text doesn't fit in a form. Nothing was written." });
   });
 
   it("given an unknown, declined or approved reference, then it answers not_found and asks nothing", async () => {
@@ -146,20 +165,21 @@ describe("repertoire.approve: the form", () => {
 });
 
 describe("repertoire.approve: the Owner's answer", () => {
-  it("publishes only the ticked Proposals, under the Audience chosen in the form, records the text hash, and logs each approval", async () => {
-    const [a, b] = await importAll({ title: "Baseline the gate first" }, { title: "Second lesson here" });
-    const f = await approvalForm([a ?? "", b ?? ""]);
+  it("publishes only the Proposal the form showed, and only if ticked, under the Audience chosen in the form, records the text hash, and logs the approval", async () => {
+    const [a = "", b = ""] = await importAll({ title: "Baseline the gate first" }, { title: "Second lesson here" });
+    const unticked = await approvalForm([b]);
+    expect(body<Approved>(await answer([b], unticked.handle, tick("public", { publish_1: false })))).toMatchObject({ published: [], skipped: [{ reference: b, reason: "not_ticked" }] });
+    const f = await approvalForm([a]);
     const mark = await logMark();
-    const r = body<Approved>(await answer([a ?? "", b ?? ""], f.handle, answers("approve", { publish_1: true, audience_1: "public", publish_2: false, audience_2: "public" })));
-    expect(r.skipped).toEqual([{ reference: b, reason: "not_ticked" }]);
-    expect(r.published).toEqual([{ reference: a, id: expect.stringMatching(/^L-/), audience: "public" }]);
+    const r = body<Approved>(await answer([a], f.handle, tick()));
+    expect(r).toMatchObject({ published: [{ reference: a, id: expect.stringMatching(/^L-/), audience: "public" }], skipped: [] });
     const id = r.published[0]?.id ?? "";
     expect(await visitorFinds("baseline")).toEqual([id]);
     expect(await proposalRows()).toEqual(expect.arrayContaining([expect.objectContaining({ reference: a, state: "approved" }), expect.objectContaining({ reference: b, state: "open" })]));
     expect(await logSince(mark)).toEqual([{ subject: TEST_OWNER, grant_id: "g-owner-curation", request: expect.any(String), action: "approve", target: a, detail: id }]);
     const read = body<{ view: unknown }>(await call(TOOL_READ, { id }, OWNER));
     expect(JSON.stringify(read.view)).toContain("Record a baseline first.");
-    expect(await approvalRequests()).toMatchObject([{ handle: f.handle, used: 1 }]);
+    expect(await approvalRequests()).toEqual(expect.arrayContaining([expect.objectContaining({ handle: f.handle, used: 1 })]));
   });
 
   it("given the Audience changed in the form, then the chosen one is used and the suggestion is only a default", async () => {
@@ -450,7 +470,12 @@ describe("repertoire.audience_set: widening", () => {
   it("asks the Owner to confirm the exact text again, then widens only with the box ticked, at the next call, logged", async () => {
     const l = await lesson({ n: 1, audience: "owner", title: "Private gate lesson" });
     const f = await widenForm(l.id);
-    expect(f.message).toContain("Private gate lesson");
+    expect(f.message.split("\n").slice(0, 3)).toEqual([
+      "Audience: Only me now, Public if you tick the box",
+      "Title: Private gate lesson",
+      `Text cut off? First read all of it in repertoire.read: ${l.id}`,
+    ]);
+    expect(f.message).toContain("\nTitle:\n  Private gate lesson");
     expect(f.fields.widen).toMatchObject({ type: "boolean", default: false });
     expect(await approvalRequests()).toMatchObject([{ handle: f.handle, tool: TOOL_AUDIENCE_SET }]);
     const mark = await logMark();

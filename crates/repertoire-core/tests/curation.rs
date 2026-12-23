@@ -9,13 +9,11 @@
 use proptest::prelude::*;
 use repertoire_core::{
     APPROVAL_FRAMING, Audience, AudienceChange, ClientLabel, Date, DeclineReason, FlagInput,
-    FormChoice, FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal,
-    ProposalRef, Record, RepertoireConfig, Rule, StoredProposal, ThemesInUse, WIDEN_FRAMING,
-    WithdrawalReason, approval_form, audience_change, check_config, check_proposal,
-    duplicate_words, framed_proposal, index_row,
-    limits::{
-        MAX_APPROVAL_EXPIRY_MINUTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS,
-    },
+    FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal, ProposalRef,
+    Record, RepertoireConfig, Rule, StoredProposal, ThemesInUse, WIDEN_FRAMING, WithdrawalReason,
+    approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
+    index_row,
+    limits::{MAX_APPROVAL_EXPIRY_MINUTES, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS},
     link_free, publish, read_record, read_stored_proposal, rewiden, split_closest, widen_form,
     withdraw,
 };
@@ -583,22 +581,91 @@ mod form {
             .unwrap_or_else(|| unreachable!("field {name}"))
     }
 
+    /// What Claude Code shows of a form's message: its first three lines
+    /// (anthropics/claude-code issue 102766).
+    fn seen(message: &str) -> Vec<&str> {
+        message.lines().take(3).collect()
+    }
+
+    // FU-895: a client may show three lines, each cut at its width.
     #[test]
-    fn the_form_shows_each_proposals_exact_text_and_asks_only_for_choices() {
-        let a = stored_n(&sample(), 1);
-        let b = stored_n(&with("audience", json!("owner")), 2);
-        let Ok(form) = approval_form(&config(), &[&a, &b], &[], ThemesInUse::default()) else {
+    fn the_first_three_lines_say_who_may_read_it_the_flag_the_title_and_where_to_read_it_all() {
+        let form = |v: &Value| match approval_form(
+            &config(),
+            &[&stored_n(v, 1)],
+            &[],
+            ThemesInUse::default(),
+        ) {
+            Ok(form) => form.message,
+            Err(e) => unreachable!("a form: {e:?}"),
+        };
+        let reference = ProposalRef::from_random(1);
+        let hint =
+            format!("Text cut off? First read all of it in repertoire.proposal: {reference}");
+        let title = "Proposed title: Measure the gate before cutting it";
+        assert_eq!(
+            seen(&form(&sample())),
+            [
+                "Audience: Public (yours to change). Security change: no",
+                title,
+                &hint
+            ]
+        );
+        let mut both = flagged();
+        both["audience"] = json!("owner");
+        assert_eq!(
+            seen(&form(&both)),
+            [
+                "Audience: Only me (yours to change). Security change: YES",
+                title,
+                &hint
+            ]
+        );
+        // A Group isn't offered, so the line says what the form is set to.
+        let grouped = form(&with("audience", json!(group().to_string())));
+        assert!(grouped.starts_with("Audience: Only me (yours to change)."));
+        assert!(grouped.contains(&format!("\nSuggested Audience: {}", group())));
+    }
+
+    #[test]
+    fn our_own_words_in_the_first_lines_fit_a_narrow_terminal() {
+        let mut long = flagged();
+        let title = "word ".repeat(20);
+        let title = title.trim_end();
+        long["title"] = json!(title);
+        long["audience"] = json!("owner");
+        let Ok(form) = approval_form(
+            &config(),
+            &[&stored_n(&long, 1)],
+            &[],
+            ThemesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
-        assert!(form.message.starts_with(APPROVAL_FRAMING));
+        let owner = lesson(&long, Audience::Owner);
+        let Ok(Some(widen)) = widen_form(&config(), &owner, Audience::Public, &[]) else {
+            unreachable!("a widening form")
+        };
+        for message in [&form.message, &widen.message] {
+            let lines = seen(message);
+            // The title is the proposer's and may be cut; nothing after it is.
+            for line in [lines[0], lines[2]] {
+                assert!(line.chars().count() <= 72, "{line}");
+            }
+            assert!(lines[1].ends_with(title));
+        }
+    }
+
+    #[test]
+    fn the_form_shows_the_proposals_exact_text_and_asks_only_for_choices() {
+        let a = stored_n(&sample(), 1);
+        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+            unreachable!("a form")
+        };
         assert!(form.message.contains(&format!(
-            "\n\nProposal 1: {} from Claude Code, proposed 2026-12-20",
+            "\n\n{APPROVAL_FRAMING}\n\nProposal {} from Claude Code, proposed 2026-12-20\n",
             ProposalRef::from_random(1)
         )));
-        assert!(
-            form.message
-                .contains(&format!("\n\nProposal 2: {}", ProposalRef::from_random(2)))
-        );
         assert!(
             form.message
                 .contains("\nTitle:\n  Measure the gate before cutting it")
@@ -614,38 +681,25 @@ mod form {
             .iter()
             .map(|(k, _)| k.as_str())
             .collect();
-        assert_eq!(
-            names,
-            ["publish_1", "audience_1", "publish_2", "audience_2"]
-        );
+        assert_eq!(names, ["publish_1", "audience_1"]);
         assert_eq!(form.requested_schema.required, names);
-        for (_, f) in form.requested_schema.properties.fields() {
-            match f {
-                FormField::Boolean { .. } => {}
-                FormField::String { options, .. } => {
-                    let choice = |value: &str, title: &str| FormChoice {
-                        value: value.to_owned(),
-                        title: title.to_owned(),
-                    };
-                    assert_eq!(
-                        options,
-                        &[choice("public", "Public"), choice("owner", "Only me")]
-                    );
-                }
-            }
-        }
         // The suggested Audience is only a default.
-        assert!(
-            matches!(field(&form, "audience_1"), FormField::String { default, .. } if default == "public")
-        );
-        assert!(
-            matches!(field(&form, "audience_2"), FormField::String { default, .. } if default == "owner")
-        );
         let schema = serde_json::to_value(&form.requested_schema).unwrap_or_default();
         assert_eq!(schema["type"], json!("object"));
         assert_eq!(
+            schema["properties"]["publish_1"],
+            json!({"type": "boolean", "title": format!("Publish Proposal {}", ProposalRef::from_random(1)), "default": false})
+        );
+        assert_eq!(
             schema["properties"]["audience_1"],
-            json!({"type": "string", "title": "Who may read Proposal 1 once published", "oneOf": [{"const": "public", "title": "Public"}, {"const": "owner", "title": "Only me"}], "default": "public"})
+            json!({"type": "string", "title": "Who may read it once published", "oneOf": [{"const": "public", "title": "Public"}, {"const": "owner", "title": "Only me"}], "default": "public"})
+        );
+        let b = stored_n(&with("audience", json!("owner")), 2);
+        let Ok(form) = approval_form(&config(), &[&b], &[], ThemesInUse::default()) else {
+            unreachable!("a form")
+        };
+        assert!(
+            matches!(field(&form, "audience_1"), FormField::String { default, .. } if default == "owner")
         );
     }
 
@@ -751,36 +805,15 @@ mod form {
     }
 
     #[test]
-    fn a_form_holds_one_to_ten_proposals_each_once() {
-        assert_eq!(
-            approval_form(&config(), &[], &[], ThemesInUse::default()),
-            Err(Rule::TooFew.into())
-        );
-        let many: Vec<StoredProposal> = (0..=MAX_FORM_PROPOSALS as u64)
-            .map(|n| stored_n(&sample(), n))
-            .collect();
-        let refs: Vec<&StoredProposal> = many.iter().collect();
-        assert_eq!(
-            approval_form(&config(), &refs, &[], ThemesInUse::default()),
-            Err(Rule::TooMany.into())
-        );
-        assert!(
-            approval_form(
-                &config(),
-                &refs[..MAX_FORM_PROPOSALS],
-                &[],
-                ThemesInUse::default()
-            )
-            .is_ok()
-        );
-        let a = stored_n(&sample(), 1);
-        assert_eq!(
-            approval_form(&config(), &[&a, &a], &[], ThemesInUse::default()),
-            Err(FormRefusal {
-                index: Some(1),
-                rule: Rule::DuplicateEntry
-            })
-        );
+    fn a_form_holds_exactly_one_proposal() {
+        let form = |list: &[&StoredProposal]| {
+            approval_form(&config(), list, &[], ThemesInUse::default()).map(|_| ())
+        };
+        let (a, b) = (stored_n(&sample(), 1), stored_n(&sample(), 2));
+        assert_eq!(form(&[]), Err(Rule::TooFew.into()));
+        assert_eq!(form(&[&a]), Ok(()));
+        assert_eq!(form(&[&a, &b]), Err(Rule::TooMany.into()));
+        assert_eq!(form(&[&a, &a]), Err(Rule::TooMany.into()));
     }
 
     #[test]
@@ -789,7 +822,18 @@ mod form {
         let Ok(Some(form)) = widen_form(&config(), &owner, Audience::Public, &[]) else {
             unreachable!("a widening form")
         };
-        assert!(form.message.starts_with(WIDEN_FRAMING));
+        assert_eq!(
+            seen(&form.message),
+            [
+                "Audience: Only me now, Public if you tick the box",
+                "Title: Measure the gate before cutting it",
+                &format!(
+                    "Text cut off? First read all of it in repertoire.read: {}",
+                    owner.id()
+                )
+            ]
+        );
+        assert!(form.message.contains(&format!("\n\n{WIDEN_FRAMING}\n\n")));
         assert!(
             form.message
                 .contains("\nTitle:\n  Measure the gate before cutting it")
@@ -860,23 +904,12 @@ mod form {
         }
     }
 
-    /// A form for three Proposals, the middle one `odd`, else `sample()`.
-    fn form_with_middle(odd: &Value) -> Result<repertoire_core::ApprovalForm, FormRefusal> {
-        let all = [
-            stored_n(&sample(), 1),
-            stored_n(odd, 2),
-            stored_n(&sample(), 3),
-        ];
-        approval_form(
-            &config(),
-            &[&all[0], &all[1], &all[2]],
-            &[],
-            ThemesInUse::default(),
-        )
+    fn form_of(odd: &Value) -> Result<repertoire_core::ApprovalForm, FormRefusal> {
+        approval_form(&config(), &[&stored_n(odd, 2)], &[], ThemesInUse::default())
     }
 
-    const REFUSED_MIDDLE: Result<(), FormRefusal> = Err(FormRefusal {
-        index: Some(1),
+    const REFUSED: Result<(), FormRefusal> = Err(FormRefusal {
+        index: Some(0),
         rule: Rule::LinkOutsideEvidence,
     });
 
@@ -890,7 +923,7 @@ mod form {
             "https://github.com/x?u=data:text/html",
         ] {
             let odd = with("evidence", json!([{"link": link}]));
-            assert_eq!(form_with_middle(&odd).map(|_| ()), REFUSED_MIDDLE, "{link}");
+            assert_eq!(form_of(&odd).map(|_| ()), REFUSED, "{link}");
         }
     }
 
@@ -901,7 +934,7 @@ mod form {
             "Escalate via MAILTO:ops@example",
         ] {
             let odd = with("what_happened", json!(text));
-            assert_eq!(form_with_middle(&odd).map(|_| ()), REFUSED_MIDDLE, "{text}");
+            assert_eq!(form_of(&odd).map(|_| ()), REFUSED, "{text}");
         }
     }
 
@@ -913,7 +946,7 @@ mod form {
             "The metadata:x field and the profile: y page.",
         ] {
             let odd = with("what_happened", json!(text));
-            let form = form_with_middle(&odd);
+            let form = form_of(&odd);
             assert!(form.is_ok(), "{text}: {form:?}");
         }
     }
@@ -938,26 +971,22 @@ mod form {
         fn no_form_message_holds_a_scheme_and_every_choice_defaults_to_false(
             path in "[a-z0-9/]{0,40}",
             themes in prop::sample::subsequence(vec!["ci", "merging", "security-checks", "testing"], 1..=3),
-            n in 1usize..=4,
         ) {
             let mut v = with("evidence", json!([{"link": format!("https://github.com/{path}")}, {"link": "https://example.org/x?y=1#z"}]));
             v["themes"] = json!(themes);
             let Ok(p) = check_proposal(v.to_string().as_bytes(), &config(), &NetInput::default()) else {
                 return Ok(());
             };
-            let all: Vec<StoredProposal> = (0..n as u64)
-                .map(|i| StoredProposal::new(
-                    p.clone(),
-                    ProposalRef::from_random(i),
-                    ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
-                    date("2026-12-20"),
-                ))
-                .collect();
-            let refs: Vec<&StoredProposal> = all.iter().collect();
-            let form = approval_form(&config(), &refs, &[], ThemesInUse::default());
+            let stored = StoredProposal::new(
+                p,
+                ProposalRef::from_random(1),
+                ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
+                date("2026-12-20"),
+            );
+            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default());
             prop_assert!(form.is_ok());
             let form = form.unwrap_or_else(|_| unreachable!());
-            prop_assert!(form.message.starts_with(APPROVAL_FRAMING));
+            prop_assert!(form.message.starts_with("Audience: "));
             prop_assert!(!form.message.contains("://"));
             prop_assert!(!form.message.contains("www."));
             for (name, f) in form.requested_schema.properties.fields() {
