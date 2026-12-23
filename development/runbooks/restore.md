@@ -69,7 +69,7 @@ It names every component with a problem, not only the first. The table above say
 
 A failed night never removes an older copy of that component.
 
-**After the recovery keys are replaced** (OPS-0010, D-437), staging has no usable copy until the next nightly run, because copies signed under the older root aren't accepted. The checks may say so once; it is expected. The older copies stay in the bucket, open only with the Owner's older staging key, and go within 90 days by themselves.
+**Staging's copies from before 2026-12-23's key replacement** (OPS-0010, D-437) aren't accepted, because they are signed under the older root. They stay in the bucket, open only with the Owner's older staging key, and go within 90 days by themselves.
 
 ## Opening a copy by hand
 
