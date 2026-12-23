@@ -18,7 +18,7 @@ export class AntiphonMotif extends WorkerEntrypoint<Env> {
    * the claims cover them (D-409).
    */
   async call(signedClaims: string, tool: string, argsJson: string, metaJson?: string | null, requestState?: string | null, inputResponsesJson?: string | null): Promise<string> {
-    return handleCall(domain, this.env, signedClaims, { tool, argsJson, metaJson, requestState, inputResponsesJson });
+    return handleCall(domain, this.env, signedClaims, { tool, argsJson, metaJson, requestState, inputResponsesJson }, (work) => this.ctx.waitUntil(work));
   }
 }
 
