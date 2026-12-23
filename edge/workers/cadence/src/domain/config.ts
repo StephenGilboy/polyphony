@@ -4,6 +4,7 @@
 // every Motif also holds, Cadence's signing key, on staging the Access
 // team and application, and its MCP server name (D-367). Problems are named, never valued. Counterpoint
 // still judges the keys themselves when the shell builds them.
+import { type AccessFacts, readAccessFacts } from "@polyphony/counterpoint";
 
 export type Environment = "local" | "staging" | "production";
 
@@ -11,8 +12,6 @@ export type KeyEntry = { readonly kid: string; readonly publicKey: Uint8Array };
 
 /** Cadence's private signing key: exactly kty OKP, crv Ed25519, kid, x and d. */
 export type SigningJwk = { readonly kty: "OKP"; readonly crv: "Ed25519"; readonly kid: string; readonly x: string; readonly d: string };
-
-export type AccessFacts = { readonly teamDomain: string; readonly aud: string };
 
 export type CadenceConfig = {
   readonly environment: Environment;
@@ -54,8 +53,6 @@ export type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok
 const KID_RE = /^[a-z0-9-]{1,32}$/;
 const KEY_MEMBERS = new Set(["kty", "crv", "kid", "x"]);
 const SIGNING_MEMBERS = ["crv", "d", "kid", "kty", "x"];
-const TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
 /** The name the deploy's check allows (development/scripts/environments/lib/rules.mjs, mcpServerNameProblem). */
 const SERVER_NAME_RE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
 /** Local has no deploy config; its name says so. */
@@ -174,15 +171,6 @@ export function parseSigningKey(text: unknown): Parsed<SigningJwk> {
   return { ok: true, value: { kty: "OKP", crv: "Ed25519", kid: kid as string, x: x as string, d: d as string } };
 }
 
-/** The Access team (its issuer, `https://<team>.cloudflareaccess.com`) and the application's audience tag. */
-export function parseAccess(team: unknown, aud: unknown): Parsed<AccessFacts> {
-  const t = setting(team);
-  if (t === undefined || !TEAM_RE.test(t)) return { ok: false, problem: "missing-access-team" };
-  const a = setting(aud);
-  if (a === undefined || !AUD_RE.test(a)) return { ok: false, problem: "missing-access-aud" };
-  return { ok: true, value: { teamDomain: t, aud: a } };
-}
-
 /** What Cadence reads from its environment. */
 export type ConfigVars = {
   readonly POLYPHONY_ENVIRONMENT?: unknown;
@@ -213,7 +201,7 @@ export function parseConfig(vars: ConfigVars): Parsed<CadenceConfig> {
   if (!signingKey.ok) return signingKey;
   let access: AccessFacts | null = null;
   if (environment.value === "staging") {
-    const a = parseAccess(vars.ACCESS_TEAM_DOMAIN, vars.ACCESS_AUD);
+    const a = readAccessFacts(vars.ACCESS_TEAM_DOMAIN, vars.ACCESS_AUD);
     if (!a.ok) return a;
     access = a.value;
   }

@@ -3,10 +3,11 @@
 // testkit's synthetic Access team and keys (tests only). Only CI's own
 // service token reads, once; everyone else gets the same 403.
 import { env } from "cloudflare:workers";
+import { CERTS_REFETCH_MS } from "@polyphony/access-gate";
 import { TEST_ACCESS_AUD, TEST_ACCESS_CLIENT_ID, TEST_ACCESS_TEAM, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type CaptureEnv, createCapture } from "../../src/index.ts";
-import { CERTS_REFETCH_MS, MAX_TAKE_BODY_BYTES, RETENTION_MS } from "../../src/domain/limits.ts";
+import { MAX_TAKE_BODY_BYTES, RETENTION_MS } from "../../src/domain/limits.ts";
 import { TAKE_PATH } from "../../src/domain/reader.ts";
 import { type CaptureStoreNamespace, captureStore } from "../../src/shell/store.ts";
 import { HOST, SIGN_IN } from "../fixtures/mail.ts";

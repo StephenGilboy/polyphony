@@ -41,6 +41,7 @@
 //      (CAD-0013, D-404).
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
+import { type FetchCerts, accessGate, fetchTeamCerts } from "@polyphony/access-gate";
 import { type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
@@ -55,7 +56,6 @@ import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/re
 import { elicitationOffer } from "../domain/elicitation/offer.ts";
 import { GENERIC_FAILURE } from "../domain/result.ts";
 import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
-import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
 import type { TokenAuthority } from "./authority.ts";
 import { keysFor } from "./keys.ts";
 import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog } from "./log.ts";
