@@ -38,11 +38,13 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 
 ### Reviewed, waiting for Stephen's choice
 
-Nothing here starts, and no plan for its builds is written, until Stephen has chosen.
+Nothing here starts until Stephen has chosen.
 
 | Story | Reviewed | From | Decisions, follow-ups | The choice | Checked at |
 | --- | --- | --- | --- | --- | --- |
 | FER-0011 Passkeys for Owner steps: the study, with FER-0015 and FER-0016 proposed | round 3 | #518 | D-410, FU-904, FU-905 | passkey first and then authenticator codes off, a passkey beside codes, or codes only | 5302f9dd |
+| FER-0017 The Owner can give an app exactly the agents' Scopes | round 3 | #531 | none claimed yet; the plan names one to claim when it comes off | what the approval page has selected when it opens: nothing (A), yes (B) or no (C) | 5302f9dd |
+| FER-0018 Every app the Owner connects waits for a code: **not ready to build** | round 3 | #531 | OQ-25 | yes or no to OQ-25 | 5302f9dd |
 
 ### Reviewed as an epic, each story still to be planned
 
@@ -61,7 +63,7 @@ Nothing here starts, and no plan for its builds is written, until Stephen has ch
 - **INFRA-0009 and TON-0006** share one commit, and so do **OVT-0014 and PLAT-0024** with the notes on FU-839 to FU-843. To take one alone, take its own files from the commit (its plan, story, decision and epic row).
 - **OPS-0008 and #504** both change ANT-0004 and FUG-0006. The shelf holds both changes; whichever comes off second will show a small conflict there. Keep both.
 - **OVT-0014 and OPS-0008** both correct boundary B17 in the threat model, and **PLAT-0024** edits the same file. The later build adapts.
-- **REP-0008** calls the Fermata story it needs FER-0017. #528 uses that number for something else, and its FER-0018 changes the same consent page. Settle both before #528 joins. Merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
+- **REP-0008** needs FER-0017 for its PR 2. Merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
@@ -87,3 +89,6 @@ Nothing here starts, and no plan for its builds is written, until Stephen has ch
 - **FUG-0017** (keep a published Post off the lists) has a story but no plan. It must be on production before FUG-0010's PR 4 opens the routes, and FU-935 holds that gate. It changes the same Fugue code as OVT-0002's PRs 3 and 4, so one builder at a time. **FUG-0016** (answer a Post on its page) also has no plan yet.
 - **ACC-0004** has two commits here: #520's, and one that names FUG-0010's PR 4, not its PR 5, as the PR that opens `/posts`.
 - **FER-0014** comes off before FER-0017 (#531), which builds on its pages, and before FER-0015. Its commit shows a small conflict in the FER epic page when it comes off before FER-0011, whose lines sit beside its own here. Take only FER-0014's line then.
+- **FER-0017** comes off after FER-0014 and before FER-0023 (#528), which uses the same consent page.
+- **FER-0018, if Stephen says no:** its story and plan drop out, OQ-25 closes, and `FER-0018` leaves FER-0015's `depends_on`. That dependency is there only because both edit one incident runbook. If OQ-25 stays open for long, drop it anyway, so that it doesn't hold passkeys. If Stephen says yes, FER-0023's "Connect without private features" also waits for a code, and its acceptance line changes with it.
+- **FER-0018** comes off after FER-0017 and FER-0011, whose FER-0015 it edits. If FER-0011 isn't on `main` by then, leave that line out.
