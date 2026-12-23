@@ -36,15 +36,16 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 16 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0011 PR 5; FUG-0017 on production for PR 4 | 5302f9dd |
 | 17 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
 | 18 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
-| 19 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013; CTR-0011 PR 3. Can run beside FER-0019 | 1d622358 |
-| 20 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, REP-0014 PR 3, FU-895 | 1d622358 |
-| 21 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | REP-0015; FER-0019 live on production for PR 6; REP-0004 and REP-0006's live report for PR 8 | 1d622358 |
-| 22 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | CTR-0011, KIT-0001 | 1d622358 |
-| 23 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
-| 24 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
-| 25 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
-| 26 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
-| 27 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 19 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0017, which waits for Stephen's choice; FER-0019 | 5302f9dd |
+| 20 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013; CTR-0011 PR 3. Can run beside FER-0019 | 1d622358 |
+| 21 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, REP-0014 PR 3, FU-895 | 1d622358 |
+| 22 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | REP-0015; FER-0019 live on production for PR 6; REP-0004 and REP-0006's live report for PR 8 | 1d622358 |
+| 23 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | CTR-0011, KIT-0001 | 1d622358 |
+| 24 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
+| 25 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
+| 26 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
+| 27 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
+| 28 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
 
@@ -54,7 +55,6 @@ Nothing here starts until Stephen has chosen.
 | --- | --- | --- | --- | --- | --- |
 | FER-0011 Passkeys for Owner steps: the study, with FER-0015 and FER-0016 proposed | round 3 | #518 | D-410, FU-904, FU-905 | passkey first and then authenticator codes off, a passkey beside codes, or codes only | 5302f9dd |
 | FER-0017 The Owner can give an app exactly the agents' Scopes | round 3 | #531 | none claimed yet; the plan names one to claim when it comes off | what the approval page has selected when it opens: nothing (A), yes (B) or no (C) | 5302f9dd |
-| FER-0018 Every app the Owner connects waits for a code: **not ready to build** | round 3 | #531 | OQ-25 | yes or no to OQ-25 | 5302f9dd |
 
 ### Reviewed as an epic, each story still to be planned
 
@@ -99,9 +99,9 @@ Nothing here starts until Stephen has chosen.
 - **ACC-0004** has two commits here: #520's, and one that names FUG-0010's PR 4, not its PR 5, as the PR that opens `/posts`.
 - **FER-0014** comes off before FER-0017 (#531), which builds on its pages, and before FER-0015. Its commit shows a small conflict in the FER epic page when it comes off before FER-0011, whose lines sit beside its own here. Take only FER-0014's line then.
 - **FER-0017** comes off after FER-0014 and before FER-0023 (#528), which uses the same consent page.
-- **FER-0018, if Stephen says no:** its story and plan drop out, OQ-25 closes, and `FER-0018` leaves FER-0015's `depends_on`. That dependency is there only because both edit one incident runbook. If OQ-25 stays open for long, drop it anyway, so that it doesn't hold passkeys. If Stephen says yes, FER-0023's "Connect without private features" also waits for a code, and its acceptance line changes with it.
+- **FER-0018 was chosen by Stephen on 2026-12-23.** D-443 records it, with the accepted costs, and closes OQ-25 when the story's PR lands. No review has seen D-443's text, so that PR's review reads it. FER-0023's "Connect without private features" then takes a code too: its story and plan say so in a commit of their own, and whichever of the two lands second makes the change.
 - **FER-0018** comes off after FER-0017 and FER-0011, whose FER-0015 it edits. If FER-0011 isn't on `main` by then, leave that line out.
-- **FER-0018** gained `depends_on: FER-0019` here, in a commit of its own: both edit the same incident runbook, and FER-0019 waits for no choice. No review has seen that line. If FER-0018 drops out, FER-0015 needs `FER-0019` in its own `depends_on` instead.
+- **FER-0018** gained `depends_on: FER-0019` here, in a commit of its own: both edit the same incident runbook. No review has seen that line.
 - **FU-939 comes before FER-0015.** A passkey is tied to the host it was made on, so whether sign-in steps get a host of their own must be decided before FER-0015 starts. Moving later means making every passkey again.
 - **FER-0011's texts say "emailed link"** for what FER-0019 asks. That became a code sent by mail, never a link. Correct FER-0011's plan, FER-0015 and D-410 when they come off.
 - **#509's five stories** share one commit and build in the order listed. Stephen merges CAD-0014's PR 5, REP-0015's PR 2 and OVT-0015's PRs 6 and 8. The page's design and one code for a whole list are already Stephen's choice.

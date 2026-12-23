@@ -97,7 +97,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011, FER-0012 and FER-0018 merged |
 | unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged |
-| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017, FER-0019 and OPS-0006 merged; OQ-25 open |
+| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017, FER-0019 and OPS-0006 merged |
 | unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged |
 | unplaced | FER-0020 Your Motifs - look up a Motif in another repository and approve exactly one version | FER-0013 and CTR-0012 merged |
 | unplaced | FER-0021 Pause, start again and remove a Motif from another repository | FER-0020 merged |
