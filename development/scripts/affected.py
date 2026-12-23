@@ -25,8 +25,9 @@ problem, if the plan is not exactly that shape.
 A targeted plan (PLAT-0023, D-403) is an affected plan with two more keys:
 "suites", the suite files to run (under development/scripts/tests/), and
 "release", true when they need infra, shellcheck and the WASM build. Without
-them no suite runs. AREAS says which paths give one and which suites they
-run; the crates and edge packages that read a changed release file or runbook
+them no suite runs. A document in a folder that a suite lists gives one too,
+with that suite alone (FU-960). AREAS says which other paths give one and
+which suites they run; the crates and edge packages that read a changed release file or runbook
 are found by following paths and imports (Reach). tests/affected holds the
 drift test: a suite or member that reaches an area without being selected by
 it fails there.
@@ -113,14 +114,6 @@ DOCS_READ_BY = {
     "GLOSSARY.md": ("edge:packages/tonic", "tonic's schema test reads the Profile words (TON-0001)"),
     # motif-antiphon's Vitest config reads it too, and is one of this crate's dependents.
     "development/samples/antiphon-vocabulary.json": ("crate:antiphon-wasm", "antiphon-wasm's tests read the sample Vocabulary"),
-}
-# Files a suite reads for sure that stay docs anyway, each with its reason:
-# nearly every story changes them, and main's full run is the backstop.
-ACCEPTED_SUITE_READS = {
-    "development/backlog/followups.md": (
-        "runbook-check.test.sh reads FU-152's status; a change to that row "
-        "without its runbook is caught on main"
-    ),
 }
 SUITES = "development/scripts/tests/"
 # An edge member's own config, read by the deploy and environment scripts.
@@ -215,6 +208,14 @@ PATH_TABLES = {
     "development/scripts/lib/merge_lane.py": "which paths need the Owner",
     f"{SUITES}hygiene/hygiene-check.mjs": "which paths need an owner; its run over this repository is hygiene/repo.test.sh",
 }
+# Scripts whose folders and globs are patterns to match a change against, not
+# folders they list. A whole file one of them names still counts (above).
+PATTERN_TABLES = {
+    "development/scripts/lib/merge_rules.py": "which paths a fix PR may touch",
+    "development/scripts/lib/merge_lane.py": "which paths need the Owner",
+    "development/scripts/lib/review_map/__init__.py": "which files a reviewer reads first",
+    f"{SUITES}affected/cases.py": "the files of its scenarios' scratch repositories",
+}
 # Reads that select nothing, each (reader, file) pair with its reason: most go
 # through a step that runs whenever the file changes. A path that ends in "/"
 # is a use of the whole folder; a file named in it still counts, as does
@@ -239,6 +240,7 @@ class Workspace:
     deps: dict[str, set[str]] = field(default_factory=dict)  # member -> members it depends on
     script_reads: set[str] = field(default_factory=set)  # tracked or changed files the gate's scripts name
     beyond_release: set[str] = field(default_factory=set)  # those of them a script outside the release area names
+    suite_reads: dict[str, set[str]] = field(default_factory=dict)  # document -> the suites that list its folder
     reach: Reach | None = None  # who reads what, followed; None with path classes only
     suites: set[str] = field(default_factory=set)  # suite files, as <dir>/<name>.test.sh
     reads_suites: bool = False  # this tree's gate reads a plan that names suites
@@ -344,6 +346,147 @@ def mentioned_paths(text: str, file_dir: str, member_root: str | None) -> tuple[
             if not p.startswith("../") and p != "..":
                 sure.add(p)
     return bare, sure
+
+
+# A segment that may hold a variable or a wildcard: ${worker}, $w, FU-0152-*.md.
+_SEG = r"(?:\$\{?\w+\}?|[\w.@+*?-])+"
+_ROOTS = r"(?:\$ROOT|\$REPO|\$\{ROOT\}|\$\{REPO\}|\$\(git rev-parse --show-toplevel\))\"?/"
+NAMED = re.compile(rf"(?P<root>{_ROOTS})?(?P<path>(?:crates|edge|development|requirements)(?:/{_SEG})+)")
+# The same after a JavaScript or Python variable for the root.
+CODE_ROOT = re.compile(r"\$?\{(?:root|repo|ROOT|REPO)\}/$")
+PACKAGE = re.compile(rf"(?P<name>@[\w-]+/[\w-]+)(?P<rest>(?:/{_SEG})+)")
+VARIABLE = re.compile(r"\$\{?\w+\}?")
+WILD = re.compile(r"[*?]")
+# A call or command that lists a folder.
+LISTS = re.compile(
+    r"\b(?:readdir|opendir|r?glob|iglob|scandir|iterdir|listdir|os\.walk)(?:Sync)?\s*\("
+    r"|(?:^|[\s(;|&])(?:find|ls|grep\s+-\w*[rR]\w*|cp\s+-\w*[rRa]\w*)\s"
+)
+COMMENT = re.compile(r"\s*(?://|/?\*|#(?!!))")
+SETS = re.compile(r"^\s*(?:(?:export|local|readonly|const|let|var)\s+)?(\w+)\s*=(?!=)\s*(.+)$")
+SHELL_USE = re.compile(rf"""\$\{{?(\w+)\}}?"?((?:/{_SEG})+)""")
+
+
+def is_wrangler_config(path: str) -> bool:
+    segs = path.split("/")
+    return len(segs) == 4 and segs[0] == "edge" and any(fnmatch.fnmatchcase(segs[3], g) for g in WRANGLER)
+
+
+class Listed:
+    """The files a script reaches without a plain path to each (FU-960): by a
+    folder, a wildcard or a variable in the path, under a copy of the
+    repository ("$ws/edge/..."), or by a package's name. `files` are the
+    tracked and the changed paths, so a new, renamed or deleted file in a
+    listed folder counts."""
+
+    def __init__(self, ws: Workspace, files: set[str]):
+        self.ws, self.files = ws, files
+        self.packages = {n: f"edge/{d}" for d, n in ws.edge.items()}
+        self.under: dict[str, set[str]] = {}
+        for f in files:
+            d = posixpath.dirname(f)
+            while d:
+                self.under.setdefault(d, set()).add(f)
+                d = posixpath.dirname(d)
+
+    def matching(self, path: str) -> set[str]:
+        """The file, or what is in the folder, or in each a pattern matches:
+        "**" stands for any number of folders, none included, and a segment
+        that is only a variable for one or more. A last segment that is only
+        one of these names what is in the folder."""
+        segs = self.cut(path)
+        path = "/".join(segs)
+        if not (WILD.search(path) or VARIABLE.search(path)):
+            return {path} if path in self.files else self.under.get(path, set())
+        fixed = "/".join(segs[: next(i for i, s in enumerate(segs) if WILD.search(s) or VARIABLE.search(s))])
+        rule = "/".join(
+            "(?:[^/]+/)*" if s == "**" else "(?:[^/]+/)+" if VARIABLE.fullmatch(s)
+            else re.sub(r"\\\*(?:\\\*)*", "[^/]*", re.escape(VARIABLE.sub("*", s))).replace(r"\?", "[^/]")
+            for s in segs
+        ).replace(")*/", ")*").replace(")+/", ")+")
+        whole = re.compile(rf"{rule}(?:/.*)?")
+        return {f for f in self.under.get(fixed, ()) if whole.fullmatch(f)}
+
+    @staticmethod
+    def cut(path: str) -> list[str]:
+        """A path's segments, without the last ones that name no folder."""
+        segs = path.rstrip("/").split("/")
+        while segs and (segs[-1] == "**" or VARIABLE.fullmatch(segs[-1])):
+            segs.pop()
+        return segs
+
+    def below_member(self, path: str) -> bool:
+        """Whether a path goes past a member's own folder. That folder or the
+        one that holds the members is a list of members or a name: adding or
+        removing a member runs everything already."""
+        segs = self.cut(path)
+        return len(segs) > {"edge": 3, "crates": 2}.get(segs[0] if segs else "", 99)
+
+    def paths(self, line: str) -> list[tuple[str, str]]:
+        """(how it is named, path) for each path a line names: from the
+        "root", in a "copy" of the repository or some other folder, by a
+        "package"'s name, or "bare"."""
+        out = []
+        for m in NAMED.finditer(line):
+            before = line[: m.start("path")]
+            if m.group("root") or CODE_ROOT.search(before):
+                out.append(("root", m.group("path")))
+            elif not re.search(r"[\w.@$-]$", before):
+                out.append(("copy" if before.endswith("/") else "bare", m.group("path")))
+        out += [("package", self.packages[m.group("name")] + m.group("rest")) for m in PACKAGE.finditer(line) if m.group("name") in self.packages]
+        return out
+
+    @staticmethod
+    def lists(line: str, text: str) -> bool:
+        """Whether a line lists a folder, or sets a variable that a line of
+        the text which does names."""
+        if LISTS.search(line):
+            return True
+        a = SETS.match(line)
+        return a is not None and any(
+            LISTS.search(x) and not COMMENT.match(x)
+            for x in text.split("\n") if re.search(rf"\b{a.group(1)}\b", x)
+        )
+
+    def members_files(self, path: str, text: str) -> dict[str, bool]:
+        """Member file -> whether only a copy's path names it."""
+        out: dict[str, bool] = {}
+        held: dict[str, set[tuple[str, str]]] = {}  # a shell variable -> how each member path it was set to is named, and the path
+        shell = path.endswith(".sh")
+        for line in text.split("\n"):
+            names = "edge/" in line or "crates/" in line or "@" in line
+            if not (names or held) or COMMENT.match(line):
+                continue
+            named = [(how, p) for how, p in self.paths(line) if p.startswith(("edge/", "crates/"))] if names else []
+            if held:
+                named += [(how, p + m.group(2)) for m in SHELL_USE.finditer(line) for how, p in held.get(m.group(1), ())]
+            for how, p in named:
+                if (path, p.rstrip("/") + "/") in ACCEPTED_READS:
+                    continue
+                if how == "copy":
+                    # A folder in a copy is mostly where a scenario writes,
+                    # so only a file that is there as committed counts.
+                    hits = {p} & self.files
+                elif how == "bare" and (p in self.files or (shell and not self.lists(line, text))):
+                    continue  # add_discovered's own rule, or a name in a scratch folder
+                else:
+                    hits = self.matching(p) if self.below_member(p) else ()
+                for f in hits:
+                    # A Wrangler config has its own rule (classify).
+                    if member_of(f, self.ws) and not is_wrangler_config(f):
+                        out[f] = out.get(f, True) and how == "copy"
+            if shell and named and (a := SETS.match(line)):
+                held.setdefault(a.group(1), set()).update(("root" if how == "root" else "copy", p.rstrip("/")) for how, p in named)
+        return out
+
+    def documents(self, text: str) -> set[str]:
+        """The documents in a folder a suite lists."""
+        return {
+            f for line in text.split("\n") if ("development/" in line or "requirements/" in line) and not COMMENT.match(line)
+            for how, p in self.paths(line)
+            if p.startswith(DOCS_PREFIXES) and how in ("root", "bare") and (how == "root" and WILD.search(p) or self.lists(line, text))
+            for f in self.matching(p)
+        }
 
 
 # Neighbouring string arguments, as in join(repo, "development", "scripts",
@@ -556,6 +699,7 @@ def add_discovered(ws: Workspace, tracked: list[str], read_text, changed: list[s
     changed paths count beside the tracked ones: a script that names a file
     the change deletes or renames still reads it."""
     files = {*tracked, *changed}
+    listed = Listed(ws, files)
     for path in tracked:
         owner = member_of(path, ws)
         is_script = path.startswith("development/scripts/")
@@ -573,8 +717,6 @@ def add_discovered(ws: Workspace, tracked: list[str], read_text, changed: list[s
                 # path): the always-run steps read the backlog and the
                 # requirements by design, and the suites' prose and fixtures
                 # name them too.
-                if p in ACCEPTED_SUITE_READS:
-                    continue
                 if p in files and (member_of(p, ws) or (path.startswith(SUITES) and p in sure)):
                     ws.script_reads.add(p)
                     if not is_release_script(path) and not (path in FIXTURE_NAMES and p not in sure):
@@ -583,6 +725,14 @@ def add_discovered(ws: Workspace, tracked: list[str], read_text, changed: list[s
             other = member_of(p, ws)
             if other and other != owner:
                 ws.deps.setdefault(owner, set()).add(other)
+        if is_script and path.endswith(CODE) and path not in PATH_TABLES and path not in PATTERN_TABLES:
+            for p, copy in listed.members_files(path, text).items():
+                ws.script_reads.add(p)
+                if not is_release_script(path) and not (path in FIXTURE_NAMES and copy):
+                    ws.beyond_release.add(p)
+            if path.startswith(SUITES):
+                for p in listed.documents(text):
+                    ws.suite_reads.setdefault(p, set()).update(suites_of(path, ws))
 
 
 def add_cargo(ws: Workspace, metadata: dict) -> None:
@@ -652,6 +802,12 @@ def dependents_closure(changed: set[str], deps: dict[str, set[str]]) -> set[str]
     return out
 
 
+def suites_of(path: str, ws: Workspace) -> set[str]:
+    """The suite a file under tests/ is, or those in its folder that can use it."""
+    rel = path[len(SUITES):]
+    return {rel} if rel in ws.suites else {x for x in ws.suites if x.split("/")[0] == rel.split("/")[0]}
+
+
 def area_suites(changed: list[str], areas: set[str], ws: Workspace) -> list[str]:
     """The suite files a targeted plan names: each area's, the drift test's,
     and any suite file in an area that the change itself touches (a new one
@@ -666,18 +822,24 @@ def make_plan(changed: list[str], ws: Workspace, mode_only: bool, moved: frozens
     rows, full = [], []
     members: set[str] = set()
     areas: set[str] = set()
+    listing: set[str] = set()  # the suites that list a changed document's folder
     for p in changed:
         cls, member, reason = classify(p, ws, p in moved)
         rows.append([p, cls, reason])
         if cls in AREAS:
             areas.add(cls)
+        if cls == DOCS and p in ws.suite_reads:
+            listing |= ws.suite_reads[p]
+            rows[-1][2] += f"; listed by {', '.join(sorted(ws.suite_reads[p]))}"
         if cls == FULL:
             full.append(f"{p}: {reason}")
         if member:
             members.add(member)
     targeted = {}
+    if listing and ws.reads_suites:  # an older branch's gate can't be told
+        targeted = {"suites": sorted(listing), "release": False}
     if areas and not full:
-        suites = area_suites(changed, areas, ws)
+        suites = sorted({*area_suites(changed, areas, ws), *listing})
         lacks = [x for x in suites if x not in ws.suites]
         if not ws.reads_suites:
             full.append("a change to release files or runbooks, on a branch whose gate can't read a plan that names suites")
