@@ -59,6 +59,21 @@ The run's summary gets a "Production dry run" block: per Worker, `config resolve
 
 Its summary shows the dry-run block and a **config fingerprint** with keyed per-variable parts (no value can be read from them). `production`, right after its plan digest check, recomputes the fingerprint from its own variables and refuses before any apply if it differs, naming each variable whose part differs: run the bootstrap (it copies production's variables to `production-plan` again), then start a fresh deploy. A missing fingerprint refuses the same way. Before this PR's first run, run the bootstrap from its branch so `production-plan` has the variables.
 
+## After a production run: ask the chat a question
+
+Do this after every production run that deploys Overture or Cadence, and after any change to the chat's Turnstile widget. It takes about a minute, and it is the only proof that a visitor can use the chat (FU-893):
+
+- Staging can't show it. Staging uses Cloudflare's test keys, whose answer never has the widget's action and always names `example.com` (D-267), so production's strict check of both never runs there.
+- Production's live check can't either. `production.chat` posts only the dummy token, which is refused whether the chat works or not.
+
+1. Open `https://<host>/chat` in a private browser window.
+2. Ask a question about the Owner's work, and pass the human check if it asks you to.
+3. The page names what it looked up and answers. The release passes this step once an answer appears, even if the answer is "I don't know".
+
+If it says "We couldn't check you're human. Try again.", the chat refuses real visitors. Check that the action in `edge/workers/overture/public/connect/assets/chat.js` is `CHAT_TURNSTILE_ACTION`, then the widget's host, sitekey and secret (`module "overture_turnstile"`). If it says the model's daily limit is used up, the human check passed: choose another model, or ask again tomorrow. If it answers wrongly or finds nothing, the chat works and the content or search is the problem.
+
+Record the result where the release records its other Owner checks.
+
 ## A refused promotion
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
