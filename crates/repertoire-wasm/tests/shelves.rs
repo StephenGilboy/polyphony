@@ -204,7 +204,7 @@ mod behaviour {
     fn given_a_draft_the_core_refuses_then_its_problems_come_back_naming_the_draft() {
         let mut d = draft();
         d["shelf"] = json!("Gate Work");
-        d["themes"] = json!(["cooking"]);
+        d["themes"] = json!(["Cooking"]);
         let config = check_config(CONFIG.as_bytes()).unwrap();
         let problems =
             check_sketch(d.to_string().as_bytes(), &config, &NetInput::default()).unwrap_err();

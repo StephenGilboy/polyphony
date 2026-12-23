@@ -17,6 +17,7 @@ use crate::limits::{MAX_SKETCH_BYTES, MAX_SKETCH_INPUT_BYTES};
 use crate::shareable::shareable_net;
 use crate::synthetic::Synthetic;
 use crate::text::{Prose, SketchTitle};
+use crate::theme_nets::theme_nets;
 
 /// A Sketch's text: prose, at most [`MAX_SKETCH_BYTES`] bytes of UTF-8
 /// (checked after the character cap, which is never the tighter one).
@@ -118,9 +119,10 @@ impl Synthetic for Sketch {
 }
 
 /// Reads a Sketch from bytes: a Shelf name, a title, the text (at most
-/// [`MAX_SKETCH_BYTES`]) and up to three Themes from the vocabulary; then
+/// [`MAX_SKETCH_BYTES`]) and up to three Themes; then
 /// the injection net over the title and the text, each and joined, and the
-/// shareable net over both with the Owner's private terms.
+/// shareable net over both with the Owner's private terms. A Theme the
+/// config doesn't name is checked as a Proposal's is (D-401).
 pub fn check_sketch(
     bytes: &[u8],
     config: &RepertoireConfig,
@@ -145,6 +147,7 @@ pub fn check_sketch(
         if each_ok && let Err(rule) = joined_injection_net(&texts.map(|(_, t)| t), nets) {
             p.push(RepertoireError::new("$", rule));
         }
+        theme_nets(&mut p, &d.themes, d.title.as_str(), config, nets);
     }
     match draft {
         Some(d) if p.is_empty() => Ok(d),

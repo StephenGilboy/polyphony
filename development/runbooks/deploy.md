@@ -27,7 +27,7 @@ Every environment allows only `main`. Only `production-gate` has a reviewer: Ste
 
 ## Approving production
 
-The run stops at `full-check`, in `production-gate`. Approving it starts nothing secret: `full-check` uses the passed nightly or manual full `check.yml` run on this commit, or starts one and waits (about 10 minutes; it shows in the Actions tab as a `check` run triggered by `workflow_dispatch`). If that run fails, production doesn't start: fix it on `main` and let the next push deploy. If it says `main` has moved on, approve the newer run instead. Then `production` runs. Before approving, open the run's summary: the `production-plan` job lists every change for shared and production (addresses and actions, never values) and a digest. Above the plan, the summary shows the parity report (PLAT-0020, D-372): what staging and production each run, and every difference between them with its reason and decision or follow-up. A difference with no reason fails `production-plan` before it plans; fix `parity-allowed.json` or the difference on `main`. Approve only if the changes are what you expect, and only if `development/scripts/numbers.sh index followups --open --release` names no story whose work is in the run: each follow-up tied to a release is closed, or you waive it in its `status`, first (D-371). On approval, `production` re-plans; if the plan's digest differs from the one shown (someone changed the account in between), it refuses, applies nothing, and asks for a re-run: re-run the workflow and review the new plan. A plan that differs only by refresh (drift the plan doesn't change) keeps the same digest.
+The run stops at `full-check`, in `production-gate`. Approving it starts nothing secret: `full-check` uses the passed nightly or manual full `check.yml` run on this commit, or starts one and waits (about 10 minutes; it shows in the Actions tab as a `check` run triggered by `workflow_dispatch`). If that run fails, production doesn't start: fix it on `main` and let the next push deploy. If it says `main` has moved on, approve the newer run instead. Then `production` runs. Before approving, open the run's summary: the `production-plan` job lists every change for shared and production (addresses and actions, never values) and a digest. Above the plan, the summary shows the parity report (PLAT-0020, D-372): what staging and production each run, and every difference between them with its reason and decision or follow-up. A difference with no reason fails `production-plan` before it plans; fix `parity-allowed.json` or the difference on `main`. Approve only if the changes are what you expect, and only if `development/scripts/numbers.sh index followups --open --release` names no story whose work is in the run: each follow-up tied to a release is closed, or you waive it in its `status`, first (D-371). On approval, `production` re-plans; if the plan's digest differs from the one shown (someone changed the account in between), it refuses, applies nothing, and asks for a re-run: re-run the workflow and review the new plan. A plan that differs only by refresh (drift the plan doesn't change) keeps the same digest. After the run, ask the chat a question (below).
 
 The digest is written in letters g to v (each hex digit moved up the alphabet), never digits or a to f. GitHub drops a job output whole if any secret's value appears in it, and a short numeric secret such as the budget alert limit turned up inside the old hex digest in about one run in five, so `production` got no digest and refused (FU-638). If `production` ever refuses with "no digest from the production-plan job", look in the `production-plan` job's log for "Skip output 'digest' since it may contain secret": a secret short enough to collide has been added, and the fix is to keep it out of `production-plan`'s environment or out of the digest's alphabet. Nothing is applied in either case.
 
@@ -51,13 +51,45 @@ In the same step as the pre-flight (both run, so one run names every gap of both
 - It bundles each Worker that fills with `wrangler deploy --dry-run` through the guard (nothing is uploaded).
 - It plans each Worker's generated secrets against the secret names it already has (values are made and dropped at once; only names are printed).
 
-The run's summary gets a "Production dry run" block: per Worker, `config resolved` (or `config has gaps (named below)` when it didn't fill or bundle) and the generated secrets it would write, by name (`generated secrets not planned (gaps below)` when the secrets manifest refused). The summary and the dry run's own lines are names only; `wrangler deploy --dry-run` still prints its own bindings table, var values included, to the job log, as the real deploy step does a minute later. A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
+The run's summary gets a "Production dry run" block: per Worker, `config resolved` (or `config has gaps (named below)` when it didn't fill or bundle) and the generated secrets it would write, by name (`generated secrets not planned (gaps below)` when the secrets manifest refused). The summary and the dry run's own lines are names only, and Wrangler is given stand-ins for every filled value that isn't public (D-428). A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
 
 ### The dry run before the approval (PLAT-0021 PR 3, D-373)
 
 `production-plan` runs the same dry run before you are asked to approve, with production's own variables (the bootstrap copies them to `production-plan`; `bootstrap.md`, step 12) and its read-only token. It holds none of the six secrets the dry run reads, so it uses named stand-ins for them (`<NAME>: checked after approval; a stand-in was used`); `production` checks the real ones after your approval. A gap fails `production-plan`, so there is nothing to approve: fix it and re-run the deploy workflow.
 
 Its summary shows the dry-run block and a **config fingerprint** with keyed per-variable parts (no value can be read from them). `production`, right after its plan digest check, recomputes the fingerprint from its own variables and refuses before any apply if it differs, naming each variable whose part differs: run the bootstrap (it copies production's variables to `production-plan` again), then start a fresh deploy. A missing fingerprint refuses the same way. Before this PR's first run, run the bootstrap from its branch so `production-plan` has the variables.
+
+## After a production run: ask the chat a question
+
+The Owner does this after every production run that deploys a Worker, and after any change to the chat's Turnstile widget. An agent can't: it must not pass the human check. It takes about a minute, and it is the only proof that a visitor can use the chat (FU-893):
+
+- Staging can't show it. Staging uses Cloudflare's test keys, whose answer never has the widget's action and always names `example.com` (D-267), so production's strict check of both never runs there.
+- Production's live check can't either. `production.chat` posts only the dummy token, which is refused whether the chat works or not.
+
+1. Open `https://<host>/chat` in a private browser window.
+2. Ask about something you know is published, such as the Owner's skills, and pass the human check if it asks you to.
+3. The step passes when the page names what it looked up **and** the answer comes from that lookup. An answer that says it doesn't know, after a lookup, also passes, but file a follow-up if the content is published: search or the model missed it.
+
+A line that names a lookup isn't enough alone, because the page shows it before the lookup has answered. What any other result means:
+
+| The page says | What it means | What to do |
+|---|---|---|
+| "I couldn't look that up, so I won't guess." | **Failed**, if it says so twice. The model made no lookup, or every lookup failed. | Ask once more. Then read Cadence's logs and the asked Motif's logs. |
+| "Nothing is published here yet." | **Failed.** Cadence listed no public Tools. | Read Cadence's logs, then the Motifs'. |
+| "We couldn't check you're human. Try again." | **Failed**, if a second browser says so too. Once can be a slow check or that one browser. | Try once more in another browser. Then check that the action in `edge/workers/overture/public/connect/assets/chat.js` is `CHAT_TURNSTILE_ACTION`, then the widget's host, sitekey and secret (`module "overture_turnstile"`). |
+| "Today's chat budget for this model is used up." | Not proved yet. The human check passed, but no answer came. | Choose another model. If every model's budget is used up, ask again tomorrow. |
+| "The chat is paused right now." | Expected while Lockdown is on (`lockdown.md`). Otherwise **failed**: Overture couldn't read the chat's status from Cadence, or Cadence couldn't read Lockdown's state from Fermata. | With Lockdown off, read Cadence's logs, then Fermata's. Cadence logs `lockdown` in the second case too, even though Lockdown is off. |
+| Any other message, such as "The chat isn't available right now" or "Something went wrong answering that", or nothing at all (no question box, or no answer after a minute) | **Failed**, if it happens twice. | Wait a minute and ask once more. Then read Overture's logs, then Cadence's. |
+
+If the step fails, the release has failed, even though its run is green. The run isn't undone by itself, so:
+
+1. Tell the thread or person who prepared the release, with the page's exact words.
+2. If the run broke the chat, revert its commit on `main`, or fix it there if the fix is small and known. Either one reaches production by its own run and approval (`production-launch.md`, "Rollback").
+3. Hold other releases, so that a second change doesn't hide the cause of the first. Never hold the release that repairs the chat, or an urgent security or incident fix (`incidents/`).
+4. The hold ends when the chat answers, or when the cause turns out not to be the run, such as Workers AI or Turnstile being down. In that case file a follow-up that names the cause, and do this step again once that service is back.
+5. After a run that repairs the chat, do this step again.
+
+Record the result, passed or failed, with the run's number: in the PR notes of the story being released, or as a comment on the newest PR in the run if there is no story.
 
 ## A refused promotion
 
@@ -76,6 +108,21 @@ Prevent self-review stops Stephen approving a run he started (a direct push, a m
 A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging) and says so; the list must name only Workers that exist, or the deploy stops.
 
 Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage, secrets or config don't exist yet: today Antiphon (Fugue left the list in FUG-0011 PR 4, see "Fugue's release" below). The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
+
+## When an upload fails
+
+The deploy doesn't show Wrangler's own text about an upload or a stored secret, because an error can repeat a private setting (D-428). The guard's lines say what is known: the Worker, the exit status, and a cause.
+
+1. **"The Worker's dry run fails too":** the build is broken. The error is in the log just above, in full. Fix it in a PR.
+2. **A cause with Cloudflare's code:** do what the sentence says. The code is on Cloudflare's [errors page](https://developers.cloudflare.com/workers/observability/errors/), or it is a refused API token.
+3. **"The cause isn't on the guard's list":**
+   1. Re-run the failed job once. Cloudflare's own faults often pass; look at [its status page](https://www.cloudflarestatus.com/) too.
+   2. If it fails again, compare the Worker's `wrangler.jsonc` with its last good deploy: a new binding, route, cron or compatibility date is the usual cause.
+   3. In the Cloudflare dashboard, look at the Worker's deployments and the account's audit log. A refused upload may leave nothing there.
+   4. To read Wrangler's own error, the Owner runs the same upload to staging from their own machine, through a local copy of the guard changed to print it. Never do that in a workflow, and don't paste the text into an issue or a PR without checking it for settings.
+   5. Add the cause to the guard's list (`development/scripts/environments/README.md`, "What it prints"), so the next run names it.
+
+**Don't assume that nothing changed.** `wrangler deploy` uploads the Worker, releases it, then sets its routes and schedules, and it can stop at any of them. Look at the Worker's deployments in the dashboard before deciding. Running the job again is safe, but it skips a Worker whose live version is already tagged with this commit. If the log then says `already tagged` for the Worker that failed, its routes or schedules may be the part that is missing: merge the fix, or any other commit, and that run sets them. A failed `secret bulk` may have stored some of its secrets; the next run writes what is missing.
 
 ## D1 migrations, prepared storage and Fermata (FER-0004)
 
@@ -122,11 +169,13 @@ A bump of `@cloudflare/workers-oauth-provider` is its own reviewed change: its P
 
 REP-0007 PR 3 takes Repertoire off `held.json` and puts it on `staging-only.json`, and binds it to Cadence (`MOTIF_REPERTOIRE`) at local and staging only, so its merge deployed Repertoire to staging alone (production is the next section). Repertoire has no route (D-02): it is reached only through Cadence. The environments checker lets a production level leave out a service binding to a Worker on `staging-only.json`, as it does Echo's; while Repertoire was on that list, `parity-allowed.json` explained the three differences (the Worker, Cadence's binding, the claims verifiers).
 
-**Before you merge PR 3.** The `staging` environment holds `POLYPHONY_REPERTOIRE_CONFIG` (you set it with `development/scripts/deploy/repertoire-config-set.sh staging <file>` before PR 1 merged; `--check` judges a file again without setting anything). It must keep the seed's Themes (`deploys`, `testing`) and Source label (`Sample project`). No production approval is waiting, and `main` merges hold until the run finishes.
+**Before you merge PR 3.** The `staging` environment holds `POLYPHONY_REPERTOIRE_CONFIG` (you set it with `development/scripts/deploy/repertoire-config-set.sh staging <file>` before PR 1 merged; `--check` judges a file again without setting anything). It must keep the seed's Source label (`Sample project`); its Themes (`deploys`, `testing`) no longer need to be there (REP-0014). No production approval is waiting, and `main` merges hold until the run finishes.
 
 **Staging, after the merge.** Before any Worker deploys, the job masks each private term of the Library config, judges the config with Repertoire's own loader (a missing or refused one, or one without the seed's vocabulary, stops the run naming the member and rule: `generated secrets: motif-repertoire.REPERTOIRE_CONFIG: ...`), applies Repertoire's migrations, runs its storage check in full, and writes the seed. It then deploys Repertoire before Cadence with `CADENCE_VERIFYING_KEYS` and `REPERTOIRE_CONFIG` as secrets (`motif-repertoire: deployed <sha>; generated REPERTOIRE_CONFIG, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS`), and rewrites the claims pair to every verifier, since Repertoire's is new (D-332). A later run with the same config skips Repertoire; a changed config puts `REPERTOIRE_CONFIG` again (its keyed `src:` fingerprint changes). Staging's public chat may call Repertoire's reading Tools too (`repertoire:read` is in the chat's Scopes, D-345).
 
 `staging-live` then runs `repertoire.scope-advertised`; the nightly adds, with its one Visitor sign-in, `repertoire.tools-listed` (the three reading Tools, no curation Tool), `repertoire.curation-hidden` (`repertoire.proposals` gets the unknown-Tool error), `repertoire.read-public` (the seed's newest public Lesson, framed), `repertoire.search-lessons` (a search for `sample` finds the seed's public Lessons and only Lessons a Visitor may read, never the Owner-only one, a Proposal or a Sketch, B24), `repertoire.themes-listed` (the Theme list holds the seed's public Lessons' Themes, each once, most used first, D-401; a public Lesson published on staging by hand with `deploys` and not `testing` levels the count and fails it) and `repertoire.owner-only-hidden` (the Owner-only seed Lesson answers exactly as a missing id). They print counts only, never Lesson text (`development/live/repertoire/`).
+
+**Leaving `themes` out, and rolling back (REP-0014, D-401).** Repertoire takes a Library config without `themes`, or with an empty list, from REP-0014 PR 3 on; code from before it refuses such a config and answers nothing. So in each environment: remove `themes` only once PR 3 runs there and you don't expect to roll it back, and put at least one Theme back (`repertoire-config-set.sh`, and every security Theme in `themes` too) **before** rolling back past PR 3. A Theme of more than three words is only taken while the config names it: once you take it out, it stays on the list as long as a Lesson uses it, but a new Lesson with it is refused as `too_many`. Published Lessons with new Themes read fine under older code. Open Proposals with new Themes don't need anything either, unless the rollback goes past PR 2: then `repertoire.proposals` would print their Themes, so approve or decline them first.
 
 **If the run stops halfway.** Stopped before Cadence: nothing reaches Repertoire yet (the old Cadence has no binding to it), and the claims pair may be half written, so Motif calls can fail until a re-run: re-run the job. Stopped at the seed: nothing deployed; re-run, which repairs the seed.
 

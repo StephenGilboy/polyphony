@@ -143,4 +143,44 @@ gate
 expect_out "local-gate: full run: affected.py failed"
 expect_seen "plan=none"
 
+# netcheck: a fixture gate that logs, per call, whether it is in this suite's
+# network namespace or in a new one with nothing but loopback (the suite may
+# have no network itself), its flags and its plan. $1: a network call's exit.
+netcheck() {
+    # shellcheck disable=SC2016 # the fixture expands these when it runs
+    printf '#!/usr/bin/env bash\necho "▶ fmt"\nnet=cut; [[ "$(tail -n +3 /proc/net/dev | grep -vc "^ *lo:")" == 0 ]] || net=other; [[ "$(readlink /proc/self/ns/net)" != "%s" ]] || net=same\necho "$net $*, plan=${GATE_AFFECTED_PLAN:+yes}" >>"%s/calls"\n[[ "$1" != --only ]] || exit %s\n' "$(readlink /proc/self/ns/net)" "$W" "${1:-0}" >"$W/check.sh"
+}
+NETWORK="--only pins --only fetch --only tools --only browsers"
+
+scenario "the network steps run first, then every later step with no network, both with the plan (FU-926)"
+world split
+netcheck
+change development/backlog/notes.md more
+LOCAL_GATE_SPLIT=1 gate
+[[ "$(cat "$W/calls")" == "same $NETWORK, plan=yes"$'\n'"cut --after-fetch, plan=yes" ]] || { show "$(cat "$W/calls")"; fail "not the two halves"; }
+expect_out "local-gate: custom-affected "
+
+scenario "... a network step that fails ends the run, and the run fails"
+world split-fails
+netcheck 1
+change development/backlog/notes.md more
+if OUT="$(LOCAL_GATE_SPLIT=1 "$C/development/scripts/local-gate.sh" 2>&1)"; then fail "the run passed"; fi
+[[ "$(cat "$W/calls")" == "same $NETWORK, plan=yes" ]] || { show "$(cat "$W/calls")"; fail "the later steps ran"; }
+expect_out " failed at "
+
+scenario "... flags are passed to one run as they are"
+world split-flags
+netcheck
+LOCAL_GATE_SPLIT=1 gate --fast
+[[ "$(cat "$W/calls")" == "same --fast, plan=" ]] || { show "$(cat "$W/calls")"; fail "not one run"; }
+
+scenario "... and where namespaces are blocked the gate runs whole"
+world split-blocked
+netcheck
+mkdir "$W/bin"
+printf '#!/bin/sh\nexit 1\n' >"$W/bin/unshare"
+chmod +x "$W/bin/unshare"
+PATH="$W/bin:$PATH" LOCAL_GATE_SPLIT=1 gate --full
+[[ "$(cat "$W/calls")" == "same , plan=" ]] || { show "$(cat "$W/calls")"; fail "not one whole run"; }
+
 echo "local-gate plan: all scenarios passed"

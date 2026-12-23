@@ -24,11 +24,13 @@ use crate::ids::{LessonId, SketchRef};
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, Obj, array, object, parsed, read, word};
 use crate::limits::{
-    MAX_EVIDENCE, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SUPERSEDES, MAX_THEMES, MIN_THEMES,
+    MAX_EVIDENCE, MAX_NEW_THEME_WORDS, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SUPERSEDES,
+    MAX_THEMES, MIN_THEMES,
 };
 use crate::shareable::{shareable_link, shareable_net};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
+use crate::theme_nets::theme_nets;
 use crate::url::HttpsUrl;
 
 /// What the nets need beyond the config: the Tool names Cadence serves
@@ -213,7 +215,7 @@ pub struct ApprovedText {
     pub what_we_learned: WhatWeLearned,
     /// Applies when.
     pub applies_when: AppliesWhen,
-    /// One to three Themes from the vocabulary.
+    /// One to three Themes.
     pub themes: Vec<Theme>,
     /// Basis.
     pub basis: Basis,
@@ -555,7 +557,8 @@ const KNOWN: &[&str] = &[
 /// Reads a Proposal from bytes and checks every field against `config`.
 /// The Audience defaults to `owner` (D-352). The injection net runs over
 /// every text field and over them joined; the shareable net runs over every
-/// text field and every Evidence link (D-347).
+/// text field and every Evidence link (D-347). A Theme the config doesn't
+/// name has at most three words and goes through both nets too (D-401).
 /// Every problem comes back with its path and rule.
 pub fn check_proposal(
     bytes: &[u8],
@@ -568,6 +571,7 @@ pub fn check_proposal(
     if let Some(x) = &proposal {
         injection(&mut p, x, nets);
         shareable(&mut p, x, config);
+        theme_nets(&mut p, &x.text.themes, x.text.title.as_str(), config, nets);
     }
     match proposal {
         Some(x) if p.is_empty() => Ok(x),
@@ -611,7 +615,8 @@ fn proposal(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Propos
     })
 }
 
-/// Reads `min` to [`MAX_THEMES`] distinct Themes from the vocabulary.
+/// Reads `min` to [`MAX_THEMES`] distinct Themes. The nets are the caller's
+/// (`theme_nets`).
 pub(crate) fn themes(
     p: &mut Problems,
     v: &J,
@@ -622,8 +627,9 @@ pub(crate) fn themes(
 }
 
 /// Reads `min` to [`MAX_THEMES`] distinct Themes at `path`; with a config,
-/// each must be in its vocabulary, without one only its spelling is checked
-/// (a stored value, read back after the vocabulary may have changed).
+/// one it doesn't name has at most [`MAX_NEW_THEME_WORDS`] words and no
+/// doubled hyphen, without one only the spelling is checked (a stored value,
+/// read back after the config may have changed).
 pub(crate) fn themes_at(
     p: &mut Problems,
     v: &J,
@@ -641,8 +647,8 @@ pub(crate) fn themes_at(
     for (i, item) in items.iter().enumerate() {
         let at = index(path, i);
         match parsed(p, item, &at, Theme::check) {
-            Some(t) if vocab.is_some_and(|c| !c.themes().contains(&t)) => {
-                p.push(RepertoireError::new(at, Rule::NotInVocabulary));
+            Some(t) if let Some(rule) = vocab.and_then(|c| new_theme_shape(&t, c)) => {
+                p.push(RepertoireError::new(at, rule));
                 ok = false;
             }
             Some(t) if out.contains(&t) => {
@@ -654,6 +660,19 @@ pub(crate) fn themes_at(
         }
     }
     ok.then_some(out)
+}
+
+/// What is wrong with the shape of a Theme `config` doesn't name, if
+/// anything.
+fn new_theme_shape(theme: &Theme, config: &RepertoireConfig) -> Option<Rule> {
+    let words = theme.as_str().split('-');
+    if config.names(theme) {
+        None
+    } else if words.clone().any(str::is_empty) {
+        Some(Rule::NotASlug)
+    } else {
+        (words.count() > MAX_NEW_THEME_WORDS).then_some(Rule::TooMany)
+    }
 }
 
 fn evidence(
@@ -803,8 +822,9 @@ fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
 }
 
 /// Reads the fields of an [`ApprovedText`] from `o`, an object at `at`.
-/// With a config, Themes, the Source label and Evidence hosts must be in
-/// it; without one (a stored value) only their spelling is checked. A
+/// With a config, the Source label and Evidence hosts must be in it and a
+/// Theme it doesn't name is held to a new one's shape; without one (a stored
+/// value) only their spelling is checked. A
 /// missing Supersede list is empty and a missing Audience is `owner`
 /// (D-352); the stored shape requires both, so the defaults only reach a
 /// Proposal.

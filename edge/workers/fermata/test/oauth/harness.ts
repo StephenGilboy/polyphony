@@ -12,7 +12,7 @@ import { TokenAuthority } from "../../src/shell/oauth/authority.ts";
 import { type Env, oauthOf } from "../fixtures/config.ts";
 import { envWith } from "../helpers.ts";
 import { db, rows } from "../storage/fixtures.ts";
-import { beforeEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 export const VISITOR_EMAIL = "visitor@example.test";
 
@@ -54,6 +54,22 @@ export async function safetyLog(): Promise<Record<string, Record<string, unknown
 
 /** A safety log whose bucket refuses every write. */
 export const FULL_LOG = { put: () => Promise.reject(new Error("r2 down")), list: () => Promise.reject(new Error("r2 down")) };
+
+/**
+ * Holds the clock still from the start of each test in the calling file, at
+ * the real time (D1's triggers compare a row with D1's own clock). A test that
+ * makes an Owner code and then sends it needs this: without it a 30-second
+ * step can end in between, and the code is one step older than the test says.
+ * Call it after freshStorePerTest(). vi.setSystemTime moves the held clock.
+ */
+export function holdClockPerTest(): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
 
 /** A send_email binding that records what it was asked to send, or throws `failWith` as Email Service does. */
 export function recordingMail(failWith?: { code?: string; message?: string }) {

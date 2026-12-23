@@ -18,6 +18,18 @@ export function redirectTo(location: string): Response {
   return new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 }
 
+/** How long a client should wait before it repeats a token request a store failed. */
+export const TRY_AGAIN_SECONDS = 5;
+
+/**
+ * A token request Fermata can't answer for now (FU-944): OAuth's own
+ * `temporarily_unavailable`, so a client keeps its refresh token and tries
+ * again. An error a client doesn't know can start a new sign-in.
+ */
+export function tryAgain(): Response {
+  return new Response('{"error":"temporarily_unavailable","error_description":"Try again later"}', { status: 503, headers: { ...JSON_HEADERS, "retry-after": String(TRY_AGAIN_SECONDS) } });
+}
+
 export function jsonError(error: string, status: number): Response {
   return new Response(JSON.stringify({ error }), { status, headers: JSON_HEADERS });
 }

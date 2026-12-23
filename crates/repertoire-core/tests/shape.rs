@@ -270,12 +270,47 @@ mod config {
     }
 
     #[test]
-    fn a_security_theme_must_be_in_the_vocabulary() {
-        let r = rules(&with("security_themes", r#"["auth"]"#));
-        assert_eq!(
-            r,
-            vec![("$.security_themes[0]".into(), Rule::NotInVocabulary)]
-        );
+    fn given_no_starting_themes_then_the_config_is_read_with_none() {
+        let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
+        if let Some(o) = v.as_object_mut() {
+            o.remove("themes");
+        }
+        for json in [v.to_string(), with("themes", "[]")] {
+            let Ok(c) = check_config(json.as_bytes()) else {
+                unreachable!("valid without starting Themes")
+            };
+            assert!(c.themes().is_empty());
+            assert_eq!(c.security_themes().len(), 1);
+            let again = serde_json::to_string(&c).unwrap_or_default();
+            assert_eq!(check_config(again.as_bytes()), Ok(c));
+        }
+    }
+
+    #[test]
+    fn a_security_theme_need_not_be_a_starting_theme() {
+        assert_eq!(rules(&with("security_themes", r#"["auth"]"#)), vec![]);
+    }
+
+    proptest! {
+        /// Every config the reader took before starting Themes were optional
+        /// (one Theme or more, the security ones among them) is still taken,
+        /// with the same Themes.
+        #[test]
+        fn a_config_from_before_is_still_taken(
+            themes in prop::collection::btree_set("[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?", 1..=64),
+            security in 0usize..=64,
+        ) {
+            let themes: Vec<String> = themes.into_iter().collect();
+            let security = &themes[..security.min(themes.len())];
+            let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
+            v["themes"] = serde_json::json!(themes);
+            v["security_themes"] = serde_json::json!(security);
+            let Ok(c) = check_config(v.to_string().as_bytes()) else {
+                unreachable!("valid before")
+            };
+            prop_assert_eq!(c.themes().iter().map(|t| t.as_str()).collect::<Vec<_>>(), themes.iter().map(String::as_str).collect::<Vec<_>>());
+            prop_assert_eq!(c.security_themes().len(), security.len());
+        }
     }
 
     #[test]
@@ -291,10 +326,6 @@ mod config {
         assert_eq!(
             rules(&with("evidence_hosts", r#"["https://x.org"]"#))[0],
             ("$.evidence_hosts[0]".into(), Rule::NotAHost)
-        );
-        assert_eq!(
-            rules(&with("themes", "[]"))[0],
-            ("$.themes".into(), Rule::TooFew)
         );
     }
 

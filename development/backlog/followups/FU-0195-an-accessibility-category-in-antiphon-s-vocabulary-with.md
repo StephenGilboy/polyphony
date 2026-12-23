@@ -1,6 +1,6 @@
 ---
 id: FU-195
-picked_up_by: "After ANT-0008 and ACC-0005"
+picked_up_by: "After ANT-0009 and ACC-0005"
 status: "open"
 ---
 

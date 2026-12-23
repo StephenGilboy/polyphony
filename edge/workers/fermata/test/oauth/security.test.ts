@@ -460,6 +460,30 @@ describe("security: the TokenAuthority has no route", () => {
   });
 });
 
+describe("security: a last-used report that can't be written is seen (CAD-0004, FU-667)", () => {
+  const report = async (over: Record<string, unknown>, grant?: unknown) => {
+    const f = fermataFor();
+    const { tokens } = await f.client.signInAndRedeem(await registered(f));
+    const grantId = grantOf(tokens.access_token);
+    Object.assign(f.env, over);
+    const { result, lines } = await captured(() => f.authority().recordLastUsed(grant ?? grantId));
+    expect(lines.join()).not.toContain(grantId);
+    return { result, outcomes: lines.map((l) => (JSON.parse(l) as { outcome: string }).outcome), lines };
+  };
+
+  it("given D1 fails, then it answers false and logs one problem, naming neither the Grant nor D1's error", async () => {
+    const r = await report({ DB: { prepare: () => { throw new Error("d1 down"); } } });
+    expect(r.result).toBe(false);
+    expect(r.outcomes).toEqual(["last_used_record_failed"]);
+    expect(r.lines.join()).not.toContain("d1 down");
+  });
+
+  it("given a report that changes no row for a good reason, then nothing is logged", async () => {
+    expect(await report({}, "no-such-grant")).toMatchObject({ result: false, outcomes: [] });
+    expect(await report({}, 42)).toMatchObject({ result: false, outcomes: [] });
+  });
+});
+
 describe("security: open redirect", () => {
   it("given an authorization error before the client and redirect URI are validated, then it is rendered locally, never redirected, echoing no client-supplied text", async () => {
     const f = fermataFor();

@@ -48,6 +48,20 @@ describe("security: a signature that verifies over a payload that fails a Counte
   });
 });
 
+describe("security: claims issued for a read Tool, sent to a write Tool of the same Motif", () => {
+  it("are refused, though the token held both Scopes (D-409)", async () => {
+    const keys = await testKeys();
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
+    const ctx = { issuer: TEST_ISSUER, subject: testClaims().subject, grant: "grant-1", token_scopes: "echo:read echo:write", request: "req-1" };
+    const claims = value(bound.claimsForCall(ctx, "echo.say", TEST_NOW));
+    const verified = value(await verifyClaims(value(await signClaims(claims, await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const manifest = value(parseManifest(ECHO));
+    expect(value(authorizeCall(manifest, "echo.say", verified))).toBeNull();
+    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
+  });
+});
+
 describe("security: signed claims under the wrong key", () => {
   it("names a key the set doesn't hold: UnknownKey and no claims", async () => {
     const keys = await testKeys();
