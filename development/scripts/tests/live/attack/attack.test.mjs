@@ -77,7 +77,7 @@ function fakeStaging({ bad = null, mail = true } = {}) {
       const headers = { "content-type": "text/html", "cache-control": bad === "consent-cacheable" ? "private" : "no-store", "content-security-policy": bad === "consent-frameable" ? "default-src 'none'" : "default-src 'none'; frame-ancestors 'none'" };
       if (req.method === "POST" && req.headers.get("origin") !== ORIGIN && bad !== "consent-cross-origin") return new Response("Cross-site requests are refused.\n", { status: 403 });
       if (!same) return new Response("Open this link where you asked for it", { status: 403, headers });
-      if (req.method === "GET") return new Response(`<p>live-check.example.com</p><button name="decision" value="approve">${MARK}`, { status: 200, headers });
+      if (req.method === "GET") return new Response(`<p>live-check.example.com</p>${bad === "consent-name-unsaid" ? "" : "<p>This app chose its own name, and nobody has checked it.</p>"}<button name="decision" value="approve">${MARK}`, { status: 200, headers });
       if (l.used) return new Response("used", { status: 410 });
       l.used = true;
       const code = fresh("code");
@@ -188,6 +188,7 @@ const CASES = [
   ["consent-frameable", "attack.consent-page"],
   ["consent-cacheable", "attack.consent-page"],
   ["consent-cross-origin", "attack.consent-page"],
+  ["consent-name-unsaid", "attack.consent-page"],
   ["no-iss", "attack.mix-up-iss"],
   ["code-any-redirect", "attack.code-misuse"],
   ["code-replayable", "attack.code-misuse"],

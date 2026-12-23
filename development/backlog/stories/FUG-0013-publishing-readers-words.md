@@ -3,6 +3,7 @@ id: FUG-0013
 context: Publishing
 epic: FUG
 title: Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention
+status: done
 type: domain
 wave: null   # after FUG-0001
 branch: claude/project-thread-81aaqu-fug-0013

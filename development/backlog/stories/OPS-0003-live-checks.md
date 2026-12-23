@@ -3,6 +3,7 @@ id: OPS-0003
 context: Platform
 epic: OPS
 title: Live checks - smoke and attacker scenarios against a deployed environment
+status: done
 type: security
 wave: 8   # after CAD-0002 deploys to staging; grows with every boundary story
 branch: story/OPS-0003-live-checks

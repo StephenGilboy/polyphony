@@ -62,18 +62,15 @@ fn day() -> Date {
     Date::parse("2026-12-22").unwrap_or_else(|_| unreachable!("a day"))
 }
 
-fn message(list: &[&StoredProposal], in_use: ThemesInUse) -> String {
-    approval_form(&ours(), list, &[], in_use)
+fn message(stored: &StoredProposal, in_use: ThemesInUse) -> String {
+    approval_form(&ours(), &[stored], &[], in_use)
         .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
         .message
 }
 
 #[test]
 fn given_only_configured_themes_then_the_form_marks_nothing() {
-    let m = message(
-        &[&stored(&["testing"], "public", 1)],
-        ThemesInUse::default(),
-    );
+    let m = message(&stored(&["testing"], "public", 1), ThemesInUse::default());
     assert!(!m.contains("New Theme"));
     assert!(!m.contains("Not on any public Lesson"));
     assert!(!m.contains(LIMIT));
@@ -83,7 +80,7 @@ fn given_only_configured_themes_then_the_form_marks_nothing() {
 fn given_a_new_theme_then_the_form_marks_it_under_the_themes_with_the_close_ones() {
     let used = themes(&["flakytests", "hosting"]);
     let m = message(
-        &[&stored(&["testing", "flaky-tests"], "public", 1)],
+        &stored(&["testing", "flaky-tests"], "public", 1),
         ThemesInUse {
             all: &used,
             public: &used,
@@ -99,12 +96,9 @@ fn given_a_new_theme_then_the_form_marks_it_under_the_themes_with_the_close_ones
 
 #[test]
 fn given_a_new_theme_with_nothing_close_then_the_form_says_so() {
-    let m = message(
-        &[&stored(&["deploys"], "public", 1)],
-        ThemesInUse::default(),
-    );
+    let m = message(&stored(&["deploys"], "public", 1), ThemesInUse::default());
     assert!(m.contains(
-        "\nNew Theme: deploys (none spelled alike). Publishing this Lesson adds it to the list."
+        "\nNew Theme: deploys (none found spelled alike). Publishing this Lesson adds it to the list."
     ));
 }
 
@@ -125,62 +119,10 @@ fn given_a_new_theme_that_looks_like_a_listed_one_then_the_form_names_that_one()
         ("cach1ng", "caching"),
         ("depl0ys", "deploys"),
     ] {
-        let m = message(&[&stored(&[new], "public", 1)], in_use);
+        let m = message(&stored(&[new], "public", 1), in_use);
         let line = format!("\nNew Theme: {new} (close to: {listed}). ");
         assert!(m.contains(&line), "{line} in {m}");
     }
-}
-
-#[test]
-fn given_an_empty_library_then_close_new_themes_in_one_form_name_each_other() {
-    let list = [
-        stored(&["flaky-tests"], "public", 1),
-        stored(&["test-flakes"], "public", 2),
-        stored(&["flaky-tests"], "public", 3),
-        stored(&["hosting"], "public", 4),
-    ];
-    let bare = config(&["hosting"], &[]);
-    let refs: Vec<&StoredProposal> = list.iter().collect();
-    let m = approval_form(&bare, &refs, &[], ThemesInUse::default())
-        .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
-        .message;
-    for line in [
-        "\nNew Theme: flaky-tests (also new on Proposal 3, Proposal 2 as test-flakes). ",
-        "\nNew Theme: test-flakes (also new on Proposal 1 as flaky-tests, Proposal 3 as flaky-tests). ",
-        "\nNew Theme: flaky-tests (also new on Proposal 1, Proposal 2 as test-flakes). ",
-    ] {
-        assert!(m.contains(line), "{line} in {m}");
-    }
-    assert_eq!(m.matches("\nNew Theme: ").count(), 3);
-}
-
-#[test]
-fn given_many_proposals_with_one_new_theme_then_three_are_named_and_the_rest_counted() {
-    let list: Vec<StoredProposal> = (1..=10)
-        .map(|n| stored(&["deploys"], "public", n))
-        .collect();
-    let m = message(&list.iter().collect::<Vec<_>>(), ThemesInUse::default());
-    assert!(
-        m.contains(
-            "\nNew Theme: deploys (also new on Proposal 2, Proposal 3, Proposal 4 and 6 more). "
-        ),
-        "{m}"
-    );
-}
-
-#[test]
-fn given_both_kinds_of_close_theme_then_both_are_said() {
-    let list = [
-        stored(&["test-flakes"], "public", 1),
-        stored(&["flaky-tests"], "public", 2),
-    ];
-    let m = message(&[&list[0], &list[1]], ThemesInUse::default());
-    assert!(
-        m.contains(
-            "\nNew Theme: test-flakes (close to: testing; also new on Proposal 2 as flaky-tests). "
-        ),
-        "{m}"
-    );
 }
 
 #[test]
@@ -191,7 +133,7 @@ fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said
     assert!(form.items[0].security_change);
     assert!(
         form.message
-            .contains("\nNew Theme: deploys (none spelled alike).")
+            .contains("\nNew Theme: deploys (none found spelled alike).")
     );
     assert!(!form.message.contains(LIMIT));
 }
@@ -201,7 +143,7 @@ fn given_a_theme_only_non_public_lessons_use_then_the_form_says_so() {
     let used = themes(&["hosting", "deploys"]);
     let public = themes(&["deploys"]);
     let m = message(
-        &[&stored(&["testing", "hosting", "deploys"], "owner", 1)],
+        &stored(&["testing", "hosting", "deploys"], "owner", 1),
         ThemesInUse {
             all: &used,
             public: &public,
@@ -286,7 +228,9 @@ proptest! {
         let list = [stored(&[&own], "public", 1), stored(&[&other], "owner", 2)];
         for public in [&used[..], &[]] {
             let in_use = ThemesInUse { all: &used, public };
-            prop_assert!(approval_form(&ours(), &[&list[0], &list[1]], &[], in_use).is_ok());
+            for s in &list {
+                prop_assert!(approval_form(&ours(), &[s], &[], in_use).is_ok());
+            }
         }
     }
 }

@@ -11,8 +11,8 @@ export type BindingError =
   | {
       detail: {
         /**
-         * Which argument: `vocabulary`, `partial`, `message`, `reply` or
-         * `category`.
+         * Which argument: `vocabulary`, `partial`, `message`, `reply`,
+         * `category` or `change`.
          */
         argument: string;
         /**
@@ -25,7 +25,7 @@ export type BindingError =
   | {
       detail: {
         /**
-         * Which argument: `stored` or `triage`.
+         * Which argument: `stored`, `triage`, `previous` or `correction`.
          */
         argument: string;
       };
@@ -33,6 +33,9 @@ export type BindingError =
     }
   | {
       type: "NotYours";
+    }
+  | {
+      type: "ChatSender";
     }
   | {
       detail: {
@@ -144,7 +147,8 @@ export interface ContactError {
     | "too_many_problems"
     | "not_canonical"
     | "other_message"
-    | "other_sender";
+    | "other_sender"
+    | "nothing_to_change";
   /**
    * The first characters of the offending value, escaped.
    */

@@ -3,6 +3,7 @@ id: OVT-0005
 context: Site
 epic: OVT
 title: Chat service - sessions, limits, the daily cap and the Tool loop
+status: done
 type: security
 wave: null
 branch: story/OVT-0005-chat-service

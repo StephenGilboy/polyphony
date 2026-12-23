@@ -141,6 +141,40 @@ security_given_a_pr_that_pins_another_pnpm_when_it_is_checked_then_mains_pnpm_is
     grep -q "\"$PIN\"" "$NPM_SAW" || { show "$(cat "$NPM_SAW")"; fail "npm did not get main's pin"; }
 }
 
+security_given_a_pr_whose_attributes_leave_a_worker_out_of_archives_when_it_is_checked_then_the_worker_still_counts() {
+    workspace_world attributes
+    g checkout -q -b pr
+    put edge/workers/hidden/package.json "$(manifest hidden 3.0.0)"
+    put edge/workers/hidden/.gitattributes "package.json export-ignore"
+    commit_all "a Worker the lockfile doesn't know"
+    given "a new Worker missing from the lockfile, marked export-ignore"
+    check_pr
+    then_ "it is refused, as a checkout would be"
+    expect_rc 1
+    expect_out 'edge/pnpm-lock\.yaml would not install'
+}
+
+security_given_a_pr_that_deletes_a_lockfile_and_keeps_its_workspace_when_it_is_checked_then_it_is_refused() {
+    workspace_world deleted
+    put_workspace second alpha=1.0.0
+    commit_all "a second workspace"
+    push_main
+    g checkout -q -b pr
+    g rm -q second/pnpm-lock.yaml
+    commit_all "no lockfile"
+    given "a PR that removes a lockfile and leaves its package.json"
+    check_pr
+    then_ "it is refused, naming the lockfile"
+    expect_rc 1
+    expect_out 'second/pnpm-lock\.yaml is gone after this merge, but second/package\.json stays'
+    g rm -q -r second
+    commit_all "the whole workspace"
+    given "a PR that removes the whole workspace"
+    check_pr
+    then_ "it passes"
+    expect_rc 0
+}
+
 # ---------------------------------------------------------------- acceptance
 
 given_two_prs_green_alone_that_break_the_lockfile_together_when_the_second_is_checked_then_it_is_refused() {
@@ -332,6 +366,8 @@ scenarios=(
     security_given_a_pr_with_install_scripts_and_a_pnpmfile_when_it_is_checked_then_nothing_of_it_runs
     security_given_a_secret_in_the_environment_when_a_pr_is_checked_then_pnpm_does_not_get_it
     security_given_a_pr_that_pins_another_pnpm_when_it_is_checked_then_mains_pnpm_is_installed_not_its_own
+    security_given_a_pr_whose_attributes_leave_a_worker_out_of_archives_when_it_is_checked_then_the_worker_still_counts
+    security_given_a_pr_that_deletes_a_lockfile_and_keeps_its_workspace_when_it_is_checked_then_it_is_refused
     given_two_prs_green_alone_that_break_the_lockfile_together_when_the_second_is_checked_then_it_is_refused
     given_main_moved_without_breaking_the_lockfile_when_a_pr_behind_it_is_checked_then_it_passes
     given_a_manifest_changed_without_its_lockfile_when_it_is_checked_then_it_is_refused

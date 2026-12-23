@@ -3,6 +3,7 @@ id: ACC-0002
 context: Platform
 epic: ACC
 title: Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader
+status: done
 type: platform
 wave: null   # after ACC-0001
 branch: story/ACC-0002-live-regions-forms

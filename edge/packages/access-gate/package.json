@@ -1,0 +1,24 @@
+{
+  "name": "@polyphony/access-gate",
+  "version": "0.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@polyphony/counterpoint": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@polyphony/testkit": "workspace:*",
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  }
+}

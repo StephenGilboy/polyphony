@@ -3,6 +3,7 @@ id: FUG-0001
 context: Publishing
 epic: FUG
 title: Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame
+status: done
 type: domain
 wave: null   # after CTR-0001 and ANT-0001
 branch: story/FUG-0001-publishing-core

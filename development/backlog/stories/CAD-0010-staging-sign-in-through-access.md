@@ -3,6 +3,7 @@ id: CAD-0010
 context: Gateway
 epic: CAD
 title: Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists
+status: withdrawn
 type: security
 wave: null   # after CAD-0002
 branch: story/CAD-0010-staging-sign-in-through-access

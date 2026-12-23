@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { clientIdentity } from "../../src/domain/oauth/client_identity.ts";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
@@ -46,7 +47,13 @@ function respondGrants(_path: string, body: URLSearchParams): string {
   return renderGrantsSignIn({ ...shell, form: { ...grantsForm, email, error } });
 }
 
-const ownerCode = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600 };
+const DOCUMENT = "https://client.example.test/client.json";
+const LONG_DOCUMENT = "https://a-rather-long-subdomain.client-example-host.example.test/client.json";
+const REGISTERED = "fixture-registered-client";
+const DEVICE = "127.0.0.1:33418";
+
+// Going back to this device (FER-0014): its box shows on the page and again above a refused code.
+const ownerCode = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), scopes: ["fugue:write"], lifetime: 600 };
 
 /** The Owner code form (FER-0007): a wrong code shows the error summary. */
 function respondOwnerCode(_path: string, body: URLSearchParams): string {
@@ -83,8 +90,10 @@ export const fermataSite = {
     "/oauth/authorize": [{ ...shell, form }, { ...longShell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/authorize/sent": [{ ...shell, linkLifetime: 900 }],
     "/oauth/link/consent": [
-      { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["echo:read"], action: "/oauth/link/sample" },
-      { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["echo:read", "tonic:read", "fugue:read"], action: "/oauth/link/sample" },
+      { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(REGISTERED, "client.example.test"), scopes: ["echo:read"], action: "/oauth/link/sample" },
+      { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["echo:read", "tonic:read", "fugue:read"], action: "/oauth/link/sample" },
+      // Going back to this device, with a code to follow (FER-0014): the private line, then the box.
+      { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: ["fugue:write"], action: "/oauth/link/sample", ownerCode: true },
     ],
     "/oauth/link/used": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
@@ -124,7 +133,7 @@ export const fermataSite = {
     "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell }],
     "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
-    "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
+    "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
     "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],
     "/oauth/owner-grant/ended": [{ ...shell, reason: "denied" }, { ...longShell, reason: "expired" }],
   },

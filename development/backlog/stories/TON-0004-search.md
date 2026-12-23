@@ -3,6 +3,7 @@ id: TON-0004
 context: Profile
 epic: TON
 title: tonic.search - find items by words
+status: done
 type: domain
 wave: null   # after TON-0002 (same package)
 branch: story/TON-0004-search

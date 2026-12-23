@@ -485,7 +485,8 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
 # check_ci_workflow <check.yml> [<a11y-nightly.yml>]: fails, saying why,
 # unless the files have the required shape. check.yml: triggers, the gate and
 # suites jobs (each fetches, then runs its steps with no network), the suites
-# parts (PLAT-0009) and the fan-in check job. a11y-nightly.yml (D-129: no
+# parts (PLAT-0009), the plan job that says how many of them start (FU-928)
+# and the fan-in check job. a11y-nightly.yml (D-129: no
 # a11y on pull requests until Overture serves pages): schedule only, one a11y
 # job that fetches, then runs a11y with no network. No cache anywhere
 # (D-205). Step names are derived from check.sh, never written out here.
@@ -511,9 +512,13 @@ check_ci_workflow() {
       if(keys!=="pull_request,push,schedule,workflow_dispatch") fail("triggers: "+keys);
       if(!Array.isArray(on.schedule)||on.schedule.length!==1||Object.keys(on.schedule[0]).join(",")!=="cron") fail("schedule must be one cron: "+JSON.stringify(on.schedule));
       if(on.workflow_dispatch!==null) fail("workflow_dispatch takes no inputs: "+JSON.stringify(on.workflow_dispatch));
+      // FU-928: a newer push to a pull request stops its older run. Any other
+      // run is alone in its group, so nothing stops or queues it.
+      const conc=w.concurrency||{};
+      if(Object.keys(conc).sort().join(",")!=="cancel-in-progress,group"||conc.group!=="check-$"+"{{ github.event.pull_request.number || github.run_id }}"||String(conc["cancel-in-progress"])!=="$"+"{{ github.event_name == \x27pull_request\x27 }}") fail("concurrency must stop only the older runs of the same pull request: "+JSON.stringify(conc));
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
-      if(Object.keys(w.jobs).sort().join(",")!=="check,gate,suites") fail("jobs: "+Object.keys(w.jobs)+" (a11y runs only in a11y-nightly.yml until Overture, D-129)");
+      if(Object.keys(w.jobs).sort().join(",")!=="check,gate,plan,suites") fail("jobs: "+Object.keys(w.jobs)+" (a11y runs only in a11y-nightly.yml until Overture, D-129)");
       // D-129: the a11y job runs nightly on main only, never on a pull request; OVT-0007: or by hand.
       if(Object.keys(n.on).join(",")!=="schedule,workflow_dispatch"||n.on.workflow_dispatch!==null) fail("a11y-nightly.yml triggers: "+Object.keys(n.on));
       if(Object.keys(n.jobs).join(",")!=="a11y") fail("a11y-nightly.yml jobs: "+Object.keys(n.jobs));
@@ -551,7 +556,7 @@ check_ci_workflow() {
         "  echo \x27{\"mode\": \"full\", \"reasons\": [\"a scheduled or manual run, a first push, or a base commit with no affected.py\"]}\x27 >\"$plan\"",
         "fi",
         "cat \"$plan\""].join("\n");
-      const planStep=(jn,j,extra,where)=>{
+      const planAlone=(jn,j,extra)=>{
         const idx=j.steps.map((st,i)=>[st,i]).filter(([st])=>/affected\.py|gate-plan/.test(JSON.stringify(st)));
         const named=idx.filter(([st])=>st.name===planName);
         if(named.length!==1) fail(jn+": exactly one plan step named "+planName);
@@ -560,6 +565,10 @@ check_ci_workflow() {
         const env=st.env||{};
         if(Object.keys(env).sort().join(",")!=="BASE_SHA,EVENT"||env.EVENT!==expr("github.event_name")||env.BASE_SHA!==expr("github.event.pull_request.base.sha || github.event.before")) fail(jn+": the plan step env must be exactly EVENT and BASE_SHA: "+JSON.stringify(env));
         if(runOf(st)!==planRun(extra)) fail(jn+": the plan step must run exactly:\n"+planRun(extra)+"\ngot:\n"+runOf(st));
+        return i;
+      };
+      const planStep=(jn,j,extra,where)=>{
+        const i=planAlone(jn,j,extra);
         const fetchAt=j.steps.findIndex(x=>onlyList(runOf(x),"")!==null);
         if(where==="after-fetch"&&i!==fetchAt+1) fail(jn+": the plan step must come just after the network steps");
         if(where==="before-fetch"&&i!==fetchAt-1) fail(jn+": the plan step must come just before the network steps");
@@ -570,6 +579,20 @@ check_ci_workflow() {
       };
       w.jobs.gate=planStep("gate",w.jobs.gate," --summary \"$GITHUB_STEP_SUMMARY\"","after-fetch");
       w.jobs.suites=planStep("suites",w.jobs.suites," --mode-only","before-fetch");
+      // FU-928: the plan job makes the plan a suites leg makes and says only
+      // "one" or "all". Its second step says "one" for a plan that leaves the
+      // suites out or names some without the release ones, and "all" for
+      // anything else, a plan it cannot read included.
+      const p=w.jobs.plan;
+      if(Object.keys(p).sort().join(",")!=="outputs,runs-on,steps,timeout-minutes"||p["runs-on"]!=="ubuntu-24.04") fail("the plan job has only outputs, runs-on, steps and timeout-minutes: "+Object.keys(p));
+      if(JSON.stringify(p.outputs)!==JSON.stringify({legs:expr("steps.legs.outputs.legs")})) fail("the plan job outputs only legs: "+JSON.stringify(p.outputs));
+      if(p.steps.length!==3||planAlone("plan",p," --mode-only")!==1) fail("the plan job checks out, plans, then sets legs");
+      if(!String(p.steps[0].uses||"").startsWith("actions/checkout@")||String((p.steps[0].with||{})["fetch-depth"])!=="0") fail("the plan job must check out with fetch-depth: 0");
+      const legsRun=[
+        "legs=all",
+        "if python3 -I -c \x27import json, sys; p = json.load(open(sys.argv[1])); sys.exit(not (p[\"mode\"] == \"affected\" and (\"suites\" not in p or p[\"release\"] is False)))\x27 \"$RUNNER_TEMP/gate-plan.json\"; then legs=one; fi",
+        "echo \"legs=$legs\" | tee -a \"$GITHUB_OUTPUT\""].join("\n");
+      if(Object.keys(p.steps[2]).sort().join(",")!=="id,name,run"||p.steps[2].id!=="legs"||runOf(p.steps[2])!==legsRun) fail("the plan job must set legs by running exactly:\n"+legsRun+"\ngot:\n"+runOf(p.steps[2]));
       for(const [jn,j] of Object.entries(n.jobs)) if(/affected\.py|gate-plan|GATE_AFFECTED_PLAN/.test(JSON.stringify(j))) fail("a11y-nightly "+jn+" must not plan: it runs in full");
       if(/affected\.py|gate-plan|GATE_AFFECTED_PLAN/.test(JSON.stringify(w.jobs.check))) fail("the check job must not plan");
       const job=(j,fetchWant)=>{
@@ -601,8 +624,16 @@ check_ci_workflow() {
       if(suites.join(",")!=="edge-wasm,suites") fail("the suites job runs only edge-wasm and suites offline: "+suites);
       const strat=w.jobs.suites.strategy||{}, mx=strat.matrix||{};
       if(Object.keys(strat).sort().join(",")!=="fail-fast,matrix"||String(strat["fail-fast"])!=="false"||Object.keys(mx).join(",")!=="part") fail("the suites job strategy must be exactly fail-fast: false and matrix: part: "+JSON.stringify(strat));
-      const parts=(Array.isArray(mx.part)?mx.part:[]).map(String);
-      if(parts.length<2||parts.join(",")!==parts.map((_,i)=>String(i+1)).join(",")) fail("the suites parts must be 1 to n, n >= 2, in order: "+JSON.stringify(mx.part));
+      // FU-928: one leg only when the plan job says "one"; every leg for any
+      // other answer, no answer included. The legs are always 1 to n, and one
+      // leg is part 1/1, which holds every unit: the count can cost time but
+      // never leave a unit out.
+      const pm=/^\$\{\{ fromJSON\(needs\.plan\.outputs\.legs == \x27one\x27 && \x27\[1\]\x27 \|\| \x27(\[[0-9, ]+\])\x27\) \}\}$/.exec(String(mx.part));
+      if(!pm) fail("the suites parts must be [1] when the plan job says one, and every part otherwise: "+JSON.stringify(mx.part));
+      const parts=JSON.parse(pm[1]).map(String);
+      if(parts.length<2||parts.join(",")!==parts.map((_,i)=>String(i+1)).join(",")) fail("the suites parts must be 1 to n, n >= 2, in order: "+pm[1]);
+      if([].concat(w.jobs.suites.needs||[]).join(",")!=="plan"||w.jobs.suites.if!==expr("!cancelled()")) fail("the suites legs wait for the plan job alone and start even when it failed: needs "+w.jobs.suites.needs+", if "+w.jobs.suites.if);
+      if(w.jobs.gate.needs!==undefined||w.jobs.gate.if!==undefined) fail("the gate job must start at once, on every run");
       const ss=w.jobs.suites.steps, senv=ss[ss.length-1].env||{};
       if(Object.keys(senv).filter(k=>k!=="GATE_AFFECTED_PLAN").join(",")!=="GATE_SUITES_PART"||senv.GATE_SUITES_PART!==expr("matrix.part")+"/"+expr("strategy.job-total")) fail("the suites step must set only GATE_SUITES_PART to the leg over the leg count: "+JSON.stringify(senv));
       const gsteps=w.jobs.gate.steps;
@@ -2299,21 +2330,26 @@ wf, fx = sys.argv[1], sys.argv[2]
 text = open(wf).read()
 step = re.compile(r"      - name: Plan the gate from the base commit's rules \(PLAT-0010\)\n(?:        .*\n|          .*\n)+")
 blocks = step.findall(text)
-assert len(blocks) == 2, len(blocks)
-gate_block, legs_block = blocks
+assert len(blocks) == 3, len(blocks)
+plan_block, gate_block, legs_block = blocks
+assert plan_block == legs_block
+at = text.index("  suites:\n")
+head, tail = text[:at], text[at:]
 def put(name, t):
     assert t != text, name
     open(f"{fx}/{name}.yml", "w").write(t)
 put("nogateplan", text.replace(gate_block, "", 1))
-put("nolegplan", text.replace(legs_block, "", 1))
+put("nolegplan", head + tail.replace(legs_block, "", 1))
+put("noplanjobplan", head.replace(plan_block, "", 1) + tail)
 put("ownrules", text.replace('git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"', 'cp development/scripts/affected.py "$RUNNER_TEMP/affected.py"'))
 put("noplanread", text.replace("          GATE_AFFECTED_PLAN: ${{ runner.temp }}/gate-plan.json\n", "", 1))
 put("quiet", text.replace(gate_block, gate_block.replace("        env:\n", "        continue-on-error: true\n        env:\n", 1), 1))
-put("conditional", text.replace(legs_block, legs_block.replace("        env:\n", "        if: github.event_name == 'push'\n        env:\n", 1), 1))
+put("conditional", head + tail.replace(legs_block, legs_block.replace("        env:\n", "        if: github.event_name == 'push'\n        env:\n", 1), 1))
 put("gatemodeonly", text.replace(' --summary "$GITHUB_STEP_SUMMARY" --out', ' --summary "$GITHUB_STEP_SUMMARY" --mode-only --out', 1))
-put("legsgraph", text.replace(" --mode-only --out", " --out", 1))
+put("legsgraph", head + tail.replace(" --mode-only --out", " --out", 1))
+put("planjobgraph", head.replace(" --mode-only --out", " --out", 1) + tail)
 PY
-    for f in nogateplan nolegplan ownrules noplanread quiet conditional gatemodeonly legsgraph; do
+    for f in nogateplan nolegplan noplanjobplan ownrules noplanread quiet conditional gatemodeonly legsgraph planjobgraph; do
         [[ -f "$fx/$f.yml" ]] || fail "fixture $f missing"
         if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with $f passed"; fi
         grep -Eq "plan" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
@@ -2327,15 +2363,125 @@ security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate
     mkdir -p "$fx"
     given "the committed check.yml, whose gate job runs the alone units and whose suites legs run parts 1/n to n/n"
     when "a change skips a leg, fixes the part to one value, drops the gate job's alone part, fills the matrix from elsewhere, or lets the check job ignore the suites"
-    sed 's/part: \[1, 2, 3, 4, 5, 6\]/part: [1, 2, 4, 5, 6]/' "$wf" >"$fx/gap.yml"
+    sed "s/|| '\[1, 2, 3, 4, 5, 6\]'/|| '[1, 2, 4, 5, 6]'/" "$wf" >"$fx/gap.yml"
     sed 's|^\( *GATE_SUITES_PART: \).*strategy\.job-total.*|\11/6|' "$wf" >"$fx/fixed.yml"
     sed '/GATE_SUITES_PART: alone/d' "$wf" >"$fx/noalone.yml"
-    sed 's/^\( *\)part: \[1, 2, 3, 4, 5, 6\]$/&\n\1include:\n\1  - part: 7/' "$wf" >"$fx/include.yml"
+    sed 's/^\( *\)part: .*$/&\n\1include:\n\1  - part: 7/' "$wf" >"$fx/include.yml"
     sed 's/needs: \[gate, suites\]/needs: [gate]/' "$wf" >"$fx/needs.yml"
     for f in gap fixed noalone include needs; do
         ! cmp -s "$wf" "$fx/$f.yml" || fail "fixture $f did not change check.yml"
         if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with $f passed"; fi
         grep -Eq "suites|GATE_SUITES_PART|needs" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
+    done
+    then_ "each is refused, and the committed check.yml passes"
+    check_ci_workflow "$wf" >/dev/null 2>&1 || fail "the committed check.yml is refused"
+}
+
+# plan_job_legs <scratch repo> <event> <base sha>: runs the committed plan
+# job's own two steps there, as GitHub would, and prints what they output.
+plan_job_legs() {
+    local ws="$1" tmp
+    tmp="$(mktemp -d "$SCRATCH/runner.XXXXXX")"
+    node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$ROOT/.github/workflows/check.yml" >"$tmp/wf.json" || return 1
+    node -e '
+      const fs=require("fs"), p=JSON.parse(fs.readFileSync(process.argv[1],"utf8")).jobs.plan;
+      p.steps.slice(1).forEach((s,i)=>fs.writeFileSync(process.argv[2]+"/step"+i+".sh",s.run));
+    ' "$tmp/wf.json" "$tmp" || return 1
+    : >"$tmp/out"
+    (cd "$ws" && export RUNNER_TEMP="$tmp" GITHUB_OUTPUT="$tmp/out" EVENT="$2" BASE_SHA="$3" &&
+        bash -e "$tmp/step0.sh" && bash -e "$tmp/step1.sh") >"$tmp/log" 2>&1 || { cat "$tmp/log" >&2; return 1; }
+    cat "$tmp/out"
+}
+
+security_given_a_plan_when_the_plan_job_runs_then_one_suites_leg_starts_only_if_the_release_suites_are_not_affected() {
+    local ws="$SCRATCH/legs" base got want plan
+    # A repository whose base commit's planner prints the plan in plan.json.
+    planner_repo() {
+        rm -rf "$ws"
+        mkdir -p "$ws/development/scripts"
+        printf '%s\n' "$1" >"$ws/development/scripts/affected.py"
+        commit_all "$ws" base
+        base="$(git -C "$ws" rev-parse HEAD)"
+    }
+    legs_are() {
+        got="$(plan_job_legs "$ws" "$1" "$2")" || fail "the plan job failed for $4"
+        [[ "$got" == "legs=$3" ]] || fail "wanted legs=$3 for $4, got: $got"
+    }
+    given "a base commit whose planner gives one plan, and the committed check.yml's plan job (FU-928)"
+    when "the plan leaves the suites out, or names some and says the release ones are not needed"
+    then_ "one leg starts; for a full plan, a release plan and anything it doesn't recognise, every leg does"
+    while IFS='|' read -r want plan; do
+        planner_repo "import sys; open(sys.argv[sys.argv.index('--out') + 1], 'w').write('''$plan''')"
+        legs_are pull_request "$base" "$want" "$plan"
+    done <<'PLANS'
+one|{"mode": "affected", "paths": []}
+one|{"mode": "affected", "paths": [], "suites": ["a/a.test.sh"], "release": false}
+all|{"mode": "affected", "paths": [], "suites": ["a/a.test.sh"], "release": true}
+all|{"mode": "affected", "paths": [], "suites": ["a/a.test.sh"], "release": 0}
+all|{"mode": "affected", "paths": [], "suites": ["a/a.test.sh"]}
+all|{"mode": "full", "reasons": ["x"]}
+all|{"mode": "docs", "paths": []}
+all|{"paths": []}
+all|[]
+all|not json
+all|
+PLANS
+    when "the pull request's own planner says the suites are not affected and the base commit's says a full run"
+    planner_repo "import sys; open(sys.argv[sys.argv.index('--out') + 1], 'w').write('{\"mode\": \"full\", \"reasons\": []}')"
+    printf '%s\n' "import sys; open(sys.argv[sys.argv.index('--out') + 1], 'w').write('{\"mode\": \"affected\", \"paths\": []}')" >"$ws/development/scripts/affected.py"
+    commit_all "$ws" head
+    then_ "every leg starts"
+    legs_are pull_request "$base" all "a pull request with its own rules"
+    when "the run is scheduled or started by hand, is a first push, or has a base commit with no planner"
+    then_ "every leg starts"
+    base="$(git -C "$ws" rev-parse HEAD)"
+    legs_are pull_request "$base" one "the same repository on a pull request"
+    legs_are schedule "$base" all "the nightly run"
+    legs_are workflow_dispatch "" all "a manual run"
+    legs_are push 0000000000000000000000000000000000000000 all "a first push"
+    git -C "$ws" rm -q development/scripts/affected.py
+    commit_all "$ws" "no planner"
+    legs_are pull_request "$(git -C "$ws" rev-parse HEAD)" all "a base with no planner"
+    when "the planner itself stops with an error"
+    planner_repo "raise SystemExit(3)"
+    then_ "the plan job fails and says nothing, so the suites legs get no answer and all start"
+    if got="$(plan_job_legs "$ws" pull_request "$base" 2>/dev/null)"; then fail "the plan job passed: $got"; fi
+    [[ -z "$got" ]] || fail "a failed plan job still answered: $got"
+}
+
+security_given_a_check_workflow_that_starts_too_few_suites_legs_when_the_gate_runs_then_it_is_refused() {
+    local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/legswf" out f
+    mkdir -p "$fx"
+    given "the committed check.yml, whose plan job says how many suites legs start (FU-928)"
+    when "a change starts one leg for any answer or none at all, skips the legs when the plan job fails or says so, holds the gate job back, changes the plan job's answer, or stops a run on main"
+    python3 -I - "$wf" "$fx" <<'PY'
+import sys
+wf, fx = sys.argv[1], sys.argv[2]
+text = open(wf).read()
+def put(name, old, new):
+    assert text.count(old) == 1, (name, text.count(old))
+    open(f"{fx}/{name}.yml", "w").write(text.replace(old, new))
+legs = "needs.plan.outputs.legs == 'one' && '[1]' || '[1, 2, 3, 4, 5, 6]'"
+put("backwards", legs, "needs.plan.outputs.legs == 'all' && '[1, 2, 3, 4, 5, 6]' || '[1]'")
+put("raw", legs, "needs.plan.outputs.legs")
+put("second", legs, legs.replace("'[1]'", "'[2]'"))
+put("empty", legs, legs.replace("'[1]'", "'[]'"))
+suites_if = "    needs: plan\n    if: ${{ !cancelled() }}\n"
+put("skipped", suites_if, "    needs: plan\n    if: ${{ needs.plan.outputs.legs != 'one' }}\n")
+put("onlypassed", suites_if, "    needs: plan\n")
+put("gatewaits", "  gate:\n", "  gate:\n    needs: plan\n")
+put("gateskips", "  gate:\n", "  gate:\n    if: ${{ github.event_name != 'pull_request' }}\n")
+put("alwaysone", "legs=all\n", "legs=one\n")
+put("othersays", "legs: ${{ steps.legs.outputs.legs }}", "legs: one")
+put("releaseone", 'p["release"] is False', 'p["release"] is not None')
+put("stopsmain", "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: true")
+put("onegroup", "github.event.pull_request.number || github.run_id", "github.event.pull_request.number || github.ref")
+put("checkskips", "    if: always()\n", "    if: ${{ !cancelled() }}\n")
+PY
+    for f in backwards raw second empty skipped onlypassed gatewaits gateskips alwaysone othersays releaseone stopsmain onegroup checkskips; do
+        [[ -f "$fx/$f.yml" ]] || fail "fixture $f missing"
+        if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with $f passed"; fi
+        grep -Eq "suites parts|suites legs|gate job must start|plan job|concurrency must|check must run" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
     done
     then_ "each is refused, and the committed check.yml passes"
     check_ci_workflow "$wf" >/dev/null 2>&1 || fail "the committed check.yml is refused"
@@ -2615,6 +2761,8 @@ scenarios=(
     security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit
     security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused
     security_given_a_check_workflow_that_drops_or_bends_the_plan_when_the_gate_runs_then_it_is_refused
+    security_given_a_plan_when_the_plan_job_runs_then_one_suites_leg_starts_only_if_the_release_suites_are_not_affected
+    security_given_a_check_workflow_that_starts_too_few_suites_legs_when_the_gate_runs_then_it_is_refused
     security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it
     security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it
     given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised

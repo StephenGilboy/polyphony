@@ -18,7 +18,7 @@ security_given_the_repos_secret_holding_jobs_when_their_imports_are_followed_the
 security_given_the_repo_as_review_and_merge_archives_it_when_reach_is_checked_then_every_import_can_be_followed_without_a_wasm_build() {
     local T="$SCRATCH/reach-repo"
     mkdir -p "$T"
-    given "this repository's own files with no build output, as review-and-merge.sh's git archive trees are"
+    given "this repository's own files with no build output, as the trees review-and-merge.sh writes are"
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$T"
     if compgen -G "$T/edge/packages/*/wasm" >/dev/null; then fail "the scenario's tree must have no WASM build"; fi
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"

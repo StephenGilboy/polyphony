@@ -3,6 +3,7 @@ id: PLAT-0006
 context: Platform
 epic: PLAT
 title: Hosts and the Owner's identity are deploy config, and a check keeps them out of code
+status: done
 type: platform
 wave: null   # after INFRA-0003, INFRA-0004 and INFRA-0005
 branch: story/PLAT-0006-owner-identity-is-config

@@ -590,7 +590,7 @@
       "pattern": "^[a-z][a-z0-9_]{0,31}$"
     },
     "SuggestedPriority": {
-      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag or a\nBlocked sender.",
+      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag, a\nBlocked sender or the Owner's Correction.",
       "oneOf": [
         {
           "description": "Low.",

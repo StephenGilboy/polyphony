@@ -18,7 +18,10 @@
 # 3 could not check.
 set -euo pipefail
 
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BOOTSTRAP=development/scripts/lib/bootstrap
+# shellcheck source=development/scripts/lib/merge_tree.sh
+source "$SCRIPTS/lib/merge_tree.sh"
 
 usage() { sed -n '5,6p' "${BASH_SOURCE[0]}" | sed 's/^# //' >&2; exit 2; }
 cannot() { echo "could not check the merged lockfile: $*" >&2; exit 3; }
@@ -72,7 +75,18 @@ while IFS= read -r -d '' f; do
         if [[ "$i" == "$dir"* ]]; then roots+=("$dir"); break; fi
     done
 done <"$work/files"
+# A lockfile main has may go only with its whole workspace.
+bad=0
+git ls-tree -r -z --name-only "$main" >"$work/main-files"
+while IFS= read -r -d '' f; do
+    [[ "${f##*/}" == pnpm-lock.yaml ]] || continue
+    if ! git cat-file -e "$tree:$f" 2>/dev/null && git cat-file -e "$tree:${f%pnpm-lock.yaml}package.json" 2>/dev/null; then
+        bad=1
+        echo "$at: $f is gone after this merge, but ${f%pnpm-lock.yaml}package.json stays; put the lockfile back"
+    fi
+done <"$work/main-files"
 if ((${#roots[@]} == 0)); then
+    ((bad == 0)) || exit 1
     echo "$at: changes no manifest of a pnpm workspace"
     exit 0
 fi
@@ -91,10 +105,9 @@ fi
 # The merged tree is data from a PR: pnpm gets no environment but PATH and an
 # empty home, no network, no pnpmfile and no scripts. --trust-lockfile skips
 # only the registry look-up of release ages, which the PR's own gate did.
-mkdir "$work/home" "$work/tree"
-bad=0
+mkdir "$work/home"
+write_tree "$tree" "$work/tree" 2>"$work/err" || cannot "the merged tree can't be read: $(cat "$work/err")"
 for dir in "${roots[@]}"; do
-    git archive "$tree" "${dir:-.}" | tar -x -C "$work/tree" || cannot "the merged tree can't be read"
     if out="$(cd "$work/tree/$dir" && env -i PATH="$PATH" HOME="$work/home" "$pnpm" install \
         --frozen-lockfile --lockfile-only --offline --trust-lockfile \
         --ignore-scripts --ignore-pnpmfile --pm-on-fail=ignore 2>&1)"; then
