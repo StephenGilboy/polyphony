@@ -86,7 +86,7 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
 
   it("given the shell's sign-in seam, then production's entry point uses the email sign-in and nothing imports the testkit", () => {
     const index = text(join(worker, "src", "index.ts"));
-    expect(index).toMatch(/fermataApp\(emailSignIn\(\)\)/);
+    expect(index).toMatch(/fermataApp\(emailSignIn\(\), fetchTeamCerts\)/);
     for (const f of sources) expect(text(f), f).not.toMatch(/TODO\(FER-0003\)/);
     for (const f of sources) expect(text(f), f).not.toMatch(/testkit/);
   });

@@ -3,6 +3,7 @@
 // from D-207's vectors (crates/subject-id/vectors/subject-id.json), and
 // made-up lifetimes. Each environment has its own pepper (D-46). Nothing
 // here is committed in wrangler.jsonc, and none of it is anyone's.
+import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
 import { SAMPLE_HOSTS, mcpResourceUrl, originFor } from "@polyphony/testkit/environments";
 import vectors from "../../../../../crates/subject-id/vectors/subject-id.json";
 
@@ -99,6 +100,8 @@ export function fermataBindings(env: Env): Record<string, string> {
     // FER-0003 PR 4 (D-269, D-46): the sender everywhere; on staging the capture address, which with OWNER_EMAIL is the allowlist.
     SIGN_IN_SENDER: TEST_SENDER,
     ...(env === "staging" ? { MAIL_CAPTURE_ADDRESS: TEST_CAPTURE_ADDRESS } : {}),
+    // FER-0014: staging's Access facts, the testkit's synthetic team and application.
+    ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
     // D-379: the live components, as the deploy lists them; only these Motifs' Scopes are offered, granted and accepted.
     LIVE_COMPONENTS: JSON.stringify(LIVE_COMPONENTS[env]),
   };
