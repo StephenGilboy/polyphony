@@ -14,6 +14,7 @@ paths:
   - edge/workers/overture/test/**
   - edge/workers/cadence/wrangler.jsonc
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - edge/workers/motif-repertoire/wrangler.jsonc
   - edge/workers/motif-repertoire/test/**
   - development/scripts/deploy/**

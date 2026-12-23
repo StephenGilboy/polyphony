@@ -199,7 +199,7 @@ test("security: given a held name that isn't a Worker, a malformed held list, or
   }
 });
 
-test("given the repo, Antiphon is held back from staging and production, Fugue is released (FUG-0011 PR 4), Overture is released (CAD-0005) and Repertoire is on staging only (REP-0007 PR 3)", () => {
+test("given the repo, Antiphon is held back from staging and production, Fugue is released (FUG-0011 PR 4), Overture is released (CAD-0005) and Repertoire is released (REP-0010 PR 3)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   for (const env of ["staging", "production"]) {
     const r = repoComponentsFor(repo, env);
@@ -208,15 +208,13 @@ test("given the repo, Antiphon is held back from staging and production, Fugue i
     assert.ok(!r.components.includes("motif-antiphon"), env);
     // CAD-0005 (the Owner's choice, 2026-12-16): Overture leaves held.json; production serves its legal pages and assets only (the route table).
     assert.ok(r.components.includes("overture"), env);
-    // REP-0007 PR 3: Repertoire is released to staging and kept off production (staging-only.json) until REP-0010.
-    assert.equal(r.components.includes("motif-repertoire"), env === "staging", env);
+    // REP-0007 PR 3 released Repertoire to staging, REP-0010 PR 3 to production.
+    assert.ok(r.components.includes("motif-repertoire"), env);
+    // deployOrder puts every Motif before Cadence, so Cadence's binding to Repertoire resolves on its first run.
+    assert.ok(r.components.indexOf("motif-repertoire") < r.components.indexOf("cadence"), r.components.join(" "));
     assert.deepEqual(r.held, ["motif-antiphon"], env);
     assert.deepEqual(r.prepare, [], env);
   }
-  assert.ok(repoComponentsFor(repo, "production").stagingOnly.includes("motif-repertoire"));
-  // deployOrder puts every Motif before Cadence, so Cadence's binding to Repertoire resolves on its first staging run.
-  const staging = repoComponentsFor(repo, "staging").components;
-  assert.ok(staging.indexOf("motif-repertoire") < staging.indexOf("cadence"), staging.join(" "));
   // FU-470, D-318: Fermata went to staging first; CAD-0005 releases it, Tonic and Cadence to production.
   for (const c of ["fermata", "motif-tonic", "cadence"]) {
     assert.ok(repoComponentsFor(repo, "staging").components.includes(c), c);
@@ -283,13 +281,13 @@ test("given Cadence and Motifs, every Motif deploys first, then the rest, each g
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo, Fugue, Repertoire and Tonic before Cadence; production deploys Fugue, Tonic, Fermata, Cadence and Overture in that order (CAD-0005, FUG-0011), never Echo (D-18), the mail capture store (D-280) or Repertoire (REP-0007)", () => {
+test("given the repo, staging deploys Echo, Fugue, Repertoire and Tonic before Cadence; production deploys Fugue, Repertoire, Tonic, Fermata, Cadence and Overture in that order (CAD-0005, FUG-0011, REP-0010), never Echo (D-18) or the mail capture store (D-280)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
   for (const motif of ["motif-echo", "motif-fugue", "motif-repertoire", "motif-tonic"]) assert.ok(staging.indexOf(motif) >= 0 && staging.indexOf(motif) < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
-  assert.deepEqual(production.components, ["motif-fugue", "motif-tonic", "fermata", "cadence", "overture"]);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "motif-repertoire", "mail-capture"]);
+  assert.deepEqual(production.components, ["motif-fugue", "motif-repertoire", "motif-tonic", "fermata", "cadence", "overture"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "mail-capture"]);
 });
 
 test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence, Echo and Tonic each get its key set", () => {
