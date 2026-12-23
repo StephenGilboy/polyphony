@@ -1,12 +1,14 @@
 # Runbook: what each alert means
 
-Every Polyphony alert is a Cloudflare notification policy in OpenTofu (OPS-0004, D-305). Each one emails the addresses in `TF_VAR_alert_emails`, and nothing else: no webhook or paging service. The thresholds are environment secrets, never figures in the repo (D-06).
+Each alert in this table is a Cloudflare notification policy in OpenTofu (OPS-0004, D-305). It emails the addresses in `TF_VAR_alert_emails`, and nothing else: no webhook or paging service. The thresholds are environment secrets, never figures in the repo (D-06).
 
 | Alert | Name | Root | Fires when |
 | --- | --- | --- | --- |
 | [Spend](#spend) | `polyphony-alertsbudget-shared` | shared | the account's usage-based spend this billing cycle passes `TF_VAR_budget_alert_limit` |
 | [Worker errors](#worker-errors) | `polyphony-alertsissues-shared` | shared | Workers Issues finds a new or returning failure in a Worker with Issues on |
 | [Access token expiry](#access-token-expiry) | `polyphony-accessexpiry-staging` | staging | a staging Access service token expires within about a week |
+
+Fermata sends one more itself, from its hourly cron to `OWNER_EMAIL`: [Sign-in emails](#sign-in-emails), when an hour's Sign-in mail jumps. Its Owner sign-in and Lockdown mails say in themselves what to do.
 
 The shared root is applied by the `production` job, after Stephen approves the run (`development/runbooks/deploy.md`). So a change to the two account-wide alerts goes live on the next approved production run.
 
@@ -42,8 +44,24 @@ Alert type: `expiring_service_token_alert`.
 
 Staging's Access service tokens (INFRA-0005, INFRA-0008) expire. Renewing one is in `development/runbooks/staging-access.md`, "Renewing a token".
 
+## Sign-in emails
+
+Fermata's mail "Unusual number of sign-in emails", which names the environment it came from.
+
+In one hour Fermata made at least as many Sign-in links as five inboxes at their limit get (`per_email` in `POLYPHONY_FERMATA_SIGN_IN_LIMITS`), and never fewer than a fixed floor (`edge/workers/fermata/src/domain/sign_in/volume.ts`). It counts links for sign-ins and for the connections page together, and not requests a limit held back, which send nothing. It looks once an hour and mails at most once a day per environment. It only tells the Owner: the limits (D-268) do the stopping.
+
+First three checks:
+1. Whether it is real people: was the site just shared somewhere? If the number of addresses is close to the number of emails, it is either that or a flood across many inboxes; many emails to few addresses is one person's inbox being filled.
+2. Whether it is still going: `sign_in_volume_jumped` in the environment's Fermata logs, one line for each hour with a jump. `sign_in_turnstile_failed`, `sign_in_ip_limited` and `sign_in_email_limited` show how much the guards are holding back. No line holds an address.
+3. Whether mail still goes out: `sign_in_mail_failed` with an `E_*` code means Email Service refused some, and real sign-ins may be missing theirs.
+
+If it is a flood and it is still going:
+- Tighten `per_network` or `per_email` in the environment's sign-in limits and deploy. The new numbers go in the deploy config, never in a pull request.
+- Owner: Lockdown (`development/runbooks/lockdown.md`) pauses sign-in links, but it also ends every connection, and the connections page can still send its own links, so people can see and revoke theirs. Use it only if tighter limits don't hold.
+
 ## Changing an alert
 
 - The addresses: the `TF_VAR_alert_emails` secret of the `staging`, `production-plan`, `production` and `drift` environments, a JSON list, set through the bootstrap's config (`development/runbooks/bootstrap.md`). An empty list fails the plan: every alert needs somewhere to go.
 - The spend threshold: the `TF_VAR_budget_alert_limit` secret of the `production-plan`, `production` and `drift` environments, a dollar amount greater than zero, with at most two decimals.
+- The Sign-in email alert: a pull request to Fermata's `src/domain/sign_in/volume.ts`. It goes to `OWNER_EMAIL`, not `TF_VAR_alert_emails`.
 - Anything else (a new alert, another destination kind): a pull request to `infra/modules/observability/`, whose tests pin email as the only destination.

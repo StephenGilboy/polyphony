@@ -23,6 +23,7 @@ export const backup: Declaration = {
         pending_owner_grant_marks: OWNER_CODE,
         owner_code_failures: OWNER_CODE,
         owner_alerts: "short-lived: an alert's window",
+        sign_in_volume_alert: "short-lived: the last alert about a jump in Sign-in mail",
         last_used: "about a Grant, and no Grant is restored",
         retired_refresh_tokens: "about a Grant, and no Grant is restored",
       },

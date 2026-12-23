@@ -36,6 +36,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Owner code** | `CodeDecision`, `checkOwnerCode` | A code that releases a Pending owner grant or opens the Owner's all-Grants view: a 6-digit TOTP code from the Owner's authenticator or a backup code (D-353). Five failed Owner codes in an hour lock every release for the rest of the hour (D-34). |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **Owner alert digest** | `owner_alerts` | One mail per 24-hour Owner alert window, listing the holds and locked codes that came after the alert sent at once. |
+| **Sign-in mail jump** | `isJump`, `sign_in_volume_alert` | An hour in which Fermata made as many Sign-in links as five inboxes at their per-email limit get, and never fewer than a fixed floor. The hourly cron mails the Owner about one, at most once a day per environment. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
 | **Backup set** | `owner_backup_sets` | The ten backup codes Fermata made at once; only the Owner's live set works, and a new set replaces it whole (D-353). |
