@@ -46,8 +46,8 @@ export type ArgCaps = { readonly id: number | undefined; readonly words: number 
  */
 export const MAX_WORD_BYTES = 32;
 
-/** The most references one approve takes (the core's approval_form caps it too). */
-export const MAX_APPROVE = 10;
+/** The most references one approve takes: one Proposal per form (FU-895; the core's approval_form caps it too). */
+export const MAX_APPROVE = 1;
 
 /**
  * The most Themes one search filters by, and the longest one read. Bounds on

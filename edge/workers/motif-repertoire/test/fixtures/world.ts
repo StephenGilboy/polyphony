@@ -104,6 +104,7 @@ export type ImportSpec = {
   readonly audience?: string;
   readonly synthetic?: boolean;
   readonly supersedes?: readonly { id: string; kind: string }[];
+  readonly evidence?: readonly Record<string, unknown>[];
 };
 
 /** A Proposal as the Owner imports it: JSON text, the shape propose reads. */
@@ -115,7 +116,7 @@ export function importText(spec: ImportSpec = {}): string {
     applies_when: spec.applies ?? "when a check is about to be removed",
     themes: spec.themes ?? ["ci"],
     basis: "measured",
-    evidence: [],
+    evidence: spec.evidence ?? [],
     source_label: "Example project",
     happened: "2026-12",
     supersedes: spec.supersedes ?? [],

@@ -101,7 +101,8 @@ export interface ContactError {
     | "too_many_problems"
     | "not_canonical"
     | "other_message"
-    | "other_sender";
+    | "other_sender"
+    | "nothing_to_change";
   /**
    * The first characters of the offending value, escaped.
    */

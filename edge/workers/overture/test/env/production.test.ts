@@ -21,6 +21,30 @@ describe("given production's site config", () => {
   });
 });
 
+// FU-921 (D-425): the catch-all route brings every path to Overture, so its
+// own routing, not the route table, keeps a staging-only page off production.
+describe("security: given a path only staging routes, or none does", () => {
+  // The route table's staging-only rows, then paths nothing routes by name. The live route checks take theirs from the table itself.
+  const unserved = ["/connect", "/llms.txt", "/.well-known/ai-catalog.json", "/_mail-capture", "/x", "/wp-login.php", "/MCP", "/.well-known/oauth-protected-resource"];
+
+  it("then production answers Overture's 404, with or without a query string, and reads nothing", async () => {
+    for (const path of unserved.flatMap((p) => [p, `${p}?fbclid=1`])) {
+      const r = await get(path);
+      expect(r.status, path).toBe(404);
+      expect(await r.text(), path).toBe("Not found.\n");
+      expect(r.headers.get("x-content-type-options"), path).toBe("nosniff");
+    }
+  });
+
+  it("then the pages it does serve answer the same with a query string as without", async () => {
+    for (const path of ["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/chat"]) {
+      const [plain, tracked] = [await get(path), await get(`${path}?fbclid=1&utm_source=x`)];
+      expect(tracked.status, path).toBe(200);
+      expect(await tracked.text(), path).toBe(await plain.text());
+    }
+  });
+});
+
 // OVT-0007 PR 3: production declares the chat's wiring from the day staging
 // does (every level the same bindings), inert until the release routes /chat.
 describe("given production's wrangler level", () => {
