@@ -75,6 +75,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged |
 | unplaced | CAD-0012 Cadence passes MCP elicitation through - the input-required answer and the retried call | CAD-0007, CTR-0010 and CAD-0003 merged |
 | unplaced | CAD-0013 A write that runs past Cadence's wait finishes, and the client is told to check before trying again | CAD-0007, CAD-0012 and FER-0009 merged |
+| unplaced | CAD-0014 Cadence's Owner page calls - a closed list of Tools the Owner's own pages may use | FER-0013, CAD-0011 and CAD-0013 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
@@ -88,6 +89,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged |
+| unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
@@ -127,7 +129,8 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0010 Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines | CTR-0009, CAD-0011 and OVT-0006 merged |
 | unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged |
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged |
-| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged |
+| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0013 and CAD-0014 merged |
+| unplaced | OVT-0015 Your Lessons - the page where the Owner reads and publishes Lessons | FER-0013, CAD-0014, REP-0015 and OVT-0010 merged |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged |
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged |
@@ -144,6 +147,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged |
 | unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged |
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged |
+| unplaced | REP-0015 Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed | REP-0014 and CAD-0014 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |

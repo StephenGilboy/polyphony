@@ -1,0 +1,66 @@
+---
+id: OVT-0015
+context: Site
+epic: OVT
+title: Your Lessons - the page where the Owner reads and publishes Lessons
+type: edge
+wave: null   # after REP-0015
+branch: story/OVT-0015-lesson-approval-page
+model_tier: top
+paths:
+  - edge/workers/overture/**
+  - edge/packages/site-shell/**
+  - edge/workers/fermata/src/domain/pages/**
+  - edge/workers/fermata/test/**
+  - development/scripts/environments/**
+  - development/scripts/deploy/**
+  - development/scripts/tests/**
+  - infra/**
+  - development/live/**
+  - development/threat-model.md
+  - development/review/abuse-cases.md
+  - development/runbooks/**
+  - GLOSSARY.md
+depends_on: [FER-0013, CAD-0014, REP-0015, OVT-0010]
+decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386]
+blocked_by_oq: []
+acceptance:
+  - "Given open Proposals and a signed-in Owner, when the page opens, then it says how many wait and which need care, and Start reading opens the first"
+  - "Given a Proposal, when it is open, then the whole text shows on a sheet marked as the proposer's words, at any length and on a phone, with nothing cut or folded"
+  - "Given a choice, when it is pressed, then it is kept and the next Proposal opens; Back, Leave it for later and Stop here and confirm all work"
+  - "Given a flagged Proposal, then the warning shows above the text and the tick sits beside the buttons"
+  - "Given a likely duplicate, then both texts show side by side, one above the other on a phone"
+  - "Given a new Theme, then the page says it is new, that it joins the list only on publishing, and which existing Themes are close"
+  - "Given kept choices, when the Owner confirms, then the page lists each one with a way to change it, and takes one Owner code"
+  - "Given the choices were carried out, then the page says how many were published and turned down, and names each that changed and is still open"
+  - "Given nothing waits, then the page says 'Nothing to review.' and how many Lessons are published"
+  - "Given Repertoire doesn't answer, then the page says so and keeps its links; choices already made are not lost"
+  - "Your Lessons and Connections share one line of links at the top; Your Motifs joins it with the plug-in page"
+security:
+  - "Given anyone without an Owner session, when they open any of these paths, then the page is the same fixed sign-in page, whether or not Repertoire is live or anything waits"
+  - "Given Proposal text holding HTML, a script, a link, control characters or a fake button, when it is shown, then it is plain text on the proposer's sheet and nothing in it can be pressed or loaded"
+  - "Given a cross-site or cross-origin POST, then it is refused and no choice is kept"
+  - "Given any of these pages, then it is Cache-Control private, no-store, carries no script, may not be framed, and its forms post only to this site"
+  - "Given the Owner code field, then it posts to Fermata's own path and Overture never receives the code"
+  - "Given the return from Fermata is reloaded, opened again or prefetched, then nothing happens twice"
+  - "Given Overture's logs, then no cookie, reference, Proposal text or choice appears"
+tasks:
+  - routes, forms and the signed-out page; then reading and choosing; then confirming and the result
+  - routes in the table for staging and production; a live check with nothing waiting
+---
+
+## Intent
+The Owner opens one page, reads each proposed Lesson in full, decides, and confirms once. It is a page to read on, not a form to squeeze a text into (FU-892).
+
+## Notes
+**Waiting for the Owner's pick** on the design board of 2026-12-23 (six choices; REP-0015's Notes say what each changes). The lines above follow the recommendation. No plan is written until the pick.
+
+- Every page is Overture's (D-381). The confirm page after a wrong code and the Connections page are Fermata's (D-87), in the same look.
+- No JavaScript: each button is a form, so choices are kept on the server and survive a closed tab.
+- Links in Evidence show as host and path, in plain text.
+- A link opened from Claude Code should carry the Strict cookie, and one opened from another website won't. The signed-out page therefore also links to itself ("Already signed in? Continue"), which does carry it. A person checks this on staging in Safari and Chrome.
+- The path in the design is `/your/lessons`; the plan settles the names and how the routes are added.
+- Accessibility automation is paused (D-354, FU-724). The page is plain HTML with labels, headings and focus order from the start.
+
+## Out of scope
+Making a published Lesson private or withdrawing it (the Tools do). The plug-in Motif page.

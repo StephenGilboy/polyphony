@@ -1,0 +1,87 @@
+---
+id: FER-0013
+context: Access
+epic: FER
+title: The Owner's browser session, and a fresh code that confirms exactly what was shown
+type: security
+wave: null   # after FER-0012; before CAD-0014, OVT-0013 and any page where the Owner approves something
+branch: story/FER-0013-owner-browser-session
+model_tier: top
+paths:
+  - crates/counterpoint/src/owner_session.rs
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/lockdown.rs
+  - crates/counterpoint/src/retention.rs
+  - crates/counterpoint/tests/**
+  - crates/counterpoint/schema/**
+  - crates/counterpoint-wasm/**
+  - edge/packages/counterpoint/**
+  - edge/workers/fermata/**
+  - edge/workers/cadence/test/**
+  - development/scripts/deploy/**
+  - development/scripts/environments/**
+  - development/scripts/repo-settings/**
+  - development/scripts/tests/**
+  - .github/workflows/deploy.yml
+  - development/live/**
+  - development/runbooks/deploy.md
+  - development/runbooks/lockdown.md
+  - development/runbooks/owner-sign-in.md
+  - development/runbooks/retention.md
+  - development/self-hosting.md
+  - development/threat-model.md
+  - development/review/abuse-cases.md
+  - GLOSSARY.md
+depends_on: [FER-0005, FER-0007, FER-0008, FER-0009, FER-0010, FER-0012]
+decisions: [D-06, D-34, D-37, D-87, D-240, D-325, D-326, D-353, D-360, D-381, D-386]
+blocked_by_oq: []
+acceptance:
+  - "Given the Owner enters a valid Owner code at the Grants page's Owner step, when it releases, then the browser also gets an Owner session, and the Grants session keeps its own short life"
+  - "Given a live Owner session, when Cadence asks Fermata who it stands for, then Fermata answers the Owner's SubjectId, the live Motifs' Scopes and when the session ends"
+  - "Given a live Owner session, when Cadence opens a Confirmation of a listed kind with a digest and counts, then Fermata stores it once for that session and answers its reference"
+  - "Given an open Confirmation, when the Owner opens its page, then it says in fixed words and counts what will happen, and asks for an Owner code"
+  - "Given an open Confirmation, when a valid Owner code is posted for it from any page on this site, then it is confirmed and the browser goes to that kind's fixed return path"
+  - "Given a confirmed Confirmation, when Cadence uses it, then Fermata answers its kind and digest exactly once"
+  - "Given the Owner signs out, then the Owner session, its Confirmations and the Grants session in that browser all end"
+  - "Given no Owner session was ever started, when the Owner opens a Confirmation's page, then it says 'You are not signed in here.' and links to the sign-in page"
+security:
+  - "Given the Owner session cookie sent to /mcp as a cookie or a bearer token, then it is refused: it is never a Grant"
+  - "Given a forged, altered, expired or signed-out cookie, when it is resolved, then the answer is the same single refusal"
+  - "Given a live Owner session and no code, when a Confirmation is used before it is confirmed, then it is refused"
+  - "Given a code confirmed for one digest, when anything else is asked with it, then Fermata only ever answers the digest it was opened with"
+  - "Given a used, expired or replaced Confirmation, when it is posted to or used again, then it is refused"
+  - "Given a Confirmation opened in one Owner session, when another session posts to it or uses it, then it is refused exactly as one that does not exist"
+  - "Given wrong codes on Confirmations, when they are entered, then they share the one hourly budget and lockout of every Owner code, and a lockout ends the Confirmation"
+  - "Given Lockdown turns on, by the button or from the terminal, then every Owner session and Confirmation made before it never works again, also after the clear, and none starts while it is on"
+  - "Given a new authenticator is confirmed, then every Owner session but the one in that browser ends, with its Confirmations"
+  - "Given a cross-site POST to the confirm route, then it is refused and no code is counted"
+  - "Given a Visitor's Grants session, then no Owner session can start from it"
+  - "Given Fermata's storage can't answer, when a session is resolved or a Confirmation used, then it is refused"
+  - "Given a D1 export, when someone reads it, then no session id or Confirmation reference in it can be used"
+  - "Given a session or a Confirmation, then its id, reference, digest and code appear in no log line"
+  - "Given a Worker other than Cadence, when its config binds Fermata's OwnerPages entrypoint, then the environments check refuses it"
+tasks:
+  - the rules in Counterpoint (session life, Lockdown mark, Confirmation states, the closed list of kinds)
+  - storage, the session at the Owner step, sign-out, Lockdown and re-enrolment
+  - the confirm page and the OwnerPages entrypoint for Cadence
+---
+
+## Intent
+The Owner signs in once in the browser and can then read and prepare things on the site's own pages for a while. Anything that adds trust (publishing, approving) still takes a fresh code, and that code is good only for exactly what was on the screen.
+
+## Interface
+```
+cookie   __Host-fermata-owner   Secure; HttpOnly; SameSite=Strict; Path=/
+page     GET, POST /oauth/confirm?c=<reference>
+RPC (Cadence only)
+  OwnerPages.session(cookie)                      -> { subject, scopes, endsAt } | refused
+  OwnerPages.openConfirmation(cookie, kind, digest, counts) -> { reference } | refused
+  OwnerPages.useConfirmation(cookie, reference)   -> { kind, digest } | refused      (once)
+```
+
+## Notes
+- Split from the first half of OVT-0013 on 2026-12-23, because the Lesson approval page (OVT-0015) and the plug-in Motif approval page both need it before the Owner's view of public pages.
+- Reading, marking, declining to look, pausing and removing need only the session. What needs a code is each page's own story to say; the rule of thumb is "a code for anything that adds trust or publishes".
+
+## Out of scope
+Cadence's use of it (CAD-0014). Pages that render for the Owner (OVT-0013, OVT-0015). Visitors signed in on the web (FU-798). Passkeys (FER-0011).

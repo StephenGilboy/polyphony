@@ -53,6 +53,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
+| REP-0015 | Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed (the page is OVT-0015) | top | REP-0014, CAD-0014 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 

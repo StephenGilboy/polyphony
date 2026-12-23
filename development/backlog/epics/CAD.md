@@ -18,3 +18,5 @@ Written 2026-12-19: CAD-0011 Cadence's page read, Panel reads for Overture under
 Written 2026-12-20: CAD-0012 Cadence passes MCP elicitation through (FU-090's Cadence half): the client capability read, the pass-through and the retried call routed back to the same Motif with fresh claims, after a first HUMAN check that Claude Code completes the round trip. After CAD-0007 and CTR-0010. Repertoire's Approval (REP-0005) needs it first; Antiphon's and Fugue's confirmations (FU-765, FU-771) follow.
 
 Written 2026-12-22: CAD-0013 a write that runs past Cadence's wait finishes, and the client is told to check before trying again. After CAD-0012.
+
+Written 2026-12-23: CAD-0014 Cadence's Owner page calls, a closed list of Tools the Owner's own pages may use, reads and writes, for the session Fermata issues (FER-0013). After FER-0013 and CTR-0011. Repertoire's review (REP-0015) is the first user.
