@@ -24,6 +24,13 @@ describe("readAnswer: nothing Fermata sends is trusted before it has the answer'
     expect(readAnswer({ ok: false, locked: true })).toEqual({ kind: "locked" });
   });
 
+  it("reads exactly Fermata's answer for a token it couldn't check as unavailable (FU-880)", () => {
+    expect(readAnswer({ ok: false, unavailable: true })).toEqual({ kind: "unavailable" });
+    for (const v of [{ ok: false, unavailable: false }, { ok: false, unavailable: "true" }, { ok: false, unavailable: true, why: "x" }, { ok: false, unavailable: true, locked: true }, { ok: true, unavailable: true }, { ...GRANTED, unavailable: true }]) {
+      expect(readAnswer(v), JSON.stringify(v)).toEqual({ kind: "ill-shaped" });
+    }
+  });
+
   it("calls a Lockdown answer with a different value or another key ill-shaped", () => {
     for (const v of [{ ok: false, locked: false }, { ok: false, locked: "true" }, { ok: false, locked: 1 }, { ok: false, locked: true, why: "x" }, { ok: true, locked: true }, { ...GRANTED, locked: true }]) {
       expect(readAnswer(v), JSON.stringify(v)).toEqual({ kind: "ill-shaped" });
@@ -89,6 +96,10 @@ describe("security: given Fermata's answers, the authority (D-291)", () => {
     expect(await with_(async () => ({ ok: false, locked: true })).authenticate(request())).toEqual({ ok: false, status: 503, reason: "locked" });
   });
 
+  it("answers 503, never 401 and never a pass, when Fermata couldn't check the token (FU-880)", async () => {
+    expect(await with_(async () => ({ ok: false, unavailable: true })).authenticate(request())).toEqual({ ok: false, status: 503 });
+  });
+
   it("never asks Fermata about an absent or malformed token", async () => {
     let asked = 0;
     const a = with_(async () => (asked++, GRANTED));
@@ -149,5 +160,31 @@ describe("security: given Lockdown is on, a token Fermata answers locked for (FE
     const locked = await lockedCall("fermata-locked");
     expect(locked.records.at(-1)).toMatchObject({ outcome: "lockdown", status: 503, reason: "tools-call:lockdown" });
     expect(JSON.stringify(locked.records)).not.toContain("fermata-locked");
+  });
+});
+
+describe("security: given Fermata couldn't check a token (FU-880, D-291)", () => {
+  async function called(token: string) {
+    const env = freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" });
+    const cadence = await harness(env, { authority: authorityFor(env) });
+    const call = modernCall("echo.say", { text: "x" });
+    const { result, records } = await logsOf(async () => {
+      const r = await post(cadence, call.body, { ...call.headers, authorization: `Bearer ${token}` });
+      return { status: r.status, text: await r.text(), headers: [...r.headers].filter(([k]) => k !== "date") };
+    });
+    return { result, records, motifCalls: await (env["MOTIF_ECHO"] as { callCount(): Promise<number> }).callCount() };
+  }
+
+  it("then the client gets 503 with no challenge, so it keeps its token, and no Motif is reached", async () => {
+    const { result, records, motifCalls } = await called("fermata-unavailable");
+    expect(result.status).toBe(503);
+    expect(result.headers.map(([k]) => k)).not.toContain("www-authenticate");
+    expect(motifCalls).toBe(0);
+    expect(records.at(-1)).toMatchObject({ status: 503, reason: "tools-call:fermata_unavailable" });
+  });
+
+  it("then the answer is the one for a Fermata that can't be asked at all, while a refused token still gets its 401", async () => {
+    expect((await called("fermata-unavailable")).result).toEqual((await called("fermata-throws")).result);
+    expect((await called("fermata-refused")).result.status).toBe(401);
   });
 });
