@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  type CopyIndex, type KeyedStore, type KvPart, type KvSource, type R2Part, type R2Source, copyComponent, BackupError, decodePart, indexSigningInput, isCopied, liveEntries, missingPart, open, parseIndex, partPath, readKv, readR2,
+  type CopyIndex, type KeyedStore, type KvPart, type KvSource, type R2Part, type R2Source, copyComponent, BackupError, decodePart, indexSigningInput, isCopied, liveEntries, missingPart, open, parseIndex, partPath, readKv, readR2, READ_BYTES, TooLarge,
   setIdAt, signIndex, toBase64Url, verifyIndex,
 } from "../src/index.ts";
-import { type Keys, KV, NOW, R2, SET, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
+import { type Keys, KV, NOW, R2, SET, TINY, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
 import { currentKey, draftKey, historyKey, versionKey } from "../../tonic/src/domain/index.ts";
 import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/shell/storage.ts";
 
@@ -61,6 +61,43 @@ describe("Given a component copies itself", () => {
   it("when the Owner chose to start a store empty, then the signed index says so", async () => {
     const { keys } = await tiny();
     expect((await indexOf(await collect(request(keys, { startedEmpty: ["notes"] })), keys)).startedEmpty).toEqual(["notes"]);
+  });
+});
+
+describe("Given a store anyone can fill, that a copy may go without", () => {
+  const spare = (over: Partial<KeyedStore> = {}) => ({
+    ...TINY,
+    stores: TINY.stores.map((s) => (s.store === "notes" ? ({ ...s, mayBeEmpty: true, spareWhenTooLarge: true, ...over } as KeyedStore) : s)),
+  });
+  // Too much only for `notes`, whose keys start `note:`.
+  const flooded = { ...kv, list: (o: object) => kv.list(o), get: async (k: string | string[]) => (Array.isArray(k) ? new Map(k.map((n) => [n, n.startsWith("note:") ? "x".repeat(READ_BYTES) : "word"])) : null) } as unknown as KvSource;
+  const env = { KV: flooded, TINY_KEY: "k" };
+
+  it("when it is too large, then the rest is still copied, and the signed index names what isn't there", async () => {
+    const { keys } = await tiny();
+    const files = await collect(request(keys, { declaration: spare(), env }));
+    expect([...files.keys()]).toEqual([`sets/${SET}/tiny/0-words.age`, `sets/${SET}/tiny/1-secrets.age`, `sets/${SET}/tiny/index.json`]);
+    const index = await indexOf(files, keys);
+    expect(index.tooLarge).toEqual(["notes"]);
+    expect(missingPart(index, await found(files))).toBeNull();
+    expect(await openPart(files, index, "words", keys.owner)).toMatchObject({ entries: [{ key: "word:1", value: "word" }] });
+  });
+
+  it("when any other store is too large, or this one fails in another way, then the whole copy fails", async () => {
+    const { keys } = await tiny();
+    await expect(collect(request(keys, { env }))).rejects.toBeInstanceOf(TooLarge);
+    const down = { ...env, KV: { ...kv, list: () => Promise.reject(new Error("down")) } };
+    await expect(collect(request(keys, { declaration: spare(), env: down }))).rejects.toThrow("notes: could not be read");
+  });
+});
+
+describe("Security: given a store that fails with its own words", () => {
+  it("then only its code leaves, never what it quotes", async () => {
+    const { keys } = await tiny();
+    const failing = (message: string) => ({ KV: { ...kv, list: () => Promise.reject(new Error(message)) }, TINY_KEY: "k" });
+    await expect(collect(request(keys, { env: failing("KV GET failed: 429 for someone@example.com") }))).rejects.toThrow(/^notes: could not be read \(429\)$/);
+    await expect(collect(request(keys, { env: failing("D1_ERROR: no such column someone@example.com") }))).rejects.toThrow(/^notes: could not be read \(D1_ERROR\)$/);
+    await expect(collect(request(keys, { env: failing("someone@example.com") }))).rejects.toThrow(/^notes: could not be read$/);
   });
 });
 
@@ -125,13 +162,19 @@ describe("Security: given someone who can write the bucket", () => {
     await expect(verifyIndex(as(await sign(indexSigningInput("backup-1", payload))), [keys.verifier], place)).resolves.toBeTruthy();
   });
 
+  it("when a signature is the wrong length, then it is refused as any wrong one is", async () => {
+    const { keys, files } = await tiny();
+    const envelope = JSON.parse(text(files.get(path))) as object;
+    for (const signature of ["", "AA", "A".repeat(88)]) await expect(verifyIndex(new TextEncoder().encode(JSON.stringify({ ...envelope, signature })), [keys.verifier], place)).rejects.toThrow(/^the index('s signature is wrong| is malformed)/);
+  });
+
   it("when a signed index has a shape this doesn't know, then it is refused", async () => {
     const { keys, files } = await tiny();
     const index = await indexOf(files, keys);
     const [first] = index.parts;
     const bad: unknown[] = [
       { ...index, v: 2 }, { ...index, set: "soon" }, { ...index, parts: [{ ...first, count: -1 }] }, { ...index, parts: [{ ...first, sha256: "x" }] },
-      { ...index, parts: [{ ...first, kind: "do" }] }, { ...index, parts: [first, first] }, { ...index, startedEmpty: "notes" }, { ...index, environment: "prod" },
+      { ...index, parts: [{ ...first, kind: "do" }] }, { ...index, parts: [first, first] }, { ...index, startedEmpty: "notes" }, { ...index, tooLarge: undefined }, { ...index, tooLarge: [1] }, { ...index, environment: "prod" },
     ];
     for (const b of bad) await expect(verifyIndex(await signIndex(b as CopyIndex, keys.request.signer), [keys.verifier], place)).rejects.toThrow(/index/);
   });
@@ -223,9 +266,15 @@ describe("Given a KV store", () => {
     for (const at of [NOW + 60, NOW, NOW - 1]) expect((await readKv(store, lagging(at), NOW)).count).toBe(0);
   });
 
-  it("when it holds too much, then the copy fails", async () => {
-    const huge = { list: async () => ({ keys: [{ name: "big:x" }], list_complete: true }), get: async () => new Map([["big:x", "x".repeat(17 * 1024 * 1024)]]) } as unknown as KvSource;
-    await expect(readKv(store, huge, NOW)).rejects.toThrow(/too large/);
+  it("when it holds too much, in one value, in wide characters or in many tiny keys, then the copy fails", async () => {
+    const holding = (value: string, n = 1) => {
+      const keys = Array.from({ length: n }, (_, i) => ({ name: `big:${i}` }));
+      return { list: async () => ({ keys, list_complete: true }), get: async (names: string[]) => new Map(names.map((k) => [k, value])) } as unknown as KvSource;
+    };
+    await expect(readKv(store, holding("x".repeat(READ_BYTES)), NOW)).rejects.toBeInstanceOf(TooLarge);
+    await expect(readKv(store, holding("é".repeat(READ_BYTES / 2)), NOW)).rejects.toBeInstanceOf(TooLarge);
+    await expect(readKv(store, holding("", READ_BYTES / 256), NOW)).rejects.toBeInstanceOf(TooLarge);
+    expect((await readKv(store, holding("x", 100), NOW)).count).toBe(100);
   });
 });
 
@@ -314,7 +363,7 @@ describe("Given Fugue's bucket", () => {
 
   it("when it holds too much, then the copy fails before an object is read", async () => {
     let gets = 0;
-    const huge = { get: async (key: string) => { gets += key.startsWith("posts/") ? 1 : 0; return null; }, list: async () => listed([{ key: "posts/x", size: 17 * 1024 * 1024 }]) } as unknown as R2Source;
+    const huge = { get: async (key: string) => { gets += key.startsWith("posts/") ? 1 : 0; return null; }, list: async () => listed([{ key: "posts/x", size: READ_BYTES }]) } as unknown as R2Source;
     await expect(readR2(store, huge)).rejects.toThrow(/too large/);
     expect(gets).toBe(0);
   });

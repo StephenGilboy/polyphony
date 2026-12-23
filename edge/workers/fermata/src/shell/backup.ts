@@ -32,6 +32,8 @@ export const backup: Declaration = {
       binding: "OAUTH_KV",
       // The OAuth library lets an unused client expire.
       mayBeEmpty: true,
+      // Anyone can register a client, and one that is lost registers again, so a flood of them must not cost the rest of the copy.
+      spareWhenTooLarge: true,
       prefixes: ["client:"],
       leftOut: {
         "grant:": "no Grant is restored",

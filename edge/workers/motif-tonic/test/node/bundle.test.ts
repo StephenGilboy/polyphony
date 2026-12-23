@@ -65,7 +65,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     // The environment, and on the deployed levels the placeholders the guard fills
     // (TON-0005 PR 3): the issuer and the frame. No publish keys (TON-0007), and
     // the claims keys are a generated secret.
-    const filled = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", TONIC_FRAME: "{{tonic-frame}}" };
+    const filled = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", TONIC_FRAME: "{{tonic-frame}}", BACKUP_SETTINGS: "{{backup-settings}}" };
     expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...filled });
     expect(config.kv_namespaces.map((k) => [k.binding, k.id])).toEqual([["PROFILE", env === undefined ? "00000000000040008000000000070002" : `{{tonic-kv-id-${env}}}`]]);
     expect(config.d1_databases).toEqual([]);
