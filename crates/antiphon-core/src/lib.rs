@@ -47,6 +47,7 @@ mod error;
 mod form;
 mod hints;
 mod ids;
+mod inbox;
 mod intake;
 mod json;
 pub mod limits;
@@ -69,6 +70,10 @@ pub use error::{ContactError, Rule};
 pub use form::{AnswerValue, Answers, ChoiceOption, Currency, Field, FieldKind, IntakeForm};
 pub use hints::{Condition, FitHint, HintResult, evaluate_hints};
 pub use ids::{CategoryId, ChatSession, FieldId, FormRevision, MessageRef, OptionId, TagId};
+pub use inbox::{
+    InboxEntry, LabelledAnswer, OwnerView, SenderWords, StatedSender, TriageView, inbox_entry,
+    owner_view,
+};
 pub use intake::{
     Acknowledgement, DELIVERED, Gap, GapKind, Intake, acknowledgement, elicitation_schema, intake,
 };

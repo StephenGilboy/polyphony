@@ -1,7 +1,10 @@
 //! The Owner's Corrections and Marks (ANT-0006): what the write Tools store,
-//! and what is in effect for a Message once they are counted in.
+//! what is in effect for a Message once they are counted in, and what the
+//! read Tools show of it.
 
-use antiphon_core::{InEffect, Mark, Standing, StoredCorrection, StoredMessage};
+use antiphon_core::{
+    InEffect, InboxEntry, Mark, OwnerView, Standing, StoredCorrection, StoredMessage, StoredTriage,
+};
 use counterpoint::SubjectId;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -54,13 +57,22 @@ pub(crate) fn correct(
     })
 }
 
-pub(crate) fn in_effect(
+/// A Stored Message and its two records, each held to its cap and read back
+/// bound to the Message.
+type Records = (
+    StoredMessage,
+    Option<StoredTriage>,
+    Option<StoredCorrection>,
+);
+
+fn records(
+    entry: &str,
     stored_text: &str,
     triage: Option<&str>,
     corrected: Option<&str>,
-) -> Result<InEffect, BindingError> {
+) -> Result<Records, BindingError> {
     fit(
-        "in_effect",
+        entry,
         &[
             ("stored", stored_text),
             ("triage", triage.unwrap_or_default()),
@@ -72,10 +84,41 @@ pub(crate) fn in_effect(
     let corrected = corrected
         .map(|c| correction(c, &s, "correction"))
         .transpose()?;
-    Ok(antiphon_core::in_effect(
+    Ok((s, triage, corrected))
+}
+
+pub(crate) fn in_effect(
+    stored_text: &str,
+    triage: Option<&str>,
+    corrected: Option<&str>,
+) -> Result<InEffect, BindingError> {
+    let (s, t, c) = records("in_effect", stored_text, triage, corrected)?;
+    Ok(antiphon_core::in_effect(&s, t.as_ref(), c.as_ref()))
+}
+
+pub(crate) fn inbox_entry(
+    stored_text: &str,
+    triage: Option<&str>,
+    corrected: Option<&str>,
+) -> Result<InboxEntry, BindingError> {
+    let (s, t, c) = records("inbox_entry", stored_text, triage, corrected)?;
+    Ok(antiphon_core::inbox_entry(&s, t.as_ref(), c.as_ref()))
+}
+
+pub(crate) fn owner_view(
+    v: &str,
+    stored_text: &str,
+    triage: Option<&str>,
+    corrected: Option<&str>,
+) -> Result<OwnerView, BindingError> {
+    fit("owner_view", &[("vocabulary", v)])?;
+    let (s, t, c) = records("owner_view", stored_text, triage, corrected)?;
+    let vocabulary = vocabulary(v)?;
+    Ok(antiphon_core::owner_view(
+        &vocabulary,
         &s,
-        triage.as_ref(),
-        corrected.as_ref(),
+        t.as_ref(),
+        c.as_ref(),
     ))
 }
 
