@@ -244,7 +244,7 @@
           "const": "not_canonical"
         },
         {
-          "description": "A Stored triage record for another Message.",
+          "description": "A Stored triage record or Stored correction for another Message.",
           "type": "string",
           "const": "other_message"
         },
@@ -252,11 +252,16 @@
           "description": "Sender facts that don't match the Stored Message's sender.",
           "type": "string",
           "const": "other_sender"
+        },
+        {
+          "description": "A Correction that sets nothing.",
+          "type": "string",
+          "const": "nothing_to_change"
         }
       ]
     },
     "SuggestedPriority": {
-      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag or a\nBlocked sender.",
+      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag, a\nBlocked sender or the Owner's Correction.",
       "oneOf": [
         {
           "description": "Low.",

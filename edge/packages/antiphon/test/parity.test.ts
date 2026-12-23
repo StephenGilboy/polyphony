@@ -66,6 +66,14 @@ function packageCall(entry: string, a: unknown[]): unknown {
       return antiphon.notify(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), str(a[5]), num(a[6]));
     case "owner_email":
       return antiphon.ownerEmail(str(a[0]), str(a[1]), str(a[2]), str(a[3]));
+    case "correct":
+      return antiphon.correct(str(a[0]), str(a[1]), a[2] as string | null, str(a[3]));
+    case "in_effect":
+      return antiphon.inEffect(str(a[0]), a[1] as string | null, a[2] as string | null);
+    case "standing":
+      return antiphon.standing(str(a[0]) as antiphon.Mark, a[1] as boolean);
+    case "marked_sender":
+      return antiphon.markedSender(str(a[0]));
     case "check_policy_config":
       return antiphon.checkPolicyConfig(str(a[0]));
     case "check_notify_config":
