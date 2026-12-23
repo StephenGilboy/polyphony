@@ -230,10 +230,14 @@ REQUIRED = (
     "id", "context", "epic", "title", "type", "wave", "branch", "model_tier",
     "paths", "depends_on", "decisions", "blocked_by_oq", "acceptance", "tasks",
 )
-OPTIONAL = ("security", "human_gate")
+OPTIONAL = ("security", "human_gate", "status")
 TEMPLATE_KEYS = frozenset(REQUIRED) | {"security"}
 TYPES = ("domain", "platform", "edge", "infra", "spike", "security")
 MODEL_TIERS = ("mid", "top")
+# What a story's `status:` may say (FU-780). The PR that finishes a story sets
+# done; a story with no status isn't finished, so forgetting it shows too
+# little, never too much.
+STATUSES = ("done", "withdrawn")
 # D-31's contexts, Contact (D-90), Publishing (D-110), Library (D-343), Platform, and Motif (D-35). A constant, not read from
 # D-31's table: check_contexts_table makes a decision edit fail loudly.
 ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Contact", "Publishing", "Library", "Site", "Platform", "Motif")
@@ -253,6 +257,7 @@ class Story:
     context: str
     wave: int | None
     human_gate: bool
+    status: str
     paths: tuple[str, ...]
     depends_on: tuple[str, ...]
     decisions: tuple[str, ...]
@@ -277,6 +282,7 @@ def to_story(rel: str, fm: Frontmatter) -> Story:
         context=_str(f.get("context")),
         wave=wave if isinstance(wave, int) and not isinstance(wave, bool) else None,
         human_gate=f.get("human_gate") is True,
+        status=_str(f.get("status")),
         paths=_ids(f.get("paths")),
         depends_on=_ids(f.get("depends_on")),
         decisions=_ids(f.get("decisions")),
@@ -336,6 +342,8 @@ def check_story(rel: str, fm: Frontmatter) -> list[Finding]:
         bad("bad-value", "wave must be a whole number or null")
     if "human_gate" in f and not isinstance(f["human_gate"], bool):
         bad("bad-value", "human_gate must be true or false")
+    if "status" in f and f["status"] not in STATUSES:
+        bad("bad-value", f"status must be one of {', '.join(STATUSES)}, or left out while the story isn't finished")
     for key in ("paths", "acceptance", "tasks", "security"):
         if key in f and (not isinstance(f[key], tuple) or not f[key]):
             bad("bad-value", f"{key} must be a non-empty list")
@@ -471,10 +479,11 @@ def decision_ids(decisions_text: str) -> frozenset[str]:
 
 
 def open_question_rows(oq_text: str) -> dict[str, bool]:
-    """Each OQ id in the table, and whether it is still open (not Closed)."""
+    """Each OQ id in the table, and whether it is still open: not Closed, and
+    not answered by the Owner's own decision (`**Owner: D-<n>**`)."""
     rows = {}
     for m in re.finditer(r"^\|\s*(OQ-\d+)\s*\|(.*)$", oq_text, flags=re.M):
-        rows[m.group(1)] = not re.search(r"\bClosed\b", m.group(2))
+        rows[m.group(1)] = not re.search(r"\bClosed\b|\*\*Owner: D-[0-9]+\*\*", m.group(2))
     return rows
 
 
@@ -778,22 +787,24 @@ def _and(items: list[str]) -> str:
 
 def render_table(stories: list[Story], planned: frozenset[str], open_oqs: frozenset[str]) -> str:
     """One row per story by wave then id, unplaced last, then the planned ids
-    that have no story file yet."""
+    that have no story file yet. An open question is named only on a story that
+    isn't finished: a done one was built on the question's default."""
     by_id = written(stories)
-    rows = ["| Wave | Story | Can start when |", "| --- | --- | --- |"]
+    rows = ["| Wave | Story | Can start when | Done |", "| --- | --- | --- | --- |"]
     order = sorted(by_id.values(), key=lambda s: (s.wave is None, s.wave or 0, s.id))
     for s in order:
         cell = f"{s.id} {s.title}" + (" (human-gated)" if s.human_gate else "")
         deps = [d if d in by_id else f"{d} (not yet written)" for d in s.depends_on]
         start = _and(deps) + " merged" if deps else "now"
         for q in s.blocked_by_oq:
-            if q in open_oqs:
+            if q in open_oqs and s.status not in STATUSES:
                 start += f"; {q} open"
+        done = {"done": "yes", "withdrawn": "withdrawn"}.get(s.status, "no")
         wave = "unplaced" if s.wave is None else str(s.wave)
-        rows.append(f"| {wave} | {cell.replace('|', chr(92) + '|')} | {start} |")
+        rows.append(f"| {wave} | {cell.replace('|', chr(92) + '|')} | {start} | {done} |")
     later = sorted(planned - set(by_id), key=lambda i: (i.split("-")[0], int(i.split("-")[1])))
     if later:
-        rows.append(f"| planned | {', '.join(later)} | story not yet written |")
+        rows.append(f"| planned | {', '.join(later)} | story not yet written | no |")
     return "\n".join(rows)
 
 

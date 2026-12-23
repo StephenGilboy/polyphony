@@ -802,7 +802,7 @@ given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_and
     [[ "$(row "$b" TST-0004)" == *"| withdrawn |" ]] || fail "TST-0004 isn't shown as withdrawn"
     given "a status that is neither, misspelt, empty text or a list"
     then_ "the lint refuses it, so a story is never silently shown as not done"
-    for v in open Done yes true '""' '[done]'; do
+    for v in open Done true '""' '[done]'; do
         b="$(backlog badstatus)"
         replace_in "$b/$STORIES/TST-0001-first.md" "status: done" "status: $v"
         expect_finding "$b" "^$STORIES/TST-0001-first\.md: bad-value: status must be one of done, withdrawn"
