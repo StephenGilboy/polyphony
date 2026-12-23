@@ -29,7 +29,7 @@ acceptance:
   - "Given an app that asks for exactly the agents' set, when an added Motif is running, then the page asks FER-0017's question too, and the ticks are under 'No, only me'"
   - "Given FER-0017's question can't be asked, such as when Repertoire isn't live, then the ticks stand beside what the app asked for, with a line that says to tick nothing for an app that agents use"
   - "Given the Owner's ticks and a valid code, then the Grant holds what the app asked for and exactly the ticked Scopes, for seven days, and the token's answer names them"
-  - "Given 'Connect without private features', then the Grant holds only Public Scopes and needs no code"
+  - "Given 'Connect without private features', then the Grant holds only Public Scopes, and it needs no code unless FER-0018 is on main, which holds every app for one (D-443)"
   - "Given no added Motif is running, then the consent page is as FER-0017 left it"
   - "Given a held Installed Scope, when Cadence checks the token, then Fermata names it with its effect, and Cadence accepts it for the Owner"
   - "Given a Grant with an added Motif's Scope, when its code is exchanged, or it is refreshed, naming other Scopes, then the new token still holds the whole Grant, and the answer names it"
@@ -80,7 +80,7 @@ Fermata -> Cadence   { subjectId, grantId, scopes, installed: [{ scope, effect }
 - D-379 ends a Grant with a Scope that isn't live. For Installed Scopes, D-418 changes that to leaving the Scope out.
 - An app has to accept more Scopes than it asked for. Claude Code does, tried on 2026-12-22, also after a refresh. A claude.ai connector can't pass staging's Access, so it is tried only on production: first by REP-0008's test 7, then here once hosting serves these pages.
 - A storage fault answers 401 today, which makes a client sign in again. FU-880 fixes that for every token, and this story adds nothing of its own.
-- FER-0018 (not chosen yet) would ask for a code also for "Connect without private features". Whichever lands second changes that line.
+- FER-0018 (chosen by the Owner on 2026-12-23, D-443) asks for a code also for "Connect without private features". Whichever lands second makes the change in the code.
 
 - **FER-0017 lands first** (the agents' choice, planned in PR #531). The page asks "Will any of your agents use this app?": yes gives one fixed set, "No, only me" gives what the app asked for. It starts as the Owner picked. This story adds ticks for added Motifs under "No, only me", and nothing to the agents' set. FER-0017 asks nothing of an app that already asks for exactly the agents' set, because both answers give the same. With an added Motif running they no longer do, so this story has the page ask there too. They stay two stories: FER-0017 has a use today and needs no plug-in Motif, while this one waits for CTR-0011 and three stories here.
 - Built-in Private Scopes get no ticks: FER-0017 weighed that and chose the fixed set, because one wrong tick could give an agent the power to publish.
