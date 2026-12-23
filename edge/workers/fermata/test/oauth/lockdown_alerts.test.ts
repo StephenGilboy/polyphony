@@ -67,8 +67,8 @@ describe("given the Owner presses the panic button, then clears it", () => {
     expect((await switchTo(f, cookie, "off", await totpAt(0))).status).toBe(303);
     const sent = lockdownMails(f);
     expect(sent.map((m) => m.to)).toEqual([OWNER_EMAIL, OWNER_EMAIL]);
-    expect(sent[0]?.subject).toBe("Lockdown is on on Example Site (staging)");
-    expect(sent[1]?.subject).toBe("Lockdown is off on Example Site (staging)");
+    expect(sent[0]?.subject).toBe("Lockdown is now on for Example Site (staging)");
+    expect(sent[1]?.subject).toBe("Lockdown is now off for Example Site (staging)");
     expect(sent[0]?.text).toContain("from the Owner's Grants page");
     expect(await alerted()).toEqual([true, true]);
   });
