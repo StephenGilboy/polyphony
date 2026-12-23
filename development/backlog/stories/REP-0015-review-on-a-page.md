@@ -64,7 +64,7 @@ The Owner reads every word of what a Lesson will say before it is published, get
 - **Starts from FU-895** (its PR is stacked on REP-0014's): a form holds one Proposal, `repertoire.approve` takes one reference, and the form points to where the whole text is.
 - **FU-883 is taken in here.** Duplicates are named where the Owner approves, and searched again when a Proposal is opened, so a Lesson published after the import is found. The search is wider than the best three, and `repertoire.import` uses it too.
 - **"Leave it for later" keeps a Proposal open.** The decline reason `not_now` closes it, so the page doesn't offer it; the Tool still does.
-- **Agents proposing on production.** REP-0004 keeps `repertoire.propose` closed there until REP-0013's app-only view. A page where no model reads the text meets the same need sooner. The Owner agreed on 2026-12-23 that this page replaces that view, so OVT-0015 opens `repertoire.propose` on production (D-434 in #536, which withdraws REP-0013).
+- **Agents proposing on production.** REP-0004 keeps `repertoire.propose` closed there until REP-0013's app-only view. A page where no model reads the text meets the same need sooner. The Owner agreed on 2026-12-23 that this page replaces that view, so OVT-0015 opens `repertoire.propose` on production (D-434, which withdraws REP-0013).
 - D-345 says approval is by elicitation and lists show no agent text, not even titles, because a model reads them. No model reads this page. D-435 (PROPOSED) amends D-345 for the Owner's own page only.
 
 ## Out of scope
