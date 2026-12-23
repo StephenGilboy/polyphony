@@ -371,6 +371,12 @@ def given_a_doc_a_members_tests_read_then_that_member_is_checked(s: Path):
     p = a.make_plan(["GLOSSARY.md"], ws, mode_only=False)
     expect_affected(p, [], ["packages/tonic", "workers/motif-tonic"])
     say("Then", "a GLOSSARY.md change checks tonic and its dependents, and nothing else")
+    sample = "development/samples/antiphon-vocabulary.json"
+    say("Given", "the sample Vocabulary, which antiphon-wasm's tests and motif-antiphon's Vitest config read")
+    p = a.make_plan([sample], a.load_workspace(ROOT, None, with_reads=True), mode_only=False)
+    if p["mode"] != "affected" or "antiphon-wasm" not in p["crates"] or "workers/motif-antiphon" not in p["edge"] or "suites" in p:
+        fail(f"the sample Vocabulary: {p}")
+    say("Then", "a change to it checks both, with the crate's dependents, and runs no suite")
     say("Given", "every tracked member file that names a root doc in quotes")
     names = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "GLOSSARY.md")
     tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
