@@ -14,7 +14,7 @@ The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{
 | --- | --- | --- |
 | `POLYPHONY_STAGING_HOST` | staging's host, e.g. `staging.<your domain>` | variable in the `staging`, `staging-live`, `production-plan`, `production` and `drift` GitHub Environments |
 | `POLYPHONY_STAGING_ZONE` | the zone staging's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
-| `POLYPHONY_PRODUCTION_HOST` | production's host; must differ from staging's (D-46) | variable in `staging`, `production-plan`, `production`, `drift` |
+| `POLYPHONY_PRODUCTION_HOST` | production's host; must differ from staging's (D-46) | variable in `staging`, `staging-live` (the nightly's check that production refuses a staging token, FU-640; that check fails until production's Cadence is deployed), `production-plan`, `production`, `drift` |
 | `POLYPHONY_PRODUCTION_ZONE` | the zone production's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
 | `POLYPHONY_OWNER_DISPLAY_NAME` | how you are named wherever code would name the Owner | variable in `staging`, `production` |
 | `POLYPHONY_SITE_NAME` | your site's name | variable in `staging`, `production` |
