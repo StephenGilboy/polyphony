@@ -16,6 +16,7 @@ paths:
   - development/live/repertoire/**
   - development/scripts/environments/lib/repertoire.mjs
   - development/scripts/deploy/lib/repertoire-config-set.mjs
+  - development/scripts/deploy/lib/cli.mjs
   - development/scripts/deploy/lib/dry-run.mjs
   - development/scripts/tests/**
   - development/runbooks/deploy.md
