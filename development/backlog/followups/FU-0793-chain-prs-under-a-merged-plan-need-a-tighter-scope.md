@@ -1,7 +1,7 @@
 ---
 id: FU-793
 picked_up_by: "A later PLAT story or fix(FU-793)"
-status: "open"
+status: "done: fix(FU-872)"
 ---
 
 Two gaps FU-774's code review found (round 1, non-blocking; neither is a regression, since main's rule allowed both with a one-line plan touch):
