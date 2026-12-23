@@ -24,7 +24,8 @@ decisions: [D-10, D-24, D-61, D-405, D-406, D-408]
 blocked_by_oq: []
 acceptance:
   - "a Release file that keeps every rule becomes a checked Release, the only way to hold one"
-  - "a Release names its Motif, kit version, Tool manifest, storage, timers, addresses, sites it links to, bundled packages and files, and nothing else"
+  - "a Release names its Motif, display name, version, kit version, Tool manifest, Scopes, storage, timers, addresses, sites it links to, bundled packages and files, and nothing else"
+  - "each Scope the Tools need is listed once with its effect (read or write), a short title and one sentence, and no other Scope is listed"
   - "a Motif that asks for no storage, timer, address or link says so with empty lists, and passes"
   - "a refused file answers with the first broken rule and where it is, in words an author can act on"
   - "a file of a higher format is refused as one this Polyphony is too old for, told apart from a malformed one"
@@ -32,6 +33,8 @@ acceptance:
 security:
   - "Given a file whose Motif id is reserved or a built-in Motif's, when it is checked, then it is refused"
   - "Given a Tool or Scope outside the file's own Motif id, when it is checked, then it is refused"
+  - "Given a Tool that needs a Scope the list lacks, a listed Scope no Tool needs, a read-only Tool under a write Scope, any other Tool under a read Scope, or a Tool without the read-only mark, when the file is checked, then it is refused"
+  - "Given a version that isn't three plain numbers, or a display name that is empty or too long, when it is checked, then it is refused"
   - "Given an address or site that is an IP address, a single-label or local name, holds a port, a user name, a wildcard, a non-ASCII or punycode label, or isn't https, when it is checked, then it is refused"
   - "Given an address whose path holds a dot segment, percent-encoding, a backslash, an empty segment, a query or a fragment, when it is checked, then it is refused, so the text the Owner approves and the prefix that is enforced are the same"
   - "Given a field the format doesn't have, at any depth, or a repeated key, when it is checked, then it is refused by name, never ignored"
@@ -49,7 +52,9 @@ The Owner will approve a Motif from what one file says, and an update installs i
 
 ## Interface
 ```json
-{ "format": 1, "kit": "0.1.0",
+{ "format": 1, "kit": "0.1.0", "version": "1.4.0", "name": "Garden log",
+  "scopes": [{ "scope": "garden:read", "effect": "read", "title": "See your garden",
+    "says": "Beds, plants, and what needs water." }],
   "manifest": { "contract": "0.2.2", "motif": "garden", "tools": [] },
   "storage": ["database"], "timers": [{ "name": "tidy", "every_hours": 6 }],
   "addresses": ["api.weather.example/v1/"], "links": [],
@@ -61,6 +66,7 @@ A sketch. The Motif's id is the manifest's, said once.
 ## Notes
 - CTR-0011 edits `counterpoint-wasm` and the Worker package's exports at the same time. PR 1 touches neither; PR 2 rebases on whichever part of CTR-0011 is on `main`.
 - Built-in Motif ids come from the policy table and `is_reserved`, so a Motif added to Polyphony later is refused without a second list. A name an installed Motif already holds is phase 2's question.
+- The version, name and Scopes are here because the approval page shows them (phase 2), so the fingerprint the Owner confirms has to cover them. Comparing the version with the release's Git tag is phase 2's.
 - No Contract version change: nothing on the wire between Cadence and a Motif is touched.
 
 ## Out of scope

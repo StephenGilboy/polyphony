@@ -59,6 +59,7 @@ Tests import the stand-in from `@polyphony/motif-kit/testing`.
 - The stand-in decides nothing itself. Listing, Scopes and claims are Counterpoint's functions, the ones Cadence calls.
 - The 2026-12-22 trial packed a rough kit of about 340 KB that installed with plain npm. Starting points, not code to copy: the storage wrapper and the address check on branch `claude/project-thread-ug8ml9`.
 - The packed kit's own dependencies are exact versions from the npm registry. A dependency from a web address below it would be refused by npm 12 (D-405).
+- Every gate step after `fetch` has no network. The kit's registry packages are fetched there, and the proof installs from that cache offline.
 - The proof runs in the gate only when the kit, or a package inside it, changes.
 - The kit tells the shared pipeline that a Motif serves `local`, `staging` and `production`. An author doesn't choose: where an installed Motif runs is the Owner's decision, made at approval, and hosting tells it which environment it is in.
 

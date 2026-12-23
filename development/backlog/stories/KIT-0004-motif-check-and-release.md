@@ -26,6 +26,7 @@ security:
   - "Given a Motif whose built Worker serves other Tools than release.json would list, when it is checked, then it fails"
   - "Given a table file that drops, renames or rewrites, when it is checked, then it fails and says that tables may only grow"
   - "Given a table file changed since the last release, when it is checked in a repository that has that release's tag, then it fails"
+  - "Given a version tag that differs from the version in motif.json, when the starter's workflow runs, then it publishes nothing"
   - "Given a bundle that would load code from outside itself, when it is built, then it fails"
   - "Given the starter's workflow, when it runs, then only the publishing job may write to the repository, that job runs no test or package script, and every action is pinned to a commit"
   - "Given a pull request from a fork, when the starter's workflow sees it, then nothing is published"
