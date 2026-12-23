@@ -21,11 +21,13 @@ depends_on: [FER-0004, FER-0007, FER-0014]
 decisions: [D-10, D-34, D-195, D-345, D-357, D-379]
 blocked_by_oq: []
 acceptance:
-  - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then he can choose between what the app asked for and his agents' Scopes, each with its Scopes listed, and neither is chosen for him"
-  - "Given the Owner chose his agents' Scopes and approved, then the Grant is held for his code, and once released it holds exactly repertoire:read, repertoire:shelf and repertoire:propose, whatever the app asked for"
-  - "Given the Owner chose what the app asked for, then the request goes on exactly as it does today"
-  - "Given the Owner presses Approve with nothing chosen, then the page comes back with an error that names the choice, the Sign-in link still works, and nothing is held or granted"
-  - "Given the Owner presses Deny, then no choice is needed and the app gets access_denied"
+  - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then the page asks who will use the app: his agents, or himself. His agents come first, each answer lists the Scopes it gives, and the page starts with the answer the Owner picked on the design board (or with none)"
+  - "Given the Owner answered that his agents will use it and approved, then the Grant is held for his code, and once released it holds exactly repertoire:read, repertoire:shelf and repertoire:propose, whatever the app asked for"
+  - "Given the Owner answered that he will use it himself, then the request goes on exactly as it does today"
+  - "Given an approval arrives with no answer, whatever the page started with, then the page comes back with an error that names the question, the Sign-in link still works, and nothing is held or granted"
+  - "Given the app asked for fewer Scopes than the agents' set, then the page marks each Scope it would add as not asked for"
+  - "Given the request already comes to exactly the agents' set, then there is no question and the request is held for a code, as today"
+  - "Given the Owner presses Deny, then no answer is needed and the app gets access_denied"
   - "Given a Grant that holds exactly the agents' Scopes, when it is refreshed naming other Scopes, then the new token holds the Grant's three and the answer names them"
   - "Given the Grants page, when a Grant holds exactly the agents' Scopes, then it says the Grant is for the Owner's agents"
   - "Given Repertoire isn't live in the environment, or no authenticator is set up, then the choice isn't offered"
@@ -36,6 +38,7 @@ security:
   - "Given a form with two choices, an unknown one, or one the page didn't offer, then nothing is granted and the link isn't spent"
   - "Given Repertoire stops being live between the hold and the code, then nothing is released (D-379)"
   - "Given a refresh of any Grant that doesn't hold exactly the agents' Scopes, then it is narrowed to what it names, as today"
+  - "Given the agents' set changed after a Grant was made, when that Grant is used or refreshed, then it never holds more than it was given"
   - "Given a refresh of an agents' Grant that names repertoire:curate as well, then the token holds the three Scopes and nothing more"
 tasks:
   - the fixed set and its rule in Counterpoint; the authorization and refresh rules in Fermata
@@ -48,7 +51,8 @@ A connector on claude.ai can't say which Scopes it wants, so the Owner has no wa
 ## Notes
 - From REP-0008's plan, step 3. Picks up FU-326. REP-0008's PR 2 tries it with a real connector.
 - The set is D-345's Agent Grant. Changing it is a decision.
-- The Owner picks the look on a design board before the pages are built.
+- The Owner picks the page's starting answer on a design board before PR 2 is built. Every line above holds for each of the three.
+- FU-326 also asked for choosing any Private Scope on the page. That part is dropped, not done: nobody needs it today.
 
 ## Out of scope
 - Ticking Scopes one by one, and sets for other kinds of app.
