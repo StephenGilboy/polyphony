@@ -7,7 +7,7 @@
 import type { Served } from "../config.ts";
 import { dateInWords } from "../pages/grants.ts";
 import type { SignInLimits } from "./limits.ts";
-import { type SignInMail, address, hasControl } from "./mail.ts";
+import { type SignInMail, address, hasControl, siteIn } from "./mail.ts";
 
 const HOUR = 60 * 60;
 
@@ -64,5 +64,5 @@ export function volumeAlertMail(m: {
     `You will get at most one of these emails a day from ${m.environment}, even if it keeps going.`,
     "",
   ].join("\n");
-  return Object.freeze({ to: m.to, from: m.from, subject: `Unusual number of sign-in emails from ${m.siteName} (${m.environment})`, text });
+  return Object.freeze({ to: m.to, from: m.from, subject: `Unusual number of sign-in emails from ${siteIn(m.siteName, m.environment)}`, text });
 }
