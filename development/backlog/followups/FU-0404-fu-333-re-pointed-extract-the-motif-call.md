@@ -1,6 +1,6 @@
 ---
 id: FU-404
-picked_up_by: "A `refactor` story, next after #75"
+picked_up_by: "KIT-0002"
 status: "open"
 ---
 

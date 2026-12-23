@@ -1,0 +1,66 @@
+---
+id: KIT-0001
+context: Contract
+epic: KIT
+title: The Release file - what a Motif from another repository asks for, judged by Counterpoint
+type: security
+wave: null   # can start at once
+branch: story/KIT-0001-release-file
+model_tier: top
+paths:
+  - crates/counterpoint/src/release.rs
+  - crates/counterpoint/src/release/**
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/error.rs
+  - crates/counterpoint/src/policy/**
+  - crates/counterpoint/tests/**
+  - crates/counterpoint/schema/**
+  - crates/counterpoint-wasm/**
+  - edge/packages/counterpoint/**
+  - development/threat-model.md
+  - GLOSSARY.md
+depends_on: [CTR-0005, CTR-0008]
+decisions: [D-10, D-24, D-61, D-405, D-406, D-408]
+blocked_by_oq: []
+acceptance:
+  - "a Release file that keeps every rule becomes a checked Release, the only way to hold one"
+  - "a Release names its Motif, kit version, Tool manifest, storage, timers, addresses, sites it links to, bundled packages and files, and nothing else"
+  - "a Motif that asks for no storage, timer, address or link says so with empty lists, and passes"
+  - "a refused file answers with the first broken rule and where it is, in words an author can act on"
+  - "a file of a higher format is refused as one this Polyphony is too old for, told apart from a malformed one"
+  - "the fingerprint is the SHA-256 of the file's exact bytes, the same from Rust and from the Worker package"
+security:
+  - "Given a file whose Motif id is reserved or a built-in Motif's, when it is checked, then it is refused"
+  - "Given a Tool or Scope outside the file's own Motif id, when it is checked, then it is refused"
+  - "Given an address or site that is an IP address, a single-label or local name, holds a port, a user name, a wildcard, a non-ASCII or punycode label, or isn't https, when it is checked, then it is refused"
+  - "Given a field the format doesn't have, at any depth, or a repeated key, when it is checked, then it is refused by name, never ignored"
+  - "Given a listed file whose path leaves the release, repeats another, or sits outside the fixed layout, or numbered table files with a gap, when it is checked, then it is refused"
+  - "Given a manifest with a Motif view, when it is checked, then it is refused"
+  - "Given a file over the size, count or nesting bounds, when it is read, then it is refused before it is parsed further"
+  - "Given author text holding control, invisible or direction-changing characters, when it is checked, then it is refused by the rule manifests already use"
+tasks:
+  - "PR 1: the Release type, its rules, and property tests over malformed files"
+  - "PR 2: the Worker package's checkRelease, the exported schema, Glossary and threat model"
+---
+
+## Intent
+The Owner will approve a Motif from what one file says, and an update installs itself when that file asks for nothing new. So there must be one definition of the file and one judge of it, shared by the author's tools and by Polyphony, that refuses anything it doesn't fully understand.
+
+## Interface
+```json
+{ "format": 1, "kit": "0.1.0",
+  "manifest": { "contract": "0.2.2", "motif": "garden", "tools": [] },
+  "storage": ["database"], "timers": [{ "name": "tidy", "every_hours": 6 }],
+  "addresses": ["api.weather.example/v1/"], "links": [],
+  "packages": [{ "name": "example", "version": "1.0.0" }],
+  "files": [{ "path": "motif.js", "bytes": 1, "sha256": "…" }] }
+```
+A sketch. The Motif's id is the manifest's, said once.
+
+## Notes
+- CTR-0011 edits `counterpoint-wasm` and the Worker package's exports at the same time. PR 1 touches neither; PR 2 rebases on whichever part of CTR-0011 is on `main`.
+- Built-in Motif ids come from the policy table and `is_reserved`, so a Motif added to Polyphony later is refused without a second list. A name an installed Motif already holds is phase 2's question.
+- No Contract version change: nothing on the wire between Cadence and a Motif is touched.
+
+## Out of scope
+Comparing two releases ("asks for more", phase 2). Request-level address rules, secrets and private files (with the part that enforces them, D-406). Panels (FU-898). Reading a release from GitHub.

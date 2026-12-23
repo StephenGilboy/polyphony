@@ -1,0 +1,52 @@
+---
+id: KIT-0002
+context: Motif
+epic: KIT
+title: Every Motif answers calls through one shared pipeline
+type: security
+wave: null   # after CTR-0011
+branch: story/KIT-0002-one-call-pipeline
+model_tier: top
+paths:
+  - edge/packages/motif/**
+  - edge/pnpm-lock.yaml
+  - edge/workers/motif-*/src/**
+  - edge/workers/motif-*/test/**
+  - edge/workers/motif-*/package.json
+  - development/templates/motif/**
+  - development/scripts/**
+  - AGENTS.md
+  - GLOSSARY.md
+depends_on: [CTR-0011, CTR-0010, REP-0005]
+decisions: [D-24, D-27, D-30, D-405]
+blocked_by_oq: []
+acceptance:
+  - "Echo, Antiphon, Tonic, Fugue and Repertoire answer every call through one package, and none keeps a copy of the pipeline"
+  - "a Motif supplies its id, its manifest, its own configuration, its argument check and its Tools, and may add its own refusals only after the Tool is authorized"
+  - "each Motif's answers and log lines are the same before and after, shown by its existing tests with no expectation changed"
+  - "a new Motif made from the template holds only its own parts"
+security:
+  - "Given a call with bad claims, when any Motif gets it, then no Motif code runs, its storage isn't read, and the refusal is the one every bad call gets"
+  - "Given a Motif's own code, when it is written against the package, then it has no way to run a Tool before the claims, the Tool and the Scope are checked"
+  - "Given a Motif whose code throws, when it is called, then the caller gets the fixed refusal and the log only the error's class"
+  - "Given a Motif's own configuration problem, when it is logged, then the problem is named and its value never appears"
+tasks:
+  - "PR 1: @polyphony/motif with Echo and the template on it"
+  - "PR 2: Antiphon and Tonic"
+  - "PR 3: Repertoire"
+  - "PR 4: Fugue; the copies' drift test retired"
+---
+
+## Intent
+The code that checks a call before a Motif sees it exists five times. A fix has to be made five times, and the kit would make it six, in repositories we can't fix. Move it to one package first, with nothing a caller can notice.
+
+## Interface
+Order, unchanged: shape, environment and configuration, claims, Tool and Scope, the Motif's own refusals, arguments, then the Tool. The Tool runner is async. Each Motif gives its own argument bound, configuration builder and log counts.
+
+## Notes
+- Closes FU-333 and FU-404, the same work filed twice. Fugue goes last: it has the most steps of its own (closed Responses, Owner Tools, senders, a larger bound for drafts).
+- Refactor only. A difference in behaviour found on the way is filed, not fixed here, unless it is a security fault.
+- Each PR stands alone, so a Motif on the package and one still on its copy can deploy together.
+
+## Out of scope
+Publishing anything (KIT-0005). The Backup entrypoint (OPS-0005 has its own package).
