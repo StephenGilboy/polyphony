@@ -68,6 +68,10 @@ function packageCall(entry: string, a: unknown[]): unknown {
       return antiphon.ownerEmail(str(a[0]), str(a[1]), str(a[2]), str(a[3]));
     case "correct":
       return antiphon.correct(str(a[0]), str(a[1]), a[2] as string | null, str(a[3]));
+    case "inbox_entry":
+      return antiphon.inboxEntry(str(a[0]), a[1] as string | null, a[2] as string | null);
+    case "owner_view":
+      return antiphon.ownerView(str(a[0]), str(a[1]), a[2] as string | null, a[3] as string | null);
     case "in_effect":
       return antiphon.inEffect(str(a[0]), a[1] as string | null, a[2] as string | null);
     case "standing":

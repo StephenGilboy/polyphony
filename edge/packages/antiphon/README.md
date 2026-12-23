@@ -31,6 +31,8 @@ Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error
 
 **The Owner's Corrections and Marks** (ANT-0006): `correct(vocabulary, stored, previous, change)` answers the Stored correction to keep as given; `inEffect(stored, triage, correction)` says what a Message has now, with null for a record that isn't there. `standing(mark, handled)` gives `triage`'s facts. `markedSender(stored)` gives the SubjectId to keep a Mark under, for the store only, or `ChatSender`.
 
+**What the Owner sees** (ANT-0006): `inboxEntry(stored, triage, correction)` is a row of the inbox, with no field for the request, the Answers or the Reply contact. `ownerView(vocabulary, stored, triage, correction)` is the whole Message for one opened Message: everything the sender typed is under `sender_words`, and `vocabulary` must be the version whose form it was answered on, or its Answers come back without labels.
+
 **Retention** (ANT-0007): `retention(stored, triage, arrived, handled, today)`.
 
 ## Rules for the Worker

@@ -247,6 +247,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Recognised sender** | `Standing::Recognised` | A verified Subject one of whose earlier Messages the Owner marked handled, unless that Message's Priority in effect is Spam (D-445). Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
 | **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Inbox** | `InboxEntry`, `inbox_entry` | The Owner's list of Messages, one row each. A row shows the name, organisation and role the sender stated and Triage's machine summary, never the request, the Answers or the Reply contact (D-96). |
 | **Mark** | `Mark`, `marked_sender` | The Owner's word on a sender: Known, Blocked or none. Set through a Message and kept under its verified SubjectId; a chat sender can't be marked, because every chat visitor shares one Subject. |
 | **Correction** | `StoredCorrection`, `correct` | The Owner's own Priority, Category or Tags for a Message, as canonical bytes bound to it. It wins over Triage, also when Triage finishes later, and no Priority cap applies to it. |
 | **In effect** | `in_effect`, `InEffect` | The Priority, Category and Tags a Message has now, and who set each: the Owner's Correction where there is one, else Triage's Decision, else Normal and no Tags. The Category is the sender's unless the Owner corrected it. |
