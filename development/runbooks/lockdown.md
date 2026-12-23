@@ -20,11 +20,14 @@ development/scripts/lockdown/lockdown.sh on production
 
 | It says | Do this |
 | --- | --- |
-| `lockdown turns on and off in turn` | Lockdown is already on. Carry on with the next step. |
+| `lockdown turns on and off in turn` | Lockdown is already on. Carry on with the next step. The last line then says `wrangler refused; Lockdown on production is unchanged`: that is not a failure. |
 | `no wrangler at ...` | Run `pnpm install` in `edge/`, then run it again. |
 | It asks you to sign in to Cloudflare | Sign in, then run it again if it stopped. This is Cloudflare's own sign-in, not an Owner code. |
 | It asks which account | Choose the Cloudflare account that runs Polyphony. |
+| `Couldn't find a D1 DB`, and that you can create one | That was the wrong account. Don't create a database. Run it again and choose another account. |
 | `couldn't read the production environment's POLYPHONY_OWNER_SUBJECT_ID with gh` | Sign in with `gh auth login`, then run it again. Or set that variable yourself, if you have its value. |
+| `POLYPHONY_OWNER_SUBJECT_ID is not 43 base64url characters` | Nothing was sent. If you set that variable yourself, run `unset POLYPHONY_OWNER_SUBJECT_ID` so `gh` reads it, then run it again. If you didn't, correct the environment's variable in GitHub. |
+| An error after `Lockdown on production now reads:` | Lockdown was accepted, and only the check afterwards failed. Run it again to confirm: `lockdown turns on and off in turn` means it is on. |
 | `run this in a terminal` or `refusing to run on CI` | Run it yourself in a terminal window, not through a script or an agent. |
 | `wrangler refused`, for any other reason | Read wrangler's error above that line and run it again. If Lockdown did go on, the second run says `lockdown turns on and off in turn`. |
 

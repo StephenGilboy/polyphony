@@ -20,7 +20,7 @@ Do these in order. The first two need no authenticator or backup code. Everythin
 
    It worked if the last row it prints says `on`. If it stops, or to see what it needs: [Lockdown from the terminal](../lockdown.md#from-the-terminal).
 2. Straight after, from a clean device, secure the inbox: change its password, sign out every session, and check its recovery settings and forwarding rules. Lockdown doesn't protect the inbox.
-3. Run the Lockdown command once more. If it says `lockdown turns on and off in turn`, Lockdown is still on. If it prints a new row instead, someone had cleared it, and it is on again now: check the inbox again and carry on with "Contain" below.
+3. Run the Lockdown command once more. If it says `lockdown turns on and off in turn`, Lockdown is still on, even though the last line says `wrangler refused`. If it prints a new row instead, someone had cleared it, and it is on again now: check the inbox again and carry on with "Contain" below.
 4. If both the authenticator and every backup code are gone, recovery is only through the bootstrap reset below, which needs the GitHub and Cloudflare accounts (D-36, D-374).
 
 ## Contain
