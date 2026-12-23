@@ -708,7 +708,7 @@ security_given_a_production_variable_changed_after_the_plan_then_production_refu
         then_ "it refuses before any apply, naming that setting and not the bootstrap, and shows no value"
         grep -q "refus.*POLYPHONY_CADENCE_GRANT_LIMIT" <<<"$out" || { show "$out"; fail "the setting isn't named"; }
         if grep -q 'run the bootstrap' <<<"$out"; then show "$out"; fail "it sends the Owner to the bootstrap"; fi
-        if grep -v '^::add-mask::' <<<"$out" | grep -q 99991; then fail "a value is shown"; fi
+        if grep -q 99991 <<<"$(grep -v "^::add-mask::" <<<"$out")"; then fail "a value is shown"; fi
         if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
     done
     export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"

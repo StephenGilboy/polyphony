@@ -99,6 +99,8 @@ given_a_root_variable_or_deploy_variable_the_guide_lacks_when_the_check_runs_the
     # and Fugue's config check (FUG-0011), which loads Fugue's loader only if present.
     cp "$ROOT/development/scripts/environments/lib/fugue.mjs" "$root/development/scripts/environments/lib/"
     cp -R "$ROOT/edge/packages/tonic/src/domain" "$root/edge/packages/tonic/src/"
+    # and the guard's list of private settings (PLAT-0025), with what the guard reads.
+    cp "$ROOT"/development/scripts/environments/lib/*.mjs "$root/development/scripts/environments/lib/"
     # and production's variable list, production-plan's mirror (PLAT-0021, D-373).
     mkdir -p "$root/development/scripts/repo-settings"
     cp "$ROOT/development/scripts/repo-settings/settings.json" "$root/development/scripts/repo-settings/"
