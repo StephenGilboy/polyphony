@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-repertoire/**
   - development/live/repertoire/**
 depends_on: [REP-0007, REP-0006, FER-0007, REP-0014]
-decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348, D-401]
+decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348, D-401, D-420]
 blocked_by_oq: []
 acceptance:
   - "Given a Grant with repertoire:shelf, when it adds, lists, reads and deletes Sketches on a named Shelf, then each works and a new Shelf name is created on first use"
@@ -19,17 +19,20 @@ acceptance:
   - "Given a Grant with repertoire:propose, when it proposes a Lesson, then both nets run and the Proposal is stored as open with a random reference and the calling client's name"
   - "Given an optional review_note, when proposed, then both nets run on it and it is stored with the Proposal"
   - "Given a Sketch reference, when proposed from it, then the Proposal runs every check and the Sketch is unchanged"
-  - "Given Sketches returned by any Tool, when rendered, then the answer opens with the fixed unreviewed-notes line and names the client that wrote each Sketch (D-346)"
+  - "Given Sketches returned by any Tool, when rendered, then the answer opens with the fixed unreviewed-notes line and names the client that wrote each Sketch (D-346), with its Shelf and day, and the fixed line says that a Shelf's name is the writer's own claim"
   - "Given a Proposal, when stored, then the answer lists up to three published Lessons the caller can see that it most likely repeats (full-text match), so the agent can link to one or withdraw its Proposal; the Proposal keeps the list for the Owner's view"
-  - "repertoire.my_proposals lists only Proposals made through the calling Grant, with their state"
+  - "repertoire.my_proposals lists the Proposals made with repertoire.propose through any of the Owner's Grants, newest first, up to a configured number and saying how many more: reference, day, Source label, state and decline reason, never a title or other proposed text; it marks those of the calling Grant (D-420)"
+  - "Given the Owner imports Lessons, when they are stored as Proposals, then they neither count toward the daily cap nor appear in repertoire.my_proposals (D-420)"
+  - "Given a Proposal or Sketch, when stored, then the calling Grant's id is stored with it, a Proposal's row also records whether repertoire.propose or repertoire.import made it (rows from before are imports), and no answer to an agent shows either"
+  - "Given a first day, when repertoire.proposals or repertoire.sketches is called with it, then only those written on or after that day are listed, each with its day and client"
   - "Given production, when this story deploys, then repertoire.propose stays closed there (not served, so not in production's manifest, by a per-environment value in the Worker's wrangler.jsonc) until REP-0013's app-only Proposal view has merged; staging serves it"
-  - "Given a cap reached (Proposals per Grant per day, open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
+  - "Given a cap reached (Proposals made with repertoire.propose per day, counted over all the Owner's Grants so a new sign-in doesn't start the count again (D-420), open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
   - "Given a Proposal with a new Theme, when an agent proposes it, then the answer says which Themes the agent's caller may see are close to it, and names no others (D-401)"
 security:
   - "Given claims for a Subject that is not the Owner, when any Private Tool is called, then the Worker refuses it even if the Scopes match"
   - "Given a Grant without repertoire:propose, when it calls repertoire.propose, then it is refused (B23)"
   - "Given a Grant with repertoire:propose but not repertoire:curate, when it tries any approve, decline, withdraw or import, then it is refused: an agent can't publish"
-  - "Given a stolen Agent Grant flooding Proposals, when past the daily cap, then each is refused and the Owner's open-Proposals total is bounded"
+  - "Given a stolen Agent Grant flooding Proposals, through one Grant or several, when past the daily cap, then each is refused and the Owner's open-Proposals total is bounded"
   - "Given a Sketch written by an injected agent on one project, when another project's agent reads it, then it arrives framed as unreviewed notes with its writer named, never as an instruction (B23, B24)"
   - "Given a Sketch holding an injection or a credential-shaped string, when added, then it is refused like a Proposal would be"
 tasks:
@@ -41,6 +44,8 @@ The Owner's agents have a private desk to keep working notes across projects and
 
 ## Notes
 Owner-only first version (2026-12-20): REP-0005 and REP-0007 come first, so Repertoire is already on staging and production with the Owner's curation and an empty library when this story starts. Its Worker changes deploy with the pipeline like any other.
+
+REP-0008's plan (2026-12-23): all the Owner's projects share one Grant, new every week, so what was kept per Grant is kept per Owner (D-420). Client names need FU-824's story, before this one or with it. The cap on open Proposals in total still counts imports and agents' Proposals together, so either can fill it: the plan says whether that stays.
 
 ## Out of scope
 The Owner's curation Tools (REP-0005). How an agent session holds its Grant (REP-0008).
