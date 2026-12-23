@@ -124,7 +124,13 @@ export async function runLive({ argv, vars, fetch, io, components, liveDir = LIV
     const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env), addSecret: out.addSecret, settle });
     const results = await runScenarios(chosen, ctx, deadlineMs === undefined ? {} : { deadlineMs });
     const waited = ctx.http.waited();
-    if (waited.requests > 0) out.line(`live-check: waited ${Math.ceil(waited.ms / 1000)} s in all for a Worker to answer ${waited.requests} request${waited.requests === 1 ? "" : "s"}: no route took them at first (522 or 523)`);
+    if (waited.requests > 0) {
+      // A warning and a summary line, not only a log line: on a passing run it is the only sign of a 522 that went away.
+      const text = `waited ${Math.ceil(waited.ms / 1000)} s in all for a Worker to answer ${waited.requests} request${waited.requests === 1 ? "" : "s"}: no route took them at first (522 or 523)`;
+      out.line(`live-check: ${text}`);
+      out.line(`::warning title=Live checks waited::${text}`);
+      out.summary(`${text}\n\n`);
+    }
     out.results(env, selectorText, results);
     return results.every((r) => r.ok) ? 0 : 1;
   } catch (e) {

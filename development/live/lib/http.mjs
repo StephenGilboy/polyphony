@@ -27,8 +27,8 @@ const MADE_UP_PAIR = { clientId: `${"0".repeat(32)}.access`, clientSecret: "made
 const NO_WORKER = [522, 523];
 
 /**
- * settle (optional): { host, ms, everyMs, now, sleep }. A new route takes a while to reach every Cloudflare server, so a
- * run that starts right after a deploy can meet the origin's 522 on some requests (FU-989). `ms` is what all requests
+ * settle (optional): { host, ms, everyMs, now, sleep }. Right after a deploy that added a route, some requests met the origin's
+ * 522 and others didn't; most likely the route wasn't on every Cloudflare server yet (FU-989). `ms` is what all requests
  * of the run together may spend asking again, so a route that is really missing still fails, and costs the wait once.
  */
 export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = REQUEST_TIMEOUT_MS, settle = null }) {
@@ -51,8 +51,12 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     let res = first;
     while (unanswered(res) && spent.ms < settle.ms) {
       await settle.sleep(Math.min(settle.everyMs, settle.ms - spent.ms));
-      res = await ask(url, options);
-      spent.ms = before + (settle.now() - start);
+      try {
+        res = await ask(url, options);
+      } finally {
+        // Counted when the repeat throws too (a timeout), or it would escape the run's allowance.
+        spent.ms = before + (settle.now() - start);
+      }
     }
     return res;
   }
