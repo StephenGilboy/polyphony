@@ -1,6 +1,6 @@
 ---
 id: FU-729
-picked_up_by: "OPS-0007 (secret rotation), when it automates Cadence's claim key"
+picked_up_by: "OPS-0001"
 status: "open"
 ---
 
