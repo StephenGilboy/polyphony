@@ -373,6 +373,23 @@ impl ScopeClaims {
         Ok(claims)
     }
 
+    /// These claims for one call: every other field the same, and every rule
+    /// of [`ScopeClaims::new`] again.
+    pub(crate) fn naming(&self, call: NamedCall) -> Result<Self, CounterpointError> {
+        let c = self.clone();
+        Self::new(ClaimsFields {
+            issuer: c.issuer,
+            audience: c.audience,
+            call: Some(call),
+            subject: c.subject,
+            grant: c.grant,
+            scopes: c.scopes,
+            issued_at: c.issued_at,
+            expires_at: c.expires_at,
+            request: c.request,
+        })
+    }
+
     /// Who issued the claims.
     pub fn issuer(&self) -> &Issuer {
         &self.issuer

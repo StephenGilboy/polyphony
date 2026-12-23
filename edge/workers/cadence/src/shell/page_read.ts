@@ -268,16 +268,16 @@ async function oneRead(page: Page, r: Read, scopes: string, keys: Keys): Promise
   const now = Math.floor(Date.now() / 1000);
   const context = { issuer: page.issuer, grant: PAGE_GRANT, request: page.requestId, token_scopes: scopes };
   // D-60's one ordered check. Lockdown was answered above (off), so the gate holds it off.
-  const claims = routing.motifs.chatCheckCall(context, r.read.tool, now, { lockedDown: false, snapshot, breakers: breakersFor(env) }, policy);
-  if (!claims.ok) return { end: "not_allowed", error: claims.error, held: routing.bindingOf.has(r.motif) };
-  const binding = routing.bindingOf.get(claims.value.audience);
+  const allowed = routing.motifs.chatCheckCall(context, r.read.tool, now, { lockedDown: false, snapshot, breakers: breakersFor(env) }, policy);
+  if (!allowed.ok) return { end: "not_allowed", error: allowed.error, held: routing.bindingOf.has(r.motif) };
+  const binding = routing.bindingOf.get(allowed.value.motif);
   if (binding === undefined) return { end: "unrouted" };
   const time = page.left();
   if (time === 0) return { end: "deadline", sent: false };
   // No client is behind a page, so the Motif is told of no forms (CAD-0012).
-  const sent = await sendCall(env, binding, { name: r.read.tool, motif: claims.value.audience, claims: claims.value }, r.read.args, keys.signer, time, null);
+  const sent = await sendCall(env, binding, allowed.value, r.read.args, keys.signer, time, null);
   if (sent.got === "answer") return { end: "answer", kind: r.kind, text: sent.text };
-  if (sent.got === "not_signed") return { end: "internal" };
+  if (sent.got === "not_signed" || sent.got === "not_sendable") return { end: "internal" };
   return sent.failure === "Timeout" ? { end: "deadline", sent: true } : { end: "transport" };
 }
 
