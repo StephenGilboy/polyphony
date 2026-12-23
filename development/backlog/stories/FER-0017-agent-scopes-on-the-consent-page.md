@@ -16,6 +16,7 @@ paths:
   - development/live/attack/**
   - development/runbooks/owner-sign-in.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [FER-0004, FER-0007, FER-0014]
 decisions: [D-10, D-34, D-195, D-345, D-357, D-379, D-449]
@@ -28,7 +29,7 @@ acceptance:
   - "Given the app asked for fewer Scopes than the agents' set, then the page marks each Scope it would add as not asked for"
   - "Given the request already comes to exactly the agents' set, then there is no question and the request is held for a code, as today"
   - "Given the Owner presses Deny, then no answer is needed and the app gets access_denied"
-  - "Given a request held after either answer, then the code page, the waiting and ended pages, the Owner alert and its digest line say what the app would get, never that the app asked for it"
+  - "Given a request held after either answer, then the code page, the waiting and ended pages, the Owner alert and its digest line say what the app would get, never that the app asked for it, and each mail still names its environment"
   - "Given a Grant that holds exactly the agents' Scopes, when it is refreshed naming other Scopes, then the new token holds the Grant's three and the answer names them"
   - "Given the Grants page, when a Grant holds exactly the agents' Scopes, then it says the Grant is for the Owner's agents"
   - "Given Repertoire isn't live in the environment, or no authenticator is set up, then the choice isn't offered"
