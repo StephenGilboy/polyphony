@@ -6,6 +6,7 @@ import {
   BoundMotifs,
   breakerAllows,
   breakerStep,
+  checkOwnCall,
   type CallFailure,
   type CallTexts,
   claimsFor,
@@ -17,6 +18,9 @@ import {
   judgeProbe,
   type MotifHealth,
   motifStatusFor,
+  type OwnTools,
+  ownToolsVisible,
+  parseOwnTools,
   type ProbeAnswer,
   type Registry,
   registryApply,
@@ -152,6 +156,24 @@ describe("parity with native Counterpoint, one case list per export", () => {
   });
 });
 
+describe("Cadence's own Tools give Counterpoint's answers (CAD-0008)", () => {
+  it("ownToolsVisible", () => {
+    for (const c of parity.own_visible as Case[]) {
+      const own = value(parseOwnTools(c.manifest as string));
+      expect(plain(ownToolsVisible(own, c.scopes as string))).toEqual(c.out);
+    }
+  });
+
+  it("checkOwnCall, with null for a Tool that isn't Cadence's own", () => {
+    for (const c of parity.own_check_call as Case[]) {
+      const own = value(parseOwnTools(c.manifest as string));
+      const g = c.gate as { locked_down: boolean; snapshot: { registry: Registry; read_at: number } | null; breakers: IsolateBreakers };
+      const gate = { lockedDown: g.locked_down, breakers: g.breakers, snapshot: g.snapshot === null ? undefined : { registry: g.snapshot.registry, readAt: g.snapshot.read_at } };
+      expect(plain(checkOwnCall(own, c.ctx as never, c.tool as string, c.now as number, gate, c.policy as HealthPolicy))).toEqual(c.out);
+    }
+  });
+});
+
 describe("security at the edge", () => {
   const policy = parity.fold[0]!.policy as HealthPolicy;
   const now = parity.fold[0]!.now as number;
@@ -205,5 +227,28 @@ describe("security at the edge", () => {
     expect(errorOf(fold(null as never, null as never, now, policy))).toEqual({ type: "MalformedInput" });
     expect(errorOf(breakerAllows({}, "echo", 1.5, 1, policy))).toEqual({ type: "TimeOutOfRange" });
     expect(errorOf(judgeProbe("\ud800", "TimedOut", policy))).toEqual({ type: "MalformedInput" });
+  });
+
+  it("makes no OwnTools from another Motif's manifest, or from what isn't text", () => {
+    const text = parity.own_visible[0]!.manifest as string;
+    expect(errorOf(parseOwnTools(text.replaceAll("cadence", "echo"))).type).toBe("ManifestMotifMismatch");
+    expect(errorOf(parseOwnTools(undefined as never))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(parseOwnTools("\ud800"))).toEqual({ type: "MalformedInput" });
+  });
+
+  it("refuses an own Tool call whose arguments aren't the right shape, and an OwnTools parseOwnTools didn't make", () => {
+    const c = parity.own_check_call[0] as Case;
+    const own = value(parseOwnTools(c.manifest as string));
+    const gate = { lockedDown: false, breakers: {} };
+    const policy = c.policy as HealthPolicy;
+    const malformed = { type: "MalformedInput" };
+    expect(errorOf(checkOwnCall(own, null as never, "cadence.motifs", now, gate, policy))).toEqual(malformed);
+    expect(errorOf(checkOwnCall(own, c.ctx as never, "cadence.motifs", Number.NaN, gate, policy))).toEqual(malformed);
+    expect(errorOf(checkOwnCall(own, c.ctx as never, "cadence.motifs", now, null as never, policy))).toEqual(malformed);
+    expect(errorOf(checkOwnCall(own, c.ctx as never, 7 as never, now, gate, policy))).toEqual(malformed);
+    expect(errorOf(ownToolsVisible(own, 7 as never))).toEqual(malformed);
+    const fake: OwnTools = { manifest: own.manifest };
+    expect(errorOf(ownToolsVisible(fake, "cadence:read"))).toEqual(malformed);
+    expect(errorOf(checkOwnCall(fake, c.ctx as never, "cadence.motifs", now, gate, policy))).toEqual(malformed);
   });
 });

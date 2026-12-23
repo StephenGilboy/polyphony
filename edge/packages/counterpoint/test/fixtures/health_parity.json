@@ -2880,7 +2880,7 @@
         },
         "version": 5
       },
-      "scopes": "cadence:admin"
+      "scopes": "cadence:read_private"
     },
     {
       "manifests": [
@@ -3051,6 +3051,369 @@
         "version": 5
       },
       "scopes": "Echo:read"
+    }
+  ],
+  "own_check_call": [
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "cadence:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [],
+            "motifs": {},
+            "version": 0
+          }
+        }
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": {
+          "description": "A tool.",
+          "input_schema": {
+            "type": "object"
+          },
+          "name": "cadence.motifs",
+          "required_scope": "cadence:read"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.motifs"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "cadence:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1764999939,
+          "registry": {
+            "history": [],
+            "motifs": {},
+            "version": 0
+          }
+        }
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "type": "RegistryUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.motifs"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "cadence:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": null
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "type": "RegistryUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.motifs"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "cadence:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [],
+            "motifs": {},
+            "version": 0
+          }
+        }
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "type": "LockedDown"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.motifs"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [],
+            "motifs": {},
+            "version": 0
+          }
+        }
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": "cadence.motifs",
+          "type": "UnknownTool"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.motifs"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1764999939,
+          "registry": {
+            "history": [],
+            "motifs": {},
+            "version": 0
+          }
+        }
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": "cadence.motifs",
+          "type": "UnknownTool"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.motifs"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "cadence:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [],
+            "motifs": {},
+            "version": 0
+          }
+        }
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": "cadence.disable_motif",
+          "type": "UnknownTool"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "cadence.disable_motif"
+    },
+    {
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": null
+      },
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": null
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    }
+  ],
+  "own_visible": [
+    {
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "out": {
+        "ok": true,
+        "value": [
+          {
+            "description": "A tool.",
+            "input_schema": {
+              "type": "object"
+            },
+            "name": "cadence.motifs",
+            "required_scope": "cadence:read"
+          }
+        ]
+      },
+      "scopes": "cadence:read echo:read"
+    },
+    {
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "scopes": "echo:read"
+    },
+    {
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "scopes": ""
+    },
+    {
+      "manifest": "{\"contract\":\"0.2.2\",\"motif\":\"cadence\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"cadence.motifs\",\"required_scope\":\"cadence:read\"}]}",
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "Scope",
+            "value": "Cadence:read"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "scopes": "Cadence:read"
     }
   ],
   "registry_apply": [
@@ -4171,7 +4534,7 @@
         },
         "version": 5
       },
-      "scopes": "cadence:admin"
+      "scopes": "cadence:read_private"
     },
     {
       "manifests": [
