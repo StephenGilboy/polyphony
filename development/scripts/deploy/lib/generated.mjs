@@ -37,6 +37,10 @@
 //   backup-signing-key    the private JWK a Worker signs its copies' index with
 //                         (OPS-0005, D-397): derived for that Worker alone from
 //                         the environment's POLYPHONY_BACKUP_SIGNING_ROOT
+//   backup-outside-key    the backup Worker's Backblaze key (OPS-0005, D-399),
+//                         from POLYPHONY_BACKUP_OUTSIDE_KEY, made by
+//                         backup/outside-store.sh: it can add files to one
+//                         bucket and hide them, nothing else
 // Each environment's TOTP secret is random, from the bootstrap. Backup codes are
 // made only by Fermata, on the Owner's Grants page (FER-0008, D-355).
 // The claims pair (D-328, TON-0005, D-388) is the one pair not generated once:
@@ -49,8 +53,8 @@
 // by the next run of the same commit.
 // Sourced rows (FER-0007 PR 6a, FU-703, FU-605) are those whose value comes
 // from outside the deploy and can change under a Worker that holds it:
-// owner-totp, turnstile-secret, the claims pair, repertoire-config and
-// backup-signing-key. Each
+// owner-totp, turnstile-secret, the claims pair, repertoire-config,
+// backup-signing-key and backup-outside-key. Each
 // Worker's tagged version message carries `src:<fp>`, a fingerprint of its
 // sourced values (sourceFingerprint); when the live one is missing or
 // differs, the Worker's sourced rows are put again. owner-email is not
@@ -62,6 +66,7 @@
 // version message confirms nothing. Every other Worker keeps the plain one.
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
+import { ADD_KEY, isOutsideKey } from "../../backup/lib/outside-key.mjs";
 import { SIGNING_ROOT_PROBLEM, componentSigningJwk, isSigningRoot } from "../../backup/lib/recovery-keys.mjs";
 import { turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 
@@ -75,9 +80,9 @@ export const DERIVED_PAIR = "claims";
 export const CLAIMS_SEED = "POLYPHONY_CLAIMS_SEED";
 /** The kid of the Feed cursor key the deploy makes (fugue-cursor-keys): a later rotation adds another kid beside it. */
 export const FUGUE_CURSOR_KID = "cursor-1";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret", "fugue-cursor-keys", "repertoire-config", "backup-signing-key"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret", "fugue-cursor-keys", "repertoire-config", "backup-signing-key", "backup-outside-key"];
 // turnstile-secret (CAD-0005, FU-497; per Worker since OVT-0007): the row's own Worker's production widget secret, from production's state; staging uses the committed test pair (D-267), so the row is production's only.
-const SOURCED = new Set(["owner-totp", "turnstile-secret", "repertoire-config", "backup-signing-key"]);
+const SOURCED = new Set(["owner-totp", "turnstile-secret", "repertoire-config", "backup-signing-key", "backup-outside-key"]);
 // REP-0007: a Worker holding one of these gets a keyed fingerprint (its values may be low-entropy).
 const KEYED = new Set(["repertoire-config"]);
 /** The keyed fingerprint's key labels, by environment (REP-0007): staging's from its state passphrase; production's from POLYPHONY_CLAIMS_SEED (REP-0010), never the claims pair's label. */
@@ -345,7 +350,7 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
  * masks: the derived pair's private and public values, for the deploy's
  * mask before anything runs. Nothing is put when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, repertoireConfig, backupSigningRoot, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets = {}, repertoireConfig, backupSigningRoot, backupOutsideKey, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [...manifestProblems({ manifest, env, deployed }), ...repertoireConfigProblems({ manifest, env, deployed, repertoireConfig, passphrase, claimsSeed })];
@@ -371,7 +376,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed, current 
       if (!deployed.includes(c)) continue;
       if (SOURCED.has(r.kind)) {
         if (KEYED.has(r.kind)) keyed.add(c);
-        const v = sourcedValue(r, c, at, { env, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot }, problems);
+        const v = sourcedValue(r, c, at, { env, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey }, problems);
         if (v !== null) source(c, r.name, v);
         // The composed Library config, whole, beside the job's per-term masks (REP-0007).
         if (v !== null && KEYED.has(r.kind)) masks.push(v);
@@ -461,7 +466,7 @@ function derivedClaimsJwk(env, { passphrase, claimsSeed }, problems) {
 }
 
 // A sourced row's value, or null with a problem.
-function sourcedValue(r, c, at, { env, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot }, problems) {
+function sourcedValue(r, c, at, { env, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey }, problems) {
   // repertoireConfigProblems has already named any gap.
   if (r.kind === "repertoire-config") return repertoireConfig?.ok === true && typeof repertoireConfig.value === "string" ? repertoireConfig.value : null;
   if (r.kind === "turnstile-secret") {
@@ -475,6 +480,11 @@ function sourcedValue(r, c, at, { env, ownerTotpSecret, turnstileSecrets, repert
   if (r.kind === "backup-signing-key") {
     if (isSigningRoot(backupSigningRoot)) return JSON.stringify(componentSigningJwk(env, backupSigningRoot, c));
     problems.push(`${at}: ${SIGNING_ROOT_PROBLEM}`);
+    return null;
+  }
+  if (r.kind === "backup-outside-key") {
+    if (isOutsideKey(backupOutsideKey)) return backupOutsideKey;
+    problems.push(`${at}: backup-outside-key needs the ${env} environment's ${ADD_KEY}; run development/scripts/backup/outside-store.sh (D-399)`);
     return null;
   }
   if (r.kind === "owner-totp") {

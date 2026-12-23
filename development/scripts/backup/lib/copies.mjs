@@ -6,6 +6,8 @@
 //
 // It holds the public halves only, so it opens nothing. The rules are the
 // backup package's own, the ones the nightly run and a restore use.
+import { TRIAL } from "./outside-key.mjs";
+
 const EDGE = new URL("../../../../edge/", import.meta.url);
 const { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } = await import(new URL("packages/backup/src/index.ts", EDGE).href);
 const { SOURCES } = await import(new URL("workers/backup/src/shell/night.ts", EDGE).href);
@@ -15,6 +17,9 @@ export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) =
 
 /** One night can fail and clear by itself (development/runbooks/restore.md); two in a row can't be ignored. */
 export const STALE_SECONDS = 2 * 24 * 60 * 60;
+
+/** How long the copy outside may take to start after the setup: it waits for a deploy, and production's for an approval. */
+export const OUTSIDE_STARTS_SECONDS = 7 * 24 * 60 * 60;
 
 const NO_INDEX = "it has no index";
 const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
@@ -75,4 +80,29 @@ export async function checkCopies({ environment, bucket, workerMadeAt, verifying
   const problems = workerMadeAt === null ? ["the backup Worker is gone, so no more copies are made."] : [];
   for (const c of components) problems.push(...(await judge(bucket, files, environment, c, verifiers, now)));
   return { problems, note: `${components.length} components checked` };
+}
+
+/**
+ * The copy outside Cloudflare (D-399): whether each component's newest one at
+ * Backblaze is recent, whole and locked. `outside` is what B2 lists there by
+ * name, and `inside` the bucket's own files with their sizes. Backblaze checked
+ * each file's hash as it came in, and the bucket's copies are read above.
+ */
+export function checkOutside({ outside, inside, now, components = COMPONENTS }) {
+  const paths = [...outside.keys()].map((k) => k.split("/")).filter(([, set = ""]) => setTime(set) !== null);
+  const setUpAt = outside.get(TRIAL)?.uploadTimestamp / 1000;
+  if (paths.length === 0 && now - setUpAt <= OUTSIDE_STARTS_SECONDS) return { problems: [], note: "its first copies at Backblaze are due" };
+  const problems = [];
+  for (const { component } of components) {
+    const set = paths.filter(([, , c, file]) => c === component && file === "index.json").map(([, s]) => s).toSorted().at(-1);
+    if (set === undefined) {
+      problems.push(`there is no copy of ${component} at Backblaze.`);
+      continue;
+    }
+    if (now - setTime(set) > STALE_SECONDS) problems.push(`the newest copy of ${component} at Backblaze is from ${day(set)} UTC.`);
+    const place = `sets/${set}/${component}/`;
+    for (const [name, size] of inside) if (name.startsWith(place) && outside.get(name)?.contentLength !== size) problems.push(`${component}'s copy from ${day(set)} UTC isn't whole at Backblaze.`);
+    if ([...outside].some(([name, f]) => name.startsWith(place) && f.fileRetention?.value?.mode !== "compliance")) problems.push(`${component}'s copy from ${day(set)} UTC isn't locked at Backblaze.`);
+  }
+  return { problems: [...new Set(problems)], note: `${components.length} at Backblaze` };
 }

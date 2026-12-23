@@ -1,26 +1,30 @@
 #!/usr/bin/env node
 // The daily check of both environments' backups (lib/copies.mjs), run by
 // development/scripts/deploy/copies.sh in the drift environment with the
-// read-only token. It writes nothing, and prints components, stores and
+// read-only token and, for the copies at Backblaze, a key that lists files and
+// can't open them. It writes nothing, and prints components, stores and
 // times, never a key, a count or anything from inside a copy.
 import { pathToFileURL } from "node:url";
 import { cfApi } from "../deploy/lib/cf-api.mjs";
 import { VERIFYING_KEYS } from "./lib/recovery-keys.mjs";
-import { checkCopies } from "./lib/copies.mjs";
+import { backblaze, listSets } from "./lib/backblaze.mjs";
+import { checkCopies, checkOutside } from "./lib/copies.mjs";
+import { LIST_KEY } from "./lib/outside-key.mjs";
 
 const RUNBOOK = "development/runbooks/restore.md";
 
 /** The exit code: 0 only when both environments were read and every copy is right. */
-export async function run({ env, api, now, say }) {
+export async function run({ env, api, now, say, open = backblaze }) {
   let bad = false;
   for (const environment of ["staging", "production"]) {
     const name = `${environment.toUpperCase()}_${VERIFYING_KEYS}`;
     try {
       if (!env[name]) throw new Error(`${name} is not set; run the bootstrap (D-397)`);
       const bucket = `polyphony-backup-${environment}`;
+      const inside = await api.r2List(bucket, "sets/");
       const { problems, note } = await checkCopies({
         environment,
-        bucket: { list: () => api.r2List(bucket, "sets/"), get: (key) => api.r2Get(bucket, key) },
+        bucket: { list: async () => inside, get: (key) => api.r2Get(bucket, key) },
         workerMadeAt: await api.workerMadeAt(bucket),
         verifyingKeys: env[name],
         now,
@@ -28,6 +32,7 @@ export async function run({ env, api, now, say }) {
       for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
       if (problems.length === 0) say(`${environment}: ok, ${note}`);
       bad ||= problems.length > 0;
+      bad = (await outsideIsBad({ env, environment, inside, now, say, open })) || bad;
     } catch (e) {
       // One environment that can't be read never hides the other.
       say(`::error::${environment}: its copies could not be checked: ${e.message}. See ${RUNBOOK}.`);
@@ -35,6 +40,23 @@ export async function run({ env, api, now, say }) {
     }
   }
   return bad ? 1 : 0;
+}
+
+/** The same environment's copies at Backblaze, a problem of their own beside the others. */
+async function outsideIsBad({ env, environment, inside, now, say, open }) {
+  const name = `${environment.toUpperCase()}_${LIST_KEY}`;
+  try {
+    if (!env[name]) throw new Error(`${name} is not set; run development/scripts/backup/outside-store.sh (D-399)`);
+    const store = await open(env[name]);
+    if (store.buckets?.length !== 1) throw new Error(`${name} is not a key for one bucket`);
+    const { problems, note } = checkOutside({ outside: await listSets(store, store.buckets[0]), inside, now });
+    for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
+    if (problems.length === 0) say(`${environment}: ok, ${note}`);
+    return problems.length > 0;
+  } catch (e) {
+    say(`::error::${environment}: its copies at Backblaze could not be checked: ${e.message}. See ${RUNBOOK}.`);
+    return true;
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

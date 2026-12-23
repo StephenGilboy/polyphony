@@ -920,7 +920,7 @@ export function stagingStateRun(rotate, abort) {
 }
 
 /** Asks for a value without echoing it (a resume's stored values, a saved recovery key). */
-async function askHidden(prompt) {
+export async function askHidden(prompt) {
   const r = spawnSync("bash", ["-c", 'read -r -s -p "$1: " v </dev/tty; echo >/dev/tty; printf "%s" "$v"', "ask", prompt], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
   if (r.status !== 0) throw new Error("couldn't read from the terminal");
   return r.stdout;
