@@ -16,6 +16,7 @@ blocked_by_oq: []
 acceptance:
   - "A short report in development/spikes/agent-grant says how a cloud agent session and a local agent session each connect to Polyphony with a Grant that holds only repertoire:read, repertoire:shelf and repertoire:propose, released once with the Owner's TOTP code"
   - "It names where the token sits, how it refreshes without a person, how the Owner revokes it, and what an injected model in that session could do with it"
+  - "It says how the Owner reviews what the Agent Grant did (FU-842): what record of each Tool call exists or must be added (Tool, time, outcome and that it came through an Agent Grant, never argument text), how long it is kept, that no agent credential can change it, and how a random sample and calls outside its tasks reach the Owner"
   - "A runbook development/runbooks/agent-grant.md with the Owner's steps, fewest manual ones first"
   - "If no safe way exists without a new Subject kind, the report says so and FU-713 becomes a story"
 security:

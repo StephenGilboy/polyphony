@@ -128,8 +128,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged |
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged |
 | unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged |
+| unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged |
+| unplaced | PLAT-0024 Each trust boundary names the tests and config that prove its guards | PLAT-0003 and PLAT-0022 merged |
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged |

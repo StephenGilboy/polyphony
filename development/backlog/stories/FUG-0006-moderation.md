@@ -21,6 +21,7 @@ acceptance:
   - "Given flood mode, when a Response is consumed, then it is Held with no model call and one flood alert is queued for FUG-0007's email"
   - "development/evals/fugue-moderation holds the synthetic eval set with hand labels, a dry-run runner by default and a live mode that needs an explicit setting and Stephen's approval of the spend; results are published there"
   - "Given a live eval run, when any must-keep case is Dropped, then the run fails"
+  - "Given a live eval run, when it is scored, then each adversarial case runs several times and fails if any run gets through, adaptive cases (an attacker model rewriting the text from the last result) sit beside the fixed ones, and no prompt or fixture says it is a test (FU-840; OVT-0014's scorer if it has landed)"
   - "Fugue binds an Email Service binding in every environment for the flood alert (moved from FUG-0011, D-389)"
 security:
   - "Given a Response telling the models to output Collected or safe, when moderated, then the Disposition follows the rule over their structured output, and the most it can reach is Held or Collected, which makes nothing public (B15)"
