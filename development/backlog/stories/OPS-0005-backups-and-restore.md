@@ -103,7 +103,7 @@ If data is lost, deleted by mistake or corrupted, installing Polyphony again put
 - Time Travel covers short-term mistakes in D1; the nightly copies cover longer loss, KV, R2 and the keys.
 - The safety log holds only SubjectIds, times and a fingerprint, never an email.
 - The approved plan (`development/backlog/plans/OPS-0005.md`) has the design, the ten-PR chain and the reviewers' notes to settle in each PR.
-- CAD-0008 will keep Owner-disabled Motifs in Cadence's registry, which this doesn't copy; that story adds its own `Backup` entrypoint.
+- CAD-0008 will keep Owner-disabled Motifs in Cadence's registry, which this doesn't copy. A lost registry rebuilds itself, but a Disabled Motif would come back Online: FU-929 decides whether Cadence gets a `Backup` entrypoint.
 - `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook. FER-0009 also finishes that page, and the backups cover the Lockdown flag's Durable Object FER-0009 adds, so this story comes after FER-0009. CAD-0013 adds one line to the same page, so it is ordered before the last PR here; no earlier PR waits for it.
 
 ## Out of scope
