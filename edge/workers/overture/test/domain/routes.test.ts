@@ -30,6 +30,13 @@ describe("given a request on https", () => {
     expect(at("/terms", "POST")).toEqual({ kind: "method-not-allowed" });
   });
 
+  it("then /robots.txt is the crawlers' rules, on GET and HEAD only (FU-909)", () => {
+    expect(at("/robots.txt")).toEqual({ kind: "robots" });
+    expect(at("/robots.txt", "HEAD")).toEqual({ kind: "robots" });
+    expect(at("/robots.txt", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(at("/robots.txt", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/robots.txt" });
+  });
+
   it("then each manifest asset is served by name", () => {
     expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js", "chat.js"]);
     for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
@@ -77,6 +84,10 @@ describe("security: given a path Overture doesn't own", () => {
     "/connect/assets/%74okens.css",
     "/connect/assets/tokens.css%00",
     "/llms.txt",
+    "/robots.txt/",
+    "/Robots.txt",
+    "/robots.txt.md",
+    "/robots%2Etxt",
     "/.well-known/ai-catalog.json",
     "/src/index.ts",
     "/wrangler.jsonc",
