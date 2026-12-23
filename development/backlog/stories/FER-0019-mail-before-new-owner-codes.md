@@ -51,4 +51,4 @@ An Owner code is worth one action. Today one code can also make a new authentica
 - Clearing Lockdown stays as it is: it makes nothing that lasts, and it must work in a hurry.
 
 ## Out of scope
-Passkeys (FER-0011). The confirm page and the Owner session (FER-0013).
+Adding passkeys themselves (FER-0015, planned in #518); the link's rule covers them. The confirm page and the Owner session (FER-0013).
