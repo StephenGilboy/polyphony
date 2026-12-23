@@ -41,6 +41,7 @@
 
 mod calendar;
 mod confirm;
+mod correction;
 mod digest;
 mod error;
 mod form;
@@ -49,6 +50,7 @@ mod ids;
 mod intake;
 mod json;
 pub mod limits;
+mod mark;
 mod message;
 mod notify;
 mod retention;
@@ -60,6 +62,9 @@ mod vocabulary;
 
 pub use calendar::{Day, Days, MINUTES_PER_DAY, Minute, Minutes};
 pub use confirm::{ClaimRefusal, ConfirmClaim, Expected, Nonce, check_claim};
+pub use correction::{
+    Effective, InEffect, SetBy, StoredCorrection, correct, in_effect, read_stored_correction,
+};
 pub use error::{ContactError, Rule};
 pub use form::{AnswerValue, Answers, ChoiceOption, Currency, Field, FieldKind, IntakeForm};
 pub use hints::{Condition, FitHint, HintResult, evaluate_hints};
@@ -67,6 +72,7 @@ pub use ids::{CategoryId, ChatSession, FieldId, FormRevision, MessageRef, Option
 pub use intake::{
     Acknowledgement, DELIVERED, Gap, GapKind, Intake, acknowledgement, elicitation_schema, intake,
 };
+pub use mark::{Mark, marked_sender, standing};
 pub use message::{
     Confirmation, DuplicateKey, Message, MessageHash, Sender, Stated, check_elicited_reply,
     check_message, duplicate_key, normalised_text,

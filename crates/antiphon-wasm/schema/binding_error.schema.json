@@ -11,7 +11,7 @@
           "type": "object",
           "properties": {
             "argument": {
-              "description": "Which argument: `vocabulary`, `partial`, `message`, `reply` or\n`category`.",
+              "description": "Which argument: `vocabulary`, `partial`, `message`, `reply`,\n`category` or `change`.",
               "type": "string"
             },
             "problems": {
@@ -38,14 +38,14 @@
       ]
     },
     {
-      "description": "A stored value (a Stored Message or Stored triage record) failed\nits reader or is over its cap. Nothing from it is shown: stored\nbytes are the sender's words.",
+      "description": "A stored value (a Stored Message, Stored triage record or Stored\ncorrection) failed its reader or is over its cap. Nothing from it is shown: stored\nbytes are the sender's words.",
       "type": "object",
       "properties": {
         "detail": {
           "type": "object",
           "properties": {
             "argument": {
-              "description": "Which argument: `stored` or `triage`.",
+              "description": "Which argument: `stored`, `triage`, `previous` or `correction`.",
               "type": "string"
             }
           },
@@ -70,6 +70,19 @@
         "type": {
           "type": "string",
           "const": "NotYours"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The Message came through the chat, whose visitors share one Subject:\nthere is no sender to mark.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "ChatSender"
         }
       },
       "required": [
@@ -473,7 +486,7 @@
           "const": "not_canonical"
         },
         {
-          "description": "A Stored triage record for another Message.",
+          "description": "A Stored triage record or Stored correction for another Message.",
           "type": "string",
           "const": "other_message"
         },
@@ -481,6 +494,11 @@
           "description": "Sender facts that don't match the Stored Message's sender.",
           "type": "string",
           "const": "other_sender"
+        },
+        {
+          "description": "A Correction that sets nothing.",
+          "type": "string",
+          "const": "nothing_to_change"
         }
       ]
     }

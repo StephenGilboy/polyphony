@@ -27,7 +27,8 @@ pub enum Priority {
     Normal,
     /// One email at once.
     High,
-    /// One email at once; only a Known sender's Message can be Urgent.
+    /// One email at once; only a Known sender's Message, or one the Owner
+    /// corrected, can be Urgent.
     Urgent,
 }
 
@@ -51,6 +52,10 @@ impl Priority {
             Self::Urgent => "urgent",
         }
     }
+
+    pub(crate) fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.as_str() == s)
+    }
 }
 
 impl fmt::Display for Priority {
@@ -60,8 +65,8 @@ impl fmt::Display for Priority {
 }
 
 /// A Priority a suggestion, a Fit hint or a Category's default may name: Low
-/// to Urgent. Spam is never suggested; it comes only from the spam flag or a
-/// Blocked sender.
+/// to Urgent. Spam is never suggested; it comes only from the spam flag, a
+/// Blocked sender or the Owner's Correction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SuggestedPriority {
@@ -291,7 +296,8 @@ fn walk_suggestion(p: &mut Problems, vocabulary: &Vocabulary, v: &json::J) -> Op
 pub enum Standing {
     /// No earlier Message handled, not Known, not Blocked.
     FirstTime,
-    /// One of their earlier Messages was marked handled.
+    /// One of their earlier Messages was marked handled, and its Priority in
+    /// effect isn't Spam (D-445).
     Recognised,
     /// The Owner marked them as someone he knows.
     Known,
