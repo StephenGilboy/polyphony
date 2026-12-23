@@ -111,6 +111,8 @@ NEVER_IN_AREA = DEPENDENCY_FILES + (
 # isn't listed here.
 DOCS_READ_BY = {
     "GLOSSARY.md": ("edge:packages/tonic", "tonic's schema test reads the Profile words (TON-0001)"),
+    # motif-antiphon's Vitest config reads it too, and is one of this crate's dependents.
+    "development/samples/antiphon-vocabulary.json": ("crate:antiphon-wasm", "antiphon-wasm's tests read the sample Vocabulary"),
 }
 # Files a suite reads for sure that stay docs anyway, each with its reason:
 # nearly every story changes them, and main's full run is the backstop.
@@ -202,8 +204,10 @@ RELEASE_READERS = {
 # ... and one that does so for bare names only: files it makes in throwaway
 # repositories. A path it takes from the repo root still counts as a read.
 FIXTURE_NAMES = {f"{SUITES}merge/merge.test.sh": "names of files it writes in scratch repositories"}
-# Scripts that hold paths as a table or patterns and don't open what they
-# name, so a reader of one doesn't read those paths (Reach stops there).
+# Scripts whose paths are a table or patterns, so a reader of one doesn't
+# read those paths (Reach stops there). merge_reach.py and hygiene-check.mjs
+# do open files; the suites that run them over this repository are in the
+# release row.
 PATH_TABLES = {
     "development/scripts/affected.py": "this file: the classes and areas",
     "development/scripts/review-map.py": "which files a reviewer reads first",
