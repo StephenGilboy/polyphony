@@ -56,7 +56,7 @@ security:
 tasks:
   - PR 1, Scope words and scopeFacts() in Counterpoint, with no new Contract version
   - PR 2, PublicChat.visitorTools in Cadence, in a file of its own, listing through one function with /mcp
-  - PR 3, connection page model, twin and per-client steps from the design board, on staging and linked from nowhere
+  - PR 3, connection page model, twin and per-client steps in layout A of the design board ("Pick your agent", chosen by Stephen 2026-12-23), on staging and linked from nowhere
   - PR 4, the live Tool list with a short per-isolate cache, and the paused and unavailable states
   - PR 5, each named agent tried against production, then the production route, CONNECT_PAGE retired, live checks, FU-080, FU-482 and FU-630 closed
 ---

@@ -5,3 +5,5 @@ status: "open"
 ---
 
 An "Accessibility" Category in Antiphon's Vocabulary, with its own Intake form (page, what happened, assistive technology used), set by the Owner after launch (D-98); `/accessibility` points to it.
+
+Until Antiphon's contact inbox takes Messages, `/accessibility` sends reports to a new public GitHub issue (D-427, ACC-0005). This follow-up also replaces that link and the words beside it.
