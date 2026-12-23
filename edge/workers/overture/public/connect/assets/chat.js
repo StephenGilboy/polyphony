@@ -519,21 +519,24 @@ export const REFILL_MS = 50;
  * then set again a moment later, so a reader hears it again.
  * @param {{ textContent: string | null }} region
  * @param {Clock} clock
- * @returns {{ say(text: string): void }}
+ * @returns {{ say(text: string): void, clear(): void }}
  */
 export function announcer(region, clock) {
   let last = -Infinity;
   /** @type {string[]} */
   const queued = [];
   let waiting = false;
+  /** Counts clears, so a refill that was on its way when the region was cleared stays away. */
+  let clears = 0;
   const next = () => {
     waiting = false;
     const text = queued.shift();
     if (text === undefined) return;
     if (region.textContent === text) {
       region.textContent = "";
+      const at = clears;
       clock.setTimeout(() => {
-        region.textContent = text;
+        if (at === clears) region.textContent = text;
       }, REFILL_MS);
     } else region.textContent = text;
     last = clock.now();
@@ -552,6 +555,12 @@ export function announcer(region, clock) {
         waiting = true;
         clock.setTimeout(next, wait);
       }
+    },
+    /** Takes back what is said and what waits: a refused turn leaves no "Answering" for someone reading on. */
+    clear() {
+      clears++;
+      queued.length = 0;
+      region.textContent = "";
     },
   };
 }
@@ -899,6 +908,7 @@ export function start(doc, win, clock) {
           outcome = "complete";
         } else {
           if (e.code === "session") session = false;
+          if (text === "") voice.clear();
           refuse(e.message ?? refusals.failed);
           ended = true;
         }
@@ -910,7 +920,10 @@ export function start(doc, win, clock) {
         answered.append(note);
         voice.say("Stopped");
         outcome = "partial";
-      } else if (!ended) refuse(refusals.failed);
+      } else if (!ended) {
+        if (text === "") voice.clear();
+        refuse(refusals.failed);
+      }
     } finally {
       working.remove();
       answered.setAttribute("aria-busy", "false");
@@ -946,6 +959,7 @@ export function start(doc, win, clock) {
       } finally {
         if (outcome === "refused") {
           shown.li.remove();
+          voice.clear();
           empty.hidden = answers > 0;
         } else answers++;
         // A question that wasn't answered stays, so it can be sent again.

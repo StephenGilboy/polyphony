@@ -12,6 +12,8 @@ const TOOLS: McpTool[] = [
 ];
 const known = new Set(TOOLS.map((t) => t.name));
 const ok = (text: string) => JSON.stringify({ content: [{ type: "text", text }] });
+/** A refusal or failure as Cadence's callTool answers it. */
+const failed = (text: string) => JSON.stringify({ content: [{ type: "text", text }], isError: true });
 
 /** Runs a turn the way PR 4's shell will: model, then Tools, until an answer, the limit, or a failure. */
 async function drive(steps: Step[], limit = 3, results: Record<string, string> = {}) {
@@ -21,12 +23,14 @@ async function drive(steps: Step[], limit = 3, results: Record<string, string> =
   let made = 0;
   let final = false;
   let required = false;
+  let asked = false;
   let looked = false;
   for (;;) {
     const answer = answerOf(await ai.run("@cf/x", { messages, ...(final ? {} : { tools: modelTools(TOOLS), ...(required ? { tool_choice: "required" } : {}) }) }));
-    const next = decide(answer, { made, looked, required, final }, limit);
+    const next = decide(answer, { made, looked, asked, final }, limit);
     if (next.kind === "look") {
       required = true;
+      asked = true;
       continue;
     }
     if (next.kind === "answer" || next.kind === "unlooked" || next.kind === "failed") return { next, ai, called, messages };
@@ -94,21 +98,23 @@ describe("given a model that answers without looking anything up (FU-828, FU-832
 
   it.each([
     ["only a Tool that doesn't exist was asked for", [{ toolCalls: [{ name: "owner_secrets", arguments: {} }] }, { text: "They work at a zoo." }, { text: "A zoo." }], {}],
-    ["every Tool failed", [look, { text: "They work at a zoo." }, look, { text: "A zoo." }, { text: "A zoo." }], { tonic_profile: JSON.stringify({ error: "Unavailable." }) }],
+    ["every Tool failed", [look, { text: "They work at a zoo." }, look, { text: "A zoo." }], { tonic_profile: failed("The tool failed.") }],
   ] as [string, Step[], Record<string, string>][])("then when %s, nothing was looked up either", async (_when, steps, results) => {
     expect((await drive(steps, 3, results)).next).toEqual({ kind: "unlooked" });
   });
 
   it("then at the Tool limit, or asked without Tools, text from nothing is still not an answer", () => {
     const guess = { text: "A zoo.", toolCalls: [], usage: null };
-    expect(decide(guess, { made: 3, looked: false, required: false, final: false }, 3)).toEqual({ kind: "unlooked" });
-    expect(decide(guess, { made: 3, looked: false, required: false, final: true }, 3)).toEqual({ kind: "unlooked" });
+    expect(decide(guess, { made: 3, looked: false, asked: false, final: false }, 3)).toEqual({ kind: "unlooked" });
+    expect(decide(guess, { made: 3, looked: false, asked: false, final: true }, 3)).toEqual({ kind: "unlooked" });
     const more = { ...guess, toolCalls: [{ id: "c", name: "tonic_profile", arguments: "{}" }] };
-    expect(decide(more, { made: 3, looked: false, required: false, final: false }, 3)).toEqual({ kind: "unlooked" });
+    expect(decide(more, { made: 3, looked: false, asked: false, final: false }, 3)).toEqual({ kind: "unlooked" });
   });
 
   it("then only a Tool's own content counts as an answer", () => {
     expect(toolAnswered(ok("Nothing is published yet."))).toBe(true);
+    // Every refusal and failure Cadence answers with is content too, marked as an error.
+    for (const said of ["Unavailable.", "Unknown tool.", "The tool failed.", "Invalid arguments.", "Not found."]) expect(toolAnswered(failed(said)), said).toBe(false);
     for (const no of [JSON.stringify({ error: "Unknown tool." }), "not json", "null", "1", "{}"]) expect(toolAnswered(no), no).toBe(false);
   });
 });
@@ -137,7 +143,7 @@ describe("security: given a model that asks for Tools in a loop (security 10)", 
   });
 
   it("then a limit of zero asks the model once more without Tools", async () => {
-    expect(decide(answerOf({ choices: [{ message: { content: "", tool_calls: [{ function: { name: "tonic_profile", arguments: "{}" } }] } }] }), { made: 0, looked: false, required: false, final: false }, 0)).toEqual({ kind: "final" });
+    expect(decide(answerOf({ choices: [{ message: { content: "", tool_calls: [{ function: { name: "tonic_profile", arguments: "{}" } }] } }] }), { made: 0, looked: false, asked: false, final: false }, 0)).toEqual({ kind: "final" });
   });
 });
 

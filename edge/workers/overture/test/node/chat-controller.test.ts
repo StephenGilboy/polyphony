@@ -168,6 +168,21 @@ describe("given the polite status region's voice (the announcer, D-122)", () => 
     expect(r.said).toEqual(["Used a tool", "", "Used a tool"]);
   });
 
+  it("then clearing it takes back what was said, what waits and a refill on its way, and it can speak again (FU-831)", () => {
+    const clock = fakeClock();
+    const r = region();
+    const voice = announcer(r, clock);
+    voice.say("Used a tool");
+    voice.say("Used a tool");
+    clock.advance(ANNOUNCE_MS);
+    voice.say("Waiting");
+    voice.clear();
+    clock.advance(ANNOUNCE_MS * 3);
+    expect(r.said).toEqual(["Used a tool", "", ""]);
+    voice.say("Answering");
+    expect(r.said.at(-1)).toBe("Answering");
+  });
+
   it("then after a quiet second the next thing is said at once", () => {
     const clock = fakeClock();
     const r = region();
@@ -745,6 +760,7 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     expect(t.page.el("chat-empty").hidden).toBe(false);
     expect(t.page.el("chat-stop").hidden).toBe(true);
     expect(t.alert.textContent).toBe(message);
+    expect(t.page.el("chat-status").textContent).toBe("");
     expect(t.q.value).toBe("Hello?");
   });
 
@@ -774,6 +790,7 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     s1.send("error", { error: "failed", message: "Something went wrong." });
     s1.close();
     await settle();
+    expect(t.page.el("chat-status").textContent).toBe("");
     await t.send("Two?");
     t.page.el("chat-stop").fire("click");
     await settle();

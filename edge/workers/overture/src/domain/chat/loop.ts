@@ -5,8 +5,8 @@
 // (B5). Tool results go back under the `tool` role as data, cut to their
 // limit before the model sees them. Past the per-turn Tool limit the model
 // is asked once more with no Tools, so it answers with what it has. A model
-// that answers before any Tool has run is asked once more with a Tool call
-// required, and text it still writes from nothing is never shown (FU-828).
+// that answers before any Tool has answered is asked again with a Tool call
+// required, once a turn at most, and text it still writes from nothing is never shown (FU-828).
 import { codePoints } from "./limits.ts";
 
 /** An MCP Tool as PublicChat lists it (OVT-0003). */
@@ -122,8 +122,8 @@ export interface Progress {
   readonly made: number;
   /** Whether any Tool has answered this turn, so the model has something to answer from. */
   readonly looked: boolean;
-  /** Whether this answer was asked for with a Tool call required. */
-  readonly required: boolean;
+  /** Whether the model has been asked again, with a Tool call required, this turn: that happens once at most. */
+  readonly asked: boolean;
   /** Whether this answer was asked for with no Tools: its Tool calls are ignored. */
   readonly final: boolean;
 }
@@ -146,7 +146,7 @@ export function decide(answer: ModelAnswer, at: Progress, limit: number): Next {
   }
   if (text === "") return { kind: "failed" };
   if (at.looked) return { kind: "answer", text };
-  return at.final || at.required || at.made >= limit ? { kind: "unlooked" } : { kind: "look" };
+  return at.final || at.asked || at.made >= limit ? { kind: "unlooked" } : { kind: "look" };
 }
 
 /** A call's arguments as compact JSON when they are a JSON object within ARGS_MAX_BYTES, else null. */
@@ -169,10 +169,16 @@ export function vetCall(call: ToolCall, known: ReadonlySet<string>): { readonly 
   return argsJson === null ? { run: false, result: TOOL_FAILED } : { run: true, tool: call.name, argsJson };
 }
 
-/** Whether PublicChat's answer holds what a Tool said, rather than a refusal of its own ({error}) or nothing readable. */
+/**
+ * Whether PublicChat's answer holds what a Tool said. Cadence words every
+ * refusal and failure as content too ("Unavailable.", "The tool failed."),
+ * marked `isError: true`: that is not a lookup. A Tool that found nothing
+ * and said so is.
+ */
 export function toolAnswered(resultJson: string): boolean {
   try {
-    return Array.isArray((JSON.parse(resultJson) as { content?: unknown } | null)?.content);
+    const r = JSON.parse(resultJson) as { content?: unknown; isError?: unknown } | null;
+    return Array.isArray(r?.content) && r.isError !== true;
   } catch {
     return false;
   }

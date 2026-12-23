@@ -187,6 +187,27 @@ describe("given a model that answers without looking anything up (FU-828, FU-832
     const ai = scriptedAi([call("tonic_profile"), { text: "They work at a zoo." }, { text: "A zoo." }]);
     expect((await events(await turn(envWith({ PUBLIC_CHAT: down, AI: ai })))).filter(([k]) => k === "text")).toEqual([["text", { text: UNLOOKED }]]);
   });
+
+  // The words Cadence's callTool answers a refusal or a failure with (its public_chat.test.ts pins them).
+  it.each(["Unavailable.", "Unknown tool.", "The tool failed.", "Invalid arguments.", "This tool is temporarily unavailable."])("then Cadence answering %j is not a lookup, and the guess is never shown", async (said) => {
+    const refusing = { ...fakePublicChat(), callTool: async () => JSON.stringify({ content: [{ type: "text", text: said }], isError: true }) };
+    const ai = scriptedAi([call("tonic_profile"), { text: "They work at a zoo." }, { text: "They work at a zoo." }]);
+    expect((await events(await turn(envWith({ PUBLIC_CHAT: refusing, AI: ai })))).filter(([k]) => k === "text")).toEqual([["text", { text: UNLOOKED }]]);
+  });
+
+  it("security: then it is asked again once a turn at most, however it mixes guesses with Tools that fail", async () => {
+    const down = fakePublicChat({ answer: () => Promise.reject(new Error("down")) });
+    const guess = { text: "They work at a zoo." };
+    const ai = scriptedAi([guess, call("tonic_profile"), guess, call("tonic_profile"), guess, call("tonic_profile"), guess]);
+    expect((await events(await turn(envWith({ PUBLIC_CHAT: down, AI: ai })))).filter(([k]) => k === "text")).toEqual([["text", { text: UNLOOKED }]]);
+    expect(ai.calls.map((c) => c.input["tool_choice"])).toEqual([undefined, "required", undefined]);
+  });
+
+  it("security: then the longest turn is one call longer than the Tool limit allowed before", async () => {
+    const ai = scriptedAi([{ text: "A guess." }, ...Array.from({ length: SAMPLE_LIMITS.tool_calls + 1 }, () => call("tonic_profile")), { text: "Here's what I found." }, { text: "Never asked for." }]);
+    expect((await events(await turn(envWith({ AI: ai })))).filter(([k]) => k === "text").map(([, d]) => (d as { text: string }).text).join("")).toBe("Here's what I found.");
+    expect(ai.calls).toHaveLength(SAMPLE_LIMITS.tool_calls + 3);
+  });
 });
 
 describe("security: given the cap inside the loop (security 22)", () => {

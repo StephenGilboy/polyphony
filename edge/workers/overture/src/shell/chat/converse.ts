@@ -136,7 +136,9 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
     let messages = run.messages;
     let reservation = run.reservation;
     let final = false;
+    /** The next call must be a Tool call; `asked` stays set for the turn, so it happens once at most. */
     let required = false;
+    let asked = false;
     let made = 0;
     for (;;) {
       if (gone) return "aborted";
@@ -151,7 +153,7 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
       const answer = answerOf(raw);
       await settle(reservation, answer.usage);
       if (gone) return "aborted";
-      const next = decide(answer, { made, looked, required, final }, run.limits.toolCalls);
+      const next = decide(answer, { made, looked, asked, final }, run.limits.toolCalls);
       switch (next.kind) {
         case "answer":
         case "unlooked":
@@ -164,6 +166,7 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
           break;
         case "look":
           required = true;
+          asked = true;
           break;
         case "tools": {
           const results: string[] = [];
