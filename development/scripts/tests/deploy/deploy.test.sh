@@ -468,17 +468,18 @@ production_routes() {
     out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
-    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
-    out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?(\\\\?.*)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/(index\\\\.md)?(\\\\?.*)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
     # FU-909: robots.txt, the exact text the live check compares.
-    out+=",{\"url\":\"^$h/robots\\\\.txt$\",\"raw\":true,\"body\":$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { ROBOTS } = await import(pathToFileURL(process.argv[1])); process.stdout.write(JSON.stringify(ROBOTS))' "$ROOT/development/live/overture/robots.mjs"),\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/robots\\\\.txt(\\\\?.*)?$\",\"raw\":true,\"body\":$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { ROBOTS } = await import(pathToFileURL(process.argv[1])); process.stdout.write(JSON.stringify(ROBOTS))' "$ROOT/development/live/overture/robots.mjs"),\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     # OVT-0007 PR 4: production's chat, released: the page with a real (non-test) sitekey and the chat CSP; no session, no turn; the dummy token refused.
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/turn$\",\"status\":401,\"body\":{\"error\":\"session\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/session$\",\"status\":403,\"body\":{\"error\":\"human\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/chat$\",\"raw\":true,\"body\":\"<textarea id=\\u0022chat-question\\u0022></textarea><div data-sitekey=\\u00220x4AAAAAAAstubbed-real\\u0022></div>\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\",\"content-security-policy\":\"default-src 'none'; script-src 'self' https://challenges.cloudflare.com\"}}"
-    out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
+    # D-425: every other path is Overture's 404.
+    out+=",{\"url\":\"^$h/\",\"status\":404,\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     printf '%s' "$out"
 }
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, Fugue's and Repertoire's D1 and

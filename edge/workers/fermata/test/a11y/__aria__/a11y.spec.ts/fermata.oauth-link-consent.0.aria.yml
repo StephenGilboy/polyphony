@@ -6,6 +6,7 @@
   - heading "Approve access" [level=1]
   - region "Fixture Client":
     - heading "Fixture Client" [level=2]
+    - paragraph: This app chose its own name, and nobody has checked it.
     - paragraph:
       - text: If you approve, you go back to
       - strong: client.example.test

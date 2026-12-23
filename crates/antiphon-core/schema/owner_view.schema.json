@@ -1,0 +1,880 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerView",
+  "description": "One Message in full, for the Owner.",
+  "type": "object",
+  "properties": {
+    "confirmation": {
+      "description": "Whether they confirmed the Message in their own client.",
+      "$ref": "#/$defs/Confirmation"
+    },
+    "in_effect": {
+      "description": "The Priority, Category and Tags now, and who set each.",
+      "$ref": "#/$defs/InEffect"
+    },
+    "sender_words": {
+      "description": "Everything the sender typed or answered.",
+      "$ref": "#/$defs/SenderWords"
+    },
+    "triage": {
+      "description": "What Triage recorded, when it has run.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TriageView"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "verified": {
+      "description": "Whether the sender signed in; a chat visitor didn't.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "sender_words",
+    "verified",
+    "confirmation",
+    "in_effect"
+  ],
+  "$defs": {
+    "AnswerValue": {
+      "description": "One checked answer.",
+      "oneOf": [
+        {
+          "description": "A short-text answer.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "short_text"
+            },
+            "value": {
+              "description": "The text, as written.",
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "A long-text answer.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "long_text"
+            },
+            "value": {
+              "description": "The text, as written.",
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "A whole number.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "whole_number"
+            },
+            "value": {
+              "description": "The number.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "A money range.",
+          "type": "object",
+          "properties": {
+            "currency": {
+              "description": "The currency.",
+              "$ref": "#/$defs/Currency"
+            },
+            "from": {
+              "description": "The lower amount.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "kind": {
+              "type": "string",
+              "const": "money_range"
+            },
+            "to": {
+              "description": "The upper amount, at least `from`.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to",
+            "currency"
+          ]
+        },
+        {
+          "description": "A date.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "date"
+            },
+            "value": {
+              "description": "The date, `YYYY-MM-DD`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "One option.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            },
+            "value": {
+              "description": "The option's id.",
+              "$ref": "#/$defs/OptionId"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "Several options, sorted, each once.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choices"
+            },
+            "value": {
+              "description": "The options' ids.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionId"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "An `https` link.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "link"
+            },
+            "value": {
+              "description": "The link.",
+              "$ref": "#/$defs/Link"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "Yes or no.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "yes_no"
+            },
+            "value": {
+              "description": "The answer.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        }
+      ]
+    },
+    "Cap": {
+      "description": "The highest Priority a Message can have, and the fact that set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "The fact that set it.",
+          "$ref": "#/$defs/CapBy"
+        },
+        "priority": {
+          "description": "The highest Priority.",
+          "$ref": "#/$defs/Priority"
+        }
+      },
+      "required": [
+        "priority",
+        "by"
+      ]
+    },
+    "CapBy": {
+      "description": "Which fact set a cap.",
+      "oneOf": [
+        {
+          "description": "A Known sender: Urgent.",
+          "type": "string",
+          "const": "known_sender"
+        },
+        {
+          "description": "A Recognised sender: High.",
+          "type": "string",
+          "const": "recognised_sender"
+        },
+        {
+          "description": "A first-time sender: the configured first-time cap.",
+          "type": "string",
+          "const": "first_time_sender"
+        },
+        {
+          "description": "A chat sender: Normal.",
+          "type": "string",
+          "const": "chat_sender"
+        },
+        {
+          "description": "A Blocked sender: Spam.",
+          "type": "string",
+          "const": "blocked_sender"
+        }
+      ]
+    },
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Confirmation": {
+      "description": "Whether the sender accepted the Message in their own client's\nelicitation form before it was stored. Shown to the Owner; never an input\nto the Priority.",
+      "oneOf": [
+        {
+          "description": "Accepted (and maybe edited) through elicitation.",
+          "type": "string",
+          "const": "confirmed"
+        },
+        {
+          "description": "Sent directly.",
+          "type": "string",
+          "const": "unconfirmed"
+        }
+      ]
+    },
+    "Currency": {
+      "description": "The currencies a money range may be given in: a fixed list in code.",
+      "oneOf": [
+        {
+          "description": "Australian dollar.",
+          "type": "string",
+          "const": "AUD"
+        },
+        {
+          "description": "Canadian dollar.",
+          "type": "string",
+          "const": "CAD"
+        },
+        {
+          "description": "Swiss franc.",
+          "type": "string",
+          "const": "CHF"
+        },
+        {
+          "description": "Danish krone.",
+          "type": "string",
+          "const": "DKK"
+        },
+        {
+          "description": "Euro.",
+          "type": "string",
+          "const": "EUR"
+        },
+        {
+          "description": "Pound sterling.",
+          "type": "string",
+          "const": "GBP"
+        },
+        {
+          "description": "Japanese yen.",
+          "type": "string",
+          "const": "JPY"
+        },
+        {
+          "description": "Norwegian krone.",
+          "type": "string",
+          "const": "NOK"
+        },
+        {
+          "description": "New Zealand dollar.",
+          "type": "string",
+          "const": "NZD"
+        },
+        {
+          "description": "Swedish krona.",
+          "type": "string",
+          "const": "SEK"
+        },
+        {
+          "description": "US dollar.",
+          "type": "string",
+          "const": "USD"
+        }
+      ]
+    },
+    "Decision": {
+      "description": "The Priority in effect, with the cap, the Tags and why.",
+      "type": "object",
+      "properties": {
+        "cap": {
+          "description": "The cap that held.",
+          "$ref": "#/$defs/Cap"
+        },
+        "category": {
+          "description": "The Category the visitor chose: the one recorded, whose form the\nAnswers were checked against and whose Fit hints applied.",
+          "$ref": "#/$defs/CategoryId"
+        },
+        "model_category": {
+          "description": "The model's Category, when it differs from the visitor's.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CategoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "description": "The Priority in effect.",
+          "$ref": "#/$defs/Priority"
+        },
+        "reasons": {
+          "description": "Each step that changed the Priority, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Reason"
+          }
+        },
+        "tags": {
+          "description": "The suggestion's Tags and the met Fit hints' Tags, sorted, each once.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagId"
+          }
+        }
+      },
+      "required": [
+        "priority",
+        "cap",
+        "tags",
+        "reasons",
+        "category"
+      ]
+    },
+    "Effective": {
+      "description": "A value in effect and who set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who set it.",
+          "$ref": "#/$defs/SetBy"
+        },
+        "value": {
+          "description": "The value.",
+          "$ref": "#/$defs/Priority"
+        }
+      },
+      "required": [
+        "value",
+        "by"
+      ]
+    },
+    "Effective2": {
+      "description": "A value in effect and who set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who set it.",
+          "$ref": "#/$defs/SetBy"
+        },
+        "value": {
+          "description": "The value.",
+          "$ref": "#/$defs/CategoryId"
+        }
+      },
+      "required": [
+        "value",
+        "by"
+      ]
+    },
+    "Effective3": {
+      "description": "A value in effect and who set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who set it.",
+          "$ref": "#/$defs/SetBy"
+        },
+        "value": {
+          "description": "The value.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagId"
+          }
+        }
+      },
+      "required": [
+        "value",
+        "by"
+      ]
+    },
+    "EmailAddress": {
+      "type": "string",
+      "maxLength": 254
+    },
+    "FieldId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "HintResult": {
+      "description": "What a Message's met Fit hints add: their Tags, and the highest level\nthey suggest.",
+      "type": "object",
+      "properties": {
+        "suggest": {
+          "description": "The highest level a met hint suggests.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SuggestedPriority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tags": {
+          "description": "The met hints' Tags, sorted, each once.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagId"
+          }
+        }
+      },
+      "required": [
+        "tags"
+      ]
+    },
+    "InEffect": {
+      "description": "The Priority, Category and Tags a Message has now.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "description": "The Category: the Owner's, else the one the sender chose. Triage only\nsuggests one.",
+          "$ref": "#/$defs/Effective2"
+        },
+        "priority": {
+          "description": "The Priority: the Owner's, else Triage's, else Normal.",
+          "$ref": "#/$defs/Effective"
+        },
+        "tags": {
+          "description": "The Tags, sorted: the Owner's, else Triage's, else none.",
+          "$ref": "#/$defs/Effective3"
+        }
+      },
+      "required": [
+        "priority",
+        "category",
+        "tags"
+      ]
+    },
+    "LabelledAnswer": {
+      "description": "One Answer with the words it was asked in.",
+      "type": "object",
+      "properties": {
+        "answer": {
+          "description": "What the sender answered.",
+          "$ref": "#/$defs/AnswerValue"
+        },
+        "field": {
+          "description": "The Field's id.",
+          "$ref": "#/$defs/FieldId"
+        },
+        "label": {
+          "description": "The Field's label. Absent when the Vocabulary given doesn't have the\nform this was answered on.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "picked": {
+          "description": "The labels of the options they picked.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "field",
+        "answer",
+        "picked"
+      ]
+    },
+    "Link": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^https://[^@/?#]+([/?#].*)?$"
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Priority": {
+      "description": "How soon the Owner hears: Spam < Low < Normal < High < Urgent.",
+      "oneOf": [
+        {
+          "description": "Stored as spam; never notified.",
+          "type": "string",
+          "const": "spam"
+        },
+        {
+          "description": "In the inbox Tools only.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "In the daily Digest.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "One email at once.",
+          "type": "string",
+          "const": "high"
+        },
+        {
+          "description": "One email at once; only a Known sender's Message, or one the Owner\ncorrected, can be Urgent.",
+          "type": "string",
+          "const": "urgent"
+        }
+      ]
+    },
+    "Reason": {
+      "description": "One step that set or changed the Priority in effect.",
+      "oneOf": [
+        {
+          "description": "Untriaged: the base is Normal.",
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "const": "untriaged"
+            },
+            "why": {
+              "description": "Why.",
+              "$ref": "#/$defs/UntriagedWhy"
+            }
+          },
+          "required": [
+            "step",
+            "why"
+          ]
+        },
+        {
+          "description": "A met Fit hint raised it.",
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "const": "raised_by_fit_hint"
+            },
+            "to": {
+              "description": "To this level.",
+              "$ref": "#/$defs/Priority"
+            }
+          },
+          "required": [
+            "step",
+            "to"
+          ]
+        },
+        {
+          "description": "A cap lowered it.",
+          "type": "object",
+          "properties": {
+            "cap": {
+              "description": "The cap.",
+              "$ref": "#/$defs/Cap"
+            },
+            "step": {
+              "type": "string",
+              "const": "capped"
+            }
+          },
+          "required": [
+            "step",
+            "cap"
+          ]
+        },
+        {
+          "description": "The spam flag lowered it to Spam.",
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "const": "spam_flag"
+            }
+          },
+          "required": [
+            "step"
+          ]
+        }
+      ]
+    },
+    "ReplyContact": {
+      "description": "How the sender asks to be answered: an email address or an `https` link\nthey chose to share. Unverified; Antiphon never sends to it (D-95). Never\nprinted by `Debug`, never echoed in an error.",
+      "oneOf": [
+        {
+          "description": "An email address.",
+          "type": "object",
+          "properties": {
+            "email": {
+              "$ref": "#/$defs/EmailAddress"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "email"
+          ]
+        },
+        {
+          "description": "An `https` link, e.g. to a public profile.",
+          "type": "object",
+          "properties": {
+            "link": {
+              "$ref": "#/$defs/Link"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "link"
+          ]
+        }
+      ]
+    },
+    "SenderWords": {
+      "description": "Everything the sender typed or answered.",
+      "type": "object",
+      "properties": {
+        "answers": {
+          "description": "Their Answers, in the form's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LabelledAnswer"
+          }
+        },
+        "reply_to": {
+          "description": "How they'd like a reply. Unverified.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplyContact"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request": {
+          "description": "What they want, as written.",
+          "type": "string",
+          "maxLength": 4000,
+          "minLength": 1
+        },
+        "stated": {
+          "description": "Who they say they are.",
+          "$ref": "#/$defs/StatedSender"
+        }
+      },
+      "required": [
+        "stated",
+        "request",
+        "answers"
+      ]
+    },
+    "SetBy": {
+      "description": "Who set a value that is in effect.",
+      "oneOf": [
+        {
+          "description": "The Owner, with a Correction.",
+          "type": "string",
+          "const": "owner"
+        },
+        {
+          "description": "Triage's Decision.",
+          "type": "string",
+          "const": "triage"
+        },
+        {
+          "description": "The sender, who chose the Category.",
+          "type": "string",
+          "const": "sender"
+        },
+        {
+          "description": "Nobody yet: there is no Correction and no Stored triage record.",
+          "type": "string",
+          "const": "default"
+        }
+      ]
+    },
+    "StatedSender": {
+      "description": "Who the sender says they are. Typed by a stranger, never checked.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name they gave.",
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "organisation": {
+          "description": "The organisation they gave.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "role": {
+          "description": "The role they gave.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "SuggestedPriority": {
+      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag, a\nBlocked sender or the Owner's Correction.",
+      "oneOf": [
+        {
+          "description": "Low.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "Normal.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "High.",
+          "type": "string",
+          "const": "high"
+        },
+        {
+          "description": "Urgent.",
+          "type": "string",
+          "const": "urgent"
+        }
+      ]
+    },
+    "TagId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "TriageView": {
+      "description": "What Triage recorded for a Message.",
+      "type": "object",
+      "properties": {
+        "decision": {
+          "description": "The Decision: Priority, cap, Tags and reasons, before any Correction.",
+          "$ref": "#/$defs/Decision"
+        },
+        "fit_hints": {
+          "description": "What the met Fit hints added.",
+          "$ref": "#/$defs/HintResult"
+        },
+        "machine_summary": {
+          "description": "The one line, defanged. A model wrote it from a stranger's text and\nmay repeat their words.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "decision",
+        "fit_hints"
+      ]
+    },
+    "UntriagedWhy": {
+      "description": "Why a Message is Untriaged.",
+      "oneOf": [
+        {
+          "description": "Triage wasn't run (cap reached, model error, refusal).",
+          "type": "string",
+          "const": "not_run"
+        },
+        {
+          "description": "The suggestion named Spam as its Priority; Spam is not a suggested\nPriority, so the whole suggestion was refused.",
+          "type": "string",
+          "const": "spam_suggested"
+        },
+        {
+          "description": "The suggestion missed its schema or the Vocabulary.",
+          "type": "string",
+          "const": "schema_miss"
+        }
+      ]
+    }
+  }
+}

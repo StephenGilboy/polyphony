@@ -3,6 +3,7 @@ id: TON-0001
 context: Profile
 epic: TON
 title: Profile document - schema, validation, sources and section answers
+status: done
 type: domain
 wave: null   # after MOT-0001
 branch: story/TON-0001-profile-document

@@ -3,6 +3,7 @@ id: OVT-0010
 context: Site
 epic: OVT
 title: Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines
+status: done
 type: security
 wave: null   # after CTR-0009 and CAD-0011
 branch: story/OVT-0010-composed-pages

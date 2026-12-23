@@ -5,11 +5,14 @@
 // check can prove it never matches Polyphony's paths on the host; anything it
 // can't prove fails, naming the rule.
 
-// D-44's route table, with the host as its only variable.
-export const ROUTE_PREFIXES = ["/mcp", "/.well-known/oauth-protected-resource/mcp", "/oauth", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/connect", "/chat"];
+// D-44's route table, with the host as its only variable. Overture's
+// catch-all, "/" (D-425), makes every path on the host Polyphony's, so only a
+// pin to another host proves a rule safe. The named paths stay for the day
+// something else serves the rest of the host and that row goes.
+export const ROUTE_PREFIXES = ["/", "/mcp", "/.well-known/oauth-protected-resource/mcp", "/oauth", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/connect", "/chat"];
 // D-260: /index.md is the Home page's Markdown twin. FU-909: a rule on
 // /robots.txt could turn every crawler away.
-export const ROUTE_EXACT = ["/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/robots.txt"];
+export const ROUTE_EXACT = ["/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt"];
 
 // The read permission each fact needs, named when a read is refused.
 export const PERMISSIONS = {
@@ -169,7 +172,7 @@ export function assertZone(facts, host = facts.host) {
       const why = provenSafe(r.expression, host);
       const name = `${rs.scope} ruleset ${rs.id} (${rs.phase}) rule ${r.id}${r.description ? ` "${r.description}"` : ""}`;
       if (why) report.push(`${name}: safe, ${why}`);
-      else findings.push(`${name} may ${r.action ?? "act"} on a Polyphony path on ${host}: its expression can't be shown to stay off ${host}'s routes (pin http.host to another host, or the path outside ${[...ROUTE_PREFIXES, ...ROUTE_EXACT].join(" ")})`);
+      else findings.push(`${name} may ${r.action ?? "act"} on a Polyphony path on ${host}: its expression can't be shown to stay off ${host}'s routes (pin http.host to another host; every path on ${host} is Polyphony's, D-425)`);
     }
   }
 

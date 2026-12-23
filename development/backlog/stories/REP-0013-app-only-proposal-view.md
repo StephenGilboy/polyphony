@@ -3,6 +3,7 @@ id: REP-0013
 context: Library
 epic: REP
 title: The app-only Proposal view
+status: withdrawn
 type: edge
 wave: null   # withdrawn (D-434); was after REP-0011, MUI-0001 and CTR-0008
 branch: story/REP-0013-app-only-proposal-view

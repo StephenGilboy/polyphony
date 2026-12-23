@@ -1,7 +1,7 @@
 ---
 id: FU-928
 picked_up_by: "Platform backlog"
-status: "open"
+status: "done: a pull request that leaves the suites out starts one suites job, and a newer push stops the older run"
 ---
 
 FU-926 (2026-12-23): a pull request that changes only documents still starts all ten check jobs. Six of them are the suites legs, which check out, install and plan, then say the suites are not affected and pass. Together the legs are three quarters of what such a pull request uses, and with many plan pull requests open at once they hold the runners that code pull requests wait for.

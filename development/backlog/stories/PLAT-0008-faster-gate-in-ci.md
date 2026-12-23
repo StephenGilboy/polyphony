@@ -3,6 +3,7 @@ id: PLAT-0008
 context: Platform
 epic: PLAT
 title: The gate in CI well under its time limit, exactly as strict
+status: done
 type: platform
 wave: 6
 branch: story/PLAT-0008-faster-gate-in-ci

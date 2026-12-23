@@ -3,6 +3,7 @@ id: FER-0006
 context: Access
 epic: FER
 title: Security review of Fermata and Cadence's token path, and an attack pass on staging
+status: done
 type: security
 wave: null   # after the other FER stories, CAD-0003, CAD-0004 and OPS-0003; before CAD-0005
 branch: story/FER-0006-security-review

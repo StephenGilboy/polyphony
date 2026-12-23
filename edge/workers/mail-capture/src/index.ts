@@ -6,8 +6,8 @@
 // and synthetic certs; the deployed Worker fetches the team's. Both entry
 // points catch everything and log through the shared logger (OPS-0004):
 // never an address, a link or an exception's message.
+import { fetchTeamCerts, type FetchCerts } from "@polyphony/access-gate";
 import { logger } from "@polyphony/logging";
-import { fetchTeamCerts, type FetchCerts } from "./shell/access_gate.ts";
 import { type IncomingMail, type MailEnv, receiveMail } from "./shell/email.ts";
 import { type ReaderEnv, reader } from "./shell/reader.ts";
 

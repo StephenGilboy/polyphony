@@ -3,6 +3,7 @@ id: ACC-0003
 context: Platform
 epic: ACC
 title: Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes
+status: done
 type: platform
 wave: null   # after ACC-0002
 branch: story/ACC-0003-real-screen-readers

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Corrected",
+  "description": "What `correct` answers.",
+  "type": "object",
+  "properties": {
+    "stored_correction": {
+      "description": "The Stored correction's canonical bytes (UTF-8 JSON text), to keep as\ngiven. The same text as before means nothing changed.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stored_correction"
+  ]
+}

@@ -102,7 +102,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       const sameBrowser = l !== undefined && (req.headers.get("cookie") ?? "") === l.cookie;
       if (!sameBrowser) return new Response("start again", { status: 404 });
       const consentHeaders = { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
-      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
+      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p><button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
       if (l.used && bad !== "replay-reusable") return new Response("used", { status: 410 });
       l.used = true;
       const code = `${tok("C")}:${SECRET_MARK}`;

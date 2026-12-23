@@ -3,6 +3,7 @@ id: FUG-0004
 context: Publishing
 epic: FUG
 title: The Owner publishes Posts through Fugue - drafts, diff, signed publish, unpublish
+status: done
 type: edge
 wave: null   # after FUG-0003
 branch: story/FUG-0004-publish-command

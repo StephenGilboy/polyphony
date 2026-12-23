@@ -29,9 +29,9 @@ mod parity {
 
     use antiphon_wasm::{
         accept_confirmed, accept_message, acknowledgement, check_notify_config,
-        check_policy_config, check_vocabulary, confirm_request, flood_step, intake, limits,
-        my_message, notify, oversized, owner_email, public_categories, retention, triage,
-        triage_schema,
+        check_policy_config, check_vocabulary, confirm_request, correct, flood_step, in_effect,
+        inbox_entry, intake, limits, marked_sender, my_message, notify, oversized, owner_email,
+        owner_view, public_categories, retention, standing, triage, triage_schema,
     };
     use serde_json::{Value, json};
 
@@ -146,6 +146,12 @@ mod parity {
         let mut edited: Value = serde_json::from_str(&high).unwrap();
         edited["decision"]["priority"] = json!("urgent");
         let edited = edited.to_string();
+        let first = field(
+            &correct(VOCABULARY, &stored, None, r#"{"priority":"low","tags":[]}"#),
+            "stored_correction",
+        );
+        let reworded = VOCABULARY.replace("Event name", "Which event");
+        let none = || Arg::Js(Value::Null);
         let off_schema = json!({"output": format!("{{\"priority\":\"{MARKER}\"}}")}).to_string();
         let off = json!({"on": false, "alert_sent": false}).to_string();
         vec![
@@ -403,7 +409,7 @@ mod parity {
                 "triage",
                 vec![
                     vocab(),
-                    t(chat_stored),
+                    t(&chat_stored),
                     t(output("high", false)),
                     t(facts(Some("known"))),
                     t(POLICY),
@@ -480,7 +486,7 @@ mod parity {
                 vec![
                     vocab(),
                     t(stored.clone()),
-                    t(edited),
+                    t(&edited),
                     t(REFERENCE),
                     t(state(false, 0)),
                     t(NOTIFY),
@@ -500,7 +506,7 @@ mod parity {
             (
                 "owner_email record for another message",
                 "owner_email",
-                vec![vocab(), t(other_stored), t(high.clone()), t(REFERENCE)],
+                vec![vocab(), t(&other_stored), t(high.clone()), t(REFERENCE)],
             ),
             (
                 "retention spam",
@@ -518,7 +524,7 @@ mod parity {
                 "retention",
                 vec![
                     t(stored.clone()),
-                    t(high),
+                    t(&high),
                     n(TODAY - 40),
                     n(TODAY - 35),
                     n(TODAY),
@@ -538,7 +544,7 @@ mod parity {
             (
                 "retention triage record invalid",
                 "retention",
-                vec![t(stored), t("{}"), n(TODAY - 1), n(Value::Null), n(TODAY)],
+                vec![t(&stored), t("{}"), n(TODAY - 1), n(Value::Null), n(TODAY)],
             ),
             (
                 "check_policy_config",
@@ -562,6 +568,116 @@ mod parity {
                     r#"{"flood_on":1,"flood_off":5,"urgent_daily_cap":3,"digest_minute":480}"#,
                 )],
             ),
+            (
+                "correct first",
+                "correct",
+                vec![
+                    vocab(),
+                    t(&stored),
+                    none(),
+                    t(r#"{"priority":"low","tags":[]}"#),
+                ],
+            ),
+            (
+                "correct again",
+                "correct",
+                vec![
+                    vocab(),
+                    t(&stored),
+                    t(&first),
+                    t(r#"{"category":"question"}"#),
+                ],
+            ),
+            (
+                "correct nothing",
+                "correct",
+                vec![vocab(), t(&stored), none(), t("{}")],
+            ),
+            (
+                "correct from another message's",
+                "correct",
+                vec![
+                    vocab(),
+                    t(&other_stored),
+                    t(&first),
+                    t(r#"{"priority":"high"}"#),
+                ],
+            ),
+            (
+                "correct change over cap",
+                "correct",
+                vec![
+                    vocab(),
+                    t(&stored),
+                    none(),
+                    Arg::OverCap("correct.change", "{".to_owned()),
+                ],
+            ),
+            (
+                "in_effect no record",
+                "in_effect",
+                vec![t(&stored), none(), none()],
+            ),
+            (
+                "in_effect triage",
+                "in_effect",
+                vec![t(&stored), t(&high), none()],
+            ),
+            (
+                "in_effect corrected",
+                "in_effect",
+                vec![t(&stored), t(&high), t(&first)],
+            ),
+            (
+                "in_effect edited triage",
+                "in_effect",
+                vec![t(&stored), t(&edited), none()],
+            ),
+            (
+                "inbox_entry no record",
+                "inbox_entry",
+                vec![t(&stored), none(), none()],
+            ),
+            (
+                "inbox_entry triaged",
+                "inbox_entry",
+                vec![t(&stored), t(&high), none()],
+            ),
+            (
+                "inbox_entry corrected",
+                "inbox_entry",
+                vec![t(&stored), t(&high), t(&first)],
+            ),
+            (
+                "inbox_entry chat",
+                "inbox_entry",
+                vec![t(&chat_stored), none(), none()],
+            ),
+            (
+                "inbox_entry another message's correction",
+                "inbox_entry",
+                vec![t(&other_stored), none(), t(&first)],
+            ),
+            (
+                "owner_view triaged and corrected",
+                "owner_view",
+                vec![vocab(), t(&stored), t(&high), t(&first)],
+            ),
+            (
+                "owner_view on another form",
+                "owner_view",
+                vec![t(&reworded), t(&stored), none(), none()],
+            ),
+            (
+                "owner_view edited triage",
+                "owner_view",
+                vec![vocab(), t(&stored), t(&edited), none()],
+            ),
+            ("standing recognised", "standing", vec![t("none"), n(true)]),
+            ("standing first time", "standing", vec![t("none"), n(false)]),
+            ("standing unknown mark", "standing", vec![t("vip"), n(true)]),
+            ("marked_sender verified", "marked_sender", vec![t(&stored)]),
+            ("marked_sender chat", "marked_sender", vec![t(&chat_stored)]),
             ("limits", "limits", vec![]),
             (
                 "oversized message",
@@ -603,6 +719,11 @@ mod parity {
         v.as_f64().unwrap()
     }
 
+    /// A text argument that may be `null`.
+    fn o(v: &Value) -> Option<String> {
+        v.as_str().map(str::to_owned)
+    }
+
     /// Calls the export named `entry` with `a`.
     fn call(entry: &str, a: &[Value]) -> String {
         match (entry, a) {
@@ -634,6 +755,12 @@ mod parity {
             ("owner_email", [v, st, tr, r]) => owner_email(s(v), s(st), s(tr), s(r)),
             ("check_policy_config", [p]) => check_policy_config(s(p)),
             ("check_notify_config", [no]) => check_notify_config(s(no)),
+            ("correct", [v, st, pr, ch]) => correct(s(v), s(st), o(pr), s(ch)),
+            ("in_effect", [st, tr, co]) => in_effect(s(st), o(tr), o(co)),
+            ("inbox_entry", [st, tr, co]) => inbox_entry(s(st), o(tr), o(co)),
+            ("owner_view", [v, st, tr, co]) => owner_view(s(v), s(st), o(tr), o(co)),
+            ("standing", [m, h]) => standing(s(m), h.as_bool().unwrap()),
+            ("marked_sender", [st]) => marked_sender(s(st)),
             ("limits", []) => limits(),
             ("oversized", [e, arg]) => oversized(s(e), s(arg)),
             _ => panic!("no export {entry} with {} arguments", a.len()),
