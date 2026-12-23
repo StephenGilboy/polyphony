@@ -38,7 +38,7 @@ tasks:
 Tell visitors honestly what we aim for and how we check it, and give anyone who hits a barrier an easy way to say so, as directly as the site allows today.
 
 ## Notes
-- The layout, A or B on the design board, is Stephen's to pick. The plan assumes B, known gaps first; A changes only the order.
+- The layout is B on the design board, known gaps first (Stephen, 2026-12-22).
 - Built after OVT-0002's PR 1 (the repository placeholder) and OVT-0011's PR 5.
 - From plan review round 3: `HTML_ROUTES` is kept by hand, so take the pages for the plain text test from the router's own kinds if that is easy.
 
