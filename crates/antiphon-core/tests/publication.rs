@@ -50,14 +50,50 @@ mod publication {
         out
     }
 
+    /// One Category whose form has every Field kind, each limit a number that
+    /// appears nowhere else. The shipped sample has no number, money or
+    /// yes/no Field.
+    fn every_kind() -> Value {
+        let options =
+            json!([{"id": "one", "label": "Pick one"}, {"id": "two", "label": "Pick two"}]);
+        json!({
+            "tags": [],
+            "categories": [{
+                "id": "all_kinds", "label": "All kinds", "default_suggestion": "normal",
+                "closing": "Thanks for all of it.", "hints": [],
+                "form": [
+                    {"id": "short", "label": "A line", "required": true, "kind": "short_text", "max": 117},
+                    {"id": "long", "label": "A text", "required": false, "kind": "long_text", "max": 1229},
+                    {"id": "whole", "label": "A number", "required": true, "kind": "whole_number", "min": 331, "max": 4447},
+                    {"id": "money", "label": "A budget", "required": false, "kind": "money_range", "min": 5563, "max": 66889},
+                    {"id": "day", "label": "A day", "required": false, "kind": "date"},
+                    {"id": "choice", "label": "A choice", "required": false, "kind": "choice", "options": options},
+                    {"id": "choices", "label": "Some choices", "required": false, "kind": "choices", "max_picks": 2, "options": options},
+                    {"id": "page", "label": "A page", "required": false, "kind": "link"},
+                    {"id": "sure", "label": "Sure?", "required": false, "kind": "yes_no"}
+                ]
+            }]
+        })
+    }
+
     #[test]
     fn given_a_first_vocabulary_then_everything_intake_answers_is_listed_as_new() {
-        let v = checked(&sample());
-        let changes = public_changes(None, &v);
+        everything_shown_is_listed(&checked(&sample()));
+        let all = checked(&every_kind());
+        // The numbers really are public, so the check below has them to find.
+        let shown = shown(&all);
+        for n in ["117", "1229", "331", "4447", "5563", "66889"] {
+            assert!(shown.iter().any(|(_, t)| t == n), "{n} isn't shown");
+        }
+        everything_shown_is_listed(&all);
+    }
+
+    fn everything_shown_is_listed(v: &Vocabulary) {
+        let changes = public_changes(None, v);
         assert!(changes.iter().all(|c| c.old.is_none() && c.new.is_some()));
         // `step` and gap kinds are the code's own words, and a revision is a
         // hash of what is listed.
-        for (key, text) in shown(&v)
+        for (key, text) in shown(v)
             .iter()
             .filter(|(k, _)| k != "step" && k != "revision")
             .filter(|(k, t)| k != "field" && t != "missing")
