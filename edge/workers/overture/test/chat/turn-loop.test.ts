@@ -7,10 +7,11 @@
 // in full and is a problem; a visitor who leaves starts no further call and
 // their tokens still count. PublicChat and Workers AI are fakes (test/fixtures).
 import { describe, expect, it } from "vitest";
-import { refusal } from "../../src/domain/chat/answers.ts";
+import { connectHint, refusal } from "../../src/domain/chat/answers.ts";
 import { capDay } from "../../src/domain/chat/cap.ts";
 import { CUT } from "../../src/domain/chat/loop.ts";
 import { DEFAULT_MODEL } from "../../src/domain/chat/models.ts";
+import { unlookedText } from "../../src/domain/chat/public.ts";
 import { SAMPLE_CAPS, SAMPLE_LIMITS, chatVar } from "../fixtures/chat.ts";
 import { type Step, answeringAi, scriptedAi } from "../fixtures/fake-ai.ts";
 import { fakePublicChat } from "../fixtures/fake-public-chat.ts";
@@ -45,6 +46,8 @@ async function events(r: Response): Promise<[string, unknown][]> {
 }
 
 const call = (name: string, args: unknown = {}): Step => ({ toolCalls: [{ name, arguments: args }] });
+/** What the visitor reads when the model looked nothing up, for the local sample's Owner. */
+const UNLOOKED = unlookedText("Example Owner", connectHint(false));
 const logged = (lines: string[]) => lines.map((l) => JSON.parse(l) as Record<string, unknown>);
 
 describe("given Lockdown (acceptance: the chat is closed)", () => {
@@ -122,13 +125,14 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
 
   it("security: then a Tool the model invents never reaches PublicChat, isn't named to the page, and is logged as unknown (B5)", async () => {
     const pc = fakePublicChat();
-    const env = envWith({ PUBLIC_CHAT: pc, AI: scriptedAi([call("admin_delete_everything"), { text: "Done." }]) });
+    const env = envWith({ PUBLIC_CHAT: pc, AI: scriptedAi([call("admin_delete_everything"), { text: "Done." }, { text: "Done." }]) });
     const { result, lines } = await captured(async () => {
       const ev = await events(await turn(env));
       await settled();
       return ev;
     });
-    expect(result).toEqual([["text", { text: "Done." }], ["done", {}]]);
+    // Nothing was looked up, so the model's "Done." isn't shown either (FU-828).
+    expect(result).toEqual([["text", { text: UNLOOKED }], ["done", {}]]);
     expect(pc.calls).toHaveLength(0);
     expect(lines.join("\n")).not.toContain("admin_delete_everything");
     expect(logged(lines).filter((l) => l["outcome"] === "chat_tool")).toEqual([expect.objectContaining({ tool: "unknown" })]);
@@ -162,6 +166,29 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
   });
 });
 
+describe("given a model that answers without looking anything up (FU-828, FU-832)", () => {
+  it("then nothing it said reaches the visitor; it is asked again with a Tool call required, and that call is reserved and settled like any other", async () => {
+    const ai = scriptedAi([{ text: "I can see their profile.", usage: 10 }, { ...call("tonic_profile"), usage: 20 }, { text: "They built Polyphony.", usage: 30 }]);
+    const env = envWith({ AI: ai });
+    const now = freshDay();
+    expect(await events(await turn(env, now))).toEqual([["tool", { tool: "tonic_profile" }], ["text", { text: "They built Polyphony." }], ["done", {}]]);
+    expect(ai.calls.map((c) => c.input["tool_choice"])).toEqual([undefined, "required", undefined]);
+    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual({ requests: 3, tokens: 60 });
+  });
+
+  it("then a model that won't look anything up is asked twice at most, and the visitor gets the fixed text, never the guess", async () => {
+    const ai = answeringAi("They work at a zoo.");
+    expect(await events(await turn(envWith({ AI: ai })))).toEqual([["text", { text: UNLOOKED }], ["done", {}]]);
+    expect(ai.calls).toHaveLength(2);
+  });
+
+  it("then a Tool that throws, or that PublicChat refuses, is not a lookup", async () => {
+    const down = fakePublicChat({ answer: () => Promise.reject(new Error("down")) });
+    const ai = scriptedAi([call("tonic_profile"), { text: "They work at a zoo." }, { text: "A zoo." }]);
+    expect((await events(await turn(envWith({ PUBLIC_CHAT: down, AI: ai })))).filter(([k]) => k === "text")).toEqual([["text", { text: UNLOOKED }]]);
+  });
+});
+
 describe("security: given the cap inside the loop (security 22)", () => {
   it("then a model answer with no usage keeps the full reservation, and the turn's model line counts it", async () => {
     const env = envWith({ AI: answeringAi("ok", null) });
@@ -170,19 +197,21 @@ describe("security: given the cap inside the loop (security 22)", () => {
       await events(await turn(env, now));
       await settled();
     });
-    const counted = (await guardOf(env).usedOn("glm-flash", capDay(now))).tokens;
-    expect(counted).toBeGreaterThan(SAMPLE_LIMITS.output_tokens + 1024);
-    expect(logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => l["count"])).toEqual([counted]);
+    const counted = await guardOf(env).usedOn("glm-flash", capDay(now));
+    const lineCounts = logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => Number(l["count"]));
+    expect(lineCounts).toHaveLength(counted.requests);
+    for (const c of lineCounts) expect(c).toBeGreaterThan(SAMPLE_LIMITS.output_tokens + 1024);
+    expect(lineCounts.reduce((a, b) => a + b, 0)).toBe(counted.tokens);
   });
 
   it("then usage past the reservation is counted in full and logged as a problem", async () => {
-    const env = envWith({ AI: answeringAi("ok", 9_000_000) });
+    const env = envWith({ AI: scriptedAi([{ ...call("tonic_profile"), usage: 100 }, { text: "ok", usage: 9_000_000 }]) });
     const now = freshDay();
     const { errors } = await captured(async () => {
       await events(await turn(env, now));
       await settled();
     });
-    expect((await guardOf(env).usedOn("glm-flash", capDay(now))).tokens).toBe(9_000_000);
+    expect((await guardOf(env).usedOn("glm-flash", capDay(now))).tokens).toBe(9_000_100);
     expect(errors.join("\n")).toContain('"reason":"over"');
   });
 

@@ -9,7 +9,7 @@
 import { capDay, inputBound } from "../../domain/chat/cap.ts";
 import type { ChatCode } from "../../domain/chat/answers.ts";
 import type { ChatLimits } from "../../domain/chat/limits.ts";
-import { type McpTool, type Message, TOOL_FAILED, type ToolCall, answerOf, boundParts, decide, modelTools, toolResultText, vetCall, withToolResults } from "../../domain/chat/loop.ts";
+import { type McpTool, type Message, TOOL_FAILED, type ToolCall, answerOf, boundParts, decide, modelTools, toolAnswered, toolResultText, vetCall, withToolResults } from "../../domain/chat/loop.ts";
 import type { CallableModel } from "../../domain/chat/models.ts";
 import { type ChatEvent, encodeEvent, textEvents } from "../../domain/chat/sse.ts";
 import type { CapStub } from "./turn.ts";
@@ -45,6 +45,8 @@ export interface Run {
   readonly limits: ChatLimits;
   readonly now: number;
   readonly messages: readonly Message[];
+  /** What the turn says when the model won't look anything up (unlookedText). */
+  readonly unlooked: string;
   readonly tools: readonly McpTool[];
   /** The first call's reservation, made by the handler, and its size in tokens. */
   readonly reservation: string;
@@ -112,6 +114,8 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
   }
 
   const tools: string[] = [];
+  /** Whether a Tool has answered this turn: until one has, no text of the model's is shown (FU-828). */
+  let looked = false;
   const known = new Set(run.tools.map((t) => t.name));
 
   async function callTool(call: ToolCall): Promise<string> {
@@ -120,7 +124,9 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
     if (!vetted.run) return vetted.result;
     send({ kind: "tool", tool: vetted.tool });
     try {
-      return toolResultText(String(await run.publicChat.callTool(vetted.tool, vetted.argsJson, crypto.randomUUID())), run.limits.toolResultChars);
+      const result = String(await run.publicChat.callTool(vetted.tool, vetted.argsJson, crypto.randomUUID()));
+      if (toolAnswered(result)) looked = true;
+      return toolResultText(result, run.limits.toolResultChars);
     } catch {
       return TOOL_FAILED;
     }
@@ -130,12 +136,13 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
     let messages = run.messages;
     let reservation = run.reservation;
     let final = false;
+    let required = false;
     let made = 0;
     for (;;) {
       if (gone) return "aborted";
       let raw: unknown;
       try {
-        const offered = final ? {} : { tools: modelTools(run.tools) };
+        const offered = final ? {} : { tools: modelTools(run.tools), ...(required ? { tool_choice: "required" } : {}) };
         raw = await run.ai.run(run.model.id, { messages, ...offered, max_completion_tokens: run.limits.outputTokens, ...run.model.options });
       } catch {
         await settle(reservation, null);
@@ -144,15 +151,19 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
       const answer = answerOf(raw);
       await settle(reservation, answer.usage);
       if (gone) return "aborted";
-      const next = decide(answer, made, run.limits.toolCalls, final);
+      const next = decide(answer, { made, looked, required, final }, run.limits.toolCalls);
       switch (next.kind) {
         case "answer":
-          for (const e of textEvents(next.text)) if (!send(e)) return "aborted";
+        case "unlooked":
+          for (const e of textEvents(next.kind === "answer" ? next.text : run.unlooked)) if (!send(e)) return "aborted";
           return send({ kind: "done" }) ? null : "aborted";
         case "failed":
           return "failed";
         case "final":
           final = true;
+          break;
+        case "look":
+          required = true;
           break;
         case "tools": {
           const results: string[] = [];
@@ -161,6 +172,7 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
             results.push(await callTool(call));
           }
           made += next.calls.length;
+          required = false;
           messages = withToolResults(messages, answer, next.calls, results);
           break;
         }

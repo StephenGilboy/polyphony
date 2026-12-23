@@ -247,8 +247,13 @@ class El {
     for (const f of this.listeners.get(type) ?? []) f({ preventDefault: () => void (prevented = true) });
     return prevented;
   }
+  parent: El | null = null;
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+  }
   append(...nodes: (El | string)[]) {
     for (const n of nodes) {
+      if (n instanceof El) n.parent = this;
       if (n instanceof El && n.tag === "#fragment") this.children.push(...n.children);
       else this.children.push(n);
     }
@@ -699,6 +704,81 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     expect(t.page.el("chat-stop").hidden).toBe(true);
     expect(t.page.focused).toBe(t.q);
     expect(t.q.value).toBe("Long answer?");
+  });
+
+  it("then from Send the question and a still \"Answering...\" line show, before the human check or the service has answered, as the status region says it (FU-831)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
+    t.q.value = "Hello?";
+    t.page.el("chat-form").fire("submit");
+    // Nothing has been awaited: no check has passed and nothing was fetched.
+    expect(t.calls).toEqual([]);
+    const [asked, answered] = t.page.el("chat-turns").all("article");
+    expect(asked?.text).toBe("You askedHello?");
+    expect(answered?.text).toBe("Answer from Model OneAnswering...");
+    expect(t.page.el("chat-empty").hidden).toBe(true);
+    expect(t.said).toEqual(["Answering"]);
+    await settle();
+    expect(t.page.el("chat-stop").hidden).toBe(false);
+    // A Tool line joins it; the first text replaces it.
+    s.send("tool", { tool: "tonic.profile" });
+    await settle();
+    expect(answered?.text).toBe("Answer from Model OneLooked up the profileAnswering...");
+    s.send("text", { text: "Hi." });
+    await settle();
+    expect(answered?.text).toBe("Answer from Model OneLooked up the profileHi.");
+    s.send("done", {});
+    s.close();
+    await settle();
+    t.clock.advance(ANNOUNCE_MS * 5);
+    expect(t.said.filter((x) => x === "Answering")).toHaveLength(1);
+  });
+
+  it.each([
+    ["the human check fails", [] as Reply[], "fail" as Check, REFUSALS.human],
+    ["the service refuses the turn", [{ kind: "ok" }, { kind: "refuse", status: 429, error: "limited", message: "Wait a minute." }] as Reply[], "pass" as Check, "Wait a minute."],
+    ["the network fails", [{ kind: "ok" }] as Reply[], "pass" as Check, REFUSALS.failed],
+  ])("then when %s nothing is left saying it is answering, and the question is back in the box (FU-831)", async (_when, replies, check, message) => {
+    const t = setup(replies, check);
+    await t.send("Hello?");
+    expect(t.page.el("chat-turns").children).toEqual([]);
+    expect(t.page.el("chat-empty").hidden).toBe(false);
+    expect(t.page.el("chat-stop").hidden).toBe(true);
+    expect(t.alert.textContent).toBe(message);
+    expect(t.q.value).toBe("Hello?");
+  });
+
+  it("then a refusal after an answered question leaves that answer in place, and what was typed meanwhile stays in the box (FU-831)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }, { kind: "refuse", status: 429, error: "limited", message: "Wait a minute." }]);
+    await t.send("One?");
+    s.send("text", { text: "First." });
+    s.send("done", {});
+    s.close();
+    await settle();
+    t.q.value = "Two?";
+    t.page.el("chat-form").fire("submit");
+    t.q.value = "Three?";
+    await settle();
+    expect(t.page.el("chat-turns").all("li")).toHaveLength(1);
+    expect(t.page.el("chat-turns").text).toContain("First.");
+    expect(t.page.el("chat-empty").hidden).toBe(true);
+    expect(t.q.value).toBe("Three?");
+  });
+
+  it("then an error or Stop before any text takes the \"Answering...\" line away (FU-831)", async () => {
+    const s1 = streamed();
+    const s2 = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s: s1 }, { kind: "stream", s: s2 }]);
+    await t.send("One?");
+    s1.send("error", { error: "failed", message: "Something went wrong." });
+    s1.close();
+    await settle();
+    await t.send("Two?");
+    t.page.el("chat-stop").fire("click");
+    await settle();
+    const answers = t.page.el("chat-turns").all("article").filter((_, i) => i % 2 === 1);
+    expect(answers.map((a) => a.text)).toEqual(["Answer from Model One", "Answer from Model OneStopped."]);
   });
 
   it("then a second Send while an answer streams does nothing", async () => {

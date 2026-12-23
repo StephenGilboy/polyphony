@@ -3,7 +3,7 @@
 // shell's part with a fake PublicChat, so the loop is tested from a model's
 // first answer to the turn's end.
 import { describe, expect, it } from "vitest";
-import { CUT, type McpTool, type Message, TOOL_FAILED, UNKNOWN_TOOL, answerOf, asciiJson, boundParts, decide, modelTools, opening, toolResultText, usageOf, vetCall, withToolResults } from "../../src/domain/chat/loop.ts";
+import { CUT, type McpTool, type Message, TOOL_FAILED, UNKNOWN_TOOL, answerOf, asciiJson, boundParts, decide, modelTools, opening, toolAnswered, toolResultText, usageOf, vetCall, withToolResults } from "../../src/domain/chat/loop.ts";
 import { type Step, scriptedAi } from "../fixtures/fake-ai.ts";
 
 const TOOLS: McpTool[] = [
@@ -20,10 +20,16 @@ async function drive(steps: Step[], limit = 3, results: Record<string, string> =
   let messages: Message[] = opening("system", [], "Who is the Owner?");
   let made = 0;
   let final = false;
+  let required = false;
+  let looked = false;
   for (;;) {
-    const answer = answerOf(await ai.run("@cf/x", { messages, ...(final ? {} : { tools: modelTools(TOOLS) }) }));
-    const next = decide(answer, made, limit, final);
-    if (next.kind === "answer" || next.kind === "failed") return { next, ai, called, messages };
+    const answer = answerOf(await ai.run("@cf/x", { messages, ...(final ? {} : { tools: modelTools(TOOLS), ...(required ? { tool_choice: "required" } : {}) }) }));
+    const next = decide(answer, { made, looked, required, final }, limit);
+    if (next.kind === "look") {
+      required = true;
+      continue;
+    }
+    if (next.kind === "answer" || next.kind === "unlooked" || next.kind === "failed") return { next, ai, called, messages };
     if (next.kind === "final") {
       final = true;
       continue;
@@ -33,10 +39,13 @@ async function drive(steps: Step[], limit = 3, results: Record<string, string> =
       const v = vetCall(c, known);
       if (v.run) {
         called.push({ tool: v.tool, argsJson: v.argsJson });
-        out.push(toolResultText(results[v.tool] ?? ok(`${v.tool} result`), 100));
+        const result = results[v.tool] ?? ok(`${v.tool} result`);
+        if (toolAnswered(result)) looked = true;
+        out.push(toolResultText(result, 100));
       } else out.push(v.result);
     }
     made += next.calls.length;
+    required = false;
     messages = withToolResults(messages, answer, next.calls, out);
   }
 }
@@ -56,12 +65,51 @@ describe("given the model asks for a Tool (acceptance 3)", () => {
     expect(called.map((c) => c.argsJson)).toEqual(["{}", '{"year":2026}', '{"year":2025}']);
   });
 
-  it("then with no Tool asked for, the model's text is the answer", async () => {
-    expect((await drive([{ text: "  Hello.  " }])).next).toEqual({ kind: "answer", text: "Hello." });
+  it("then the text after a Tool answered is the answer, trimmed", async () => {
+    expect((await drive([{ toolCalls: [{ name: "tonic_profile", arguments: {} }] }, { text: "  Hello.  " }])).next).toEqual({ kind: "answer", text: "Hello." });
   });
 
   it("then an empty answer is a failure, not an empty reply", async () => {
     expect((await drive([{ text: "   " }])).next).toEqual({ kind: "failed" });
+  });
+});
+
+describe("given a model that answers without looking anything up (FU-828, FU-832)", () => {
+  const look = { toolCalls: [{ name: "tonic_profile", arguments: {} }] };
+
+  it("then that answer is dropped, the model is asked again with a Tool call required, and never sees its own guess", async () => {
+    const { next, ai, called } = await drive([{ text: "I can see your profile, projects and work history." }, look, { text: "The Owner builds things." }]);
+    expect(next).toEqual({ kind: "answer", text: "The Owner builds things." });
+    expect(called).toHaveLength(1);
+    expect(ai.calls.map((c) => c.input["tool_choice"])).toEqual([undefined, "required", undefined]);
+    expect(ai.calls[1]?.input["messages"]).toEqual(ai.calls[0]?.input["messages"]);
+    expect(JSON.stringify(ai.calls.map((c) => c.input))).not.toContain("I can see your profile");
+  });
+
+  it("then a model that still looks nothing up gets no third try, and its words are never the answer", async () => {
+    const { next, ai } = await drive([{ text: "They work at a zoo." }, { text: "Really, a zoo." }]);
+    expect(next).toEqual({ kind: "unlooked" });
+    expect(ai.calls).toHaveLength(2);
+  });
+
+  it.each([
+    ["only a Tool that doesn't exist was asked for", [{ toolCalls: [{ name: "owner_secrets", arguments: {} }] }, { text: "They work at a zoo." }, { text: "A zoo." }], {}],
+    ["every Tool failed", [look, { text: "They work at a zoo." }, look, { text: "A zoo." }, { text: "A zoo." }], { tonic_profile: JSON.stringify({ error: "Unavailable." }) }],
+  ] as [string, Step[], Record<string, string>][])("then when %s, nothing was looked up either", async (_when, steps, results) => {
+    expect((await drive(steps, 3, results)).next).toEqual({ kind: "unlooked" });
+  });
+
+  it("then at the Tool limit, or asked without Tools, text from nothing is still not an answer", () => {
+    const guess = { text: "A zoo.", toolCalls: [], usage: null };
+    expect(decide(guess, { made: 3, looked: false, required: false, final: false }, 3)).toEqual({ kind: "unlooked" });
+    expect(decide(guess, { made: 3, looked: false, required: false, final: true }, 3)).toEqual({ kind: "unlooked" });
+    const more = { ...guess, toolCalls: [{ id: "c", name: "tonic_profile", arguments: "{}" }] };
+    expect(decide(more, { made: 3, looked: false, required: false, final: false }, 3)).toEqual({ kind: "unlooked" });
+  });
+
+  it("then only a Tool's own content counts as an answer", () => {
+    expect(toolAnswered(ok("Nothing is published yet."))).toBe(true);
+    for (const no of [JSON.stringify({ error: "Unknown tool." }), "not json", "null", "1", "{}"]) expect(toolAnswered(no), no).toBe(false);
   });
 });
 
@@ -89,7 +137,7 @@ describe("security: given a model that asks for Tools in a loop (security 10)", 
   });
 
   it("then a limit of zero asks the model once more without Tools", async () => {
-    expect(decide(answerOf({ choices: [{ message: { content: "", tool_calls: [{ function: { name: "tonic_profile", arguments: "{}" } }] } }] }), 0, 0, false)).toEqual({ kind: "final" });
+    expect(decide(answerOf({ choices: [{ message: { content: "", tool_calls: [{ function: { name: "tonic_profile", arguments: "{}" } }] } }] }), { made: 0, looked: false, required: false, final: false }, 0)).toEqual({ kind: "final" });
   });
 });
 

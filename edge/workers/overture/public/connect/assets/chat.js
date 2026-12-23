@@ -312,6 +312,7 @@ function parseBlocks(text, places) {
  *   append(...nodes: (object | string)[]): void,
  *   replaceChildren(...nodes: (object | string)[]): void,
  *   setAttribute(name: string, value: string): void,
+ *   remove(): void,
  *   textContent: string | null,
  * }} BuiltElement
  */
@@ -604,6 +605,7 @@ export function paragraphs() {
  *   addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void,
  *   append(...nodes: (object | string)[]): void,
  *   replaceChildren(...nodes: (object | string)[]): void,
+ *   remove(): void,
  *   focus(): void,
  *   scrollIntoView?(options: { block: string, inline: string }): void,
  *   querySelectorAll(selectors: string): Iterable<PageElement>,
@@ -714,6 +716,8 @@ export function start(doc, win, clock) {
   const history = [];
   let session = false;
   let busy = false;
+  /** The turns kept in the conversation. */
+  let answers = 0;
   /** @type {string | null} */
   let widget = null;
   /** @type {((token: string | null) => void) | null} */
@@ -812,17 +816,15 @@ export function start(doc, win, clock) {
     return h;
   };
 
-  /** @param {string} model @param {string} label @param {string} message */
-  const turn = async (model, label, message) => {
-    controller = new win.AbortController();
-    stopping = false;
-    const res = await post("/chat/turn", { model, message, history: sendable(history, historyTurns, historyChars) }, controller.signal);
-    if (!res.ok || res.body === null) {
-      const r = res.ok ? { code: "failed", message: refusals.failed } : await refusalOf(res);
-      if (r.code === "session") session = false;
-      refuse(r.message);
-      return;
-    }
+  /**
+   * The turn as it shows from Send: the question, and an answer that says
+   * "Answering" in words (D-122 bans anything that moves) until its first
+   * text, an error or Stop. The status region says the same at the same time
+   * (FU-831).
+   * @param {string} label
+   * @param {string} message
+   */
+  const show = (label, message) => {
     const li = doc.createElement("li");
     const asked = doc.createElement("article");
     const said = doc.createElement("p");
@@ -832,15 +834,32 @@ export function start(doc, win, clock) {
     answered.setAttribute("aria-busy", "true");
     const tools = doc.createElement("p");
     tools.setAttribute("class", "tools");
+    const working = doc.createElement("p");
+    working.setAttribute("class", "working");
+    working.textContent = "Answering...";
     const answer = doc.createElement("div");
     answer.setAttribute("class", "answer");
-    answered.append(heading(`Answer from ${label}`, "h3"), tools, answer);
+    answered.append(heading(`Answer from ${label}`, "h3"), tools, working, answer);
     li.append(asked, answered);
     turns.append(li);
     empty.hidden = true;
     question.value = "";
-    stop.hidden = false;
     voice.say("Answering");
+    return { li, answered, tools, working, answer };
+  };
+
+  /**
+   * One turn: "complete"; "partial" when it ended early but had begun (or was
+   * stopped), so it stays in the conversation; "refused" when nothing began.
+   * @param {string} model
+   * @param {string} message
+   * @param {ReturnType<typeof show>} shown
+   * @returns {Promise<"complete" | "partial" | "refused">}
+   */
+  const turn = async (model, message, { answered, tools, working, answer }) => {
+    controller = new win.AbortController();
+    stopping = false;
+    stop.hidden = false;
     const paras = paragraphs();
     /** @type {string[]} */
     const used = [];
@@ -848,8 +867,17 @@ export function start(doc, win, clock) {
     /** @type {Block[]} */
     let blocks = [];
     let ended = false;
-    let complete = false;
+    /** @type {"complete" | "partial" | "refused"} */
+    let outcome = "refused";
     try {
+      const res = await post("/chat/turn", { model, message, history: sendable(history, historyTurns, historyChars) }, controller.signal);
+      if (!res.ok || res.body === null) {
+        const r = res.ok ? { code: "failed", message: refusals.failed } : await refusalOf(res);
+        if (r.code === "session") session = false;
+        refuse(r.message);
+        return outcome;
+      }
+      outcome = "partial";
       for await (const e of readEvents(res.body)) {
         if (e.kind === "tool") {
           const phrase = phraseOf(e.tool);
@@ -858,6 +886,7 @@ export function start(doc, win, clock) {
           voice.say(phrase);
         } else if (e.kind === "text") {
           text += e.text;
+          working.remove();
           blocks = parseAnswer(text, places);
           answer.replaceChildren(build(doc, blocks));
           for (const p of paras.update(blocks)) voice.say(p);
@@ -867,7 +896,7 @@ export function start(doc, win, clock) {
           history.push({ role: "user", content: message }, { role: "assistant", content: text });
           history.splice(0, Math.max(0, history.length - HISTORY_MAX));
           ended = true;
-          complete = true;
+          outcome = "complete";
         } else {
           if (e.code === "session") session = false;
           refuse(e.message ?? refusals.failed);
@@ -880,15 +909,16 @@ export function start(doc, win, clock) {
         note.textContent = "Stopped.";
         answered.append(note);
         voice.say("Stopped");
+        outcome = "partial";
       } else if (!ended) refuse(refusals.failed);
     } finally {
+      working.remove();
       answered.setAttribute("aria-busy", "false");
       if (doc.activeElement === stop) question.focus();
       stop.hidden = true;
       controller = null;
-      // A question that wasn't answered stays, so it can be sent again.
-      if (!complete && question.value === "") question.value = message;
     }
+    return outcome;
   };
 
   form.addEventListener("submit", (event) => {
@@ -906,11 +936,20 @@ export function start(doc, win, clock) {
     if (n > messageChars) return refuse(refusals.too_long);
     busy = true;
     void (async () => {
+      const shown = show(label, message);
+      /** @type {"complete" | "partial" | "refused"} */
+      let outcome = "refused";
       try {
-        if (session || (await openSession())) await turn(model, label, message);
+        if (session || (await openSession())) outcome = await turn(model, message, shown);
       } catch {
         refuse(refusals.failed);
       } finally {
+        if (outcome === "refused") {
+          shown.li.remove();
+          empty.hidden = answers > 0;
+        } else answers++;
+        // A question that wasn't answered stays, so it can be sent again.
+        if (outcome !== "complete" && question.value === "") question.value = message;
         busy = false;
       }
     })();

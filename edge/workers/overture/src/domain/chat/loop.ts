@@ -4,7 +4,9 @@
 // PublicChat's list only; a name the model invents is never passed on
 // (B5). Tool results go back under the `tool` role as data, cut to their
 // limit before the model sees them. Past the per-turn Tool limit the model
-// is asked once more with no Tools, so it answers with what it has.
+// is asked once more with no Tools, so it answers with what it has. A model
+// that answers before any Tool has run is asked once more with a Tool call
+// required, and text it still writes from nothing is never shown (FU-828).
 import { codePoints } from "./limits.ts";
 
 /** An MCP Tool as PublicChat lists it (OVT-0003). */
@@ -39,6 +41,10 @@ export type Next =
   | { readonly kind: "tools"; readonly calls: readonly ToolCall[] }
   /** The Tool limit is reached: ask the model once more, offering no Tools. */
   | { readonly kind: "final" }
+  /** The model answered without looking anything up: drop that answer and ask once more, requiring a Tool call. */
+  | { readonly kind: "look" }
+  /** Asked again, it still looked nothing up: stream the fixed text that says so, never the model's own. */
+  | { readonly kind: "unlooked" }
   /** Stream this text and end the turn. */
   | { readonly kind: "answer"; readonly text: string }
   /** The model answered nothing usable: end the turn with the generic error. */
@@ -110,22 +116,37 @@ export function answerOf(raw: unknown): ModelAnswer {
   return { text, toolCalls, usage: usageOf(o["usage"]) };
 }
 
+/** Where a turn stands when a model answer arrives. */
+export interface Progress {
+  /** Tool calls made so far this turn, whether or not they could run. */
+  readonly made: number;
+  /** Whether any Tool has answered this turn, so the model has something to answer from. */
+  readonly looked: boolean;
+  /** Whether this answer was asked for with a Tool call required. */
+  readonly required: boolean;
+  /** Whether this answer was asked for with no Tools: its Tool calls are ignored. */
+  readonly final: boolean;
+}
+
 /**
- * What to do with `answer`, given `made` Tool calls so far this turn and
- * the per-turn `limit`. Tool calls past the limit are dropped; once the
- * limit is reached, the text that came with the calls is the answer, or
- * else the model is asked once more without Tools. `final` is
- * true for that last answer, whose Tool calls are ignored.
+ * What to do with `answer`, given how far the turn has got and the per-turn
+ * Tool `limit`. Tool calls past the limit are dropped; once the limit is
+ * reached, the text that came with the calls is the answer, or else the
+ * model is asked once more without Tools. Text is shown only once a Tool has
+ * answered this turn: what a model says about the Owner, or about what it
+ * can reach, without looking comes from nowhere (FU-828, FU-832).
  */
-export function decide(answer: ModelAnswer, made: number, limit: number, final: boolean): Next {
-  if (!final && answer.toolCalls.length > 0) {
-    const room = limit - made;
-    // At the limit: the text that came with the calls is the answer, if there is any; else one more call with no Tools.
-    if (room <= 0) return answer.text.trim() === "" ? { kind: "final" } : { kind: "answer", text: answer.text.trim() };
-    return { kind: "tools", calls: answer.toolCalls.slice(0, room) };
-  }
+export function decide(answer: ModelAnswer, at: Progress, limit: number): Next {
   const text = answer.text.trim();
-  return text === "" ? { kind: "failed" } : { kind: "answer", text };
+  if (!at.final && answer.toolCalls.length > 0) {
+    const room = limit - at.made;
+    if (room > 0) return { kind: "tools", calls: answer.toolCalls.slice(0, room) };
+    // At the limit: the text that came with the calls is the answer, if there is any; else one more call with no Tools.
+    if (text === "") return { kind: "final" };
+  }
+  if (text === "") return { kind: "failed" };
+  if (at.looked) return { kind: "answer", text };
+  return at.final || at.required || at.made >= limit ? { kind: "unlooked" } : { kind: "look" };
 }
 
 /** A call's arguments as compact JSON when they are a JSON object within ARGS_MAX_BYTES, else null. */
@@ -146,6 +167,15 @@ export function vetCall(call: ToolCall, known: ReadonlySet<string>): { readonly 
   if (!known.has(call.name)) return { run: false, result: UNKNOWN_TOOL };
   const argsJson = soundArgs(call.arguments);
   return argsJson === null ? { run: false, result: TOOL_FAILED } : { run: true, tool: call.name, argsJson };
+}
+
+/** Whether PublicChat's answer holds what a Tool said, rather than a refusal of its own ({error}) or nothing readable. */
+export function toolAnswered(resultJson: string): boolean {
+  try {
+    return Array.isArray((JSON.parse(resultJson) as { content?: unknown } | null)?.content);
+  } catch {
+    return false;
+  }
 }
 
 /** The text of an MCP call result PublicChat answered (JSON), cut to `maxChars` code points. Anything unreadable is the fixed failure text. */

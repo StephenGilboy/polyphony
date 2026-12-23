@@ -143,6 +143,7 @@ async function turnStream(body: string): Promise<string> {
     limits: chatConfig.limits,
     now: 0,
     messages: opening(systemPrompt(chatSite), [], turn.message),
+    unlooked: "The scripted model always looks something up.",
     tools: TOOLS,
     reservation: "a11y-first",
     reserved: 1,
