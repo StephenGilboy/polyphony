@@ -10,6 +10,10 @@ The Owner asked on 2026-12-16 for the build to start while the first production 
 
 The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006 (eval set; its canaries join staging's seed), REP-0004 (agents' `propose`, closed in production until REP-0013), REP-0011 and REP-0013 (the app-only Proposal view, split from REP-0005, which opens `propose` in production), and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved.
 
+## A Library that builds on itself (2026-12-23)
+
+The Owner asked whether Repertoire is a collection to learn from or a text list with a search, and chose two additions: **search by meaning** (REP-0016), so a question in anyone's words finds the Lessons that bear on it, then **a Librarian** (REP-0018), which reads across Lessons and proposes combined ones (REP-0017) for the Owner to approve. Its writing must be plain enough for someone who isn't deep in the code. Repertoire still never writes an answer to a visitor: nothing is public without the Owner's Approval. REP-0016 can be built now; REP-0018 waits for the eval set (REP-0006) and, on production, for a place where the Owner can read a whole Proposal (FU-892).
+
 ## Shape (D-343 to D-350, D-352)
 
 - **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes (topics that grow from the published Lessons, D-401), a Basis (measured, observed or judgement), Evidence, a Source label and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
@@ -53,6 +57,9 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
+| REP-0016 | Search by meaning | top | REP-0010, OPS-0008 |
+| REP-0017 | Combined Lessons | top | REP-0014 |
+| REP-0018 | The Librarian | top | REP-0006, REP-0016, REP-0017, OPS-0008 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 
@@ -86,5 +93,5 @@ B23 (the Owner's agents to Repertoire) and B24 (Repertoire to every agent that r
 ## Not in this epic
 
 - Visitors' agents proposing Lessons (FU-708) or keeping Shelves (FU-709).
-- Web pages for Lessons (FU-710), semantic search (FU-711), a feed or cursor (FU-712), an Agent Subject kind (FU-713), Shelves shared with a Group (FU-716), a Librarian agent (FU-718) and Synthesis Lessons that draw on several projects' Lessons (FU-719). v1 starts the Librarian's job: `propose` returns likely duplicates.
+- Web pages for Lessons (FU-710), a feed or cursor (FU-712), an Agent Subject kind (FU-713), Shelves shared with a Group (FU-716), and the Librarian's other duties (FU-718). v1 starts the Librarian's job: `propose` returns likely duplicates.
 - The Owner's real Lessons: they live in production D1, never this repo (D-349).
