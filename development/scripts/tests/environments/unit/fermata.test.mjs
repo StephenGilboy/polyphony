@@ -187,7 +187,7 @@ test("given a production var that only looks close to a test key, or a test key 
 // FER-0003 PR 4b (D-269, D-46): the Sign-in mail's binding and sender, and
 // staging's capture address for the allowlist.
 const CAPTURE = `capture@${SAMPLE_HOSTS.staging.host}`;
-const ACCESS = { teamDomain: "team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: CAPTURE };
+const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: CAPTURE };
 const mailing = (over = {}) =>
   config({
     send_email: [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["sign-in@fermata.test"] }],

@@ -1,6 +1,8 @@
-// Fermata's fetch handler (FER-0004): startup first, https only, then the
-// exact routes. The sign-in seam and the Grants page are parameters so
-// tests can sign in synthetic addresses; src/index.ts gives the production ones.
+// Fermata's fetch handler (FER-0004): startup first, https only, on staging
+// the Access gate (FER-0014), then the exact routes. The sign-in seam, the
+// certs fetch and the Grants page are parameters so tests can sign in
+// synthetic addresses; src/index.ts gives the production ones.
+import { type FetchCerts, accessGate } from "@polyphony/access-gate";
 import { grantsPage } from "../grants_view/page.ts";
 import { ownerCron } from "../owner_grant/cron.ts";
 import { retentionRun } from "../retention/run.ts";
@@ -14,13 +16,15 @@ import { gatedRequest } from "../../domain/lockdown/gate.ts";
 import { lockdownGate } from "../lockdown/gate.ts";
 import { isLimitedEndpoint } from "../../domain/oauth/network_limit.ts";
 import { nowSeconds } from "./clock.ts";
+import { logAccessRefusal } from "./log.ts";
 import { jsonError } from "./respond.ts";
 import { routeOf } from "./routes.ts";
 import { type Env, serverFor } from "./server.ts";
 import type { SignIn } from "./sign_in/index.ts";
 import { token } from "./token.ts";
 
-export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage> = grantsPage()) {
+export function fermataApp(signIn: SignIn, fetchCerts: FetchCerts, grants: ReturnType<typeof grantsPage> = grantsPage()) {
+  const gate = accessGate(fetchCerts);
   return {
     async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
       const s = await startup(env);
@@ -28,6 +32,15 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       const url = new URL(request.url);
       // Plain HTTP is never served or redirected: a redirect would invite the client to retry in the clear.
       if (url.protocol !== "https:") return jsonError("https_required", 400);
+      // Staging's whole host is behind Access (D-46): checked before the path is looked at, so an unknown one gives nothing away.
+      // It never stands in for a sign-in or a token.
+      if (s.fermata.access !== null) {
+        const g = await gate(request, s.fermata.access, Date.now());
+        if (!g.ok) {
+          logAccessRefusal(s.fermata.log, g.reason);
+          return jsonError("forbidden", 403);
+        }
+      }
       const route = routeOf(url);
       if (route === "not_found") return jsonError("not_found", 404);
       // FU-727 (D-359): the public OAuth endpoints count per network before anything is read, fetched or written.
