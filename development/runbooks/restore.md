@@ -68,3 +68,33 @@ It names every component with a problem, not only the first. The table above say
 **If the check itself stops**, nothing goes red. GitHub emails a failed scheduled run to whoever last changed the workflow's schedule, and only if their Actions notifications are on. It switches a public repository's schedules off after 60 days without activity, and may skip a run when it is busy. So look at Actions, `drift`, now and then: there should be a `copies` run every day.
 
 A failed night never removes an older copy of that component.
+
+**After the recovery keys are replaced** (OPS-0010, D-437), staging has no usable copy until the next nightly run, because copies signed under the older root aren't accepted. The checks may say so once; it is expected. The older copies stay in the bucket, open only with the Owner's older staging key, and go within 90 days by themselves.
+
+## Opening a copy by hand
+
+A part is sealed in the age format, version 1, to recipients of the kind `mlkem768x25519` (https://c2sp.org/age). Any program that implements it will do; these steps use the standard tool, [age](https://age-encryption.org), 1.3.0 or later. Older versions refuse the key.
+
+1. **Get a part.** In Cloudflare's dashboard, look in the bucket `polyphony-backup-<env>`, under `sets/<time>/<component>/`, for the part's name (`<number>-<store>.age`). Then, from `edge/workers/backup`, signed in with your own wrangler:
+
+   ```sh
+   pnpm exec wrangler r2 object get "polyphony-backup-staging/sets/<time>/<component>/<number>-<store>.age" --remote --file part.age
+   ```
+
+   Without `--remote`, wrangler reads local storage and finds nothing.
+2. **See what it is sealed to.** This needs no key:
+
+   ```sh
+   age-inspect --json part.age
+   ```
+
+   It must show `"postquantum": "yes"` and, under `stanza_types`, exactly two `mlkem768x25519` and nothing else.
+3. **Open it.** The Owner's step. It asks for the saved key without showing it, and the key is never in a file or in the shell's history:
+
+   ```sh
+   printf 'Recovery key: '; read -rs KEY; echo; printf '%s\n' "$KEY" | age -d -i - -o part.json part.age; unset KEY
+   ```
+
+   Keep it on one line: as two, some terminals take the second line for the key, and the key then lands on the command line.
+
+   `part.json` is personal data in the clear, so delete it when you are done. If the copy was made before the keys were replaced, use the older key, and the header shows `X25519` instead.
