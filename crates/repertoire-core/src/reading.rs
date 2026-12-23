@@ -230,6 +230,20 @@ const COMMON_WORDS: &[&str] = &[
     "every", "only", "one", "out", "too", "use",
 ];
 
+/// The words of `text` that can tell two Lessons apart: runs of letters and
+/// digits, lower-cased, three or more long and not in [`COMMON_WORDS`].
+/// Lower-casing `İ` leaves a combining dot, which is dropped as full-text
+/// search drops it, so the word stays whole and is found (FU-938).
+fn uncommon_words(text: &str) -> impl Iterator<Item = String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .map(|w| {
+            let mut w = w.to_lowercase();
+            w.retain(char::is_alphanumeric);
+            w
+        })
+        .filter(|w| w.chars().count() >= 3 && !COMMON_WORDS.contains(&w.as_str()))
+}
+
 /// The FTS5 MATCH string that finds the published Lessons closest to a
 /// Proposal, for [`split_closest`] to judge (REP-0005): up to [`MAX_DUPLICATE_WORDS`] distinct words of three or
 /// more letters or digits from its title, lower-cased and without the
@@ -240,13 +254,8 @@ const COMMON_WORDS: &[&str] = &[
 /// ordered by rank then id; tombstones are in no full-text table.
 pub fn duplicate_words(text: &ApprovedText) -> SearchMatch {
     let mut words: Vec<String> = Vec::new();
-    for w in text.title.as_str().split(|c: char| !c.is_alphanumeric()) {
-        let w = w.to_lowercase();
-        if words.len() < MAX_DUPLICATE_WORDS
-            && w.chars().count() >= 3
-            && !COMMON_WORDS.contains(&w.as_str())
-            && !words.contains(&w)
-        {
+    for w in uncommon_words(text.title.as_str()) {
+        if words.len() < MAX_DUPLICATE_WORDS && !words.contains(&w) {
             words.push(w);
         }
     }
@@ -284,9 +293,7 @@ fn telling_words(text: &ApprovedText) -> BTreeSet<String> {
         text.applies_when.as_str(),
     ]
     .iter()
-    .flat_map(|part| part.split(|c: char| !c.is_alphanumeric()))
-    .map(str::to_lowercase)
-    .filter(|w| w.chars().count() >= 3 && !COMMON_WORDS.contains(&w.as_str()))
+    .flat_map(|part| uncommon_words(part))
     .map(|w| stem(&w))
     .collect()
 }

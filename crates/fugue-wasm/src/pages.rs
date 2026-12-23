@@ -14,11 +14,11 @@
 use counterpoint::KeyId;
 use fugue_core::{
     ContentHash, NextPageIndex, PageAddress, PageDiff, PageIndex, PageIndexChange, PostSlug,
-    PublicAnswer, PublicPage, SignablePageIndex, SitePage, SlotChange, SlotChoice,
-    accept_signed_page_index, check_page_draft, listed_page,
-    page_index_at_least as core_page_index_at_least, page_publish_diff as core_page_publish_diff,
-    page_signing_input as core_page_signing_input, public_page as core_public_page,
-    split_signed_page_index as core_page_split, stored_page_version,
+    ServedPage, SignablePageIndex, SitePage, SlotChange, SlotChoice, accept_signed_page_index,
+    check_page_draft, listed_page, page_index_at_least as core_page_index_at_least,
+    page_publish_diff as core_page_publish_diff, page_signing_input as core_page_signing_input,
+    public_page as core_public_page, split_signed_page_index as core_page_split,
+    stored_page_version,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -426,10 +426,16 @@ pub fn page_listing(index: &PageIndexHandle, slug: &str, slot: &str) -> String {
     })())
 }
 
-/// `fugue.page`'s public answer for the Page the index lists at `slug` or
-/// `slot`, from `page_text`, which must be that listed version. Refused
-/// (`not_listed`, `hash_mismatch`, `slug_mismatch`, `revision_mismatch`)
-/// with no sample; the shell then answers the one not-found answer.
+/// What `fugue.page` read, or why not: the reader's answer
+/// ([`page_answer`]) and, apart from it, whether a Panel was left out of it
+/// ([`page_panel_left_out`]).
+#[wasm_bindgen]
+pub struct ServedPageHandle(Result<ServedPage, BindingError>);
+
+/// `fugue.page`'s read of the Page the index lists at `slug` or `slot`, from
+/// `page_text`, which must be that listed version. Refused (`not_listed`,
+/// `hash_mismatch`, `slug_mismatch`, `revision_mismatch`) with no sample;
+/// the shell then answers the one not-found answer.
 #[wasm_bindgen]
 pub fn public_page(
     index: &PageIndexHandle,
@@ -437,8 +443,8 @@ pub fn public_page(
     slot: &str,
     page_text: &str,
     config: &Config,
-) -> String {
-    answer((|| -> Result<PublicAnswer<PublicPage>, BindingError> {
+) -> ServedPageHandle {
+    ServedPageHandle((|| {
         let at = address("public_page", slug, slot)?;
         fit("public_page", "page_text", page_text)?;
         let frame = config.get()?.frame();
@@ -449,4 +455,28 @@ pub fn public_page(
             frame,
         )?)
     })())
+}
+
+/// The public answer in `read`, or its refusal.
+#[wasm_bindgen]
+pub fn page_answer(read: &ServedPageHandle) -> String {
+    answer(
+        read.0
+            .as_ref()
+            .map(ServedPage::answer)
+            .map_err(Clone::clone),
+    )
+}
+
+/// Whether `read`'s Page holds a Panel of a kind this Fugue doesn't have,
+/// left out of its answer: for the shell's log only (FU-877), never which
+/// kind.
+#[wasm_bindgen]
+pub fn page_panel_left_out(read: &ServedPageHandle) -> String {
+    answer(
+        read.0
+            .as_ref()
+            .map(ServedPage::panel_left_out)
+            .map_err(Clone::clone),
+    )
 }

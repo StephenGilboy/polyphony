@@ -175,8 +175,8 @@ function b64url(bytes: Uint8Array): string {
 }
 
 /** `indexJson` signed as `fugue-post-index-v1.<kid>.<payload>.<signature>` with `key`, labelled `kid`. */
-export async function signIndex(indexJson: string, key: TestKey = INDEX_KEY, kid: string = key.kid): Promise<string> {
-  const input = `fugue-post-index-v1.${kid}.${b64url(new TextEncoder().encode(indexJson))}`;
+export async function signIndex(indexJson: string, key: TestKey = INDEX_KEY, kid: string = key.kid, tag = "fugue-post-index-v1"): Promise<string> {
+  const input = `${tag}.${kid}.${b64url(new TextEncoder().encode(indexJson))}`;
   const k = await crypto.subtle.importKey("jwk", key.jwk, "Ed25519", false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", k, new TextEncoder().encode(input)));
   return `${input}.${b64url(sig)}`;

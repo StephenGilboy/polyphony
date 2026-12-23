@@ -48,10 +48,12 @@ note_markdown: text
 note_search_row: body body_sha256
 note_search_sync: after notes indexed
 oversized: entry argument
+page_answer:
 page_index_at_least:
 page_index_signing_input: kid
 page_index_status:
 page_listing: slug slot
+page_panel_left_out:
 page_publish_diff: served_text draft_text slot
 page_publish_diff_without_index: draft_text slot
 page_texts:
