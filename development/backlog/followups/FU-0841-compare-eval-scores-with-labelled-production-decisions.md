@@ -1,6 +1,6 @@
 ---
 id: FU-841
-picked_up_by: "A story after FUG-0015 opens Responses in production"
+picked_up_by: "A story after FUG-0015 opens Responses in production, and one after Antiphon's Triage runs there"
 status: "open"
 ---
 
