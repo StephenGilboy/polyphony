@@ -178,6 +178,7 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
       [
         "staging.owner-fixture.net/connect*",
         "staging.owner-fixture.net/chat*",
+        "staging.owner-fixture.net/pages*",
         "staging.owner-fixture.net/",
         "staging.owner-fixture.net/index.md",
         "staging.owner-fixture.net/llms.txt",
@@ -192,7 +193,7 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("security: then production's Overture names the home page, the legal pages, their twins, the page shell's assets, the chat and robots.txt (FU-909), no connect page or discovery file (CAD-0005, D-369, OVT-0007), and takes the rest of the host (D-425)", () => {
+  it("security: then production's Overture names the home page, the legal pages, their twins, the page shell's assets, the chat and robots.txt (FU-909), no connect page, Fugue Page (FU-945) or discovery file (CAD-0005, D-369, OVT-0007), and takes the rest of the host (D-425)", () => {
     assert.deepEqual(
       value(routesFor("overture", "production", H)).map((r) => r.pattern),
       ["owner-fixture.net/connect/assets*", "owner-fixture.net/chat*", "owner-fixture.net/", "owner-fixture.net/index.md", "owner-fixture.net/privacy", "owner-fixture.net/privacy.md", "owner-fixture.net/terms", "owner-fixture.net/terms.md", "owner-fixture.net/robots.txt", "owner-fixture.net/*"],
