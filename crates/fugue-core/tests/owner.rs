@@ -411,11 +411,17 @@ mod security {
             format!("https://youtube.com/watch?v=dQ4w9WgXcQ1&list={list}&index=2"),
             format!("https://m.youtube.com/playlist?list={list}#top"),
             format!("https://youtu.be/dQ4w9WgXcQ1?list={list}"),
+            format!("https://www.youtube.com/playlist?list=UU{t}"),
+            format!("https://www.youtube.com/playlist?list=OLAK5uy_{t}"),
         ] {
             assert_eq!(link_rules(&url), [], "{url}");
         }
         for url in [
-            // Elsewhere in the same link.
+            // Elsewhere in the same link: before the id, then after it.
+            format!("https://docs.google.com/{t}/d/{doc}/edit"),
+            format!("https://drive.google.com/{t}/folders/{doc}"),
+            format!("https://www.youtube.com/watch?t={t}&list={list}"),
+            format!("https://www.youtube.com/{t}?list={list}"),
             format!("https://docs.google.com/document/d/{doc}/edit?resourcekey=0-{t}"),
             format!("https://docs.google.com/document/d/{doc}/edit?resourcekey=0-abcd1234abcd1234"),
             format!("https://docs.google.com/document/d/{doc}/edit?t={t}"),
@@ -426,6 +432,7 @@ mod security {
             format!("https://www.youtube.com/playlist?list={list}&t={t}"),
             format!("https://www.youtube.com/playlist?list={list}&list={list}"),
             format!("https://www.youtube.com/playlist?a={list}"),
+            format!("https://www.youtube.com/playlist?xlist={list}"),
             format!("https://www.youtube.com/a#list={list}"),
             // In a query or fragment that only looks like the path.
             format!("https://docs.google.com/a?b=/d/{doc}"),
@@ -433,11 +440,17 @@ mod security {
             // Not how these ids start, or not only an id.
             format!("https://docs.google.com/document/d/{t}/edit"),
             format!("https://www.youtube.com/playlist?list={t}"),
+            format!("https://drive.google.com/file/d/0C{t}/view"),
+            format!("https://docs.google.com/document/d/e/2PACY-{t}/pub"),
             format!("https://docs.google.com/document/d/{doc}.{t}/edit"),
             // Other hosts, and these hosts inside another link.
             format!("https://docs.google.com.example.com/document/d/{doc}/edit"),
             format!("https://docs.example.com/document/d/{doc}/edit"),
             format!("https://docs.google.com/a/playlist?list={list}"),
+            format!("https://evilyoutube.com/playlist?list={list}"),
+            format!("https://evil-youtube.com/playlist?list={list}"),
+            format!("https://www.youtube.com.example.com/playlist?list={list}"),
+            format!("https://youtu.be.example.com/a?list={list}"),
             format!("https://e.example.com/?to=https://docs.google.com/document/d/{doc}/edit"),
         ] {
             assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
@@ -600,6 +613,7 @@ mod security {
             format!("{}abcR24", "a1b2c3d4".repeat(8)),
             "abcdmnop".repeat(5),
             format!("{}q", "abcdmno".repeat(5)),
+            "A1b2c3d4".repeat(5),
         ] {
             let url = format!("https://e.example.com/{word}");
             assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
