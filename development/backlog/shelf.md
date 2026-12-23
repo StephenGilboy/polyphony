@@ -33,6 +33,14 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 13 | CAD-0008 Motif status as a Tool, the Owner's switch as a command | round 2 | #523 | D-433, FU-929 | nothing for PR 1; CTR-0011 PR 3 for PRs 2 to 4; Stephen's yes to a read-only staging trial, before PR 3 | 5302f9dd |
 | 14 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 5, Pages and Posts published on production, FU-724 | 5302f9dd |
 
+### Reviewed, waiting for Stephen's choice
+
+Nothing here starts, and no plan for its builds is written, until Stephen has chosen.
+
+| Story | Reviewed | From | Decisions, follow-ups | The choice | Checked at |
+| --- | --- | --- | --- | --- | --- |
+| FER-0011 Passkeys for Owner steps: the study, with FER-0015 and FER-0016 proposed | round 3 | #518 | D-410, FU-904, FU-905 | passkey first and then authenticator codes off, a passkey beside codes, or codes only | 5302f9dd |
+
 ### Reviewed as an epic, each story still to be planned
 
 #506's review covers the Motif kit's design and the order of its stories, not a plan for any one of them. Each gets its own plan and plan review before a build. They come off the shelf together, in #506's one commit, when KIT-0001's turn comes.
@@ -66,3 +74,5 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 - **CAD-0008 and CTR-0011.** Once CTR-0011 is on `main`, add it to CAD-0008's `depends_on`. #523 couldn't, because the lint refuses a story that isn't there.
 - **CAD-0008 and OVT-0004** can land in either order. If OVT-0004 is first, CAD-0008's PR 2 adds its `visitorTools` file to `paths:`.
 - **CAD-0008** also adds CAD-0015 (a page for the same switch), which has no plan yet. It edits MUI-0002, OPS-0005, FU-065, OVT-0012, the CAD epic page and the model cost spike page.
+- **FER-0011 needs Stephen's own merge**, because it carries D-410. *Passkey first, then codes off:* FER-0015 (three PRs) comes after FER-0013, FER-0014 and FER-0019, whose emailed link adding a passkey must also need; FER-0016 follows once Stephen has used passkeys on production for a while. *A passkey beside codes:* FER-0016 drops out and D-410 changes before it goes to `main`. *Codes only:* both stories and D-410 drop out. FER-0015 and FER-0016 each still need a plan and a plan review.
+- **FU-904** (where Polyphony uses 256-bit elliptic curves) is in FER-0011's commit and doesn't depend on that choice. It can come off alone.
