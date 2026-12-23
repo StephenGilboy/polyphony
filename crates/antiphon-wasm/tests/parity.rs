@@ -30,8 +30,8 @@ mod parity {
     use antiphon_wasm::{
         accept_confirmed, accept_message, acknowledgement, check_notify_config,
         check_policy_config, check_vocabulary, confirm_request, correct, flood_step, in_effect,
-        intake, limits, marked_sender, my_message, notify, oversized, owner_email,
-        public_categories, retention, standing, triage, triage_schema,
+        inbox_entry, intake, limits, marked_sender, my_message, notify, oversized, owner_email,
+        owner_view, public_categories, retention, standing, triage, triage_schema,
     };
     use serde_json::{Value, json};
 
@@ -150,6 +150,7 @@ mod parity {
             &correct(VOCABULARY, &stored, None, r#"{"priority":"low","tags":[]}"#),
             "stored_correction",
         );
+        let reworded = VOCABULARY.replace("Event name", "Which event");
         let none = || Arg::Js(Value::Null);
         let off_schema = json!({"output": format!("{{\"priority\":\"{MARKER}\"}}")}).to_string();
         let off = json!({"on": false, "alert_sent": false}).to_string();
@@ -632,6 +633,46 @@ mod parity {
                 "in_effect",
                 vec![t(&stored), t(&edited), none()],
             ),
+            (
+                "inbox_entry no record",
+                "inbox_entry",
+                vec![t(&stored), none(), none()],
+            ),
+            (
+                "inbox_entry triaged",
+                "inbox_entry",
+                vec![t(&stored), t(&high), none()],
+            ),
+            (
+                "inbox_entry corrected",
+                "inbox_entry",
+                vec![t(&stored), t(&high), t(&first)],
+            ),
+            (
+                "inbox_entry chat",
+                "inbox_entry",
+                vec![t(&chat_stored), none(), none()],
+            ),
+            (
+                "inbox_entry another message's correction",
+                "inbox_entry",
+                vec![t(&other_stored), none(), t(&first)],
+            ),
+            (
+                "owner_view triaged and corrected",
+                "owner_view",
+                vec![vocab(), t(&stored), t(&high), t(&first)],
+            ),
+            (
+                "owner_view on another form",
+                "owner_view",
+                vec![t(&reworded), t(&stored), none(), none()],
+            ),
+            (
+                "owner_view edited triage",
+                "owner_view",
+                vec![vocab(), t(&stored), t(&edited), none()],
+            ),
             ("standing recognised", "standing", vec![t("none"), n(true)]),
             ("standing first time", "standing", vec![t("none"), n(false)]),
             ("standing unknown mark", "standing", vec![t("vip"), n(true)]),
@@ -716,6 +757,8 @@ mod parity {
             ("check_notify_config", [no]) => check_notify_config(s(no)),
             ("correct", [v, st, pr, ch]) => correct(s(v), s(st), o(pr), s(ch)),
             ("in_effect", [st, tr, co]) => in_effect(s(st), o(tr), o(co)),
+            ("inbox_entry", [st, tr, co]) => inbox_entry(s(st), o(tr), o(co)),
+            ("owner_view", [v, st, tr, co]) => owner_view(s(v), s(st), o(tr), o(co)),
             ("standing", [m, h]) => standing(s(m), h.as_bool().unwrap()),
             ("marked_sender", [st]) => marked_sender(s(st)),
             ("limits", []) => limits(),

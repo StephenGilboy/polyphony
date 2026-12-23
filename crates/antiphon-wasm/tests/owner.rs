@@ -1,11 +1,13 @@
-//! ANT-0006 PR 1a: the Owner's Corrections and Marks through the binding.
+//! ANT-0006 PR 1: the Owner's Corrections and Marks, and what the Owner sees of
+//! a Message, through the binding.
 //! The core's own answers come back; a stored value that isn't what the core
 //! wrote for this Message is refused with nothing from it.
 
 #[cfg(test)]
 mod owner {
     use antiphon_wasm::{
-        accept_message, correct, in_effect, limits, marked_sender, oversized, standing, triage,
+        accept_message, correct, in_effect, inbox_entry, limits, marked_sender, oversized,
+        owner_view, standing, triage,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -79,6 +81,23 @@ mod owner {
     }
 
     #[test]
+    fn given_both_records_then_the_row_and_the_whole_message_show_the_correction() {
+        let s = mine();
+        let c = corrected(&s, None, r#"{"priority":"low"}"#);
+        let row = value(&inbox_entry(&s, Some(triaged(&s)), Some(c.clone())));
+        let whole = value(&owner_view(VOCABULARY, &s, Some(triaged(&s)), Some(c)));
+        for view in [&row, &whole] {
+            assert_eq!(
+                view["in_effect"]["priority"],
+                json!({"value": "low", "by": "owner"})
+            );
+        }
+        assert!(!row.to_string().contains("A talk, please."));
+        assert_eq!(whole["sender_words"]["request"], "A talk, please.");
+        assert_eq!(whole["sender_words"]["answers"][0]["label"], "Event name");
+    }
+
+    #[test]
     fn given_the_same_change_again_then_the_same_text_comes_back() {
         let s = mine();
         let change = r#"{"priority":"high","tags":[]}"#;
@@ -137,6 +156,18 @@ mod owner {
                 ("correction", in_effect(&s, None, Some(bad.clone()))),
                 ("triage", in_effect(&s, Some(bad.clone()), None)),
                 ("stored", in_effect(&bad, None, None)),
+                ("correction", inbox_entry(&s, None, Some(bad.clone()))),
+                ("triage", inbox_entry(&s, Some(bad.clone()), None)),
+                ("stored", inbox_entry(&bad, None, None)),
+                (
+                    "correction",
+                    owner_view(VOCABULARY, &s, None, Some(bad.clone())),
+                ),
+                (
+                    "triage",
+                    owner_view(VOCABULARY, &s, Some(bad.clone()), None),
+                ),
+                ("stored", owner_view(VOCABULARY, &bad, None, None)),
                 ("stored", marked_sender(&bad)),
             ] {
                 assert_eq!(
@@ -166,6 +197,13 @@ mod owner {
             ("in_effect", "stored"),
             ("in_effect", "triage"),
             ("in_effect", "correction"),
+            ("inbox_entry", "stored"),
+            ("inbox_entry", "triage"),
+            ("inbox_entry", "correction"),
+            ("owner_view", "vocabulary"),
+            ("owner_view", "stored"),
+            ("owner_view", "triage"),
+            ("owner_view", "correction"),
             ("standing", "mark"),
             ("marked_sender", "stored"),
         ] {
@@ -178,6 +216,13 @@ mod owner {
                 ("in_effect", "stored") => in_effect(&x, None, None),
                 ("in_effect", "triage") => in_effect(&s, Some(x), None),
                 ("in_effect", _) => in_effect(&s, None, Some(x)),
+                ("inbox_entry", "stored") => inbox_entry(&x, None, None),
+                ("inbox_entry", "triage") => inbox_entry(&s, Some(x), None),
+                ("inbox_entry", _) => inbox_entry(&s, None, Some(x)),
+                ("owner_view", "vocabulary") => owner_view(&x, &s, None, None),
+                ("owner_view", "stored") => owner_view(VOCABULARY, &x, None, None),
+                ("owner_view", "triage") => owner_view(VOCABULARY, &s, Some(x), None),
+                ("owner_view", _) => owner_view(VOCABULARY, &s, None, Some(x)),
                 ("standing", _) => standing(&x, false),
                 _ => marked_sender(&x),
             };
@@ -202,6 +247,11 @@ mod owner {
                 correct(&x, &s, None, "{}"), correct(VOCABULARY, &x, None, "{}"),
                 correct(VOCABULARY, &s, Some(x.clone()), "{}"), correct(VOCABULARY, &s, None, &x),
                 in_effect(&x, None, None), in_effect(&s, Some(x.clone()), None),
+                inbox_entry(&x, None, None), inbox_entry(&s, Some(x.clone()), None),
+                inbox_entry(&s, None, Some(x.clone())), owner_view(&x, &s, None, None),
+                owner_view(VOCABULARY, &x, None, None),
+                owner_view(VOCABULARY, &s, Some(x.clone()), None),
+                owner_view(VOCABULARY, &s, None, Some(x.clone())),
                 in_effect(&s, None, Some(x.clone())), standing(&x, b), marked_sender(&x),
             ] {
                 let v: Value = serde_json::from_str(&out).unwrap();
