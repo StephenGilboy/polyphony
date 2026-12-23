@@ -15,6 +15,7 @@ paths:
   - crates/counterpoint/src/signing.rs
   - crates/counterpoint/src/digest.rs
   - crates/counterpoint/src/error.rs
+  - crates/counterpoint/src/health/probe.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/src/version.rs
   - crates/counterpoint/tests/**
@@ -50,7 +51,7 @@ paths:
   - development/backlog/followups/**
   - GLOSSARY.md
 depends_on: [CTR-0010, CAD-0012, CAD-0013]
-decisions: [D-04, D-24, D-25, D-60, D-196, D-198, D-332]
+decisions: [D-04, D-24, D-25, D-60, D-196, D-198, D-332, D-371, D-409]
 blocked_by_oq: []
 acceptance:
   - "Given a token holding several Scopes of a Motif, when Cadence issues claims for a Tool, then they carry only the Scope that Tool requires"
@@ -58,7 +59,7 @@ acceptance:
   - "Given claims for a call, when a Motif is asked to authorize it, then Counterpoint compares the Tool and the hash with what the Motif received, before the Motif parses the arguments"
   - "Given a Motif whose accepted manifest declares a Contract version from before this change, when Cadence calls it, then the claims take the old form and the call works; given one that declares this version, then the new form"
   - "Given any mix of a Cadence and a Motif, each from the release before or the release after a step of this change, when Cadence calls the Motif with the manifest that Motif serves, then the call is answered"
-  - "Once production runs a Cadence that names the call, the old form is retired: a Motif refuses claims that name no call, and Cadence leaves out a Motif whose Contract version can't read them"
+  - "Once production runs a Cadence that names the call, the old form is retired: a Motif refuses claims that name no call, and Cadence leaves out a Motif whose Contract version can't read them, and refuses its probe for the same reason"
 security:
   - "Given claims captured from a call to one Tool, when they are sent with another Tool of the same Motif that needs the same Scope, then the call is refused"
   - "Given claims captured from a call, when they are sent with other arguments, capabilities, requestState or inputResponses, or with one of them added, dropped, or moved into another's place, then the call is refused"
