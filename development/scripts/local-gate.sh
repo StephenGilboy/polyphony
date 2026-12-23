@@ -10,6 +10,10 @@
 #              check.sh as GATE_AFFECTED_PLAN. A plan that can't be made
 #              (no main, a shallow clone, an affected.py error) runs
 #              everything and says why. main still runs everything (D-270).
+#              A run of the whole plan takes the network steps first, then
+#              every later step in a namespace with no network, as CI does,
+#              so the suites' offline proof need not run them all again
+#              (FU-926). Where namespaces are blocked, check.sh runs as is.
 #   --full     run everything, whatever the change
 #   --status   running (step, minutes, last progress), dead (the session was
 #              killed under it), finished (its summary line), or none
@@ -32,7 +36,7 @@ case "${1:-}" in
     --status) exec python3 -I "$LIB" status --root "$ROOT" ;;
     --last) exec python3 -I "$LIB" last --root "$ROOT" ;;
     -h | --help)
-        sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --full) full=1 && shift ;;
@@ -105,4 +109,10 @@ steps=""
 if [[ "$mode" != custom-* ]]; then
     steps="$("$check" "$@" --list 2>/dev/null | paste -sd, -)" || steps=""
 fi
-exec python3 -I "$LIB" run --root "$ROOT" --mode "$mode" --steps "$steps" -- "$check" "$@"
+# LOCAL_GATE_SPLIT=1 splits a fixture's run too.
+cmd=("$check" "$@")
+if (($# == 0)) && [[ "$mode" != custom-* || "${LOCAL_GATE_SPLIT:-}" == 1 ]] && unshare -rn true 2>/dev/null; then
+    # shellcheck disable=SC2016 # the inner shell expands these
+    cmd=(bash -c '"$1" --only pins --only fetch --only tools --only browsers && exec unshare -rn "$1" --after-fetch' local-gate "$check")
+fi
+exec python3 -I "$LIB" run --root "$ROOT" --mode "$mode" --steps "$steps" -- "${cmd[@]}"

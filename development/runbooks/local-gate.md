@@ -12,6 +12,8 @@ development/scripts/local-gate.sh --fast     # any check.sh flags pass through
 
 By default it plans the run the way pull request CI does (D-362): `main`'s copy of `development/scripts/affected.py` (never your branch's), against the merge base of `HEAD` with `origin/main` (fetched first). It says what it planned, for example `local-gate: affected run: crates fermata; edge workers/fermata`. A change to the gate's scripts, a lockfile, infra or a workflow plans a full run, and so does anything the plan can't be made for (no `origin/main`, a shallow clone, an `affected.py` error), with the reason. `main` still runs everything before a deploy.
 
+With no flags of your own, the network steps run first and every later step then runs in a namespace with no network (`unshare -rn`), as in CI. That is what lets the suites' offline proof count those steps instead of running each again (FU-926), so expect two `gate passed` lines before the summary. Where namespaces are blocked, or with your own flags, `check.sh` runs once with the network, and a run that includes the suites takes about 10 minutes longer.
+
 It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`; `targeted` when the plan also names script suites; `full`; or `partial` for `--only`/`--fast`):
 
 ```text
