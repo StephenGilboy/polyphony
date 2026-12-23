@@ -35,6 +35,7 @@ acceptance:
   - "an Installed Scope is grantable to the Owner while its Motif is approved and running"
 security:
   - "Given any two releases, when the second holds anything the first doesn't, outside files, packages and kit, then it asks for more: no pair of releases gains something silently"
+  - "Given a display name that is Polyphony's, one of its parts' or a built-in Motif's, in any case, spacing or punctuation, when a release is judged, then it is refused"
   - "Given a chain of updates that each ask for nothing more, when the last is compared with the first, then it asks for nothing more either"
   - "Given another Motif id, another repository number, the same version, an older one or a pre-release, when it is offered as an update, then it is refused"
   - "Given a version seen before with another fingerprint, when it is seen again, then it is refused"

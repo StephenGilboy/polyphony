@@ -46,6 +46,7 @@ security:
   - "Given a page shown for one version, when its code is posted after a newer one arrived, then only the version shown is approved"
   - "Given an author who publishes many versions at once, then the number kept is bounded and the Owner gets one email"
   - "Given a version whose release notes, tag or file names hold links or markup, then the email holds none of them"
+  - "Given an email about a Motif, then its approved name is in quotes with the repository beside it"
   - "Given the email's links, when they are opened without an Owner session, then they change nothing and show the fixed signed-out page"
   - "Given one Motif whose repository answers slowly or badly, then the others' updates and the run's other work still happen"
 tasks:

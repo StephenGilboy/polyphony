@@ -59,6 +59,7 @@ security:
   - "Given GitHub answers with a redirect, when it leaves the allowed hosts, or a second one follows, then it is refused, and the token is never sent past api.github.com"
   - "Given an answer over the size or time limit, or one that isn't valid text, when it is read, then reading stops and the lookup is refused"
   - "Given author text holding markup, when any page shows it, then it is shown as text, in quotes"
+  - "Given a Motif's display name on any page, then it is in quotes with its repository beside it"
   - "Given Lockdown is on, then nothing can be looked up or approved"
   - "Given a cross-site or null-Origin post, then it is refused and no code is counted"
   - "Given any lookup or approval, then no log line holds a repository, a Motif's name, a fingerprint or the token"

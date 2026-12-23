@@ -44,6 +44,7 @@ security:
   - "Given a refresh, when a Motif was removed since, then the new token leaves its Scope out and the Grant lives on"
   - "Given Cadence is asked by Fermata to accept an Installed Scope for a Subject who isn't the Owner, then it refuses the token"
   - "Given a Scope of a built-in Motif, when Fermata names it as installed, then Cadence judges it by the policy table alone"
+  - "Given an added Motif on the consent page or the Grants page, then its name is in quotes with its repository beside it, apart from Polyphony's own Motifs"
   - "Given scopes_supported, the 401 challenge and every public page, then none names an added Motif"
   - "Given the site's chat, then it never holds an Installed Scope"
 tasks:
