@@ -29,6 +29,7 @@ paths:
   - edge/workers/overture/test/node/manifest.test.ts
   - edge/workers/cadence/src/**
   - edge/workers/cadence/test/access_certs.test.ts
+  - edge/workers/cadence/test/domain.test.ts
   - edge/workers/cadence/package.json
   - edge/workers/mail-capture/src/**
   - edge/workers/mail-capture/test/access_certs.test.ts
@@ -63,10 +64,12 @@ security:
   - "Given a loopback way back written as localhost, a name under localhost, 127.0.0.0/8, ::1, an IPv4-mapped loopback address or an unspecified address, or one that can't be read, when either page is shown, then the box is shown"
   - "Given staging and an assertion that is missing, forged, expired, or for another audience or team, when any path is asked, then Fermata answers one 403 before it routes, reads, counts or writes anything"
   - "Given staging and the team's certs can't be fetched, when a request arrives, then it is refused"
+  - "Given certs a staging Worker has held for the maximum age, when a request arrives, then they are fetched again before any assertion is checked, and if they can't be, it is refused"
   - "Given a refused assertion, then no log line or answer holds it, any part of it or the identity in it"
 tasks:
   - say where the app's name comes from and warn on a way back to this device, on every consent and Owner code page
   - move the Access gate, which Cadence and the mail capture each copy, into one package and the rule for its two settings into Counterpoint, with no change in behaviour
+  - bound how long the shared gate holds the team's certs, hold only a key list, and count every fetch towards the interval
   - give Fermata the gate on staging
 ---
 
