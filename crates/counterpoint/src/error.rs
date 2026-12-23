@@ -201,7 +201,7 @@ pub enum CounterpointError {
         manifest: MotifId,
     },
     /// A Tool manifest's Contract version is not compatible with
-    /// `CONTRACT_VERSION`.
+    /// `CONTRACT_VERSION`, or is older than `NAMED_CALL_SINCE`.
     #[error("motif {motif} speaks contract {theirs}, not compatible with {ours}")]
     IncompatibleContract {
         /// The Motif.

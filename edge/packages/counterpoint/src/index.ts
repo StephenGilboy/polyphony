@@ -240,14 +240,15 @@ export function lastUsedDue(lastWritten: number | undefined, now: number): Resul
  */
 export type AllowedCall = { readonly motif: string; readonly tool: string; readonly expiresAt: number };
 
-type AllowedState = { readonly claims: ScopeClaims; readonly named: boolean; readonly tool: string };
+/** What is read of an allowed call here; the rest is claimsFor's to hand back to Counterpoint. */
+type AllowedState = { readonly audience: string; readonly tool: string; readonly expires_at: number };
 /** Each allowed call as Counterpoint wrote it, for claimsFor. */
 const allowedCalls = new WeakMap<object, string>();
 
 function allowed(r: Result<AllowedState>): Result<AllowedCall> {
   if (!r.ok) return r;
-  const { claims, tool } = r.value;
-  const o: AllowedCall = Object.freeze({ motif: claims.audience, tool, expiresAt: claims.expires_at });
+  const { audience, tool, expires_at } = r.value;
+  const o: AllowedCall = Object.freeze({ motif: audience, tool, expiresAt: expires_at });
   allowedCalls.set(o, JSON.stringify(r.value));
   return ok(o);
 }
@@ -980,9 +981,8 @@ function digestOf(call: CallTexts): string | undefined {
 
 /**
  * The Scope claims to sign for an allowed call sent with exactly these texts
- * (Counterpoint's `AllowedCall::claims_for`, D-409). They name the call for
- * every Motif that can read that; an older Motif gets the form without it.
- * Texts that can't be hashed are refused, whichever form the Motif reads.
+ * (Counterpoint's `AllowedCall::claims_for`, D-409). They name the call.
+ * Texts that can't be hashed are refused.
  */
 export function claimsFor(call: AllowedCall, texts: CallTexts): Result<ScopeClaims> {
   const state = stateOf(allowedCalls, call);
@@ -993,8 +993,8 @@ export function claimsFor(call: AllowedCall, texts: CallTexts): Result<ScopeClai
 
 /**
  * Whether verified claims let their holder make this call (Counterpoint's
- * `authorize_call`): claims that name a call must name this Tool and these
- * texts (WrongCall), and allow the Scope the Motif's own manifest asks for
+ * `authorize_call`): the claims must name this Tool and these texts
+ * (WrongCall), and allow the Scope the Motif's own manifest asks for
  * it. Asked before the Motif parses any of the texts. Only claims
  * verifyClaims returned are accepted; Counterpoint re-derives them from the
  * exact signed text, keys, audience and time verifyClaims used.

@@ -9,15 +9,8 @@
       "$ref": "#/$defs/MotifId"
     },
     "call": {
-      "description": "The one call the claims are for; absent when they name none.",
-      "anyOf": [
-        {
-          "$ref": "#/$defs/NamedCall"
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "description": "The one call the claims are for.",
+      "$ref": "#/$defs/NamedCall"
     },
     "expires_at": {
       "description": "When the claims expire; refused at and after this time.",
@@ -51,6 +44,7 @@
   "additionalProperties": false,
   "required": [
     "audience",
+    "call",
     "expires_at",
     "grant",
     "issued_at",

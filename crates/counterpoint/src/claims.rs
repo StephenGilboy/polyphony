@@ -267,9 +267,8 @@ pub struct ClaimsFields {
     pub issuer: Issuer,
     /// The Motif the claims are meant for.
     pub audience: MotifId,
-    /// The one call the claims are for, or `None` for claims in the form
-    /// from before Contract 0.2.2, which name no call.
-    pub call: Option<NamedCall>,
+    /// The one call the claims are for (D-409).
+    pub call: NamedCall,
     /// Who the call is for: a verified Subject or the chat Subject (D-198).
     pub subject: Subject,
     /// The Grant the call is made under.
@@ -286,9 +285,8 @@ pub struct ClaimsFields {
 
 /// What Cadence vouches for when it calls a Motif's Tool (D-04): who the call
 /// is for (Subject, Grant), which Motif it is meant for (audience), the one
-/// call it is for (D-409; claims from before Contract 0.2.2 name none), the
-/// Scopes it carries, when it was issued and expires, and the request it
-/// belongs to.
+/// call it is for (D-409), the Scopes it carries, when it was issued and
+/// expires, and the request it belongs to.
 ///
 /// Every value obeys the rules [`ScopeClaims::new`] checks, whether built in
 /// code or decoded from JSON.
@@ -297,7 +295,7 @@ pub struct ClaimsFields {
 pub struct ScopeClaims {
     issuer: Issuer,
     audience: MotifId,
-    call: Option<NamedCall>,
+    call: NamedCall,
     subject: Subject,
     grant: GrantId,
     scopes: ScopeSet,
@@ -344,9 +342,9 @@ impl ScopeClaims {
         if let Some(outside) = scopes.iter().find(|s| s.motif() != &audience) {
             return Err(CounterpointError::ScopeOutsideAudience(outside.clone()));
         }
-        if let Some(named) = call.as_ref().filter(|c| c.tool.motif() != &audience) {
+        if call.tool.motif() != &audience {
             return Err(CounterpointError::ToolOutsideMotif {
-                tool: named.tool.clone(),
+                tool: call.tool,
                 motif: audience,
             });
         }
@@ -373,23 +371,6 @@ impl ScopeClaims {
         Ok(claims)
     }
 
-    /// These claims for one call: every other field the same, and every rule
-    /// of [`ScopeClaims::new`] again.
-    pub(crate) fn naming(&self, call: NamedCall) -> Result<Self, CounterpointError> {
-        let c = self.clone();
-        Self::new(ClaimsFields {
-            issuer: c.issuer,
-            audience: c.audience,
-            call: Some(call),
-            subject: c.subject,
-            grant: c.grant,
-            scopes: c.scopes,
-            issued_at: c.issued_at,
-            expires_at: c.expires_at,
-            request: c.request,
-        })
-    }
-
     /// Who issued the claims.
     pub fn issuer(&self) -> &Issuer {
         &self.issuer
@@ -400,9 +381,9 @@ impl ScopeClaims {
         &self.audience
     }
 
-    /// The one call the claims are for; `None` when they name none.
-    pub fn call(&self) -> Option<&NamedCall> {
-        self.call.as_ref()
+    /// The one call the claims are for.
+    pub fn call(&self) -> &NamedCall {
+        &self.call
     }
 
     /// Who the call is for: a verified Subject or the chat Subject (D-198).
@@ -471,9 +452,8 @@ pub(crate) struct RawScopeClaims {
     /// The Motif the claims are meant for.
     #[schemars(with = "MotifId")]
     audience: String,
-    /// The one call the claims are for; absent when they name none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    call: Option<RawNamedCall>,
+    /// The one call the claims are for.
+    call: RawNamedCall,
     /// When the claims expire; refused at and after this time.
     #[schemars(with = "UnixSeconds")]
     expires_at: u64,
@@ -501,10 +481,10 @@ impl From<&ScopeClaims> for RawScopeClaims {
     fn from(c: &ScopeClaims) -> Self {
         Self {
             audience: c.audience.as_str().to_owned(),
-            call: c.call.as_ref().map(|call| RawNamedCall {
-                sha256: call.sha256.as_str().to_owned(),
-                tool: call.tool.as_str().to_owned(),
-            }),
+            call: RawNamedCall {
+                sha256: c.call.sha256.as_str().to_owned(),
+                tool: c.call.tool.as_str().to_owned(),
+            },
             expires_at: c.expires_at.0,
             grant: c.grant.as_str().to_owned(),
             issued_at: c.issued_at.0,
@@ -528,15 +508,10 @@ impl TryFrom<RawScopeClaims> for ScopeClaims {
         Self::new(ClaimsFields {
             issuer: Issuer::try_from(raw.issuer)?,
             audience: MotifId::try_from(raw.audience)?,
-            call: raw
-                .call
-                .map(|call| {
-                    Ok::<_, CounterpointError>(NamedCall {
-                        sha256: CallDigest::try_from(call.sha256)?,
-                        tool: ToolName::try_from(call.tool)?,
-                    })
-                })
-                .transpose()?,
+            call: NamedCall {
+                sha256: CallDigest::try_from(raw.call.sha256)?,
+                tool: ToolName::try_from(raw.call.tool)?,
+            },
             subject: Subject::try_from(raw.subject)?,
             grant: GrantId::try_from(raw.grant)?,
             scopes: ScopeSet::try_from(raw.scopes)?,
