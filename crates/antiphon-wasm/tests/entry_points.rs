@@ -464,7 +464,7 @@ mod security {
                     let strings = params
                         .split(',')
                         .map(str::trim)
-                        .filter(|p| p.ends_with("&str") || p.ends_with("String"))
+                        .filter(|p| p.ends_with("&str") || p.contains("String"))
                         .map(|p| p.split(':').next().unwrap().trim().to_owned())
                         .collect();
                     assert!(!params.contains("self"), "{name}: no handles");

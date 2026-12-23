@@ -22,7 +22,7 @@ import {
 } from "@polyphony/counterpoint";
 import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { errorOf, manifestJson, signer, testKeys, value } from "./helpers";
+import { errorOf, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
@@ -153,8 +153,8 @@ describe("security: enumeration (D-196)", () => {
     const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
     const verified = value(await verifyClaims(signed, keys, "fugue", TEST_NOW));
     const manifest = value(parseManifest(FUGUE));
-    expect(errorOf(authorizeCall(manifest, "fugue.edit", verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
-    expect(errorOf(authorizeCall(manifest, "fugue.reply", verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
+    expect(errorOf(authorizeCall(manifest, received("fugue.edit"), verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
+    expect(errorOf(authorizeCall(manifest, received("fugue.reply"), verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
   });
 });
 
@@ -228,7 +228,7 @@ describe("the access policy", () => {
   it("issues claims for a chat call whose subject is chat", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
-    const claims = value(bound.chatClaimsForCall({ issuer: TEST_ISSUER, grant: "grant-1", token_scopes: "antiphon:send fugue:read", request: "req-1" }, "fugue.ask", TEST_NOW));
+    const claims = value(bound.chatClaimsForCall({ issuer: TEST_ISSUER, grant: "grant-1", token_scopes: "antiphon:send fugue:read fugue:respond", request: "req-1" }, "fugue.ask", TEST_NOW));
     expect(claims.subject).toBe("chat");
     expect(claims.scopes).toEqual(["fugue:read"]);
   });

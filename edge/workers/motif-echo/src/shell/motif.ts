@@ -15,6 +15,7 @@
 import {
   CONTRACT_VERSION,
   type ParsedManifest,
+  type ReceivedCall,
   type ToolManifest,
   type ToolResult,
   type VerifiedClaims,
@@ -92,19 +93,19 @@ export function manifestJson<A>(domain: MotifDomain<A>): string {
 
 type Who = { claims: VerifiedClaims | null };
 
-async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
-  if (!callShapeOk(signed, tool, argsJson)) return INVALID;
+async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call: ReceivedCall, now: number, who: Who): Promise<CallAnswer> {
+  if (!callShapeOk(signed, call.tool, call.argsJson)) return INVALID;
   const s = signed as string;
-  const t = tool as string;
+  const t = call.tool as string;
   if (!serves(env.POLYPHONY_ENVIRONMENT)) return refusedFor("environment");
   const config = await configFor(domain, env);
   if (!config.ok) return refusedFor(config.reason);
   const verified = await verifyClaims(s, config.keys, domain.motif, now);
   if (!verified.ok) return claimsRefusal(verified.error);
   who.claims = verified.value;
-  const allowed = authorizeCall(config.manifest, t, verified.value);
+  const allowed = authorizeCall(config.manifest, call, verified.value);
   if (!allowed.ok) return authorizationRefusal(allowed.error);
-  const args = domain.parseArgs(t, argsJson as string);
+  const args = domain.parseArgs(t, call.argsJson as string);
   if (!args.ok) return INVALID;
   return toolAnswer(domain.runTool(args.value));
 }
@@ -116,7 +117,7 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
  * duration_ms. Never the claims, the arguments or a key. An exception is
  * a refusal to the caller and an "error" line with only its class.
  */
-export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown): Promise<string> {
+export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call: ReceivedCall): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = domain.manifest(CONTRACT_VERSION);
@@ -125,7 +126,7 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   let a: CallAnswer;
   let thrown: { readonly e: unknown } | undefined;
   try {
-    a = await answer(domain, env, signed, tool, argsJson, now, who);
+    a = await answer(domain, env, signed, call, now, who);
   } catch (e) {
     a = refusedFor("exception");
     thrown = { e };
@@ -133,7 +134,7 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   const fields = {
     claims: who.claims,
     motif: domain.motif,
-    tool: isListedTool(manifest, tool) ? tool : "unknown",
+    tool: isListedTool(manifest, call.tool) ? call.tool : "unknown",
     reason: a.reason,
     kid: a.kid,
     duration_ms: Date.now() - started,

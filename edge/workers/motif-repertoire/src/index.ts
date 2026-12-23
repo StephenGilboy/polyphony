@@ -22,7 +22,7 @@ export class RepertoireMotif extends WorkerEntrypoint<Env> {
    * Cadence received it (CTR-0010; CAD-0012 passes them through).
    */
   async call(signedClaims: string, tool: string, argsJson: string, metaJson?: string | null, requestState?: string | null, inputResponsesJson?: string | null): Promise<string> {
-    return handleCall(domain, this.env, signedClaims, tool, argsJson, metaJson, requestState, inputResponsesJson);
+    return handleCall(domain, this.env, signedClaims, { tool, argsJson, metaJson, requestState, inputResponsesJson });
   }
 }
 

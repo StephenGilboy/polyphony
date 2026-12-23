@@ -3,6 +3,7 @@ id: FUG-0002
 context: Publishing
 epic: FUG
 title: fugue-wasm and the TS binding the Worker uses
+status: done
 type: domain
 wave: null   # after FUG-0001, FUG-0013, CTR-0003 and MOT-0001
 branch: story/FUG-0002-fugue-wasm

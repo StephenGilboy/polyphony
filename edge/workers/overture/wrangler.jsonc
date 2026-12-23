@@ -1,6 +1,8 @@
 // Overture, the public site (D-80). Its routes are the route table's, on
 // the deploy's host and zone (D-44, D-260); production's are the home page,
-// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007) and /robots.txt (FU-909). Every request runs the Worker
+// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007) and /robots.txt (FU-909). The last route, /*, brings it the rest
+// of the host (D-425): an exact route misses any request with a query string,
+// and a path Overture doesn't own is its 404. Every request runs the Worker
 // first, so its one headers module answers everything, and the assets
 // binding serves only what the Worker asks for (FU-100's assets rule).
 // The site config is deploy config (D-104): local holds a neutral sample;
@@ -28,6 +30,10 @@
 // dev, so local has none and the tests pass a fake AI (D-387, D-13). Local
 // has no CHAT, so `wrangler dev` shows the chat unavailable; the chat's
 // tests bind a sample CHAT and the secrets (test/fixtures/chat.ts).
+//
+// HOME_COPY (OVT-0011, D-402) is a KV namespace of Overture's own, with one
+// key: the last good answer for the home Page. It is a cache of what is
+// public, so nothing backs it up.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-overture-local",
@@ -58,6 +64,7 @@
     { "name": "CHAT_IP_LIMIT", "namespace_id": "7033000", "simple": { "limit": 1000, "period": 60 } },
     { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033001", "simple": { "limit": 1000, "period": 60 } }
   ],
+  "kv_namespaces": [{ "binding": "HOME_COPY", "id": "00000000000040008000000f70011001" }],
   "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-local", "entrypoint": "PublicChat" }],
   "env": {
     "staging": {
@@ -77,7 +84,8 @@
         { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/robots.txt", "zone_name": "{{zone}}" }
+        { "pattern": "{{host}}/robots.txt", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/*", "zone_name": "{{zone}}" }
       ],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
       "vars": {
@@ -105,6 +113,7 @@
         { "name": "CHAT_IP_LIMIT", "namespace_id": "7033002", "simple": { "limit": 1, "period": 60 } },
         { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033003", "simple": { "limit": 1, "period": 60 } }
       ],
+      "kv_namespaces": [{ "binding": "HOME_COPY", "id": "{{overture-kv-id-staging}}" }],
       "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-staging", "entrypoint": "PublicChat" }],
       "ai": { "binding": "AI" }
     },
@@ -123,7 +132,8 @@
         { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/robots.txt", "zone_name": "{{zone}}" }
+        { "pattern": "{{host}}/robots.txt", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/*", "zone_name": "{{zone}}" }
       ],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
       "vars": {
@@ -150,6 +160,7 @@
         { "name": "CHAT_IP_LIMIT", "namespace_id": "7033004", "simple": { "limit": 1, "period": 60 } },
         { "name": "CHAT_SESSION_LIMIT", "namespace_id": "7033005", "simple": { "limit": 1, "period": 60 } }
       ],
+      "kv_namespaces": [{ "binding": "HOME_COPY", "id": "{{overture-kv-id-production}}" }],
       "services": [{ "binding": "PUBLIC_CHAT", "service": "polyphony-cadence-production", "entrypoint": "PublicChat" }],
       "ai": { "binding": "AI" }
     }

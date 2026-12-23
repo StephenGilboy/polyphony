@@ -3,6 +3,7 @@ id: PLAT-0016
 context: Platform
 epic: PLAT
 title: The local gate has a time limit and a progress signal, and logs every run
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0016-local-gate-time-limit

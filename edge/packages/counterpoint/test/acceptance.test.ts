@@ -15,7 +15,7 @@ import {
 } from "@polyphony/counterpoint";
 import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { ECHO, errorOf, keyEntry, manifestJson, signer, testKeys, value } from "./helpers";
+import { ECHO, errorOf, keyEntry, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 const TONIC = manifestJson("tonic", [["tonic.ask", "tonic:read"]]);
 
@@ -88,10 +88,10 @@ describe("Bound Motifs at the Gateway", () => {
     expect(["echo.say", "echo.write", "tonic.ask", "tonic.look"].map((t) => value(bound.route(t)).may_write)).toEqual([false, true, true, false]);
   });
 
-  it("issue claims for a call by Tool name, never with another Motif's Scopes", () => {
+  it("issue claims for a call by Tool name, with only the Scope the Tool requires", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
-    const claims = value(bound.claimsForCall(ctx("echo:read tonic:read"), "echo.say", TEST_NOW));
+    const claims = value(bound.claimsForCall(ctx("echo:read echo:write tonic:read"), "echo.say", TEST_NOW));
     expect(claims.audience).toBe("echo");
     expect(claims.scopes).toEqual(["echo:read"]);
     expect(claims.issued_at).toBe(TEST_NOW);
@@ -114,7 +114,7 @@ describe("signing and verifying claims with Web Crypto", () => {
     expect(signed.startsWith("scope-claims-v1.test-1.")).toBe(true);
     const verified = value(await verifyClaims(signed, keys, "echo", TEST_NOW + 1));
     expect(verified.claims).toEqual(claims);
-    expect(value(authorizeCall(value(parseManifest(ECHO)), "echo.say", verified))).toBeNull();
+    expect(value(authorizeCall(value(parseManifest(ECHO)), received("echo.say"), verified))).toBeNull();
   });
 
   it("uses non-extractable Ed25519 CryptoKeys", async () => {

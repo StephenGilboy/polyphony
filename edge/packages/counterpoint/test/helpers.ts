@@ -2,6 +2,7 @@
 // verifying key set and signers, and a Motif manifest.
 import {
   CONTRACT_VERSION,
+  type ReceivedCall,
   type Result,
   type Signer,
   type VerifyingKeys,
@@ -92,8 +93,9 @@ export function reachable(root: unknown): unknown[] {
     return pairs.get(v);
   };
   for (let round = 0; queue.length > 0 && round < 4; round++) {
-    while (queue.length > 0) {
-      const v = queue.shift();
+    // By index: shift() moves the rest of the queue each time, and it holds tens of thousands (FU-953).
+    for (let i = 0; i < queue.length; i++) {
+      const v = queue[i];
       if (v === null || (typeof v !== "object" && typeof v !== "function") || seen.has(v) || BUILTIN_PROTOTYPES.has(v)) continue;
       seen.add(v);
       for (const key of Reflect.ownKeys(v)) {
@@ -122,9 +124,12 @@ export function reachable(root: unknown): unknown[] {
         }
       }
     }
+    queue.length = 0;
     // Every reached function, called with each reached object as its argument
     // and as its receiver: a static such as `constructor.state(keys)` that
-    // hands back private state shows up here.
+    // hands back private state shows up here. The last round's results are
+    // dropped, but its calls still count: one can put a raw handle on an object
+    // that another root shows (FU-953).
     const values = [...seen];
     for (const f of values) {
       if (typeof f !== "function") continue;
@@ -165,4 +170,9 @@ export function constructorsReachable(...roots: unknown[]): Function[] {
     if (typeof c === "function") out.add(c);
   }
   return [...out];
+}
+
+/** A call as a Motif hands it to authorizeCall; a text left out is absent. */
+export function received(tool: unknown, argsJson: unknown = "{}", metaJson?: unknown, requestState?: unknown, inputResponsesJson?: unknown): ReceivedCall {
+  return { tool, argsJson, metaJson, requestState, inputResponsesJson };
 }

@@ -42,10 +42,13 @@ pub const MAX_SHELF_NAME_CHARS: usize = 40;
 /// An Evidence link, in bytes.
 pub const MAX_URL_BYTES: usize = 2_048;
 
-/// Themes in the Owner's vocabulary (config).
+/// Starting Themes, and security Themes, in config.
 pub const MAX_VOCABULARY: usize = 64;
 /// One Theme's name.
 pub const MAX_THEME_CHARS: usize = 40;
+/// The most words in a Theme the config doesn't name (D-401), so a Theme
+/// can't be a list of search words.
+pub const MAX_NEW_THEME_WORDS: usize = 3;
 /// The most Themes in use one call takes (D-401): the Worker's query stops
 /// there, most used first. Past it a rarely used Theme is left off the list.
 pub const MAX_USED_THEMES: usize = 512;
@@ -81,8 +84,9 @@ pub const MAX_IMPORT_BATCH: i64 = 50;
 /// The longest an Approval request (one form's requestState) may stay
 /// open, in minutes (REP-0005 PR 3; MCP's "short expiry").
 pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
-/// The most Proposals one Approval form holds (REP-0005: "up to ten").
-pub const MAX_FORM_PROPOSALS: usize = 10;
+/// The most Proposals one Approval form holds: one, so the few lines a
+/// client may show are about it alone (FU-895; D-345 allows up to ten).
+pub const MAX_FORM_PROPOSALS: usize = 1;
 /// The most likely duplicates shown beside one Proposal (REP-0005).
 pub const MAX_LIKELY_DUPLICATES: usize = 3;
 /// How much of two Lessons' telling words must be shared before one is

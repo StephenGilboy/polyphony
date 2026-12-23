@@ -3,6 +3,7 @@ id: MUI-0001
 context: Motif
 epic: MUI
 title: The view bridge and Echo's view, the template for every Motif view
+status: parked
 type: edge
 wave: null   # parked (D-434); after CAD-0009 and MOT-0001
 branch: story/MUI-0001-view-bridge

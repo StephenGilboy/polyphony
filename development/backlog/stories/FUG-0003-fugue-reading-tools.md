@@ -3,6 +3,7 @@ id: FUG-0003
 context: Publishing
 epic: FUG
 title: Fugue Worker - reading Tools over signed Post versions and the Post index
+status: done
 type: edge
 wave: null   # after FUG-0002 and MOT-0001
 branch: story/FUG-0003-reading-tools

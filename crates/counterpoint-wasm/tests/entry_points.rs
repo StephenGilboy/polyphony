@@ -14,10 +14,11 @@ mod entry_points {
         MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
-        grant_scopes, grantable_scopes, is_owner, last_used_due, last_used_interval_secs, limits,
-        motif_for_binding, normalise_email, public_scopes, resolve_view, signing_input, split,
-        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
+        Bound, Keys, Manifest, assemble, call_digest, chat_model_scopes, check_held_scopes,
+        check_ui_resource, grant_scopes, grantable_scopes, is_owner, last_used_due,
+        last_used_interval_secs, limits, motif_for_binding, normalise_email, public_scopes,
+        resolve_view, signing_input, split, split_scope_request, subject_id_from_digest,
+        view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -132,12 +133,13 @@ mod entry_points {
                 bound.visible_tools(&s),
                 bound.route(&s),
                 bound.claims_for_call(&s, &s, n),
+                call_digest(&s, Some(s.clone()), None, Some(s.clone())),
                 signing_input(&s, &s),
                 assemble(&s, &s, s.as_bytes()),
                 split(&s),
                 Keys::new(&s, &s).status(),
                 keys.check_signed_payload(&s, &s, n),
-                keys.authorize(&s, &s, n, &manifest, &s),
+                keys.authorize(&s, &s, n, &manifest, &s, None),
                 bound.chat_claims_for_call(&s, &s, n),
                 grantable_scopes(&s, Some(s.clone())),
                 grant_scopes(&s, &s, Some(s.clone())),
@@ -297,13 +299,13 @@ mod entry_points {
             &claims("echo", &["echo:read"], NOW, NOW + 30.0),
         );
         assert_eq!(
-            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say")),
+            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", None)),
             Value::Null
         );
         // D-196: echo:write is not Public, so the answer is UnknownTool,
         // as for a Tool the manifest doesn't list.
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write")),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write", None)),
             json!({"type": "UnknownTool", "detail": "echo.write"})
         );
         let fugue = Manifest::new(&manifest_json(
@@ -319,21 +321,21 @@ mod entry_points {
             &claims("fugue", &["fugue:read"], NOW, NOW + 30.0),
         );
         assert_eq!(
-            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply")),
+            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", None)),
             json!({"type": "ScopeNotGranted", "detail": "fugue:respond"})
         );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask")),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", None)),
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
         );
         // authorize re-runs every post-signature check with the time it is given.
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say")),
+            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say", None)),
             "Expired"
         );
         let bad = Manifest::new("{");
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say")),
+            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", None)),
             "MalformedManifest"
         );
     }
@@ -432,6 +434,7 @@ mod entry_points {
                 "max_ui_resource_bytes": MAX_UI_RESOURCE_BYTES,
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
+                "max_call_text_bytes": counterpoint::MAX_CALL_TEXT_BYTES,
                 "max_page_blocks_bytes": counterpoint::MAX_PAGE_BLOCKS_BYTES,
                 "max_panel_answer_bytes": counterpoint::PanelVocabulary::shipped().unwrap().max_answer_bytes(),
                 "contract_version": CONTRACT_VERSION.to_string(),
@@ -533,12 +536,13 @@ mod entry_points {
             json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"})
                 .to_string()
         };
-        let c = ok(&bound.claims_for_call(&ctx("echo:read tonic:read"), "echo.say", NOW));
+        let c =
+            ok(&bound.claims_for_call(&ctx("echo:read echo:write tonic:read"), "echo.say", NOW));
         assert_eq!(c["audience"], json!("echo"));
         assert_eq!(
             c["scopes"],
             json!(["echo:read"]),
-            "never another Motif's Scopes"
+            "only the Scope the Tool requires (D-409)"
         );
         assert_eq!(c["issued_at"], json!(NOW as u64));
         assert_eq!(c["expires_at"], json!(NOW as u64 + 30));

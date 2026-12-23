@@ -3,6 +3,7 @@ id: FER-0010
 context: Access
 epic: FER
 title: Visitor data retention and Forget me
+status: done
 type: security
 wave: null   # after FER-0002 and FER-0005
 branch: story/FER-0010-retention

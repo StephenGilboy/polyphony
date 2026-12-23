@@ -22,6 +22,9 @@ export interface PageLine {
   readonly duration_ms: number;
 }
 
+/** What went wrong with a Copy after the response, in fixed words. */
+export type CopyFault = "store" | "remove" | "home_store" | "home_remove";
+
 export type PageLog = (outcome: PageOutcome, line: PageLine) => void;
 
 /** What every composed page is asked and served under. */
@@ -52,6 +55,9 @@ export interface ServedPage {
 /** A log reason holds at most 128 characters, so a page names its first few. */
 const MAX_REASONS = 3;
 
+/** The longest wait, after the response, for the Copies already kept. */
+const KEPT_LOOKUP_MS = 1_000;
+
 /** This isolate's Resting table: made once, since a deploy's times don't change. */
 let isolateResting: RestingKeys | undefined;
 
@@ -68,8 +74,10 @@ export interface Visit {
   readonly readLeft: () => number;
   /** The Copies of `keys`, as far as they are found in the time all the page's lookups share. */
   readonly find: (keys: Iterable<string>) => Promise<Map<string, Copy>>;
-  /** Stores and removes Copies, telling the log which of the two failed: never why, or for which key. */
-  readonly change: (store: ReadonlyMap<string, unknown>, remove: readonly string[]) => Promise<void>;
+  /** Stores and removes the Copies of a read asked for at `askedMs` (milliseconds), which dates them: one from a read asked for later stays. Tells the log which of the two failed: never why, or for which key. */
+  readonly change: (store: ReadonlyMap<string, unknown>, remove: readonly string[], askedMs: number) => Promise<void>;
+  /** Says in the log that a Copy couldn't be changed. */
+  readonly copyFailed: (what: CopyFault) => void;
   /** Work for after the response. */
   readonly later: (work: Promise<void>) => void;
   /** The page as a Response's parts, with its line in the log. `reason` says what it lacks as a whole, instead of each Panel's own. */
@@ -87,6 +95,7 @@ export function openVisit(publicChat: unknown, asked: Asked, log: PageLog, deps:
   let status = 200;
   const line = (reason: string | null): PageLine => ({ request_id: requestId, reason, status, duration_ms: now() - startedMs });
   const left = () => until(pages.pageDeadlineMs);
+  const copyFailed = (what: CopyFault) => log("page_copy_failed", line(what));
 
   return {
     publicChat,
@@ -102,14 +111,20 @@ export function openVisit(publicChat: unknown, asked: Asked, log: PageLog, deps:
       lookupMs = Math.max(0, lookupMs - (now() - from));
       return found;
     },
-    async change(put, remove) {
-      const madeAt = Math.floor(now() / 1000);
-      const failed = (what: "store" | "remove") => log("page_copy_failed", line(what));
+    async change(put, remove, askedMs) {
+      const madeAt = Math.floor(askedMs / 1000);
+      const kept = put.size === 0 ? new Map<string, Copy>() : await store.find(put.keys(), KEPT_LOOKUP_MS);
+      // One dated ahead is no Copy, so it is no reason to keep it.
+      const newer = (key: string) => {
+        const at = kept.get(key)?.madeAt ?? 0;
+        return at > madeAt && at * 1000 <= now();
+      };
       await Promise.all([
-        ...[...put].map(([key, value]) => store.put(key, { madeAt, value }).catch(() => failed("store"))),
-        ...remove.map((key) => store.remove(key).catch(() => failed("remove"))),
+        ...[...put].filter(([key]) => !newer(key)).map(([key, value]) => store.put(key, { madeAt, value }).catch(() => copyFailed("store"))),
+        ...remove.map((key) => store.remove(key).catch(() => copyFailed("remove"))),
       ]);
     },
+    copyFailed,
     later: (work) => deps.waitUntil?.(work),
     serve(page, reason, homeSource) {
       status = page.status;

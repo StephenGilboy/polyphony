@@ -108,8 +108,8 @@ export type FitHint = {
 } & FitHint1;
 /**
  * A Priority a suggestion, a Fit hint or a Category's default may name: Low
- * to Urgent. Spam is never suggested; it comes only from the spam flag or a
- * Blocked sender.
+ * to Urgent. Spam is never suggested; it comes only from the spam flag, a
+ * Blocked sender or the Owner's Correction.
  */
 export type SuggestedPriority = "low" | "normal" | "high" | "urgent";
 export type FitHint1 =

@@ -3,6 +3,7 @@ id: CTR-0002
 context: Contract
 epic: CTR
 title: Scope claims, Ed25519 signing and verification
+status: done
 type: security
 wave: 3
 branch: claude/project-thread-z21whi-ctr-0002

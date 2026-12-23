@@ -68,7 +68,7 @@ export async function mailOwner(env: Readonly<Record<string, unknown>>, f: Pick<
   }
 }
 
-const sendNow = (a: OwnerAlert, facts: AlertFacts): Promise<boolean> => mailOwner(a.env, a.f, (to, from) => ownerAlertMail({ to, from, siteName: a.siteName, facts }));
+const sendNow = (a: OwnerAlert, facts: AlertFacts): Promise<boolean> => mailOwner(a.env, a.f, (to, from) => ownerAlertMail({ to, from, siteName: a.siteName, environment: a.f.environment, facts }));
 
 /** Whether an earlier lockout was entered in the failure window (this one's owner_grant_denied is already written). A failed read says no, so the Owner hears. */
 async function lockedThisHourAlready(a: OwnerAlert): Promise<boolean> {

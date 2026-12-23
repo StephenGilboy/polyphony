@@ -190,7 +190,7 @@
           "$ref": "#/$defs/LessonId"
         },
         "message": {
-          "description": "[`WIDEN_FRAMING`] first, then the Lesson's exact text under the new\nAudience.",
+          "description": "Who may read it now and after, the title and where to read it all in\nthe first three lines, then [`WIDEN_FRAMING`] and the Lesson's exact\ntext under the new Audience.",
           "type": "string"
         },
         "record_sha256": {

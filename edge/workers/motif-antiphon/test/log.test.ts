@@ -106,7 +106,7 @@ describe("security: redaction (D-99, FU-098)", () => {
     await note(run("antiphon.send", MESSAGE, { scopes: ["antiphon:read"] }));
     await note(run(`antiphon.${NAME}`, MESSAGE));
     // An internal error: a stored Vocabulary antiphon-core refuses, holding the markers.
-    await DB.prepare("UPDATE vocabulary SET body = ? WHERE id = 1").bind(JSON.stringify({ categories: [{ id: REPLY, label: NAME, closing: REQUEST }] })).run();
+    await DB.prepare("UPDATE vocabulary_versions SET body = ? WHERE revision = 1").bind(JSON.stringify({ categories: [{ id: REPLY, label: NAME, closing: REQUEST }] })).run();
     await note(run("antiphon.intake", MESSAGE));
     // No Vocabulary.
     await reset(null);

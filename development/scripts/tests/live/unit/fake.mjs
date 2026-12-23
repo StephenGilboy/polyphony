@@ -343,11 +343,13 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
     }
-    return html(404);
+    return html(404, overture); // D-425: every other path is Overture's 404
   }
 
   async function production(url, init, h) {
     if (m("cadence-on-production") && url.pathname.startsWith("/mcp")) return cadence(url, init, h);
+    // FU-640: production's Cadence reads a bearer and takes no token of staging's.
+    if (url.pathname === "/mcp" && h.authorization !== undefined) return json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer error="invalid_token"' });
     if (productionWorkers && url.pathname.startsWith("/mcp")) return m("production-5xx") ? html(502) : json(405, { error: "method_not_allowed" }, { allow: "POST" });
     return html(404);
   }

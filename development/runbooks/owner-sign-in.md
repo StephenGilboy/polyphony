@@ -27,7 +27,7 @@ Repertoire is on staging and, since REP-0010, on production. Its Public scopes a
 "oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
 ```
 
-Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation), and claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
+Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation). Claude Code shows only the form's first three lines, so read the whole text first, in the answer of `repertoire.proposal` (or `repertoire.read` before widening). claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
 
 ## Reconnecting when a new Scope goes live
 

@@ -3,6 +3,7 @@ id: CTR-0009
 context: Contract
 epic: CTR
 title: Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome
+status: done
 type: domain
 wave: null   # after CTR-0007 (merged) and D-379 on main
 branch: story/CTR-0009-panel-rules

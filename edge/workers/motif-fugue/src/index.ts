@@ -116,9 +116,13 @@ export class FugueMotif extends WorkerEntrypoint<Env> {
     return manifestJson(domain);
   }
 
-  /** Calls a Tool with signed Scope claims; a ToolResult as JSON text. */
-  async call(signedClaims: string, tool: string, argsJson: string): Promise<string> {
-    return handleCall(domain, this.env, signedClaims, tool, argsJson);
+  /**
+   * Calls a Tool with signed Scope claims; a ToolResult as JSON text. The
+   * last three values are read by no Tool here: they are passed on because
+   * the claims cover them (D-409).
+   */
+  async call(signedClaims: string, tool: string, argsJson: string, metaJson?: string | null, requestState?: string | null, inputResponsesJson?: string | null): Promise<string> {
+    return handleCall(domain, this.env, signedClaims, { tool, argsJson, metaJson, requestState, inputResponsesJson });
   }
 }
 

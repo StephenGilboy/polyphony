@@ -22,7 +22,7 @@ Stephen's human steps are exactly: create the agents' GitHub account and its tok
      "variables": {
        "staging": { "POLYPHONY_STAGING_HOST": "...", "POLYPHONY_STAGING_ZONE": "...", "POLYPHONY_PRODUCTION_HOST": "...", "POLYPHONY_PRODUCTION_ZONE": "...", "POLYPHONY_OWNER_DISPLAY_NAME": "...", "POLYPHONY_SITE_NAME": "...", "POLYPHONY_LICENCE_HOLDER": "...", "POLYPHONY_CONTENT_LICENCE": "...", "POLYPHONY_LICENCE_REQUEST_POINTER": "..." },
        "production": { "...": "the same nine" },
-       "staging-live": { "POLYPHONY_STAGING_HOST": "..." },
+       "staging-live": { "POLYPHONY_STAGING_HOST": "...", "POLYPHONY_PRODUCTION_HOST": "..." },
        "production-plan": { "the four host and zone variables": "..." },
        "drift": { "the four host and zone variables": "..." },
        "repo": { "POLYPHONY_UPSTREAM_OWNER_NAMES": "...", "POLYPHONY_AGENT_LOGIN": "the agents' login" }

@@ -12,9 +12,10 @@ import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_gr
 import type { D1Database, D1PreparedStatement } from "../../src/shell/storage/d1.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, pressAfterTheGate, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, pressAfterTheGate, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 const press = () => db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('on', 'web')").run();
 const clear = () => db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('off', 'web')").run();

@@ -56,7 +56,7 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p === "/chat/session" && wrong === "chat-cloudflare-cookie") return json(403, { error: "human" }, { "set-cookie": "__cf_bm=fixture; Path=/; Secure; HttpOnly", ...nosniff });
     if (p === "/chat/session" && wrong === "chat-dummy-cookie") return json(403, { error: "human" }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff });
     if (p === "/chat/session") return wrong === "chat-dummy-accepted" ? json(200, { ok: true }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff }) : json(403, { error: "human" }, nosniff);
-    return text(522); // the proxied record's discard origin
+    return text(404, "text/plain; charset=utf-8"); // D-425: every other path is Overture's 404
   };
   return { fetch, seen };
 }
@@ -154,7 +154,7 @@ test("given a host that doesn't answer, a check fails in fixed words rather than
   }
 });
 
-test("given production as launched, every production route scenario passes: each deployed Worker's production rows answer (the chat's too, OVT-0007), and Overture's staging row /connect is not asked", async () => {
+test("given production as launched, every production route scenario passes: each deployed Worker's production rows answer (the chat's too, OVT-0007), and Overture's staging-only rows are asked only to see its 404 (D-425)", async () => {
   const w = production();
   const ctx = { ...ctxOf(w), components: { deployed: ALL, stagingOnly: ["motif-echo", "mail-capture"], held: ["motif-fugue"] } };
   for (const s of routes.filter((x) => x.environments.includes("production"))) {
@@ -162,7 +162,10 @@ test("given production as launched, every production route scenario passes: each
     assert.equal(r.ok, true, `${s.id}: ${r.detail}`);
   }
   for (const path of ["/", "/index.md", "/privacy", "/robots.txt", "/connect/assets", "/chat", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
-  for (const path of ["/connect"]) assert.ok(!w.seen.some((x) => x.path === path), path);
+  for (const path of ["/connect", "/llms.txt"]) assert.equal(w.seen.filter((x) => x.path === path).length, 1, path);
+  const served = { ...w, fetch: async (url, init) => (new URL(url).pathname === "/llms.txt" ? new Response("page", { status: 200, headers: { "x-content-type-options": "nosniff" } }) : w.fetch(url, init)) };
+  const r = await routes.find((x) => x.id === "routes.production-overture-outside-exact").run({ ...ctxOf(served), components: ctx.components });
+  assert.equal(r.ok, false, "a staging-only page served on production fails");
   for (const s of w.seen) assert.ok(!Object.keys(s.headers ?? {}).some((h) => /^cf-access/i.test(h)), s.path);
 });
 

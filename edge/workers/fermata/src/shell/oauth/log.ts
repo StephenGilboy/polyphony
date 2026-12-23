@@ -8,6 +8,7 @@ export const PROBLEMS = [
   "startup_refused",
   "pages_unconfigured",
   "sign_in_unconfigured",
+  "authority_check_failed",
   "authority_end_read_failed",
   "authorize_locked",
   "lockdown_read_failed",
@@ -29,6 +30,7 @@ export const PROBLEMS = [
   "grants_session_failed",
   "grants_session_read_failed",
   "grants_sign_out_failed",
+  "last_used_record_failed",
   "link_consume_failed",
   "link_read_failed",
   "link_state_failed",
@@ -42,6 +44,7 @@ export const PROBLEMS = [
   "owner_grant_read_failed",
   "owner_grant_release_failed",
   "owner_grant_locked",
+  "refresh_grant_read_failed",
   "refresh_record_failed",
   "refresh_retire_failed",
   "refresh_reuse_check_failed",
@@ -50,6 +53,7 @@ export const PROBLEMS = [
   "sign_in_mail_failed",
   "sign_in_store_failed",
   "subject_record_failed",
+  "token_request_failed",
 ] as const;
 
 /** Lines for what Fermata refused or did on purpose. */

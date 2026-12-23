@@ -32,7 +32,9 @@ pub struct ContractVersion {
 /// adds nothing to the manifest and that an older peer already fails
 /// closed on is a patch. 0.2.1 (CTR-0010) added the `input_required` Tool
 /// result: an older Cadence answers it with the generic failure, and an
-/// older Motif never sends it.
+/// older Motif never sends it. 0.2.2 (CTR-0011) says a Motif reads claims
+/// that name their call: Cadence signs them only for a Motif that declares
+/// it, since an older one refuses the field.
 pub const CONTRACT_VERSION: ContractVersion = ContractVersion {
     major: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MAJOR"))),
     minor: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MINOR"))),

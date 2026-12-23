@@ -4,7 +4,7 @@
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { MAX_CHARS, makeAuditEntry } from "../../src/domain/audit/audit.ts";
 import { MAX_TOKEN_REQUEST_BYTES } from "../../src/domain/oauth/index.ts";
 import { LIVE_TONIC_ONLY, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
@@ -276,7 +276,7 @@ describe("security: Client labels", () => {
     expect((await auditFor(grantOf(tokens.access_token)))[0]?.["client_name"]).toBe("<script>alert(1)</script>");
   });
 
-  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined]])(
+  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined], ["only spaces", "\u00a0 \u3000"], ["only characters drawn as nothing", "\u2800\u{1d159}"], ["only an object replacement character and spaces", " \ufffc\u3000"], ["on two lines", "Fixture Client\u2028Checked"]])(
     "given a client name that is %s, then it is refused before sign-in, locally, echoing nothing",
     async (_why, name) => {
       const f = fermataFor();
@@ -295,6 +295,44 @@ describe("security: Client labels", () => {
       expect(calls(f)).toEqual([]);
     },
   );
+});
+
+describe("security: apps that already have a blank name", () => {
+  /** Renames a registered client in the library's own record, as if it had registered before the rule. */
+  async function rename(f: ReturnType<typeof fermataFor>, clientId: string, name: string) {
+    const record = JSON.parse(String(await f.kv.get(`client:${clientId}`))) as Record<string, unknown>;
+    expect(record["clientName"]).toBe("Fixture Client");
+    await f.kv.put(`client:${clientId}`, JSON.stringify({ ...record, clientName: name }));
+  }
+
+  it("given one with a Grant, when it refreshes, then it keeps working, and when it asks for access again, then it is refused before sign-in", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    await rename(f, clientId, " \u2800 ");
+    expect((await f.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(200);
+    const before = calls(f).length;
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge: (await pkce()).challenge });
+    expect(r.status).toBe(400);
+    expect(r.headers.get("location")).toBeNull();
+    expect(calls(f)).toHaveLength(before);
+  });
+
+  it.each(["\u2800", "\ufffc", "Fixture\u2029Client"])("given a Client ID Metadata Document whose name is blank or on two lines (%j), then it is refused before sign-in", async (name) => {
+    const id = "https://client.example.test/blank.json";
+    stubCimd({ [id]: () => cimdDoc(id, { client_name: name }) });
+    const f = fermataFor();
+    const r = await f.client.authorize({ clientId: id, redirectUri: TEST_REDIRECT_URI, challenge: (await pkce()).challenge });
+    expect(r.status).toBe(400);
+    expect(calls(f)).toEqual([]);
+  });
+
+  it("given a Grant recorded under a blank name, or one on two lines, then the Audit log still takes the entry that ends it", () => {
+    const entry = { event: "revoked", subjectId: identityOf("staging").ownerSubjectId, grantId: "grant-1", client: { id: "client-1", name: " " }, scopes: "echo:read" };
+    expect(makeAuditEntry(entry).ok).toBe(true);
+    expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "\ufffc" } }).ok).toBe(true);
+    expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "Fixture\u2028Client" } }).ok).toBe(true);
+  });
 });
 
 describe("security: exact redirect URIs", () => {
@@ -411,12 +449,76 @@ describe("security: the TokenAuthority has no route", () => {
     expect(await rows("last_used")).toEqual([]);
   });
 
-  it("given the TokenAuthority's Audit read fails, then the token is refused (fail closed)", async () => {
+  // FU-880: a check that couldn't be made never passes, and never says the token is bad.
+  describe("given a live token and a TokenAuthority that can't check it", () => {
+    const signedIn = async () => {
+      const f = fermataFor();
+      const { tokens } = await f.client.signInAndRedeem(await registered(f));
+      return { f, access: tokens.access_token };
+    };
+    const down = () => {
+      throw new Error("store down");
+    };
+
+    it("when its Audit read fails, then it answers unavailable: no pass (fail closed) and no refusal", async () => {
+      const { f, access } = await signedIn();
+      f.env["DB"] = { prepare: down, batch: () => Promise.reject(new Error("d1 down")) };
+      expect(await f.authority().validateToken(access)).toEqual({ ok: false, unavailable: true });
+    });
+
+    it("when the token store fails, then it answers unavailable, and works again once the store does", async () => {
+      const { f, access } = await signedIn();
+      const kv = f.env["OAUTH_KV"];
+      f.env["OAUTH_KV"] = { get: () => Promise.reject(new Error("kv down")) };
+      const { result, lines } = await captured(() => f.authority().validateToken(access));
+      expect(result).toEqual({ ok: false, unavailable: true });
+      // One line saying so, with nothing of the token or the store's error in it.
+      expect(lines.map((l) => (JSON.parse(l) as { outcome: string }).outcome)).toEqual(["authority_check_failed"]);
+      expect(lines.join()).not.toMatch(/kv down/);
+      expect(lines.join()).not.toContain(access);
+      f.env["OAUTH_KV"] = kv;
+      expect((await f.authority().validateToken(access)).ok).toBe(true);
+    });
+
+    it("when Fermata refused to start, then it answers unavailable", async () => {
+      const { f, access } = await signedIn();
+      const broken = fermataFor({ over: { OWNER_SUBJECT_ID: "not-a-subject" } });
+      broken.env["OAUTH_KV"] = f.env["OAUTH_KV"];
+      expect(await broken.authority().validateToken(access)).toEqual({ ok: false, unavailable: true });
+    });
+
+    it("when every store is down, then a token no Grant could have is still refused: that needs no store", async () => {
+      const { f } = await signedIn();
+      f.env["DB"] = { prepare: down };
+      f.env["OAUTH_KV"] = { get: down };
+      for (const bad of ["garbage", "", "a:b:c", "x".repeat(513), 42, null]) {
+        expect(await f.authority().validateToken(bad), String(bad)).toEqual({ ok: false });
+      }
+    });
+  });
+});
+
+describe("security: a last-used report that can't be written is seen (CAD-0004, FU-667)", () => {
+  const report = async (over: Record<string, unknown>, grant?: unknown) => {
     const f = fermataFor();
-    const clientId = await registered(f);
-    const { tokens } = await f.client.signInAndRedeem(clientId);
-    f.env["DB"] = { prepare: () => { throw new Error("d1 down"); }, batch: () => Promise.reject(new Error("d1 down")) };
-    expect(await f.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+    const { tokens } = await f.client.signInAndRedeem(await registered(f));
+    const grantId = grantOf(tokens.access_token);
+    Object.assign(f.env, over);
+    const { result, lines } = await captured(() => f.authority().recordLastUsed(grant ?? grantId));
+    expect(lines.join()).not.toContain(grantId);
+    return { result, outcomes: lines.map((l) => (JSON.parse(l) as { outcome: string }).outcome), lines };
+  };
+
+  it("given D1 fails, then it answers false and logs one problem, naming neither the Grant nor D1's error", async () => {
+    const r = await report({ DB: { prepare: () => { throw new Error("d1 down"); } } });
+    expect(r.result).toBe(false);
+    expect(r.outcomes).toEqual(["last_used_record_failed"]);
+    expect(r.lines.join()).not.toContain("d1 down");
+  });
+
+  it("given a report that changes no row for a good reason, then nothing is logged", async () => {
+    expect(await report({}, "no-such-grant")).toMatchObject({ result: false, outcomes: [] });
+    expect(await report({}, 42)).toMatchObject({ result: false, outcomes: [] });
   });
 });
 

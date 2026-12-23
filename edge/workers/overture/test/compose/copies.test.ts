@@ -155,18 +155,40 @@ describe("given a Copy", () => {
     expect(w.reads_made()).toEqual(["nothing"]);
   });
 
-  it("then once stale it shows at once with 'as of', and is refreshed after the response", async () => {
+  it("then past the fresh time its Motif is asked first, and only the new answer shows (D-402)", async () => {
     const w = world();
     await w.ask();
     w.calls.length = 0;
     w.reads["fugue.latest"] = () => answered("post two");
     w.pass(61);
     const p = await w.ask();
+    expect(p.body).toContain("post two");
+    expect(p.body).not.toMatch(/As of|post one/);
+    expect(w.reads_made()).toEqual(["fugue.latest"]);
+    expect(await w.copies()).toEqual({ latest: { madeAt: NOW + 61, value: { lines: ["post two"] } } });
+  });
+
+  it.each(["transport", "limited", "deadline"])("then past the fresh time it shows, marked 'as of', when Cadence says the read failed as %s", async (code) => {
+    const w = world();
+    await w.ask();
+    w.calls.length = 0;
+    w.reads["fugue.latest"] = (refresh) => (refresh ? answered("post two") : failed(code));
+    w.pass(61);
+    const p = await w.ask();
     expect(p.body).toMatch(/As of .*post one/s);
     expect(p.cache).toBe("public, max-age=0, must-revalidate");
-    expect(w.reads_made()).toEqual(["nothing", "refresh fugue.latest"]);
-    expect((await w.ask()).body).toContain("post two");
-    expect(await w.copies()).toEqual({ latest: { madeAt: NOW + 61, value: { lines: ["post two"] } } });
+    // Only a late read is made once more, after the response.
+    expect(w.reads_made()).toEqual(code === "deadline" ? ["fugue.latest", "refresh fugue.latest"] : ["fugue.latest"]);
+    expect(await w.copies()).toEqual({ latest: code === "deadline" ? { madeAt: NOW + 61, value: { lines: ["post two"] } } : { madeAt: NOW, value: { lines: ["post one"] } } });
+  });
+
+  it("then past the fresh time only its own Panel is asked for: one still fresh is not", async () => {
+    const w = world([LATEST, PROFILE]);
+    await w.store.put(LATEST_KEY, { madeAt: NOW - 61, value: { lines: ["old post"] } });
+    await w.store.put(PROFILE_KEY, { madeAt: NOW - 60, value: { lines: ["kept role"] } });
+    const p = await w.ask();
+    expect(p.body).toMatch(/post one.*kept role/s);
+    expect(w.reads_made()).toEqual(["fugue.latest"]);
   });
 
   it("then past the stale limit it isn't one: its Panel is read", async () => {
@@ -179,7 +201,7 @@ describe("given a Copy", () => {
     expect(w.reads_made()).toEqual(["fugue.latest"]);
   });
 
-  it("then a failed refresh changes nothing, and the Copy shows while its key rests", async () => {
+  it("then a failed read changes nothing, and the Copy shows while its key rests", async () => {
     const w = world();
     await w.ask();
     w.reads["fugue.latest"] = () => failed("transport");
@@ -190,20 +212,20 @@ describe("given a Copy", () => {
     expect((await w.ask()).body).toMatch(/As of .*post one/s);
     expect(w.reads_made()).toEqual(["nothing"]);
     w.pass(1);
-    await w.ask();
-    expect(w.reads_made()).toEqual(["nothing", "refresh fugue.latest"]);
+    expect((await w.ask()).body).toMatch(/As of .*post one/s);
+    expect(w.reads_made()).toEqual(["fugue.latest"]);
     expect(await w.copies()).toMatchObject({ latest: { madeAt: NOW } });
   });
 
   it.each<[string, Got]>([
     ["withdrawn", { read: { type: "refused" }, code: "not_found" }],
     ["refused by its Motif", { read: { type: "opaque" }, code: "opaque" }],
-  ])("then a refresh that finds it %s removes it", async (_, got) => {
+  ])("then a read that finds it %s removes it, and the visitor who asked doesn't see it", async (_, got) => {
     const w = world();
     await w.ask();
     w.reads["fugue.latest"] = () => got;
     w.pass(100);
-    await w.ask();
+    expect((await w.ask()).body).not.toContain("post one");
     expect(await w.copies()).toEqual({});
     expect(w.resting.rests(LATEST_KEY, w.ms)).toBe(false);
   });
@@ -220,7 +242,7 @@ describe("given a Copy", () => {
   });
 });
 
-describe("security: given the Owner's stop switches and a fresh Copy", () => {
+describe.each([["fresh", 0], ["stale", 100]])("security: given the Owner's stop switches and a %s Copy", (_age, secs) => {
   it.each<[string, (w: ReturnType<typeof world>) => void, string]>([
     ["Lockdown on", (w) => (w.lockdown = "on"), "Paused by the owner"],
     ["Lockdown unknown", (w) => (w.lockdown = "unknown"), LINE],
@@ -232,6 +254,9 @@ describe("security: given the Owner's stop switches and a fresh Copy", () => {
     const w = world();
     await w.ask();
     const before = await w.copies();
+    w.pass(secs);
+    // A read that fails would let a stale Copy show, were the page not stopped.
+    if (secs > 0) w.reads["fugue.latest"] = () => failed("transport");
     stop(w);
     const p = await w.ask();
     expect(p.body).toContain(says);
@@ -249,7 +274,7 @@ describe("security: given the Owner's stop switches and a fresh Copy", () => {
     w.cadence = (refresh) => Promise.resolve(new TextEncoder().encode(refresh ? '{"lockdown":"on"}' : ""));
     const real = w.cadence;
     w.cadence = null;
-    w.reads["fugue.latest"] = () => answered("post two");
+    w.reads["fugue.latest"] = () => failed("deadline");
     const read = w.readPage;
     w.readPage = async (text, ms, skip) => {
       if (ms === PAGES.refreshDeadlineMs) w.cadence = real;
@@ -258,6 +283,56 @@ describe("security: given the Owner's stop switches and a fresh Copy", () => {
     await w.ask();
     expect(await w.copies()).toMatchObject({ latest: { madeAt: NOW } });
     expect(w.resting.rests(LATEST_KEY, w.ms)).toBe(true);
+  });
+});
+
+describe("given reads that end out of order (D-402)", () => {
+  /** Serves a page whose read is asked for now and answered `secs` later with `got`. */
+  const slow = async (w: ReturnType<typeof world>, secs: number, got: Got, meanwhile: () => Promise<unknown> = async () => undefined) => {
+    const read = w.readPage;
+    w.readPage = async (text, ms, skip) => {
+      w.readPage = read;
+      w.reads["fugue.latest"] = () => got;
+      const answer = await read(text, ms, skip);
+      w.pass(secs);
+      await meanwhile();
+      return answer;
+    };
+    await w.ask();
+  };
+
+  it("then a Copy is dated from when its read was asked for", async () => {
+    const w = world();
+    await slow(w, 7, answered("slow post"));
+    expect(await w.copies()).toMatchObject({ latest: { madeAt: NOW } });
+  });
+
+  it("then a refresh's is dated from when the refresh was asked for", async () => {
+    const w = world();
+    const read = w.readPage;
+    w.reads["fugue.latest"] = (refresh) => (refresh ? answered("slow post") : failed("deadline"));
+    w.readPage = async (text, ms, skip) => {
+      const answer = await read(text, ms, skip);
+      w.pass(3);
+      return answer;
+    };
+    await w.ask();
+    expect(await w.copies()).toMatchObject({ latest: { madeAt: NOW + 3 } });
+  });
+
+  it("then an older answer never replaces a newer one's Copy", async () => {
+    const w = world();
+    await slow(w, 7, answered("before the edit"), () => w.store.put(LATEST_KEY, { madeAt: NOW + 2, value: { lines: ["after the edit"] } }));
+    expect(await w.copies()).toEqual({ latest: { madeAt: NOW + 2, value: { lines: ["after the edit"] } } });
+  });
+
+  it.each([
+    ["asked for in the same second", NOW],
+    ["dated ahead, which is no Copy", NOW + 1_000],
+  ])("then one %s is replaced", async (_, madeAt) => {
+    const w = world();
+    await slow(w, 7, answered("the answer"), () => w.store.put(LATEST_KEY, { madeAt, value: { lines: ["kept"] } }));
+    expect(await w.copies()).toEqual({ latest: { madeAt: NOW, value: { lines: ["the answer"] } } });
   });
 });
 

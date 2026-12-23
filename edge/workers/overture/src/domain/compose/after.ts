@@ -3,7 +3,7 @@
 // and which rest. Pure but for the Resting table it is given. It looks only
 // at keys of the Page's own Panels, and only at what Cadence's plan kept,
 // so a Panel the Viewer can't see leaves nothing behind.
-import type { Copy, PanelKind, PanelResult } from "./page.ts";
+import type { PanelKind, PanelResult } from "./page.ts";
 import type { Holder, RestingKeys } from "./resting.ts";
 
 /** How one Panel's read ended, for its Copy and its rest. */
@@ -31,14 +31,11 @@ export interface PageRead {
   readonly results: readonly PanelResult[];
   /** The Page's Panels that can have a Copy: each key with its kind. */
   readonly keys: ReadonlyMap<string, PanelKind>;
-  /** The usable Copies this page had. */
-  readonly copies: ReadonlyMap<string, Copy>;
   /** The keys this request took before it read. */
   readonly held: ReadonlySet<string>;
   readonly holder: Holder;
   /** Now, in milliseconds. */
   readonly now: number;
-  readonly copyFreshSecs: number;
 }
 
 export interface AfterRead {
@@ -71,11 +68,9 @@ export function afterRead(page: PageRead, resting: RestingKeys): AfterRead {
         else if (held.has(key)) resting.end(key, holder, true, now);
         else resting.rest(key, now);
         break;
-      case "not_read": {
-        const copy = page.copies.get(key);
-        if (copy !== undefined && Math.floor(now / 1000) - copy.madeAt > page.copyFreshSecs && resting.take(key, holder, now)) refresh.push(key);
+      case "not_read":
+        // Its Copy is fresh, or its key rests: either way there is nothing to do yet.
         break;
-      }
     }
   }
   return { store, remove, refresh };

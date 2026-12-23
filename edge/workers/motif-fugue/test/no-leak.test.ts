@@ -6,6 +6,7 @@ import { parseArgs } from "../src/domain/args.ts";
 import { MOTIF, fugueManifest } from "../src/domain/manifest.ts";
 import { type Env, handleCall } from "../src/shell/motif.ts";
 import { base, fugueWith, reset, signedClaims } from "./fixtures/world.ts";
+import { received } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -47,7 +48,7 @@ describe("security: a request carrying an email and a token", () => {
     const env = { ...base, POLYPHONY_ENVIRONMENT: "staging" } as unknown as Env;
     const runTool = (): Promise<never> => Promise.reject(new RangeError(`${EMAIL} ${TOKEN}`));
     const signed = await signedClaims();
-    const lines = await everyLine(() => handleCall({ motif: MOTIF, manifest: fugueManifest, parseArgs, runTool }, env, signed, "fugue.latest", "{}"));
+    const lines = await everyLine(() => handleCall({ motif: MOTIF, manifest: fugueManifest, parseArgs, runTool }, env, signed, received("fugue.latest", "{}")));
     expect(lines).toHaveLength(1);
     expect(lines[0]?.stream).toBe("error");
     expect(JSON.parse(lines[0]?.text ?? "")).toMatchObject({ outcome: "error", error: "RangeError", reason: "exception", motif: "fugue" });

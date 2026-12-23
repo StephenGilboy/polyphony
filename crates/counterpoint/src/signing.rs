@@ -24,7 +24,9 @@ use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use ed25519_dalek::Signer;
 
 use crate::calls::missing_scope;
-use crate::claims::{Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds, decode_canonical};
+use crate::claims::{
+    CallDigest, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds, decode_canonical,
+};
 use crate::error::CounterpointError;
 use crate::ids::{KeyId, MotifId};
 use crate::manifest::ToolSpec;
@@ -376,9 +378,16 @@ pub fn verify(
 }
 
 /// Whether verified claims let their holder call `tool`: the Tool must belong
-/// to the claims' audience (`WrongAudience`) and the claims must allow its
-/// required Scope exactly: else `ScopeNotGranted` for a Public Scope and
+/// to the claims' audience (`WrongAudience`); claims that name a call must
+/// name this Tool and the digest of what the Motif `received` beside them
+/// (`WrongCall`, D-409); and the claims must allow the Tool's required Scope
+/// exactly: else `ScopeNotGranted` for a Public Scope and
 /// `UnknownTool` for any other, the same answers Cadence gives (D-196).
+///
+/// `received` is [`CallTexts::digest`](crate::CallTexts::digest) of the texts
+/// as they arrived, asked before any of them is parsed, or `None` when they
+/// can't be hashed (not text, or over the limit). Claims that name no call,
+/// the form from before Contract 0.2.2, pass that step whatever it is.
 ///
 /// Only [`VerifiedClaims`] are accepted; claims built in code are not:
 ///
@@ -386,7 +395,7 @@ pub fn verify(
 /// use counterpoint::{authorize_call, ScopeClaims, ToolSpec};
 ///
 /// fn call(tool: &ToolSpec, claims: &ScopeClaims) {
-///     let _ = authorize_call(tool, claims);
+///     let _ = authorize_call(tool, claims, None);
 /// }
 /// ```
 ///
@@ -396,10 +405,14 @@ pub fn verify(
 /// use counterpoint::{authorize_call, ToolSpec, VerifiedClaims};
 ///
 /// fn call(tool: &ToolSpec, claims: &VerifiedClaims) {
-///     let _ = authorize_call(tool, claims);
+///     let _ = authorize_call(tool, claims, None);
 /// }
 /// ```
-pub fn authorize_call(tool: &ToolSpec, claims: &VerifiedClaims) -> Result<(), CounterpointError> {
+pub fn authorize_call(
+    tool: &ToolSpec,
+    claims: &VerifiedClaims,
+    received: Option<&CallDigest>,
+) -> Result<(), CounterpointError> {
     let claims = claims.claims();
     let motif = tool.name().motif();
     if motif != claims.audience() {
@@ -407,6 +420,11 @@ pub fn authorize_call(tool: &ToolSpec, claims: &VerifiedClaims) -> Result<(), Co
             expected: motif.clone(),
             got: claims.audience().clone(),
         });
+    }
+    if let Some(call) = claims.call()
+        && (&call.tool != tool.name() || received != Some(&call.sha256))
+    {
+        return Err(CounterpointError::WrongCall);
     }
     if claims.scopes().allows(tool.required_scope()) {
         Ok(())

@@ -3,6 +3,7 @@ id: CAD-0013
 context: Gateway
 epic: CAD
 title: A write that runs past Cadence's wait finishes, and the client is told to check before trying again
+status: done
 type: edge
 wave: null   # any time after CAD-0012
 branch: story/CAD-0013-timed-out-writes-finish

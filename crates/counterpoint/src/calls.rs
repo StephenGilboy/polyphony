@@ -350,11 +350,12 @@ impl BoundMotifs {
     ///    step 1, whoever the Subject is (D-196), so a stranger can't learn
     ///    that a private Tool exists.
     /// 3. Otherwise the claims' audience is the Motif the Tool routed to,
-    ///    their Scopes are the token's Scopes of that Motif only (never
-    ///    another Motif's: a Motif doesn't learn what else the caller may
-    ///    do), issued at `now` for [`CLAIM_LIFETIME_SECS`]. A `now` whose
-    ///    expiry would pass `UnixSeconds::MAX` is `TimeOutOfRange`. Every
-    ///    rule of `ScopeClaims::new` applies too.
+    ///    their one Scope is the Tool's required Scope (D-409: a Motif
+    ///    doesn't learn what else the caller may do, and claims for a read
+    ///    are no good for a write), issued at `now` for
+    ///    [`CLAIM_LIFETIME_SECS`]. A `now` whose expiry would pass
+    ///    `UnixSeconds::MAX` is `TimeOutOfRange`. Every rule of
+    ///    `ScopeClaims::new` applies too.
     ///
     /// Lockdown is checked before this and availability after it, both in
     /// [`BoundMotifs::check_call`], which Cadence's call path uses. The Motif
@@ -385,7 +386,7 @@ impl BoundMotifs {
     /// let say = ToolName::try_from("echo.say").unwrap();
     /// let now = UnixSeconds::try_from(1_765_000_000).unwrap();
     ///
-    /// let claims = motifs.claims_for_call(&ctx("echo:read tonic:read"), &say, now).unwrap();
+    /// let claims = motifs.claims_for_call(&ctx("echo:read echo:write"), &say, now).unwrap();
     /// assert_eq!(claims.audience().as_str(), "echo");
     /// assert_eq!(claims.scopes().to_oauth_string(), "echo:read");
     /// assert_eq!(claims.expires_at().get() - claims.issued_at().get(), 30);
@@ -457,7 +458,8 @@ impl BoundMotifs {
 }
 
 /// The Scope check and claims for a Tool [`BoundMotifs::route`] returned.
-/// Crate-private, so no caller can pass a spec routing didn't return.
+/// The claims carry the Tool's required Scope alone (D-409). Crate-private,
+/// so no caller can pass a spec routing didn't return.
 fn claims_for_routed(
     ctx: &CallContext,
     spec: &ToolSpec,
@@ -468,12 +470,6 @@ fn claims_for_routed(
         return Err(missing_scope(spec));
     }
     let audience = spec.name().motif();
-    let scopes: ScopeSet = ctx
-        .token_scopes
-        .iter()
-        .filter(|scope| scope.motif() == audience)
-        .cloned()
-        .collect();
     let expires_at = now
         .get()
         .checked_add(CLAIM_LIFETIME_SECS)
@@ -482,9 +478,11 @@ fn claims_for_routed(
     ScopeClaims::new(ClaimsFields {
         issuer: ctx.issuer.clone(),
         audience: audience.clone(),
+        // Named by Cadence once every Motif can read it (CTR-0011 PR 3).
+        call: None,
         subject: ctx.subject.clone(),
         grant: ctx.grant.clone(),
-        scopes,
+        scopes: std::iter::once(required.clone()).collect(),
         issued_at: now,
         expires_at,
         request: ctx.request.clone(),

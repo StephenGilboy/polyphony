@@ -1,18 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ApprovalForm",
-  "description": "The form the Owner answers to approve Proposals: the exact text in\n`message`, choices only in `requested_schema`.",
+  "description": "The form the Owner answers to approve a Proposal: the exact text in\n`message`, choices only in `requested_schema`.",
   "type": "object",
   "properties": {
     "items": {
-      "description": "Each Proposal, in the form's order.",
+      "description": "The Proposal: always one (FU-895), numbered 1 in its fields' names.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/FormItem"
       }
     },
     "message": {
-      "description": "[`APPROVAL_FRAMING`] first, then each Proposal's exact text.",
+      "description": "Who may read it, the security flag, the title and where to read it all\nin the first three lines, then [`APPROVAL_FRAMING`] and the Proposal's\nexact text.",
       "type": "string"
     },
     "requested_schema": {

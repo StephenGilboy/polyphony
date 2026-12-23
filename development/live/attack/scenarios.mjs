@@ -22,8 +22,10 @@
 // Budget: one Sign-in mail a run (with fermata.sign-in-replay's, two), only
 // on a nightly run. If no mail arrives (the hourly per-address limit, or a
 // dispatch soon after a nightly), every chain scenario passes with a WARNING
-// detail that says it didn't run; fermata.sign-in-replay, later in the same
-// run, still fails if mail is really broken.
+// detail that says it didn't run, except the audience one: it is the only
+// check that production refuses a staging token, so it fails and says
+// production wasn't asked (FU-640). fermata.sign-in-replay, later in the
+// same run, still fails if mail is really broken.
 import { LiveCheckError } from "../lib/scenario.mjs";
 import { REDIRECT_URI, askForSignInLink, fail, guarded, jsonOf, pass, registerClient, send } from "../fermata/scenarios.mjs";
 
@@ -102,6 +104,8 @@ async function runChain(ctx, takeOptions) {
     { ok: /frame-ancestors 'none'/.test(csp), detail: /frame-ancestors 'none'/.test(csp) ? "frame-ancestors none" : "no frame-ancestors none" },
     { ok: /no-store/.test(consent.header("cache-control") ?? ""), detail: /no-store/.test(consent.header("cache-control") ?? "") ? "no-store" : "cacheable" },
     { ok: consent.body.includes("live-check.example.com"), detail: consent.body.includes("live-check.example.com") ? "redirect host shown" : "redirect host not shown" },
+    // The chain's client registers itself, so the page must say nobody checked its name (FER-0014).
+    { ok: consent.body.includes("chose its own name"), detail: consent.body.includes("chose its own name") ? "name said to be unchecked" : "name not said to be unchecked" },
     { ok: cross.status === 403 && cross.header("location") === null, detail: `approve from another origin ${cross.status}` },
   ]);
 
@@ -149,11 +153,15 @@ async function runChain(ctx, takeOptions) {
     { ok: otherResource.status === 400 && grantError(otherResource) === "invalid_target" && noToken(otherResource), detail: `a refresh for another resource: ${otherResource.status} ${grantError(otherResource)}` },
     { ok: !listed, detail: listed ? `the token as a bearer opened the Grants list (${asBearer.status})` : `the token as a bearer at the Grants page: ${asBearer.status}, no list` },
   ];
+  // The audience scenario needs production's host (needs: production-host), so a run without it fails there; the rest of the chain goes on.
   const prod = ctx.hosts?.production ?? null;
   if (prod !== null) {
     const probe = await ctx.http.request(`https://${prod}/mcp`, { method: "POST", headers: { ...JSON_TYPE, authorization: `Bearer ${t1}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) }).catch(() => null);
-    // Production has no Cadence until CAD-0005: any answer but a 2xx is a refusal; no answer at all says nothing deployed.
-    audience.push(probe === null ? { ok: true, detail: "production: no answer (none deployed)" } : { ok: probe.status >= 400, detail: `the staging token at production: ${probe.status}` });
+    // Only Cadence's own refusal of the token counts (FU-640): no answer, a 5xx or a refusal before the token is read proves nothing.
+    // Until FU-880, a production Fermata that can't read its store also gets this 401, so the check passes during that fault.
+    const refused = probe !== null && refusedToken(probe);
+    const said = probe === null ? "production: no answer, so the staging token wasn't checked there" : refused ? "the staging token at production: 401 invalid_token" : probe.status >= 200 && probe.status < 300 ? `production ACCEPTED the staging token: ${probe.status}` : `the staging token at production: ${probe.status}, not Cadence's 401 invalid_token`;
+    audience.push({ ok: refused, detail: said });
   }
   steps.audience = verdict(audience);
 
@@ -201,12 +209,12 @@ function step(name, key, title) {
     title,
     boundary: name === "audience" ? "B2" : "B1",
     environments: ["staging"],
-    needs: ["access"],
+    needs: name === "audience" ? ["access", "production-host"] : ["access"],
     // Fermata, Echo and the capture store deployed, on a run that may send a Sign-in mail.
     targets: (ctx) => (ctx.signInMail === true && ["fermata", "mail-capture", "motif-echo"].every((c) => ctx.components?.deployed?.includes(c)) ? ["fermata", "cadence"] : []),
     run: guarded(async (ctx) => {
       const c = await attackChain(ctx);
-      if (c.skipped !== undefined) return pass(`WARNING: not run: ${c.skipped}`);
+      if (c.skipped !== undefined) return key === "audience" ? fail(`production wasn't asked to refuse a staging token: ${c.skipped}`) : pass(`WARNING: not run: ${c.skipped}`);
       if (c.steps[key] !== undefined) return c.steps[key];
       return fail(`not reached: ${c.broke ?? "an earlier step stopped the chain"}`);
     }),
@@ -215,7 +223,7 @@ function step(name, key, title) {
 
 export const scenarios = Object.freeze([
   step("link-other-browser", "linkOtherBrowser", "Given a Sign-in link asked for in one browser, when another browser or one with no cookie opens it or approves, then it gets no consent screen and no code, and the link still works where it was asked for"),
-  step("consent-page", "consentPage", "Given the consent screen, then it can't be framed or stored, it shows the redirect host, and an approve from another origin is refused"),
+  step("consent-page", "consentPage", "Given the consent screen, then it can't be framed or stored, it shows the redirect host and says a self-registered client chose its own name, and an approve from another origin is refused"),
   step("mix-up-iss", "mixUpIss", "Given an approved authorization, when the browser goes back to the client, then the redirect carries the state and iss equal to Fermata's issuer (RFC 9207)"),
   step("code-misuse", "codeMisuse", "Given a code, when it is sent with the client's other registered redirect, with a wrong verifier, again after it was exchanged, or by another client, then each is refused with invalid_grant and no token"),
   step("audience", "audience", "Given a staging access token, when it is used at Cadence it works; when a refresh names another resource it is refused with invalid_target; the Grants page doesn't take it as a session; production's /mcp refuses it"),

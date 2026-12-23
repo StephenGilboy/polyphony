@@ -21,7 +21,7 @@ import {
   retiredByRefresh,
   tokenAnswer,
 } from "../../src/domain/oauth/index.ts";
-import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { MAX_CHARS, visibleName } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
 
 /** Every Motif with a Scope, for the rules D-379 leaves alone: nothing is narrowed. */
@@ -60,8 +60,17 @@ describe("authorizationServerOptions", () => {
     expect(o.accessTokenTTL).toBe(LIFETIMES.access_token);
     expect(o.refreshTokenIdleTTL).toBeUndefined();
     expect(o.allowTokenExchangeGrant).toBe(false);
-    expect(o.allowPrivateUseRedirectUris).toBe(false);
     expect(OAUTH_PATHS.metadata).toBe("/.well-known/oauth-authorization-server/oauth");
+  });
+});
+
+describe("security: redirects to an app's own scheme (FER-0014)", () => {
+  it("are refused, which the box on the consent and Owner code pages depends on: it sees only a host, and cursor://some.host/ goes to a program on this device", () => {
+    const { issuer, resource } = oauthOf("staging");
+    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES, liveMotifs: ALL_LIVE });
+    if (!r.ok) throw new Error("options refused");
+    // Before turning this on, give clientIdentity (src/domain/oauth/client_identity.ts) the redirect's scheme too.
+    expect(r.value.allowPrivateUseRedirectUris).toBe(false);
   });
 });
 
@@ -253,6 +262,34 @@ describe("clients", () => {
   it.each([[undefined], [""], ["a‮b"], ["a​b"], ["a\u0000b"], ["x".repeat(MAX_CHARS.client_name + 1)], [7]])("refuses %j as a Client label", (n) => {
     expect(clientLabel(n)).toEqual({ ok: false });
   });
+  it.each([
+    ["a space", " "],
+    ["no-break spaces", "\u00a0\u00a0"],
+    ["an ideographic space", "\u3000"],
+    ["a line separator", "\u2028"],
+    ["the empty Braille cell", "\u2800"],
+    ["the Khmer inherent vowels", "\u17b4\u17b5"],
+    ["tag characters", "\u{e0020}\u{e0041}"],
+    ["a supplementary variation selector", "\u{e0100}"],
+    ["the null notehead", "\u{1d159}"],
+    ["the blank hieroglyphs", "\u{13441}\u{13442}"],
+    ["a combining mark with no letter", "\u034f\u0301"],
+    ["a private-use character", "\ue000"],
+    ["the object replacement character", "\ufffc"],
+    ["an object replacement character between spaces", " \ufffc\u3000"],
+    ["a mix of them", " \u2800\u3000 "],
+  ])("security: refuses a name that would look blank on the page: %s", (_, n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it("security: a Hangul filler is nothing to see by this rule alone, not only because the Audit log refuses it", () => {
+    for (const filler of ["\u115f", "\u1160", "\u3164", "\uffa0"]) expect(visibleName(filler)).toBe(false);
+  });
+  it.each(["Fixture\u2028Client", "Fixture\u2029Client", "Fixture Client\u2028", "Fixture\nClient", "Fixture\r\nClient", "Fixture\u0085Client"])("security: refuses a name that could be shown on more than one line: %j", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it.each(["C", "7", "?", "→", "🎹", "名", "ا", "हि", " Padded Client ", "Fixture\u00a0Client", "𓂀", "app.example.test"])("keeps a name a person can see, exactly as given: %j", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: true, value: n });
+  });
   it("fits a client id the Audit log can hold, and no longer", () => {
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id))).toBe(true);
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id + 1))).toBe(false);
@@ -260,19 +297,19 @@ describe("clients", () => {
   });
 });
 
-describe("retiredByRefresh: the refresh token ids a rotation retires (FU-725, FU-734, D-357)", () => {
+describe("retiredByRefresh: the refresh token ids a rotation retires, and when (FU-725, FU-734, FU-944, D-357)", () => {
   const [a, b, c] = ["a".repeat(64), "b".repeat(64), "c".repeat(64)];
-  it("presenting the current token retires the previous one", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual([a]);
+  it("presenting the current token retires the previous one, before the rotation", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual({ first: [a], last: [] });
   });
-  it("presenting the previous one (the one-step grace) retires the current one and the presented one too, so the grace is used once", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual([b, a]);
-    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual([a]);
+  it("presenting the previous one (the one-step grace) retires the current one before the rotation and the presented one after it, so the grace is used once", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual({ first: [b], last: [a] });
+    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual({ first: [], last: [a] });
   });
-  it("retires nothing for the first rotation, a token in neither slot, or one in both", () => {
-    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual([]);
-    expect(retiredByRefresh({ current: b, previous: a }, c)).toEqual([]);
-    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual([]);
-    expect(retiredByRefresh({ current: null, previous: null }, a)).toEqual([]);
+  it("retires nothing for the first rotation or a token in both slots, and knows no rotation for a token in neither", () => {
+    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual({ first: [], last: [] });
+    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual({ first: [], last: [] });
+    expect(retiredByRefresh({ current: b, previous: a }, c)).toBeNull();
+    expect(retiredByRefresh({ current: null, previous: null }, a)).toBeNull();
   });
 });

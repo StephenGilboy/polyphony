@@ -64,8 +64,9 @@ export interface WidenForm {
    */
   lesson: string;
   /**
-   * [`WIDEN_FRAMING`] first, then the Lesson's exact text under the new
-   * Audience.
+   * Who may read it now and after, the title and where to read it all in
+   * the first three lines, then [`WIDEN_FRAMING`] and the Lesson's exact
+   * text under the new Audience.
    */
   message: string;
   /**
