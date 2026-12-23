@@ -49,6 +49,7 @@ export default motif({ tools: [{
   name: "garden.due", description: "What needs water.",
   input_schema: { type: "object", properties: {}, additionalProperties: false },
   required_scope: "garden:read",
+  annotations: { readOnlyHint: true },
   async run(_args, { sql }) { return text((await sql.first("…")).plant); },
 }] });
 ```
