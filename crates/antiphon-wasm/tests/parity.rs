@@ -31,7 +31,7 @@ mod parity {
         accept_confirmed, accept_message, acknowledgement, check_notify_config,
         check_policy_config, check_vocabulary, confirm_request, correct, flood_step, in_effect,
         inbox_entry, intake, limits, marked_sender, my_message, notify, oversized, owner_email,
-        owner_view, public_categories, retention, standing, triage, triage_schema,
+        owner_view, public_categories, public_changes, retention, standing, triage, triage_schema,
     };
     use serde_json::{Value, json};
 
@@ -673,6 +673,26 @@ mod parity {
                 "owner_view",
                 vec![vocab(), t(&stored), t(&edited), none()],
             ),
+            (
+                "public_changes first",
+                "public_changes",
+                vec![none(), vocab()],
+            ),
+            (
+                "public_changes reworded",
+                "public_changes",
+                vec![vocab(), t(&reworded)],
+            ),
+            (
+                "public_changes unreadable before",
+                "public_changes",
+                vec![t("{}"), vocab()],
+            ),
+            (
+                "public_changes refused",
+                "public_changes",
+                vec![vocab(), t(r#"{"categories":[],"tags":[],"route":"x"}"#)],
+            ),
             ("standing recognised", "standing", vec![t("none"), n(true)]),
             ("standing first time", "standing", vec![t("none"), n(false)]),
             ("standing unknown mark", "standing", vec![t("vip"), n(true)]),
@@ -759,6 +779,7 @@ mod parity {
             ("in_effect", [st, tr, co]) => in_effect(s(st), o(tr), o(co)),
             ("inbox_entry", [st, tr, co]) => inbox_entry(s(st), o(tr), o(co)),
             ("owner_view", [v, st, tr, co]) => owner_view(s(v), s(st), o(tr), o(co)),
+            ("public_changes", [pr, v]) => public_changes(o(pr), s(v)),
             ("standing", [m, h]) => standing(s(m), h.as_bool().unwrap()),
             ("marked_sender", [st]) => marked_sender(s(st)),
             ("limits", []) => limits(),
