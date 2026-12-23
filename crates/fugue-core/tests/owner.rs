@@ -393,6 +393,62 @@ mod security {
         assert_eq!(link_rules(&url), [Rule::LongOpaqueRun]);
     }
 
+    // Two hosts' public ids look exactly like secrets, so they pass by host
+    // and place, and nothing else in the link does.
+    #[test]
+    fn given_a_google_file_or_youtube_playlist_link_when_drafted_then_only_its_id_is_exempt() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let (doc, form, list) = (format!("1{t}-{t}"), format!("1F{t}{t}"), format!("PL{t}"));
+        for url in [
+            format!("https://docs.google.com/document/d/{doc}/edit?usp=sharing"),
+            format!("https://docs.google.com/document/u/0/d/{doc}"),
+            format!("https://docs.google.com/forms/d/e/{form}/viewform"),
+            format!("https://docs.google.com/spreadsheets/d/e/2PACX-1v{t}/pubhtml#gid=0"),
+            format!("https://drive.google.com/file/d/{doc}/view"),
+            format!("https://drive.google.com/file/d/0B{t}/view"),
+            format!("https://drive.google.com/drive/folders/{doc}?usp=sharing"),
+            format!("https://www.youtube.com/playlist?list={list}"),
+            format!("https://youtube.com/watch?v=dQ4w9WgXcQ1&list={list}&index=2"),
+            format!("https://m.youtube.com/playlist?list={list}#top"),
+            format!("https://youtu.be/dQ4w9WgXcQ1?list={list}"),
+        ] {
+            assert_eq!(link_rules(&url), [], "{url}");
+        }
+        for url in [
+            // Elsewhere in the same link.
+            format!("https://docs.google.com/document/d/{doc}/edit?resourcekey=0-{t}"),
+            format!("https://docs.google.com/document/d/{doc}/edit?resourcekey=0-abcd1234abcd1234"),
+            format!("https://docs.google.com/document/d/{doc}/edit?t={t}"),
+            format!("https://docs.google.com/document/d/{doc}/{doc}"),
+            format!("https://docs.google.com/document/d/{doc}/d/{doc}"),
+            format!("https://docs.google.com/document/d/{doc}#{t}"),
+            format!("https://drive.google.com/file/{doc}"),
+            format!("https://www.youtube.com/playlist?list={list}&t={t}"),
+            format!("https://www.youtube.com/playlist?list={list}&list={list}"),
+            format!("https://www.youtube.com/playlist?a={list}"),
+            format!("https://www.youtube.com/a#list={list}"),
+            // In a query or fragment that only looks like the path.
+            format!("https://docs.google.com/a?b=/d/{doc}"),
+            format!("https://docs.google.com/a#/d/{doc}"),
+            // Not how these ids start, or not only an id.
+            format!("https://docs.google.com/document/d/{t}/edit"),
+            format!("https://www.youtube.com/playlist?list={t}"),
+            format!("https://docs.google.com/document/d/{doc}.{t}/edit"),
+            // Other hosts, and these hosts inside another link.
+            format!("https://docs.google.com.example.com/document/d/{doc}/edit"),
+            format!("https://docs.example.com/document/d/{doc}/edit"),
+            format!("https://docs.google.com/a/playlist?list={list}"),
+            format!("https://e.example.com/?to=https://docs.google.com/document/d/{doc}/edit"),
+        ] {
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+        let named = format!("gh{}{}", "p_", "xQ7".repeat(12));
+        assert_eq!(
+            link_rules(&format!("https://docs.google.com/document/d/{named}/edit")),
+            [Rule::CredentialShape]
+        );
+    }
+
     // A hex key looks like a commit or a digest, so only its parameter's
     // name gives it away.
     #[test]
