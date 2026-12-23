@@ -124,3 +124,6 @@ Nothing here starts until Stephen has chosen.
   - Changes to D-10 and D-379 (D-418), and an exception to D-381 (D-415).
 - **#528's five stories** share one commit, which comes off after KIT-0001's: it edits the KIT epic page, and CTR-0012 depends on KIT-0001. That dependency, D-406 in two `decisions:` lists and the KIT line were added here, at the author's request. In the CTR and FER epic pages, take only its own lines.
 - **Production doesn't serve the plug-in pages** until hosting meets FU-916.
+- **Every story that adds a page to the site** (OVT-0002, OVT-0004, FUG-0010, ACC-0004, ACC-0005, OVT-0015) is checked against #548 (FU-921, D-425, in review) before it comes off. #548 gives Overture a catch-all route on staging and production. Once it is on `main`:
+  - A route row limited to staging no longer keeps a page off production. Overture itself keeps it off, by config, and a live check on production fails if a staging-only path answers anything but 404.
+  - These plans lean on route rows today: OVT-0002 (its rows are on staging only, and production gains them later), OVT-0004 (PR 5 opens `/connect*` by its route), FUG-0010 (PR 4 opens its pages by route rows and removes `POSTS_LIVE`), ACC-0005 (exact routes) and OVT-0015 (PR 6 adds the row). A plan whose release order changes because of it gets a fresh plan review.
