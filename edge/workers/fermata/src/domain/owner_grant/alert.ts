@@ -3,7 +3,8 @@
 // goes only to OWNER_EMAIL, through the Sign-in binding; the shell sends
 // it. The client's name is its own words, so it is labelled as such and
 // kept out of the Subject. No code, secret or SubjectId is ever an input.
-import { isoUtc } from "../pages/grants.ts";
+import type { Served } from "../config.ts";
+import { dateInWords, isoUtc } from "../pages/grants.ts";
 import { type SignInMail, address, hasControl } from "../sign_in/mail.ts";
 
 /**
@@ -78,29 +79,48 @@ export function countryOf(cf: unknown): string | null {
   return typeof c === "string" && /^[A-Z][A-Z0-9]$/.test(c) ? c : null;
 }
 
-type HoldKind = "held" | "denied";
+/** The site and which copy of it wrote: a mail from staging must not read as one from production (FU-979). */
+const siteIn = (siteName: string, environment: Served): string => `${siteName} (${environment})`;
 
-const SUBJECTS: Record<HoldKind, (site: string) => string> = {
-  held: (site) => `An Owner sign-in on ${site} is waiting for your code`,
-  denied: (site) => `An Owner sign-in on ${site} was denied after wrong codes`,
-};
+const THIS_COMPUTER = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
 
-const OPENINGS: Record<HoldKind, (site: string) => string> = {
-  held: (site) => `An app asked for the Owner's access on ${site} and is waiting for a code from your authenticator.`,
-  denied: (site) => `Too many wrong codes were entered for an Owner sign-in on ${site}, so it was denied and every Owner release is locked for the next hour.`,
-};
+/** What the app is and asked for, as the held alert and a digest entry show it: one indented line each. */
+function appLines(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
+  const where = THIS_COMPUTER.test(f.host) ? " (an app on the computer that was signing in)" : "";
+  return [`  App: "${f.client}" (the name it gave itself, not checked)`, `  Returns to: ${f.host}${where}`, `  Asked for: ${f.scopes}`];
+}
 
-const CLOSINGS: Record<HoldKind, string> = {
-  held: "If this was you, enter the code on the page in your browser. If it wasn't, someone can read your email: enter no code, and nothing is granted. Later Owner sign-ins within a day of this one come together in one digest.",
-  denied: "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
-};
+const INBOX_ADVICE = "so they can probably read your email. Change your email password and sign out its other devices.";
+
+/**
+ * The first hold in a window (FU-979). A hold exists only after the mailed
+ * link was opened in the browser that asked and Approve was pressed, so
+ * the mail says that an address typed in isn't enough.
+ */
+function heldMail(to: string, from: string, siteName: string, environment: Served, f: AlertFacts): SignInMail {
+  const text = [
+    `An app is asking for your private access on ${environment} and is waiting for a code from your authenticator.`,
+    "",
+    `  When: ${dateInWords(f.at)}`,
+    ...appLines(f),
+    `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
+    "",
+    "If you are connecting an app right now, this is you. Enter the code on the page in your browser.",
+    "",
+    `If it isn't you, don't enter a code. The app gets no access without one. Typing your email address is not enough to get this far: someone opened the sign-in link we emailed you and pressed Approve, ${INBOX_ADVICE}`,
+    "",
+    "Any more sign-ins like this in the next day will come in one summary, not separate emails.",
+    "",
+  ].join("\n");
+  return Object.freeze({ to, from, subject: `An app is waiting for your code on ${siteIn(siteName, environment)}`, text });
+}
 
 /**
  * The alert sent at once: the first hold in a window, or the entry into
  * the lockout. Null when a part could inject a header or the recipient is
  * not an address; a locked attempt is never sent at once.
  */
-export function ownerAlertMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly facts: AlertFacts }): SignInMail | null {
+export function ownerAlertMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly environment: Served; readonly facts: AlertFacts }): SignInMail | null {
   const kind = m.facts.kind;
   if (kind === "locked") return null;
   if (!address(m.to) || !address(m.from) || [m.siteName, m.facts.client, m.facts.host, m.facts.scopes, m.facts.browser].some(hasControl)) return null;
@@ -121,8 +141,9 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
     ].join("\n");
     return Object.freeze({ to: m.to, from: m.from, subject: `Wrong codes on your connections page on ${m.siteName}`, text });
   }
+  if (kind === "held") return heldMail(m.to, m.from, m.siteName, m.environment, m.facts);
   const text = [
-    OPENINGS[kind](m.siteName),
+    `Too many wrong codes were entered for an Owner sign-in on ${m.siteName}, so it was denied and every Owner release is locked for the next hour.`,
     "",
     `The app calls itself "${m.facts.client}" (its own words, not checked).`,
     `It returns to: ${m.facts.host}`,
@@ -130,10 +151,10 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
     `When: ${isoUtc(m.facts.at)}`,
     `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
     "",
-    CLOSINGS[kind],
+    "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
     "",
   ].join("\n");
-  return Object.freeze({ to: m.to, from: m.from, subject: SUBJECTS[kind](m.siteName), text });
+  return Object.freeze({ to: m.to, from: m.from, subject: `An Owner sign-in on ${m.siteName} was denied after wrong codes`, text });
 }
 
 /** How many codes the live set has left, in words. */
@@ -219,7 +240,7 @@ const GRANTS_KINDS: Record<AlertKind, string> = {
 };
 
 const KINDS: Record<AlertKind, string> = {
-  held: "An Owner sign-in waited for a code",
+  held: "An app got as far as asking for your authenticator code",
   denied: "Wrong codes entered the lockout",
   locked: "A code was posted during the lockout",
   backup_used: "A backup code was used",
@@ -228,11 +249,78 @@ const KINDS: Record<AlertKind, string> = {
   totp_enrolled: "A new authenticator was set up",
 };
 
-/** A digest entry's first line: what happened and when, with codes left for a backup use. */
-function headOf(l: Omit<AlertFacts, "country" | "browser">): string {
+type DigestLine = Omit<AlertFacts, "country" | "browser">;
+
+/** A digest entry's first line: what happened, with codes left for a backup use. */
+function headOf(l: DigestLine): string {
   const what = (l.place === "grants" ? GRANTS_KINDS : KINDS)[l.kind];
   const left = l.kind === "backup_used" && typeof l.left === "number" ? ` (${l.left} left)` : l.backupReplaced === true ? " (new backup codes too)" : "";
-  return `${what}${left}, ${isoUtc(l.at)}`;
+  return `${what}${left}`;
+}
+
+const HOUR = 60 * 60;
+
+/** How long before the email something happened, or nothing when it is after `now`. */
+function agoInWords(at: number, now: number): string {
+  const secs = now - at;
+  if (secs < 0) return "";
+  if (secs < HOUR) return ", less than an hour before this email";
+  const hours = Math.round(secs / HOUR);
+  if (hours < 48) return `, about ${hours} ${hours === 1 ? "hour" : "hours"} before this email`;
+  return `, about ${Math.round(hours / 24)} days before this email`;
+}
+
+/** One digest entry: what happened, when, and the app when there was one. */
+function entryOf(l: DigestLine, now: number): string {
+  const app = l.place === "grants" ? [] : appLines({ client: spaced(l.client), host: spaced(l.host), scopes: spaced(l.scopes) });
+  return [headOf(l), `  When: ${dateInWords(l.at)}${agoInWords(l.at, now)}`, ...app].join("\n");
+}
+
+/** What else to say and do about a kind if it wasn't the Owner, beyond the inbox. */
+const NOT_YOU: Readonly<Record<AlertKind, string | null>> = Object.freeze({
+  held: null,
+  denied: "They were also trying codes.",
+  locked: "They were also trying codes.",
+  backup_used: "They also had one of your backup codes: make a new set of backup codes at once, which stops every old one working.",
+  backup_spent_reuse: "They have also seen one of your used backup codes: make a new set of backup codes, which stops every old one working.",
+  backup_set_made: "They also had one of your codes and made new backup codes: make a new set yourself at once, which stops theirs working.",
+  totp_enrolled: "They also had one of your codes and set up their own authenticator: run the setup script's authenticator reset, which outranks theirs, then press Lockdown on your connections page.",
+});
+
+/** The kinds that happen only when a right code was entered. */
+const RIGHT_CODE_KINDS: readonly AlertKind[] = Object.freeze(["backup_used", "backup_set_made", "totp_enrolled"]);
+
+/**
+ * How a digest ends (FU-979). When every entry is a waiting sign-in it can
+ * say exactly what was done and that it gave no access. With other kinds,
+ * or entries it can't show (`hidden`), it says only what holds for the
+ * ones listed.
+ */
+function digestEnding(entries: readonly DigestLine[], hidden: boolean, environment: Served): string[] {
+  const check = `Then check your connections page on ${environment} (/oauth/grants) for apps you don't recognise.`;
+  if (!hidden && entries.every((l) => l.kind === "held" && l.place !== "grants")) {
+    const one = entries.length === 1;
+    return [
+      `If you were connecting ${one ? "an app around then" : "apps at those times"}, this was you. There is nothing to do.`,
+      "",
+      `If it wasn't you: typing your email address is not enough to get this far. Someone opened the sign-in link we emailed you and pressed Approve, ${INBOX_ADVICE} ${check}`,
+      "",
+      `${one ? "This step alone gave the app no access. It" : "These steps alone gave no app access. They"} also needed a code from your authenticator or a backup code.`,
+    ];
+  }
+  const kinds = entries.map((l) => l.kind);
+  const more = [...new Set(kinds.map((k) => NOT_YOU[k]).filter((t) => t !== null))];
+  const access = kinds.some((k) => RIGHT_CODE_KINDS.includes(k))
+    ? ["", "A right code was used, so access may have been given."]
+    : kinds.length > 0
+      ? ["", "None of the steps listed here gives access on its own. That needs a right code from your authenticator or an unused backup code."]
+      : [];
+  return [
+    "If all of this was you, there is nothing to do.",
+    "",
+    `If any of it wasn't you: typing your email address is not enough to get this far. Someone opened a link we emailed you and used it, ${INBOX_ADVICE} ${[...more, check].join(" ")}`,
+    ...access,
+  ];
 }
 
 /** Text with each C0 or C1 control character turned into a space. */
@@ -241,7 +329,7 @@ function spaced(text: string): string {
 }
 
 /** A stored digest line read back, or null when it isn't one this module wrote. */
-function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
+function lineOf(v: unknown): DigestLine | null {
   const l = v as Partial<Record<keyof AlertFacts, unknown>> | null;
   if (l === null || typeof l !== "object") return null;
   const kind = l.kind;
@@ -267,30 +355,25 @@ function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
  * The digest of an ended window (D-331): one entry per line, in order. Null
  * when there is nothing to send, the recipient isn't an address or a part
  * could inject a header; a line that can't be read is counted, not shown.
+ * `now` is when it is sent, up to a day or more after what it lists.
  */
-export function ownerDigestMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly lines: readonly unknown[] }): SignInMail | null {
+export function ownerDigestMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly environment: Served; readonly now: number; readonly lines: readonly unknown[] }): SignInMail | null {
   if (m.lines.length === 0 || !address(m.to) || !address(m.from) || hasControl(m.siteName)) return null;
   const more = m.lines.reduce<number>((n, v) => {
     const c = (v as { kind?: unknown; count?: unknown } | null)?.kind === "more" ? (v as { count?: unknown }).count : undefined;
     return typeof c === "number" && Number.isSafeInteger(c) && c > 0 ? n + c : n;
   }, 0);
   const read = m.lines.filter((v) => (v as { kind?: unknown } | null)?.kind !== "more").map(lineOf);
-  const entries = read.flatMap((l) =>
-    l === null
-      ? []
-      : l.place === "grants"
-        ? [headOf(l)]
-        : [[headOf(l), `  The app calls itself "${spaced(l.client)}" (its own words, not checked).`, `  It returns to: ${spaced(l.host)}`, `  It asked for: ${spaced(l.scopes)}`].join("\n")],
-  );
+  const entries = read.filter((l) => l !== null);
   const unread = read.length - entries.length;
   const text = [
-    `Your Owner alert digest for ${m.siteName}: what happened after the alert you were sent, in the day that followed it.`,
+    `This is a daily summary for ${m.environment}. Everything in it has already happened.`,
     "",
-    ...entries.flatMap((e) => [e, ""]),
+    ...entries.flatMap((l) => [entryOf(l, m.now), ""]),
     ...(more > 0 ? [`${more} more after these were counted but not listed.`, ""] : []),
     ...(unread > 0 ? [`${unread} more could not be read.`, ""] : []),
-    "If none of this was you, someone can read your email. Nothing was granted without a code from your authenticator or one of your backup codes.",
+    ...digestEnding(entries, more > 0 || unread > 0, m.environment),
     "",
   ].join("\n");
-  return Object.freeze({ to: m.to, from: m.from, subject: `Your Owner alert digest for ${m.siteName}`, text });
+  return Object.freeze({ to: m.to, from: m.from, subject: `Owner sign-ins on ${siteIn(m.siteName, m.environment)}: daily summary`, text });
 }
