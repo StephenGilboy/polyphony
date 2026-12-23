@@ -287,8 +287,10 @@ def body(text: str) -> str:
 
 
 def is_open(fields: dict[str, str]) -> bool:
-    """Whether a follow-up still waits for someone: done, closed and waived don't."""
-    return fields.get("status", "").startswith("open")
+    """Whether a follow-up still waits for someone. Only a status that starts
+    with one of these words ends it: a misspelt or missing one counts as open,
+    so it shows up instead of dropping out of a release's list."""
+    return not re.match(r"(done|closed|moved|waived)\b", fields.get("status", ""))
 
 
 def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool = False, release: str | None = None) -> str:

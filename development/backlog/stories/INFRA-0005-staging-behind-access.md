@@ -3,7 +3,6 @@ id: INFRA-0005
 context: Platform
 epic: INFRA
 title: Staging behind Cloudflare Access, with CI service tokens
-status: done
 type: infra
 wave: 4
 branch: story/INFRA-0005-staging-access

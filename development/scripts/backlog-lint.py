@@ -459,9 +459,10 @@ def check_release_followups(followups: list[tuple[str, str]] | None, story_ids: 
         lines = text.split("\n")
         if not lines or lines[0] != "---" or "---" not in lines[1:]:
             continue
-        for line in lines[1 : lines.index("---", 1)]:
-            if not re.match(r"\s*release\s*:", line):
-                continue
+        tags = [line for line in lines[1 : lines.index("---", 1)] if re.match(r"\s*release\s*:", line, flags=re.I)]
+        if len(tags) > 1:
+            out.append(Finding(f"{FOLLOWUPS_DIR}/{name}", "release-followup", "two release: lines; a follow-up blocks one story"))
+        for line in tags:
             # Exactly the spellings number_ledger.front() reads back as the
             # bare id, so a tag the lint accepts can't drop out of the listing.
             m = re.fullmatch(r'release: ("?)([A-Z]{2,5}-\d{4})\1', line)
@@ -486,7 +487,7 @@ def check_done_releases(stories: list[Story], followups: list[tuple[str, str]] |
         rel = done.get(f.get("release", ""))
         if rel and number_ledger.is_open(f):
             out.append(Finding(rel, "done-too-early", (
-                f"{f['release']} says status: done, but {f.get('id', '')} is open and must close before its release; close it, or take the status away"
+                f"{f['release']} says status: done, but {f.get('id', '')} isn't closed (its status doesn't start with done, closed, moved or waived) and must close before its release; close it, or take the status away"
             )))
     return out
 
