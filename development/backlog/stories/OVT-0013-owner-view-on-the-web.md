@@ -21,6 +21,7 @@ acceptance:
   - "Overture forwards the cookie unread to the page read, and Cadence asks Fermata for the Scope set it stands for"
   - "for the Owner's session, pages render Owner-only Panels and /status shows reasons and recent transitions"
   - "every page rendered for a session is Cache-Control private, no-store, with Vary Cookie, and never reads or writes the shared copies"
+  - "every page rendered for the Owner sends form-action 'self' and referrer-policy same-origin, so its sign-out reaches Fermata; the public view keeps its stricter headers"
   - "the Owner can sign out from any page, and the session ends at its lifetime from config"
 security:
   - "Given the session cookie sent to /mcp as a bearer or cookie, when used, then it is refused: it is never a Grant"

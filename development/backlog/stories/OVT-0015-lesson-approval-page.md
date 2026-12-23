@@ -31,7 +31,7 @@ paths:
   - development/runbooks/deploy.md
   - development/runbooks/owner-sign-in.md
   - GLOSSARY.md
-depends_on: [FER-0013, CAD-0014, REP-0015, OVT-0010]
+depends_on: [FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010]
 decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386]
 blocked_by_oq: []
 acceptance:

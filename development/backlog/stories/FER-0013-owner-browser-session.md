@@ -48,6 +48,7 @@ acceptance:
   - "Given the Grants session has ended and the Owner session has not, when the Owner opens the Grants page, then it still offers to sign out"
   - "Given a verified Grants session with no live Owner session, such as after a code entered during Lockdown, when Lockdown is off, then the page offers the code step again and a fresh code starts one"
   - "Given the session's life is not set, when anything is deployed, then the deploy runs and names the setting, and no Owner session starts"
+  - "Given a Confirmation this session already confirmed, when its form is sent again before it is used, then the browser goes to the same return path and no code is checked"
   - "Given the privacy page, then it names the Owner session's cookie and records and how long they last"
   - "Given no Owner session was ever started, when the Owner opens a Confirmation's page, then it says 'You are not signed in here.' and links to the sign-in page"
 security:
@@ -62,6 +63,8 @@ security:
   - "Given wrong codes on Confirmations, when they are entered, then they share the one hourly budget and lockout of every Owner code, and a lockout ends the Confirmation"
   - "Given Lockdown turns on, by the button or from the terminal, then every Owner session and Confirmation made before it never works again, also after the clear, and none starts while it is on"
   - "Given a new authenticator is confirmed, then every Owner session but the one in that browser ends, with its Confirmations"
+  - "Given the session's life is removed while a session is live, then no Owner session resolves, no Confirmation is opened, confirmed or used, and the Grants page asks for no code to start one"
+  - "Given a sign-out that lands before an Owner code's commit, then no session starts and the code is not spent"
   - "Given a cross-site POST to the confirm route, then it is refused and no code is counted; a null Origin counts as cross-site"
   - "Given a Visitor's Grants session, then no Owner session can start from it"
   - "Given Fermata's storage can't answer, when a session is resolved or a Confirmation used, then it is refused"
