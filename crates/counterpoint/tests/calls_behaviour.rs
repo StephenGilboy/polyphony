@@ -6,9 +6,9 @@
 
 use counterpoint::{
     BoundMotifs, CLAIM_LIFETIME_SECS, CONTRACT_VERSION, CallContext, ContractVersion,
-    CounterpointError, GrantId, Issuer, LAST_USED_INTERVAL_SECS, MotifId, RequestId, Scope,
-    ScopeSet, SubjectId, ToolManifest, ToolName, ToolSpec, UnixSeconds, last_used_due,
-    motif_for_binding, visible_tools,
+    CounterpointError, GrantId, Issuer, KeyId, LAST_USED_INTERVAL_SECS, MotifId, RequestId, Scope,
+    ScopeSet, SigningKey, SubjectId, ToolManifest, ToolName, ToolSpec, UnixSeconds,
+    VerifyingKeySet, authorize_call, last_used_due, motif_for_binding, sign, verify, visible_tools,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -316,17 +316,18 @@ mod acceptance {
     }
 
     // BoundMotifs.claims_for_call, given a Tool name, produces claims whose
-    // audience is the Motif it routes to, whose scopes are the token scopes
-    // intersected with the Motif's scopes, and whose lifetime is 30 seconds.
+    // audience is the Motif it routes to, whose only Scope is the one the Tool
+    // requires, whatever else the token holds of that Motif (CTR-0011, D-409),
+    // and whose lifetime is 30 seconds.
     #[test]
-    fn given_a_token_allowing_the_tool_when_claims_are_built_then_audience_scopes_and_times_are_the_routed_motifs()
+    fn given_a_token_allowing_the_tool_when_claims_are_built_then_audience_and_times_are_the_routed_motifs_and_the_scope_is_the_tools()
      {
         let context = ctx(&["echo:read", "echo:write", "tonic:read", "anthem:read"]);
         let claims = bound()
             .claims_for_call(&context, &tool("echo.say"), secs(NOW))
             .unwrap();
         assert_eq!(claims.audience(), &motif("echo"));
-        assert_eq!(claims.scopes(), &scopes(&["echo:read", "echo:write"]));
+        assert_eq!(claims.scopes(), &scopes(&["echo:read"]));
         assert_eq!(claims.issued_at(), secs(NOW));
         assert_eq!(claims.expires_at(), secs(NOW + 30));
         assert_eq!(claims.issuer().as_str(), ISSUER);
@@ -342,13 +343,19 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_tool_of_another_motif_when_claims_are_built_then_their_audience_follows_the_tool() {
+    fn given_a_tool_of_another_motif_when_claims_are_built_then_their_audience_and_scope_follow_the_tool()
+     {
         let context = ctx(&["echo:read", "tonic:read", "tonic:write"]);
         let claims = bound()
             .claims_for_call(&context, &tool("tonic.ask"), secs(NOW))
             .unwrap();
         assert_eq!(claims.audience(), &motif("tonic"));
-        assert_eq!(claims.scopes(), &scopes(&["tonic:read", "tonic:write"]));
+        assert_eq!(claims.scopes(), &scopes(&["tonic:read"]));
+        // A write Tool's claims don't carry the read Scope either.
+        let claims = bound()
+            .claims_for_call(&context, &tool("tonic.edit"), secs(NOW))
+            .unwrap();
+        assert_eq!(claims.scopes(), &scopes(&["tonic:write"]));
     }
 
     // ... it refuses an unknown Tool with UnknownTool before checking Scope.
@@ -815,6 +822,42 @@ mod security {
         assert!(claims.scopes().iter().all(|s| s.motif() == &motif("echo")));
     }
 
+    /// Given a token with a read and a write Scope, when claims are built
+    /// for a read Tool, then a write Tool of the same Motif refuses them
+    /// (CTR-0011, D-409).
+    #[test]
+    fn given_a_token_with_a_read_and_a_write_scope_when_claims_are_built_for_a_read_tool_then_a_write_tool_refuses_them()
+     {
+        let key = SigningKey::from_bytes(KeyId::try_from("k1").unwrap(), &[7; 32]);
+        let keys = VerifyingKeySet::from_pairs(
+            Issuer::try_from(ISSUER).unwrap(),
+            &[(key.id().clone(), key.verifying_key())],
+        )
+        .unwrap();
+        let motifs = bound();
+        let context = ctx(&["echo:read", "echo:write"]);
+        let received = |name: &str| {
+            let claims = motifs
+                .claims_for_call(&context, &tool(name), secs(NOW))
+                .unwrap();
+            verify(&sign(&claims, &key), &keys, &motif("echo"), secs(NOW)).unwrap()
+        };
+        let (_, say) = motifs.route(&tool("echo.say")).unwrap();
+        let (_, shout) = motifs.route(&tool("echo.shout")).unwrap();
+
+        let for_the_read = received("echo.say");
+        assert_eq!(authorize_call(say, &for_the_read), Ok(()));
+        assert_eq!(
+            authorize_call(shout, &for_the_read),
+            Err(CounterpointError::UnknownTool(tool("echo.shout")))
+        );
+        // The same token's own call to the write Tool still works, and its
+        // claims are no good for the read.
+        let for_the_write = received("echo.shout");
+        assert_eq!(authorize_call(shout, &for_the_write), Ok(()));
+        assert!(authorize_call(say, &for_the_write).is_err());
+    }
+
     /// Given a caller naming a Tool of an unbound Motif and one of a bound
     /// Motif that isn't listed, when routed, then both get the same refusal.
     #[test]
@@ -999,7 +1042,7 @@ mod properties {
 
     proptest! {
         #[test]
-        fn claims_carry_exactly_the_tokens_scopes_of_the_tools_motif_and_never_another_motifs(
+        fn claims_carry_exactly_the_one_scope_the_tool_requires_whatever_else_the_token_holds(
             attempts in any_attempts(),
             token in any_token(),
             t in any_tool(),
@@ -1007,9 +1050,9 @@ mod properties {
         ) {
             let motifs = bind_all(attempts);
             if let Ok(claims) = motifs.claims_for_call(&ctx_with(token.clone()), &t, secs(now)) {
-                let expected: ScopeSet =
-                    token.iter().filter(|s| s.motif() == t.motif()).cloned().collect();
-                prop_assert_eq!(claims.scopes(), &expected);
+                let (_, spec) = motifs.route(&t).unwrap();
+                let required: ScopeSet = [spec.required_scope().clone()].into_iter().collect();
+                prop_assert_eq!(claims.scopes(), &required);
                 prop_assert!(claims.scopes().iter().all(|s| token.allows(s)));
                 prop_assert!(claims.scopes().iter().all(|s| s.motif() == claims.audience()));
                 prop_assert_eq!(claims.issued_at(), secs(now));
