@@ -56,7 +56,7 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
     if (p === "/chat/session" && wrong === "chat-cloudflare-cookie") return json(403, { error: "human" }, { "set-cookie": "__cf_bm=fixture; Path=/; Secure; HttpOnly", ...nosniff });
     if (p === "/chat/session" && wrong === "chat-dummy-cookie") return json(403, { error: "human" }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff });
     if (p === "/chat/session") return wrong === "chat-dummy-accepted" ? json(200, { ok: true }, { "set-cookie": "__Host-overture-chat=v1.x; HttpOnly; Secure; SameSite=Strict; Path=/", ...nosniff }) : json(403, { error: "human" }, nosniff);
-    return text(522); // the proxied record's discard origin
+    return text(404, "text/plain; charset=utf-8"); // D-425: every other path is Overture's 404
   };
   return { fetch, seen };
 }

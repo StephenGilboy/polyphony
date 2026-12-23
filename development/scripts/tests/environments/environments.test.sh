@@ -765,7 +765,13 @@ given_the_route_table_when_an_env_routes_differ_from_it_then_the_gate_fails() {
     t="$(tree)"
     sed -i '0,/"{{host}}\/"/s##"{{host}}/*"#' "$t/$f"
     grep -Fq '"{{host}}/*"' "$t/$f" || fail "fixture mutation did not apply"
-    expect_finding "$t" whole-host-route "{{host}}/*"
+    then_ "its own row is missing (the catch-all is a row of its own, D-425)"
+    expect_finding "$t" route-table "missing {{host}}/ "
+
+    given "Overture's catch-all route left out of production"
+    t="$(tree)"
+    jmut "$t/$f" 'c.env.production.routes = c.env.production.routes.filter((r) => r.pattern !== "{{host}}/*")'
+    expect_finding "$t" route-table "missing {{host}}/*"
 
     given "a stray whole-host route added to Cadence in production"
     t="$(tree)"
