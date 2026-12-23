@@ -2,10 +2,11 @@
 //! whole Message.
 //!
 //! A row has no field for the request, the Answers or the Reply contact, so
-//! listing the inbox can't put a stranger's text in front of the model that
-//! reads the list (D-96). What a row does show of the sender's typing sits
-//! under `stated`, and in the whole Message everything they typed sits under
-//! `sender_words`. Neither view holds a SubjectId or a chat session.
+//! listing the inbox can't put those in front of the model that reads the
+//! list (D-96). Two things a stranger influences do reach it: the name,
+//! organisation and role they typed, under `stated`, and Triage's line about
+//! their Message, `machine_summary`, defanged in both views. In the whole
+//! Message everything they typed or answered sits under `sender_words`. Neither view holds a SubjectId or a chat session.
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -14,10 +15,11 @@ use crate::correction::{InEffect, SetBy, StoredCorrection, in_effect};
 use crate::form::{AnswerValue, Field};
 use crate::hints::HintResult;
 use crate::ids::{FieldId, OptionId};
+use crate::limits::MAX_SUMMARY_CHARS;
 use crate::message::{Confirmation, Message, Sender};
 use crate::stored::StoredMessage;
 use crate::stored_triage::StoredTriage;
-use crate::text::{Label, ReplyContact, RequestText, ShortText, Summary};
+use crate::text::{Label, ReplyContact, RequestText, ShortText, defang};
 use crate::triage::{Decision, Reason, Triage};
 use crate::vocabulary::{Category, Vocabulary};
 
@@ -48,9 +50,10 @@ pub struct InboxEntry {
     /// Why Triage gave the Priority. Empty when Triage didn't set it, or set
     /// it exactly as suggested.
     pub why: Vec<Reason>,
-    /// Triage's one line. Written by a model from a stranger's text.
+    /// Triage's one line, defanged. A model wrote it from a stranger's text
+    /// and may repeat their words.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub summary: Option<Summary>,
+    pub machine_summary: Option<String>,
 }
 
 /// One Answer with the words it was asked in.
@@ -69,7 +72,7 @@ pub struct LabelledAnswer {
     pub picked: Vec<Label>,
 }
 
-/// Everything the sender typed or picked.
+/// Everything the sender typed or answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct SenderWords {
     /// Who they say they are.
@@ -90,15 +93,16 @@ pub struct TriageView {
     pub decision: Decision,
     /// What the met Fit hints added.
     pub fit_hints: HintResult,
-    /// The one line. Written by a model from a stranger's text.
+    /// The one line, defanged. A model wrote it from a stranger's text and
+    /// may repeat their words.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub summary: Option<Summary>,
+    pub machine_summary: Option<String>,
 }
 
 /// One Message in full, for the Owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct OwnerView {
-    /// Everything the sender typed or picked.
+    /// Everything the sender typed or answered.
     pub sender_words: SenderWords,
     /// Whether the sender signed in; a chat visitor didn't.
     pub verified: bool,
@@ -128,7 +132,7 @@ pub fn inbox_entry(
         confirmation: stored.confirmation(),
         in_effect: now,
         why,
-        summary: triage.and_then(summary),
+        machine_summary: triage.and_then(machine_summary),
     }
 }
 
@@ -156,7 +160,7 @@ pub fn owner_view(
         triage: triage.map(|t| TriageView {
             decision: t.decision().clone(),
             fit_hints: t.hints().clone(),
-            summary: summary(t),
+            machine_summary: machine_summary(t),
         }),
     }
 }
@@ -173,9 +177,15 @@ fn verified(stored: &StoredMessage) -> bool {
     matches!(stored.sender(), Sender::Verified(_))
 }
 
-fn summary(triage: &StoredTriage) -> Option<Summary> {
+/// Triage's line as either view shows it: links and addresses defanged (D-93),
+/// one line, within the length a summary may have.
+fn machine_summary(triage: &StoredTriage) -> Option<String> {
     match triage.triage() {
-        Triage::Suggested { suggestion } => Some(suggestion.summary().clone()),
+        Triage::Suggested { suggestion } => Some(defang(
+            suggestion.summary().as_str(),
+            MAX_SUMMARY_CHARS,
+            false,
+        )),
         Triage::Untriaged { .. } => None,
     }
 }

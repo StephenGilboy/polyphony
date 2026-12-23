@@ -199,7 +199,7 @@ pub fn in_effect(stored: &str, triage: Option<String>, correction: Option<String
     ))
 }
 
-/// A Stored Message's row in the Owner's inbox, with none of its text (`InboxEntry`).
+/// A Stored Message's row in the Owner's inbox, without the request, the Answers or the Reply contact (`InboxEntry`).
 #[wasm_bindgen]
 pub fn inbox_entry(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
     answer(owner::inbox_entry(

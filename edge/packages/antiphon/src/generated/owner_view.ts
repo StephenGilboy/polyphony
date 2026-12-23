@@ -117,7 +117,7 @@ export interface Effective3 {
   value: TagId[];
 }
 /**
- * Everything the sender typed or picked.
+ * Everything the sender typed or answered.
  */
 export interface SenderWords {
   /**
@@ -251,9 +251,10 @@ export interface TriageView {
   decision: Decision;
   fit_hints: HintResult;
   /**
-   * The one line. Written by a model from a stranger's text.
+   * The one line, defanged. A model wrote it from a stranger's text and
+   * may repeat their words.
    */
-  summary?: string | null;
+  machine_summary?: string | null;
 }
 /**
  * The Decision: Priority, cap, Tags and reasons, before any Correction.
