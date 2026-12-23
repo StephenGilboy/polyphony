@@ -1,6 +1,7 @@
 ---
 story: INFRA-0009
 plan_round: 3
+prs: [PR1, PR2]
 ---
 
 # Plan for INFRA-0009: Token permission groups are checked by scope before, after and between bootstrap runs
