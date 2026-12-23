@@ -44,7 +44,7 @@ paths:
   - development/threat-model.md
   - development/self-hosting.md
   - GLOSSARY.md
-depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013]
+depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013, OPS-0010]
 decisions: [D-47, D-39, D-99, D-06, D-37, D-46, D-118, D-142, D-351, D-360, D-374, D-376, D-396, D-397, D-398, D-399]
 blocked_by_oq: []
 acceptance:
