@@ -53,13 +53,18 @@ A line whose `outcome` is `error`, with only an error's class, means the Worker 
 
 ### The daily check
 
-A night that never runs logs nothing, so a job outside Cloudflare looks too: `copies` in the `drift` workflow, every day at 10:23 UTC, in both environments. It reads the bucket with the read-only token, checks each index's signature and reads the newest copy whole. It is red, and GitHub emails it, on every day that:
+A night that never runs logs nothing, so a job outside Cloudflare looks too: `copies` in the `drift` workflow, every day at 10:23 UTC, in both environments. It reads the bucket with the read-only token, checks each index's signature and reads the newest copy whole. It is red on every day that:
 
 - a component's newest usable copy is over two days old, which is two nights missed, whatever the reason;
 - a newer copy was altered, isn't signed by its component, or found a store empty that had data;
-- the newest copy left a store out as too large, or a store lost over half its rows since the copy before;
+- the newest copy left a store out as too large, or a store holds less than half the rows it had in a copy of the three days before (so a sharp shrink is red for three days);
+- the copies or the `backup` Worker are gone from an environment that has started;
 - it couldn't read the copies at all.
 
-It names every component with a problem, not only the first. The table above says what to do; run the job again by hand (Actions, `drift`, "Run workflow") once it is fixed. An environment whose first copies aren't due yet is skipped, and the job says so.
+It names every component with a problem, not only the first. The table above says what to do; run the job again by hand (Actions, `drift`, "Run workflow") once it is fixed.
+
+**Which environments have started** is the list in `development/scripts/backup/started.json`. It is in the repository because whoever deletes the Worker and its bucket would delete any proof kept at Cloudflare. A listed environment with nothing there has lost everything, and is red. One that isn't listed and has nothing yet is skipped, and the job says so. Production joins the list after its first good night: two days after its `backup` Worker is first deployed, the job is red until it is on it. A new installation starts with an empty list.
+
+**If the check itself stops**, nothing goes red. GitHub emails a failed scheduled run to whoever last changed the workflow's schedule, and only if their Actions notifications are on. It switches a public repository's schedules off after 60 days without activity, and may skip a run when it is busy. So look at Actions, `drift`, now and then: there should be a `copies` run every day.
 
 A failed night never removes an older copy of that component.

@@ -4,13 +4,14 @@
 // a stand-in for the bucket and for Cloudflare's API.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cfApi } from "../../../deploy/lib/cf-api.mjs";
 import { readYaml } from "../../../lib/workflow-policy.mjs";
 import { componentSigningJwk, newIdentity, publicHalves, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
-import { COMPONENTS, checkCopies } from "../../../backup/lib/copies.mjs";
+import { COMPONENTS, STARTED, checkCopies } from "../../../backup/lib/copies.mjs";
 import { run } from "../../../backup/copies.mjs";
 import { indexPath, parseSigner, partPath, setIdAt, sha256, signIndex } from "../../../../../edge/packages/backup/src/index.ts";
 
@@ -52,7 +53,7 @@ const FULL = { fermata: { d1: 40, clients: 5, safety: 2 }, "motif-fugue": { d1: 
 async function nights(s, list, but = {}) {
   for (const n of list) for (const [c, counts] of Object.entries(FULL)) if (!(but[c] ?? []).includes(n)) await s.copy(c, night(n), counts);
 }
-const check = (s, over = {}) => checkCopies({ environment: "staging", bucket: s.bucket, workerMadeAt: NOW - 30 * DAY, verifyingKeys: KEYS.staging.verifying, now: NOW, ...over });
+const check = (s, over = {}) => checkCopies({ environment: "staging", bucket: s.bucket, workerMadeAt: NOW - 30 * DAY, verifyingKeys: KEYS.staging.verifying, now: NOW, started: ["staging"], ...over });
 
 test("given a good copy of every component this morning, then nothing is wrong", async () => {
   assert.deepEqual(COMPONENTS.map((c) => c.component), Object.keys(FULL));
@@ -124,11 +125,43 @@ test("security: given a copy that was changed, signed by another component or en
   }
 });
 
+test("given a store that shrank sharply, then it is red for three days, so one skipped run doesn't hide it", async () => {
+  const s = shelf();
+  await nights(s, [4, 3]);
+  const shrunk = { ...FULL, "motif-fugue": { d1: 9, posts: 3 } };
+  for (const n of [2, 1, 0, -1]) for (const [c, counts] of Object.entries(shrunk)) await s.copy(c, night(n), counts);
+  const at = async (n) => {
+    const early = { ...s.bucket, list: async () => new Map([...(await s.bucket.list())].filter(([k]) => k < `sets/${setIdAt(night(n) + 1)}`)) };
+    return (await check(s, { bucket: early, now: NOW - n * DAY })).problems;
+  };
+  for (const n of [2, 1, 0]) assert.deepEqual(await at(n), ["motif-fugue's d1 lost more than half of what it held."], String(n));
+  assert.deepEqual(await at(-1), []);
+});
+
 test("given an environment whose backups haven't started, then it waits for them, but not for long, and never when copies are there", async () => {
   const empty = shelf();
-  assert.deepEqual(await check(empty, { workerMadeAt: null }), { problems: [], note: "its backups haven't started" });
-  assert.deepEqual(await check(empty, { workerMadeAt: NOW - DAY }), { problems: [], note: "its first copies are due" });
-  assert.equal((await check(empty, { workerMadeAt: NOW - 3 * DAY })).problems.length, 4);
+  const first = { started: [] };
+  assert.deepEqual(await check(empty, { ...first, workerMadeAt: null }), { problems: [], note: "its backups haven't started" });
+  assert.deepEqual(await check(empty, { ...first, workerMadeAt: NOW - DAY }), { problems: [], note: "its first copies are due" });
+  assert.equal((await check(empty, { ...first, workerMadeAt: NOW - 3 * DAY })).problems.length, 4);
+  const short = shelf();
+  await nights(short, [0], { "motif-tonic": [0] });
+  assert.deepEqual((await check(short, { ...first, workerMadeAt: NOW - DAY })).problems, ["no copy of motif-tonic could be restored."]);
+});
+
+test("given an environment whose first nights went well, then it is asked onto the list of those that have started", async () => {
+  const s = shelf();
+  await nights(s, [2, 1, 0]);
+  assert.deepEqual((await check(s, { started: [], workerMadeAt: NOW - DAY })).problems, []);
+  assert.deepEqual((await check(s, { started: [], workerMadeAt: NOW - 3 * DAY })).problems, ["its backups have started: add it to development/scripts/backup/started.json."]);
+});
+
+test("security: given an environment that has started, when its copies are all gone, with its backup Worker or without, then it is never taken for a new one", async () => {
+  assert.ok(STARTED.includes("staging"));
+  const empty = shelf();
+  const gone = COMPONENTS.map((c) => `no copy of ${c.component} could be restored.`);
+  assert.deepEqual((await check(empty, { workerMadeAt: null })).problems, ["the backup Worker is gone, so no more copies are made.", ...gone]);
+  assert.deepEqual((await check(empty, { workerMadeAt: NOW - HOUR })).problems, gone);
   const s = shelf();
   await nights(s, [1, 0]);
   assert.deepEqual((await check(s, { workerMadeAt: null })).problems, ["the backup Worker is gone, so no more copies are made."]);
@@ -167,7 +200,7 @@ async function both() {
 test("given both environments over Cloudflare's API, a page at a time, then it reads only and answers 0", async () => {
   const said = [];
   const { cf, seen } = api(await both(), { page: 3 });
-  assert.equal(await run({ env: ENV, api: cf, now: NOW, say: (l) => said.push(l) }), 0);
+  assert.equal(await run({ env: ENV, api: cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"] }), 0);
   assert.deepEqual(said, ["staging: ok, 4 components checked", "production: ok, 4 components checked"]);
   assert.deepEqual([...new Set(seen.map((s) => s.method))], ["GET"]);
 });
@@ -180,11 +213,27 @@ test("given one environment that can't be read, or whose keys are missing, then 
     [{}, { ...ENV, STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: "a mistake" }, /^::error::staging: .*the backup verifying keys can't be read/],
   ]) {
     const said = [];
-    assert.equal(await run({ env, api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l) }), 1);
+    assert.equal(await run({ env, api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"] }), 1);
     assert.match(said[0], why);
     assert.ok(!said[0].includes("sentinel-token") && !said[0].includes("a mistake"));
     assert.equal(said[1], "production: ok, 4 components checked");
   }
+});
+
+test("given a clean clone, where nothing is built, then the job's own command still gets as far as asking for its keys", () => {
+  // The drift job installs packages and builds nothing, and the gate runs this with everything built. So a file
+  // git leaves out of the repository can't be loaded here, whoever asks for it.
+  const clean = `import { registerHooks } from "node:module"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
+    registerHooks({ load(url, c, next) {
+      if (url.startsWith("file:") && !url.includes("/node_modules/") && spawnSync("git", ["-C", ${JSON.stringify(REPO)}, "check-ignore", "-q", fileURLToPath(url)]).status !== 1) { process.stderr.write("not built: " + url + "\\n"); throw new Error("not built: " + url); }
+      return next(url, c);
+    } });`;
+  const env = { PATH: process.env.PATH, GITHUB_ACTIONS: "true", CLOUDFLARE_API_TOKEN_READONLY: "a stand-in", CLOUDFLARE_ACCOUNT_ID: "acc", NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(clean)}` };
+  const ran = spawnSync(join(REPO, "development/scripts/deploy/copies.sh"), { encoding: "utf8", env });
+  // Something it reads does try Fugue's WASM and goes on without it, which shows the hook at work.
+  assert.match(ran.stderr, /not built: .*fugue_wasm\.js/);
+  for (const e of ["staging", "production"]) assert.match(ran.stdout, new RegExp(`::error::${e}: .*_VERIFYING_KEYS is not set`), ran.stderr);
+  assert.equal(ran.status, 1);
 });
 
 test("given the drift workflow, then the copies are checked every day, after the nightly run, and the weekly jobs do nothing that day", () => {

@@ -11,7 +11,7 @@ import { checkCopies } from "./lib/copies.mjs";
 const RUNBOOK = "development/runbooks/restore.md";
 
 /** The exit code: 0 only when both environments were read and every copy is right. */
-export async function run({ env, api, now, say }) {
+export async function run({ env, api, now, say, started }) {
   let bad = false;
   for (const environment of ["staging", "production"]) {
     const name = `${environment.toUpperCase()}_${VERIFYING_KEYS}`;
@@ -24,6 +24,7 @@ export async function run({ env, api, now, say }) {
         workerMadeAt: await api.workerMadeAt(bucket),
         verifyingKeys: env[name],
         now,
+        started,
       });
       for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
       if (problems.length === 0) say(`${environment}: ok, ${note}`);
