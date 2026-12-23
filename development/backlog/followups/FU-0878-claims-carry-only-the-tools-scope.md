@@ -1,7 +1,7 @@
 ---
 id: FU-878
 picked_up_by: "CTR-0011"
-status: "open"
+status: "done (CTR-0011 PR 1: claims carry only the Scope the called Tool requires)"
 ---
 
 Design review of the call path (2026-12-22): the claims Cadence signs for a call carry every Scope the token holds for that Motif (`claims_for_routed` in `crates/counterpoint/src/calls.rs`), not only the one the called Tool requires. Claims issued for a read therefore also allow that Motif's writes, for their 30 seconds, when the token holds a write Scope. The threat model accepts replay to the same Motif; this makes what a replay can do smaller.
