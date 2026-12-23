@@ -584,6 +584,13 @@ def security_given_a_change_that_also_touches_what_needs_everything_or_a_gate_th
         "Cargo.lock": "a root-level file",
         "infra/spikes/x/pnpm-lock.yaml": "the gate, CI, infra",
         "infra/spikes/x/package.json": "the gate, CI, infra",
+        "infra/spikes/x/pnpm-workspace.yaml": "the gate, CI, infra",
+        "infra/spikes/x/npm-shrinkwrap.json": "the gate, CI, infra",
+        "infra/spikes/x/bun.lock": "the gate, CI, infra",
+        "infra/spikes/x/bun.lockb": "the gate, CI, infra",
+        "development/live/.yarnrc.yml": "the gate, CI, infra",
+        "development/live/.cargo/config.toml": "the gate, CI, infra",
+        "development/live/.tool-versions": "the gate, CI, infra",
         "infra/roots/x/.terraform.lock.hcl": "the gate, CI, infra",
         "infra/.nvmrc": "the gate, CI, infra",
         "development/live/.npmrc": "the gate, CI, infra",
@@ -640,8 +647,8 @@ def given_a_wrangler_config_or_a_member_file_release_scripts_read_then_its_membe
     say("Given", "this repository")
     p = a.make_plan(["development/scripts/environments/lib/rules.mjs"], ws, mode_only=False)
     expect_targeted(p, ("release",), [], ["workers/cadence", "workers/fermata", "workers/motif-fugue", "workers/motif-repertoire", "workers/motif-tonic"])
-    p = a.make_plan(["edge/workers/motif-tonic/wrangler.jsonc"], ws, mode_only=False)
-    if p["mode"] != "affected" or not {"packages/backup", "workers/cadence", "workers/fermata", "workers/motif-tonic"} <= set(p["edge"]):
+    p = a.make_plan(["edge/workers/mail-capture/wrangler.jsonc"], ws, mode_only=False)
+    if p["mode"] != "affected" or not {"packages/backup", "workers/cadence", "workers/fermata", "workers/mail-capture"} <= set(p["edge"]):
         fail(f"a Wrangler config: {p}")
     p = a.make_plan(["edge/workers/cadence/src/domain/limits.ts"], ws, mode_only=False)
     if p["mode"] != "affected" or "workers/cadence" not in p["edge"] or not p.get("release"):
@@ -691,12 +698,42 @@ def drift(a, ws, messages=frozenset()) -> list[str]:
     return out
 
 
+# Ways a suite reaches an area, each planted alone: (what, z.test.sh, other
+# files, the file the drift scenario must name).
+Z = "development/scripts/tests/z/z.test.sh"
+SHELL_ROOT = 'HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\nROOT="$(cd "$HERE/../../../.." && pwd)"\n'
+SUITE_PLANTS = [
+    ("through a variable its lib.sh sets", 'source "$HERE/lib.sh"\nbash "$SCRIPTS/deploy/lib/d.mjs"\n',
+     {"development/scripts/tests/z/lib.sh": SHELL_ROOT + 'SCRIPTS="$ROOT/development/scripts"\n'}, "development/scripts/deploy/lib/d.mjs"),
+    ("through its own variable", SHELL_ROOT + 'S="$ROOT/development/scripts"\ncat "$S/deploy/lib/d.mjs"\n', {}, "development/scripts/deploy/lib/d.mjs"),
+    ("through a variable of a script it runs", '"$ROOT/development/scripts/lib/r.sh"\n',
+     {"development/scripts/lib/r.sh": 'S="$(cd "$(dirname "$0")/.." && pwd)"\ncat "${S}/deploy/lib/d.mjs"\n'}, "development/scripts/deploy/lib/d.mjs"),
+    ("a folder", 'grep -rq x "$ROOT/development/runbooks"\n', {}, "development/runbooks/r.md"),
+    ("a glob", 'cat "$ROOT"/development/runbooks/*.md\n', {}, "development/runbooks/r.md"),
+    ("a folder that holds an area", 'cp -R "$ROOT/development" "$t/"\n', {}, "development/"),
+    ("a whole area", 'cp -R "$ROOT/infra" "$t/"\n', {}, "infra/main.tf"),
+    ("a release workflow", 'cat "$ROOT/.github/workflows/deploy.yml"\n', {}, ".github/workflows/deploy.yml"),
+    ("with the quote closed early", 'cat "$ROOT"/development/runbooks/r.md\n', {}, "development/runbooks/r.md"),
+    ("with Python's /", 'python3 "$ROOT/development/scripts/tests/z/c.py"\n',
+     {"development/scripts/tests/z/c.py": 'P = ROOT / "development" / "runbooks"\n'}, "development/runbooks/r.md"),
+    ("with a template literal", 'node "$ROOT/development/scripts/tests/z/t.mjs"\n',
+     {"development/scripts/tests/z/t.mjs": "read(`${root}/development/runbooks/r.md`);\n"}, "development/runbooks/r.md"),
+    ("a folder by URL", 'node "$ROOT/development/scripts/tests/z/u.mjs"\n',
+     {"development/scripts/tests/z/u.mjs": 'readdirSync(new URL("../../../runbooks/", import.meta.url));\n'}, "development/runbooks/r.md"),
+]
+
+
 def security_given_a_suite_or_member_that_starts_to_read_an_area_that_would_not_select_it_then_the_drift_test_names_it(s: Path):
     a = load()
     say("Given", "this repository")
     ws = a.load_workspace(ROOT, None, with_reads=True)
     if bad := drift(a, ws, MEMBER_MESSAGES):
         fail("\n      ".join(["add the suite to its area's row in affected.py, or give the read a reason there (ACCEPTED_READS):", *bad]))
+    # Suites the walk doesn't find: they read an area as committed or through
+    # git, so only this list keeps them in their rows.
+    for name, x in (("release", "hygiene/repo.test.sh"), ("release", "runbook-check/runbook-check.test.sh"), ("runbook", "backlog-lint/backlog-lint.test.sh")):
+        if x not in a.AREAS[name].suites:
+            fail(f"{x} left the {name} row")
     gone = [x for area in a.AREAS.values() for x in area.suites if x not in ws.suites]
     gone += [f for area in a.AREAS.values() for f in area.files if f not in ws.reach.files]
     gone += [f for f in (*a.PATH_TABLES, *a.RELEASE_READERS, *a.FIXTURE_NAMES) if f not in ws.reach.files]
@@ -710,6 +747,11 @@ def security_given_a_suite_or_member_that_starts_to_read_an_area_that_would_not_
         "a suite that reaches a release file through a script it runs": (
             {"development/scripts/tests/z/z.test.sh": '"$ROOT/development/scripts/lib/e.mjs"\n', "development/scripts/lib/e.mjs": 'import "../deploy/lib/d.mjs";\n'},
             "suite z/z.test.sh reaches development/scripts/deploy/lib/d.mjs"),
+        **{f"a suite that reads {what}": ({Z: text, **more}, f"suite z/z.test.sh reaches {hit}") for what, text, more, hit in SUITE_PLANTS},
+        "a suite that names a runbook in a way the walk can't follow": ({Z: 'cd "$ROOT"\ncat development/runbooks/r.md\n'}, f"{Z}:2 names a runbook file"),
+        "a suite that joins a scripts folder's variable to a release folder": (
+            {Z: 'node "$ROOT/development/scripts/tests/z/j.mjs"\n', "development/scripts/tests/z/j.mjs": 'read(join(SCRIPTS, "deploy", f));\n'},
+            "development/scripts/tests/z/j.mjs:1 names a release file"),
         "a member that reads every Worker's config": ({"edge/workers/k/test/c.ts": 'readdirSync(join(edge, "workers")).map((d) => read(join(w, d, "wrangler.jsonc")));\n'}, "edge/workers/k/test/c.ts lists the Workers and names wrangler.json"),
         "a member whose path can't be followed": ({"edge/workers/k/test/t.ts": 'const root = join(repo, "development");\n'}, "edge/workers/k/test/t.ts:1 names a repo folder"),
     }
@@ -726,12 +768,21 @@ def security_given_a_suite_or_member_that_starts_to_read_an_area_that_would_not_
         if len(bad) < 1 or not any(want in b for b in bad):
             fail(f"not named: {bad}")
     say("Then", "each is named, with the file")
-    for what, text in (("whole", 'import "../../../../development/scripts/deploy/lib/d.mjs";\n'), ("in pieces", 'join(repo, "development", "scripts", "deploy", "lib", f);\n'), ("from edge/", 'join(edge, "../development/scripts/deploy/lib/d.mjs");\n')):
+    for what, text in (("folder with a last slash", 'readdirSync(new URL("../../../../development/scripts/deploy/", import.meta.url));\n'), ("whole", 'import "../../../../development/scripts/deploy/lib/d.mjs";\n'), ("in pieces", 'join(repo, "development", "scripts", "deploy", "lib", f);\n'), ("from edge/", 'join(edge, "../development/scripts/deploy/lib/d.mjs");\n')):
         root, _ = targeted_repo(s, "member-" + re.sub(r"\W", "-", what))
         change(root, {"edge/workers/k/test/t.ts": text})
         base = git(root, "rev-parse", "HEAD").strip()
         change(root, {"development/scripts/deploy/lib/d.mjs": "// changed\n"})
         expect_targeted(plan(root, base), ("release",), [], ["packages/q", "workers/k"])
+    for what, text, touched in (
+        ("infra", 'readdirSync(new URL("../../../../infra/", import.meta.url));\n', "infra/main.tf"),
+        ("workflows", 'readdirSync(new URL("../../../../.github/workflows/", import.meta.url));\n', ".github/workflows/deploy.yml"),
+    ):
+        root, _ = targeted_repo(s, f"member-lists-{what}")
+        change(root, {"edge/workers/k/test/t.ts": text})
+        base = git(root, "rev-parse", "HEAD").strip()
+        change(root, {touched: "# changed\n"})
+        expect_targeted(plan(root, base), ("release",), [], ["workers/k"])
     say("Then", "and a member that starts to read a release file, by a whole path or in pieces, is checked when it changes")
 
 
