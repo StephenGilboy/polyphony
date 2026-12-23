@@ -343,7 +343,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
     }
-    return html(404);
+    return html(404, overture); // D-425: every other path is Overture's 404
   }
 
   async function production(url, init, h) {

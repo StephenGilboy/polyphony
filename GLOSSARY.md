@@ -243,12 +243,15 @@ Overture's words (D-31, D-80 to D-89).
 | **Fit hint** | `FitHint` | An Owner rule on a Field's answer that adds a Tag and may raise the suggested Priority, never above the cap (D-101). |
 | **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
 | **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
-| **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
-| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: a Known, Recognised, first-time or Blocked sender, or a chat sender (D-102). Nothing lifts a Priority above it. |
-| **Known sender** | `Standing::Known` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
-| **Recognised sender** | `Standing::Recognised` | A verified Subject one of whose earlier Messages the Owner marked handled. Their Messages can be High. |
+| **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. Triage gives the suggestion after the caps (D-93); the Owner's Correction replaces it. |
+| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: a Known, Recognised, first-time or Blocked sender, or a chat sender (D-102). It limits senders and the model: only the Owner's Correction goes above it. |
+| **Known sender** | `Standing::Known` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent without a Correction. |
+| **Recognised sender** | `Standing::Recognised` | A verified Subject one of whose earlier Messages the Owner marked handled, unless that Message's Priority in effect is Spam (D-445). Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
 | **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Mark** | `Mark`, `marked_sender` | The Owner's word on a sender: Known, Blocked or none. Set through a Message and kept under its verified SubjectId; a chat sender can't be marked, because every chat visitor shares one Subject. |
+| **Correction** | `StoredCorrection`, `correct` | The Owner's own Priority, Category or Tags for a Message, as canonical bytes bound to it. It wins over Triage, also when Triage finishes later, and no Priority cap applies to it. |
+| **In effect** | `in_effect`, `InEffect` | The Priority, Category and Tags a Message has now, and who set each: the Owner's Correction where there is one, else Triage's Decision, else Normal and no Tags. The Category is the sender's unless the Owner corrected it. |
 | **Notification** | `Plan`, `Planned` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
 | **Digest** | `Digest` | One daily email listing the Normal Messages since the last one, and in flood mode or past the Urgent daily cap the High and Urgent ones too. Never Low or Spam. |
 | **Flood mode** | `FloodState` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |

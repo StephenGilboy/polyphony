@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { ASSET_MANIFEST } from "@polyphony/site-shell";
+import { ASSET_MANIFEST, SHELL_CLASSES } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import { ASSET_NAMES } from "../../src/domain/routes.ts";
 import { ASSETS_PATH, manifestFor } from "../../scripts/manifest.ts";
@@ -37,5 +37,13 @@ describe("given the committed asset manifest", () => {
   it("security: then public/ holds exactly the manifest's files, so nothing else is served (security 5)", () => {
     expect(files(PUBLIC).sort()).toEqual(ASSET_NAMES.map((n) => `connect/assets/${n}`).sort());
     expect(Object.keys(ASSET_MANIFEST.files).sort()).toEqual([...ASSET_NAMES].sort());
+  });
+});
+
+describe("given the markup contract Fermata's pages rely on (D-261, FER-0014)", () => {
+  it("then the stylesheet has a rule for each of its classes", () => {
+    const css = readFileSync(join(PUBLIC, "connect", "assets", "overture.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap((m) => (m[1] ?? "").split(",").map((s) => s.trim()));
+    for (const name of SHELL_CLASSES) expect(selectors, name).toContain(`.${name}`);
   });
 });

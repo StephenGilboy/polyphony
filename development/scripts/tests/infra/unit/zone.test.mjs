@@ -47,7 +47,7 @@ test("security: given a Page Rule matching the host's paths, the check fails", (
   assert.match(findings.join("\n"), /Page Rule pr1/);
   assert.ok(pageRuleTouches("*example.test/chat*", HOST));
   assert.ok(pageRuleTouches("https://staging.example.test/oauth/x", HOST));
-  assert.ok(!pageRuleTouches("staging.example.test/blog/*", HOST));
+  assert.ok(pageRuleTouches("staging.example.test/blog/*", HOST), "Overture answers every other path (D-425)");
   assert.ok(!pageRuleTouches("www.example.test/*", HOST));
 });
 
@@ -81,21 +81,19 @@ test("security: given the Page Rules API refuses (403), the read reports it unre
 
 // -------------------------------------------------------------- acceptance
 
-test("given a rule pinned to another host, or to a path outside our routes, the check passes it", () => {
+test("given a rule pinned to another host, the check passes it", () => {
   for (const e of [
     `http.host eq "www.example.test"`,
     `(http.host eq "blog.example.test") and (http.request.uri.path eq "/mcp")`,
     `http.host in {"a.example.test" "b.example.test"}`,
-    `http.host eq "${HOST}" and starts_with(http.request.uri.path, "/blog/")`,
-    `http.request.uri.path eq "/about"`,
   ]) {
     const { findings } = assertZone(facts([rule(e)]));
     assert.deepEqual(findings, [], e);
   }
 });
 
-test("given a path pin that overlaps a route prefix or exact route, the check fails", () => {
-  for (const e of [`http.request.uri.path eq "/mcpx"`, `http.request.uri.path eq "/"`, `starts_with(http.request.uri.path, "/c")`, `starts_with(http.request.uri.path, "/.well-known/")`]) {
+test("security: given a rule pinned only by path, whatever the path, the check fails: every path on the host is Polyphony's (D-425)", () => {
+  for (const e of [`http.request.uri.path eq "/mcpx"`, `http.request.uri.path eq "/"`, `starts_with(http.request.uri.path, "/c")`, `starts_with(http.request.uri.path, "/.well-known/")`, `http.request.uri.path eq "/about"`, `http.request.uri.path eq "/privacy"`, `http.host eq "${HOST}" and starts_with(http.request.uri.path, "/blog/")`]) {
     assert.equal(assertZone(facts([rule(e)])).findings.length, 1, e);
   }
 });
@@ -104,7 +102,6 @@ test("security: given a rule on the Home page's Markdown twin, /index.md (D-260)
   for (const e of [`http.host eq "${HOST}" and http.request.uri.path eq "/index.md"`, `starts_with(http.request.uri.path, "/index")`]) {
     assert.equal(assertZone(facts([rule(e)])).findings.length, 1, e);
   }
-  assert.deepEqual(assertZone(facts([rule(`http.request.uri.path eq "/index.html"`)])).findings, []);
 });
 
 test("security: given a rule on /robots.txt (FU-909), which could turn every crawler away, the check fails naming it", () => {
