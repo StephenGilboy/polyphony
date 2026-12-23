@@ -223,7 +223,7 @@ fn new_theme_lines(new: &[NewTheme<usize>], flagged: bool) -> String {
         // Never a full stop right after the Theme: `www.` reads as a link
         // (`link_free`), and a Theme may be `www`.
         let close = if t.close_to.is_empty() {
-            "none spelled alike".to_owned()
+            "none found spelled alike".to_owned()
         } else {
             format!("close to: {}", theme_list(&t.close_to))
         };

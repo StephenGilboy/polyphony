@@ -98,7 +98,7 @@ fn given_a_new_theme_then_the_form_marks_it_under_the_themes_with_the_close_ones
 fn given_a_new_theme_with_nothing_close_then_the_form_says_so() {
     let m = message(&stored(&["deploys"], "public", 1), ThemesInUse::default());
     assert!(m.contains(
-        "\nNew Theme: deploys (none spelled alike). Publishing this Lesson adds it to the list."
+        "\nNew Theme: deploys (none found spelled alike). Publishing this Lesson adds it to the list."
     ));
 }
 
@@ -133,7 +133,7 @@ fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said
     assert!(form.items[0].security_change);
     assert!(
         form.message
-            .contains("\nNew Theme: deploys (none spelled alike).")
+            .contains("\nNew Theme: deploys (none found spelled alike).")
     );
     assert!(!form.message.contains(LIMIT));
 }

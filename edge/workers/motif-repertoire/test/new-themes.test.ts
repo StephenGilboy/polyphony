@@ -169,7 +169,7 @@ describe("the Owner's forms", () => {
     expect((await open()).map((s) => [s.themes, s.new_themes])).toEqual([[["hosting"], []]]);
     await curate(TOOL_WITHDRAW, { id: done.published[0]?.id, reason: "mistaken" });
     expect(await listed()).not.toContain("hosting");
-    expect((await askApprove([b])).message).toContain("\nNew Theme: hosting (none spelled alike). ");
+    expect((await askApprove([b])).message).toContain("\nNew Theme: hosting (none found spelled alike). ");
   });
 
   it("given the Theme became known after the form was shown, then the Owner's answer still publishes", async () => {

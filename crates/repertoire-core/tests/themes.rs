@@ -134,7 +134,7 @@ mod new_ones {
     }
 
     /// The Owner reads the form for these: a Theme that looks like a listed
-    /// one must never be called "none spelled alike".
+    /// one must never be called "none found spelled alike".
     #[test]
     fn given_a_misspelling_or_look_alike_of_a_listed_theme_then_it_is_close() {
         for (a, b) in [
