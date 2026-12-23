@@ -11,9 +11,14 @@ paths:
   - development/backlog/plans/FER-0011.md
   - development/backlog/pr-notes/FER-0011.md
   - development/backlog/stories/FER-0011-owner-passkeys.md
+  - development/backlog/stories/FER-0015-owner-passkeys-for-owner-steps.md
+  - development/backlog/stories/FER-0016-switch-authenticator-codes-off.md
+  - development/backlog/epics/FER.md
+  - development/backlog/readiness.md
+  - development/backlog/followups/**
   - requirements/decisions/**
 depends_on: [CAD-0005, FER-0007, FER-0008]
-decisions: [D-34, D-36, D-358]
+decisions: [D-34, D-36, D-266, D-358, D-374, D-410]
 blocked_by_oq: []
 acceptance:
   - "a written finding, with current sources (W3C WebAuthn Level 3, FIDO passkey guidance, NIST SP 800-63B-4 on syncable authenticators, OWASP), on using a passkey to release an Owner Grant and confirm Owner steps, in place of or beside the TOTP code"
