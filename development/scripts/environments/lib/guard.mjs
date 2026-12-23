@@ -159,7 +159,7 @@ export const FUGUE_CONFIG_VAR = "POLYPHONY_FUGUE_CONFIG";
  * numbers a deploy fills in. Only an upload is given their values, and no
  * output shows them. The one list; anything that needs it imports it.
  */
-export const PRIVATE_CONFIG = Object.freeze([GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, SIGN_IN_LIMITS_VAR, OAUTH_LIMIT_VAR, LIFETIMES_VAR, OVERTURE_CHAT_VAR, FUGUE_CONFIG_VAR]);
+export const PRIVATE_CONFIG = Object.freeze([GRANT_LIMIT_VAR, PAGE_LIMIT_VAR, HEALTH_POLICY_VAR, SIGN_IN_LIMITS_VAR, OAUTH_LIMIT_VAR, LIFETIMES_VAR, OVERTURE_CHAT_VAR, FUGUE_CONFIG_VAR]);
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
