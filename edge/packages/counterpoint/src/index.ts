@@ -418,6 +418,48 @@ function gateText(gate: CallGate): string | undefined {
   });
 }
 
+// ------------------------------------------------------ Cadence's own Tools
+
+const ownTools = new WeakMap<object, string>();
+
+/** Cadence's own Tools (`parseOwnTools`): the Tools it answers itself, under the reserved Motif `cadence` (CAD-0008). */
+export type OwnTools = { readonly manifest: ToolManifest };
+
+/** Reads Cadence's own Tool manifest with Counterpoint's `OwnTools::from_json`, which refuses another Motif's. */
+export function parseOwnTools(manifestJson: string): Result<OwnTools> {
+  const problem = rt.check(manifestJson, "manifest");
+  if (problem) return fail(problem);
+  const r = rt.call<ToolManifest>(() => raw.own_tools(manifestJson));
+  if (!r.ok) return r;
+  const o: OwnTools = Object.freeze({ manifest: deepFreeze(r.value) });
+  ownTools.set(o, manifestJson);
+  return ok(o);
+}
+
+/** The own Tools that the OAuth scope string `scopes` allows, by the filter `visibleTools` uses. */
+export function ownToolsVisible(own: OwnTools, scopes: string): Result<ToolSpec[]> {
+  const text = stateOf(ownTools, own);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(scopes);
+  return problem ? fail(problem) : rt.call(() => raw.own_tools_visible(text, scopes));
+}
+
+/**
+ * The check on calling `toolName` as one of Cadence's own Tools, in
+ * `BoundMotifs.checkCall`'s order: the Tool's spec when it passes, or `null`
+ * when the Tool isn't Cadence's own, so `BoundMotifs.checkCall` must judge it.
+ * It gives no claims, since nothing is signed.
+ */
+export function checkOwnCall(own: OwnTools, ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ToolSpec | null> {
+  const text = stateOf(ownTools, own);
+  const ctxJson = objectText(ctx);
+  const gateJson = gateText(gate);
+  const policyJson = objectText(policy);
+  if (text === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+  const problem = rt.check(toolName);
+  return problem ? fail(problem) : rt.call(() => raw.own_tools_check_call(text, ctxJson, toolName, now, gateJson, policyJson));
+}
+
 /** How usable an isolate's registry snapshot read at `readAt` is at `now`, and whether a read is due, given the last read attempted at `lastAttemptAt` (CAD-0007). Pass null or undefined for a time there isn't. */
 export function snapshotUse(readAt: number | null | undefined, lastAttemptAt: number | null | undefined, now: number, policy: HealthPolicy): Result<SnapshotUse> {
   const p = objectText(policy);

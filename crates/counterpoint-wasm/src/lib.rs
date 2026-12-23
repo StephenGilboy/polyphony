@@ -27,6 +27,7 @@ mod health;
 mod lifetime;
 mod lockdown;
 mod manifest;
+mod own_tools;
 mod owner_backup;
 mod owner_totp;
 mod panels;
@@ -55,6 +56,7 @@ pub use lockdown::{
     grant_alive, lockdown_allows, lockdown_mark, lockdown_state, may_grant, switch_lockdown,
 };
 pub use manifest::{Manifest, visible_tools};
+pub use own_tools::{own_tools, own_tools_check_call, own_tools_visible};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,

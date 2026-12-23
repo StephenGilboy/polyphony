@@ -33,9 +33,12 @@ pub const LAST_USED_INTERVAL_SECS: u64 = 60;
 /// Every Motif binding's name starts with this.
 const BINDING_PREFIX: &str = "MOTIF_";
 
+/// The reserved Motif id of Cadence's own Tools (D-61).
+pub(crate) const CADENCE: &str = "cadence";
+
 /// The Motif ids no Motif may have: `cadence`, for Cadence's own Tools
 /// (D-61), and `site`, for Overture's own Panel kinds (CTR-0009).
-const RESERVED_MOTIFS: [&str; 2] = ["cadence", "site"];
+const RESERVED_MOTIFS: [&str; 2] = [CADENCE, "site"];
 
 /// The Motif id a Binding name stands for: `MOTIF_` followed by the
 /// upper-case form of a Motif id, so `MOTIF_ECHO` is `echo`.
