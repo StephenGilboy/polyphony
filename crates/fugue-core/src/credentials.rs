@@ -4,8 +4,9 @@
 //! depend on another bounded context's crate, so its tests read Repertoire's
 //! vector file (`crates/repertoire-core/tests/fixtures/credential_vectors.json`)
 //! and the copies can't drift without a red test. FU-420 is where the copies
-//! meet. Link URLs have a rule of Fugue's own ([`link_shape`], FU-790). A net, like the email and phone net: it catches the common forms
-//! and errs towards refusing.
+//! meet. Link URLs have a rule of Fugue's own ([`link_shape`], FU-790). A
+//! net, like the email and phone net: it catches the common forms and errs
+//! towards refusing.
 
 use crate::error::Rule;
 
@@ -175,7 +176,7 @@ fn is_break(pair: &[u8]) -> bool {
 /// ten. A public id's words don't count.
 fn looks_random(run: &str) -> bool {
     let (mut chars, mut pairs, mut breaks) = (0, 0, 0);
-    for word in run.split(['-', '_']) {
+    for word in run.split(['-', '_', '+', '/']) {
         if is_public_id(word) {
             continue;
         }
@@ -192,15 +193,19 @@ fn looks_random(run: &str) -> bool {
 /// Whether a parameter's name says its value is a credential.
 fn names_credential(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    ["sig", "auth", "jwt"].contains(&name.as_str())
+    let name = name.trim_end_matches("[]");
+    ["sig", "auth", "jwt", "sid", "code", "hmac", "pass"].contains(&name)
         || [
             "key",
             "token",
             "secret",
             "password",
             "passwd",
+            "passphrase",
             "pwd",
             "signature",
+            "credential",
+            "session",
         ]
         .iter()
         .any(|end| name.ends_with(end))
@@ -216,6 +221,15 @@ fn could_be_credential(value: &str) -> bool {
         && value.bytes().filter(u8::is_ascii_alphanumeric).count() >= LINK_VALUE
 }
 
+/// Whether a parameter's whole value is one random-looking run of standard
+/// base64, whose `+` and `/` would cut it into short ones.
+fn is_random_base64(value: &str) -> bool {
+    let run = value.trim_end_matches('=');
+    run.bytes()
+        .all(|c| c.is_ascii_alphanumeric() || b"+/".contains(&c))
+        && looks_random(run)
+}
+
 /// Whether the part of a link after its host holds what is probably a
 /// credential of any provider (FU-790).
 fn link_token(after_host: &str) -> bool {
@@ -223,8 +237,9 @@ fn link_token(after_host: &str) -> bool {
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
         .any(looks_random)
         || after_host.split(['?', '&', '#', ';']).any(|part| {
-            part.split_once('=')
-                .is_some_and(|(name, value)| names_credential(name) && could_be_credential(value))
+            part.split_once('=').is_some_and(|(name, value)| {
+                is_random_base64(value) || (names_credential(name) && could_be_credential(value))
+            })
         })
 }
 
@@ -267,13 +282,14 @@ fn without_known_id(host: &str, after_host: &str) -> Option<String> {
     known.then(|| format!("{before}{after}"))
 }
 
-/// Any credential shape in a link URL, percent-decoded: the named shapes,
-/// then random-looking tokens and credential-named parameters after the
+/// Any credential shape in a link URL: the named shapes, as written and
+/// percent-decoded (decoding can join a character to a key's end), then,
+/// decoded, random-looking tokens and credential-named parameters after the
 /// host, [`without_known_id`]. Not [`long_opaque_run`]: a link's long
 /// words and hashes are its own.
 pub(crate) fn link_shape(url: &str) -> Option<Rule> {
     let decoded = |s: &str| (0..LINK_DECODES).fold(s.to_owned(), |s, _| percent_decoded(&s));
-    if let Some(rule) = named_shape(&decoded(url)) {
+    if let Some(rule) = named_shape(url).or_else(|| named_shape(&decoded(url))) {
         return Some(rule);
     }
     let rest = url.strip_prefix("https://").unwrap_or(url);
