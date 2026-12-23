@@ -145,7 +145,7 @@ describe("given the Owner makes a new backup set", () => {
   it("Given a new set is made, then the Owner is alerted at once, with no code in the mail", async () => {
     const f = owner();
     const shown = ((await (await make(f, await session(f), await totpNow())).text()).match(SHOWN) ?? []) as string[];
-    const m = f.mail.sent.find((x) => x.subject === "New backup codes were made on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "New backup codes were made on Example Site (staging)");
     expect(m?.to).toBe(OWNER_EMAIL);
     expect(m?.text).toContain("The old ones no longer work.");
     for (const c of shown) expect(`${m?.subject}\n${m?.text}`).not.toContain(plain(c).slice(0, 8));
@@ -156,7 +156,7 @@ describe("given the Owner makes a new backup set", () => {
     const f = owner();
     const r = await make(f, await session(f), OLD);
     expect(r.status).toBe(200);
-    expect(f.mail.sent.map((m) => m.subject)).toEqual(expect.arrayContaining(["New backup codes were made on Example Site", "A backup code was used on Example Site"]));
+    expect(f.mail.sent.map((m) => m.subject)).toEqual(expect.arrayContaining(["New backup codes were made on Example Site (staging)", "A backup code was used on Example Site (staging)"]));
     expect(await events()).toEqual(expect.arrayContaining(["owner_backup_code_used", "owner_backup_set_made"]));
     expect(await releases(f, OLD_TOO)).toBe(false);
   });
@@ -186,7 +186,7 @@ describe("security: making a set", () => {
     for (let i = 0; i < 5; i++) last = await make(f, cookie, String(200000 + i));
     expect(last?.status).toBe(429);
     expect(await events()).toContain("owner_view_denied");
-    expect(f.mail.sent.some((m) => m.subject === "Wrong codes on your connections page on Example Site")).toBe(true);
+    expect(f.mail.sent.some((m) => m.subject === "Wrong codes on your connections page on Example Site (staging)")).toBe(true);
   });
 
   it("when the session isn't the verified Owner's, the request is cross-site or a GET, then nothing is made and nothing is counted", async () => {
