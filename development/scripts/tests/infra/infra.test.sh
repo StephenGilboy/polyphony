@@ -576,6 +576,30 @@ given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_nam
     grep -qF "differ from the repo: $addr" <<<"$out" || { show "$out"; fail "the failure doesn't name it"; }
 }
 
+given_changes_waiting_for_the_production_approval_when_the_drift_check_runs_then_only_a_change_by_hand_fails() {
+    local out addr='module.storage.cloudflare_queue.this["fugue"]' hand='module.dns.cloudflare_dns_record.this["host"]'
+    # shellcheck disable=SC2016 # JavaScript, not shell
+    local state='const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.prior_state={values:{root_module:{resources:[{mode:"managed",address:"a.b"}]}}};require("fs").writeFileSync(f,JSON.stringify(j))'
+    given "production's storage merged to main and not yet approved (FU-912)"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change "$addr" '["create"]')]"
+    node -e "$state" "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "production's drift check runs"
+    out="$(plan_cmd production --drift)" || { show "$out"; fail "a waiting change failed the drift check"; }
+    then_ "it passes and names what waits"
+    grep -qF "wait for the next production deploy: $addr" <<<"$out" || { show "$out"; fail "the waiting change isn't named"; }
+    when "staging's drift check runs on the same plan (staging deploys with no approval)"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "staging's pending change passed"; fi
+    given "the production host record changed in the dashboard as well"
+    plan_json "$SCRATCH/plan.json" "[$(change "$addr" '["create"]'),$(change "$hand" '["update"]')]" "[$(change "$hand" '["update"]')]"
+    node -e "$state" "$SCRATCH/plan.json"
+    when "production's drift check runs"
+    if out="$(plan_cmd production --drift)"; then show "$out"; fail "a change by hand passed"; fi
+    then_ "it fails naming the record"
+    grep -qF "drifted: $hand" <<<"$out" || { show "$out"; fail "the drifted record isn't named"; }
+}
+
 given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so() {
     local out
     given "a plan with one change"
@@ -1216,6 +1240,7 @@ scenarios=(
     given_the_unit_checks_when_they_run_then_they_pass
     given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes
     given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_names_it
+    given_changes_waiting_for_the_production_approval_when_the_drift_check_runs_then_only_a_change_by_hand_fails
     given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so
     given_a_plan_that_deletes_or_replaces_when_apply_runs_then_it_refuses_unless_named
     given_a_rule_that_touches_a_polyphony_path_when_plan_runs_then_it_fails_naming_the_rule
