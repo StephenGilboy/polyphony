@@ -6,7 +6,7 @@
 // pending, its cookie or the same origin is refused and counts toward
 // nothing. On real local D1 and KV.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
@@ -15,6 +15,9 @@ import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
 const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
@@ -175,6 +178,39 @@ describe("FER-0014: given a Pending owner grant whose way back is this device", 
     for (const p of [page, await (await post(f, cookie, "000000")).text()]) {
       expect(p).not.toContain("on this device");
       expect(p).toContain(unchecked);
+    }
+  });
+});
+
+describe("security: given a Pending owner grant, when a code page says where the app's name comes from (FER-0014)", () => {
+  /** The first and the refused code page of a held request from `clientId`. */
+  async function codePages(f: F, clientId: string): Promise<readonly string[]> {
+    const { cookie, page } = await held(f, clientId);
+    const refused = await post(f, cookie, "000000");
+    expect(refused.status).toBe(400);
+    return [page, await refused.text()];
+  }
+
+  it("then an app known by a Client ID Metadata Document is said to come from that document's host", async () => {
+    const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+    const id = "https://apps.example.test/client.json";
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ client_id: id, client_name: "Known App", redirect_uris: [TEST_REDIRECT_URI], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+    );
+    for (const p of await codePages(f, id)) {
+      expect(p).toContain('<h2 id="client">Known App</h2>');
+      expect(p).toContain("details come from <strong>apps.example.test</strong>");
+      expect(p).not.toContain("chose its own name");
+    }
+  });
+
+  it("then an app that registered itself and is named like a metadata document's URL is still said to have chosen its own name", async () => {
+    const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+    const name = "https://claude.ai/client.json";
+    for (const p of await codePages(f, await registered(f, { client_name: name }))) {
+      expect(p).toContain(`<h2 id="client">${name}</h2>`);
+      expect(p).toContain("This app chose its own name, and nobody has checked it.");
+      expect(p).not.toContain("details come from");
     }
   });
 });

@@ -316,6 +316,12 @@ describe("given an app asks for access, when the consent page or an Owner code p
     expect(code("refused")(DOCUMENT, "client.example.test")).toContain('aria-describedby="code-hint code-error"');
   });
 
+  it("then Approve is described by the box, since moving by Tab skips it, and Deny is not; with no box nothing is", () => {
+    expect(consent(DOCUMENT, "localhost:8080")).toContain('value="approve" aria-describedby="device-note">Approve</button>');
+    expect(consent(DOCUMENT, "localhost:8080")).toContain('value="deny">Deny</button>');
+    expect(consent(DOCUMENT, "client.example.test")).not.toContain("aria-describedby");
+  });
+
   it("then the box is plain page text, never a live region, and wears a class of the shared markup contract (D-261)", () => {
     for (const p of PAGES) expect(p.render(DOCUMENT, "localhost")).not.toMatch(/<div class="missing"[^>]*(role|aria-live)=/);
     expect(SHELL_CLASSES).toContain("missing");
