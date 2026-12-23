@@ -1,6 +1,6 @@
 // Reading each kind of store whole, from inside the Worker that owns it.
 import { type D1Store, type KeyedStore, isCopied } from "../domain/declaration.ts";
-import { COLUMNS_SQL, type ColumnRow, type D1Part, SCHEMA_SQL, type SchemaRow, countCellsSql, countRows, planDump, tableRows } from "../domain/d1.ts";
+import { COLUMNS_SQL, type ColumnRow, type D1Part, SCHEMA_SQL, type SchemaRow, countRows, measureSql, planDump, tableRows } from "../domain/d1.ts";
 import { BackupError, TooLarge } from "../domain/error.ts";
 import { KV_MIN_SECONDS, type KvEntry, type KvPart, type R2Entry, type R2Part } from "../domain/part.ts";
 
@@ -8,7 +8,6 @@ import { KV_MIN_SECONDS, type KvEntry, type KvPart, type R2Entry, type R2Part } 
 // pulling in @cloudflare/workers-types. All of them only read.
 export interface D1Result {
   readonly results: readonly Readonly<Record<string, unknown>>[];
-  readonly meta: { readonly size_after?: number };
 }
 export interface D1Source {
   prepare(sql: string): { all(): Promise<D1Result> };
@@ -81,11 +80,12 @@ function utf8(store: string, key: string, bytes: ArrayBuffer): string {
 export async function readD1(store: D1Store, db: D1Source): Promise<Read<D1Part>> {
   const first = await db.prepare(SCHEMA_SQL).all();
   const size = meter(store.store);
-  size.add(first.meta.size_after ?? 0);
   const schema = first.results as unknown as SchemaRow[];
   const columns = (await db.prepare(COLUMNS_SQL).all()).results as unknown as ColumnRow[];
   const plan = planDump(store, schema, columns);
-  size.add(Number((await db.prepare(countCellsSql(plan)).all()).results[0]?.["cells"]) * CELL_BYTES);
+  const measured = (await db.prepare(measureSql(plan, CELL_BYTES)).all()).results[0]?.["measured"];
+  if (typeof measured !== "number") throw new BackupError(`${store.store}: its size could not be measured`);
+  size.add(measured);
   const sql = [SCHEMA_SQL, COLUMNS_SQL, ...plan.tables.map((t) => t.sql), ...(plan.hasSequence ? ["SELECT name, CAST(seq AS TEXT) AS seq FROM sqlite_sequence ORDER BY rowid"] : [])];
   const results = (await db.batch(sql.map((s) => db.prepare(s)))).map((r) => r.results);
   if (JSON.stringify(results.slice(0, 2)) !== JSON.stringify([schema, columns])) throw new BackupError(`${store.store}: its tables changed during the copy`);

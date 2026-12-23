@@ -2,7 +2,7 @@
 // the shell because domain code imports only the domain packages.
 import { type Candidate, type Described, type KeptSet, chooseCopy, shrunkStores } from "@polyphony/backup/domain";
 
-/** Something the Owner is told about: `<component>:<words>`, as the logger takes a reason. */
+/** Something the Owner is told about: `<component>:<words>`, or `all:<words>`, as the logger takes a reason. */
 export type Alert = string;
 
 /** The logger takes code words, not sentences: a refusal's own fixed words, joined and cut to its limit. */

@@ -22,8 +22,9 @@ export interface Clock {
 export interface Night {
   readonly copied: number;
   readonly removed: number;
-  readonly alerts: readonly Alert[];
 }
+/** Told of each problem as soon as it is found, so nothing that breaks later can hide it. */
+export type Tell = (problem: Alert) => void;
 
 /** KV can take a minute to show a write everywhere, which is the one failure that clears by itself. */
 export const RETRY_AFTER_MS = 75_000;
@@ -54,17 +55,38 @@ async function takeCopy(env: BackupEnv, component: Component, clock: Clock): Pro
   }
 }
 
-export async function runNight(env: BackupEnv, clock: Clock): Promise<Night> {
-  const alerts: Alert[] = [];
+/** A refusal's own words, or `otherwise` for an error that isn't ours, whose text could quote anything. */
+const why = (e: unknown, otherwise: string) => words(e instanceof BackupError ? e.message : otherwise);
+
+/** Judges tonight's copies one component at a time: one that can't be judged has no usable copy, so nothing of its is removed. */
+async function judge(env: BackupEnv, copied: ReadonlyMap<Component, Copied>, tell: Tell) {
+  const verifiers = await parseVerifiers(env.BACKUP_VERIFYING_KEYS);
+  const shelf = await readShelf(env.COPIES);
+  const usable = new Map<string, string | null>();
+  for (const [component, { set, described }] of copied) {
+    try {
+      const judged = judgeTonight(described, await readCopies(env.COPIES, shelf, component, env.POLYPHONY_ENVIRONMENT, verifiers), set);
+      usable.set(component, judged.usable);
+      judged.alerts.forEach(tell);
+    } catch (e) {
+      tell(`${component}:${why(e, "copies could not be judged")}`);
+    }
+  }
+  return { shelf, usable };
+}
+
+export async function runNight(env: BackupEnv, clock: Clock, tell: Tell): Promise<Night> {
   const copied = new Map<Component, Copied>();
   const attempt = async (components: readonly Component[], last: boolean): Promise<Component[]> => {
     const failed: Component[] = [];
     for (const c of components) {
       try {
-        copied.set(c, await takeCopy(env, c, clock));
+        const copy = await takeCopy(env, c, clock);
+        copied.set(c, copy);
+        if (copy.nearLimit) tell(`${c}:${words("over half the size limit")}`);
       } catch (e) {
         failed.push(c);
-        if (last) alerts.push(`${c}:${words(e instanceof BackupError ? e.message : "copy failed unexpectedly")}`);
+        if (last) tell(`${c}:${why(e, "copy failed unexpectedly")}`);
       }
     }
     return failed;
@@ -75,15 +97,19 @@ export async function runNight(env: BackupEnv, clock: Clock): Promise<Night> {
     await attempt(again, true);
   }
 
-  const verifiers = await parseVerifiers(env.BACKUP_VERIFYING_KEYS);
-  const shelf = await readShelf(env.COPIES);
-  const usable = new Map<string, string | null>();
-  for (const [component, { set, described, nearLimit }] of copied) {
-    const judged = judgeTonight(described, await readCopies(env.COPIES, shelf, component, env.POLYPHONY_ENVIRONMENT, verifiers), set);
-    usable.set(component, judged.usable);
-    alerts.push(...judged.alerts, ...(nearLimit ? [`${component}:${words("over half the size limit")}`] : []));
+  let judged: Awaited<ReturnType<typeof judge>>;
+  try {
+    judged = await judge(env, copied, tell);
+  } catch (e) {
+    tell(`all:${why(e, "the bucket could not be read")}`);
+    return { copied: copied.size, removed: 0 };
   }
-  const old = setsToPrune(keptSets(shelf.sets, usable), clock.now() - LOCK_MARGIN_SECONDS);
-  await removeSets(env.COPIES, shelf, old);
-  return { copied: copied.size, removed: old.length, alerts };
+  const old = setsToPrune(keptSets(judged.shelf.sets, judged.usable), clock.now() - LOCK_MARGIN_SECONDS);
+  try {
+    await removeSets(env.COPIES, judged.shelf, old);
+  } catch {
+    tell(`all:${words("old sets could not be removed")}`);
+    return { copied: copied.size, removed: 0 };
+  }
+  return { copied: copied.size, removed: old.length };
 }

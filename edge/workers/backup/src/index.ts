@@ -17,8 +17,7 @@ export function createBackup(clock: Clock) {
       const log = logger({ worker: "backup", environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES });
       const request_id = crypto.randomUUID();
       try {
-        const { copied, removed, alerts } = await runNight(env, clock);
-        for (const reason of alerts) log.problem("copy_problem", { request_id, reason });
+        const { copied, removed } = await runNight(env, clock, (reason) => log.problem("copy_problem", { request_id, reason }));
         log.event("night_done", { request_id, count: copied, reason: removed > 0 ? "removed_old_sets" : "removed_none" });
       } catch (e) {
         log.error(e, { request_id });

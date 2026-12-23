@@ -113,9 +113,18 @@ export function planDump(store: D1Store, schema: readonly SchemaRow[], columns: 
   return { tables, hasSequence: schema.some((r) => r.name === "sqlite_sequence") };
 }
 
-/** Counts the values the planned SELECTs will return, before they are run. */
-export function countCellsSql(plan: DumpPlan): string {
-  return `SELECT ${plan.tables.map((t) => `(SELECT count(*) FROM ${quoteName(t.name)}) * ${t.columns.length}`).join(" + ") || "0"} AS cells`;
+/**
+ * What the planned SELECTs will return, measured before they are run: each
+ * value's bytes as it travels (a blob as hex) and `perValue` more. Only the
+ * copied tables count, so rows that are left out can't fill the limit.
+ */
+export function measureSql(plan: DumpPlan, perValue: number): string {
+  const bytes = (column: string) => {
+    const c = column === "rowid" ? "rowid" : quoteName(column);
+    return `CASE typeof(${c}) WHEN 'blob' THEN 2 * length(${c}) ELSE coalesce(length(CAST(${c} AS BLOB)), 0) END`;
+  };
+  const table = (t: TableDump) => `(SELECT count(*) * ${t.columns.length * perValue} + coalesce(sum(${t.columns.map(bytes).join(" + ")}), 0) FROM ${quoteName(t.name)})`;
+  return `SELECT ${plan.tables.map(table).join(" + ") || "0"} AS measured`;
 }
 
 const TAGS: Readonly<Record<string, "i" | "r" | "b">> = { integer: "i", real: "r", blob: "b" };
