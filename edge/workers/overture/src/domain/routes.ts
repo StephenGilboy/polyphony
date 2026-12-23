@@ -55,7 +55,10 @@ type Owned =
  * these two. The catch-all route brings Overture every path (D-425), so a
  * path added here is live on both hosts unless config keeps it off. The
  * tests need a route table row for each, and a 404 on production from each
- * that production doesn't route by name (FU-945).
+ * that production doesn't route by name (FU-945). A prefix row names all
+ * that starts with it: `/chat*` would name a `/chat-history`. A path
+ * answered before `route` is in neither table, so no test would see it:
+ * answer none there.
  */
 export const OWNED_EXACT = {
   "/": { kind: "home" },

@@ -38,6 +38,8 @@ const withAPage = {
 };
 /** Every switch that opens a page, on. A page behind a new switch needs it here, or the control below fails. */
 const SWITCHES = { PAGES: pagesVar() };
+/** The switches production's config names, each on whatever its sample value is: the deploy fills the real one, so an empty sample must not hide a page. */
+const DECLARED = Object.fromEntries(Object.entries(SWITCHES).filter(([k]) => Object.hasOwn(workerEnv, k)));
 
 // FU-921 (D-425): the catch-all route brings every path to Overture, so its
 // own routing, not the route table, keeps a staging-only page off production.
@@ -48,7 +50,7 @@ describe("security: given a path only staging routes, or none does", () => {
 
   it("then production answers Overture's 404, with or without a query string, and reads nothing", async () => {
     for (const path of unserved.flatMap((p) => [p, `${p}?fbclid=1`])) {
-      const r = await get(path, { env: envWith(withAPage) });
+      const r = await get(path, { env: envWith({ ...withAPage, ...DECLARED }) });
       expect(r.status, `${path}: production serves it, and no named production row routes it`).toBe(404);
       expect(await r.text(), path).toBe("Not found.\n");
       expect(r.headers.get("x-content-type-options"), path).toBe("nosniff");
@@ -59,7 +61,7 @@ describe("security: given a path only staging routes, or none does", () => {
     for (const path of OWNED_PATHS) expect((await get(path, { env: envWith({ ...withAPage, ...SWITCHES }) })).status, path).not.toBe(404);
   });
 
-  it("then these tests see every value the deploy fills in production: an unfilled placeholder would hide a switch", () => {
+  it("then these tests have a sample for every value the deploy fills in production, none left as its placeholder", () => {
     const unfilled = Object.entries(workerEnv as Record<string, unknown>).filter(([, v]) => typeof v === "string" && v.includes("{{"));
     expect(unfilled.map(([k]) => k)).toEqual([]);
   });
