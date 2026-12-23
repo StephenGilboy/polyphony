@@ -8,7 +8,7 @@
 #            read-only API token suffice; any change or drift fails, naming
 #            each resource (INFRA-0004 schedules it). Production and shared
 #            change only after the Owner's approval, so there a merged change
-#            that waits for it is named and passes (FU-912)
+#            that isn't applied yet is named and passes (FU-912)
 #   --out    keep the (encrypted) saved plan for infra-apply.sh, with tofu's
 #            exit code beside it in <planfile>.tofu-exit (carry both)
 # Exit: 0 no changes, 2 changes (not in --drift), 1 error, drift or a zone

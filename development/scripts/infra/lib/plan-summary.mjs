@@ -16,8 +16,9 @@
 //     any change or drift is a failure: exit 1, naming each resource).
 //     --behind-approval is for a root only the Owner's approval changes
 //     (production, shared): a planned change there is a merge that waits for
-//     its deploy, so it is named and passes, and only what moved in the
-//     account since the last apply (tofu's drift) fails (FU-912).
+//     its deploy, so it is named and passes. What moved in the account
+//     fails: a managed resource (tofu's drift), and an output that reads
+//     the account, since tofu shows a data source's change only there (FU-912).
 //     --tofu-exit is `tofu plan -detailed-exitcode`'s code: 2 means changes
 //     even when the summary finds none, so it never says "no changes" then.
 //   node plan-summary.mjs <plan.json> --apply-check [--tofu-exit <rc>] [--allow-destroy <address>]...
@@ -87,6 +88,11 @@ export function onlyDeclaredQueueUse(type, attributes, change, use) {
     const names = (side) => (side?.[kind] ?? []).map((x) => (x?.type === "worker" ? (x[key] ?? x.script) : undefined));
     const now = names(change.after);
     const total = change.after[`${kind}_total_count`];
+    // A consumer that stays keeps its settings: retries, dead letter queue.
+    const id = (x) => x?.[key] ?? x?.script;
+    const kept = (side) => new Map((side?.[kind] ?? []).map((x) => [id(x), JSON.stringify(x)]));
+    const was = kept(change.before);
+    for (const [n, text] of kept(change.after)) if (was.has(n) && was.get(n) !== text) return false;
     return now.every((n) => declared[kind].includes(n))
       && names(change.before).every((n) => !declared[kind].includes(n) || now.includes(n))
       && (total === undefined || total === null || total === now.length);
@@ -162,6 +168,22 @@ export function refusedDestroys(summary, allow = []) {
     .filter((c) => !allow.includes(c.address) && !renewed.has(c.address));
 }
 
+// FU-912: the outputs of the roots behind the approval (production, shared)
+// that follow only managed resources, so a change to one is a merge waiting
+// for its deploy. Any other output, a new one too, counts as reading the
+// account until someone checks it and adds it here.
+export const WAITING_OUTPUTS = Object.freeze([
+  "alert_policies", "fermata_turnstile_secret", "fermata_turnstile_sitekey",
+  "overture_turnstile_secret", "overture_turnstile_sitekey", "state_buckets", "storage",
+]);
+
+/** The output changes that may come from the account, as `output.<name>`: neither listed above nor removed from the code. */
+export function accountOutputs(summary, plan) {
+  const code = plan.configuration?.root_module;
+  const removed = (o) => o.action === "delete" && isObject(code) && !Object.hasOwn(code.outputs ?? {}, o.name);
+  return summary.outputs.filter((o) => !WAITING_OUTPUTS.includes(o.name) && !removed(o)).map((o) => `output.${o.name}`);
+}
+
 /** Whether the state the plan started from holds any managed resource. */
 export function stateHoldsResources(plan) {
   const has = (m) => (m?.resources ?? []).some((r) => r.mode === "managed") || (m?.child_modules ?? []).some(has);
@@ -222,18 +244,24 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(drift ? 1 : 2);
   }
   if (drift) {
-    const waiting = allChanges(s);
-    if (behindApproval && !s.drift.length && waiting.length) {
+    const planned = allChanges(s).map((x) => x.address);
+    let moved = [...s.drift.map((x) => x.address), ...planned];
+    if (behindApproval && moved.length) {
       // A lost or emptied state looks like a root nothing was ever deployed to.
-      if (stateHoldsResources(plan)) {
-        console.log(`no drift: nothing changed since the last production deploy; ${waiting.length} change(s) wait for the next production deploy: ${waiting.map((x) => x.address).join(", ")}`);
-        process.exit(0);
+      if (!stateHoldsResources(plan)) console.log("the state holds no resource: this root was never deployed, or its state is lost");
+      else {
+        moved = [...s.drift.map((x) => x.address), ...accountOutputs(s, plan)];
+        const waiting = planned.filter((a) => !moved.includes(a));
+        const list = `${waiting.length} planned change(s) not applied: ${waiting.join(", ")}`;
+        if (!moved.length) {
+          console.log(`no drift: no managed resource and no setting the code reads has moved; ${list}`);
+          process.exit(0);
+        }
+        if (waiting.length) console.log(list);
       }
-      console.log("the state holds no resource: this root was never deployed, or its state is lost");
     }
-    const differ = [...s.drift, ...waiting];
-    if (differ.length) {
-      console.log(`drift: ${differ.length} resource(s) or output(s) differ from the repo: ${differ.map((x) => x.address).join(", ")}`);
+    if (moved.length) {
+      console.log(`drift: ${moved.length} resource(s) or output(s) differ from the repo: ${moved.join(", ")}`);
       process.exit(1);
     }
     console.log("no changes: the account matches the repo");
