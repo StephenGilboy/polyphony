@@ -8,6 +8,7 @@ export const PROBLEMS = [
   "startup_refused",
   "pages_unconfigured",
   "sign_in_unconfigured",
+  "authority_check_failed",
   "authority_end_read_failed",
   "authorize_locked",
   "lockdown_read_failed",
