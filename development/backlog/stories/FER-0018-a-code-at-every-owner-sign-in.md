@@ -24,7 +24,7 @@ blocked_by_oq: [OQ-25]
 acceptance:
   - "Given the Owner approves an app that asked for Public Scopes only, then the Grant is held and the page asks for his code, as it does for a Private Scope"
   - "Given the right code, then the app gets a Grant with exactly the Scopes shown"
-  - "Given the consent page, or any page the Owner's hold can show (the code page and its errors, a request already waiting, denied, expired, ended), then its words say a code is needed because he is the site's owner, not because the app asked for private access"
+  - "Given the consent page, or any page the Owner's hold can show (the code page and its errors, a request already waiting, denied, expired, ended), then its words say a code is needed because the app would connect as the site's owner, not because the app asked for private access"
   - "Given at most one request held in the last 24 hours got no right code, when another request is held, then its Owner alert is mailed at once, however many the Owner released in that time"
   - "Given a Visitor approves an app, then nothing changes: no code, no hold"
   - "Given an Owner Grant already in use, when it is refreshed, then no code is asked for; Grants made before this change end by themselves within the Owner Grant's life"
