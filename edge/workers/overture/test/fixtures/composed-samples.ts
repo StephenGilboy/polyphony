@@ -48,7 +48,8 @@ function home(assets: PageAssets): PageView {
     head: { origin: "config", title, heading: title, blocks: [] },
     links: SAMPLE_LINKS,
     own: page.own.map((items) => ({ origin: "motif", items })),
-    answer: planned(["own", { kind: "fugue.latest", read: { type: "answered", items: 1 }, value: SAMPLE_LATEST }, "own"]),
+    numbers: [{ value: "12", label: "pull requests merged, each planned and reviewed" }, { value: "1,234", label: "Rust tests on the rules" }, { value: "56", label: "decisions, each with its reason" }],
+    answer: planned(["own", "site.numbers", "own", { kind: "fugue.latest", read: { type: "answered", items: 1 }, value: SAMPLE_LATEST }, "own"]),
   });
 }
 

@@ -46,7 +46,7 @@ pub use curation::{
     Approval, AudienceChangeAnswer, Declined, FramedProposal, Published, Rewidened, WithdrawnRecord,
 };
 pub use envelope::BindingError;
-pub use proposals::{MyProposal, ProposalSummary, Proposed};
+pub use proposals::{MyProposal, NewThemeSummary, ProposalSummary, Proposed};
 pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
@@ -209,13 +209,19 @@ pub fn my_proposal(stored: &str, environment: &str) -> String {
 /// from `config` and `records` at this call; `duplicates` is a JSON array
 /// of the stored Records of up to three Lessons the Worker found with
 /// [`duplicate_words`], best first, which the core splits into likely
-/// duplicates and closest Lessons (FU-865).
+/// duplicates and closest Lessons (FU-865). `used` is what [`themes`] takes:
+/// a Theme neither it nor the config holds is new, and only counted, with
+/// the known ones close to it and the Proposals of `beside` it is new on
+/// too. `beside` is a JSON array of `[reference, [theme, ...]]`, the others
+/// in the same import batch or list page (D-401).
 #[wasm_bindgen]
 pub fn proposal_summary(
     config: &str,
     stored: &str,
     records: &str,
     duplicates: &str,
+    used: &str,
+    beside: &str,
     environment: &str,
 ) -> String {
     answer(proposals::proposal_summary(
@@ -223,6 +229,8 @@ pub fn proposal_summary(
         stored,
         records,
         duplicates,
+        used,
+        beside,
         environment,
     ))
 }
@@ -239,13 +247,21 @@ pub fn duplicate_words(stored: &str, environment: &str) -> String {
 /// A stored Proposal framed for a model ([`FramedProposal`]): the
 /// Proposal framing line first, then the security-change flag over
 /// `config` and `records`, the proposer's review note labelled as theirs,
-/// then the proposed text as labelled data (REP-0005).
+/// then the proposed text as labelled data (REP-0005), its new Themes marked
+/// (`used` as [`themes`] takes it).
 #[wasm_bindgen]
-pub fn framed_proposal(config: &str, stored: &str, records: &str, environment: &str) -> String {
+pub fn framed_proposal(
+    config: &str,
+    stored: &str,
+    records: &str,
+    used: &str,
+    environment: &str,
+) -> String {
     answer(curation::framed_proposal(
         config,
         stored,
         records,
+        used,
         environment,
     ))
 }
@@ -264,13 +280,24 @@ pub fn decline(stored: &str, reason: &str, environment: &str) -> String {
 /// security boxes default `false`, an Audience of `public` or `owner`
 /// defaulting to the suggestion). `proposals` is a JSON array of stored
 /// Proposals as kept; `records` the stored Lessons they link to, for the
-/// security flag. Each item carries the SHA-256 of its stored bytes.
+/// security flag. Each item carries the SHA-256 of its stored bytes. `used`
+/// (as [`themes`] takes it) and `public`, the same for public Lessons alone,
+/// are what the message marks new Themes and not yet public ones by.
 #[wasm_bindgen]
-pub fn approval_form(config: &str, proposals: &str, records: &str, environment: &str) -> String {
+pub fn approval_form(
+    config: &str,
+    proposals: &str,
+    records: &str,
+    used: &str,
+    public: &str,
+    environment: &str,
+) -> String {
     answer(curation::approval_form(
         config,
         proposals,
         records,
+        used,
+        public,
         environment,
     ))
 }
@@ -280,9 +307,23 @@ pub fn approval_form(config: &str, proposals: &str, records: &str, environment: 
 /// answers the Record to store at once; widening answers the form the
 /// Owner confirms, with the hash [`rewiden`] takes. A tombstone is
 /// `AlreadyWithdrawn`; a Group or person Audience `audience_not_offered`.
+/// `public` is a JSON array of the Themes on public Lessons: the form names
+/// the Lesson's Themes that neither they nor the config hold.
 #[wasm_bindgen]
-pub fn audience_change(record: &str, audience: &str, environment: &str) -> String {
-    answer(curation::audience_change(record, audience, environment))
+pub fn audience_change(
+    config: &str,
+    record: &str,
+    audience: &str,
+    public: &str,
+    environment: &str,
+) -> String {
+    answer(curation::audience_change(
+        config,
+        record,
+        audience,
+        public,
+        environment,
+    ))
 }
 
 /// Writes a published Lesson under the wider `audience` if `confirmed` is
