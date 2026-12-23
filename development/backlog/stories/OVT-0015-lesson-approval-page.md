@@ -19,7 +19,7 @@ paths:
   - development/live/**
   - development/threat-model.md
   - development/review/abuse-cases.md
-  - development/runbooks/**
+  - development/runbooks/lesson-review.md
   - GLOSSARY.md
 depends_on: [FER-0013, CAD-0014, REP-0015, OVT-0010]
 decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386]

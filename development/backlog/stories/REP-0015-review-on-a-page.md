@@ -17,7 +17,7 @@ paths:
   - development/live/repertoire/**
   - development/threat-model.md
   - development/review/abuse-cases.md
-  - development/runbooks/**
+  - development/runbooks/lesson-review.md
   - GLOSSARY.md
 depends_on: [REP-0014, CAD-0014]
 decisions: [D-24, D-344, D-345, D-346, D-347, D-352, D-401]
