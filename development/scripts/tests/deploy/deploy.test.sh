@@ -245,8 +245,9 @@ run() { "$@" 2>&1; }
 # from edge/): it appends its working directory and argv, one call per line,
 # to $FAKE_PNPM_LOG, and answers `secret list` with $FAKE_PNPM_SECRETS (a
 # JSON list; default none). With $FAKE_PNPM_CONFIGS set, it appends the
-# config the guard generated for each call (worker name, then the JSON) to
-# that file. The deploy scenarios run against the repo's real edge/workers/
+# config the guard generated for each upload to that file, and for every other
+# call (which gets stand-ins for the private settings, PLAT-0025) to the same
+# name with .stand-ins. The deploy scenarios run against the repo's real edge/workers/
 # (MOT-0001's Echo, CAD-0002's Cadence).
 FAKEBIN="$ROOT/target/deploy-test-bin.$RUN_ID"
 mkdir -p "$FAKEBIN"
@@ -263,7 +264,9 @@ if [[ " $* " == *" d1 execute "* ]]; then
 fi
 if [[ -n "${FAKE_PNPM_CONFIGS:-}" ]]; then
     args=("$@")
-    for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$FAKE_PNPM_CONFIGS"; done
+    configs="$FAKE_PNPM_CONFIGS"
+    [[ " $* " == *" wrangler deploy "* && " $* " != *" --dry-run "* ]] || configs+=".stand-ins"
+    for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$configs"; done
 fi
 # `secret bulk <file>`: when asked, keep the file's path, mode and contents
 # (in the scratch dir only, never printed) so a scenario can check them.
@@ -279,6 +282,23 @@ use_fake_pnpm() {
     export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log" FAKE_D1="$SCRATCH/fermata-d1.sqlite" FAKE_D1_STUB="$HERE/stub/d1.mjs" FAKE_REPO_ROOT="$ROOT"
     : >"$FAKE_PNPM_LOG"
     rm -f "$FAKE_D1" "${FAKE_D1%.sqlite}-fugue.sqlite" "${FAKE_D1%.sqlite}-repertoire.sqlite"
+}
+
+# PLAT-0025: every config a call other than an upload got, with none of the
+# private settings' values in it. Needs FAKE_PNPM_CONFIGS set for the run. The
+# lifetimes are left out: their made-up values are also Overture's local ones.
+stand_ins_hold_nothing_private() {
+    then_ "every call that isn't an upload got a config with stand-ins for the private settings (PLAT-0025)"
+    node -e '
+      const text = require("fs").readFileSync(process.argv[1] + ".stand-ins", "utf8");
+      const uploads = require("fs").readFileSync(process.argv[1], "utf8");
+      const holds = (t, n) => new RegExp("(?<![0-9])" + n + "(?![0-9])").test(t);
+      const numbers = [...new Set(process.argv.slice(2).join(" ").match(/[0-9]{4,}/g))];
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      if (!numbers.some((n) => holds(uploads, n))) fail("no upload held a private setting, so this shows nothing");
+      const found = numbers.filter((n) => holds(text, n));
+      if (found.length) fail("made-up numbers in a call that isn'"'"'t an upload: " + found.join(", "));
+    ' "$FAKE_PNPM_CONFIGS" "$FERMATA_SIGN_IN_LIMITS" "$CADENCE_HEALTH_POLICY" "$OVERTURE_CHAT" "$FUGUE_CONFIG" || fail "a stand-in config is wrong"
 }
 
 # The live hook starts the suite with an allowlisted environment (OPS-0003),
@@ -1148,6 +1168,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       if (JSON.stringify(limit("CHAT_SESSION_LIMIT")) !== JSON.stringify(want.per_session)) fail("CHAT_SESSION_LIMIT is not per_session");
       if (JSON.stringify(o).includes("{{")) fail("a placeholder is left");
     ' "$FAKE_PNPM_CONFIGS" "$OVERTURE_CHAT" || fail "Overture's chat wasn't filled"
+    stand_ins_hold_nothing_private
     then_ "Cadence holds the claims pair's private key, and Cadence, Echo, Fugue, Repertoire and Tonic get its key set under the same kid (FU-331, TON-0005, FUG-0011, REP-0007)"
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
@@ -1413,6 +1434,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -qF "$LIBRARY_TERM" "$GITHUB_STEP_SUMMARY" "$FAKE_PNPM_LOG" "$FAKE_PNPM_ENV" "$FAKE_PNPM_CONFIGS" "$STUB_API_LOG" "$STUB_LOG"; then fail "the private term left the job outside Repertoire's secret"; fi
     [[ "$(grep -cF "$LIBRARY_TERM" "$FAKE_PNPM_BULK")" == 1 ]] || fail "the private term is in another Worker's secrets"
     then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
+    stand_ins_hold_nothing_private
     grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
     grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"
     then_ "each Worker gets its own widget's secret: Fermata's TURNSTILE_SECRET and Overture's CHAT_TURNSTILE_SECRET (OVT-0007, D-46)"
