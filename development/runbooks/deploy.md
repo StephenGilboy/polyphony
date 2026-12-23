@@ -77,16 +77,17 @@ A line that names a lookup isn't enough alone, because the page shows it before 
 | "I couldn't look that up, so I won't guess." | **Failed**, if it says so twice. The model made no lookup, or every lookup failed. | Ask once more. Then read Cadence's logs and the asked Motif's logs. |
 | "Nothing is published here yet." | **Failed.** Cadence listed no public Tools. | Read Cadence's logs, then the Motifs'. |
 | "We couldn't check you're human. Try again." | **Failed**, if a second browser says so too. Once can be a slow check or that one browser. | Try once more in another browser. Then check that the action in `edge/workers/overture/public/connect/assets/chat.js` is `CHAT_TURNSTILE_ACTION`, then the widget's host, sitekey and secret (`module "overture_turnstile"`). |
-| "Today's chat budget for this model is used up." | Not proved yet. The human check passed, but nothing was looked up. | Choose another model. If every model's budget is used up, ask again tomorrow. |
-| "The chat is paused right now." | Expected while Lockdown is on (`lockdown.md`). Otherwise **failed**: Overture couldn't read the chat's status from Cadence. | With Lockdown off, read Cadence's logs. |
-| Any other message, such as "The chat isn't available right now" or "Something went wrong answering that" | **Failed**, if it says so twice. | Wait a minute and ask once more. Then read Overture's logs, then Cadence's. |
+| "Today's chat budget for this model is used up." | Not proved yet. The human check passed, but no answer came. | Choose another model. If every model's budget is used up, ask again tomorrow. |
+| "The chat is paused right now." | Expected while Lockdown is on (`lockdown.md`). Otherwise **failed**: Overture couldn't read the chat's status from Cadence, or Cadence couldn't read Lockdown's state from Fermata. | With Lockdown off, read Cadence's logs, then Fermata's. Cadence logs `lockdown` in the second case too, even though Lockdown is off. |
+| Any other message, such as "The chat isn't available right now" or "Something went wrong answering that", or nothing at all (no question box, or no answer after a minute) | **Failed**, if it happens twice. | Wait a minute and ask once more. Then read Overture's logs, then Cadence's. |
 
 If the step fails, the release has failed, even though its run is green. The run isn't undone by itself, so:
 
 1. Tell the thread or person who prepared the release, with the page's exact words.
 2. If the run broke the chat, revert its commit on `main`, or fix it there if the fix is small and known. Either one reaches production by its own run and approval (`production-launch.md`, "Rollback").
-3. Approve no other release until the chat answers, except the one that repairs it.
-4. Do this step again after that run.
+3. Hold other releases, so that a second change doesn't hide the cause of the first. Never hold the release that repairs the chat, or an urgent security or incident fix (`incidents/`).
+4. The hold ends when the chat answers, or when the cause turns out not to be the run, such as Workers AI or Turnstile being down. In that case file a follow-up that names the cause, and do this step again once that service is back.
+5. After a run that repairs the chat, do this step again.
 
 Record the result, passed or failed, with the run's number: in the PR notes of the story being released, or as a comment on the newest PR in the run if there is no story.
 
