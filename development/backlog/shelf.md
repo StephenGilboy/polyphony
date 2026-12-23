@@ -39,7 +39,12 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 19 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013; CTR-0011 PR 3. Can run beside FER-0019 | 1d622358 |
 | 20 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, REP-0014 PR 3, FU-895 | 1d622358 |
 | 21 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | REP-0015; FER-0019 live on production for PR 6; REP-0004 and REP-0006's live report for PR 8 | 1d622358 |
-| 22 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 22 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | CTR-0011, KIT-0001 | 1d622358 |
+| 23 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
+| 24 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
+| 25 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
+| 26 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
+| 27 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
 
@@ -110,3 +115,12 @@ Nothing here starts until Stephen has chosen.
 - **#509 cites D-434 and REP-0019,** which are only in #536. #536 also changes REP-0009's `depends_on` and the REP epic page: keep OVT-0015 there in place of REP-0013.
 - **REP-0018 and CAD-0015** wait for #509's stories: once those are on `main`, REP-0018 gains REP-0015 in `depends_on`, and CAD-0015 gains FER-0013 and CAD-0014.
 - **#509's commit** adds lines beside other shelved plans' lines in the CAD, FER, OVT and REP epic pages and in D-345. Coming off before those plans, it shows small conflicts there. Take only its own lines.
+- **FER-0023 needs an answer from Stephen first.** Nothing starts ticked when an app connects. The picked board page (3A) showed a Motif's read ticked already. Whoever takes FER-0023 off asks Stephen about that difference.
+- **What Stephen accepts by merging #528's plans.** D-414's six page picks are already Stephen's choice. The rest is proposed:
+  - An email when a version asks for more, even for a Motif that waits 0 days (D-414).
+  - After a Lockdown, every added Motif stays paused until a code starts it (D-417, D-419).
+  - Someone with the Owner's inbox but no code can see the names of added Motifs (D-418).
+  - D-419's listed risks, such as a bad version that isn't noticed in time, also when its email was lost or deleted.
+  - Changes to D-10 and D-379 (D-418), and an exception to D-381 (D-415).
+- **#528's five stories** share one commit, which comes off after KIT-0001's: it edits the KIT epic page, and CTR-0012 depends on KIT-0001. That dependency, D-406 in two `decisions:` lists and the KIT line were added here, at the author's request. In the CTR and FER epic pages, take only its own lines.
+- **Production doesn't serve the plug-in pages** until hosting meets FU-916.
