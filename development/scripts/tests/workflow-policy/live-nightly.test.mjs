@@ -42,6 +42,17 @@ test("given live-nightly.yml, it runs staging-live's two steps on schedule (and 
   for (const s of job.steps) for (const k of Object.keys(s.env ?? {})) assert.ok(!/API_TOKEN|^TF_STATE_R2_ACCESS|^TF_STATE_R2_SECRET/.test(k), `${k} in the nightly`);
 });
 
+test("security: given live-nightly.yml, its live checks get both hosts from the environment's variables, and settings.json lists them for staging-live (FU-640)", () => {
+  const doc = readYaml(TEXT, NAME);
+  const [job] = Object.values(doc.jobs);
+  const { env } = job.steps.find((s) => s.run?.trim() === "development/scripts/deploy/staging-live.sh check");
+  const settings = JSON.parse(readFileSync(join(ROOT, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const n of ["POLYPHONY_STAGING_HOST", "POLYPHONY_PRODUCTION_HOST"]) {
+    assert.equal(env[n], `\${{ vars.${n} }}`, n);
+    assert.ok(settings.environments["staging-live"].variables.includes(n), `${n} in settings.json`);
+  }
+});
+
 test("security: given live-nightly.yml naming another environment, it is refused", () => {
   for (const env of ["staging", "production", "production-plan", "drift"]) refused(swap("environment: staging-live", `environment: ${env}`), new RegExp(`environment ${env} is not allowed in live-nightly\\.yml`));
 });

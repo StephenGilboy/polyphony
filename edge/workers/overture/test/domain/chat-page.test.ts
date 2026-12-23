@@ -39,6 +39,16 @@ describe("given a visitor opens /chat with the chat configured", () => {
     expect(html).toMatch(/<a href="\/">Connect your own agent<\/a>/);
   });
 
+  it("then the question box tells a screen reader where the answers are, since they come before it (FU-830)", () => {
+    const box = /<textarea id="chat-question"[^>]*>/.exec(html)?.[0] ?? "";
+    const note = /<p class="visually-hidden" id="chat-question-note">([^<]*)<\/p>/.exec(html)?.[1];
+    expect(box).toContain('aria-describedby="chat-question-note"');
+    expect(note).toBe("Answers appear above this box. Go to the previous heading to read them.");
+    // The words hold only while the turns do come before the box.
+    expect(html.indexOf('id="chat-turns"')).toBeGreaterThan(0);
+    expect(html.indexOf('id="chat-turns"')).toBeLessThan(html.indexOf('id="chat-question"'));
+  });
+
   it("then the picker lists the callable models under 'Runs here' and the others disabled, each saying in text to connect your own agent, with the connect link under the picker (acceptance 2, D-85)", () => {
     const select = selectOf(html);
     const runs = select.slice(select.indexOf('<optgroup label="Runs here">'), select.indexOf("</optgroup>"));
