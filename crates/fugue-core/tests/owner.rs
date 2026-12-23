@@ -442,11 +442,81 @@ mod security {
         ] {
             assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
         }
-        let named = format!("gh{}{}", "p_", "xQ7".repeat(12));
+        // A real key where the id belongs.
+        for (key, rule) in [
+            (
+                format!("gh{}{}", "p_", "xQ7".repeat(12)),
+                Rule::CredentialShape,
+            ),
+            (
+                format!("AK{}{}", "IA", "ABCD2345".repeat(2)),
+                Rule::CredentialShape,
+            ),
+            (format!("sk_live_{t}"), Rule::LongOpaqueRun),
+            (format!("xoxb-12345-{t}"), Rule::LongOpaqueRun),
+            (format!("AI{}{t}{}", "za", &t[..11]), Rule::LongOpaqueRun),
+            (format!("eyJ{t}.eyJ{t}.{t}"), Rule::LongOpaqueRun),
+        ] {
+            for url in [
+                format!("https://docs.google.com/document/d/{key}/edit"),
+                format!("https://docs.google.com/forms/d/e/{key}/viewform"),
+                format!("https://drive.google.com/drive/folders/{key}"),
+                format!("https://www.youtube.com/playlist?list={key}"),
+            ] {
+                assert_eq!(link_rules(&url), [rule], "{url}");
+            }
+        }
+    }
+
+    #[test]
+    fn given_a_token_right_after_a_links_host_when_drafted_then_it_is_refused() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        for mark in ["/", "?t=", "?", "#t=", "#"] {
+            let url = format!("https://a.example.com{mark}{t}");
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
+    }
+
+    // 24 characters are 23 pairs: six breaks are one pair in four, five are
+    // not.
+    #[test]
+    fn given_a_run_in_a_link_when_one_pair_in_four_is_a_break_then_it_is_refused_and_not_below() {
+        let url = |t: &str| format!("https://e.example.com/{t}");
         assert_eq!(
-            link_rules(&format!("https://docs.google.com/document/d/{named}/edit")),
-            [Rule::CredentialShape]
+            link_rules(&url("abcd1efgh2ijkl3mnopqrstu")),
+            [Rule::LongOpaqueRun]
         );
+        assert_eq!(link_rules(&url("abcd1efgh2ijklmnopqrstu3")), []);
+    }
+
+    // Standard base64: `/` and `+` don't cut a parameter's value short.
+    #[test]
+    fn given_a_base64_key_as_a_parameters_value_when_drafted_then_it_is_refused() {
+        for key in [
+            ["q7RtZk2mWx9", "/", "Pb4LcV8ndH3", "+", "sy6TfJ1gKe5Ru0Aq"].concat(),
+            ["q7RtZk2mWx9", "+", "Pb4LcV8ndH3", "/", "sy6TfJ1gKe5Q=="].concat(),
+        ] {
+            let encoded = key
+                .replace('/', "%2F")
+                .replace('+', "%2B")
+                .replace('=', "%3D");
+            for url in [
+                format!("https://e.example.com/a?t={key}"),
+                format!("https://e.example.com/a?t={encoded}"),
+                format!("https://e.example.com/a?x=1&t={encoded}"),
+                format!("https://e.example.com/a;t={encoded};x=1"),
+                format!("https://e.example.com/a#t={encoded}"),
+                format!("https://e.example.com/a?token={encoded}"),
+            ] {
+                assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+            }
+        }
+        for ordinary in [
+            "https://e.example.com/search?q=what+is+the+model+context+protocol+in+2026",
+            "https://e.example.com/a?next=/docs/v2/workers/runtime/apis/2026/12/overview",
+        ] {
+            assert_eq!(link_rules(ordinary), [], "{ordinary}");
+        }
     }
 
     // A hex key looks like a commit or a digest, so only its parameter's
@@ -464,6 +534,17 @@ mod security {
             "key",
             "client_secret",
             "password",
+            "passwd",
+            "pwd",
+            "pass",
+            "passphrase",
+            "credential",
+            "jwt",
+            "session",
+            "sid",
+            "code",
+            "hmac",
+            "access_token[]",
             "sig",
             "X-Amz-Signature",
             "auth",
@@ -471,6 +552,7 @@ mod security {
             for url in [
                 format!("https://e.example.com/a?{name}={hex}"),
                 format!("https://e.example.com/a?x=1&{name}={hex}"),
+                format!("https://e.example.com/a;{name}={hex};x=1"),
                 format!("https://e.example.com/a#{name}={hex}"),
                 format!(
                     "https://e.example.com/r?to=https%3A%2F%2Fa.example.com%2F%3F{name}%3D{hex}"
@@ -497,6 +579,31 @@ mod security {
     fn given_a_named_shape_behind_percent_encoding_in_a_link_when_drafted_then_it_is_refused() {
         let url = format!("https://e.example.com/?t=%67h{}{}", "p_", "xQ7".repeat(12));
         assert_eq!(link_rules(&url), [Rule::CredentialShape]);
+    }
+
+    // Decoding can join a character to a key's end, so the link is read as
+    // written too.
+    #[test]
+    fn given_a_named_shape_with_an_escape_after_it_in_a_link_when_drafted_then_it_is_refused() {
+        let id = format!("AK{}{}", "IA", "ABCD2345".repeat(2));
+        for after in ["", "%5F", "%41", "%2541", "%20"] {
+            let url = format!("https://e.example.com/?t={id}{after}");
+            assert_eq!(link_rules(&url), [Rule::CredentialShape], "{url}");
+        }
+    }
+
+    // The public ids' forms are exact.
+    #[test]
+    fn given_a_word_close_to_a_public_ids_form_in_a_link_when_drafted_then_it_is_refused() {
+        for word in [
+            format!("{}R24", "a1b2c3d4".repeat(7)),
+            format!("{}abcR24", "a1b2c3d4".repeat(8)),
+            "abcdmnop".repeat(5),
+            format!("{}q", "abcdmno".repeat(5)),
+        ] {
+            let url = format!("https://e.example.com/{word}");
+            assert_eq!(link_rules(&url), [Rule::LongOpaqueRun], "{url}");
+        }
     }
 
     #[test]
