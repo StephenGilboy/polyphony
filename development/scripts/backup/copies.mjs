@@ -8,7 +8,7 @@ import { cfApi } from "../deploy/lib/cf-api.mjs";
 import { VERIFYING_KEYS } from "./lib/recovery-keys.mjs";
 import { checkCopies } from "./lib/copies.mjs";
 
-const RUNBOOK = "development/runbooks/restore.md";
+const WAY_OUT = "See development/runbooks/restore.md.";
 
 /** The exit code: 0 only when both environments were read and every copy is right. */
 export async function run({ env, api, now, say, started }) {
@@ -26,12 +26,12 @@ export async function run({ env, api, now, say, started }) {
         now,
         started,
       });
-      for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
+      for (const p of problems) say(`::error::${environment}: ${p} ${WAY_OUT}`);
       if (problems.length === 0) say(`${environment}: ok, ${note}`);
       bad ||= problems.length > 0;
     } catch (e) {
       // One environment that can't be read never hides the other.
-      say(`::error::${environment}: its copies could not be checked: ${e.message}. See ${RUNBOOK}.`);
+      say(`::error::${environment}: its copies could not be checked: ${e.message}. ${WAY_OUT}`);
       bad = true;
     }
   }
