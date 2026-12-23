@@ -1027,6 +1027,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/environments/lib/tree.mjs", "of readdirSync(dir).sort()"): "the Workers; adding or removing one runs everything",
     ("development/scripts/environments/lib/tree.mjs", "of readdirSync(d)"): "a Worker's assets folder: only a symlink or a _headers, _redirects or similar file there is refused, and the deploy runs this check itself",
     ("development/scripts/environments/wrangler.mjs", "of readdirSync(d)"): "looks for .env files, which are never committed",
+    ("development/scripts/infra/lib/queue-use.mjs", "readdirSync(dir, { withFileTypes: true })"): "the Workers, for their Wrangler configs; adding or removing one runs everything, and an edited config runs the release suites",
     ("development/scripts/infra/lib/static-checks.mjs", "readdirSync(dir)"): "walks infra/, a release area",
     ("development/scripts/lib/local_gate.py", "Path(\"/proc\").iterdir()"): "the machine's processes",
     ("development/scripts/lib/number_ledger.py", "(root / d).glob("): "a tool a person runs; the backlog step, which always runs, checks the same entries",
