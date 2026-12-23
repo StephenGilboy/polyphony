@@ -2,7 +2,8 @@
 // a wrangler call may run and builds the exact argument list it runs with.
 //
 // planWranglerCall(argv, processEnv, { workerDir })
-//   -> { ok: true, env, args, configPath, hosts, access } | { ok: false, reason }
+//   -> { ok: true, env, args, configPath, command, holds, hosts, access } | { ok: false, reason }
+//   holds: "upload" or "secrets" when Wrangler's own text must not be printed (D-428)
 //
 // Only the commands below, each with its own flag allowlist, and always
 // exactly one --env staging|production, and a complete deploy config in the
@@ -27,6 +28,7 @@
 // storage check.
 
 import { basename, join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { RECIPIENTS, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR } from "./rules.mjs";
@@ -69,16 +71,19 @@ const VERSION = /^[A-Za-z0-9-]+$/;
 const VERSION_SPEC = /^[A-Za-z0-9-]+(@[0-9]{1,3}(\.[0-9]+)?%?)?$/;
 const FILE = /^[A-Za-z0-9_./][A-Za-z0-9_./-]*$/;
 
+// `holds`: Wrangler's text about this command is never printed, because the
+// command is given private values (D-428): an upload's settings, or a
+// Worker's secrets. A dry run uploads nothing and is given stand-ins.
 const COMMANDS = [
-  { words: ["deploy"], flags: { tag: "value", message: "value", "dry-run": "bool" }, positionals: [], strict: true },
-  { words: ["versions", "upload"], flags: { tag: "value", message: "value", "dry-run": "bool" }, positionals: [] },
+  { words: ["deploy"], holds: "upload", flags: { tag: "value", message: "value", "dry-run": "bool" }, positionals: [], strict: true },
+  { words: ["versions", "upload"], holds: "upload", flags: { tag: "value", message: "value", "dry-run": "bool" }, positionals: [] },
   {
     words: ["versions", "deploy"],
     flags: { "version-id": "value", percentage: "value", message: "value", yes: "bool", y: "bool" },
     positionals: [VERSION_SPEC, VERSION_SPEC],
   },
-  { words: ["secret", "put"], flags: {}, positionals: [IDENT] },
-  { words: ["secret", "bulk"], flags: {}, positionals: [FILE] },
+  { words: ["secret", "put"], holds: "secrets", flags: {}, positionals: [IDENT] },
+  { words: ["secret", "bulk"], holds: "secrets", flags: {}, positionals: [FILE] },
   { words: ["secret", "delete"], flags: {}, positionals: [IDENT] },
   { words: ["secret", "list"], flags: { format: "value" }, positionals: [] },
   {
@@ -146,6 +151,13 @@ export const OVERTURE_CHAT_VAR = "POLYPHONY_OVERTURE_CHAT";
 export const OVERTURE_TURNSTILE_SITEKEY_VAR = "POLYPHONY_OVERTURE_TURNSTILE_SITEKEY";
 /** Fugue's config (FUG-0011): the Owner's members, composed with variables the deploy holds (environments/lib/fugue.mjs). */
 export const FUGUE_CONFIG_VAR = "POLYPHONY_FUGUE_CONFIG";
+
+/**
+ * The private settings (D-06, D-428): the limits, caps and other operating
+ * numbers a deploy fills in. Only an upload is given their values, and no
+ * output shows them. The one list; anything that needs it imports it.
+ */
+export const PRIVATE_CONFIG = Object.freeze([GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, SIGN_IN_LIMITS_VAR, OAUTH_LIMIT_VAR, LIFETIMES_VAR, OVERTURE_CHAT_VAR, FUGUE_CONFIG_VAR]);
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -298,6 +310,8 @@ export function planWranglerCall(argv, processEnv, facts) {
     env,
     args,
     configPath,
+    command: label,
+    holds: flags.includes("--dry-run") ? undefined : cmd.holds,
     hosts: config.value.hosts,
     access,
     ownerSubjectId: config.value.identity.POLYPHONY_OWNER_SUBJECT_ID,
@@ -324,4 +338,100 @@ export function planWranglerCall(argv, processEnv, facts) {
     backupVerifyingKeys: processEnv?.[VERIFYING_KEYS] || undefined,
     commit: processEnv?.GITHUB_SHA || undefined,
   };
+}
+
+// What the guard says about a command whose text it holds back (D-428). Every
+// line below is written here: nothing is copied from Wrangler's text, so the
+// output is the same whatever the private settings are.
+
+const RUNBOOK = '"When an upload fails" in development/runbooks/deploy.md';
+const BINDING_KINDS = [
+  ["var", (l) => Object.keys(l.vars ?? {})],
+  ["KV namespace", (l) => (l.kv_namespaces ?? []).map((b) => b.binding)],
+  ["D1 database", (l) => (l.d1_databases ?? []).map((b) => b.binding)],
+  ["R2 bucket", (l) => (l.r2_buckets ?? []).map((b) => b.binding)],
+  ["service", (l) => (l.services ?? []).map((b) => b.binding)],
+  ["Durable Object", (l) => (l.durable_objects?.bindings ?? []).map((b) => b.name)],
+  ["queue", (l) => (l.queues?.producers ?? []).map((b) => b.binding)],
+  ["rate limit", (l) => (l.ratelimits ?? []).map((b) => b.name)],
+  ["email sender", (l) => (l.send_email ?? []).map((b) => b.name)],
+  ["assets", (l) => (l.assets ? [l.assets.binding] : [])],
+  ["AI", (l) => (l.ai ? [l.ai.binding] : [])],
+];
+
+/** `<kind> <name>` for each binding and var of the Worker's env, and nothing else about them. */
+export function bindingLines(config, env) {
+  return BINDING_KINDS.flatMap(([kind, names]) => names(config.env[env]).map((n) => `${kind} ${n}`));
+}
+
+const TOKEN_REFUSED = "Cloudflare refused the deploy's API token: it has expired, was revoked, or lacks a permission this call needs";
+/**
+ * The causes the guard recognises, by Cloudflare's own code: the upload codes
+ * it publishes (https://developers.cloudflare.com/workers/observability/errors/,
+ * read 2026-12-23) that a deploy here can meet, and a refused token's.
+ */
+export const CAUSES_BY_CODE = Object.freeze({
+  9106: TOKEN_REFUSED,
+  9109: TOKEN_REFUSED,
+  10000: TOKEN_REFUSED,
+  10006: "Cloudflare could not parse the Worker's code",
+  10007: "Cloudflare found no Worker, or no workers.dev subdomain, by that name",
+  10015: "the account may not use Workers",
+  10016: "Cloudflare refused the Worker's name",
+  10021: "Cloudflare refused to start or accept the Worker. Run it locally, from edge/, with `pnpm exec wrangler dev --config workers/<component>/wrangler.jsonc`: an error or slow work outside its handlers stops it there too",
+  10026: "Cloudflare could not parse the request",
+  10027: "the Worker is over Cloudflare's size limit",
+  10035: "something else was changing the same Worker at the same time. Run the job again",
+  10037: "the account has as many Workers as it may have",
+  10052: "a binding has no name",
+  10054: "a variable or secret is over Cloudflare's size limit",
+  10055: "the Worker has more variables and secrets than Cloudflare allows",
+  10056: "Cloudflare could not find something a binding names",
+  10057: "Cloudflare could not find a binding the upload keeps from the version before",
+  10068: "the Worker has no event handler",
+  10069: "the Worker has an event handler Cloudflare doesn't support",
+  100342: "the account may not use the trace propagation policy the config asks for",
+});
+
+const NO_ANSWER = "Cloudflare gave no answer. Run the job again";
+/** Causes Wrangler states itself, by its whole fixed error line. */
+export const CAUSES_BY_LINE = Object.freeze({
+  "fetch failed": NO_ANSWER,
+  "Unable to resolve Cloudflare's API hostname (api.cloudflare.com or dash.cloudflare.com).": NO_ANSWER,
+  "The request to Cloudflare's API timed out.": NO_ANSWER,
+  "Aborting the upload operation because of conflicts. To override and upload anyway, remove the `--strict` flag": "the Worker was last changed outside the deploy, in Cloudflare's dashboard, and --strict refuses to overwrite that. Make the same change in the repo, or undo it in the dashboard, then run the job again",
+});
+
+const UNLISTED = `the cause isn't on the guard's list: see ${RUNBOOK}`;
+
+/**
+ * The guard's own sentence for why Wrangler failed. Wrangler writes
+ * Cloudflare's code after its message, so only the last `[code: N]` that ends
+ * a line counts: an earlier one may be text the message repeats.
+ */
+export function causeOf(text) {
+  const plain = stripVTControlCharacters(text);
+  const code = [...plain.matchAll(/\[code: (\d+)\][ \t\r]*$/gm)].at(-1)?.[1];
+  if (code !== undefined) return Object.hasOwn(CAUSES_BY_CODE, code) ? `${CAUSES_BY_CODE[code]} (Cloudflare's code ${code})` : UNLISTED;
+  for (const [, line] of plain.matchAll(/^\S+ \[ERROR\] (.*?)[ \t\r]*$/gm)) if (Object.hasOwn(CAUSES_BY_LINE, line)) return CAUSES_BY_LINE[line];
+  return UNLISTED;
+}
+
+/** What the guard says when a held command succeeds: an upload's bindings by kind and name, or that the secrets are stored. */
+export function successLines({ holds, command, worker, bindings }) {
+  if (holds === "secrets") return [`${worker}: ${command}: its secrets were stored`];
+  return [`${worker}: ${command} succeeded, with these bindings:`, ...bindings.map((b) => `  ${b}`)];
+}
+
+/**
+ * What it says when one fails. `bundles` (uploads only): whether the same
+ * Worker's dry run with stand-ins passed; when it didn't, that run has just
+ * shown its error in full.
+ */
+export function failureLines({ holds, command, worker, status, text, bundles }) {
+  const lines = [`${worker}: ${command} failed (${status === null ? "stopped by a signal" : `exit status ${status}`}). Wrangler's own text is held back, because it can repeat a private value (D-428)`];
+  if (holds === "secrets") return [...lines, `Cause: ${causeOf(text)}`, "Some of the secrets may be stored already"];
+  if (command === "wrangler deploy") lines.push("Part of it may be live already: a deploy uploads the Worker, releases it, then sets its routes and schedules");
+  if (!bundles) return [...lines, "Cause: the Worker's dry run fails too, with the error shown above"];
+  return [...lines, "The Worker bundles, so its build isn't the cause", `Cause: ${causeOf(text)}`];
 }

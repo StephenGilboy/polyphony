@@ -228,7 +228,7 @@ describe("the access policy", () => {
   it("issues claims for a chat call whose subject is chat", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
-    const claims = value(bound.chatClaimsForCall({ issuer: TEST_ISSUER, grant: "grant-1", token_scopes: "antiphon:send fugue:read", request: "req-1" }, "fugue.ask", TEST_NOW));
+    const claims = value(bound.chatClaimsForCall({ issuer: TEST_ISSUER, grant: "grant-1", token_scopes: "antiphon:send fugue:read fugue:respond", request: "req-1" }, "fugue.ask", TEST_NOW));
     expect(claims.subject).toBe("chat");
     expect(claims.scopes).toEqual(["fugue:read"]);
   });
