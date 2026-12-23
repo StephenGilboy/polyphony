@@ -23,6 +23,7 @@ text and dataclasses), imperative shell (`main`).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import sys
@@ -208,7 +209,11 @@ def read_frontmatter(text: str) -> Frontmatter:
         if key in fields:
             raise ReadError(n, f"duplicate key {key}")
         if raw.strip(" "):
-            fields[key] = _key_value(raw.strip(" "), n)
+            try:
+                fields[key] = _key_value(raw.strip(" "), n)
+            except ReadError as e:
+                # Only a plan has prs, and the general advice (item lines) is wrong for it.
+                raise ReadError(n, PRS_FORM) if key == "prs" else e from None
             i += 1
             continue
         items = []
@@ -725,8 +730,21 @@ def check_overlap(stories: list[Story]) -> list[Finding]:
 # -------------------------------------------------------------------- plans
 
 
-# As merge_rules.PLAN_PR, which reads the list when a chain PR merges.
-PR_NAME = re.compile(r"PR\d+[a-z]?(?:-\d+)?")
+PRS_FORM = "prs must be one line with each PR once and nothing after it, such as [PR1, PR2a, PR2b] (no ranges, bare numbers or comment)"
+
+
+def _merge_rules():
+    spec = importlib.util.spec_from_file_location("merge_rules", Path(__file__).resolve().parent / "lib/merge_rules.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # importing by path must not leave __pycache__ in the repo
+    sys.modules.setdefault("merge_rules", mod)  # dataclasses look their module up by name
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# The merge script's own reader of the list: what it can't read, the lint refuses.
+plan_prs = _merge_rules().plan_prs
 
 
 def template_headings(plan_template_text: str) -> tuple[str, ...]:
@@ -740,8 +758,8 @@ def check_plan_template(headings: tuple[str, ...]) -> list[Finding]:
     return [Finding(PLAN_TEMPLATE, "template", "no ## heading; every plan would pass the heading check")]
 
 
-def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str], started: frozenset[str]) -> list[Finding]:
-    """`started`: the ids that have PR notes, so their build began. Their plan
+def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str], started: frozenset[str], prs: list[str] | None) -> list[Finding]:
+    """`prs`: the plan's list as the merge script reads it, None when it can't. `started`: the ids that have PR notes, so their build began. Their plan
     may predate the `prs` list (FU-793); every other plan needs one."""
     out = []
 
@@ -767,12 +785,11 @@ def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: 
     rnd = f.get("plan_round")
     if not isinstance(rnd, int) or isinstance(rnd, bool) or rnd < 1:
         bad("plan_round must be a whole number from 1")
-    prs = f.get("prs")
     if "prs" not in f:
         if story not in started:
             bad("prs: must list the plan's PRs in order, such as [PR1, PR2a, PR2b]; [PR1] for one PR")
-    elif not isinstance(prs, tuple) or not prs or len(set(prs)) != len(prs) or not all(PR_NAME.fullmatch(p) for p in prs):
-        bad("prs must be one line with each PR once, such as [PR1, PR2a, PR2b] (no ranges)")
+    elif prs is None:
+        bad(PRS_FORM)
     lines = {line.rstrip() for line in fm.body.split("\n")}
     for h in headings:
         if h not in lines:
@@ -938,7 +955,7 @@ def main(argv: list[str]) -> int:
     notes = root / PR_NOTES
     started = frozenset(p.stem for p in notes.iterdir()) if notes.is_dir() else frozenset()
     for rel, fm in parse_files(plan_files, findings):
-        findings.extend(check_plan(rel, fm, headings, story_ids, started))
+        findings.extend(check_plan(rel, fm, headings, story_ids, started, plan_prs(dict(plan_files)[rel].decode("utf-8"))))
 
     questions = open_question_rows(texts[OPEN_QUESTIONS])
     planned = planned_ids(epics)

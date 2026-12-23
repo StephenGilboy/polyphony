@@ -581,6 +581,283 @@ given_a_chain_with_a_planned_pr_left_when_it_is_merged_then_it_passes() {
     expect_rc 0
 }
 
+# ----------------------------------------- rounds are only ever added (FU-872)
+
+security_given_a_plan_on_main_that_ends_on_changes_when_a_branch_is_judged_then_only_a_new_plan_approve_lets_it_through() {
+    local word
+    for word in CHANGES ESCALATE; do
+        new_world "main_$word"
+        plan_on_main "$GOOD_APPROVE" "### Round 2, $word, top tier, 2026-12-08"
+        start_branch
+        put_plan "$GOOD_APPROVE"
+        commit_all "plan(TST-0001): a round less"
+        step_code
+        step_notes
+        given "a plan on main that ends on $word, and a branch that takes that round out"
+        dry
+        then_ "main's round still counts"
+        expect_refused "main's plan holds a review round the branch's .* lacks \(Round 2, $word" 'last Plan review on main is not an APPROVE'
+
+        g reset -q --hard main
+        put_plan "$GOOD_APPROVE" "### Round 2, $word, top tier, 2026-12-08" "### Round 3, APPROVE, top tier, 2026-12-09"
+        commit_all "plan(TST-0001): plan review round 3 - APPROVE"
+        step_code
+        step_notes
+        given "the same plan with a round 3 APPROVE on the branch"
+        dry
+        then_ "it passes"
+        expect_rc 0
+    done
+}
+
+security_given_a_plan_review_main_gained_after_the_branch_was_cut_when_it_is_judged_then_the_branch_must_merge_it() {
+    new_world tip_changes
+    plan_on_main "$GOOD_APPROVE"
+    start_branch
+    step_code
+    step_notes
+    dry
+    expect_rc 0
+    g checkout -q main
+    put_plan "$GOOD_APPROVE" "### Round 2, CHANGES, top tier, 2026-12-08"
+    commit_all "plan(TST-0001): plan review round 2 - CHANGES"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    given "a branch that passed, and a round 2 CHANGES main's plan got since"
+    dry
+    then_ "it is refused, and says to merge main"
+    expect_refused "main's plan holds a review round the branch's .*merge main" 'last Plan review on main is not an APPROVE'
+
+    g merge -q --no-ff --no-edit main >/dev/null
+    given "the same branch with main merged in"
+    dry
+    then_ "it still needs an approved plan"
+    expect_refused "the plan's last Plan review is CHANGES"
+}
+
+security_given_a_review_round_the_branch_held_when_it_is_gone_or_changed_at_the_head_then_it_is_refused() {
+    local reviewed one="### Round 1: APPROVE (mid tier, 2026-12-07)" two="### Round 2: CHANGES (mid tier, 2026-12-08)"
+    new_world round_lost
+    good_branch
+    reviewed="$(cat "$NOTES_REL")"
+    printf '%s\n' "$two" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review round 2 - CHANGES"
+
+    put "$NOTES_REL" "$reviewed"
+    commit_all "docs(TST-0001): notes"
+    given "a round 2 CHANGES taken out again, with no code after round 1's APPROVE"
+    dry
+    then_ "it is refused: the last reviewer said no"
+    expect_refused 'no longer holds a review round it had \(Round 2: CHANGES'
+
+    put "$NOTES_REL" "${reviewed/"$one"/"$two"$'\n'"$one"}"
+    commit_all "docs(TST-0001): notes"
+    given "the same round moved above round 1"
+    dry
+    then_ "the newest round decides, not the lowest line"
+    expect_refused 'is not its newest round \(Round 2: CHANGES'
+
+    put "$NOTES_REL" "$reviewed"$'\n'"${two/CHANGES/APPROVE}"
+    commit_all "docs(TST-0001): notes"
+    given "the same round reworded to APPROVE"
+    dry
+    then_ "a round keeps its word; a new answer is a new round"
+    expect_refused 'no longer holds a review round it had \(Round 2: CHANGES'
+
+    put "$NOTES_REL" "$reviewed"$'\n'"$two"$'\n'"### Round 3: APPROVE (mid tier, 2026-12-09)"
+    commit_all "docs(TST-0001): code review round 3 - APPROVE"
+    given "round 2 in its place and a round 3 APPROVE after it"
+    dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+security_given_a_plan_round_or_a_fix_prs_round_that_is_taken_out_when_it_is_judged_then_it_is_refused() {
+    new_world plan_round_lost
+    start_branch
+    step_approve
+    put_plan "$GOOD_APPROVE" "### Round 2, CHANGES, top tier, 2026-12-08"
+    commit_all "plan(TST-0001): plan review round 2 - CHANGES"
+    put_plan "$GOOD_APPROVE"
+    commit_all "plan(TST-0001): plan"
+    step_code
+    step_notes
+    given "a plan whose round 2 CHANGES the branch took out"
+    dry
+    expect_refused "plans/TST-0001\.md no longer holds a review round it had \(Round 2, CHANGES"
+
+    local reviewed
+    fix_world fix-lost
+    reviewed="$(cat "$FU_NOTES_REL")"
+    printf '\n### Round 2: CHANGES (mid tier, 2026-12-08)\n' >>"$FU_NOTES_REL"
+    commit_all "docs(FU-801): code review round 2 - CHANGES"
+    put "$FU_NOTES_REL" "$reviewed"
+    commit_all "docs(FU-801): notes"
+    given "a fix PR whose round 2 CHANGES was taken out"
+    fix_dry
+    expect_refused "pr-notes/FU-801\.md no longer holds a review round it had \(Round 2: CHANGES"
+}
+
+security_given_a_landed_review_the_branch_takes_out_of_the_notes_when_it_is_judged_then_it_is_refused() {
+    finished_world landed_lost PR3
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)" ""
+    commit_all "docs(TST-0001): notes"
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a PR 3 whose branch drops PR 2's review from the notes"
+    dry
+    then_ "it is refused: merged, PR 2 would count as not landed"
+    expect_refused "main's PR notes hold a review round the branch's .* lacks \(Round 1 \(PR 2\): APPROVE"
+}
+
+security_given_landed_reviews_whose_labels_name_no_listed_pr_when_more_code_comes_then_each_uses_up_a_listed_one() {
+    local first second
+    for first in "(PR 550)" "(the reader)" "(PR 2 of 2)"; do
+        for second in "(PR 560)" "(the writer)"; do
+            finished_world odd_labels
+            g checkout -q main
+            replace_in "$NOTES_REL" "### Round 1 (PR 1): APPROVE" "### Round 1 $first: APPROVE"
+            replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 1 $second: APPROVE"
+            commit_all "docs(TST-0001): labels"
+            g push -q origin main 2>/dev/null
+            g checkout -q -
+            g merge -q --no-edit main
+            late_verdict "### Round 2 (PR 1): APPROVE (mid tier, 2026-12-08)" ""
+            given "a finished chain of two reviewed as $first and $second, and more code as PR 1"
+            dry
+            then_ "it is refused"
+            expect_refused 'PR 1 of the plan already landed'
+            g reset -q --hard HEAD~1
+            late_verdict "### Round 2 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+            dry
+            then_ "and so is PR 2"
+            expect_refused 'PR 2 of the plan already landed'
+            cd "$SCRATCH" && rm -rf "$WD"
+        done
+    done
+}
+
+security_given_two_landed_reviews_with_no_label_when_more_code_comes_then_both_listed_prs_count_as_landed() {
+    finished_world twice_unlabelled
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1 (PR 1): APPROVE" "### Round 1: APPROVE"
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 1: APPROVE"
+    commit_all "docs(TST-0001): no labels"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g merge -q --no-edit main
+    late_verdict "### Round 2 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+    given "two landed PRs, each reviewed as round 1 with no label"
+    dry
+    expect_refused 'PR 2 of the plan already landed'
+}
+
+given_a_first_pr_reviewed_under_its_github_number_when_the_next_listed_pr_is_judged_then_it_passes() {
+    new_world github_label
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    put_notes
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1 (PR 550): APPROVE (mid tier, 2026-12-07)"
+    commit_all "feat(TST-0001): the first PR (#550)"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt again."
+    commit_all "docs(TST-0001): pr notes"
+    late_verdict "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-08)" ""
+    given "a first PR that landed under its GitHub number, and more code as PR 1"
+    dry
+    then_ "PR 1 is taken"
+    expect_refused 'PR 1 of the plan already landed'
+    g reset -q --hard HEAD~1
+    late_verdict "### Round 1 (PR 2 of 2): APPROVE (mid tier, 2026-12-08)" ""
+    given "the plan's second PR"
+    dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+# break_tool <tool> <awk condition on the joined arguments> <lines kept>: a
+# <tool> first on PATH that, for such a call, prints that many lines and fails.
+break_tool() {
+    local real
+    real="$(command -v "$1")"
+    cat >"$BIN/$1" <<TOOL
+#!/usr/bin/env bash
+if awk -v a="\$*" 'BEGIN { exit !($2) }'; then
+    "$real" "\$@" 2>/dev/null | head -n $3
+    echo "broke off" >&2
+    exit 1
+fi
+exec "$real" "\$@"
+TOOL
+    chmod +x "$BIN/$1"
+    hash -r
+}
+
+security_given_a_list_of_commits_that_breaks_off_when_a_pr_is_judged_then_it_is_refused() {
+    local call
+    new_world cut_off
+    good_branch
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): code after the APPROVE"
+    dry
+    expect_refused 'src/late\.txt after the Code review'
+    for call in 'a ~ /rev-list --merges/' 'a ~ /rev-list --reverse --topo-order [0-9a-f]/' 'a ~ /rev-list --reverse --topo-order --parents/'; do
+        break_tool git "$call" 4
+        given "a git that lists only some of the branch's commits, then fails ($call)"
+        dry
+        then_ "it is refused, not judged by the commits it got"
+        expect_refused "cannot list the branch's commits: broke off"
+        rm "$BIN/git"
+        hash -r
+    done
+}
+
+security_given_a_check_of_mains_plan_that_crashes_when_a_pr_is_judged_then_it_is_refused() {
+    new_world base_crash
+    plan_on_main "$GOOD_APPROVE"
+    start_branch
+    step_code
+    step_notes
+    break_tool python3 'a ~ /plan-approved .*base-plan/' 0
+    given "a crash while reading whether main's plan was approved at the merge base"
+    dry
+    then_ "it is refused, not read as a plan nobody approved"
+    expect_refused 'cannot tell whether the plan is approved: broke off'
+    rm "$BIN/python3"
+    hash -r
+
+    new_world tip_crash
+    start_branch
+    step_approve
+    step_code
+    step_notes
+    g checkout -q main
+    put_plan "$GOOD_APPROVE"
+    commit_all "plan(TST-0001): the plan (#4)"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    break_tool python3 'a ~ /plan-approved .*main-tip-plan/' 0
+    given "a crash while reading the plan main got after the branch was cut"
+    dry
+    expect_refused 'cannot tell whether the plan is approved: broke off'
+}
+
+security_given_a_number_check_that_fails_silently_when_a_pr_is_judged_then_it_is_refused() {
+    new_world silent_numbers
+    good_branch
+    put requirements/decisions/D-0900-demo.md "a decision"
+    commit_all "docs(TST-0001): a decision"
+    mkdir -p "$WD/scripts"
+    cp -r "$SCRIPTS/." "$WD/scripts/"
+    printf '#!/usr/bin/env bash\nexit 1\n' >"$WD/scripts/numbers.sh"
+    local MERGE="$WD/scripts/review-and-merge.sh"
+    given "a new number, and a ledger check that exits 1 and says nothing"
+    dry
+    then_ "it is refused"
+    expect_refused 'the number check failed without naming a problem'
+}
+
 scenarios=(
     given_files_added_late_that_the_code_review_approve_names_when_it_is_merged_then_it_passes
     security_given_files_added_late_that_the_code_review_approve_does_not_name_exactly_when_it_is_merged_then_it_is_refused
@@ -609,6 +886,17 @@ scenarios=(
     security_given_a_branch_that_drops_the_plans_last_review_when_it_is_judged_then_that_is_no_new_review
     given_a_chain_pr_that_adds_a_path_when_it_is_judged_then_the_run_names_the_path
     security_given_a_file_of_main_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused
+    security_given_a_plan_on_main_that_ends_on_changes_when_a_branch_is_judged_then_only_a_new_plan_approve_lets_it_through
+    security_given_a_plan_review_main_gained_after_the_branch_was_cut_when_it_is_judged_then_the_branch_must_merge_it
+    security_given_a_review_round_the_branch_held_when_it_is_gone_or_changed_at_the_head_then_it_is_refused
+    security_given_a_plan_round_or_a_fix_prs_round_that_is_taken_out_when_it_is_judged_then_it_is_refused
+    security_given_a_landed_review_the_branch_takes_out_of_the_notes_when_it_is_judged_then_it_is_refused
+    security_given_landed_reviews_whose_labels_name_no_listed_pr_when_more_code_comes_then_each_uses_up_a_listed_one
+    security_given_two_landed_reviews_with_no_label_when_more_code_comes_then_both_listed_prs_count_as_landed
+    given_a_first_pr_reviewed_under_its_github_number_when_the_next_listed_pr_is_judged_then_it_passes
+    security_given_a_list_of_commits_that_breaks_off_when_a_pr_is_judged_then_it_is_refused
+    security_given_a_check_of_mains_plan_that_crashes_when_a_pr_is_judged_then_it_is_refused
+    security_given_a_number_check_that_fails_silently_when_a_pr_is_judged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")
 run_suite reviews "${scenarios[@]}"

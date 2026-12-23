@@ -556,12 +556,19 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
     given "a plan whose build hasn't started and that doesn't list its PRs, or lists them in a way the merge script can't read"
     b="$(backlog planprs)"
     local list
-    for list in "" "prs: PR2" "prs: [PR1to3]" "prs: []" "prs: [PR1, PR1]" "prs: [PR-1]"; do
-        sed -i '/^prs:/d' "$b/$PLANS/TST-0001.md"
+    for list in "" "prs: PR2" "prs: [PR1to3]" "prs: []" "prs: [PR1, PR1]" "prs: [PR-1]" "prs: [PR1, PR2,]" \
+        "prs: [PR1] # one PR" "prs:"$'\n'"  - PR1"$'\n'"  - PR2" "prs: 1"; do
+        sed -i '/^prs:/d; /^  - PR/d' "$b/$PLANS/TST-0001.md"
         [[ -z "$list" ]] || replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
 $list"
-        expect_finding "$b" "^$PLANS/TST-0001\.md: plan: prs"
+        expect_finding "$b" "^$PLANS/TST-0001\.md: (plan|frontmatter): (line [0-9]+: )?prs"
     done
+    given "bare numbers"
+    then_ "it fails, and the finding shows the form the merge script reads"
+    sed -i '/^prs:/d; /^  - PR/d' "$b/$PLANS/TST-0001.md"
+    replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
+prs: [1, 2]"
+    expect_finding "$b" "^$PLANS/TST-0001\.md: frontmatter: .*such as \[PR1, PR2a, PR2b\]"
     given "a plan with no list whose story has PR notes: it was approved before the list existed"
     sed -i '/^prs:/d' "$b/$PLANS/TST-0001.md"
     mkdir -p "$b/development/backlog/pr-notes"

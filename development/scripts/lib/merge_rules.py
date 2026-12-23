@@ -450,16 +450,78 @@ def check_order(
     return problems, frozen
 
 
-def _verdict_keys(text: str, word: str | None = None, section_of: Callable[[str], str] = code_review_section) -> set[tuple[int, str | None]]:
-    """The round and chain label of every verdict line in the notes' Code
-    review (or a plan's Plan review), or only of those with this word."""
-    out = set()
-    for line in section_of(text).split("\n"):
+def _verdicts(text: str | None, section_of: Callable[[str], str] = code_review_section) -> list[Verdict]:
+    """Every verdict in the notes' Code review (or a plan's Plan review), in
+    order; an ambiguous line counts once for each of its words."""
+    out = []
+    for line in section_of(text or "").split("\n"):
         m = VERDICT_LINE.match(line)
-        words = VERDICT_WORD.findall(m.group(2)) if m else []
-        if m and words and (word is None or word in words):
-            out.add(verdict_key(Verdict(int(m.group(1)), "", None, line.strip())))
+        if m:
+            out += [Verdict(int(m.group(1)), w, None, line.strip()) for w in sorted(set(VERDICT_WORD.findall(m.group(2))))]
     return out
+
+
+def _verdict_keys(text: str, word: str | None = None, section_of: Callable[[str], str] = code_review_section) -> set[tuple[int, str | None]]:
+    """The round and chain label of every verdict, or only of those with this word."""
+    return {verdict_key(v) for v in _verdicts(text, section_of) if word is None or v.word == word}
+
+
+def _shown(v: Verdict) -> str:
+    line = v.line.lstrip("# ")
+    return line if len(line) <= 80 else line[:77] + "..."
+
+
+def _missing(before: str | None, now: str | None, section_of: Callable[[str], str]) -> list[Verdict]:
+    """The verdicts of `before` that `now` doesn't hold with the same word."""
+    held = {(verdict_key(v), v.word) for v in _verdicts(now, section_of)}
+    return [v for v in _verdicts(before, section_of) if (verdict_key(v), v.word) not in held]
+
+
+def _plan_approved(plan_text: str) -> bool:
+    """Whether the plan's last Plan review verdict is an APPROVE."""
+    try:
+        v = parse_verdict(plan_review_section(plan_text))
+    except AmbiguousVerdict:
+        return False
+    return v is not None and v.word == "APPROVE"
+
+
+def check_rounds_kept(commits: list[Commit], notes_rel: str, base_notes: str | None, plan_rel: str | None = None, main_plans: list[str] | None = None) -> list[str]:
+    """Review rounds are only ever added (FU-872): the last verdict decides,
+    so one that is gone, reworded or moved up would leave an older APPROVE in
+    charge. The head must hold every round of main's plan (at the merge base
+    and at its tip), every round of main's notes at the merge base, and every
+    CHANGES or ESCALATE one of the branch's own commits held. Its last verdict
+    must be the newest round of its label. And while main's plan ends on
+    anything but an APPROVE, the branch needs a new Plan review APPROVE."""
+    if not commits:
+        return []
+    head = commits[-1]
+    main_plans = main_plans or []
+    problems: dict[str, None] = {}
+    for p in main_plans:
+        for v in _missing(p, head.plan, plan_review_section):
+            problems[f"main's plan holds a review round the branch's {plan_rel} lacks ({_shown(v)}); merge main, keep every round, and run again"] = None
+    if main_plans and _verdicts(main_plans[-1], plan_review_section) and not _plan_approved(main_plans[-1]) and not new_plan_review(commits, main_plans):
+        problems[f"the last Plan review on main is not an APPROVE; {plan_rel} needs a new Plan review APPROVE"] = None
+    for v in _missing(base_notes, head.notes, code_review_section):
+        problems[f"main's PR notes hold a review round the branch's {notes_rel} lacks ({_shown(v)}); put it back"] = None
+    kinds = [(notes_rel, code_review_section, lambda c: c.notes)]
+    if plan_rel:
+        kinds.append((plan_rel, plan_review_section, lambda c: c.plan))
+    for rel, section_of, text_of in kinds:
+        for c in commits:
+            for v in _missing(text_of(c), text_of(head), section_of):
+                if v.word != "APPROVE":
+                    problems[f"{rel} no longer holds a review round it had ({_shown(v)}); put it back, and ask for another round if it was answered"] = None
+        held = _verdicts(text_of(head), section_of)
+        if held and held[-1].word == "APPROVE":
+            n, label = verdict_key(held[-1])
+            for v in held:
+                k = verdict_key(v)
+                if v.word != "APPROVE" and k[1] == label and k[0] >= n:
+                    problems[f"the last verdict in {rel} ({_shown(held[-1])}) is not its newest round ({_shown(v)})"] = None
+    return list(problems)
 
 
 def own_review(commits: list[Commit], main_notes: list[str]) -> tuple[Commit | None, str | None]:
@@ -488,14 +550,14 @@ def own_review(commits: list[Commit], main_notes: list[str]) -> tuple[Commit | N
 
 
 PR_LABEL = re.compile(r"\(PRs? ([^)]*)\)")
-PR_NUMBER = re.compile(r"\b\d+[a-z]?(?:-\d+)?\b")
+PR_NUMBER = re.compile(r"(?<!\bof )\b\d+[a-z]?(?:-\d+)?\b")
 PRS_LINE = re.compile(r"\[([^\[\]]*)\]")
 PLAN_PR = re.compile(r"PR(\d+[a-z]?(?:-\d+)?)")
 
 
 def _label_prs(label: str | None) -> set[str]:
     """The PRs of the chain a verdict's label names: {"2a", "3"} for
-    `(PR 2a + PR 3)`, nothing for any other label."""
+    `(PR 2a + PR 3)`, {"3"} for `(PR 3 of 5)`, nothing for any other label."""
     m = PR_LABEL.fullmatch(label or "")
     return set(PR_NUMBER.findall(m.group(1))) if m else set()
 
@@ -511,6 +573,35 @@ def plan_prs(plan_text: str | None) -> list[str] | None:
     return [n.group(1) for n in names if n]
 
 
+def landed_prs(planned: list[str], main_notes: list[str]) -> set[str]:
+    """The listed PRs that count as landed: those an APPROVE in main's notes
+    names. An APPROVE with no label counts as the first listed PR, since a
+    chain's first PR is the one reviewed before anybody labelled a round. Every
+    other label that names no listed PR (a GitHub number, a word), and every
+    repeat of an unlabelled round, counts as the next one not yet landed:
+    something landed under it, and a name must not come free for that."""
+    named: set[str] = set()
+    others: set[str] = set()
+    repeats = 0
+    for n in main_notes:
+        keys = [verdict_key(v) for v in _verdicts(n) if v.word == "APPROVE"]
+        plain = []
+        for r, label in keys:
+            prs = _label_prs(label) & set(planned)
+            named |= prs
+            if prs:
+                continue
+            if label is None or TIER.search(label) or REVIEW_DATE.search(label):
+                plain.append(r)
+            else:
+                others.add(label)
+        if plain:
+            named.add(planned[0])
+            repeats = max(repeats, max(plain.count(r) for r in plain) - 1)
+    free = [p for p in planned if p not in named]
+    return named | set(free[: len(others) + repeats])
+
+
 def new_plan_review(commits: list[Commit], main_plans: list[str]) -> bool:
     """Whether the branch's last Plan review is an APPROVE main's plan doesn't
     hold, at the merge base or at its tip. A branch that only drops main's last
@@ -524,9 +615,7 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
     review alone (FU-793). Once main's notes hold a Code review APPROVE, the
     next PR's own APPROVE must be labelled with a PR (`Round 1 (PR 3)`) that
     main's approved plan lists in its front matter (`prs: [PR1, PR2, PR3]`) and that
-    main's notes hold no APPROVE for. A landed APPROVE that names no PR counts
-    as the first listed one: a chain's first PR is the one reviewed before
-    anybody labelled a round. A new Plan review APPROVE on the
+    has not landed (landed_prs). A new Plan review APPROVE on the
     branch covers anything else; without one the branch may not change the
     list. A PR that changes only paperwork (`code` false) needs no label.
     `base` as in check_order; `main_plan` is the plan at main's tip."""
@@ -538,7 +627,7 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
     problems = []
     if plan_prs(commits[-1].plan) not in [plan_prs(p) for p in main_plans]:
         problems.append(f"the branch changes the plan's list of PRs (`prs:` in {plan_rel}); only a new Plan review round may")
-    landed = {label for n in main_notes for _, label in _verdict_keys(n, "APPROVE")}
+    landed = any(_verdict_keys(n, "APPROVE") for n in main_notes)
     v = _code_review_at(commits[-1])
     if not code or not landed or v is None or v.word != "APPROVE":
         return problems
@@ -548,9 +637,7 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
             f"the plan on main has no readable list of its PRs, and a PR for this story already landed; {plan_rel} needs a line such as "
             "`prs: [PR1, PR2, PR3]` in its front matter, on main or with a new Plan review round on this branch"
         ]
-    named = set().union(*(_label_prs(x) for x in landed))
-    if not all(_label_prs(x) for x in landed):
-        named.add(planned[0])
+    named = landed_prs(planned, main_notes)
     left = [n for n in planned if n not in named]
     ask = f"it needs a new Plan review round in {plan_rel}" + (f", or, if it is PR {' or '.join(left)}, a new Code review round labelled so" if left else "")
     label = verdict_key(v)[1]
@@ -561,7 +648,7 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
         problems.append(f"the approved plan on main lists no PR {', '.join(sorted(prs - set(planned)))} (its `prs`: {', '.join(planned)}; this PR's Code review label is {label}); {ask}")
     done = prs & named
     if done:
-        problems.append(f"PR {', '.join(sorted(done))} of the plan already landed: main's PR notes hold its Code review APPROVE; {ask}")
+        problems.append(f"PR {', '.join(sorted(done))} of the plan already landed: main's PR notes hold its Code review APPROVE, or one that names no PR of the plan; {ask}")
     return problems
 
 
@@ -868,6 +955,7 @@ def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[st
     problems += check_fix_reach(changed, _read(d / "reached"), _read(d / "reach-problems"))
     commits = _commits(d)
     problems += check_fix_order(commits, rel, notes_rel)
+    problems += check_rounds_kept(commits, notes_rel, _read(d / "main-notes.md"))
     _, not_own = own_review(commits, _main_notes(d))
     if not_own:
         problems.append(not_own)
@@ -895,6 +983,8 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
         (d / "added-paths").write_text("".join(f"{p}\n" for p in added), encoding="utf-8")
     if frozen is not None:
         (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
+    main_plans = [p for p in (_read(d / "base-plan.md"), main_plan) if p is not None]
+    problems += check_rounds_kept(commits, notes_rel, _read(d / "main-notes.md"), plan_rel, main_plans)
     main_notes = _main_notes(d)
     _, not_own = own_review(commits, main_notes)
     paperwork = _paperwork(plan_rel, story_rel, notes_rel)
@@ -919,12 +1009,9 @@ def main(argv: list[str]) -> int:
         print(f"{parsed[0]} {parsed[1]}")
         return 0
     if len(argv) == 3 and argv[1] == "plan-approved":
-        # Exit 0 when the plan file's last Plan review verdict is APPROVE.
-        try:
-            v = parse_verdict(plan_review_section(Path(argv[2]).read_text(encoding="utf-8")))
-        except (OSError, AmbiguousVerdict):
-            return 1
-        return 0 if v is not None and v.word == "APPROVE" else 1
+        # Says yes or no, so that a crash is neither.
+        print("yes" if _plan_approved(Path(argv[2]).read_text(encoding="utf-8")) else "no")
+        return 0
     fix = len(argv) == 6 and argv[1] == "check-fix" and is_fix_id(argv[3])
     if not fix and (len(argv) != 7 or argv[1] != "check"):
         print(
