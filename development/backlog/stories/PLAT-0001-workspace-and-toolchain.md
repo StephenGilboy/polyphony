@@ -3,6 +3,7 @@ id: PLAT-0001
 context: Platform
 epic: PLAT
 title: Workspace, toolchain pins and licences
+status: done
 type: platform
 wave: 0
 branch: story/PLAT-0001-workspace

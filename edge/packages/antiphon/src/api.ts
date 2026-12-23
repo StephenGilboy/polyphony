@@ -28,6 +28,7 @@ import type { Corrected } from "./generated/corrected.ts";
 import type { FactsWire } from "./generated/facts_wire.ts";
 import type { FloodStep } from "./generated/flood_step.ts";
 import type { FloodWire } from "./generated/flood_wire.ts";
+import type { InboxEntry } from "./generated/inbox_entry.ts";
 import type { InEffect } from "./generated/in_effect.ts";
 import type { Intake, PublicCategory } from "./generated/intake.ts";
 import type { Limits } from "./generated/limits.ts";
@@ -37,7 +38,9 @@ import type { MyMessage } from "./generated/my_message.ts";
 import type { NotifyAnswer } from "./generated/notify_answer.ts";
 import type { NotifyConfig } from "./generated/notify_config.ts";
 import type { OwnerEmail } from "./generated/owner_email.ts";
+import type { OwnerView } from "./generated/owner_view.ts";
 import type { PolicyConfig } from "./generated/policy_config.ts";
+import type { PublicChanges } from "./generated/public_changes.ts";
 import type { Retention } from "./generated/retention.ts";
 import type { SenderWire } from "./generated/sender_wire.ts";
 import type { StateWire } from "./generated/state_wire.ts";
@@ -45,8 +48,8 @@ import type { TriageAnswer } from "./generated/triage_answer.ts";
 import type { Vocabulary } from "./generated/vocabulary.ts";
 import { MALFORMED, type Result, Runtime, fail, utf8Length } from "./runtime.ts";
 
-export type { Accepted, Acknowledgement, ConfirmRequest, Corrected, FactsWire, FloodStep, FloodWire, InEffect, Intake, Limits, Mark, ModelWire, MyMessage };
-export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
+export type { Accepted, Acknowledgement, ConfirmRequest, Corrected, FactsWire, FloodStep, FloodWire, InboxEntry, InEffect, Intake, Limits, Mark, ModelWire, MyMessage, OwnerView };
+export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, PublicChanges, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
 export type { AntiphonError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -131,6 +134,22 @@ export function checkVocabulary(vocabulary: string): Result<Vocabulary> {
 /** The Categories a visitor may choose from. */
 export function publicCategories(vocabulary: string): Result<PublicCategory[]> {
   return run("public_categories", [["vocabulary", { text: vocabulary }]], (v) => raw.public_categories(s(v[0])));
+}
+
+/**
+ * Checks a new Vocabulary and says what it makes public over `previous`, the
+ * current one's text (null when none is set), and each form's revision.
+ * `StoredInvalid` when `previous` can't be read.
+ */
+export function publicChanges(previous: string | null, vocabulary: string): Result<PublicChanges> {
+  return run(
+    "public_changes",
+    [
+      ["previous", { maybeText: previous }],
+      ["vocabulary", { text: vocabulary }],
+    ],
+    (v) => raw.public_changes(maybe(v[0]), s(v[1])),
+  );
 }
 
 /** Checks a partial Message (the request text): the next intake step. Stores nothing. */
@@ -381,6 +400,39 @@ export function inEffect(stored: string, triage: string | null, correction: stri
       ["correction", { maybeText: correction }],
     ],
     (v) => raw.in_effect(s(v[0]), maybe(v[1]), maybe(v[2])),
+  );
+}
+
+/**
+ * A Stored Message's row in the Owner's inbox. It has no field for the
+ * request, the Answers or the Reply contact (D-96), so a list can show it.
+ */
+export function inboxEntry(stored: string, triage: string | null, correction: string | null): Result<InboxEntry> {
+  return run(
+    "inbox_entry",
+    [
+      ["stored", { text: stored }],
+      ["triage", { maybeText: triage }],
+      ["correction", { maybeText: correction }],
+    ],
+    (v) => raw.inbox_entry(s(v[0]), maybe(v[1]), maybe(v[2])),
+  );
+}
+
+/**
+ * A Stored Message in full, for the Owner only. `vocabulary` is the version
+ * whose form it was answered on; with another, the Answers have no labels.
+ */
+export function ownerView(vocabulary: string, stored: string, triage: string | null, correction: string | null): Result<OwnerView> {
+  return run(
+    "owner_view",
+    [
+      ["vocabulary", { text: vocabulary }],
+      ["stored", { text: stored }],
+      ["triage", { maybeText: triage }],
+      ["correction", { maybeText: correction }],
+    ],
+    (v) => raw.owner_view(s(v[0]), s(v[1]), maybe(v[2]), maybe(v[3])),
   );
 }
 

@@ -3,6 +3,7 @@ id: FER-0004
 context: Access
 epic: FER
 title: Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint
+status: done
 type: security
 wave: 9
 branch: story/FER-0004-oauth-wiring

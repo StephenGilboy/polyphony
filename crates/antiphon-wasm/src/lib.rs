@@ -38,7 +38,7 @@ mod wire;
 pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
-pub use owner::Corrected;
+pub use owner::{Corrected, PublicChanges};
 pub use send::Accepted;
 pub use triage::{
     FactsWire, FloodWire, ModelWire, NotifyAnswer, PlannedWire, StandingWire, StateWire,
@@ -59,6 +59,13 @@ pub fn check_vocabulary(vocabulary: &str) -> String {
 #[wasm_bindgen]
 pub fn public_categories(vocabulary: &str) -> String {
     answer(send::public_categories(vocabulary))
+}
+
+/// Checks a new Vocabulary and says what it makes public over the one before
+/// it, if any, and each form's revision ([`PublicChanges`]).
+#[wasm_bindgen]
+pub fn public_changes(previous: Option<String>, vocabulary: &str) -> String {
+    answer(owner::public_changes(previous.as_deref(), vocabulary))
 }
 
 /// Checks a partial Message: the Categories to choose from, or the chosen
@@ -193,6 +200,33 @@ pub fn correct(vocabulary: &str, stored: &str, previous: Option<String>, change:
 #[wasm_bindgen]
 pub fn in_effect(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
     answer(owner::in_effect(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message's row in the Owner's inbox, without the request, the Answers or the Reply contact (`InboxEntry`).
+#[wasm_bindgen]
+pub fn inbox_entry(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
+    answer(owner::inbox_entry(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message in full, for the Owner (`OwnerView`). `vocabulary` is the
+/// version whose form it was answered on.
+#[wasm_bindgen]
+pub fn owner_view(
+    vocabulary: &str,
+    stored: &str,
+    triage: Option<String>,
+    correction: Option<String>,
+) -> String {
+    answer(owner::owner_view(
+        vocabulary,
         stored,
         triage.as_deref(),
         correction.as_deref(),

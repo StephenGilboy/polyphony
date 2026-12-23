@@ -3,6 +3,7 @@ id: PLAT-0017
 context: Platform
 epic: PLAT
 title: Agents run the affected-only gate locally; the full run stays in CI on main
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0017-affected-only-local-gate

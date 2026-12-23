@@ -3,6 +3,7 @@ id: FER-0001
 context: Access
 epic: FER
 title: Fermata Worker and its access rules - Subjects, Sign-in link and Grant lifetimes
+status: done
 type: security
 wave: 7
 branch: story/FER-0001-fermata-core

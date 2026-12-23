@@ -12,8 +12,10 @@
 //   3. Counterpoint verifies the claims for this Motif, else refused;
 //   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
 //      (only ever after valid claims) or refused;
-//   5. the Tool's arguments, else invalid_arguments; then the Tool runs.
-// Nothing before step 5 reads D1 or the Queue.
+//   5. unless the Tool is public, Counterpoint says whether the Subject is
+//      the Owner's (OWNER_SUBJECT_ID), else refused (D-96, D-445);
+//   6. the Tool's arguments, else invalid_arguments; then the Tool runs.
+// Nothing before step 6 reads D1 or the Queue.
 import {
   CONTRACT_VERSION,
   type ParsedManifest,
@@ -23,6 +25,7 @@ import {
   type VerifyingKeys,
   authorizeCall,
   createVerifyingKeys,
+  isOwner,
   isVerifiedClaims,
   parseManifest,
   verifyClaims,
@@ -41,6 +44,7 @@ import {
   toolAnswer,
 } from "../domain/call.ts";
 import { parseIssuer, parseKeyConfig, serves } from "../domain/config.ts";
+import { isPublicTool, ownerRefusal } from "../domain/owner.ts";
 import { type ToolOutcome, callerOf } from "../domain/tools.ts";
 import { type SendLimits, parseSendLimits } from "../domain/limits.ts";
 import { AntiphonStore, type D1Database, type Queue } from "./storage.ts";
@@ -56,6 +60,8 @@ export interface Env {
   readonly POLYPHONY_ENVIRONMENT?: string;
   readonly CADENCE_ISSUER?: string;
   readonly CADENCE_VERIFYING_KEYS?: string;
+  /** The Owner's SubjectId, a plain deploy variable (D-445) ANT-0008 adds. Unset, every Owner Tool is refused. */
+  readonly OWNER_SUBJECT_ID?: string;
   readonly DB: D1Database;
   readonly TRIAGE: Queue;
   /** The send limits (D-97), filled at deploy by ANT-0008; until then only the tests supply it, and every send is refused. */
@@ -133,11 +139,16 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call
   who.claims = verified.value;
   const allowed = authorizeCall(config.manifest, call, verified.value);
   if (!allowed.ok) return authorizationRefusal(allowed.error);
+  if (!isPublicTool(t)) {
+    const refused = ownerRefusal(isOwner(verified.value.claims.subject, env.OWNER_SUBJECT_ID));
+    if (refused !== null) return refused;
+  }
   const args = domain.parseArgs(t, call.argsJson as string);
   if (!args.ok) return INVALID;
   const ran = await domain.runTool(args.value, {
     now,
     caller: callerOf(verified.value.claims.subject),
+    grant: verified.value.claims.grant,
     store: config.store,
     limits: config.limits,
     burst: env.SEND_BURST_LIMIT ?? null,

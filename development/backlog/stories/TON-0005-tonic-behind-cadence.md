@@ -3,6 +3,7 @@ id: TON-0005
 context: Profile
 epic: TON
 title: Tonic behind Cadence on staging, deployed by the pipeline, with live checks
+status: done
 type: edge
 wave: null   # after CAD-0003, CTR-0005, TON-0002, TON-0003, OPS-0003
 branch: story/TON-0005-behind-cadence

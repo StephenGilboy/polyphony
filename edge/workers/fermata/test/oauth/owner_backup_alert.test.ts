@@ -99,7 +99,7 @@ describe("given a held Owner grant, when a backup code releases it", () => {
     expect(subjects(f)).toHaveLength(2);
     const m = backupMail(f);
     expect(m?.to).toBe(OWNER_EMAIL);
-    expect(m?.subject).toBe("A backup code was used on Example Site");
+    expect(m?.subject).toBe("A backup code was used on Example Site (staging)");
     expect(m?.text).toContain('calls itself "Totally Your Laptop"');
     expect(m?.text).toContain("2 backup codes are left");
     expect(await events()).toEqual(expect.arrayContaining(["owner_grant_released", "owner_backup_code_used"]));
@@ -148,7 +148,7 @@ describe("given a spent backup code, when it is entered again", () => {
     expect(f.client.codeFrom(again)).toBeNull();
     expect((await rows("owner_code_failures")).length).toBe(1);
     const m = reuseMail(f);
-    expect(m?.subject).toBe("A used backup code was entered on Example Site");
+    expect(m?.subject).toBe("A used backup code was entered on Example Site (staging)");
     expect(m?.text).toContain("It was refused");
     expect((await events()).filter((e) => e === "owner_backup_code_used")).toHaveLength(1);
   });
@@ -222,7 +222,7 @@ describe("the backup alert's parts", () => {
   it("Given a backup code was used, when the Owner is emailed, then the email says how many are left and where to make a new set", () => {
     for (const left of [4, 1, 0, null]) {
       const text = mail({ left })?.text ?? "";
-      expect(text).toContain('To make a new set, sign in to your connections page on Example Site (/oauth/grants), then use "Make new backup codes" under Backup codes.');
+      expect(text).toContain('To make a new set, sign in to your connections page on Example Site (staging, /oauth/grants), then use "Make new backup codes" under Backup codes.');
       expect(text).toContain("A new set replaces every old code, used or not.");
       expect(text).not.toMatch(/https?:\/\//);
     }
@@ -231,7 +231,7 @@ describe("the backup alert's parts", () => {
   });
 
   it("is built for a reuse at the hold or on the Grants page", () => {
-    expect(mail({ kind: "backup_spent_reuse" })?.subject).toBe("A used backup code was entered on Example Site");
+    expect(mail({ kind: "backup_spent_reuse" })?.subject).toBe("A used backup code was entered on Example Site (staging)");
     expect(mail({ kind: "backup_spent_reuse", client: "", host: "", scopes: "", place: "grants" })?.text).toContain("on your connections page");
   });
 
@@ -248,14 +248,21 @@ describe("the backup alert's parts", () => {
 
   it("a new authenticator (FER-0012) is built with no secret, says when backup codes were replaced too, and reads back from a digest", () => {
     const enrolled: AlertFacts = { kind: "totp_enrolled", at: facts.at, client: "", host: "", scopes: "", country: "NZ", browser: "Safari", place: "grants" };
-    expect(ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts: enrolled })?.subject).toBe("A new authenticator was set up on Example Site");
+    expect(ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts: enrolled })?.subject).toBe("A new authenticator was set up on Example Site (staging)");
     expect(ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts: enrolled })?.text).not.toContain("backup codes no longer work");
     const replaced = ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts: { ...enrolled, backupReplaced: true } });
     expect(replaced?.text).toContain("The old backup codes no longer work.");
+    const NEW_SET = "Then make a new set of backup codes there at once, because they have seen the new ones.";
+    expect(replaced?.text).toContain(`then press Lockdown on your connections page. ${NEW_SET}`);
+    expect(ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts: enrolled })?.text).not.toContain(NEW_SET);
     const line = JSON.parse(digestLine({ ...enrolled, backupReplaced: true }));
     expect(line).toMatchObject({ kind: "totp_enrolled", backupReplaced: true });
     const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", now: facts.at + 60, lines: [line, { ...line, kind: "backup_used" }] });
     expect(digest?.text).toContain("A new authenticator was set up on your connections page (new backup codes too)");
+    expect(digest?.text).toContain(`then press Lockdown on your connections page. ${NEW_SET}`);
+    const plain = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", now: facts.at + 60, lines: [JSON.parse(digestLine(enrolled))] });
+    expect(plain?.text).toContain("authenticator reset");
+    expect(plain?.text).not.toContain(NEW_SET);
     expect(digest?.text).toContain("1 more could not be read.");
   });
 });

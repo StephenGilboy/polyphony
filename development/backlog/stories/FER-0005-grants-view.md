@@ -3,6 +3,7 @@ id: FER-0005
 context: Access
 epic: FER
 title: Grants page - see and revoke your own Grants; the Owner sees all
+status: done
 type: security
 wave: null   # after FER-0003 and ACC-0002
 branch: story/FER-0005-grants-view

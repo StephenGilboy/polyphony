@@ -3,6 +3,7 @@ id: CTR-0008
 context: Contract
 epic: CTR
 title: Contract for Motif views - UI resources, _meta.ui and their checks
+status: done
 type: domain
 wave: null   # after CTR-0004 (and with FU-011 if it hasn't landed)
 branch: story/CTR-0008-view-contract

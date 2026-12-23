@@ -3,6 +3,7 @@ id: CAD-0012
 context: Gateway
 epic: CAD
 title: Cadence passes MCP elicitation through - the input-required answer and the retried call
+status: done
 type: edge
 wave: null   # after CAD-0007
 branch: story/CAD-0012-elicitation-pass-through

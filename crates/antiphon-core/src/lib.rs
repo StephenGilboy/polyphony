@@ -47,12 +47,14 @@ mod error;
 mod form;
 mod hints;
 mod ids;
+mod inbox;
 mod intake;
 mod json;
 pub mod limits;
 mod mark;
 mod message;
 mod notify;
+mod publication;
 mod retention;
 mod stored;
 mod stored_triage;
@@ -69,6 +71,10 @@ pub use error::{ContactError, Rule};
 pub use form::{AnswerValue, Answers, ChoiceOption, Currency, Field, FieldKind, IntakeForm};
 pub use hints::{Condition, FitHint, HintResult, evaluate_hints};
 pub use ids::{CategoryId, ChatSession, FieldId, FormRevision, MessageRef, OptionId, TagId};
+pub use inbox::{
+    InboxEntry, LabelledAnswer, OwnerView, SenderWords, StatedSender, TriageView, inbox_entry,
+    owner_view,
+};
 pub use intake::{
     Acknowledgement, DELIVERED, Gap, GapKind, Intake, acknowledgement, elicitation_schema, intake,
 };
@@ -82,6 +88,7 @@ pub use notify::{
     PlanKind, PlanReason, Planned, check_notify_config, flood_step, plan_notification,
     render_owner_email,
 };
+pub use publication::{CategoryForm, PublicChange, category_forms, public_changes};
 pub use retention::{HANDLED_KEEP_DAYS, Retention, SPAM_KEEP_DAYS, UNHANDLED_KEEP_DAYS, retention};
 pub use stored::{StoredMessage, read_stored_message, store_message};
 pub use stored_triage::{StoredTriage, read_stored_triage, store_triage};

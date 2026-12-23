@@ -3,6 +3,7 @@ id: INFRA-0002
 context: Platform
 epic: INFRA
 title: Cloudflare infrastructure as code with OpenTofu, state in R2, drift check
+status: done
 type: infra
 wave: 3
 branch: story/INFRA-0002-iac
