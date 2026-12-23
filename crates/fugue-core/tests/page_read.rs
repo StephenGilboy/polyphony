@@ -153,7 +153,9 @@ mod support {
 
     /// Whether the read says a Panel was left out.
     pub fn left_out(index: &PageIndex, at: &PageAddress, b: &[u8]) -> bool {
-        public_page(index, at, b, &frame()).unwrap().panel_left_out()
+        public_page(index, at, b, &frame())
+            .unwrap()
+            .panel_left_out()
     }
 
     /// `v` as a stored version this Fugue would not make, listed in Slot
@@ -507,9 +509,12 @@ mod acceptance {
             d.bytes().len()
         );
         let index = next(None, publish(&d, SlotChoice::Take(Slot::Home)));
-        let text =
-            serde_json::to_string(&public_page(&index, &home(), d.bytes(), &frame()).unwrap())
-                .unwrap();
+        let text = serde_json::to_string(
+            &public_page(&index, &home(), d.bytes(), &frame())
+                .unwrap()
+                .answer(),
+        )
+        .unwrap();
         assert!(
             u64::try_from(text.len()).unwrap() <= max,
             "{} > {max}",
