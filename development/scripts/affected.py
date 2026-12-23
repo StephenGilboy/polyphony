@@ -202,9 +202,12 @@ RELEASE_READERS = {
     "development/scripts/lib/merge_rules.py": "a list of path patterns; it never opens the file",
     "development/scripts/lib/merge_lane.py": "a list of path patterns; it never opens the file",
 }
-# ... and one that does so for bare names only: files it makes in throwaway
-# repositories. A path it takes from the repo root still counts as a read.
-FIXTURE_NAMES = {f"{SUITES}merge/merge.test.sh": "names of files it writes in scratch repositories"}
+# ... and two that do so for bare names only: files they make in throwaway
+# repositories. A path either takes from the repo root still counts as a read.
+FIXTURE_NAMES = {
+    f"{SUITES}merge/merge.test.sh": "names of files it writes in scratch repositories",
+    f"{SUITES}backlog-lint/proof_cases.py": "names of files it writes in scratch folders",
+}
 # Scripts whose paths are a table or patterns, so a reader of one doesn't
 # read those paths (Reach stops there). merge_reach.py and hygiene-check.mjs
 # do open files; the suites that run them over this repository are in the
