@@ -147,6 +147,19 @@ describe("repertoire.approve: the form", () => {
     expect(formRefused(refused).result).toEqual({ kind: "err", code: "invalid_arguments", message: "That text doesn't fit in a form. Nothing was written." });
   });
 
+  it("given a Proposal that import takes but whose form would pass CTR-0010's size limit, then approve refuses it and opens no form", async () => {
+    // Every line of the text gains an indent in the form, and a link may hold 2,048 bytes.
+    const lines = (n: number) => `a${"\n".repeat(n)}a`;
+    const link = (n: number) => ({ link: `https://example.org/${n}${"a".repeat(2_020)}` });
+    const [p = ""] = await importAll({ happened: lines(1_198), learned: lines(798), evidence: [1, 2, 3, 4, 5].map(link) });
+    const mark = await logMark();
+    expect(await curateWith(TOOL_APPROVE, { references: [p] }, { meta: FORM_META })).toEqual({ kind: "err", code: "invalid_arguments", message: "That text doesn't fit in a form. Nothing was written." });
+    expect(await approvalRequests()).toEqual([]);
+    expect(await logSince(mark)).toEqual([]);
+    expect(await proposalRows()).toMatchObject([{ reference: p, state: "open" }]);
+    expect(await lessonCount()).toBe(0);
+  });
+
   it("given an unknown, declined or approved reference, then it answers not_found and asks nothing", async () => {
     const [p] = await importAll({});
     await curate(TOOL_DECLINE, { reference: p, reason: "wrong" });

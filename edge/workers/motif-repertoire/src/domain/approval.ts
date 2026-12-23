@@ -122,7 +122,7 @@ export const NO_FORMS: ToolOutcome = Object.freeze(
   outcome({ kind: "err", code: "unavailable", message: "This needs a client that shows forms, such as Claude Code. Nothing was written." }, "no_elicitation"),
 );
 
-/** A text whose form would pass CTR-0010's limits: refused, nothing written. No text within the core's own caps is that long today. */
+/** A text whose form would pass CTR-0010's limits: refused, nothing written. Only an extreme Proposal reaches it (long links, many line breaks); import takes it. */
 export const TOO_LONG_FOR_A_FORM: ToolOutcome = Object.freeze(
   outcome(
     { kind: "err", code: "invalid_arguments", message: "That text doesn't fit in a form. Nothing was written." },
