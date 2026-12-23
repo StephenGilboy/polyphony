@@ -3,6 +3,7 @@ id: OVT-0008
 context: Site
 epic: OVT
 title: Motif UIs in the chat, as an MCP Apps host
+status: withdrawn
 type: security
 wave: null   # withdrawn (D-434); was after OVT-0006 and the MUI epic
 branch: story/OVT-0008-apps-host

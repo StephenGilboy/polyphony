@@ -3,31 +3,25 @@
 // reveal nothing), then checks the Access assertion, then `admit`, then
 // takes. Only CI's own service token reads: the Owner, the owner token and
 // any other token (the agents' included, FU-541) are refused alike.
-import type { AccessIdentity } from "@polyphony/counterpoint";
+import { type AccessFacts, type AccessIdentity, readAccessFacts } from "@polyphony/counterpoint";
 import { MAX_CLOCK_SKEW_MS, MAX_TAKE_BODY_BYTES, RETENTION_MS } from "./limits.ts";
 
 export const TAKE_PATH = "/_mail-capture/take";
 
 /** Staging's Access facts and CI's client id, all deploy config (D-104). */
-export interface ReaderConfig {
-  readonly teamDomain: string;
-  readonly aud: string;
+export interface ReaderConfig extends AccessFacts {
   readonly ciClientId: string;
 }
 
-const TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9-]{1,64}\.access$/;
 
 /** The reader's config, or null when any part is missing or malformed: then nobody reads. */
 export function readerConfig(vars: Readonly<Record<string, unknown>>): ReaderConfig | null {
-  const teamDomain = vars["ACCESS_TEAM_DOMAIN"];
-  const aud = vars["ACCESS_AUD"];
+  const access = readAccessFacts(vars["ACCESS_TEAM_DOMAIN"], vars["ACCESS_AUD"]);
   const ciClientId = vars["ACCESS_CI_CLIENT_ID"];
-  if (typeof teamDomain !== "string" || !TEAM_RE.test(teamDomain)) return null;
-  if (typeof aud !== "string" || !AUD_RE.test(aud)) return null;
+  if (!access.ok) return null;
   if (typeof ciClientId !== "string" || !CLIENT_ID_RE.test(ciClientId)) return null;
-  return { teamDomain, aud, ciClientId };
+  return { ...access.value, ciClientId };
 }
 
 export type Refused = { readonly ok: false; readonly status: 400 | 404 | 405 | 413 | 415; readonly error: string };

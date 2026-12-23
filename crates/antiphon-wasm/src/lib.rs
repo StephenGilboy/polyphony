@@ -38,7 +38,7 @@ mod wire;
 pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
-pub use owner::Corrected;
+pub use owner::{Corrected, PublicChanges};
 pub use send::Accepted;
 pub use triage::{
     FactsWire, FloodWire, ModelWire, NotifyAnswer, PlannedWire, StandingWire, StateWire,
@@ -59,6 +59,13 @@ pub fn check_vocabulary(vocabulary: &str) -> String {
 #[wasm_bindgen]
 pub fn public_categories(vocabulary: &str) -> String {
     answer(send::public_categories(vocabulary))
+}
+
+/// Checks a new Vocabulary and says what it makes public over the one before
+/// it, if any, and each form's revision ([`PublicChanges`]).
+#[wasm_bindgen]
+pub fn public_changes(previous: Option<String>, vocabulary: &str) -> String {
+    answer(owner::public_changes(previous.as_deref(), vocabulary))
 }
 
 /// Checks a partial Message: the Categories to choose from, or the chosen

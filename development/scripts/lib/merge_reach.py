@@ -79,7 +79,7 @@ KNOWN_DYNAMIC = {
 # Git-ignored build output a reached file imports, as `folder: crate`: the
 # WASM glue check.sh's edge-wasm step builds from crates/<crate> (setup.sh
 # --workers runs it in the jobs that deploy). The folder is absent from a
-# fresh checkout or a `git archive` tree, so an import into it is never
+# fresh checkout or a tree merge_tree.sh wrote, so an import into it is never
 # followed as a file: it reaches the crate's src/ and its path dependencies'
 # instead, like a `cargo -p` (FUG-0011 PR 3).
 KNOWN_BUILT = {

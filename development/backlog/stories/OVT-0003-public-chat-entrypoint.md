@@ -3,6 +3,7 @@ id: OVT-0003
 context: Gateway
 epic: OVT
 title: Cadence's PublicChat entrypoint, fixed to the Public scope
+status: done
 type: edge
 wave: null
 branch: story/OVT-0003-public-chat

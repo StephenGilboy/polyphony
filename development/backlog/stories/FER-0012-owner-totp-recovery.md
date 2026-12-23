@@ -3,6 +3,7 @@ id: FER-0012
 context: Access
 epic: FER
 title: The Owner re-enrols the authenticator in Fermata after recovering with a backup code
+status: done
 type: security
 wave: null   # after CAD-0005; not a launch gate
 branch: story/FER-0012-owner-totp-recovery

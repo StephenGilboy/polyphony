@@ -3,6 +3,7 @@ id: INFRA-0004
 context: Platform
 epic: INFRA
 title: Deploy pipeline - main to staging, live checks, approved promotion to production
+status: done
 type: infra
 wave: 4
 branch: claude/project-thread-z21whi-infra-0004

@@ -133,7 +133,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
         const places = linkPlaces(config.config);
         const name: PageName = "slug" in r ? { slug: r.slug } : { slot: "home" };
         const home = { ...homeInput(model), numbers, kinds: panelKinds(places) };
-        const page = await serveFuguePage(env["PUBLIC_CHAT"], { name, home, places, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
+        const page = await serveFuguePage(env["PUBLIC_CHAT"], { name, home, places, homeCopy: env["HOME_COPY"], pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
         return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);
       }
       // A Page is Fugue's, so while composed pages are off there is none.

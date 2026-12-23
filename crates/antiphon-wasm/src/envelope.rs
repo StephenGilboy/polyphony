@@ -26,8 +26,8 @@ pub enum BindingError {
         /// The core's problems.
         problems: Vec<ContactError>,
     },
-    /// A stored value (a Stored Message, Stored triage record or Stored
-    /// correction) failed its reader or is over its cap. Nothing from it is
+    /// A stored value (a Stored Message, Stored triage record, Stored
+    /// correction or the Vocabulary before) failed its reader or is over its cap. Nothing from it is
     /// shown: stored bytes are the sender's words.
     StoredInvalid {
         /// Which argument: `stored`, `triage`, `previous` or `correction`.

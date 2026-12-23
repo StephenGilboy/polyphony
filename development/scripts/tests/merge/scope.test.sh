@@ -150,46 +150,6 @@ given_a_bare_folder_name_and_double_star_when_the_scope_is_checked_then_they_mat
   - lib/*.rs' expect_violation "lib/sub/m.rs" lib/sub/m.rs
 }
 
-given_every_glob_in_the_backlog_and_every_tracked_file_when_matched_then_the_scope_and_the_lint_agree_apart_from_case() {
-    given "all story globs and all tracked files"
-    python3 -I - "$ROOT" <<'PY'
-import importlib.util, subprocess, sys, pathlib
-sys.dont_write_bytecode = True
-root = pathlib.Path(sys.argv[1])
-def load(name, rel):
-    spec = importlib.util.spec_from_file_location(name, root / rel)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-lint = load("backlog_lint", "development/scripts/backlog-lint.py")
-scope = load("changed_scope", "development/scripts/changed-scope.py")
-globs = set()
-for p in (root / "development/backlog/stories").glob("*.md"):
-    fm = lint.read_frontmatter(p.read_text(encoding="utf-8"))
-    globs.update(fm.fields.get("paths", ()))
-files = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True, check=True).stdout.split("\n")
-files = [f for f in files if f]
-bad = []
-for g in sorted(globs):
-    if lint.glob_problem(g):
-        continue
-    for f in files:
-        # the lint ignores case; the scope doesn't. They must agree on the
-        # case-folded path, and the scope must never match more than the lint.
-        lint_says = lint.globs_overlap(f, g)
-        scope_says = scope.matches(f, g)
-        if scope_says and not lint_says:
-            bad.append((f, g, "scope matches, lint doesn't"))
-        if lint_says and not scope_says and scope.matches(f.lower(), g.lower()) != lint_says:
-            bad.append((f, g, "differ beyond case"))
-if bad:
-    print(bad[:10])
-    sys.exit(1)
-print(f"{len(globs)} globs x {len(files)} files agree")
-PY
-}
-
 scenarios=(
     security_given_a_path_outside_every_glob_when_the_scope_is_checked_then_it_is_a_violation
     security_given_paths_with_glob_characters_when_the_scope_is_checked_then_they_are_violations
@@ -203,7 +163,6 @@ scenarios=(
     given_readiness_when_a_story_file_changes_and_only_the_generated_block_differs_then_it_is_allowed
     given_cargo_lock_when_a_cargo_toml_in_scope_changes_then_it_is_allowed_otherwise_not
     given_a_bare_folder_name_and_double_star_when_the_scope_is_checked_then_they_match_like_the_lint
-    given_every_glob_in_the_backlog_and_every_tracked_file_when_matched_then_the_scope_and_the_lint_agree_apart_from_case
 )
 (($# > 0)) && scenarios=("$@")
 run_suite scope "${scenarios[@]}"

@@ -3,6 +3,7 @@ id: CAD-0006
 context: Gateway
 epic: CAD
 title: Motif registry - a Durable Object and a scheduled probe
+status: done
 type: edge
 wave: null   # after CTR-0007 and CAD-0002
 branch: story/CAD-0006-motif-registry

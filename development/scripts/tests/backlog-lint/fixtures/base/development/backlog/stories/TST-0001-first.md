@@ -3,6 +3,7 @@ id: TST-0001
 context: Platform
 epic: TST
 title: First story
+status: done
 type: platform
 wave: 0
 branch: story/TST-0001-first

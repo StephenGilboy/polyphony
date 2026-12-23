@@ -1037,6 +1037,25 @@ export async function verifyAccessAssertion(token: string, keysJson: string, iss
   return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
 }
 
+/** The two settings that name staging's Access: the team (the assertions' issuer, `https://<team>.cloudflareaccess.com`) and the application's audience tag. */
+export type AccessFacts = { readonly teamDomain: string; readonly aud: string };
+export type AccessFactsProblem = "missing-access-team" | "missing-access-aud";
+
+const TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
+
+/**
+ * The two values verifyAccessAssertion takes as `issuer` and `audience`, read
+ * from a Worker's settings (FER-0014). It checks only how they are written,
+ * so an unfilled placeholder is refused, and names the problem without its
+ * value. It decides nothing about access, so it isn't in Rust.
+ */
+export function readAccessFacts(team: unknown, aud: unknown): { readonly ok: true; readonly value: AccessFacts } | { readonly ok: false; readonly problem: AccessFactsProblem } {
+  if (typeof team !== "string" || !TEAM_RE.test(team)) return { ok: false, problem: "missing-access-team" };
+  if (typeof aud !== "string" || !AUD_RE.test(aud)) return { ok: false, problem: "missing-access-aud" };
+  return { ok: true, value: { teamDomain: team, aud } };
+}
+
 // --------------------------------------------------------- Owner codes (FER-0007)
 
 /** The TOTP steps a code entered at `now` (Unix seconds) may match: before, current, after. */

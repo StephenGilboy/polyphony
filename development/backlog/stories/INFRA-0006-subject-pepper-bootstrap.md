@@ -3,6 +3,7 @@ id: INFRA-0006
 context: Platform
 epic: INFRA
 title: The bootstrap makes each environment's Subject pepper and sets the Owner SubjectId from it
+status: done
 type: security
 wave: 7
 branch: story/INFRA-0006-subject-pepper-bootstrap

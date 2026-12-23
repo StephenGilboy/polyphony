@@ -3,6 +3,7 @@ id: INFRA-0008
 context: Platform
 epic: INFRA
 title: Agent access to staging - the coding agents' own Access service token, never production
+status: done
 type: security
 wave: null   # after INFRA-0005 and OPS-0003
 branch: story/INFRA-0008-agent-access

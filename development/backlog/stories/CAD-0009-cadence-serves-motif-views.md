@@ -3,6 +3,7 @@ id: CAD-0009
 context: Gateway
 epic: CAD
 title: Cadence serves Motif views - MCP Apps through the gateway
+status: parked
 type: security
 wave: null   # parked (D-434); after CTR-0008, CTR-0003 and CAD-0007
 branch: story/CAD-0009-serve-views

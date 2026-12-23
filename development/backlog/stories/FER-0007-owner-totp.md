@@ -3,6 +3,7 @@ id: FER-0007
 epic: FER
 context: Access
 title: Owner Grants are held until confirmed with a TOTP code
+status: done
 type: security
 wave: null   # placed when the FER epic is broken into full stories; needs FER-0003, FER-0004 and CTR-0005
 branch: story/FER-0007-owner-totp

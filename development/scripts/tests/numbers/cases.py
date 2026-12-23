@@ -204,6 +204,16 @@ def _():
     assert "| FU-4" not in out and "| FU-5" not in out
 
 
+@scenario("FU-780: --open keeps a follow-up whose status the reader doesn't know, or that has none")
+def _():
+    known = ["done", "done: PR #9", "closed (PR 3)", "moved: FU-2", "waived: Stephen 2026-12-17, not needed"]
+    unknown = ["open", "open: later", "Open", " open", "'open'", "partly done", "reopened", "undone", "doneish", ""]
+    fs = {f"FU-{n:04d}-x.md": _fu(n, s, "CAD-0005") for n, s in enumerate(unknown + known, 1)}
+    fs["FU-0099-x.md"] = _fu(99, "open", "CAD-0005").replace('status: "open"\n', "")
+    rows = [l.split(" | ")[0] for l in N.index("followups", fs, open_only=True, release="CAD-0005").split("\n") if l.startswith("| FU-")]
+    assert rows == [f"| FU-{n}" for n in [*range(1, len(unknown) + 1), 99]], rows
+
+
 @scenario("PLAT-0022: --release with no id prints every tied follow-up with its release, grouped by release")
 def _():
     out = N.index("followups", TIED, open_only=True, release="")
