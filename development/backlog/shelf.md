@@ -96,6 +96,7 @@ Nothing here starts until Stephen has chosen.
 - **FER-0017** comes off after FER-0014 and before FER-0023 (#528), which uses the same consent page.
 - **FER-0018, if Stephen says no:** its story and plan drop out, OQ-25 closes, and `FER-0018` leaves FER-0015's `depends_on`. That dependency is there only because both edit one incident runbook. If OQ-25 stays open for long, drop it anyway, so that it doesn't hold passkeys. If Stephen says yes, FER-0023's "Connect without private features" also waits for a code, and its acceptance line changes with it.
 - **FER-0018** comes off after FER-0017 and FER-0011, whose FER-0015 it edits. If FER-0011 isn't on `main` by then, leave that line out.
+- **FER-0018** gained `depends_on: FER-0019` here, in a commit of its own: both edit the same incident runbook, and FER-0019 waits for no choice. No review has seen that line. If FER-0018 drops out, FER-0015 needs `FER-0019` in its own `depends_on` instead.
 - **FU-939 comes before FER-0015.** A passkey is tied to the host it was made on, so whether sign-in steps get a host of their own must be decided before FER-0015 starts. Moving later means making every passkey again.
 - **FER-0011's texts say "emailed link"** for what FER-0019 asks. That became a code sent by mail, never a link. Correct FER-0011's plan, FER-0015 and D-410 when they come off.
 - **#509's five stories** share one commit and build in the order listed. Stephen merges CAD-0014's PR 5, REP-0015's PR 2 and OVT-0015's PRs 6 and 8. The page's design and one code for a whole list are already Stephen's choice.

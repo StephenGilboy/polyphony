@@ -96,7 +96,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011, FER-0012 and FER-0018 merged |
 | unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged |
-| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017 and OPS-0006 merged; OQ-25 open |
+| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017, FER-0019 and OPS-0006 merged; OQ-25 open |
 | unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
