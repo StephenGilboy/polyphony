@@ -302,3 +302,51 @@ So deleting first is right for the four API tokens and the reader, which each ha
 - That finding 2's stops happen as described on real services. Read from the code, not run.
 - OPS-0005 PR 5's code. The order is taken from the plans.
 - No test, gate or script was run. TON-0006, in the same pull request, has its own reviewer.
+
+### Round 3: APPROVE (top tier, 2026-12-23)
+
+Both of round 2's findings are answered in a way that can be built. One row of the first answer, "Expired", rests on something Cloudflare's docs contradict (item 1 below). It fails safely: the run stops, and the only value involved is already dead. The fix is technical and needs no choice from the Owner, so it goes into the build instead of holding the plan.
+
+**Round 2, finding 1: a command for each finding**
+
+| Finding | Does the command work? |
+| --- | --- |
+| Permission, resource, effect, disabled, address filter, start date, expiry | Yes, as far as the docs go. Cloudflare's update takes `name`, `policies`, `status`, `condition`, `not_before` and `expires_on`. Its answer has no value, and changing a value is a separate call (`/value`), so the value is kept. An R2 key is the token's id and a hash of its value, so a state token's stored copies keep working. What a left-out field does isn't documented; the read-back and the second row cover that |
+| Still there after `bootstrap.sh`; no token (API) | Yes. With no token of that name, `--rotate <name>` makes one and overwrites the secret |
+| A copy missing (API) | Yes: `runBootstrap` rolls a token whose secret isn't listed |
+| Expired | **Not as written**: item 1 |
+| State tokens, other rows | The steps by hand, which the finding names. Item 3 says what they must include |
+
+**Round 2, finding 2: state tokens.** Settled. The three rows cover every mix of tokens and copies. `put`'s skip can't mix old and new, because a token is made only where no copy exists. A complete root's passphrase isn't touched. The state step returns nothing until every new root is made and fenced, and it deletes only what that run made. A stop while the copies are being written lands in the third row, which stops before the first write and names what is missing. Deleting the secret first is now for tokens with one copy only.
+
+**To carry into the build.** Put these in the plan with the story update. PR 1's code review checks each one.
+
+1. **Cloudflare's list leaves expired tokens out unless asked.** `GET /user/tokens` has `include_expired`, false by default, and even then returns only "recently-expired" ones. `findToken` doesn't send it, so an expired token looks like one that doesn't exist. `--rotate staging-state` then refuses in its `preflight` with "Cloudflare has no token named ...", so the command the table names can't clear that finding. The docs also don't say that an expired token can be renewed; OPS-0007's plan never tries, for that reason. The planned fake would hide all this.
+   *Passes when:*
+   - the lookup asks for expired tokens too;
+   - an active token wins over an expired one of the same name, so a leftover isn't "two tokens with the name";
+   - an expired API token is deleted and made again, not rolled;
+   - an expired staging read-only token either gets the same inside `--rotate staging-state`, or its finding gives the steps by hand;
+   - the fake hides expired tokens by default, and refuses to renew one.
+2. **"A missing token stops a plain run" must mean missing while GitHub still lists its secret.** Read literally, it would stop a first install and the Owner's run that makes the reader in PR 2. No token and no secret means make it, as the "Make an API token" row says. The pre-check also reads secrets before the settings have created the environments: on a first install a missing environment holds none (`pepperState` already does this).
+3. **The steps by hand need four more details.**
+   - Make the token as a **User** API token on the R2 page. An Account token isn't in `/user/tokens`, so the check would call it missing.
+   - Make a new one and delete the old one. That page shows the key id and the secret. Rolling from the profile page gives only the token's value, and the stored secret is that value's SHA-256.
+   - For staging's read-only token, also update the password store.
+   - If the dashboard's 90 days ends slightly later than the spec's, `bootstrap.sh` corrects it. Allow for that in the comparison, or say so.
+4. **OPS-0007 has been renumbered.** At 1a7c4f4a, `--rotate tokens` is its **PR 1**, which starts by 25 January; PR 2 is the inventory. Every "OPS-0007 PR 2" about renewing tokens or checking for running jobs should say PR 1. "PRs 1 to 3, then PR 2 here" still holds. That command now deletes a token's copies first, and makes again one that is gone, so the last paragraph on state tokens is out of date and its follow-up isn't needed.
+
+**Suggestions**
+- `--rotate <state token name>` does nothing today and says nothing. "A token named in `--rotate` is let through" should cover API tokens only, until OPS-0007 PR 1.
+- `preflight`'s "run the bootstrap without `--rotate` first" is wrong advice once a plain run stops at a missing state token. Name the steps by hand.
+- When API and state tokens are both missing or expired, say the order: the state tokens by hand first, then the one `--rotate` command.
+- Staging's "shown once" text must be skipped when the state step ran only for other roots.
+
+**For the Owner:** nothing new. The reader token is still his one choice, made by merging the plan, and I would also say yes.
+
+#### Not checked
+- What Cloudflare does with a field left out of a token update, and whether it lets an expired token be renewed. The docs say neither.
+- How a real R2 or user policy reads back, and whether the "Create Additional Tokens" token may grant API Tokens Read. The plan says when each is found out.
+- The R2 page's exact choices for expiry, and that its object permissions give exactly the group the spec names. `--check-tokens` shows it after the steps by hand.
+- OPS-0005 PR 5's code. OPS-0007 was read as a plan that isn't approved yet, so its numbers may move again.
+- No test, gate or script was run, and no live Cloudflare call was made. TON-0006, in the same pull request, has its own reviewer.
