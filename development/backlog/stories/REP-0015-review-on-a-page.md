@@ -22,7 +22,7 @@ paths:
   - development/scripts/tests/deploy/unit/repertoire-storage.test.mjs
   - GLOSSARY.md
 depends_on: [REP-0014, CAD-0014]
-decisions: [D-24, D-344, D-345, D-346, D-347, D-352, D-401]
+decisions: [D-24, D-344, D-345, D-346, D-347, D-352, D-401, D-426, D-429, D-435]
 blocked_by_oq: []
 acceptance:
   - "Given open Proposals, when the Owner's page asks for the pile, then each is listed with its title as the proposer's words, its Themes, the client's name, and whether it touches security, may repeat a Lesson or brings a new Theme, those needing care first, at most 200 and saying how many more"
@@ -41,6 +41,7 @@ security:
   - "Given a digest that is not the fixed list's, when it is carried out, then nothing is published"
   - "Given a list already carried out, when it is asked for again, then nothing is published twice and the answer is the first result"
   - "Given a choice kept in another tab after the last screen was shown, when the list is fixed, then it is refused and nothing unseen is confirmed"
+  - "Given a new list whose confirming comes too late or fails, then the last confirmed list and its results are untouched"
   - "Given a choice changed after the list was fixed, then the old list can no longer be carried out or finished, also when it was already confirmed and cut off"
   - "Given a confirmed list cut off over an hour ago, when it is continued, then nothing is published"
   - "Given two runs of one list at once, then each item is done once and both report what really happened"
@@ -63,8 +64,8 @@ The Owner reads every word of what a Lesson will say before it is published, get
 - **Starts from FU-895** (its PR is stacked on REP-0014's): a form holds one Proposal, `repertoire.approve` takes one reference, and the form points to where the whole text is.
 - **FU-883 is taken in here.** Duplicates are named where the Owner approves, and searched again when a Proposal is opened, so a Lesson published after the import is found. The search is wider than the best three, and `repertoire.import` uses it too.
 - **"Leave it for later" keeps a Proposal open.** The decline reason `not_now` closes it, so the page doesn't offer it; the Tool still does.
-- **Agents proposing on production.** REP-0004 keeps `repertoire.propose` closed there until REP-0013's app-only view. A page where no model reads the text meets the same need sooner. The plan proposes that this page opens it instead; that moves lines in REP-0004 and REP-0013 and B23's mitigation, so it is the Owner's to decide.
-- D-345 says approval is by elicitation and lists show no agent text, not even titles, because a model reads them. No model reads this page. The plan adds a PROPOSED decision amending D-345 for the Owner's own page only.
+- **Agents proposing on production.** REP-0004 keeps `repertoire.propose` closed there until REP-0013's app-only view. A page where no model reads the text meets the same need sooner. The Owner agreed on 2026-12-23 that this page replaces that view, so OVT-0015 opens `repertoire.propose` on production (D-434 in #536, which withdraws REP-0013).
+- D-345 says approval is by elicitation and lists show no agent text, not even titles, because a model reads them. No model reads this page. D-435 (PROPOSED) amends D-345 for the Owner's own page only.
 
 ## Out of scope
 The page, and removing the form in `repertoire.approve` once the page works on production (OVT-0015). Groups and person Audiences (REP-0011). Editing a Proposal: decline it and have it proposed again.
