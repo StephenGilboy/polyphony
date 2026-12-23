@@ -2,6 +2,7 @@
 // parameterised and every read has a LIMIT. Nothing here decides anything:
 // every value read goes to antiphon-core (through @polyphony/antiphon),
 // which checks it again.
+import { type Copies, type InboxFilter, type InboxPlace, type MarkPlace, PAGE } from "../domain/inbox.ts";
 import type { VocabularyVersion } from "../domain/owner.ts";
 
 // The parts of workerd's D1 binding Antiphon uses, declared here rather
@@ -52,6 +53,20 @@ export const MY_MESSAGES_LIMIT = 100;
 
 /** One of a sender's Messages as stored. */
 export type MineRow = { readonly reference: unknown; readonly stored: unknown; readonly state: unknown; readonly arrived_minute: unknown };
+
+/** A Message's three records, as stored: null where it has none. */
+type Records = { readonly triage: string | null; readonly correction: string | null };
+/** One Message as the Owner's reads take it. */
+export type StoredRow = Records & { readonly reference: string; readonly stored: string; readonly state: string; readonly minute: number };
+/** An inbox row, with its place in the order and its copies (`tags`: a JSON list). */
+export type InboxStored = StoredRow & InboxPlace & { readonly category: string; readonly tags: string };
+/** A Message with the Vocabulary that has its form, and what the Owner was told about it. */
+export type MessageStored = StoredRow & { readonly form_vocabulary: string | null; readonly plan: string | null; readonly sent_at: number | null };
+/** A Mark, never with its SubjectId. `stored`: a Message of theirs that is still kept. */
+export type MarkStored = MarkPlace & { readonly reference: string; readonly mark: string; readonly stored: string | null; readonly dropped: number | null };
+
+const RECORDS = "m.reference, m.stored, m.state, m.arrived_minute AS minute, t.record AS triage, c.record AS correction";
+const FROM_RECORDS = "FROM messages m LEFT JOIN triage t ON t.reference = m.reference LEFT JOIN corrections c ON c.reference = m.reference";
 
 /** One AntiphonStore per env object, never a module-level variable. */
 export class AntiphonStore {
@@ -108,10 +123,10 @@ export class AntiphonStore {
       .bind(m.duplicateKey, duplicateSince);
     const insert = db
       .prepare(
-        "INSERT INTO messages (reference, sender_key, stored, hash, duplicate_key, category, form_revision, arrived_minute) " +
-          "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM messages WHERE duplicate_key = ? AND arrived_minute >= ?)",
+        "INSERT INTO messages (reference, sender_key, stored, hash, duplicate_key, category, shown_category, form_revision, arrived_minute) " +
+          "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM messages WHERE duplicate_key = ? AND arrived_minute >= ?)",
       )
-      .bind(m.reference, m.senderKey, m.stored, m.hash, m.duplicateKey, m.category, m.formRevision, m.minute, m.duplicateKey, duplicateSince);
+      .bind(m.reference, m.senderKey, m.stored, m.hash, m.duplicateKey, m.category, m.category, m.formRevision, m.minute, m.duplicateKey, duplicateSince);
     const which = db
       .prepare("SELECT reference FROM messages WHERE duplicate_key = ? AND arrived_minute >= ? ORDER BY arrived_minute DESC, reference LIMIT 1")
       .bind(m.duplicateKey, duplicateSince);
@@ -125,6 +140,84 @@ export class AntiphonStore {
   /** Records that the Message `reference` was put on the Triage Queue at `minute` (ANT-0004's sweep queues the rest). */
   async markQueued(reference: string, minute: number): Promise<void> {
     await this.db.prepare("UPDATE messages SET queued_at = ? WHERE reference = ? AND queued_at IS NULL").bind(minute, reference).run();
+  }
+
+  /** A page of the inbox and one more: highest Priority first, newest first within it. Every filter is a bound value. */
+  async inbox(f: InboxFilter): Promise<InboxStored[]> {
+    const where: string[] = [];
+    const values: unknown[] = [];
+    const only = (sql: string, ...v: unknown[]) => {
+      where.push(sql);
+      values.push(...v);
+    };
+    if (f.state === undefined) only("m.state IN ('received', 'read')");
+    else only("m.state = ?", f.state);
+    if (f.priority !== undefined) only("m.priority = ?", f.priority);
+    if (f.category !== undefined) only("m.shown_category = ?", f.category);
+    if (f.tag !== undefined) only("EXISTS (SELECT 1 FROM message_tags g WHERE g.reference = m.reference AND g.tag = ?)", f.tag);
+    if (f.after !== undefined) only("(m.priority, m.arrived_minute, m.rowid) < (?, ?, ?)", f.after.priority, f.after.minute, f.after.row);
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${RECORDS}, m.rowid AS "row", m.priority, m.shown_category AS category, ` +
+          "(SELECT json_group_array(g.tag) FROM message_tags g WHERE g.reference = m.reference) AS tags " +
+          `${FROM_RECORDS} WHERE ${where.join(" AND ")} ORDER BY m.priority DESC, m.arrived_minute DESC, m.rowid DESC LIMIT ?`,
+      )
+      .bind(...values, PAGE + 1)
+      .all<InboxStored>();
+    return results;
+  }
+
+  /** The Message `reference`, or null. */
+  async message(reference: string): Promise<MessageStored | null> {
+    return this.db
+      .prepare(
+        `SELECT ${RECORDS}, n.plan, n.sent_at, ` +
+          "(SELECT v.body FROM vocabulary_forms f JOIN vocabulary_versions v ON v.revision = f.revision WHERE f.category = m.category AND f.form_revision = m.form_revision) AS form_vocabulary " +
+          `${FROM_RECORDS} LEFT JOIN notifications n ON n.reference = m.reference WHERE m.reference = ? LIMIT 1`,
+      )
+      .bind(reference)
+      .first<MessageStored>();
+  }
+
+  /**
+   * A page of Marks and one more, newest first. Each has the Message it was
+   * set through, else the sender's latest, else none; and for a Blocked
+   * sender how many sends were dropped since the minute `droppedSince`.
+   */
+  async marks(after: MarkPlace | undefined, droppedSince: number): Promise<MarkStored[]> {
+    const { results } = await this.db
+      .prepare(
+        'SELECT s.rowid AS "row", s.marked_minute AS minute, s.reference, s.mark, ' +
+          "(SELECT m.stored FROM messages m WHERE m.sender_key = s.subject ORDER BY m.reference = s.reference DESC, m.arrived_minute DESC, m.rowid DESC LIMIT 1) AS stored, " +
+          "CASE s.mark WHEN 'blocked' THEN (SELECT COUNT(*) FROM blocked_sends b WHERE b.sender_key = s.subject AND b.arrived_minute >= ?) END AS dropped " +
+          `FROM senders s ${after === undefined ? "" : "WHERE (s.marked_minute, s.rowid) < (?, ?) "}ORDER BY s.marked_minute DESC, s.rowid DESC LIMIT ?`,
+      )
+      .bind(droppedSince, ...(after === undefined ? [] : [after.minute, after.row]), PAGE + 1)
+      .all<MarkStored>();
+    return results;
+  }
+
+  /**
+   * What writes a Message's copies, and the only thing that does after its
+   * send: for the batch that also writes the record they come from.
+   */
+  private copyStatements(reference: string, copies: Copies): D1PreparedStatement[] {
+    const db = this.db;
+    return [
+      db.prepare("UPDATE messages SET priority = ?, shown_category = ? WHERE reference = ?").bind(copies.priority, copies.category, reference),
+      db.prepare("DELETE FROM message_tags WHERE reference = ?").bind(reference),
+      ...copies.tags.map((tag) => db.prepare("INSERT INTO message_tags (reference, tag) VALUES (?, ?)").bind(reference, tag)),
+    ];
+  }
+
+  /** Puts a Message's copies right, unless it is gone or a record isn't what was `read` any more: then it throws and changes nothing. */
+  async repairCopies(reference: string, read: Records, copies: Copies): Promise<void> {
+    const db = this.db;
+    await db.batch([
+      db.prepare(`INSERT INTO write_guard (ok) SELECT EXISTS (SELECT 1 ${FROM_RECORDS} WHERE m.reference = ? AND t.record IS ? AND c.record IS ?)`).bind(reference, read.triage, read.correction),
+      ...this.copyStatements(reference, copies),
+      db.prepare("DELETE FROM write_guard"),
+    ]);
   }
 
   /** The most recent Messages whose sender key is `senderKey` (at most MY_MESSAGES_LIMIT), newest first (by minute, then by the order they were stored). Each is checked again by antiphon-core. */

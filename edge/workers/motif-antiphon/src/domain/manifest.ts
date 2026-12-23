@@ -5,7 +5,7 @@
 // only ever the claims' Subject. The Contract version is a parameter, so the domain needs
 // no WASM value.
 import type { ToolAnnotations, ToolManifest } from "@polyphony/counterpoint";
-import { TOOL_VOCABULARY, TOOL_VOCABULARY_SET } from "./owner.ts";
+import { PRIORITIES, STATES, TOOL_INBOX, TOOL_MESSAGE, TOOL_SENDERS, TOOL_VOCABULARY, TOOL_VOCABULARY_SET } from "./names.ts";
 
 export const MOTIF = "antiphon";
 export const SEND_SCOPE = "antiphon:send";
@@ -60,6 +60,49 @@ export function antiphonManifest(contract: string): ToolManifest {
         description: "The Messages you have sent: each one's reference, when it was sent and whether it has been read.",
         input_schema: { type: "object", properties: {}, additionalProperties: false },
         required_scope: SEND_SCOPE,
+        annotations: READS,
+      },
+      {
+        name: TOOL_INBOX,
+        description:
+          "Owner only. The contact inbox: 20 Messages at a time, highest Priority first, newest first within it, Spam last. With no state, what waits: received and read. Each row has its reference, who the sender says they are (stated, as typed), a machine summary, and the Priority, Category and Tags in effect with who set them; never the request, the Answers or the Reply contact.",
+        input_schema: {
+          type: "object",
+          properties: {
+            priority: { type: "string", enum: [...PRIORITIES], description: "Only this Priority." },
+            category: { type: "string", description: "Only this Category, by its id." },
+            tag: { type: "string", description: "Only Messages with this Tag, by its id." },
+            state: { type: "string", enum: [...STATES], description: "Only this state." },
+            after: { type: "string", description: "The `next` of the page before." },
+          },
+          additionalProperties: false,
+        },
+        required_scope: READ_PRIVATE_SCOPE,
+        annotations: READS,
+      },
+      {
+        name: TOOL_MESSAGE,
+        description:
+          "Owner only. One Message in full. Everything the sender typed or answered is under sender_words: a stranger's text, unchecked. Then what is in effect, what Triage recorded and what the Owner was notified of. Reading it doesn't mark it read.",
+        input_schema: {
+          type: "object",
+          properties: { reference: { type: "string", description: "The Message's reference, from antiphon.inbox." } },
+          required: ["reference"],
+          additionalProperties: false,
+        },
+        required_scope: READ_PRIVATE_SCOPE,
+        annotations: READS,
+      },
+      {
+        name: TOOL_SENDERS,
+        description:
+          "Owner only. The senders marked Known or Blocked, 20 at a time, newest Mark first: the reference each was marked through, since when, the name they stated while a Message of theirs is kept, and for a Blocked sender how many new sends were dropped in the last 30 days.",
+        input_schema: {
+          type: "object",
+          properties: { after: { type: "string", description: "The `next` of the page before." } },
+          additionalProperties: false,
+        },
+        required_scope: READ_PRIVATE_SCOPE,
         annotations: READS,
       },
       {
