@@ -34,7 +34,11 @@ pub struct Sha256Digest(String);
 impl Sha256Digest {
     /// The SHA-256 digest of `bytes`.
     pub fn of(bytes: &[u8]) -> Self {
-        let hash = Sha256::digest(bytes);
+        Self::from_hash(Sha256::digest(bytes).into())
+    }
+
+    /// A finished SHA-256, as its digest.
+    pub(crate) fn from_hash(hash: [u8; 32]) -> Self {
         let mut hex = String::with_capacity(HEX_LEN);
         for b in hash {
             hex.push(char::from(HEX[usize::from(b >> 4)]));

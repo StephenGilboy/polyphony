@@ -7,7 +7,7 @@ import { parseArgs } from "../src/domain/args.ts";
 import { MOTIF, echoManifest } from "../src/domain/manifest.ts";
 import { runTool } from "../src/domain/tools.ts";
 import { type Env, handleCall } from "../src/shell/motif.ts";
-import { claimsNow, keySet, sign } from "./helpers.ts";
+import { claimsNow, keySet, received, sign } from "./helpers.ts";
 
 const EMAIL = "visitor.someone@example.test";
 // Built in parts, so the secrets scan never takes a test value for a key.
@@ -32,9 +32,9 @@ describe("security: a request carrying an email and a token", () => {
   it("logs neither, whatever argument or Tool name carries them", async () => {
     const signed = await sign(claimsNow());
     const lines = await everyLine(async () => {
-      await handleCall({ motif: MOTIF, manifest: echoManifest, parseArgs, runTool }, ENV, signed, "echo.say", JSON.stringify({ text: `${EMAIL} ${TOKEN}` }));
-      await handleCall({ motif: MOTIF, manifest: echoManifest, parseArgs, runTool }, ENV, signed, `${EMAIL}.${TOKEN}`, "{}");
-      await handleCall({ motif: MOTIF, manifest: echoManifest, parseArgs, runTool }, ENV, TOKEN, "echo.hello", "{}");
+      await handleCall({ motif: MOTIF, manifest: echoManifest, parseArgs, runTool }, ENV, signed, received("echo.say", JSON.stringify({ text: `${EMAIL} ${TOKEN}` })));
+      await handleCall({ motif: MOTIF, manifest: echoManifest, parseArgs, runTool }, ENV, signed, received(`${EMAIL}.${TOKEN}`, "{}"));
+      await handleCall({ motif: MOTIF, manifest: echoManifest, parseArgs, runTool }, ENV, TOKEN, received("echo.hello", "{}"));
     });
     expect(lines).toHaveLength(3);
     for (const { text } of lines) for (const banned of [EMAIL, TOKEN, "example.test"]) expect(text).not.toContain(banned);
@@ -43,7 +43,7 @@ describe("security: a request carrying an email and a token", () => {
   it("when the Tool throws with them in its message, logs outcome error and only the error's class", async () => {
     const throwing = { motif: MOTIF, manifest: echoManifest, parseArgs, runTool: () => { throw new TypeError(`${EMAIL} ${TOKEN}`); } };
     const s = await sign(claimsNow());
-    const lines = await everyLine(() => handleCall(throwing, ENV, s, "echo.say", JSON.stringify({ text: "hi" })));
+    const lines = await everyLine(() => handleCall(throwing, ENV, s, received("echo.say", JSON.stringify({ text: "hi" }))));
     expect(lines).toHaveLength(1);
     expect(lines[0]?.stream).toBe("error");
     expect(JSON.parse(lines[0]?.text ?? "")).toMatchObject({ outcome: "error", error: "TypeError", reason: "exception", motif: "echo" });

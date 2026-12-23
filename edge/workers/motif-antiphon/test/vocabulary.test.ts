@@ -11,7 +11,7 @@ import { AntiphonStore, type D1Database } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
 import { DB, OWNER, SAMPLE_VOCABULARY, antiphonClaims, body, call, reset } from "./fixtures/world.ts";
-import { REFUSED, logsOf, result, sign } from "./helpers.ts";
+import { REFUSED, logsOf, received, result, sign } from "./helpers.ts";
 
 type Field = { id: string; label: string; help?: string; options?: { label: string }[] };
 type Doc = { categories: { id: string; label: string; closing: string; form: Field[] }[]; tags: unknown[] };
@@ -76,7 +76,7 @@ describe("security: who may call an Owner Tool", () => {
         return { result: { kind: "ok" as const, content: [] }, reason: null };
       },
     };
-    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims()), "antiphon.new_tool", "{}"))).toEqual(REFUSED);
+    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims()), received("antiphon.new_tool", "{}")))).toEqual(REFUSED);
     expect(ran).toBe(0);
   });
 });

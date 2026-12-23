@@ -846,16 +846,16 @@ mod security {
         let (_, shout) = motifs.route(&tool("echo.shout")).unwrap();
 
         let for_the_read = received("echo.say");
-        assert_eq!(authorize_call(say, &for_the_read), Ok(()));
+        assert_eq!(authorize_call(say, &for_the_read, None), Ok(()));
         assert_eq!(
-            authorize_call(shout, &for_the_read),
+            authorize_call(shout, &for_the_read, None),
             Err(CounterpointError::UnknownTool(tool("echo.shout")))
         );
         // The same token's own call to the write Tool still works, and its
         // claims are no good for the read.
         let for_the_write = received("echo.shout");
-        assert_eq!(authorize_call(shout, &for_the_write), Ok(()));
-        assert!(authorize_call(say, &for_the_write).is_err());
+        assert_eq!(authorize_call(shout, &for_the_write, None), Ok(()));
+        assert!(authorize_call(say, &for_the_write, None).is_err());
     }
 
     /// Given a caller naming a Tool of an unbound Motif and one of a bound

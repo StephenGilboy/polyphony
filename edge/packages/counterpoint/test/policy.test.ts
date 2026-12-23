@@ -22,7 +22,7 @@ import {
 } from "@polyphony/counterpoint";
 import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { errorOf, manifestJson, signer, testKeys, value } from "./helpers";
+import { errorOf, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
@@ -153,8 +153,8 @@ describe("security: enumeration (D-196)", () => {
     const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
     const verified = value(await verifyClaims(signed, keys, "fugue", TEST_NOW));
     const manifest = value(parseManifest(FUGUE));
-    expect(errorOf(authorizeCall(manifest, "fugue.edit", verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
-    expect(errorOf(authorizeCall(manifest, "fugue.reply", verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
+    expect(errorOf(authorizeCall(manifest, received("fugue.edit"), verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
+    expect(errorOf(authorizeCall(manifest, received("fugue.reply"), verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
   });
 });
 
