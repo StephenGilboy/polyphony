@@ -238,7 +238,7 @@ Production's Owner TOTP secret and its claims seed (D-388) are held back from th
 
 The deploy derives each data Worker's `BACKUP_SIGNING_KEY` from the environment's `POLYPHONY_BACKUP_SIGNING_ROOT` and puts it in that Worker, as it does the claims pair. The staging and production jobs first check that `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` read, name every component that signs, and belong to the root; `production-plan` checks all but the last before you are asked to approve. A refusal names the variable, and the way on is the bootstrap (`bootstrap.md`, "The recovery keys"). No job reads `POLYPHONY_RECOVERY_KEY` yet.
 
-The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker is on `staging-only.json` until OPS-0005's PR 4.
+The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker goes to staging and production, after the data Workers it asks for copies. What it says when something is wrong, and the daily check of the copies in `drift.yml`, are in [restore.md](restore.md).
 
 ## Building the Workers' WASM
 
