@@ -53,9 +53,9 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.preview_urls).toBe(false);
     // The guard fills {{mcp-url}} with Cadence's MCP URL at deploy (CAD-0002).
     // OWNER_SUBJECT_ID is the plain {{owner-subject-id}} deploy variable, as Fermata's.
-    const owner = env === undefined ? {} : { OWNER_SUBJECT_ID: "{{owner-subject-id}}" };
-    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...(env === "staging" ? { CADENCE_ISSUER: "{{mcp-url}}" } : {}), ...owner });
-    // REP-0007 fills the staging and production D1 ids; the guard refuses a placeholder until then.
+    const owner = env === undefined ? {} : { OWNER_SUBJECT_ID: "{{owner-subject-id}}", BACKUP_SETTINGS: "{{backup-settings}}" };
+    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...(env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}" }), ...owner });
+    // The deploy fills each D1 id from that environment's state; the guard refuses a placeholder.
     expect(config.d1_databases.map((d) => [d.binding, d.database_id])).toEqual([["DB", env === undefined ? "00000000-0000-4000-8000-000000ae0003" : `{{repertoire-d1-id-${env}}}`]]);
   });
 });

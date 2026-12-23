@@ -28,6 +28,7 @@
 
 import { basename, join } from "node:path";
 import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { RECIPIENTS, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR } from "./rules.mjs";
 
 export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID", mailCaptureAddress: "POLYPHONY_MAIL_CAPTURE_ADDRESS" };
@@ -319,5 +320,8 @@ export function planWranglerCall(argv, processEnv, facts) {
     licenceRequestPointer: config.value.identity.POLYPHONY_LICENCE_REQUEST_POINTER,
     fugueConfig: typeof fugueConfig === "string" && fugueConfig !== "" ? fugueConfig : undefined,
     storage: storage.value,
+    backupRecipients: processEnv?.[RECIPIENTS] || undefined,
+    backupVerifyingKeys: processEnv?.[VERIFYING_KEYS] || undefined,
+    commit: processEnv?.GITHUB_SHA || undefined,
   };
 }

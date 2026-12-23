@@ -43,7 +43,7 @@ import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resol
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
-import { SIGNING_ROOT } from "../../backup/lib/recovery-keys.mjs";
+import { RECIPIENTS, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
 import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
@@ -218,6 +218,9 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
       licenceRequestPointer: hosts.value.identity.POLYPHONY_LICENCE_REQUEST_POINTER,
       fugueConfig: vars[FUGUE_CONFIG_VAR],
       storage: storage.ok ? storage.value : undefined,
+      backupRecipients: vars[RECIPIENTS],
+      backupVerifyingKeys: vars[VERIFYING_KEYS],
+      commit: vars.GITHUB_SHA,
     });
   };
 }

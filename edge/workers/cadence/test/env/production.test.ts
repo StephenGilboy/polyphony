@@ -38,27 +38,27 @@ describe("security: given Cadence in production", () => {
   });
 });
 
-describe("security: given production's bindings (Fugue and Tonic, D-18, D-379, FUG-0011)", () => {
-  it("the protected resource metadata and the 401 challenge offer the Public Scopes only: Fugue's reading and responding, and tonic:read", async () => {
+describe("security: given production's bindings (Fugue, Repertoire and Tonic, D-18, D-379, FUG-0011, REP-0010)", () => {
+  it("the protected resource metadata and the 401 challenge offer the Public Scopes only: Fugue's reading and responding, Repertoire's joining and reading (never repertoire:curate), and tonic:read", async () => {
     const r = await worker.fetch(new Request("https://cadence.example.test/.well-known/oauth-protected-resource/mcp"));
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["fugue:read", "fugue:respond", "tonic:read"]);
-    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="fugue:read fugue:respond tonic:read"$/);
+    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"]);
+    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="fugue:read fugue:respond repertoire:join repertoire:read tonic:read"$/);
   });
 });
 
 describe("given production's scheduled run (CAD-0006 PR 3, D-390)", () => {
-  it("probes production's Motifs, Fugue and Tonic (FUG-0011 PR 4), and stores them in the environment's one registry, with no Echo", async () => {
+  it("probes production's Motifs, Fugue, Repertoire and Tonic (FUG-0011 PR 4, REP-0010), and stores them in the environment's one registry, with no Echo", async () => {
     const env = workerEnv as Record<string, unknown>;
-    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_FUGUE", "MOTIF_TONIC"]);
+    expect(Object.keys(env).filter((k) => k.startsWith("MOTIF_"))).toEqual(["MOTIF_FUGUE", "MOTIF_REPERTOIRE", "MOTIF_TONIC"]);
     const one = (env.REGISTRY as { getByName(n: string): { snapshot(): Promise<{ registry: Registry }> } }).getByName(REGISTRY_OBJECT);
     const before = (await one.snapshot()).registry.version;
     const { errors } = await logsOf(() => cadence.scheduled(createScheduledController({ cron: "* * * * *" }), env, createExecutionContext()));
     expect(errors).toEqual([]);
     const after = (await one.snapshot()).registry;
     expect(after.version).toBeGreaterThan(before);
-    expect(Object.keys(after.motifs).sort()).toEqual(["fugue", "tonic"]);
-    for (const m of ["fugue", "tonic"]) {
+    expect(Object.keys(after.motifs).sort()).toEqual(["fugue", "repertoire", "tonic"]);
+    for (const m of ["fugue", "repertoire", "tonic"]) {
       expect(after.motifs[m], m).toMatchObject({ state: "Degraded", reason: "ProbeRecovered" });
       expect(typeof after.motifs[m]?.digest, m).toBe("string");
     }

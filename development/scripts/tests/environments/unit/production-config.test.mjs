@@ -90,31 +90,55 @@ test("given Echo's binding missing from production only, the binding check allow
   assert.ok(rules(checkWorker("cadence", d, STAGING_ONLY).findings).includes("binding-names"), "only a staging-only Worker's binding may be left out");
 });
 
-test("given Repertoire on staging-only.json, Cadence's binding to it may be left out of production only; off the list, or bound to another Worker's name, it is refused (REP-0007)", () => {
-  const list = STAGING_ONLY;
-  assert.ok(list.includes("motif-repertoire"), "Repertoire is staging-only until REP-0010");
+/** Cadence's config as while Repertoire is staging-only: no binding to it on production (as REP-0007 had it, and as a rollback of REP-0010 has it). */
+const beforeRepertoire = () => {
   const c = read("cadence");
-  for (const level of [c, c.env.staging]) assert.ok(level.services.some((s) => s.binding === "MOTIF_REPERTOIRE"), "Cadence binds Repertoire on local and staging");
-  assert.ok(!c.env.production.services.some((s) => s.binding === "MOTIF_REPERTOIRE"), "and not on production");
+  c.env.production.services = c.env.production.services.filter((s) => s.binding !== "MOTIF_REPERTOIRE");
+  return c;
+};
+
+test("given Repertoire listed as staging-only, Cadence's binding to it may be left out of production only; off the list, or bound to another Worker's name, it is refused (REP-0007)", () => {
+  const list = [...STAGING_ONLY, "motif-repertoire"];
+  const c = beforeRepertoire();
   assert.deepEqual(checkWorker("cadence", c, list).findings, []);
   assert.ok(rules(checkWorker("cadence", c).findings).includes("binding-names"), "without the list, only Echo's binding may be left out");
   assert.ok(rules(checkWorker("cadence", c, ["motif-tonic"]).findings).includes("binding-names"), "another Worker's listing doesn't let Repertoire's binding go");
-  const d = read("cadence");
+  const d = beforeRepertoire();
   d.env.staging.services = d.env.staging.services.filter((s) => s.binding !== "MOTIF_REPERTOIRE");
   assert.ok(rules(checkWorker("cadence", d, list).findings).includes("binding-names"), "missing from staging, it is refused even when listed");
-  const e = read("cadence");
+  const e = beforeRepertoire();
   for (const level of [e, e.env.staging]) for (const s of level.services) if (s.binding === "MOTIF_REPERTOIRE") s.service = s.service.replace("motif-repertoire", "motif-tonic");
   assert.ok(rules(checkWorker("cadence", e, list).findings).includes("binding-names"), "a binding named for Repertoire but bound to another Worker isn't let go");
 });
 
-test("given the repo's tree, the checker reads staging-only.json, so Cadence's Repertoire binding passes there", () => {
+test("given the repo's tree, Cadence binds Repertoire at every level (REP-0010), and leaving production's out is refused now that staging-only.json doesn't list it", () => {
+  const c = read("cadence");
+  for (const level of [c, c.env.staging, c.env.production]) assert.ok(level.services.some((s) => s.binding === "MOTIF_REPERTOIRE"));
+  assert.ok(!STAGING_ONLY.includes("motif-repertoire"));
+  assert.ok(rules(checkWorker("cadence", beforeRepertoire(), STAGING_ONLY).findings).includes("binding-names"));
   const { findings } = checkTree(REPO);
   assert.deepEqual(findings.filter((f) => f.file === "edge/workers/cadence/wrangler.jsonc"), []);
 });
 
-test("given Cadence before Repertoire's binding, then Echo's production gap needs no list (Echo is always staging only)", () => {
+test("given a staging-only.json that names a Worker, the tree check reads it: Cadence's production binding to that Worker may be left out", () => {
+  const t = mkdtempSync(join(tmpdir(), "staging-only-"));
+  try {
+    mkdirSync(join(t, "edge", "workers", "cadence"), { recursive: true });
+    mkdirSync(join(t, "development", "scripts", "deploy"), { recursive: true });
+    writeFileSync(join(t, "edge", "workers", "cadence", "wrangler.jsonc"), JSON.stringify(beforeRepertoire()));
+    const list = (workers) => writeFileSync(join(t, "development", "scripts", "deploy", "staging-only.json"), JSON.stringify({ workers }));
+    const refused = () => rules(checkTree(t).findings.filter((f) => f.file === "edge/workers/cadence/wrangler.jsonc")).includes("binding-names");
+    list(["motif-repertoire"]);
+    assert.equal(refused(), false);
+    list([]);
+    assert.equal(refused(), true);
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
+});
+
+test("given Echo's production gap, it needs no list (Echo is always staging only)", () => {
   const c = read("cadence");
-  for (const level of [c, c.env.staging]) level.services = level.services.filter((s) => s.binding !== "MOTIF_REPERTOIRE");
   assert.ok(!c.env.production.services.some((s) => s.binding === "MOTIF_ECHO"), "Echo is not bound on production");
   assert.deepEqual(checkWorker("cadence", c).findings, []);
   assert.deepEqual(checkWorker("cadence", c, []).findings, []);

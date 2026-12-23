@@ -23,6 +23,7 @@ import { CONDITIONAL_VARS, PLAN_MIRRORED_VARS, checkJob, missingFor } from "../.
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { loadConfig } from "../../../../../edge/packages/fugue/src/node.ts";
 import { FUGUE_OWN } from "./fugue-fixture.mjs";
+import { BACKUP_FACTS } from "./backup-fixture.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 
@@ -41,6 +42,7 @@ const SOURCES = {
 };
 const STORAGE = { d1: { fugue: "00000000-0000-4000-8000-00000000f011" }, kv: {} };
 const facts = (over = {}) => ({
+  ...BACKUP_FACTS,
   ...SOURCES,
   fugueConfig: raw(),
   storage: STORAGE,

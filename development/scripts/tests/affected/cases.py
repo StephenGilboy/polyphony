@@ -646,7 +646,10 @@ def given_a_wrangler_config_or_a_member_file_release_scripts_read_then_its_membe
     ws = a.load_workspace(ROOT, None, with_reads=True)
     say("Given", "this repository")
     p = a.make_plan(["development/scripts/environments/lib/rules.mjs"], ws, mode_only=False)
-    expect_targeted(p, ("release",), [], ["workers/cadence", "workers/fermata", "workers/motif-fugue", "workers/motif-repertoire", "workers/motif-tonic"])
+    # At least these: a Worker whose tests start to read it joins by itself.
+    five = {f"workers/{w}" for w in ("cadence", "fermata", "motif-fugue", "motif-repertoire", "motif-tonic")}
+    if p["mode"] != "affected" or not p.get("release") or not five <= set(p["edge"]):
+        fail(f"rules.mjs: {p}")
     p = a.make_plan(["edge/workers/mail-capture/wrangler.jsonc"], ws, mode_only=False)
     if p["mode"] != "affected" or not {"packages/backup", "workers/cadence", "workers/fermata", "workers/mail-capture"} <= set(p["edge"]):
         fail(f"a Wrangler config: {p}")
@@ -654,7 +657,7 @@ def given_a_wrangler_config_or_a_member_file_release_scripts_read_then_its_membe
     if p["mode"] != "affected" or "workers/cadence" not in p["edge"] or not p.get("release"):
         fail(f"Cadence's limits.ts: {p}")
     expect_full(a.make_plan(["edge/packages/a11y-testkit/src/findings.ts"], ws, mode_only=False), "the gate's scripts read")
-    say("Then", "rules.mjs selects the five Workers whose tests read it; a Wrangler config its Worker and the members that read them all; limits.ts Cadence and the release suites; a file the gate suite reads, everything")
+    say("Then", "rules.mjs selects the Workers whose tests read it; a Wrangler config its Worker and the members that read them all; limits.ts Cadence and the release suites; a file the gate suite reads, everything")
 
 
 # Lines of member files that name development/, infra/ or .github/ in a
@@ -704,7 +707,7 @@ def named_areas(a, ws, t: str) -> list[tuple[int, str, str]]:
 def drift(a, ws, messages=frozenset()) -> list[str]:
     """What reaches an area without being selected by a change to it."""
     out = []
-    unfollowed: dict[str, list[str]] = {}
+    unfollowed: dict[str, dict[str, None]] = {}
     lines: dict[str, list[tuple[int, str, str]]] = {}
     for x in sorted(ws.suites):
         # The suite, and what its folder holds beside other suites.
@@ -728,7 +731,7 @@ def drift(a, ws, messages=frozenset()) -> list[str]:
                 name = a.area_of(p) or a.area_of(p + "/x")
                 if x in a.AREAS[name].suites or x == a.DRIFT_SUITE or any(t == f and m in line for f, m in messages):
                     continue
-                unfollowed.setdefault(f"{t}:{n} names a {name} file", []).append(x)
+                unfollowed.setdefault(f"{t}:{n} names a {name} file", {})[x] = None
     out += [f"{what} in a way affected.py can't follow, so a change there may not run {', '.join(xs)}" for what, xs in unfollowed.items()]
     # Members are selected by the same walk, so look apart for what it can't
     # follow: a line that names a top folder and gives no path the walk knows.

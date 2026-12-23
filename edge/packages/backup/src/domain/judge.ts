@@ -1,6 +1,5 @@
 // Which copy is restored, whether a store was lost, and which sets may go
 // (OPS-0005, plan section 4). Pure: every fact is handed in.
-import type { Declaration } from "./declaration.ts";
 import type { CopyIndex } from "./copy-index.ts";
 import { BackupError } from "./error.ts";
 import { partPath, setTime } from "./set.ts";
@@ -15,6 +14,11 @@ export type Candidate = { readonly set: string; readonly index: CopyIndex } | { 
 export interface FoundPart {
   readonly bytes: number;
   readonly sha256: string;
+}
+/** What judging a component's copies needs of its declaration; a data Worker hands this much over (`describeCopies`). */
+export interface Described {
+  readonly component: string;
+  readonly stores: readonly { readonly store: string; readonly mayBeEmpty?: boolean }[];
 }
 export interface PassedOver {
   readonly set: string;
@@ -44,7 +48,7 @@ const countOf = (index: CopyIndex, store: string) => index.parts.find((p) => p.s
  * in, which is what the nights after a loss look like. An empty store the
  * declaration allows, or one the Owner chose to start empty, is no such sign.
  */
-export function chooseCopy(declaration: Declaration, candidates: readonly Candidate[]): Choice {
+export function chooseCopy(declaration: Described, candidates: readonly Candidate[]): Choice {
   const newestFirst = candidates.toSorted((a, b) => (a.set < b.set ? 1 : a.set > b.set ? -1 : 0));
   const copies = newestFirst.flatMap((c) => (c.index === undefined ? [] : [c.index]));
   const startedAt = copies.find((c) => c.startedEmpty.length > 0)?.set ?? "";
@@ -71,6 +75,17 @@ export function chooseCopy(declaration: Declaration, candidates: readonly Candid
     passedOver.push({ set: c.set, reason: emptied.join("; ") });
   }
   return { chosen: null, passedOver };
+}
+
+/** Fewer rows than this can come and go without meaning anything. */
+const SHRINK_FROM = 10;
+
+/** The stores that lost more than half of what an older copy had. A store that may be empty comes and goes, so it says nothing. */
+export function shrunkStores(described: Described, before: CopyIndex, after: CopyIndex): string[] {
+  return described.stores
+    .filter((s) => s.mayBeEmpty !== true)
+    .map((s) => s.store)
+    .filter((s) => countOf(before, s) >= SHRINK_FROM && countOf(after, s) * 2 < countOf(before, s));
 }
 
 /** A live store as the deploy finds it. */

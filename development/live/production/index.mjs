@@ -6,9 +6,11 @@
 //                   on this host, every URL in them is https, and both offer
 //                   exactly the deployed Motifs' Public scopes (D-379): with
 //                   Fugue released (FUG-0011), fugue:read and fugue:respond
-//                   beside tonic:read. Fugue's answers need a Grant, which
-//                   this credential-free run never holds: the Owner's own
-//                   check after the release (runbooks/deploy.md) asks them
+//                   beside tonic:read, and with
+//                   Repertoire (REP-0010), repertoire:read and
+//                   repertoire:join. Their answers need a Grant, which this
+//                   credential-free run never holds: the Owner's own check
+//                   after each release (runbooks/deploy.md) asks them
 //   mcp-challenge   /mcp without a token answers 401 with a Bearer challenge
 //                   naming the metadata (serverInfo needs a token: not here)
 //   unrouted-paths  /mcpx, /oauthx and /MCP are never served: no 2xx, no

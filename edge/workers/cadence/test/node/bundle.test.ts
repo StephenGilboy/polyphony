@@ -80,12 +80,12 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(read(undefined).routes ?? []).toEqual([]);
   });
 
-  it("binds Echo's, Fugue's, Repertoire's and Tonic's entrypoints in each environment by their full names (TON-0005, FUG-0011, REP-0007), and production binds no Echo (D-18, CAD-0005) or Repertoire (until REP-0010)", () => {
+  it("binds Echo's, Fugue's, Repertoire's and Tonic's entrypoints in each environment by their full names (TON-0005, FUG-0011, REP-0007, REP-0010), and production binds no Echo (D-18, CAD-0005)", () => {
     for (const env of ["local", "staging", "production"] as const) {
       expect(read(env === "local" ? undefined : env).services?.filter((s) => s.binding.startsWith("MOTIF_"))).toEqual([
         ...(env === "production" ? [] : [{ binding: "MOTIF_ECHO", service: `polyphony-motif-echo-${env}`, entrypoint: "EchoMotif" }]),
         { binding: "MOTIF_FUGUE", service: `polyphony-motif-fugue-${env}`, entrypoint: "FugueMotif" },
-        ...(env === "production" ? [] : [{ binding: "MOTIF_REPERTOIRE", service: `polyphony-motif-repertoire-${env}`, entrypoint: "RepertoireMotif" }]),
+        { binding: "MOTIF_REPERTOIRE", service: `polyphony-motif-repertoire-${env}`, entrypoint: "RepertoireMotif" },
         { binding: "MOTIF_TONIC", service: `polyphony-motif-tonic-${env}`, entrypoint: "TonicMotif" },
       ]);
     }
