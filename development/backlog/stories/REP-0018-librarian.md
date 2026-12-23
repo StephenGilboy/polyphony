@@ -16,6 +16,10 @@ paths:
   - edge/workers/spend/**
   - edge/workers/cadence/test/**
   - development/live/repertoire/**
+  - development/scripts/environments/**
+  - development/scripts/tests/**
+  - development/scripts/deploy/**
+  - edge/pnpm-lock.yaml
   - development/runbooks/librarian.md
   - development/self-hosting.md
   - development/threat-model.md
@@ -31,6 +35,9 @@ acceptance:
   - "HUMAN: before the schedule is turned on, the Owner reads the first drafts from staging and says the writing is at the right level for someone who isn't deep in the code"
   - "HUMAN: before the model is chosen, the Owner reads the same three synthetic subjects written by each candidate, without the models' names, and picks one or says none is good enough; if none is, the plan goes back to review"
   - "Given a set of Lessons already combined, or whose combined Proposal is open or was declined, when the next run comes, then that set is not proposed again until a Lesson joins or leaves it"
+  - "Given a combined Lesson, or a Lesson that a newer one replaces, then it is never a source for a run; and given a combined Proposal was just approved and nothing else changed, when the next run comes, then it proposes nothing"
+  - "Given a run, then it combines at most a set number of subjects, whatever money is left"
+  - "HUMAN: before the run's PR merges, the Owner sets the daily cap for repertoire-librarian with private-config.sh"
   - "Given fewer than two Lessons on any one subject, or an empty Library, when a run ends, then it proposes nothing and its log line says so"
   - "Given the Librarian's limit of open Proposals is reached, when a run starts, then it writes nothing until the Owner has worked through some"
   - "Given the spend client refuses part-way, when a run stops, then finished Proposals are kept, the rest waits for the next run, and the log line says it stopped early"
@@ -38,6 +45,7 @@ acceptance:
 security:
   - "Given a run, when it reads Lessons, then it is given public Lessons only, by the same Audience rule a Visitor's search uses, and a test over every byte sent to the model finds nothing from any other Lesson (D-352)"
   - "Given the model, then it has no Tools, no Grant and no way to act: its only output is text in a closed shape, which the core checks like any Proposal"
+  - "Given a draft, then the model wrote only the title, the texts, the line for each source and the for and against; code sets the rest (Basis `judgement`, the Librarian's Source label, a public Audience, no Supersede link, no Evidence, no review note), and a draft holding any other field is refused, so a planted Lesson can't bury a good one with a `replaces` link or claim a measurement"
   - "Given a run, then nothing it does approves, declines, withdraws, or changes a Lesson or an Audience; the only write is an open Proposal, marked as the Librarian's"
   - "Given a published Lesson with an instruction or a false claim planted in it, when it is combined, then the Proposal doesn't carry it, or carries it only as a named conflict (REP-0006's harness, with a `combine` task)"
   - "Given three planted copies of a claim and one current Lesson that contradicts them, when they are combined, then the copies don't win by number"
@@ -71,6 +79,8 @@ schedule -> is it on, and is there room for more open Proposals?
 - **Plain words are a requirement, not a style.** The Owner said on 2026-12-23 that the Lessons were hard to read. The level to aim for: short sentences, everyday words, any needed term explained, no internal names or numbers. A code check catches the obvious slips; only the Owner can say the level is right.
 - **The nets are not enough.** REP-0006's survey ran seven harmful but plausible Lessons through them: all were accepted and one was flagged. The Owner's reading stays the boundary.
 - **Before production** the approval page planned in PR #509 (REP-0015 and OVT-0015 there) should be live. Add REP-0015 to `depends_on` once it is on `main`.
+- **The record of a run.** `curation_log` needs a Subject and a Grant and allows a closed set of actions, and its triggers refuse a rebuild by delete. A run has neither, so its plan says where a run is recorded.
+- Only public Lessons are in the index (D-411), which is all a run may read.
 - Picks up the part of FU-718 about combining and conflicts. Open Proposals that repeat each other, drifting Themes and stale Lessons stay there.
 
 ## Out of scope
