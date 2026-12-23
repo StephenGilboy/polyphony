@@ -16,9 +16,10 @@ import { confirmEnrolment } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 // Synthetic secrets, keys and codes for these tests only, never anyone's.
 const DEPLOY_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
