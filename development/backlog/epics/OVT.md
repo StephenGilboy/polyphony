@@ -51,7 +51,7 @@ Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then O
 
 ## New trust boundary
 
-**B11 Internet → Overture**: page requests, chat requests with a Turnstile token and session cookie, and the model's streamed output going back into a browser. Threats: cross-site requests, cost flooding, session theft or replay, oversized input, output that becomes active in the page. OVT-0005 adds B11 to `development/threat-model.md`; B5 (chat model ↔ Tools) gains `PublicChat` in OVT-0003. OVT-0008 adds a boundary for Motif UI content in the page.
+**B11 Internet → Overture**: page requests, chat requests with a Turnstile token and session cookie, and the model's streamed output going back into a browser. Threats: cross-site requests, cost flooding, session theft or replay, oversized input, output that becomes active in the page. OVT-0005 adds B11 to `development/threat-model.md`; B5 (chat model ↔ Tools) gains `PublicChat` in OVT-0003.
 
 ## Not in this epic
 

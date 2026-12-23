@@ -8,7 +8,7 @@ The Owner asked on 2026-12-16 for the build to start while the first production 
 
 ## Owner-only first version (2026-12-20)
 
-The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006 (eval set; its canaries join staging's seed), REP-0004 (agents' `propose`, closed in production until the Owner's approval page, OVT-0015, is live there and opens it), REP-0011, and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved, except REP-0013 (the app-only Proposal view), which the approval page replaces (D-434).
+The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006 (eval set; its canaries join staging's seed), REP-0004 (agents' `propose`, closed in production until the Owner's approval page, OVT-0015, works there and opens it), REP-0019 (opens the Shelves on production), REP-0011, and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved, except REP-0013 (the app-only Proposal view), which the approval page replaces (D-434).
 
 ## Shape (D-343 to D-350, D-352)
 
@@ -53,6 +53,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
+| REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0004, REP-0006 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 
@@ -67,7 +68,7 @@ REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or thr
 | `repertoire.shelves`, `repertoire.sketches`, `repertoire.sketch` | `repertoire:shelf` | list Shelves, list a Shelf's Sketches, read one |
 | `repertoire.sketch_add`, `repertoire.sketch_delete` | `repertoire:shelf` | add or delete a Sketch |
 | `repertoire.propose`, `repertoire.my_proposals` | `repertoire:propose` | propose a Lesson (optionally from a Sketch); list this Grant's Proposals |
-| `repertoire.proposals`, `repertoire.proposal` | `repertoire:curate` | open Proposals without text; one in full, app-only |
+| `repertoire.proposals`, `repertoire.proposal` | `repertoire:curate` | open Proposals without text; one in full, which the asking model reads |
 | `repertoire.approve`, `repertoire.decline` | `repertoire:curate` | publish after the Owner confirms the exact text (up to ten); close with a reason |
 | `repertoire.withdraw`, `repertoire.import` | `repertoire:curate` | tombstone a Lesson; load a batch as open Proposals |
 | `repertoire.audience_set`, `repertoire.groups`, `repertoire.group_create`, `repertoire.invite`, `repertoire.members`, `repertoire.member_remove`, `repertoire.group_close` | `repertoire:curate` | Audiences and Groups (D-352) |
@@ -80,7 +81,7 @@ B23 (the Owner's agents to Repertoire) and B24 (Repertoire to every agent that r
 
 - OWASP Top 10 for LLM Applications 2025: LLM01 prompt injection (indirect injection through retrieved content) and LLM04 data and model poisoning; the reason Lessons are closed text, approved by a person and framed as records. https://genai.owasp.org/llm-top-10/
 - MCP elicitation, spec 2026-07-28 (as Antiphon's and Fugue's epics): form mode, the person reviews before accepting; the Approval relies on it.
-- MCP Apps and app-only visibility (D-63), for the Proposal view.
+- MCP Apps and app-only visibility (D-63), for the Proposal view (withdrawn, D-434).
 - Cloudflare D1 full-text search with FTS5 (as `fugue.search`).
 
 ## Not in this epic
