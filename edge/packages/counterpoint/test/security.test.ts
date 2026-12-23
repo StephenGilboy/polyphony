@@ -101,6 +101,13 @@ describe("security: claims signed for one call (D-409)", () => {
     }
   });
 
+  it("are WrongCall for an ill-formed text that encoding would turn into the signed one", async () => {
+    const replaced = { ...texts, requestState: "\ufffd" };
+    const v = await verified(await namedCall("echo.say", replaced));
+    expect(value(authorizeCall(manifest(), { ...full, ...replaced }, v))).toBeNull();
+    expect(errorOf(authorizeCall(manifest(), { ...full, requestState: "\ud800" }, v))).toEqual({ type: "WrongCall" });
+  });
+
   it("in the form that names no call are judged as before, whatever arrived", async () => {
     const v = await verified();
     expect(v.claims.call).toBeUndefined();

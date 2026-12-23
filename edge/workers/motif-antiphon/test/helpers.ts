@@ -69,6 +69,8 @@ export async function oneCall(call: FullCall, otherTool: string, claims: TestCla
     others: [
       ["another Tool", { ...call, tool: otherTool }],
       ["other arguments", { ...call, argsJson: `${call.argsJson} ` }],
+      // Refused before anything is parsed: not invalid_arguments.
+      ["arguments that don't parse", { ...call, argsJson: "{" }],
       ["other capabilities", { ...call, metaJson: `${call.metaJson} ` }],
       ["no capabilities", { ...call, metaJson: null }],
       ["another requestState", { ...call, requestState: `${call.requestState}x` }],
