@@ -46,9 +46,11 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | FUG-0008 | Views: the post view and the responses view as MCP Apps | top | FUG-0009, MUI-0001, CTR-0008 |
 | FUG-0009 | Retention, the daily purge and Fugue's side of Forget me | top | FUG-0007 |
 | FUG-0012 | Cadence's PublicChat methods for Fugue's click-only writes (page reads moved to CAD-0011) | top | FUG-0005, OVT-0003, CTR-0005 |
-| FUG-0010 | Overture's reading pages, feeds and robots.txt | top | FUG-0012, OVT-0007, OVT-0008 |
+| FUG-0010 | Overture's reading pages, feeds and robots.txt | top | OVT-0010, OVT-0011, CAD-0011, FUG-0011 |
+| FUG-0016 | Answering a Post on its page: buttons, tallies, featured Responses and `/notes` (split from FUG-0010) | top | FUG-0010, FUG-0012, FUG-0015 |
+| FUG-0017 | A published Post can be kept off the lists; on production before FUG-0010's PR 4 | top | FUG-0014 |
 | FUG-0014 | Pages: Owner-written Pages with Slots and Panel Blocks, and `fugue.page` (D-383) | top | FUG-0004, CTR-0009 |
-| FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 |
+| FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007, OVT-0009 |
 
 Production follows CAD-0005. Before it, Stephen (HUMAN): completes the content source's bootstrap handover (D-112, like D-48's), and writes and approves the first real Posts.
 

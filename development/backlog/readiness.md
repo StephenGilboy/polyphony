@@ -90,9 +90,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged |
+| unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged |
 | unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011, FER-0012 and FER-0018 merged |
 | unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged |
-| unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 (not yet written) merged |
+| unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged |
 | unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017 and OPS-0006 merged; OQ-25 open |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
@@ -103,12 +104,14 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
-| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0008, OVT-0010 and CAD-0011 merged |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | OVT-0010, OVT-0011, CAD-0011 and FUG-0011 merged |
 | unplaced | FUG-0011 Fugue on staging and production, Owner publishing first, readers' Responses closed in production | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
 | unplaced | FUG-0012 Cadence's PublicChat method for Fugue - the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
 | unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged |
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged |
+| unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged |
+| unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged |
@@ -168,7 +171,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
 | unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged |
-| planned | CAD-0014, FER-0013, FER-0014 | story not yet written |
+| planned | CAD-0014, FER-0013 | story not yet written |
 
 <!-- backlog-lint:end -->
 
