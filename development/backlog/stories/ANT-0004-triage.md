@@ -43,6 +43,9 @@ Give every Message a Category, Tags and a Priority without letting the person wh
 ## Notes
 - **Merge order (OPS-0008):** the build may start once OPS-0008 PR 1 is on `main`, against the package's fake, although `readiness.md` shows it waiting for the whole story. It merges only after OPS-0008 PR 3, because a deployed Worker can't bind `spend` while `spend` is held.
 - **The Owner's step before the merge:** set the cap for `antiphon-triage` in the model spend limits, with the command OPS-0008 PR 3 documents. Without it the deploy is refused.
+From ANT-0006's and ANT-0007's plans:
+- Triage's result is written through ANT-0006's one storage function, which also keeps the sortable copies, and the sender facts come from `antiphon-core`'s `standing`.
+- A job whose Message is gone (purged or erased) is done, not retried. A result that arrives after an erase writes nothing.
 
 ## Out of scope
 Sending email (ANT-0005); Owner corrections (ANT-0006).

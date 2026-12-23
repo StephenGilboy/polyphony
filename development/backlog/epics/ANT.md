@@ -39,10 +39,11 @@ Stephen's client ──antiphon:read_private / write──▶ inbox, re-tag, han
 | ANT-0004 | Triage: the Queue consumer, Workers AI in JSON mode, the daily cap | top | ANT-0003 |
 | ANT-0005 | Notifications: the Owner's email, Digests and flood mode | top | ANT-0004 |
 | ANT-0006 | The Owner's switchboard Tools and the Vocabulary | top | ANT-0003, CTR-0005 |
-| ANT-0007 | Retention, the daily purge and Antiphon's side of Forget me | top | ANT-0003 |
-| ANT-0008 | Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | top | ANT-0005, ANT-0006, CAD-0003, OPS-0003, FER-0007 |
+| ANT-0007 | Retention, the daily purge and Antiphon's side of Forget me | top | ANT-0003, ANT-0006 |
+| ANT-0008 | Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | top | ANT-0005, ANT-0006, ANT-0007, CAD-0003, OPS-0003, FER-0007 |
+| ANT-0009 | Antiphon on production, once Forget me reaches it (FU-093) | top | ANT-0008 |
 
-ANT-0001 touches only its own crate and `Cargo.lock`, so it starts once ARP-0001, which also adds a crate, has merged. Production follows CAD-0005, and the Owner's Tools need FER-0007 (his second factor) live. The real Vocabulary is set through his Tools in production after that.
+ANT-0001 touches only its own crate and `Cargo.lock`, so it starts once ARP-0001, which also adds a crate, has merged. Production is ANT-0009, and the Owner's Tools need FER-0007 (his second factor) live. The real Vocabulary is set through his Tools in production after that.
 
 ## Tools (best guess; the plans settle them)
 
@@ -61,11 +62,12 @@ Private (Owner only, D-96):
 | Tool | Scope | Does |
 | --- | --- | --- |
 | `antiphon.inbox` | `antiphon:read_private` | Messages by Priority, Category, Tag and state, with stated sender, machine summary and why the Priority; never a Message's own text |
-| `antiphon.message` | `antiphon:read_private` | one Message in full, labelled as the sender's words, with its Triage and Notifications; app-only where the host supports MCP Apps |
+| `antiphon.message` | `antiphon:read_private` | one Message in full, labelled as the sender's words, with its Triage and Notifications; changes nothing; app-only once it has a view (FU-094) |
+| `antiphon.senders` | `antiphon:read_private` | Known and Blocked senders by reference, with how many sends each block dropped |
 | `antiphon.triage_set` | `antiphon:write` | set a Message's Category, Tags or Priority (by reference) |
 | `antiphon.state_set` | `antiphon:write` | mark a Message read or handled (by reference) |
 | `antiphon.sender_set` | `antiphon:write` | mark a Message's sender Known, Blocked or neither (by reference; the SubjectId never leaves Antiphon) |
-| `antiphon.vocabulary`, `antiphon.vocabulary_set` | read_private, write | read or replace the Vocabulary (Categories with their Intake forms, Closing lines and Fit hints; Tags), with the revision it expects |
+| `antiphon.vocabulary`, `antiphon.vocabulary_set` | read_private, write | read or replace the Vocabulary (Categories with their Intake forms, Closing lines and Fit hints; Tags), with the revision it expects; the labels, help, options and Closing lines are public (D-446) |
 
 ## Trust boundaries
 
