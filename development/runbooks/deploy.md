@@ -164,7 +164,7 @@ A file made by `--first` also has a `copied` member. Leave it as it is.
 3. From the same branch: `private-config.sh <file>`. Then merge, and approve production.
 4. From `main`, after that release: `private-config.sh --remove-variables <file>`. It refuses until `main` and production's newest release both read the secrets.
 
-Between steps 3 and 4 the weekly drift check fails, first on names `main` doesn't list yet, then on the old variables. That is expected and ends with step 4. Before step 4 a plain revert of the PR works. After it, fix forward: a revert would need the variables set again first.
+Between steps 3 and 4 the weekly drift check fails, first on names `main` doesn't list yet, then on the old variables. That is expected and ends with step 4. Before step 4 a plain revert of the PR works, and deploys the variables' numbers again, not the file's. After it, fix forward: a revert would need the variables set again first.
 
 ## D1 migrations, prepared storage and Fermata (FER-0004)
 
@@ -363,8 +363,6 @@ Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <de
 - "production wasn't asked": no Sign-in mail arrived, usually because the hour's mails were spent. Run the nightly again an hour later.
 - The detail starts "not reached", or names no answer from production: the staging part of the check failed, and production may or may not have been asked. Fix that and run the nightly again.
 - Anything else about production: it didn't answer as Cadence does. Look at production first.
-
-A pass has one limit: until FU-880 is merged, a production Fermata that can't read its storage gets the same 401.
 
 Re-running the nightly: run `live-nightly.yml` by hand (`workflow_dispatch`, no inputs) on `main`. A red nightly doesn't block promotion by itself, since promotion counts only `staging-live` in `deploy.yml` push runs on `main` (D-172); the next merge's `staging-live` meets the same drift or expired credential, so fix a red nightly before the next merge. `attack.audience` is the exception: no deploy runs it, so a fix for production doesn't wait for a green nightly. A nightly that overlapped a staging deploy may see a half-deployed state: re-run it. `production-plan` refuses while `live-nightly.yml` is disabled (GitHub disables a public repo's scheduled workflows after 60 days without activity); enable it again in the Actions tab.
 

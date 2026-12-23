@@ -18,6 +18,10 @@ paths:
   - development/scripts/deploy/lib/cli.mjs
   - development/scripts/deploy/lib/private-config.mjs
   - development/scripts/deploy/private-config.sh
+  - development/scripts/deploy/lib/common.sh
+  - development/scripts/deploy/lib/config-fingerprint.mjs
+  - development/scripts/deploy/production-plan.sh
+  - development/scripts/deploy/production.sh
   - development/scripts/deploy/lib/repertoire-config-set.mjs
   - development/scripts/deploy/lib/chat-config-check.mjs
   - development/scripts/deploy/chat-config-check.sh

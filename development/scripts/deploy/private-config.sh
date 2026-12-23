@@ -16,7 +16,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 missing=()
 command -v gh >/dev/null || missing+=("gh (https://cli.github.com)")
-command -v node >/dev/null || missing+=("node (the version in .node-version)")
+# Another Node can load the command, do nothing and exit 0, so only the pinned one will do.
+want_node="v$(tr -d '[:space:]' <"$repo/.node-version")"
+have_node="$(node --version 2>/dev/null)" || have_node="none"
+[[ "$have_node" == "$want_node" ]] || missing+=("node $want_node (the version in .node-version; this is ${have_node:-unknown})")
 [[ -d "$repo/edge/node_modules" ]] || missing+=("edge's packages (run pnpm install in edge/)")
 if ((${#missing[@]})); then
   echo "private-config: missing:" >&2

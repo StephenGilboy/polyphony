@@ -3,6 +3,7 @@
 // variables. No value may be in a line it prints or in an argument it passes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -335,4 +336,27 @@ test("given several things missing at once, the pre-flight names them all, and n
   for (const re of [/loader isn't built/, /no staging part/, /can't write the repository's secrets/]) assert.match(r.lines.join("\n"), re);
   assert.deepEqual(s.g.writes, []);
   assert.deepEqual(Object.values(PARTS).flat().sort(), [...ENVS].sort());
+});
+
+test("given any Node but the pinned one, the script names both versions and stops before the command runs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "private-config-node-"));
+  try {
+    // A node that isn't the pinned one: it answers its version, and would exit 0 having done nothing.
+    const run = (version) => {
+      writeFileSync(join(dir, "node"), `#!/bin/sh\n[ "$1" = --version ] && { ${version}; }\necho ran >"${dir}/ran"\nexit 0\n`, { mode: 0o755 });
+      writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      return spawnSync("bash", [join(REPO, "development/scripts/deploy/private-config.sh"), "--first", join(dir, "file.json")], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+    };
+    const want = readFileSync(join(REPO, ".node-version"), "utf8").trim();
+    for (const [version, shown] of [["echo v24.1.0; exit 0", "v24.1.0"], ["exit 1", "none"]]) {
+      const r = run(version);
+      assert.equal(r.status, 2, r.stderr);
+      assert.ok(r.stderr.includes(`- node v${want} (the version in .node-version; this is ${shown})`), r.stderr);
+      assert.ok(!existsSync(join(dir, "ran")), "the command wasn't started");
+    }
+    const pinned = run(`echo v${want}; exit 0`);
+    assert.ok(!pinned.stderr.includes("- node"), pinned.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

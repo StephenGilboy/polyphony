@@ -125,7 +125,7 @@ function secretsRead(job) {
  * exactly vars.NAME with a public name (D-428): what is wrong, naming the
  * variable where there is one. Any string that holds an expression is read
  * whole, and so is every if:, which needs no ${{ }}; letter case is ignored,
- * as GitHub ignores it. The value of a variable is printed in the run's log.
+ * as GitHub ignores it. A deploy workflow reads only the public ones.
  */
 function variableProblems(doc) {
   const texts = strings(doc).filter((s) => s.includes("${{"));

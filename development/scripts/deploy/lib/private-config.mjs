@@ -291,7 +291,7 @@ export function runPrivateConfig({ argv, gh, files, loaderBuilt, repo: defaultRe
   if (gaps.length) return refuse(gaps);
 
   // The writes, one at a time, stopping at the first that fails: the same call again finishes the job.
-  const lines = [];
+  const lines = [say(`${repo}: ${mode === "store" ? "storing the settings" : "removing the old variables"}`)];
   for (const env of ENVIRONMENTS) {
     const names = mode === "store" ? PRIVATE_CONFIG : PRIVATE_CONFIG.filter((n) => github[env].variables.has(n));
     for (const n of names) {

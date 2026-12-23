@@ -43,7 +43,7 @@ test("security: given a production job that doesn't read production-plan's confi
   }
 });
 
-// PLAT-0025 PR 2 (D-428): a variable's value shows in the run's log, so a deploy workflow reads only the public ones.
+// PLAT-0025 PR 2 (D-428): a deploy workflow reads only the public variables.
 const LINE = "          POLYPHONY_CADENCE_GRANT_LIMIT: ${{ secrets.POLYPHONY_CADENCE_GRANT_LIMIT }}\n";
 const inEveryJob = (line) => TEXT.replaceAll(LINE, `${LINE}          X: ${line}\n`);
 
