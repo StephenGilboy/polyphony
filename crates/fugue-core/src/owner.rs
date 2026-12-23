@@ -148,8 +148,9 @@ pub(crate) fn block_strings(at: &str, block: &Block, out: &mut Vec<(String, Stri
 /// The credential net over every string the Post shows, at most one
 /// finding per path, in document order: the run's own credentials anywhere
 /// (`run_credential`), the named shapes everywhere (`credential_shape`), and
-/// long opaque runs everywhere but link URLs (`long_opaque_run`). Code
-/// Blocks are checked like any other Block.
+/// long opaque runs (`long_opaque_run`): any in text, only random-looking
+/// ones and the values of credential-named parameters in a link URL
+/// (FU-790). Code Blocks are checked like any other Block.
 pub fn secret_findings(post: &Post, own_credentials: &[&str]) -> Vec<FugueError> {
     net_findings(strings(post), own_credentials)
 }
@@ -167,7 +168,7 @@ pub(crate) fn net_findings(
         let rule = if credentials::holds_own(&s, own_credentials) {
             Some(Rule::RunCredential)
         } else if url {
-            credentials::named_shape(&s)
+            credentials::link_shape(&s)
         } else {
             credentials::shape(&s)
         };

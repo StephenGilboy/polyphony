@@ -611,7 +611,7 @@
           "const": "credential_shape"
         },
         {
-          "description": "32 or more of `A-Za-z0-9_-` in a row, outside a link URL: most bearer\nsecrets, and also hashes and long names (FUG-0004).",
+          "description": "32 or more of `A-Za-z0-9_-` in a row: most bearer secrets, and also\nhashes and long names (FUG-0004). In a link URL, a random-looking\ntoken or the value of a credential-named parameter (FU-790).",
           "type": "string",
           "const": "long_opaque_run"
         },
