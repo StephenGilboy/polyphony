@@ -5,12 +5,13 @@
 // verifyAccessAssertion (Web Crypto for the RS256 signature, Counterpoint for
 // everything else). The team's certs are held for CERTS_MAX_AGE_MS at most,
 // and fetched again sooner when an assertion names a key not seen. Only a key
-// list is held. After a fetch, good or failed, the next waits
-// CERTS_REFETCH_MS. Certs that can't be had refuse (fail closed). The
-// assertion and the CF-Access-* headers are never logged or forwarded.
+// list is held. A fetch that has ended, good or failed, keeps the next one
+// back until CERTS_REFETCH_MS after the request that made it. Certs that
+// can't be had refuse (fail closed). The assertion and the CF-Access-*
+// headers are never logged or forwarded.
 import { type AccessFacts, type AccessIdentity, isAccessKeyList, verifyAccessAssertion } from "@polyphony/counterpoint";
 
-/** The least time after a fetch of the team's certs, good or failed, before the next. */
+/** How long after a request that fetched the team's certs, well or not, another may: counted from that request, once its fetch has ended. */
 export const CERTS_REFETCH_MS = 60_000;
 
 /** The longest the team's certs are used before they are fetched again: how long a key Access has withdrawn can still admit. */
@@ -42,9 +43,11 @@ export function accessGate(fetchCerts: FetchCerts) {
 
   /**
    * Fetches and holds the team's certs; undefined when they can't be had.
-   * The fetch counts towards the interval once it has ended. Until then each
-   * request fetches for itself, because in Workers one request can't wait on
-   * another's fetch, and refusing them would refuse good ones at every start.
+   * The fetch counts towards the interval once it has ended, from the time of
+   * the request that asked, so after a slow one the wait is shorter. Until
+   * then each request fetches for itself, because in Workers one request
+   * can't wait on another's fetch, and refusing them would refuse good ones
+   * at every start.
    * A fetch asked for earlier never replaces the outcome of a later one.
    */
   async function load(team: string, nowMs: number): Promise<string | undefined> {

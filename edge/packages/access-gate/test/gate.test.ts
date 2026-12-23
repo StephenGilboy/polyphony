@@ -148,6 +148,19 @@ describe("given requests that arrive while the certs are being fetched", () => {
     expect(await check(asking(byOld), FACTS, NOW_MS + 2)).toEqual({ ok: false, reason: "access:UnknownKey" });
     expect((await check(asking(byNew), FACTS, NOW_MS + 2)).ok).toBe(true);
   });
+
+  it("when an earlier request's fetch ends last, then the interval still counts from the later request", async () => {
+    const { check, waiting } = held();
+    const [known, unknown] = [await good(), await good(other)];
+    const first = check(asking(known), FACTS, NOW_MS);
+    const second = check(asking(known), FACTS, NOW_MS + CERTS_REFETCH_MS / 2);
+    waiting[1]?.(key.jwksJson);
+    await second;
+    waiting[0]?.(key.jwksJson);
+    await first;
+    expect(await check(asking(unknown), FACTS, NOW_MS + CERTS_REFETCH_MS)).toEqual({ ok: false, reason: "access:UnknownKey" });
+    expect(waiting).toHaveLength(2);
+  });
 });
 
 describe("given an assertion Access signed for this application", () => {
