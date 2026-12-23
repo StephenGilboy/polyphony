@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { cfApi } from "../../../deploy/lib/cf-api.mjs";
 import { readYaml } from "../../../lib/workflow-policy.mjs";
 import { componentSigningJwk, newIdentity, publicHalves, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
-import { COMPONENTS, checkCopies } from "../../../backup/lib/copies.mjs";
+import { COMPONENTS, checkCopies, checkOutside } from "../../../backup/lib/copies.mjs";
 import { run } from "../../../backup/copies.mjs";
 import { indexPath, parseSigner, partPath, setIdAt, sha256, signIndex } from "../../../../../edge/packages/backup/src/index.ts";
 
@@ -18,6 +18,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 31, 10, 23) / 1000;
+const TRIAL = "sets/setup-check";
 /** The nightly run, `nights` before the one of NOW's own morning. */
 const night = (nights) => Date.UTC(2026, 11, 31, 8, 41) / 1000 - nights * DAY;
 
@@ -157,7 +158,27 @@ function api(shelves, { page = 1000, refuse = () => false } = {}) {
   };
   return { seen, cf: cfApi({ token: "sentinel-token", accountId: "acc", fetchImpl }) };
 }
-const ENV = { STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.staging.verifying, PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.production.verifying };
+const ENV = { STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.staging.verifying, PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.production.verifying, STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "staging-list", PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "production-list" };
+
+/** What Backblaze lists of the same shelf: every file sent and locked, and the setup's own. */
+const LOCKED = { value: { mode: "compliance" } };
+const setUpAt = (at) => [TRIAL, { fileName: TRIAL, contentLength: 1, uploadTimestamp: at * 1000, fileRetention: LOCKED }];
+const outsideOf = (s, at = NOW - 30 * DAY) => new Map([setUpAt(at), ...[...s.files].map(([k, v]) => [k, { fileName: k, contentLength: v.length, uploadTimestamp: NOW * 1000, fileRetention: LOCKED }])]);
+/** Backblaze over both shelves, `page` files at a time: the key's own bucket, listed and nothing else. */
+const b2 = (shelves, { page = 1000, buckets, change = () => {} } = {}) => async (key) => {
+  const env = /^(staging|production)-list$/.exec(key)[1];
+  const all = outsideOf(shelves[env]);
+  change(env, all);
+  return {
+    buckets: buckets ?? [`bucket-${env}`],
+    async call(name, body) {
+      assert.deepEqual([name, body.bucketId, body.prefix], ["b2_list_file_names", `bucket-${env}`, "sets/"]);
+      const names = [...all.keys()].sort();
+      const from = body.startFileName === undefined ? 0 : names.indexOf(body.startFileName);
+      return { files: names.slice(from, from + page).map((n) => all.get(n)), nextFileName: names[from + page] ?? null };
+    },
+  };
+};
 async function both() {
   const shelves = { staging: shelf("staging"), production: shelf("production") };
   for (const s of Object.values(shelves)) await nights(s, [1, 0]);
@@ -166,9 +187,10 @@ async function both() {
 
 test("given both environments over Cloudflare's API, a page at a time, then it reads only and answers 0", async () => {
   const said = [];
-  const { cf, seen } = api(await both(), { page: 3 });
-  assert.equal(await run({ env: ENV, api: cf, now: NOW, say: (l) => said.push(l) }), 0);
-  assert.deepEqual(said, ["staging: ok, 4 components checked", "production: ok, 4 components checked"]);
+  const shelves = await both();
+  const { cf, seen } = api(shelves, { page: 3 });
+  assert.equal(await run({ env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l) }), 0);
+  assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
   assert.deepEqual([...new Set(seen.map((s) => s.method))], ["GET"]);
 });
 
@@ -180,10 +202,10 @@ test("given one environment that can't be read, or whose keys are missing, then 
     [{}, { ...ENV, STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: "a mistake" }, /^::error::staging: .*the backup verifying keys can't be read/],
   ]) {
     const said = [];
-    assert.equal(await run({ env, api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l) }), 1);
+    assert.equal(await run({ env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l) }), 1);
     assert.match(said[0], why);
     assert.ok(!said[0].includes("sentinel-token") && !said[0].includes("a mistake"));
-    assert.equal(said[1], "production: ok, 4 components checked");
+    assert.deepEqual(said.slice(1), ["production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
   }
 });
 
@@ -198,6 +220,66 @@ test("given the drift workflow, then the copies are checked every day, after the
   assert.ok(existsSync(join(REPO, "development/scripts/deploy/copies.sh")));
   for (const s of copies.steps) assert.equal(s.if, undefined);
   for (const [name, job] of Object.entries(weekly)) for (const s of job.steps) assert.equal(s.if, `github.event.schedule != '${daily}'`, name);
-  // It gets the read-only token and public halves, and nothing else.
-  assert.deepEqual(Object.keys(copies.steps.at(-1).env).sort(), ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN_READONLY", "PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS", "STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS"]);
+  // It gets the read-only token, public halves and the keys that only list at Backblaze, and nothing else.
+  assert.deepEqual(Object.keys(copies.steps.at(-1).env).sort(), ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN_READONLY", "PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY", "PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS", "STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY", "STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS"]);
+});
+
+// The copy outside Cloudflare (OPS-0005 PR 5, D-399).
+const outside = async (s, change = () => {}, over = {}) => {
+  const files = outsideOf(s);
+  change(files);
+  return checkOutside({ outside: files, inside: await s.bucket.list(), now: NOW, ...over });
+};
+const last = (files, end) => [...files.keys()].filter((k) => k.endsWith(end)).sort().at(-1);
+
+test("given one component missing at Backblaze, old, cut short, without a file or not locked, then each is named and the others aren't", async () => {
+  const s = shelf();
+  await nights(s, [2, 1, 0]);
+  assert.deepEqual(await outside(s), { problems: [], note: "4 at Backblaze" });
+  const of = "/motif-tonic/";
+  const drop = (test) => (files) => { for (const k of [...files.keys()]) if (test(k)) files.delete(k); };
+  assert.deepEqual((await outside(s, drop((k) => k.includes(of)))).problems, ["there is no copy of motif-tonic at Backblaze."]);
+  const newest = setIdAt(night(0));
+  assert.deepEqual((await outside(s, drop((k) => k.includes(of) && k.includes(newest)))).problems, [], "one night can fail");
+  assert.deepEqual((await outside(s, drop((k) => k.includes(of) && k.includes(newest)), { now: NOW + DAY })).problems, ["the newest copy of motif-tonic at Backblaze is from 2026-12-30 08:41 UTC."]);
+  const part = [...s.files.keys()].find((k) => k.startsWith(`sets/${newest}${of}`) && !k.endsWith("index.json"));
+  const whole = ["motif-tonic's copy from 2026-12-31 08:41 UTC isn't whole at Backblaze."];
+  assert.deepEqual((await outside(s, (f) => f.delete(part))).problems, whole);
+  assert.deepEqual((await outside(s, (f) => f.set(part, { ...f.get(part), contentLength: 1 }))).problems, whole);
+  for (const fileRetention of [undefined, { value: null }, { value: { mode: "governance" } }]) {
+    assert.deepEqual((await outside(s, (f) => f.set(part, { ...f.get(part), fileRetention }))).problems, ["motif-tonic's copy from 2026-12-31 08:41 UTC isn't locked at Backblaze."]);
+  }
+});
+
+test("given a copy Backblaze still has after the bucket let it go, then nothing is wrong", async () => {
+  const s = shelf();
+  await nights(s, [0]);
+  const files = outsideOf(s);
+  assert.deepEqual(checkOutside({ outside: files, inside: new Map(), now: NOW }).problems, []);
+});
+
+test("given a store that was just set up, then its first copies are waited for, a week and no longer", async () => {
+  const at = (days) => checkOutside({ outside: new Map([setUpAt(NOW - days * DAY)]), inside: new Map(), now: NOW });
+  assert.deepEqual(at(6), { problems: [], note: "its first copies at Backblaze are due" });
+  assert.equal(at(8).problems.length, 4);
+  assert.equal(checkOutside({ outside: new Map(), inside: new Map(), now: NOW }).problems.length, 4, "nothing there at all");
+});
+
+test("security: given a Backblaze key that is missing, refused or for more than one bucket, or a copy not locked, then that environment is red and both are still checked", async () => {
+  const shelves = await both();
+  const refused = async (key) => (key === "staging-list" ? Promise.reject(new Error("Backblaze b2_authorize_account answered 401 (unauthorized)")) : b2(shelves)(key));
+  const unlocked = (env, files) => env === "staging" && delete files.get(last(files, "/index.json")).fileRetention;
+  for (const [env, open, why] of [
+    [{ ...ENV, STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "" }, b2(shelves), /^::error::staging: its copies at Backblaze could not be checked: STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY is not set/],
+    [ENV, refused, /^::error::staging: its copies at Backblaze could not be checked: Backblaze b2_authorize_account answered 401/],
+    [ENV, async (key) => b2(shelves, key === "staging-list" ? { buckets: ["one", "two"] } : {})(key), /^::error::staging: .*is not a key for one bucket/],
+    [ENV, b2(shelves, { change: unlocked }), /^::error::staging: motif-tonic's copy from .* isn't locked at Backblaze\. See/],
+  ]) {
+    const said = [];
+    assert.equal(await run({ env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l) }), 1);
+    assert.equal(said.length, 4, said.join("\n"));
+    assert.equal(said[0], "staging: ok, 4 components checked");
+    assert.match(said[1], why);
+    assert.deepEqual(said.slice(2), ["production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
+  }
 });
