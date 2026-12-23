@@ -1,18 +1,16 @@
 // A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
 // only over a service binding from Cadence. The issuer, the verifying keys
 // and the Owner's Library config are deploy config, never committed
-// (D-104): on staging the guard fills CADENCE_ISSUER's {{mcp-url}} with
+// (D-104): on staging and production the guard fills CADENCE_ISSUER's {{mcp-url}} with
 // Cadence's MCP URL, and the deploy puts CADENCE_VERIFYING_KEYS from the
 // claims pair (deploy/secrets.json; CAD-0002). Until they are set, every
 // call is refused. OWNER_SUBJECT_ID is the plain deploy variable
 // {{owner-subject-id}}, as Fermata reads it; unfilled, every reading Tool
-// that needs the caller answers unavailable. Repertoire serves local and
-// staging (REP-0007); the deploy keeps it off production
-// (development/scripts/deploy/staging-only.json) until REP-0010.
+// that needs the caller answers unavailable. Repertoire serves every
+// environment (staging since REP-0007, production since REP-0010).
 //
 // Storage (REP-0003): D1 `DB` (migrations/). Local uses a synthetic id;
-// staging's is filled from staging's state (REP-0007); production's
-// placeholder waits for REP-0010.
+// staging's and production's are filled from their own states.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-motif-repertoire-local",
@@ -36,7 +34,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "production", "BACKUP_SETTINGS": "{{backup-settings}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "BACKUP_SETTINGS": "{{backup-settings}}", "CADENCE_ISSUER": "{{mcp-url}}", "OWNER_SUBJECT_ID": "{{owner-subject-id}}" },
       "d1_databases": [{ "binding": "DB", "database_name": "polyphony-repertoire-production", "database_id": "{{repertoire-d1-id-production}}", "migrations_dir": "migrations" }]
     }
   }

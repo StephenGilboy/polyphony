@@ -1,8 +1,8 @@
 // REP-0003, in Node: the Worker against the repo's own rules. The template's
 // call rules unchanged (drift), the first migration pinned, the
 // environments checker's conventions, the deploy guard refusing a config
-// with Repertoire's database placeholders left in, deployed to staging only,
-// and no Viewer spelled in TypeScript (FU-789).
+// with Repertoire's database placeholders left in, deployed to staging and
+// production, and no Viewer spelled in TypeScript (FU-789).
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -71,13 +71,13 @@ describe("the environments conventions and the deploy guard", () => {
     expect(r.reasons).toContainEqual(expect.stringContaining("POLYPHONY_BACKUP_RECIPIENTS"));
   });
 
-  it("deploys to staging only (REP-0007 PR 3), no longer held, with nothing left to prepare without deploying", () => {
+  it("deploys to staging and production (REP-0010), neither held nor staging-only, with nothing left to prepare without deploying", () => {
     const deploy = join(repo, "development", "scripts", "deploy");
     const held = JSON.parse(readFileSync(join(deploy, "held.json"), "utf8")) as { workers: string[]; prepare_storage?: string[] };
     const stagingOnly = JSON.parse(readFileSync(join(deploy, "staging-only.json"), "utf8")) as { workers: string[] };
     expect(held.workers).not.toContain("motif-repertoire");
     expect(held.prepare_storage ?? []).toEqual([]);
-    expect(stagingOnly.workers).toContain("motif-repertoire");
+    expect(stagingOnly.workers).not.toContain("motif-repertoire");
   });
 });
 
