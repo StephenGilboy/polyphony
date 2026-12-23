@@ -169,7 +169,7 @@ mod proposals {
     }
 
     #[test]
-    fn themes_must_be_one_to_three_distinct_words_from_the_vocabulary() {
+    fn themes_must_be_one_to_three_distinct_slugs() {
         assert_eq!(
             check(&with("themes", json!([]))).err().unwrap_or_default()[0].1,
             Rule::TooFew
@@ -191,10 +191,10 @@ mod proposals {
             vec![("$.themes[1]".into(), Rule::DuplicateEntry)]
         );
         assert_eq!(
-            check(&with("themes", json!(["gardening"])))
+            check(&with("themes", json!(["Gardening"])))
                 .err()
                 .unwrap_or_default(),
-            vec![("$.themes[0]".into(), Rule::NotInVocabulary)]
+            vec![("$.themes[0]".into(), Rule::NotASlug)]
         );
     }
 
