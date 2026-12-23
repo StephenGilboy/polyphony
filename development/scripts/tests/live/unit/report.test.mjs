@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createOutput, redactor } from "../../../../live/lib/report.mjs";
-import { runLive } from "../../../../live/lib/main.mjs";
+import { SETTLE_MS, runLive } from "../../../../live/lib/main.mjs";
 import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, PRODUCTION_COMPONENTS, CI_ID, CI_SECRET, SUBDOMAIN, TOTP } from "./fake.mjs";
 
 const SENTINELS = [CI_ID, CI_SECRET, SUBDOMAIN, TOTP, "owner@example.test", "eyJhbGciOiJFUzI1NiJ9", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", "cfast_"];
@@ -135,4 +135,21 @@ test("security: addSecret refuses a value too short to redact safely, rather tha
   const out = createOutput({ secrets: [], io: { stdout() {}, stderr() {} } });
   assert.throws(() => out.addSecret("abc"));
   assert.throws(() => out.addSecret(undefined));
+});
+
+test("given a deploy's run whose routes are still spreading, the run passes and says it waited; given a real 522, it fails and says so too (FU-989)", async () => {
+  const world = (bad) => {
+    let left = bad;
+    return async () => (left-- > 0 ? new Response("error code: 522", { status: 522 }) : new Response("ok", { status: 200 }));
+  };
+  const discover = async () => [{ id: "demo.page", title: "Given a page", boundary: "B19", environments: ["production"], needs: [], run: async (ctx) => { const r = await ctx.http.request(ctx.url("/")); return { ok: r.status === 200, detail: `/ answered ${r.status}` }; } }];
+  for (const [bad, code] of [[0, 0], [2, 0], [Infinity, 1]]) {
+    let clock = 0;
+    const s = sink();
+    const got = await runLive({ argv: ["production", "--select", "component:demo"], vars: { POLYPHONY_PRODUCTION_HOST: "example.test" }, fetch: world(bad), io: s.io, components: { components: [], stagingOnly: [], held: [] }, discover, settle: { now: () => clock, sleep: async (t) => { clock += t; } } });
+    const text = s.out.stdout.join("\n");
+    assert.equal(got, code, text);
+    assert.equal(/live-check: waited \d+ s in all for a Worker to answer 1 request/.test(text), bad > 0, text);
+    assert.ok(clock <= SETTLE_MS);
+  }
 });
