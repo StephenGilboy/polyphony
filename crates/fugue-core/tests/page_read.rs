@@ -458,21 +458,18 @@ mod acceptance {
         let wide = "\u{1F3B5}".repeat(MAX_BLOCK_CHARS);
         let mut v = page_json("biggest", 1);
         v["title"] = json!("\u{1F3B5}".repeat(MAX_TITLE_CHARS));
-        let mut blocks = vec![];
-        while blocks.len() < MAX_BLOCKS
-            && bytes(&{
-                let mut t = v.clone();
-                let mut b = blocks.clone();
-                b.push(json!({"kind": "text", "text": wide}));
-                t["blocks"] = json!(b);
-                t
-            })
-            .len()
-                <= MAX_PAGE_BYTES
-        {
-            blocks.push(json!({"kind": "text", "text": wide}));
-        }
-        v["blocks"] = json!(blocks);
+        // Every Block is the same, so each adds the same bytes: measure one
+        // and count, rather than write the whole Page again per Block.
+        let block = json!({"kind": "text", "text": wide});
+        let mut size = |n: usize| {
+            v["blocks"] = json!(vec![&block; n]);
+            bytes(&v).len()
+        };
+        let (one, two) = (size(1), size(2));
+        let fit = MAX_BLOCKS.min(1 + (MAX_PAGE_BYTES - one) / (two - one));
+        assert!(size(fit) <= MAX_PAGE_BYTES);
+        assert!(fit == MAX_BLOCKS || size(fit + 1) > MAX_PAGE_BYTES);
+        size(fit);
         let d = draft_of(&v);
         assert!(
             d.bytes().len() > MAX_PAGE_BYTES * 9 / 10,
