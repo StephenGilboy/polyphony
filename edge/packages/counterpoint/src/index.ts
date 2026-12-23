@@ -1037,6 +1037,18 @@ export async function verifyAccessAssertion(token: string, keysJson: string, iss
   return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
 }
 
+/**
+ * Whether `answer` is a JWK Set that `verifyAccessAssertion` can look a key up
+ * in (FER-0014), so a caller holds nothing else as a team's certs. Rust
+ * reads the whole list for a key id no assertion can have (the empty one):
+ * "no such key" is its answer for a list it could read.
+ */
+export function isAccessKeyList(answer: unknown): answer is string {
+  if (typeof answer !== "string" || rt.check(answer, "accessKeys") !== undefined) return false;
+  const r = rt.call(() => raw.access_key_for(answer, ""));
+  return !r.ok && r.error.type === "AccessAssertionRefused" && r.error.detail === "UnknownKey";
+}
+
 /** The two settings that name staging's Access: the team (the assertions' issuer, `https://<team>.cloudflareaccess.com`) and the application's audience tag. */
 export type AccessFacts = { readonly teamDomain: string; readonly aud: string };
 export type AccessFactsProblem = "missing-access-team" | "missing-access-aud";

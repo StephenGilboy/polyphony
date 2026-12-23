@@ -12,7 +12,7 @@ import {
   serviceTokenClaims,
 } from "@polyphony/testkit/access";
 import { beforeAll, describe, expect, it } from "vitest";
-import { readAccessFacts, verifyAccessAssertion } from "../src/index.ts";
+import { isAccessKeyList, readAccessFacts, verifyAccessAssertion } from "../src/index.ts";
 
 const NOW = 1_765_000_000;
 let key: AccessTestKey;
@@ -106,4 +106,18 @@ describe("readAccessFacts (FER-0014): the one rule for how the two settings are 
   it("names the team first when both are wrong", () => {
     expect(readAccessFacts(undefined, undefined)).toEqual({ ok: false, problem: "missing-access-team" });
   });
+});
+
+describe("isAccessKeyList", () => {
+  it("takes the team's key list, and one with no keys", () => {
+    expect(isAccessKeyList(key.jwksJson)).toBe(true);
+    expect(isAccessKeyList('{"keys":[]}')).toBe(true);
+  });
+
+  it.each([undefined, null, { keys: [] }, "", "<html>Sign in</html>", "null", "[]", "{}", '{"keys":{}}', '{"keys":["a"]}', '{"keys":[{"kid":"a"},7]}', JSON.stringify({ keys: [], pad: "x".repeat(1_000_000) })])(
+    "security: refuses what isn't one (case %#)",
+    (answer) => {
+      expect(isAccessKeyList(answer)).toBe(false);
+    },
+  );
 });
