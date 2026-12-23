@@ -13,7 +13,7 @@ export function sourceLine(source: ClientSource): string {
     : "<p>This app chose its own name, and nobody has checked it.</p>";
 }
 
-/** The box's id, which the code field's description names. */
+/** The box's id, which Approve's description and the code field's both name. */
 export const DEVICE_NOTE_ID = "device-note";
 
 const DEVICE_NOTE = {
