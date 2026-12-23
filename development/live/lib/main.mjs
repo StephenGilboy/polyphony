@@ -17,6 +17,13 @@ import { LiveCheckError } from "./scenario.mjs";
 import { LIVE_DIR, discover as discoverAll, parseSelector, runScenarios, select } from "./runner.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+/**
+ * How long a run may spend, in all, asking again when no Worker answers (FU-989): a new route was missing on some
+ * servers 6 s after a deploy and there on all of them under 4 minutes later. Well inside the suite's deadline.
+ */
+export const SETTLE_MS = 120_000;
+const SETTLE_EVERY_MS = 3_000;
+const CLOCK = { now: () => Date.now(), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 export const NO_SUBDOMAIN = "-";
 const USAGE = "usage: main.mjs <staging|production> --select <component:<name>|without-need:<need>>";
 
@@ -61,15 +68,15 @@ export function runKindOf(vars) {
 }
 
 /** The context every scenario gets: never a secret value except through http (the pair) and workersDev (to build its URLs). */
-export function buildContext({ env, vars, fetch, components, addSecret = refuseSecret }) {
+export function buildContext({ env, vars, fetch, components, addSecret = refuseSecret, settle = CLOCK }) {
   const hosts = { staging: vars.POLYPHONY_STAGING_HOST || null, production: vars.POLYPHONY_PRODUCTION_HOST || null };
   const access = vars.CF_ACCESS_CLIENT_ID && vars.CF_ACCESS_CLIENT_SECRET ? { clientId: vars.CF_ACCESS_CLIENT_ID, clientSecret: vars.CF_ACCESS_CLIENT_SECRET } : null;
   const versions = previewVersions(vars.POLYPHONY_PREVIEW_VERSIONS);
   // "-": the account has no workers.dev subdomain (cli.mjs with-workers-dev); subdomain null.
   const sub = vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN;
   const workersDev = sub && versions ? { subdomain: sub === NO_SUBDOMAIN ? null : sub, versions } : null;
-  const http = createHttp({ fetch, stagingHost: hosts.staging, access });
   const host = hosts[env];
+  const http = createHttp({ fetch, stagingHost: hosts.staging, access, settle: { host, ms: SETTLE_MS, everyMs: SETTLE_EVERY_MS, ...settle } });
   return {
     env,
     host,
@@ -89,10 +96,10 @@ export function buildContext({ env, vars, fetch, components, addSecret = refuseS
 }
 
 /**
- * runLive({ argv, vars, fetch, io, components?, liveDir?, discover?, deadlineMs? }): the exit code.
+ * runLive({ argv, vars, fetch, io, components?, liveDir?, discover?, deadlineMs?, settle? }): the exit code.
  * Everything it writes goes through the report's redactor, its top-level error handler included.
  */
-export async function runLive({ argv, vars, fetch, io, components, liveDir = LIVE_DIR, discover = discoverAll, deadlineMs }) {
+export async function runLive({ argv, vars, fetch, io, components, liveDir = LIVE_DIR, discover = discoverAll, deadlineMs, settle }) {
   const out = createOutput({ secrets: [vars.CF_ACCESS_CLIENT_ID, vars.CF_ACCESS_CLIENT_SECRET, vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN], io });
   const [env, flag, selectorText, ...extra] = argv;
   if (!["staging", "production"].includes(env) || flag !== "--select" || !selectorText || extra.length) {
@@ -114,8 +121,10 @@ export async function runLive({ argv, vars, fetch, io, components, liveDir = LIV
       return 1;
     }
     out.selected(env, selectorText, chosen);
-    const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env), addSecret: out.addSecret });
+    const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env), addSecret: out.addSecret, settle });
     const results = await runScenarios(chosen, ctx, deadlineMs === undefined ? {} : { deadlineMs });
+    const waited = ctx.http.waited();
+    if (waited.requests > 0) out.line(`live-check: waited ${Math.ceil(waited.ms / 1000)} s in all for a Worker to answer ${waited.requests} request${waited.requests === 1 ? "" : "s"}: no route took them at first (522 or 523)`);
     out.results(env, selectorText, results);
     return results.every((r) => r.ok) ? 0 : 1;
   } catch (e) {
