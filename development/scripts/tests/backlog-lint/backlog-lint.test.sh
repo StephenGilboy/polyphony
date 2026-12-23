@@ -799,6 +799,13 @@ given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage() {
     grep -q 'requirements/decisions.md' <<<"$out" || { show "$out"; fail "the usage error doesn't name the file"; }
 }
 
+given_the_threat_models_proofs_when_the_lint_runs_then_every_boundary_names_proofs_that_are_there() {
+    given "a threat model and its proofs, one thing changed at a time (proof_cases.py prints each)"
+    when "the lint runs"
+    then_ "a missing boundary, a proof that is gone, skipped or the wrong kind of file, and a closed follow-up each fail it"
+    python3 -I "$(dirname "$FIX")/proof_cases.py" || fail "see the cases above"
+}
+
 given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale() {
     local ws out
     given "the repo's own backlog, decisions and readiness.md"
@@ -846,6 +853,7 @@ scenarios=(
     given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared
     given_pairs_of_globs_when_the_overlap_check_compares_them_then_it_finds_every_shared_path
     given_the_backlog_when_writing_the_table_then_readiness_shows_each_story_and_what_must_merge_first
+    given_the_threat_models_proofs_when_the_lint_runs_then_every_boundary_names_proofs_that_are_there
     given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage
     given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale
 )
