@@ -80,10 +80,10 @@ const ENTRIES: Record<string, Entry> = {
   },
   my_proposal: { names: ["stored", "environment"], kinds: ["text", "text"], good: "my proposal", call: (a) => repertoire.myProposal(t(a[0]), e(a[1])) },
   proposal_summary: {
-    names: ["config", "stored", "records", "duplicates", "environment"],
-    kinds: ["text", "text", "wire", "wire", "text"],
+    names: ["config", "stored", "records", "duplicates", "used", "beside", "environment"],
+    kinds: ["text", "text", "wire", "wire", "wire", "wire", "text"],
     good: "a proposal summary",
-    call: (a) => repertoire.proposalSummary(t(a[0]), t(a[1]), w(a[2]), w(a[3]), e(a[4])),
+    call: (a) => repertoire.proposalSummary(t(a[0]), t(a[1]), w(a[2]), w(a[3]), w(a[4]), w(a[5]), e(a[6])),
   },
   duplicate_words: {
     names: ["stored", "environment"],
@@ -92,10 +92,10 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => repertoire.duplicateWords(t(a[0]), e(a[1])),
   },
   framed_proposal: {
-    names: ["config", "stored", "records", "environment"],
-    kinds: ["text", "text", "wire", "text"],
+    names: ["config", "stored", "records", "used", "environment"],
+    kinds: ["text", "text", "wire", "wire", "text"],
     good: "a proposal framed for a model",
-    call: (a) => repertoire.framedProposal(t(a[0]), t(a[1]), w(a[2]), e(a[3])),
+    call: (a) => repertoire.framedProposal(t(a[0]), t(a[1]), w(a[2]), w(a[3]), e(a[4])),
   },
   decline: {
     names: ["stored", "reason", "environment"],
@@ -104,16 +104,16 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => repertoire.decline(t(a[0]), w(a[1]), e(a[2])),
   },
   approval_form: {
-    names: ["config", "proposals", "records", "environment"],
-    kinds: ["text", "wire", "wire", "text"],
+    names: ["config", "proposals", "records", "used", "public", "environment"],
+    kinds: ["text", "wire", "wire", "wire", "wire", "text"],
     good: "an approval form for one proposal",
-    call: (a) => repertoire.approvalForm(t(a[0]), w(a[1]), w(a[2]), e(a[3])),
+    call: (a) => repertoire.approvalForm(t(a[0]), w(a[1]), w(a[2]), w(a[3]), w(a[4]), e(a[5])),
   },
   audience_change: {
-    names: ["record", "audience", "environment"],
-    kinds: ["text", "text", "text"],
+    names: ["config", "record", "audience", "public", "environment"],
+    kinds: ["text", "text", "text", "wire", "text"],
     good: "a public lesson narrowed to the owner",
-    call: (a) => repertoire.audienceChange(t(a[0]), t(a[1]), e(a[2])),
+    call: (a) => repertoire.audienceChange(t(a[0]), t(a[1]), t(a[2]), w(a[3]), e(a[4])),
   },
   rewiden: {
     names: ["record", "audience", "confirmed", "environment"],

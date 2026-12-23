@@ -49,6 +49,9 @@ pub const MAX_THEME_CHARS: usize = 40;
 /// The most Themes in use one call takes (D-401): the Worker's query stops
 /// there, most used first. Past it a rarely used Theme is left off the list.
 pub const MAX_USED_THEMES: usize = 512;
+/// The most close Themes, and the most other Proposals, named beside one new
+/// Theme (D-401).
+pub const MAX_CLOSE_THEMES: usize = 3;
 /// Source labels in config.
 pub const MAX_SOURCE_LABELS: usize = 32;
 /// One Source label.
