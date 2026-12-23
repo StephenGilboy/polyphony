@@ -149,7 +149,7 @@ function handChanged(doc, github) {
   );
 }
 
-/** Which of the seven a deploy.yml doesn't read as secrets in each job that needs them, as "<job>: <names>" lines. */
+/** Which private settings a deploy.yml doesn't read as secrets in each job that needs them, as "<job>: <names>" lines. */
 export function unreadSecrets(text) {
   let jobs;
   try {

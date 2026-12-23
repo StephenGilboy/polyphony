@@ -126,14 +126,14 @@ The deploy doesn't show Wrangler's own text about an upload or a stored secret, 
 
 ## The private settings
 
-The limits, caps and other operating numbers (D-06) are GitHub environment secrets, never variables (D-428): `POLYPHONY_CADENCE_GRANT_LIMIT`, `POLYPHONY_CADENCE_HEALTH_POLICY`, `POLYPHONY_FERMATA_LIFETIMES`, `POLYPHONY_FERMATA_OAUTH_LIMIT`, `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, `POLYPHONY_FUGUE_CONFIG` and `POLYPHONY_OVERTURE_CHAT`. `development/self-hosting.md` says what each holds.
+The limits, caps and other operating numbers (D-06) are GitHub environment secrets, never variables (D-428): `POLYPHONY_CADENCE_GRANT_LIMIT`, `POLYPHONY_CADENCE_HEALTH_POLICY`, `POLYPHONY_CADENCE_PAGE_LIMIT`, `POLYPHONY_FERMATA_LIFETIMES`, `POLYPHONY_FERMATA_OAUTH_LIMIT`, `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, `POLYPHONY_FUGUE_CONFIG` and `POLYPHONY_OVERTURE_CHAT`. `development/self-hosting.md` says what each holds.
 
 GitHub never shows a secret again, so the Owner keeps the readable copy: one file, outside every git checkout, that no one else on the machine can read (`chmod 600`). Its shape, each value a JSON object:
 
 ```json
 {
-  "staging": { "POLYPHONY_CADENCE_GRANT_LIMIT": { "limit": "...", "period": "..." }, "...": "the other six" },
-  "production": { "...": "the same seven" }
+  "staging": { "POLYPHONY_CADENCE_GRANT_LIMIT": { "limit": "...", "period": "..." }, "...": "every other one" },
+  "production": { "...": "the same settings" }
 }
 ```
 
@@ -185,6 +185,8 @@ Fermata's sign-in limits are the private setting `POLYPHONY_FERMATA_SIGN_IN_LIMI
 Fermata's per-network limit on its public OAuth endpoints is the private setting `POLYPHONY_FERMATA_OAUTH_LIMIT` (D-359, FU-727): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing. A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_OAUTH_LIMIT ...`), whenever a Worker it deploys holds Fermata's `OAUTH_NETWORK_LIMIT` binding. A network over it gets 429 with `Retry-After: 60` from `/oauth/register`, `/oauth/token` or `/oauth/authorize` (the log says `oauth_network_limited` and the endpoint); a missing binding answers 503 (`oauth_network_limit_unavailable`).
 
 Cadence's per-Grant limit is the private setting `POLYPHONY_CADENCE_GRANT_LIMIT` (D-327, CAD-0004 PR 1): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing. A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_CADENCE_GRANT_LIMIT ...`), whenever it deploys Cadence, and the guard writes it into the `GRANT_LIMIT` binding's `simple`.
+
+Cadence's limit on the pages Overture composes is the private setting `POLYPHONY_CADENCE_PAGE_LIMIT` (D-442, FU-852): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing. The home page has a count of its own and all other pages share a second one, each per Cloudflare location, and a page view costs up to three (its Page, its Panels, and the Panels again if the Page has changed), or none while its saved copies are fresh. So choose it for all your visitors in one location together, not for one client. A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_CADENCE_PAGE_LIMIT ...`), whenever it deploys Cadence. Past the limit a page shows its saved copies, and Cadence's log says `limited` with the reason `page_limit`; a missing binding does the same with `limit_unavailable`.
 
 Cadence's Health policy is the private setting `POLYPHONY_CADENCE_HEALTH_POLICY` (D-391, CAD-0006 PR 3): `{"open_after_failures":<n>,"close_after_successes":<n>,"probe_timeout_ms":<ms>,"slow_probe_ms":<ms>,"isolate_open_after":<n>,"isolate_cool_down_secs":<s>,"snapshot_fresh_secs":<s>,"snapshot_max_age_secs":<s>}`, numbers of your choosing, each a positive whole number, `probe_timeout_ms` at most 30,000 (half the probe's one-minute cron, D-390) and `slow_probe_ms` below it. The staging job, the production job and the `production-plan` dry run refuse to start without it, or with another shape or a timeout over the cap (`refusing to run: POLYPHONY_CADENCE_HEALTH_POLICY ...`), whenever they deploy Cadence, and the guard writes it into Cadence's `CADENCE_HEALTH_POLICY`. Every minute Cadence's Cron Trigger then probes each bound Motif and records it in the Motif registry. A Motif that doesn't answer logs `registry_probe_failed` with its binding and a code once a minute (an event, not an error); `registry_policy_unusable` (the policy can't be used: nothing is stored) and `registry_unavailable` (the registry object failed) go through `console.error`, so Workers Issues groups them.
 

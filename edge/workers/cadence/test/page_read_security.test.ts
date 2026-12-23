@@ -171,8 +171,9 @@ describe("security: the pages' own limit (D-394, FU-852)", () => {
   it("given it is used up, then the reads are failed, the plan, states and Lockdown still come back, and neither the chat nor /mcp is limited", async () => {
     const l = limiter("page:path");
     const w = await world({ PAGE_LIMIT: l.PAGE_LIMIT });
-    const a = await read(w, page(own, PROFILE, LATEST));
+    const { result: a, lines } = await logsOf(() => read(w, page(own, PROFILE, LATEST)));
     expect(ends(a)).toEqual(["failed:limited", "failed:limited"]);
+    expect(lines.map((l) => JSON.parse(l) as { outcome: string; reason: string }).map((l) => [l.outcome, l.reason])).toEqual([["limited", "page:page-read:page_limit"]]);
     expect([a.lockdown, a.plan?.type, a.motifs]).toEqual(["off", "page", { tonic: "Online", fugue: "Online" }]);
     expect(w.calls()).toBe(0);
     // One count for the page, not one per read.
