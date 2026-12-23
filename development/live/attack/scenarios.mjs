@@ -149,11 +149,14 @@ async function runChain(ctx, takeOptions) {
     { ok: otherResource.status === 400 && grantError(otherResource) === "invalid_target" && noToken(otherResource), detail: `a refresh for another resource: ${otherResource.status} ${grantError(otherResource)}` },
     { ok: !listed, detail: listed ? `the token as a bearer opened the Grants list (${asBearer.status})` : `the token as a bearer at the Grants page: ${asBearer.status}, no list` },
   ];
+  // The audience scenario needs production's host (needs: production-host), so a run without it fails there; the rest of the chain goes on.
   const prod = ctx.hosts?.production ?? null;
   if (prod !== null) {
     const probe = await ctx.http.request(`https://${prod}/mcp`, { method: "POST", headers: { ...JSON_TYPE, authorization: `Bearer ${t1}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) }).catch(() => null);
-    // Production has no Cadence until CAD-0005: any answer but a 2xx is a refusal; no answer at all says nothing deployed.
-    audience.push(probe === null ? { ok: true, detail: "production: no answer (none deployed)" } : { ok: probe.status >= 400, detail: `the staging token at production: ${probe.status}` });
+    // Only Cadence's own refusal of the token counts (FU-640): an outage, a 5xx or a refusal before the token is read proves nothing.
+    const refused = probe !== null && refusedToken(probe);
+    const said = probe === null ? "production: no answer, so the staging token wasn't checked there" : refused ? "the staging token at production: 401 invalid_token" : probe.status < 400 ? `production ACCEPTED the staging token: ${probe.status}` : `the staging token at production: ${probe.status}, not Cadence's 401 invalid_token`;
+    audience.push({ ok: refused, detail: said });
   }
   steps.audience = verdict(audience);
 
@@ -201,7 +204,7 @@ function step(name, key, title) {
     title,
     boundary: name === "audience" ? "B2" : "B1",
     environments: ["staging"],
-    needs: ["access"],
+    needs: name === "audience" ? ["access", "production-host"] : ["access"],
     // Fermata, Echo and the capture store deployed, on a run that may send a Sign-in mail.
     targets: (ctx) => (ctx.signInMail === true && ["fermata", "mail-capture", "motif-echo"].every((c) => ctx.components?.deployed?.includes(c)) ? ["fermata", "cadence"] : []),
     run: guarded(async (ctx) => {

@@ -84,7 +84,7 @@ export function buildContext({ env, vars, fetch, components, addSecret = refuseS
     url: (path) => `https://${host}${path}`,
     /** Registers a value learned during the run (a captured link) with the report's redactor. */
     addSecret,
-    has: (need) => (need === "access" ? env === "staging" && access !== null : need === "workers-dev" ? workersDev !== null : false),
+    has: (need) => (need === "access" ? env === "staging" && access !== null : need === "workers-dev" ? workersDev !== null : need === "production-host" ? hosts.production !== null : false),
   };
 }
 
