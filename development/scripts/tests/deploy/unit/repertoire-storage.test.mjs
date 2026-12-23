@@ -1,8 +1,7 @@
-// REP-0007 PR 2: staging makes Repertoire's D1, checks it and seeds it while
-// Repertoire is still held. The storage check reads what Repertoire's
+// REP-0007 PR 2, REP-0010: each environment's root makes Repertoire's D1. The storage check reads what Repertoire's
 // migrations make; the seed is the core's own publish path written with the
 // Worker's statement list, to staging only, one request a Lesson, before any
-// Worker deploys; production gets neither.
+// Worker deploys; production gets no seed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -47,7 +46,10 @@ function sqlite() {
 
 const lists = () => ["staging-only.json", "held.json"].map((f) => JSON.parse(readFileSync(join(REPO, "development/scripts/deploy", f), "utf8")));
 
-test("given the repo, staging deploys Repertoire (so its migrations, storage check and seed run as a deployed Worker's) and production doesn't; only staging's root declares its D1", () => {
+// Also true with Repertoire back on staging-only.json: a rollback of REP-0010 PR 3 keeps this
+// file and production's database (runbooks/deploy.md, "Rolling Repertoire back"). Which state
+// the repo is in, workers.test.mjs pins.
+test("given the repo, staging deploys Repertoire (so its migrations, storage check and seed run as a deployed Worker's), production deploys it or keeps it staging-only, never holds it, and both roots declare its D1", () => {
   const [list, held] = lists();
   const all = readdirSync(join(REPO, "edge/workers"));
   const staging = componentsFor("staging", all, list, held);
@@ -55,10 +57,9 @@ test("given the repo, staging deploys Repertoire (so its migrations, storage che
   assert.ok(staging.components.includes(REPERTOIRE));
   const production = componentsFor("production", all, list, held);
   assert.deepEqual(production.prepare, []);
-  assert.ok(!production.components.includes(REPERTOIRE));
-  assert.ok(production.stagingOnly.includes(REPERTOIRE));
-  assert.match(readFileSync(join(REPO, "infra/roots/staging/terraform.tfvars"), "utf8"), /^ {2}repertoire = \{ d1 = true \}$/m);
-  assert.doesNotMatch(readFileSync(join(REPO, "infra/roots/production/terraform.tfvars"), "utf8"), /repertoire/);
+  assert.notEqual(production.components.includes(REPERTOIRE), production.stagingOnly.includes(REPERTOIRE));
+  assert.ok(!production.held.includes(REPERTOIRE));
+  for (const root of ["staging", "production"]) assert.match(readFileSync(join(REPO, `infra/roots/${root}/terraform.tfvars`), "utf8"), /^ {2}repertoire = \{ d1 = true \}$/m, root);
 });
 
 test("given Repertoire's migrations, the storage check passes, reads the schema in one SELECT and writes nothing", async () => {

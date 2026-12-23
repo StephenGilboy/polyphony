@@ -8,7 +8,7 @@
 // issuer, a made-up frame, an empty KV and no publish keys, so every call
 // with good claims answers Unavailable. Fugue runs beside it too (FUG-0011
 // PR 4), with its own test fixture config and empty storage;
-// Repertoire runs beside it on local and staging (REP-0007 PR 3), with
+// Repertoire runs beside it too (REP-0007 PR 3, REP-0010), with
 // its own test fixture config and an empty D1;
 // test/fixtures/motifs.js holds the misbehaving
 // Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
@@ -104,14 +104,14 @@ function auxiliaries(env: "local" | "staging" | "production") {
       queueProducers: { MODERATION: `fugue-moderation-${env}` },
     },
     {
-      // Repertoire as staging runs it (REP-0007 PR 3): its own test fixture config and Owner,
+      // Repertoire as staging and production run it (REP-0007, REP-0010): its own test fixture config and Owner,
       // an empty D1 (no migrations: Cadence's tests reach only its manifest and answers that
-      // are refused before any read). Production binds no Repertoire until REP-0010.
+      // are refused before any read).
       name: `polyphony-motif-repertoire-${env}`,
       modulesRoot: join(repertoireOut, "out"),
       modules: modulesOf(repertoireOut),
       compatibilityDate: "2026-12-01",
-      bindings: { POLYPHONY_ENVIRONMENT: env === "production" ? "staging" : env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...repertoireTestBindings },
+      bindings: { POLYPHONY_ENVIRONMENT: env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, ...repertoireTestBindings },
       d1Databases: { DB: `repertoire-db-${env}` },
     },
     {
