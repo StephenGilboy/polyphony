@@ -18,6 +18,7 @@ import { termsPage, termsView } from "../domain/legal/terms.ts";
 import { preferredFormat } from "../domain/negotiate.ts";
 import { renderHtml, renderPage } from "../domain/render-html.ts";
 import { renderMarkdown, renderMarkdownPage } from "../domain/render-markdown.ts";
+import { ROBOTS_TEXT } from "../domain/robots.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
 import { type ChatDeps, chatConfigOf } from "./chat/respond.ts";
@@ -67,6 +68,8 @@ function answer(status: number, body: string | null, headers: Record<string, str
   return new Response(head ? null : body, { status, headers });
 }
 
+const robots = (hsts: boolean, head: boolean) => answer(200, ROBOTS_TEXT, assetHeaders("text/plain; charset=utf-8", hsts), head);
+
 async function asset(env: Env, name: AssetName, request: Request, hsts: boolean, head: boolean): Promise<Response> {
   const forwarded = new Headers();
   const etag = request.headers.get("if-none-match");
@@ -91,8 +94,11 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
     // FU-740: the page shell's assets need no site config, and Fermata's
     // pages load them from here (D-261), so they are served before it is
     // delivered; without it there is no HSTS, as on the refusal below.
+    // robots.txt (FU-909) needs none either: a crawler reads a 5xx there as
+    // "stay away from the whole site" (RFC 9309).
     const r = route(request.method, new URL(request.url), "");
     if (r.kind === "asset") return asset(env, r.name, request, false, head);
+    if (r.kind === "robots") return robots(false, head);
     return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
   }
   const { hsts } = config.config;
@@ -104,6 +110,8 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       return answer(405, "Method not allowed.\n", { ...errorHeaders(hsts), allow: ALLOW }, head);
     case "redirect":
       return answer(301, null, { ...errorHeaders(hsts), location: r.location }, true);
+    case "robots":
+      return robots(hsts, head);
     case "asset":
       return asset(env, r.name, request, hsts, head);
     case "chat":
