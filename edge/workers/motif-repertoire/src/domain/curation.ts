@@ -74,49 +74,6 @@ export function audienceAnswer(id: string, audience: string, changed: boolean): 
   return outcome(okAnswer({ id, audience, changed }), null, { items: 1, hits: 1, appended: changed ? 1 : 0, synced: 0 });
 }
 
-/** An import larger than the config's max_import_batch (D-345): refused whole, nothing read. */
-export function batchTooLarge(max: number): ToolOutcome {
-  return outcome({ kind: "err", code: "invalid_arguments", message: `An import takes at most ${max} Proposals. Nothing was stored.` }, "max_import_batch");
-}
-
-/** An import whose guard found it would pass max_open_proposals (D-345): nothing stored. */
-export function tooManyOpen(max: number): ToolOutcome {
-  return outcome(
-    { kind: "err", code: "invalid_arguments", message: `Importing these would pass the most open Proposals, ${max}. Decline or approve some first. Nothing was stored.` },
-    "max_open_proposals",
-  );
-}
-
-/**
- * Proposal `index` (from 0) the core refused at import: invalid_arguments
- * naming it (from 1) and each problem by path and rule only. The core's
- * problems carry no sample, so nothing the Proposal said comes back. Any
- * other failure is mapped as every binding error is.
- */
-export function importRefused(index: number, error: { readonly type: string; readonly detail?: unknown }): ToolOutcome {
-  if (error.type !== "Refused") return failure(error);
-  const problems = (error.detail as { problems?: unknown }).problems;
-  const lines = Array.isArray(problems)
-    ? problems.flatMap((p: unknown) => {
-        const { path, rule } = (p ?? {}) as { path?: unknown; rule?: unknown };
-        return typeof path === "string" && typeof rule === "string" ? [`${path}: ${rule}`] : [];
-      })
-    : [];
-  const message = [`Proposal ${index + 1} was not accepted. Nothing was stored.`, ...lines].join("\n");
-  return outcome({ kind: "err", code: "invalid_arguments", message }, `import:${reasonOf(error)}`);
-}
-
-/**
- * The approval form's refusal of one Proposal at import: the form was made
- * for that Proposal alone, so its `$[0]` path is the whole Proposal, `$`.
- */
-export function importFormRefused(index: number, error: { readonly type: string; readonly detail?: unknown }): ToolOutcome {
-  if (error.type !== "Refused") return failure(error);
-  const detail = error.detail as { problems?: unknown };
-  const problems = Array.isArray(detail.problems) ? detail.problems.map((p: unknown) => ({ ...(p as object), path: "$" })) : detail.problems;
-  return importRefused(index, { ...error, detail: { ...detail, problems } });
-}
-
 /** A Proposal of an import that was already open: its place in the call (from 1) and the reference it is open under. */
 export type AlreadyOpen = { readonly proposal: number; readonly reference: string };
 

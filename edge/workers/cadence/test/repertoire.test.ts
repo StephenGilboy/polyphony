@@ -3,8 +3,9 @@
 // Cadence source file changes for this: the binding alone makes
 // Repertoire's reading Tools reachable, and its curation Tools stay behind
 // repertoire:curate, a Private Scope (D-345, B24).
-import { testToken } from "@polyphony/testkit/authority";
+import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { describe, expect, it } from "vitest";
+import { TEST_OWNER as REPERTOIRE_OWNER } from "../../motif-repertoire/test/fixtures/config.ts";
 import { connect, freshEnv, harness, logsOf, modernCall, post } from "./helpers.ts";
 
 /** Repertoire's reading Tools: each needs repertoire:read, a Public Scope. */
@@ -62,5 +63,23 @@ describe("security: given a Visitor's Grant with Repertoire's Public Scope", () 
       expect(await r.json(), name).toEqual({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Unknown tool" } });
       expect(records.find((x) => x["worker"] === "cadence"), name).toMatchObject({ outcome: "refused", motif: null, reason: "tools-call:unknown_tool" });
     }
+  });
+});
+
+// Cadence replaces the text of every Motif error (CAD-0002), so an import
+// refused as an error reached the Owner as "Invalid arguments." and no more.
+describe("given the Owner's Grant with repertoire:curate, and an import Repertoire refuses (REP-0020)", () => {
+  it("when it is called, then the client reads which Proposal, which field and what to do, in an answer that isn't an error", async () => {
+    const h = await harness(freshEnv(), { authority: testAuthority({ curator: { subject: REPERTOIRE_OWNER, scopes: "repertoire:curate" } }) });
+    const call = modernCall("repertoire.import", { proposals: ["{"] });
+    const { result: r, records } = await logsOf(async () => post(h, call.body, { ...call.headers, authorization: `Bearer ${testToken("curator")}` }));
+    const result = (await rpcOf(r))["result"] as { isError?: boolean; content: { text: string }[] };
+    expect(result.isError ?? false).toBe(false);
+    expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
+      imported: [],
+      refused: [{ proposal: 1, problems: [{ path: "$", rule: "malformed_json", fix: "Send the Proposal as valid JSON." }] }],
+      note: "Nothing was stored. Fix the refused Proposals, then import all of them again.",
+    });
+    expect(records.find((x) => x["worker"] === "cadence")).toMatchObject({ motif: "repertoire", tool: "repertoire.import", outcome: "ok" });
   });
 });
