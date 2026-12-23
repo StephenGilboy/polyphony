@@ -47,7 +47,7 @@ acceptance:
   - "fugue.page_list answers slug, title and date of each discoverable Page to a caller with fugue:read, at most 50 and whether there are more, leaves out the Page in Slot home, and answers an empty list and a fixed sentence saying so when there are none or no Page index was ever signed (FU-868)"
   - "Given a refused, lost or unreadable Page index, when fugue.page_list is called, then it answers unavailable, never an empty list"
   - "Given a new Page is published without the discoverable argument, then it is discoverable; and before that, the draft's answer and the preview said that publishing lists it and how to turn that off (D-413)"
-  - "the publish answer and fugue.pages each say whether a Page is discoverable, and a publish that moves Slot home says so when the Page that loses it joins the list"
+  - "the publish answer and fugue.pages each say whether a Page is discoverable; for a Page that is off, the publish answer and the argument's description say that anyone with its address can still read it; and a publish that moves Slot home says so when the Page that loses it joins the list"
   - "Given a Page index signed before this story, then every Page in it reads as discoverable"
   - "Given a Page turned off, when it gets a new version, a Slot moves, another Page is published or unpublished, or it is unpublished and published again without the argument, then it is still off, also in a Fugue that can read the mark but not set it"
   - "GET /.well-known/ai-catalog.json links Polyphony's MCP Server Card, in the format of the AI Catalog and Server Card extension current when the plan is written"
@@ -70,7 +70,7 @@ tasks:
   - "PR 1: the card, the repository placeholder and the rate limit's paths (Stephen merges)"
   - "PR 2: the catalog, /llms.txt without Pages, Link headers, production's route rows and the live checks (Stephen merges)"
   - "PR 3: the Page index reads and keeps the mark, for published and unpublished Pages, and nothing sets it"
-  - "PR 4: publish sets the mark, the draft, preview and publish answers and fugue.pages say it, and the runbooks for a rollback and a restore; not labelled merge-ready until PR 3 is live on production"
+  - "PR 4: publish sets the mark, the draft, preview and publish answers and fugue.pages say it, and the runbooks for a rollback and a restore (before a restore the Owner notes which Pages are off, and turning them off again is the first step after it); not labelled merge-ready until PR 3 is live on production"
   - "PR 5: fugue.page_list, its source kind, the chat's words and the Tool lists; not labelled merge-ready until PR 4 is live on production, and Stephen sees the titles it would list before its production approval"
   - "PR 6: the Pages section of /llms.txt, after OVT-0011's /pages routes"
 ---
@@ -83,7 +83,10 @@ SEP-2127 (MCP Server Cards) is Final on the Extensions Track, but the card's and
 
 Stephen decided on 2026-12-23 that Pages are discoverable by default (D-413). For the builders of PRs 3 to 5:
 - **The mark is only ever `false`.** An entry without it is discoverable, so losing it lists a Page. PR 3 keeps it on published and unpublished entries, and `MAX_PAGE_INDEX_BYTES` grows with both.
-- **The word is `discoverable`** in the signed index, the arguments and the answers. In Fugue "listed" already means "published", and an agent told to take a Page off the list could unpublish it.
+- **The word is `discoverable`** in the signed index, the arguments and the answers. In Fugue "listed" already means "published", and an agent told to take a Page off the list could unpublish it. PR 4 also rewords `fugue.unpublish_page`'s "Takes a Page off the list", for example "Unpublishes a Page: it can no longer be read".
+- **An unpublished Page's mark counts too.** `fugue.pages` doesn't show it, but a Fugue from before PR 3 refuses the index because of it. The rollback runbook says "once any Page has been turned off, unpublished ones included".
+- **The "nothing changed" shortcut** in `next_page_index` looks at the version and the Slots only. In PR 4 it looks at the mark too, or turning off a published Page would answer "unchanged" and leave it listed. Test it with the current version and the Slot left alone.
+- **Two more cases to test:** the draft's answer for a Page that was turned off and then unpublished, and a publish refused because `discoverable` is the text "false".
 
 ## Out of scope
 Listing Tools anywhere but `tools/list`. Submitting to registries (a follow-up once production is live).
