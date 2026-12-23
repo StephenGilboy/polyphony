@@ -163,7 +163,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 
 <!-- backlog-lint:end -->
 
-Beyond the table: every planned Cadence, Counterpoint and Fermata story is written (2026-12-07 gap review). CTR-0006 (release tagging for private repos) waits for OQ-06.
+Beyond the table: every planned Cadence, Counterpoint and Fermata story is written (2026-12-07 gap review). Release tagging for private repos became KIT-0005 (D-405).
 
 At most two implementers at once (AGENTS.md), so waves 2 to 4 run two stories at a time; the INFRA stories touch no Counterpoint paths, so they fill the second slot while the Counterpoint chain runs one at a time.
 
