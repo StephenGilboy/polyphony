@@ -13,6 +13,12 @@ export function outcomesUnder(pages: PagesConfig): (input: PanelOutcomeInput) =>
   };
 }
 
+/** A page source's Copy key at the public tier; null for arguments Counterpoint refuses. */
+export function sourceKey(kind: string, args: PanelArgs): string | null {
+  const key = copyKey(kind, args, "public");
+  return key.ok ? key.value : null;
+}
+
 /** The most Blocks a Page has (Counterpoint refuses more), and the most Copy keys Cadence takes. */
 const MAX_BLOCKS = 200;
 

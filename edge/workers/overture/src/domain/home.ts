@@ -18,7 +18,7 @@ export interface AssetRef {
   readonly integrity: string;
 }
 
-/** The page shell's stylesheets and scripts (D-261). */
+/** The page shell's stylesheets, scripts and icons (D-261). */
 export interface PageAssets {
   readonly tokens: AssetRef;
   readonly site: AssetRef;
@@ -26,6 +26,8 @@ export interface PageAssets {
   readonly page: AssetRef;
   /** The chat page's script (OVT-0006); only /chat loads it. */
   readonly chat: AssetRef;
+  /** The favicon's path (FU-927); no hash, since browsers don't check SRI on an icon. */
+  readonly icon: string;
 }
 
 export interface HomePage {

@@ -451,6 +451,13 @@ mod parity {
                 vec![t(r#"gate NEAR( "x"#)],
             ),
             (
+                "a question of more than eight words, with its close match",
+                "search_words",
+                vec![t(
+                    "What was learned about signing in after a server adds a permission?",
+                )],
+            ),
+            (
                 "search words that are only spaces",
                 "search_words",
                 vec![t("   ")],

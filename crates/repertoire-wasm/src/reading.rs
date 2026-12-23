@@ -7,9 +7,9 @@ use std::collections::BTreeSet;
 
 use repertoire_core::limits::MAX_RECORD_BYTES;
 use repertoire_core::{
-    Environment, IndexRow, Lookup, Record, RepertoireError, Rule, SearchMatch, SearchScope,
-    Synthetic, View, deployable, index_row as core_index_row, lookup as core_lookup, read_record,
-    render_lessons, render_library, search_scope as core_search_scope,
+    Environment, IndexRow, LessonSearch, Lookup, Record, RepertoireError, Rule, SearchMatch,
+    SearchScope, Synthetic, View, deployable, index_row as core_index_row, lookup as core_lookup,
+    read_record, render_lessons, render_library, search_scope as core_search_scope,
     search_words as core_search_words,
 };
 use schemars::JsonSchema;
@@ -172,7 +172,7 @@ pub enum FramedLookup {
     NotFound,
 }
 
-/// The MATCH string for a search's words.
+/// One MATCH string: what `duplicate_words` answers.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct SearchWordsAnswer {
     /// The FTS5 MATCH string, to bind as one parameter.
@@ -180,11 +180,9 @@ pub struct SearchWordsAnswer {
     pub match_string: SearchMatch,
 }
 
-pub(crate) fn search_words(words: &str) -> Result<SearchWordsAnswer, BindingError> {
+pub(crate) fn search_words(words: &str) -> Result<LessonSearch, BindingError> {
     fit("search_words", &[("words", words)])?;
-    core_search_words(words)
-        .map(|match_string| SearchWordsAnswer { match_string })
-        .map_err(|e| BindingError::refused("words", vec![e]))
+    core_search_words(words).map_err(|e| BindingError::refused("words", vec![e]))
 }
 
 pub(crate) fn index_row(stored: &str, env: &str) -> Result<IndexRow, BindingError> {

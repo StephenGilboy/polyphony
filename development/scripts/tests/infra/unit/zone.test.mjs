@@ -107,6 +107,10 @@ test("security: given a rule on the Home page's Markdown twin, /index.md (D-260)
   assert.deepEqual(assertZone(facts([rule(`http.request.uri.path eq "/index.html"`)])).findings, []);
 });
 
+test("security: given a rule on /robots.txt (FU-909), which could turn every crawler away, the check fails naming it", () => {
+  assert.equal(assertZone(facts([rule(`http.host eq "${HOST}" and http.request.uri.path eq "/robots.txt"`)])).findings.length, 1);
+});
+
 test("given a disabled rule, the check ignores it", () => {
   assert.deepEqual(assertZone(facts([rule("true", { enabled: false })])).findings, []);
 });

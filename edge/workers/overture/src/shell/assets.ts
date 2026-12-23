@@ -11,6 +11,7 @@ export const PAGE_ASSETS: PageAssets = {
   accent: ref("accent.js"),
   page: ref("page.js"),
   chat: ref("chat.js"),
+  icon: `${ASSET_MANIFEST.path}favicon.svg`,
 };
 
 /** Each asset's content type, by name; never from the assets binding's guess. */
@@ -20,4 +21,5 @@ export const ASSET_TYPES: Readonly<Record<string, string>> = {
   "accent.js": "text/javascript; charset=utf-8",
   "page.js": "text/javascript; charset=utf-8",
   "chat.js": "text/javascript; charset=utf-8",
+  "favicon.svg": "image/svg+xml",
 };
