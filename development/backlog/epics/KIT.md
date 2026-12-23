@@ -68,3 +68,49 @@ Non-blocking:
 5. KIT-0002 has each Motif state its environments with no default; KIT-0003 says which the kit states.
 
 Every non-blocking point is taken too. Added since round 1: Stephen's page picks, under phase 2, and FER-0013 and CAD-0014 as phase 2's dependencies.
+
+### Round 2 (plan): CHANGES (top tier, 2026-12-23)
+Reviewed cce1b595 on `main` d5cfd014, with FER-0013 and CAD-0014 as #509 has them and CTR-0011 as #503 has it.
+
+Round 1's findings 2 to 5 are answered. Finding 1 is half answered: a pull request that raises the version now waits for Stephen, but there are other ways to publish. All four findings below are in KIT-0005 and D-405. None changes the order of the stories, and KIT-0001 to KIT-0004 and KIT-0006 need nothing more.
+
+1. **The code that publishes isn't on the Owner's list.** KIT-0005's line covers "the kit's version file or its workflow". The workflow runs a script from `development/scripts/**`, and packing runs code in `edge/packages/motif-kit/**`. `OWNER_PATHS` (`development/scripts/lib/merge_lane.py:49`) matches neither. A PR that changes only that script (which file it reads the version from, or which tag it makes) would merge on `merge-ready`, and the next run would publish what Stephen never merged. The deploy already has a test for this: `scenario_every_repo_file_the_deploy_reaches_is_an_owner_path`. Also, `development/review/risk-paths.toml` must list exactly `OWNER_PATHS` (the review-map test compares them), and KIT-0005's `paths:` leaves it out, so its PR 1 can't pass the gate inside its own paths.
+   *Passes when:* the security line covers every repository file that decides the version, the tag or whether to publish, and every script run by the job that can write releases, held by a test like the deploy's; and `risk-paths.toml` is in `paths:`.
+
+2. **A changed workflow on a branch, a pushed tag or a direct call can publish, and nothing in the story stops it.** The line "any branch but main ... publishes nothing" is a check inside `motif-kit.yml`. A push runs the workflow files of the pushed branch, so a branch can carry a copy without the check, asking for `contents: write`. The repository's read-only default doesn't cap that; D-172 already counts on a branch workflow using its own token this way. Anyone with write access can also make the release or its tag through the API. The only ruleset is for `main` (`settings.json`; read live 2026-12-23), so no rule covers tags. A published name can never be used again, so a bad `motif-kit-v<version>` can't be put right.
+   *Passes when:* KIT-0005 has a control GitHub enforces, outside the workflow file, on who can create `motif-kit-v*`, in `settings.json` and its drift check. The likely one is a tag ruleset that restricts creations (GitHub's `creation` rule), with its bypass held only by a credential in a `main`-only environment, or by Stephen publishing the filled draft himself. The plan tries it first, and "No new secret" changes if it needs one. What remains must be written as an accepted risk in the threat model and D-405, for Stephen to accept by merging: while agents use his login (D-172's fallback), a direct call can still get past it. If no such control works, the whole gap is that accepted risk, and the drift check reports any `motif-kit-v*` release or tag whose version `main` never held.
+
+3. **What goes out may not be what he merged.** Only nightly, manual and pre-production runs are full checks, and they run on `main`'s tip. By then other PRs may have changed the kit, Counterpoint or the pipeline without his merge, and they would ship under the version he approved. "A run that stopped half way ... finishes the same release" has the same hole: a later run could add files from a newer commit to an older draft, or publish a draft someone else filled. And PR 1 adds the version file while PR 2 has "no version to publish", but the story doesn't say how the file says so. Any version in it has no release yet, so the workflow would publish it.
+   *Passes when:* the story ties a release to the content of the commit that set the version, and refuses if the kit would now pack differently (for example, the Owner's file holds the version and the tarball's SHA-256, which the build must match); a resumed run checks every file already in the draft against its own build and replaces or refuses what differs; and the version file has a stated "nothing to publish" value, with a test.
+
+4. **The check for a private Motif's name can't be written as it stands.** "Given a kit whose packed files name a private Motif ... the build fails" needs the names, and this repository is public, so they can't be in it. A failure that prints the name would also put it in a public log.
+   *Passes when:* the line rests on what does hold: the kit is packed from a clean checkout of public `main`, in a job given no secret and no private input, from the file list KIT-0003 pins, and is scanned for email addresses and machine paths. If names are checked too, they come from a repository variable, as the owner-name check's do (D-104), and a failure never prints the match.
+
+**Round 1's answers**
+- *1:* the version file is on the list before the workflow exists. Findings 1 to 3 are what is left.
+- *2:* right. The token is in `drift`, the publishing job never sees it, and the setting joins `settings.json` and its drift check in the same story.
+- *3:* right. The decided part holds only his message, and "no UI plugins" and the rest are under Proposed.
+- *4:* right. D-408 says it amends D-382, where a general kind's Motif, Tool and Scope come from, and that Counterpoint checks them at both points. FU-898 agrees.
+- *5:* right. KIT-0002 has no default and a security line for it; KIT-0003 says which environments the kit states, and why.
+
+**What was asked for**
+- *Private content:* the only input is this public repository, so the risk is the build machine and the names. Finding 4.
+- *An outside author on their own:* yes, by the plan. One package, a starter, no install script, no token, and a clean job that installs from the public address. The first two notes below would make the proof complete.
+- *The page picks:* they match the six recommended options on the board, which Stephen accepted on 2026-12-23 at 03:24 UTC. The look was not reviewed.
+- *Phase 2's dependencies:* consistent. FER-0013's plan leaves room for a kind whose page names fields from Fermata's own records and takes its code only on Fermata's page, as the epic says. CAD-0014 leaves the Motif page's Tools to their own story.
+
+Non-blocking:
+- The clean job runs only the starter's tests. Have it run `motif check` and `motif release` too: an author needs both, and a fault found after publishing costs a version.
+- KIT-0003's proof runs in the gate, and every gate step after fetch has no network. Its plan should say how npm gets the kit's registry packages there (fetched in the network step, then installed offline).
+- If the workflow starts from `workflow_run`, `github.ref` is always `main`, whatever branch the check ran on. Judge the run as `development/scripts/deploy/lib/full_check.py` does: event, branch, head repository and exact commit.
+- An immutable release can still be deleted, which breaks every install that uses it and burns its name. The runbook should say never to, and D-405 could say that this is the limit.
+- The epic dates the page picks 2026-12-22 (Chicago) and D-408 dates a decision from the same evening 2026-12-23 (UTC). Use one.
+- Phase 2's story should repeat that the signed-out page is the same for everyone (OVT-0015's line), so that a Visitor can't learn that an installed Motif exists.
+
+#### Not checked
+- That a tag ruleset stops a workflow's own token, and which bypass a personal repository allows: GitHub's REST docs list `creation`, tag targets and `DeployKey`, but its guide's list of who can bypass leaves deploy keys out. Not tried.
+- That a branch workflow can raise its token to `contents: write` here: from GitHub's docs and D-172, not tried.
+- What access `GH_SETTINGS_READ_TOKEN` really has. The drift check uses it for admin-only settings today.
+- npm 12's behaviour and the 2026-12-22 trial: taken from round 1 and the plan.
+- #503 and #509 are still in review, so what the epic says of them may change.
+- CI on this PR: red from `main`'s edge lockfile. Only the backlog lint was run here.
