@@ -17,7 +17,7 @@ By default it plans the run the way pull request CI does (D-362): `main`'s copy 
 
 Pull request CI and `main`'s check narrow the same way. The suites a targeted run skips next run in the nightly full run, and on the exact commit before production (D-363). Staging deploys on the push, so a break in one of them can be on staging until the nightly.
 
-If the `affected` suite says a suite or member reads an area that wouldn't select it, add the suite to that area's row in `AREAS` (`affected.py`), or give the read a reason in `ACCEPTED_READS`.
+If the `affected` suite says a suite or member reads an area that wouldn't select it, add the suite to that area's row in `AREAS` (`affected.py`), or give the read a reason in `ACCEPTED_READS`. If it names a line it can't follow, write the path in a way it can (`"$ROOT/development/..."`), or, for a message that only mentions the path, list it in `SUITE_MESSAGES` or `MEMBER_MESSAGES` (`tests/affected/cases.py`). It can't see a read through `git` or a copy of the whole repository, a bare path in `merge.test.sh`, a read in a script listed in `PATH_TABLES`, or a folder name held in a variable: put a suite that does that in its row yourself.
 
 It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`, `targeted`, `full`, or `partial` for `--only`/`--fast`):
 
