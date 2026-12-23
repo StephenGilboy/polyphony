@@ -44,8 +44,8 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 24 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
 | 25 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
 | 26 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
-| 27 | ANT-0006 The Owner's inbox Tools | round 4 | #517 | D-444 to D-446, FU-963 | nothing | d8ac9a8c |
-| 28 | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | round 3 | #517 | D-447, D-448 | ANT-0006; CTR-0011 for PR 2 | d8ac9a8c |
+| 27 | ANT-0006 **(coming off in #563)** The Owner's inbox Tools | round 4 | #517 | D-444 to D-446, FU-963 | nothing | cc4410ea |
+| 28 | ANT-0007 **(coming off in #563)** Retention, the daily purge and Antiphon's side of Forget me | round 3 | #517 | D-447, D-448 | ANT-0006; CTR-0011 for PR 2 | cc4410ea |
 | 29 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
