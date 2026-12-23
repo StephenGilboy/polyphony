@@ -1021,6 +1021,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/edge/bundle.mjs", "readdirSync(out)"): "a build it just made",
     ("development/scripts/edge/console-check.mjs", "readdirSync(dir)"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/edge/console-check.mjs", "readdirSync(top)"): "the edge-lint step, which always checks the whole of edge/",
+    ("development/scripts/edge/test-limit-check.mjs", "readdirSync(dir, { withFileTypes: true })"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(dir, { withFileTypes: true })"): "counts the Rust tests for the home page; any number will do",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(join(root, \"requirements/decisions\"))"): "counts the decisions for the home page; any number will do",
     ("development/scripts/environments/lib/parity.mjs", "readdirSync(dirs[m[1]])"): "whether a decision or follow-up exists; review-and-merge.sh refuses a change that loses one",
