@@ -143,7 +143,14 @@ function fakeStaging({ bad = null, mail = true } = {}) {
     const req = new Request(input, init);
     const url = new URL(req.url);
     seen.push({ url: req.url, headers: Object.fromEntries(req.headers) });
-    if (url.hostname === PROD) return json(bad === "production-takes-staging" ? 200 : 401, { error: "invalid_token" });
+    if (url.hostname === PROD) {
+      if (bad === "production-takes-staging") return json(200, { jsonrpc: "2.0", id: 1, result: { tools: [] } });
+      if (bad === "production-silent") throw new TypeError("fetch failed");
+      if (bad === "production-no-worker") return new Response("error code: 522", { status: 522 });
+      if (bad === "production-unavailable") return json(503, { error: "unavailable" });
+      if (bad === "production-never-read-it") return json(401, { error: "no_token" }, { "www-authenticate": "Bearer" });
+      return json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer error="invalid_token"' });
+    }
     if (url.hostname !== HOST) throw new TypeError("no such host");
     if (req.headers.get("cf-access-client-id") !== PAIR.CF_ACCESS_CLIENT_ID) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login" } });
     if (url.pathname === "/mcp") return cadence(req);
@@ -186,6 +193,10 @@ const CASES = [
   ["any-resource", "attack.audience"],
   ["bearer-session", "attack.audience"],
   ["production-takes-staging", "attack.audience"],
+  ["production-silent", "attack.audience"],
+  ["production-no-worker", "attack.audience"],
+  ["production-unavailable", "attack.audience"],
+  ["production-never-read-it", "attack.audience"],
   ["reuse-undetected", "attack.refresh-reuse"],
   ["retired-accepted", "attack.refresh-reuse"],
   ["cadence-honours-after-reuse", "attack.refresh-reuse"],
@@ -198,6 +209,20 @@ for (const [bad, id] of CASES) {
   });
 }
 
+test("security: given a run that may send mail but wasn't given production's host, attack.audience fails naming the variable and nothing else in the chain does (FU-640)", async () => {
+  const world = fakeStaging();
+  const { byId, results } = await attack(world, { production: false });
+  assert.equal(byId["attack.audience"].ok, false, byId["attack.audience"].detail);
+  assert.match(byId["attack.audience"].detail, /^needs production-host: .*POLYPHONY_PRODUCTION_HOST/);
+  for (const r of results) if (r.id !== "attack.audience") assert.equal(r.ok, true, `${r.id}: ${r.detail}`);
+  assert.ok(world.seen.every((s) => new URL(s.url).hostname === HOST), "only staging was asked");
+});
+
+test("security: given an honest production, attack.audience says production refused the token as invalid; given one that takes it, it says so", async () => {
+  assert.match((await attack(fakeStaging())).byId["attack.audience"].detail, /the staging token at production: 401 invalid_token/);
+  assert.match((await attack(fakeStaging({ bad: "production-takes-staging" }))).byId["attack.audience"].detail, /production ACCEPTED the staging token: 200/);
+});
+
 test("security: no detail repeats a link, cookie, code, token or a page's text, and every token the chain learns is registered as a secret first", async () => {
   for (const bad of [null, "reuse-undetected", "code-replayable"]) {
     const { results, secrets } = await attack(fakeStaging({ bad }));
@@ -206,9 +231,9 @@ test("security: no detail repeats a link, cookie, code, token or a page's text, 
   }
 });
 
-test("given a deploy's run (no Sign-in mail), every attack scenario is none deployed and nothing is sent", async () => {
+test("given a deploy's run (no Sign-in mail), every attack scenario is none deployed and nothing is sent, with production's host or without it", async () => {
   const world = fakeStaging();
-  const { results } = await attack(world, { signInMail: false });
+  const { results } = await attack(world, { signInMail: false, production: false });
   for (const r of results) assert.equal(r.detail, "none deployed", r.id);
   assert.equal(world.seen.length, 0);
 });
@@ -237,9 +262,9 @@ test("security: CI's Access pair goes only to staging; the production probe carr
   assert.ok(world.seen.some((s) => new URL(s.url).hostname === PROD), "production was probed");
 });
 
-test("every attack scenario is staging only and needs CI's Access pair", () => {
+test("every attack scenario is staging only and needs CI's Access pair; the audience check needs production's host too", () => {
   for (const s of scenarios) {
     assert.deepEqual(s.environments, ["staging"], s.id);
-    assert.deepEqual(s.needs, ["access"], s.id);
+    assert.deepEqual(s.needs, s.id === "attack.audience" ? ["access", "production-host"] : ["access"], s.id);
   }
 });
