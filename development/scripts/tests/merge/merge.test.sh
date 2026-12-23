@@ -1585,6 +1585,7 @@ security_given_a_second_fix_pr_for_one_follow_up_when_only_the_first_was_reviewe
 given_a_comment_opener_in_inline_code_when_a_review_quotes_it_then_the_lists_after_it_are_read() {
     late_branch inline_code 'docs/**' docs/x.md
     g reset -q --hard HEAD~1
+    # shellcheck disable=SC2016 # Markdown code marks, not shell
     printf '%s\n%s\n\n#### Late files\n- `docs/x.md`\n\n#### Not checked\n- how `<!--` is drawn\n- the second item\n' \
         "### Round 1: APPROVE (mid tier, 2026-12-20)" "The reader takes \`\` <!-- \`x\` \`\` for a comment." >>"$NOTES_REL"
     commit_all "docs(TST-0001): code review"
@@ -1600,6 +1601,7 @@ security_given_a_real_comment_beside_inline_code_when_it_hides_a_late_files_list
     late_branch real_comment 'docs/**' docs/x.md
     for opener in "See \`x\` <!-- note" "See \\\`<!-- note \`" "<!-- \`a\` note" "See <!-- \`-->\` <!-- note"; do
         g reset -q --hard HEAD~1
+        # shellcheck disable=SC2016 # Markdown code marks, not shell
         printf '%s\n%s\n\n#### Late files\n- `docs/x.md`\n-->\n\n#### Not checked\n- nothing\n' \
             "### Round 1: APPROVE (mid tier, 2026-12-07)" "$opener" >>"$NOTES_REL"
         commit_all "docs(TST-0001): code review"
