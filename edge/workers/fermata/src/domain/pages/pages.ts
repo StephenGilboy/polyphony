@@ -4,6 +4,8 @@
 // .panel, .field and .error-summary. No inline script or style. Forms are
 // native and labelled (D-123): an error shows a summary that takes focus
 // and names the field, and nothing typed is lost.
+import type { ClientIdentity } from "../oauth/client_identity.ts";
+import { deviceNote, sourceLine } from "./client_lines.ts";
 import { html, oauthPath, safeHref } from "./escape.ts";
 import { TURNSTILE_ACTION, TURNSTILE_FIELD, TURNSTILE_GRANTS_ACTION } from "../sign_in/turnstile.ts";
 
@@ -49,6 +51,8 @@ export interface ConsentPage extends Shell {
   readonly clientLabel: string;
   /** The host the client's redirect URI sends the person back to. */
   readonly redirectHost: string;
+  /** Where the app's name comes from, and whether access goes to this device (FER-0014). */
+  readonly identity: ClientIdentity;
   /** The Scopes that will actually be granted, as Counterpoint decided them. */
   readonly scopes: readonly string[];
   /** Where Approve and Deny post: the link's own path. */
@@ -174,11 +178,12 @@ export function renderConsent(m: ConsentPage): string {
     "Approve access",
     `<section class="panel" aria-labelledby="client">
 <h2 id="client">${html(m.clientLabel)}</h2>
+${sourceLine(m.identity.source)}
 <p>If you approve, you go back to <strong>${html(m.redirectHost)}</strong>, and this app can use:</p>
 <ul>
 ${scopes}
 </ul>
-${m.ownerCode === true ? "<p>This is private access. After you approve, you'll be asked for a code from your authenticator app.</p>\n" : ""}<p>Didn't start this? Choose Deny. Nothing is granted.</p>
+${m.ownerCode === true ? "<p>This is private access. After you approve, you'll be asked for a code from your authenticator app.</p>\n" : ""}${deviceNote(m.identity, "consent")}<p>Didn't start this? Choose Deny. Nothing is granted.</p>
 <form method="post" action="${html(action)}">
 <button class="button" type="submit" name="decision" value="approve">Approve</button>
 <button class="button" type="submit" name="decision" value="deny">Deny</button>

@@ -102,6 +102,8 @@ async function runChain(ctx, takeOptions) {
     { ok: /frame-ancestors 'none'/.test(csp), detail: /frame-ancestors 'none'/.test(csp) ? "frame-ancestors none" : "no frame-ancestors none" },
     { ok: /no-store/.test(consent.header("cache-control") ?? ""), detail: /no-store/.test(consent.header("cache-control") ?? "") ? "no-store" : "cacheable" },
     { ok: consent.body.includes("live-check.example.com"), detail: consent.body.includes("live-check.example.com") ? "redirect host shown" : "redirect host not shown" },
+    // The chain's client registers itself, so the page must say nobody checked its name (FER-0014).
+    { ok: consent.body.includes("chose its own name"), detail: consent.body.includes("chose its own name") ? "name said to be unchecked" : "name not said to be unchecked" },
     { ok: cross.status === 403 && cross.header("location") === null, detail: `approve from another origin ${cross.status}` },
   ]);
 
@@ -215,7 +217,7 @@ function step(name, key, title) {
 
 export const scenarios = Object.freeze([
   step("link-other-browser", "linkOtherBrowser", "Given a Sign-in link asked for in one browser, when another browser or one with no cookie opens it or approves, then it gets no consent screen and no code, and the link still works where it was asked for"),
-  step("consent-page", "consentPage", "Given the consent screen, then it can't be framed or stored, it shows the redirect host, and an approve from another origin is refused"),
+  step("consent-page", "consentPage", "Given the consent screen, then it can't be framed or stored, it shows the redirect host and says a self-registered client chose its own name, and an approve from another origin is refused"),
   step("mix-up-iss", "mixUpIss", "Given an approved authorization, when the browser goes back to the client, then the redirect carries the state and iss equal to Fermata's issuer (RFC 9207)"),
   step("code-misuse", "codeMisuse", "Given a code, when it is sent with the client's other registered redirect, with a wrong verifier, again after it was exchanged, or by another client, then each is refused with invalid_grant and no token"),
   step("audience", "audience", "Given a staging access token, when it is used at Cadence it works; when a refresh names another resource it is refused with invalid_target; the Grants page doesn't take it as a session; production's /mcp refuses it"),
