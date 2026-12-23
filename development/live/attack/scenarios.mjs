@@ -22,8 +22,10 @@
 // Budget: one Sign-in mail a run (with fermata.sign-in-replay's, two), only
 // on a nightly run. If no mail arrives (the hourly per-address limit, or a
 // dispatch soon after a nightly), every chain scenario passes with a WARNING
-// detail that says it didn't run; fermata.sign-in-replay, later in the same
-// run, still fails if mail is really broken.
+// detail that says it didn't run, except the audience one: it is the only
+// check that production refuses a staging token, so it fails and says
+// production wasn't asked (FU-640). fermata.sign-in-replay, later in the
+// same run, still fails if mail is really broken.
 import { LiveCheckError } from "../lib/scenario.mjs";
 import { REDIRECT_URI, askForSignInLink, fail, guarded, jsonOf, pass, registerClient, send } from "../fermata/scenarios.mjs";
 
@@ -153,9 +155,10 @@ async function runChain(ctx, takeOptions) {
   const prod = ctx.hosts?.production ?? null;
   if (prod !== null) {
     const probe = await ctx.http.request(`https://${prod}/mcp`, { method: "POST", headers: { ...JSON_TYPE, authorization: `Bearer ${t1}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) }).catch(() => null);
-    // Only Cadence's own refusal of the token counts (FU-640): an outage, a 5xx or a refusal before the token is read proves nothing.
+    // Only Cadence's own refusal of the token counts (FU-640): no answer, a 5xx or a refusal before the token is read proves nothing.
+    // Until FU-880, a production Fermata that can't read its store also gets this 401, so the check passes during that fault.
     const refused = probe !== null && refusedToken(probe);
-    const said = probe === null ? "production: no answer, so the staging token wasn't checked there" : refused ? "the staging token at production: 401 invalid_token" : probe.status < 400 ? `production ACCEPTED the staging token: ${probe.status}` : `the staging token at production: ${probe.status}, not Cadence's 401 invalid_token`;
+    const said = probe === null ? "production: no answer, so the staging token wasn't checked there" : refused ? "the staging token at production: 401 invalid_token" : probe.status >= 200 && probe.status < 300 ? `production ACCEPTED the staging token: ${probe.status}` : `the staging token at production: ${probe.status}, not Cadence's 401 invalid_token`;
     audience.push({ ok: refused, detail: said });
   }
   steps.audience = verdict(audience);
@@ -209,7 +212,7 @@ function step(name, key, title) {
     targets: (ctx) => (ctx.signInMail === true && ["fermata", "mail-capture", "motif-echo"].every((c) => ctx.components?.deployed?.includes(c)) ? ["fermata", "cadence"] : []),
     run: guarded(async (ctx) => {
       const c = await attackChain(ctx);
-      if (c.skipped !== undefined) return pass(`WARNING: not run: ${c.skipped}`);
+      if (c.skipped !== undefined) return key === "audience" ? fail(`production wasn't asked to refuse a staging token: ${c.skipped}`) : pass(`WARNING: not run: ${c.skipped}`);
       if (c.steps[key] !== undefined) return c.steps[key];
       return fail(`not reached: ${c.broke ?? "an earlier step stopped the chain"}`);
     }),
