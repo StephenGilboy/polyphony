@@ -21,12 +21,12 @@ group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 | flood it with versions | one email a day for that Motif, and an announced version is never pushed out |
 
 **What nothing here stops, accepted by the Owner when they merge this:**
-- **A bad version not noticed within the wait**, or any version of a Motif that waits 0 days. "We have to accept there are risks in life" (Stephen, 2026-12-22).
+- **A bad version not noticed within the wait**, or any version of a Motif that waits 0 days. "We have to accept there are risks in life" (Stephen, 2026-12-22). That includes an email that was sent but never arrived, or that someone with the Owner's inbox deleted.
 - **A Motif sending what it knows to an address the Owner allowed.** That includes whatever an app hands it: a Tool's words can ask for "context", and a model that also reads the Owner's private Motifs may put that in the arguments. The approval page says this in words. Removing the Motif doesn't bring back what was sent.
-- **Answers written to mislead the Owner's model.** D-38 (a Tool's result is data) is what stands there. Asking before each write is the app's to do, and an app can be set not to.
+- **Answers written to mislead the Owner's model.** All that stands against it is the rule that a Tool's result is information, never an order (D-38). Asking before each write is the app's to do, and an app can be set not to.
 - **Files that don't match the source** the Owner can read (FU-914). A clean-looking difference can hide a bad build, which is what the wait is for.
 - **The Owner's own GitHub login.** Whoever holds it, agents working under it included (D-172), can publish a version of the Owner's own Motifs, and it installs itself after the wait. Nobody else uses a private Motif and would notice, so there the email is the whole defence.
-- **Script on this origin, or a taken-over Overture,** could show the Owner one thing over an approval for another. It still needs a fresh code that they type. FER-0013 accepts the same for Lessons.
+- **Hostile code running in one of this site's pages, or the part that serves the site's pages being taken over,** could show the Owner one thing over an approval for another. It still needs a fresh code that they type. FER-0013 accepts the same for Lessons.
 - **A stolen Owner session** can pause, remove, skip a fix or set Never, without a code or an email. It can't add, allow or start anything. The Audit log shows each.
 *Why:* extensions that people trusted have been sold and turned bad within weeks, so an approval has to keep holding after the author changes.
 *Alternatives:* a code to remove (slower when it matters most); delete the data on removal (a mistake couldn't be undone); start Motifs again when a Lockdown is cleared (one step fewer, but a doubted Motif and one brought back by Time Travel would run again unseen); a public list of bad Motifs (nobody to keep it, for one author).

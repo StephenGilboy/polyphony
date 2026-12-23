@@ -32,7 +32,6 @@ acceptance:
   - "Given a removed Motif, when the Owner adds the same repository again, then it goes through the approval page like a new one"
   - "Given Fermata is restored from a copy, when the Owner opens Your Motifs, then every added Motif is paused, and the page says why"
   - "Given a Lockdown was cleared, when the Owner opens Your Motifs, then every added Motif is paused, and each can be started with a code"
-  - "Given a paused Motif, when the Owner starts it, then the page has said which newer versions were published meanwhile and that they won't install by themselves"
   - "Given a paused Motif with no record of why, then its row says 'Paused' and nothing more"
 security:
   - "Given a live Owner session and no code, when starting again is posted, then the Motif stays paused"
@@ -64,7 +63,7 @@ GET, POST /oauth/motifs/m/<id>/remove
 - This comes before any story that gives a Motif something to do, so the way out exists before the way in is used.
 - Runbook `incidents/outside-motif-turned-hostile.md`: pause, look at what it could reach and send, tell whoever that data belongs to, remove. Lockdown if more than one Motif is in doubt.
 
-- `restore.md` already says to press Lockdown straight after going back in place. It gains the reason (added Motifs pause) and a step: open Your Motifs and remove again what was removed since.
+- `restore.md` already says to press Lockdown straight after going back in place. It gains the reason (added Motifs pause) and a step: open Your Motifs and remove again what was removed since. Going back also undoes the Audit log, so the Owner first notes down the list on Your Motifs.
 
 ## Out of scope
 Deleting data and its undo (FU-918: there is no data until Motifs have storage). Going back a version (FER-0022).
