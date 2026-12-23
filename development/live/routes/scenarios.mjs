@@ -8,8 +8,10 @@
 //               production.sh selects without-need:access)
 // A row is "answered by its Worker" when the answer is below 500 and carries
 // a signal the Worker sets: a Worker's JSON reason or X-Content-Type-Options.
-// Status alone can't tell: a path no Worker owns answers 522 on staging, and
-// production's answer there hasn't been probed. An exact row production
+// Status alone can't tell: a path no route takes answers the origin's 522 on
+// both hosts. Overture's catch-all (D-425) leaves no such path, so paths
+// outside every named row must answer its 404, and each page must answer 200
+// with a query string too, which an exact route alone misses (FU-921). An exact row production
 // serves (a page or its twin) must answer 200 on both environments. A prefix
 // row is requested at its bare path. A Worker not deployed in the run's
 // environment reports "none deployed" (held Workers are held in both, and
@@ -24,6 +26,9 @@ export const ENVIRONMENTS = ["staging", "production"];
 
 /** Whether a row routes in env (a row without environments routes in both). */
 export const routesIn = (row, env) => !Array.isArray(row.environments) || row.environments.includes(env);
+
+/** The route table's catch-all, HOST/* (D-425): it has no path of its own to ask, so outsideScenarios covers it. */
+export const isCatchAll = (row) => row.path === "/" && row.match === "prefix";
 
 /** A path's slug: "/" is root; other characters than a-z0-9 become single hyphens. */
 export function slugOf(path) {
@@ -52,7 +57,7 @@ export function judge(row, res) {
 }
 
 /** The rows a run in env requests: staging's own and production's; production's own. */
-export const rowsFor = (table, env, component) => (table[component] ?? []).filter((r) => (env === "staging" ? routesIn(r, "staging") || routesIn(r, "production") : routesIn(r, "production")));
+export const rowsFor = (table, env, component) => (table[component] ?? []).filter((r) => !isCatchAll(r)).filter((r) => (env === "staging" ? routesIn(r, "staging") || routesIn(r, "production") : routesIn(r, "production")));
 
 /** One scenario per route-table row per environment. */
 export function routeScenarios(table) {
@@ -81,53 +86,69 @@ export function routeScenarios(table) {
   return out;
 }
 
-/** Whether any row env routes (any component) catches path: an exact row its path only, a prefix row (HOST<path>*) every path that starts with it. */
+/** Whether any named row env routes (any component) catches path: an exact row its path only, a prefix row (HOST<path>*) every path that starts with it. The catch-all isn't a named row. */
 export const caught = (table, env, path) =>
-  Object.values(table).some((rows) => rows.some((r) => routesIn(r, env) && (r.match === "exact" ? r.path === path : path.startsWith(r.path))));
+  Object.values(table).some((rows) => rows.some((r) => !isCatchAll(r) && routesIn(r, env) && (r.match === "exact" ? r.path === path : path.startsWith(r.path))));
 
-/** Paths just outside a component's exact rows in env that no row env routes catches. */
+/** Paths only the catch-all takes in env: each of the component's exact rows plus "x" or "/", and every row of the table env doesn't route. */
 export function outsidePaths(table, env, component) {
   const near = (table[component] ?? []).filter((r) => r.match === "exact" && routesIn(r, env)).flatMap((r) => (r.path === "/" ? ["/x"] : [`${r.path}x`, `${r.path}/`]));
-  return [...new Set(near)].filter((p) => !caught(table, env, p));
+  const elsewhere = Object.values(table).flat().filter((r) => !routesIn(r, env)).map((r) => r.path);
+  return [...new Set([...near, ...elsewhere])].filter((p) => !caught(table, env, p));
 }
 
-/** Judges answers to paths outside every row: each must carry no Worker's signal. */
+/** Judges answers to paths outside every named row: each must be the catch-all Worker's own 404 (D-425). */
 export function judgeOutside(answers) {
   const bad = [];
   const good = [];
   for (const { path, res } of answers) {
-    const signal = workerSignal(res);
-    if (signal !== null) bad.push(`${path} answered ${res.status} with ${signal}, but no row routes it`);
-    else good.push(`${path} answered ${res.status}`);
+    const at = `${path} answered ${res.status}`;
+    if (workerSignal(res) === null) bad.push(`${at} without a Worker's signal, not Overture's 404`);
+    else if (res.status !== 404) bad.push(`${at}, not Overture's 404`);
+    else good.push(at);
   }
-  return bad.length ? fail(bad.join("; ")) : pass(`no Worker answered: ${good.join("; ")}`);
+  return bad.length ? fail(bad.join("; ")) : pass(good.join("; "));
 }
 
-/** One scenario per environment per component with exact rows there: paths just outside them reach no Worker (FU-081, FU-481). */
+/** One scenario per environment for the component with the catch-all row: paths outside every named row answer its 404 (FU-081, FU-481, D-425). */
 export function outsideScenarios(table) {
-  const out = [];
-  for (const env of ENVIRONMENTS) {
-    const staging = env === "staging";
-    for (const component of Object.keys(table).sort()) {
-      const paths = outsidePaths(table, env, component);
-      if (paths.length === 0) continue;
-      out.push({
-        id: `routes.${env}-${component}-outside-exact`,
-        title: `Given ${env}, when paths just outside ${component}'s exact rows (each plus "x" or "/", none routed) are requested${staging ? " through Access" : " without credentials"}, then no Worker answers them`,
-        boundary: "B19",
-        environments: [env],
-        needs: staging ? ["access"] : [],
-        order: "last",
-        targets: (ctx) => (ctx.components.deployed.includes(component) ? [component] : []),
-        run: guarded(async (ctx) => {
-          const answers = [];
-          for (const path of paths) answers.push({ path, res: await ctx.http.request(ctx.url(path), staging ? { withAccess: true } : {}) });
-          return judgeOutside(answers);
-        }),
-      });
-    }
-  }
-  return out;
+  return ENVIRONMENTS.flatMap((env) =>
+    Object.keys(table).sort().filter((c) => table[c].some((r) => isCatchAll(r) && routesIn(r, env))).map((component) =>
+      pathsScenario(env, component, "outside-exact", `paths just outside ${component}'s exact rows (each plus "x" or "/") and rows ${env} doesn't route are requested`, `${component} answers each 404`, async (ask) => {
+        const answers = [];
+        for (const path of outsidePaths(table, env, component)) answers.push({ path, res: await ask(path) });
+        return judgeOutside(answers);
+      })));
+}
+
+/** What a shared link picks up: Facebook's click id, which an exact route alone would miss (FU-921). */
+const TRACKED = "?fbclid=live-check";
+
+/** One scenario per environment per component with pages there: every page production serves answers 200 with a query string too. */
+export function queryScenarios(table) {
+  return ENVIRONMENTS.flatMap((env) =>
+    Object.keys(table).sort().filter((c) => table[c].some(mustBe200)).map((component) =>
+      pathsScenario(env, component, "query", `each page production serves from ${component} is requested with a query string`, "each answers 200", async (ask) => {
+        const judged = [];
+        for (const row of table[component].filter(mustBe200)) judged.push(judge({ ...row, path: `${row.path}${TRACKED}` }, await ask(`${row.path}${TRACKED}`)));
+        const bad = judged.filter((j) => !j.ok);
+        return bad.length ? fail(bad.map((j) => j.detail).join("; ")) : pass(judged.map((j) => j.detail).join("; "));
+      })));
+}
+
+/** A scenario that asks several paths of one component in env, through Access on staging only. */
+function pathsScenario(env, component, name, when, then, run) {
+  const staging = env === "staging";
+  return {
+    id: `routes.${env}-${component}-${name}`,
+    title: `Given ${env}, when ${when}${staging ? " through Access" : " without credentials"}, then ${then}`,
+    boundary: "B19",
+    environments: [env],
+    needs: staging ? ["access"] : [],
+    order: "last",
+    targets: (ctx) => (ctx.components.deployed.includes(component) ? [component] : []),
+    run: guarded((ctx) => run((path) => ctx.http.request(ctx.url(path), staging ? { withAccess: true } : {}))),
+  };
 }
 
 /** One scenario per environment: a page shell file under /connect/assets/ answers 200 with Overture's signal (FU-481). */
