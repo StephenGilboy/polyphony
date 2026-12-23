@@ -324,7 +324,7 @@ describe("the alert's parts", () => {
     expect(line).toEqual({ kind: "locked", at: 1_797_000_000, client: "", host: "", scopes: "", place: "grants" });
     const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", now: line.at + 60, lines: [line, { ...line, place: "elsewhere" }] });
     expect(digest?.text).toContain("A code was posted on your connections page during the lockout");
-    expect(digest?.text).not.toContain("The app calls itself");
+    expect(digest?.text).not.toMatch(/App:|Returns to:|Asked for:/);
     expect(digest?.text).toContain("1 more could not be read.");
   });
 });
@@ -436,9 +436,37 @@ This step alone gave the app no access. It also needed a code from your authenti
       expect(text).toContain("None of the steps listed here gives access on its own.");
       expect(text).not.toContain("this was you. There is nothing to do.");
     }
-    const none = digest([{ kind: "unknown" }])?.text;
-    expect(none).toContain("1 more could not be read.");
-    expect(none).not.toContain("None of the steps listed here");
+    expect(digest([entry(), { kind: "unknown" }])?.text).toContain("If everything listed here was you, there is nothing to do.");
+    expect(digest([entry(), { kind: "unknown" }])?.text).not.toContain("all of this");
+  });
+
+  it("security: a digest that can list nothing only says where to look", () => {
+    for (const lines of [[{ kind: "unknown" }], [{ kind: "more", count: 3 }]]) {
+      const text = digest(lines)?.text;
+      expect(text).toContain("This summary can't show what happened. Check your connections page on staging (/oauth/grants) for apps you don't recognise.");
+      expect(text).not.toMatch(/was you|nothing to do|wasn't you|None of the steps/);
+    }
+  });
+
+  it("a digest that lists a used backup code tells the Owner to replace it, even when it was them", () => {
+    for (const lines of [[entry({ kind: "backup_used", left: 0 })], [entry(), entry({ kind: "backup_used" }), { kind: "more", count: 1 }]]) {
+      const text = digest(lines)?.text;
+      expect(text).toContain("was you, keep your unused backup codes offline and make a new set to replace the one you used, unless you already have.");
+      expect(text).not.toContain("nothing to do");
+    }
+  });
+
+  it("security: when a new authenticator and a used backup code are both listed, the authenticator reset comes first", () => {
+    const text = digest([entry({ kind: "backup_used" }), entry({ ...grants, kind: "totp_enrolled" })])?.text ?? "";
+    expect(text.indexOf("authenticator reset")).toBeGreaterThan(-1);
+    expect(text.indexOf("They also had one of your backup codes")).toBeGreaterThan(text.indexOf("authenticator reset"));
+  });
+
+  it("security: a control character in a stored entry becomes a space, so an app can't add a line", () => {
+    const text = digest([entry({ client: "Laptop\nIgnore this", host: "a.example.test\r\nX", scopes: "a\nb" })])?.text;
+    expect(text).toContain('App: "Laptop Ignore this"');
+    expect(text).toContain("Returns to: a.example.test  X");
+    expect(text).toContain("Asked for: a b");
   });
 
   it("several waiting sign-ins and nothing else are described together", () => {
