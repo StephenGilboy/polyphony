@@ -31,7 +31,7 @@ If the Worker is gone too, stop and ask before deploying: the deploy would make 
 
 Every night at 08:41 UTC, staging's `backup` Worker asks Fermata, Fugue, Repertoire and Tonic for a sealed copy of their data and puts each in the bucket `polyphony-backup-staging`, under `sets/<time>/<component>/`. A copy counts only once its signed `index.json` is there, which comes last. A component that fails is tried again after 75 seconds, as a set of its own.
 
-The Worker logs one `night_done` line, whose `count` is how many components were copied. Each problem is a `copy_problem` line of its own at error level, which the [Worker errors](alerts.md#worker-errors) alert emails. Its `reason` is `<component>:<what>`:
+The Worker logs one `night_done` line, whose `count` is how many components were copied. Each problem is a `copy_problem` line of its own at error level, which the [Worker errors](alerts.md#worker-errors) alert emails. Each is logged as it is found, so a later one never hides it. Its `reason` is `<component>:<what>`, or `all:<what>` for the night as a whole:
 
 | `reason` ends with | What it means | What to do |
 | --- | --- | --- |
@@ -41,6 +41,11 @@ The Worker logs one `night_done` line, whose `count` is how many components were
 | `<store>-shrank-sharply` | the copy is good, but the store lost over half its rows since the last one | find out why before the older copies go, 30 days on |
 | `<store>-is-empty-but-had-data-in...` | the store looks lost; no copy made since counts | don't deploy; start with the sections above |
 | `...-undeclared-key...`, `...-undeclared-table...` | the component stores something its declaration doesn't know | add it to its `src/shell/backup.ts` |
+| `all:the-bucket-could-not-be-read`, `all:the-backup-verifying-keys-cant` | tonight's copies were made but not checked, and nothing old was removed | one night of the first needs nothing; the second needs the deploy's `POLYPHONY_BACKUP_VERIFYING_KEYS` looked at (`bootstrap.md`, "The recovery keys") |
+| `<component>:copies-could-not-be-judged` | that component's copies couldn't be read back; nothing of its was removed | the same again the next night needs an agent |
+| `all:old-sets-could-not-be-removed` | tonight's copies are good, and sets past 30 days stay for now | the same again the next night: compare the bucket's lock with the 30 days (the bucket still deletes everything at 90) |
 | anything else | that component has no copy tonight | one night alone needs nothing; the same again the next night needs an agent |
+
+A line whose `outcome` is `error`, with only an error's class, means the Worker broke in a way no step expects: the problems before it were still logged, but there may be no `night_done`. It needs an agent. No line at all by 09:00 UTC means the night didn't run, and nothing tells you that yet (OPS-0005 PR 10).
 
 A failed night never removes an older copy of that component.
