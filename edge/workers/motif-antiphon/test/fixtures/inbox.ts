@@ -1,6 +1,6 @@
 // Messages in the inbox as the tests need them (ANT-0006 PR 3): sent through
-// the real pipeline, then given the records ANT-0004's Triage and PR 4's
-// Corrections will write, made by antiphon-core itself.
+// the real pipeline, then given the records ANT-0004's Triage will write
+// and antiphon.triage_set writes, made by antiphon-core itself.
 import { type ModelWire, correct, inEffect, triage } from "@polyphony/antiphon";
 import { copiesOf } from "../../src/domain/inbox.ts";
 import { AntiphonStore, type D1Database } from "../../src/shell/storage.ts";
@@ -58,12 +58,12 @@ export async function seed(s: Seed = {}): Promise<string> {
   if (s.drifted !== true && (record !== null || correction !== null)) {
     const now = inEffect(stored, record, correction);
     if (!now.ok) throw new Error(`in_effect: ${now.error.type}`);
-    await store().repairCopies(reference, { triage: record, correction }, copiesOf(now.value));
+    await store().repairCopies(reference, { triage: record, correction }, copiesOf(now.value), 0);
   }
   return reference;
 }
 
-/** Marks `subject` through `reference`, as PR 4's sender_set will. */
+/** Marks `subject` through `reference`, as antiphon.sender_set does, at a chosen minute. */
 export async function mark(subject: string, reference: string, value: "known" | "blocked", minute = 100): Promise<void> {
   await DB.prepare("INSERT INTO senders (subject, mark, reference, marked_minute) VALUES (?, ?, ?, ?)").bind(subject, value, reference, minute).run();
 }
