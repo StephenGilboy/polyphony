@@ -5,8 +5,22 @@
 // email sign-in (FER-0003: the form behind Turnstile, the Sign-in mail and
 // the link's consent screen), and exports the TokenAuthority entrypoint
 // Cadence binds to.
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { type BackupEntrypoint, copyReader, describeCopies } from "@polyphony/backup";
+import { backup } from "./shell/backup.ts";
 import { fermataApp } from "./shell/oauth/app.ts";
 import { emailSignIn } from "./shell/oauth/sign_in/email.ts";
 
 export default fermataApp(emailSignIn());
 export { TokenAuthority } from "./shell/oauth/authority.ts";
+
+/** Hands this Worker's sealed, signed copy of itself to the `backup` Worker, the only one that may bind it (OPS-0005). */
+export class Backup extends WorkerEntrypoint<Readonly<Record<string, unknown>>> implements BackupEntrypoint {
+  async describe() {
+    return describeCopies(backup);
+  }
+
+  async copy(set: string) {
+    return copyReader(backup, this.env, set);
+  }
+}

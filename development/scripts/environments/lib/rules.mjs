@@ -45,6 +45,7 @@ import {
   storageKey,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
+import { RECIPIENTS, VERIFYING_KEYS, parseRecipients, parseVerifyingKeys } from "../../backup/lib/recovery-keys.mjs";
 import { tonicFrameProblem } from "./tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, readFugueConfig } from "./fugue.mjs";
 import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite } from "./overture.mjs";
@@ -239,6 +240,13 @@ export const VAR_PLACEHOLDERS = {
   // protected names and the chat Subject, judged by Fugue's own loader with
   // owner.subject filled from POLYPHONY_OWNER_SUBJECT_ID (environments/lib/fugue.mjs).
   [FUGUE_CONFIG_PLACEHOLDER]: ["staging", "production"],
+  // The nightly copies (OPS-0005, D-396, D-397). Each data Worker's settings:
+  // the commit, the recovery keys' public halves (POLYPHONY_BACKUP_RECIPIENTS)
+  // and the identity of each store it binds, taken from its own filled
+  // bindings, so a copy can't name another store than the one it read. The
+  // `backup` Worker gets the public halves that check a copy.
+  "{{backup-settings}}": ["staging", "production"],
+  "{{backup-verifying-keys}}": ["staging", "production"],
 };
 
 /** Staging's chat sitekey: Cloudflare's always-passing test sitekey, as Fermata's staging (D-267). */
@@ -360,6 +368,9 @@ export function idPlaceholder(component, kind, env) {
 export function lifetimesProblem(raw) {
   return fermataLifetimesProblem(raw);
 }
+/** The entrypoint through which a data Worker hands over its sealed copy (OPS-0005). */
+export const BACKUP_ENTRYPOINT = "Backup";
+const COMMIT_RE = /^[0-9a-f]{40}$/;
 // What the deploy may fill an Access placeholder with: Access's team domain
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
 export const ACCESS_TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -492,8 +503,13 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
       }
       refs.push({ env, path: `${at}.${field}`, value: v });
     }
+    // A Worker's own copy of its data goes to the `backup` Worker alone, which binds nothing else (OPS-0005, D-396).
+    const isCopy = kind === "services" && component === "backup" && b.entrypoint === BACKUP_ENTRYPOINT;
+    if (kind === "services" && !isCopy && (component === "backup" || b.entrypoint === BACKUP_ENTRYPOINT)) {
+      f.add(`${at}.entrypoint`, "backup-entrypoint", `${component} binds ${b.service}'s ${JSON.stringify(b.entrypoint)}: only backup may bind a ${BACKUP_ENTRYPOINT} entrypoint, and it binds no other`);
+    }
     // Only Cadence may call a Motif (TON-0005, security line 3): any other Worker binding a motif-* Worker is refused, at every level.
-    if (kind === "services" && component !== "cadence" && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
+    if (kind === "services" && component !== "cadence" && !isCopy && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
       f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
     }
     // CAD-0006 (security 3): no Worker reaches another Worker's Durable Object, so nothing but Cadence's own code reaches its registry.
@@ -1186,6 +1202,16 @@ function fillVar(env, k, v, hosts, facts) {
     if (!limits.ok) return { ok: false, reason: `vars.${k}: ${v}: ${limits.reason}` };
     return { ok: true, value: JSON.stringify({ per_email: limits.value.perEmail }) };
   }
+  if (v === "{{backup-verifying-keys}}") {
+    if (typeof facts?.backupVerifyingKeys !== "string" || parseVerifyingKeys(facts.backupVerifyingKeys) === null) return { ok: false, reason: `vars.${k}: ${v} needs ${VERIFYING_KEYS}, from the bootstrap (D-397)` };
+    return { ok: true, value: facts.backupVerifyingKeys };
+  }
+  if (v === "{{backup-settings}}") {
+    const recipients = typeof facts?.backupRecipients === "string" ? parseRecipients(facts.backupRecipients) : null;
+    if (recipients === null) return { ok: false, reason: `vars.${k}: ${v} needs ${RECIPIENTS}, from the bootstrap (D-397)` };
+    if (!COMMIT_RE.test(String(facts.commit))) return { ok: false, reason: `vars.${k}: ${v} needs GITHUB_SHA, a full commit SHA` };
+    return { ok: true, value: JSON.stringify({ commit: facts.commit, recipients: recipients.map(({ id, recipient }) => ({ id, recipient })), resources: facts.boundResources }) };
+  }
   const access = facts?.access;
   if (v === "{{mail-capture-address}}") {
     if (!isCaptureAddress(access?.mailCaptureAddress, hosts?.staging?.host)) return { ok: false, reason: `vars.${k}: the fact for ${v} is missing or malformed` };
@@ -1250,6 +1276,12 @@ export function deployConfigFor(component, env, config, hosts, facts) {
   return r.ok ? r : { ok: false, reason: r.reasons[0] };
 }
 
+/** The identity of each store a level binds, by binding: a D1 or KV id, or a bucket's name. */
+function boundResources(level) {
+  const of = (kind, field) => (Array.isArray(level[kind]) ? level[kind] : []).filter(isObject).map((b) => [b.binding, b[field]]);
+  return Object.fromEntries([...of("d1_databases", "database_id"), ...of("kv_namespaces", "id"), ...of("r2_buckets", "bucket_name")]);
+}
+
 /** deployConfigFor naming every gap in the Worker (PLAT-0021): { ok: true, value } or { ok: false, reasons }. */
 export function deployConfigGaps(component, env, config, hosts, facts) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reasons: [`${env} is not deployed`] };
@@ -1264,11 +1296,6 @@ export function deployConfigGaps(component, env, config, hosts, facts) {
   delete top.env;
   const level = { ...config.env[env] };
   if (routes.ok && (routes.value.length > 0 || has(level, "routes"))) level.routes = routes.value;
-  if (isObject(level.vars)) {
-    const vars = fillVars(env, level.vars, hosts, facts);
-    if (vars.ok) level.vars = vars.value;
-    else reasons.push(...vars.reasons);
-  }
   for (const [kind, short] of Object.entries(ID_KINDS)) {
     if (!Array.isArray(level[kind])) continue;
     const filled = [];
@@ -1278,6 +1305,12 @@ export function deployConfigGaps(component, env, config, hosts, facts) {
       filled.push(id.ok ? id.value : b);
     }
     level[kind] = filled;
+  }
+  // After the ids, because {{backup-settings}} names each bound store by its own.
+  if (isObject(level.vars)) {
+    const vars = fillVars(env, level.vars, hosts, facts === undefined ? undefined : { ...facts, boundResources: boundResources(level) });
+    if (vars.ok) level.vars = vars.value;
+    else reasons.push(...vars.reasons);
   }
   if (Array.isArray(level.send_email)) {
     const sender = signInSender(env, hosts);

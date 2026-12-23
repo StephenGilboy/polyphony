@@ -82,7 +82,9 @@ export async function verifyIndex(bytes: Uint8Array, verifiers: readonly IndexVe
   if (typeof kid !== "string" || typeof payload !== "string") throw new BackupError("the index is malformed");
   const verifier = verifiers.find((v) => v.kid === kid && v.component === place.component);
   if (verifier === undefined) throw new BackupError("the index is signed by a key that isn't this component's");
-  if (!(await crypto.subtle.verify("Ed25519", verifier.key, signature, indexSigningInput(kid, payload) as BufferSource))) throw new BackupError("the index's signature is wrong");
+  // workerd throws for a signature of the wrong length; Node answers false.
+  const good = await crypto.subtle.verify("Ed25519", verifier.key, signature, indexSigningInput(kid, payload) as BufferSource).catch(() => false);
+  if (!good) throw new BackupError("the index's signature is wrong");
   const index = parseIndex(payload);
   for (const k of ["environment", "component", "set"] as const) if (index[k] !== place[k]) throw new BackupError(`the index is for another ${k}`);
   return index;

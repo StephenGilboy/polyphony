@@ -82,6 +82,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
             OWNER_SUBJECT_ID: "{{owner-subject-id}}",
             FERMATA_LIFETIMES: "{{fermata-lifetimes}}",
             FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}",
+            // What its nightly copy is sealed to and says about itself (OPS-0005).
+            BACKUP_SETTINGS: "{{backup-settings}}",
             // Staging's Turnstile is Cloudflare's public test pair (FER-0003 PR 3c, D-267); production's comes with its widget (FU-497).
             ...(env === "staging" ? { TURNSTILE_SITEKEY: TEST_SITEKEY, TURNSTILE_SECRET: TEST_SECRET } : {}),
             // The Sign-in mail's sender in every deployed env, and staging's capture address, filled by the deploy (FER-0003 PR 4b, D-269).

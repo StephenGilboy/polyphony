@@ -401,6 +401,31 @@ importers:
         specifier: 26.6.11
         version: 26.6.11
 
+  workers/backup:
+    dependencies:
+      '@polyphony/backup':
+        specifier: workspace:*
+        version: link:../../packages/backup
+      '@polyphony/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.3
+        version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      age-encryption:
+        specifier: 0.3.1
+        version: 0.3.1
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
   workers/cadence:
     dependencies:
       '@modelcontextprotocol/server':
@@ -437,6 +462,9 @@ importers:
       '@cloudflare/workers-oauth-provider':
         specifier: 1.4.2
         version: 1.4.2
+      '@polyphony/backup':
+        specifier: workspace:*
+        version: link:../../packages/backup
       '@polyphony/counterpoint':
         specifier: workspace:*
         version: link:../../packages/counterpoint
@@ -459,9 +487,6 @@ importers:
       '@polyphony/a11y-testkit':
         specifier: workspace:*
         version: link:../../packages/a11y-testkit
-      '@polyphony/backup':
-        specifier: workspace:*
-        version: link:../../packages/backup
       '@polyphony/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

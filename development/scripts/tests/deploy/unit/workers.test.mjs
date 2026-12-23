@@ -281,13 +281,13 @@ test("given Cadence and Motifs, every Motif deploys first, then the rest, each g
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo, Fugue, Repertoire and Tonic before Cadence; production deploys Fugue, Repertoire, Tonic, Fermata, Cadence and Overture in that order (CAD-0005, FUG-0011, REP-0010), never Echo (D-18) or the mail capture store (D-280)", () => {
+test("given the repo, staging deploys Echo, Fugue, Repertoire and Tonic before Cadence; production deploys Fugue, Repertoire, Tonic, Fermata, Cadence and Overture in that order (CAD-0005, FUG-0011, REP-0010), never Echo (D-18), the mail capture store (D-280) or, yet, the backups (OPS-0005)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
   for (const motif of ["motif-echo", "motif-fugue", "motif-repertoire", "motif-tonic"]) assert.ok(staging.indexOf(motif) >= 0 && staging.indexOf(motif) < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
   assert.deepEqual(production.components, ["motif-fugue", "motif-repertoire", "motif-tonic", "fermata", "cadence", "overture"]);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "mail-capture"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "backup", "mail-capture"]);
 });
 
 test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence, Echo and Tonic each get its key set", () => {
