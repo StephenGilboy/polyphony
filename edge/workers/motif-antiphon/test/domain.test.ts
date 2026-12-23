@@ -19,6 +19,9 @@ describe("the Tool manifest is built in the domain from code", () => {
       ["antiphon.inbox", "antiphon:read_private"],
       ["antiphon.message", "antiphon:read_private"],
       ["antiphon.senders", "antiphon:read_private"],
+      ["antiphon.triage_set", "antiphon:write"],
+      ["antiphon.state_set", "antiphon:write"],
+      ["antiphon.sender_set", "antiphon:write"],
       ["antiphon.vocabulary", "antiphon:read_private"],
       ["antiphon.vocabulary_set", "antiphon:write"],
     ]);
@@ -28,12 +31,18 @@ describe("the Tool manifest is built in the domain from code", () => {
   it("marks what only reads readOnly, what publishes destructive, and nothing openWorld (FU-882, D-446)", () => {
     const having = (hint: "readOnlyHint" | "destructiveHint") => m.tools.filter((t) => t.annotations?.[hint] === true).map((t) => t.name);
     expect(having("readOnlyHint")).toEqual(["antiphon.intake", "antiphon.my_messages", "antiphon.inbox", "antiphon.message", "antiphon.senders", "antiphon.vocabulary"]);
-    expect(having("destructiveHint")).toEqual(["antiphon.vocabulary_set"]);
+    expect(having("destructiveHint")).toEqual(["antiphon.sender_set", "antiphon.vocabulary_set"]);
     expect(m.tools.map((t) => t.annotations?.openWorldHint)).toEqual(m.tools.map(() => false));
   });
 
   it("says that antiphon.vocabulary_set publishes, at once, what anyone can read (D-446)", () => {
     expect(m.tools.find((t) => t.name === "antiphon.vocabulary_set")?.description).toMatch(/Publishes .* at once.*Anyone can read .* nothing private/);
+  });
+
+  it("says that a Blocked sender's Messages aren't kept, and that Spam is deleted after 30 days (D-444, D-448)", () => {
+    const says = (name: string) => m.tools.find((t) => t.name === name)?.description;
+    expect(says("antiphon.sender_set")).toMatch(/Blocked sender .* isn't kept/);
+    expect(says("antiphon.triage_set")).toMatch(/Spam is deleted after 30 days/);
   });
 
   it("gives no Tool an argument that names a Subject or a sender, and no public Tool one that names a Message reference", () => {
