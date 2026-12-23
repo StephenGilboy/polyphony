@@ -152,9 +152,9 @@ live = "development/live/attack/scenarios.mjs"
 id = "attack.audience"
 
 [[B4]]
-guard = "a Lockdown that can't be read refuses the token"
+guard = "a Lockdown that can't be read never lets a token through"
 test = "edge/workers/fermata/test/oauth/lockdown_authority.test.ts"
-name = "security: given Fermata can't read Lockdown, when a token is checked, then it is refused (fail closed)"
+name = "security: given Fermata can't read Lockdown, when a token is checked, then it answers unavailable, never a pass (fail closed)"
 
 [[B4]]
 guard = "Lockdown reads as off only when it is off"
