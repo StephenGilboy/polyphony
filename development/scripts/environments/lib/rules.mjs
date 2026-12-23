@@ -536,6 +536,7 @@ function checkRoutes(component, env, level, prefix, f) {
     return;
   }
   const got = [];
+  const want = routeTemplateFor(component, env);
   routes.forEach((r, i) => {
     const at = `${path}[${i}]`;
     if (!isObject(r)) {
@@ -557,12 +558,11 @@ function checkRoutes(component, env, level, prefix, f) {
         `${r.pattern} (zone ${r.zone_name}): hosts and zones are deploy config, never in the repo; write ${HOST_PLACEHOLDER}/<path> and ${ZONE_PLACEHOLDER} (D-104)`,
       );
     }
-    if (isWholeHost(r.pattern)) {
-      f.add(at, "whole-host-route", `${r.pattern} takes the whole host; nothing on the host but the route table's paths is Polyphony's (D-44)`);
+    if (isWholeHost(r.pattern) && !(want.ok && want.value.some((w) => w.pattern === r.pattern))) {
+      f.add(at, "whole-host-route", `${r.pattern} takes the whole host; only the route table's catch-all row may (D-425)`);
     }
     got.push(`${r.pattern} (zone ${r.zone_name})`);
   });
-  const want = routeTemplateFor(component, env);
   if (!want.ok) {
     f.add(path, "route-table", want.reason);
     return;

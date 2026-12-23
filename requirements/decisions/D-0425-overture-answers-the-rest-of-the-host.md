@@ -1,0 +1,13 @@
+---
+group: "2026-12-23 Shared links with a query string (FU-921)"
+---
+
+### D-425 Overture answers every request on the host that no other route takes [PROPOSED 2026-12-23; written by FU-921; amends D-44 (the table, and "accepted for the home page"), D-14, D-80, D-260, D-368 and D-369; D-44's prefix routes, matching and 404 rules stand]
+- **The row.** Overture gains `HOST/*` on staging and production. A more specific route still wins, so Cadence, Fermata and the mail capture store keep their paths; INFRA-0001's run tested these same prefix patterns beside a `HOST/*` route (its layout B).
+- **What it changes.** `/?fbclid=1` and `/terms?utm_source=x` answer the page instead of the origin's 522. A path nobody owns is Overture's 404, `Not found.`, instead of a 522.
+- **The other rows stay.** They no longer decide what reaches Overture, but the live checks ask each one, and the host keeps its pages if the catch-all goes. D-260's rule on adding rows stands.
+- **A row's environment is no longer a fence.** `/connect`, `/llms.txt` and `/.well-known/ai-catalog.json` reach Overture on production now, where it answers 404 because nothing serves them. A story that builds a page for staging first must keep it off production in Overture itself, by config. A live check on production asks every staging-only row for a 404.
+- **The whole host is Polyphony's, for now.** D-14 left the rest of the host to something else, and nothing else serves it (D-368). The zone check therefore passes a rule only if it is pinned to another host. A route beats a Custom Domain, so when something else is to serve the rest of the host, this row goes first, in the same change that hands over D-368's record.
+- **Cost and limits.** Each request to an unknown path is now one billed Worker request: $0.30 a million past the plan's 10 million a month (Cloudflare's pricing page, read 2026-12-23). It reads no binding. It has no rate limit, as `/` has none today. The one zone rate limiting rule stays on `/mcp` (D-365).
+*Why:* Facebook, newsletters and ads add parameters to a shared link, and D-44's answer ("links Polyphony publishes carry no query string") doesn't hold for links other people share. A route can't contain a query string, so only a pattern ending in `*` matches one, and for `/` that pattern is the whole host.
+*Alternatives:* a wildcard on each page (`/terms*`): can't fix `/`, the page most shared, and every new page needs it remembered. A redirect or rewrite rule that drops the query string: Polyphony owns no zone rule of that kind, the zone check exists to refuse them, the deploy token would need a new permission, and a redirect loses the parameters. Leave it: visitors from shared links keep meeting an error.
