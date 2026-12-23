@@ -56,6 +56,7 @@ FILES = {
     "development/backlog/followups.md": "# followups\n",
     "development/backlog/stories/X.md": "# story\n",
     "development/threat-model.md": "# threats\n",
+    "development/threat-proofs.toml": "# proofs\n",
     "development/runbooks/r.md": "# runbook\n",
     "development/scripts/affected.py": "# stands in for the rules\n",
     "development/scripts/lib/e.mjs": 'import { x } from "../../../edge/packages/q/src/env.ts";\n',
@@ -319,8 +320,8 @@ def given_only_crate_or_edge_source_changes_then_infra_shellcheck_and_the_suites
 
 def given_a_docs_only_change_then_no_rust_edge_infra_or_suites_work_runs(s: Path):
     root, base = repo(s)
-    say("Given", "a change to the requirements, a story and the threat model")
-    change(root, {"requirements/decisions.md": "# d2\n", "development/backlog/stories/X.md": "# s2\n", "development/threat-model.md": "# t2\n"})
+    say("Given", "a change to the requirements, a story, the threat model and its proofs")
+    change(root, {"requirements/decisions.md": "# d2\n", "development/backlog/stories/X.md": "# s2\n", "development/threat-model.md": "# t2\n", "development/threat-proofs.toml": "# p2\n"})
     p = plan(root, base)
     expect_affected(p, [], [])
     out = explain(p | {"crates": [], "edge": []})
