@@ -12,7 +12,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 - **No transcripts** (D-84). **Several Workers AI models are selectable; other providers are shown but disabled** with a pointer to connecting your own agent (D-85, answers OQ-02).
 - **Model output is built as text, never HTML** (D-86, D-38).
 - **The Grants page is Fermata's** (FER-0005); Overture links to it and lends it the stylesheet (D-87).
-- **Later, the chat hosts Motif UIs as an MCP Apps host** (D-89, OVT-0008), after the MUI epic.
+- **The chat doesn't host Motif UIs** (D-434 withdrew D-89 and OVT-0008). What a Motif shows on the website is a Panel, drawn by Overture (D-381).
 - TypeScript Worker, functional core in an imperative shell (D-24, D-30). No Rust crate; access decisions stay in Counterpoint, inside Cadence.
 
 ## Stories
@@ -26,7 +26,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0005 | Chat service: sessions, limits, cap and the Tool loop | Site | top | OVT-0003 |
 | OVT-0006 | Chat page: model picker, streaming, safe rendering | Site | top | OVT-0005 |
 | OVT-0007 | Overture on staging and production, with live checks | Site | top | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 |
-| OVT-0008 | Motif UIs in the chat, as an MCP Apps host | Site | top | OVT-0006 and the MUI epic (FU-085) |
+| OVT-0008 | Motif UIs in the chat, as an MCP Apps host (withdrawn, D-434) | Site | top | nothing: not built |
 | OVT-0010 | Composed pages: the spine, Panels for the Viewer, copies, notes and deadlines | Site | top | CTR-0009, CAD-0011, OVT-0006 |
 | OVT-0011 | The home page and /pages/ from Fugue Pages; the site copy leaves the deploy config | Site | top | OVT-0010, FUG-0014, FUG-0011 |
 | OVT-0012 | The status page, from cadence.motifs | Site | top | OVT-0010, CAD-0011, CAD-0008 |
@@ -47,11 +47,11 @@ Stephen: Overture owns all the UI; Motifs stay headless and agent-first; Pages a
 - **`/status`** reads `cadence.motifs` with the viewer's access (D-385, OVT-0012).
 - **Who a web viewer is** (D-386, decided by Stephen 2026-12-19): public on the web now; the Owner's own view next (OVT-0013).
 
-Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then OVT-0011 and OVT-0012 (OVT-0012 also after CAD-0008), then OVT-0013. FUG-0010 builds on OVT-0010. OVT-0011 waits on FUG-0011 (Fugue on staging and production), which has a long chain behind it (FUG-0008, FUG-0010, OVT-0008); if the site copy should leave the GitHub variable sooner, a narrower story that only deploys Fugue answering `fugue.page` could replace that dependency.
+Order: CTR-0009, then FUG-0014 and CAD-0011 (in parallel), then OVT-0010, then OVT-0011 and OVT-0012 (OVT-0012 also after CAD-0008), then OVT-0013. FUG-0010 builds on OVT-0010. OVT-0011 waits on FUG-0011 (Fugue on staging and production); if the site copy should leave the GitHub variable sooner, a narrower story that only deploys Fugue answering `fugue.page` could replace that dependency.
 
 ## New trust boundary
 
-**B11 Internet → Overture**: page requests, chat requests with a Turnstile token and session cookie, and the model's streamed output going back into a browser. Threats: cross-site requests, cost flooding, session theft or replay, oversized input, output that becomes active in the page. OVT-0005 adds B11 to `development/threat-model.md`; B5 (chat model ↔ Tools) gains `PublicChat` in OVT-0003. OVT-0008 adds a boundary for Motif UI content in the page.
+**B11 Internet → Overture**: page requests, chat requests with a Turnstile token and session cookie, and the model's streamed output going back into a browser. Threats: cross-site requests, cost flooding, session theft or replay, oversized input, output that becomes active in the page. OVT-0005 adds B11 to `development/threat-model.md`; B5 (chat model ↔ Tools) gains `PublicChat` in OVT-0003.
 
 ## Not in this epic
 

@@ -4,13 +4,13 @@ context: Site
 epic: FUG
 title: Overture's reading pages, feeds and robots.txt
 type: edge
-wave: null   # after FUG-0012, OVT-0007 and OVT-0008
+wave: null   # after FUG-0012 and OVT-0007
 branch: story/FUG-0010-reading-pages
 model_tier: top
 paths:
   - edge/workers/overture/**
   - infra/**
-depends_on: [FUG-0012, OVT-0007, OVT-0008, OVT-0010, CAD-0011]
+depends_on: [FUG-0012, OVT-0007, OVT-0010, CAD-0011]
 decisions: [D-381, D-382, D-384, D-14, D-80, D-83, D-86, D-88, D-111, D-113, D-116, D-117, D-119, D-120, D-121, D-123]
 blocked_by_oq: []
 acceptance:
