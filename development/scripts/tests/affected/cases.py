@@ -663,11 +663,49 @@ MEMBER_MESSAGES = {
     ("edge/packages/a11y-testkit/src/browser/preflight.ts", "run development/scripts/check.sh --only tools"),
     ("edge/packages/a11y-testkit/src/snapshot.ts", "SNAPSHOT_HELP = `development/backlog/stories/"),
 }
+# The same for lines a suite reaches that name an area.
+SUITE_MESSAGES = {
+    ("development/scripts/backup/lib/recovery-keys.mjs", 'WAY_OUT = "see development/runbooks/bootstrap.md'),
+    ("development/scripts/lib/workflow-policy.mjs", "wrangler is named in a workflow; it runs only through the guard"),
+    ("development/scripts/lib/workflow-policy.mjs", "run: may only call development/scripts/deploy/*.sh"),
+    ("development/scripts/merge-lane.sh", "watch main's check for the commits above"),
+    ("development/scripts/merge-lane.sh", "merging nothing until main is green"),
+    ("development/scripts/merge-lane.sh", '"title":"merge-lane lock"'),
+    ("development/scripts/numbers.sh", "the steward makes it once with make-ledger"),
+    # Not messages, but no read either: the list the shellcheck step checks,
+    # which a release plan runs, and a made-up change list.
+    ("development/scripts/check.sh", "git ls-files -- 'development/scripts/*.sh'"),
+    ("development/scripts/tests/review-map/review-map.test.sh", 'ml.comment("owner", "infra/x.tf'),
+}
+
+
+AREA_PATH = re.compile(r"(?<![\w-])(?:development|infra|\.github/workflows)/[\w.@+/-]*")
+
+
+def named_areas(a, ws, t: str) -> list[tuple[int, str, str]]:
+    """Lines of a file that name an area's path the walk doesn't take as a
+    read: (line number, line, path)."""
+    folders = "|".join(a.RELEASE_DIRS)
+    joined = re.compile(rf"""[\w)\]]\s*[,/]\s*["'](?:\.\./)*(?:(?:development/)?scripts/)?({folders})(?=["'/])""")
+    out = []
+    for n, line in enumerate((ws.reach.read_text(t) or "").split("\n"), 1):
+        if re.match(r"\s*(//|/?\*|#(?!!))", line):
+            continue
+        code = re.sub(r"\s(?://|#) .*", "", line)
+        paths = {m.group(0).rstrip("/.") for m in AREA_PATH.finditer(code)} | {f"development/scripts/{m.group(1)}" for m in joined.finditer(code)}
+        for p in sorted(paths):
+            if not (a.area_of(p) or a.area_of(p + "/x")) or (t, p) in a.ACCEPTED_READS or (t, p + "/") in a.ACCEPTED_READS:
+                continue
+            if not any(q == p or q.startswith(p + "/") for q in ws.reach.reads(t)):
+                out.append((n, line, p))
+    return out
 
 
 def drift(a, ws, messages=frozenset()) -> list[str]:
     """What reaches an area without being selected by a change to it."""
     out = []
+    unfollowed: dict[str, list[str]] = {}
+    lines: dict[str, list[tuple[int, str, str]]] = {}
     for x in sorted(ws.suites):
         # The suite, and what its folder holds beside other suites.
         d = a.SUITES + x.split("/")[0] + "/"
@@ -679,6 +717,19 @@ def drift(a, ws, messages=frozenset()) -> list[str]:
             hit = sorted(q for q in via if a.area_of(q) == name)
             if hit:
                 out.append(f"suite {x} reaches {hit[0]} (from {via[hit[0]]}), and a change to {name} files doesn't run it")
+        # Then what the walk can't follow: a line that names an area's path in
+        # some other way, or joins a release folder's name to a variable.
+        for t in sorted({*starts, *via}):
+            if not t.endswith(a.CODE) or a.member_of(t, ws) or a.area_of(t) or t in a.PATH_TABLES or t in a.FIXTURE_NAMES:
+                continue
+            if t not in lines:
+                lines[t] = named_areas(a, ws, t)
+            for n, line, p in lines[t]:
+                name = a.area_of(p) or a.area_of(p + "/x")
+                if x in a.AREAS[name].suites or x == a.DRIFT_SUITE or any(t == f and m in line for f, m in messages):
+                    continue
+                unfollowed.setdefault(f"{t}:{n} names a {name} file", []).append(x)
+    out += [f"{what} in a way affected.py can't follow, so a change there may not run {', '.join(xs)}" for what, xs in unfollowed.items()]
     # Members are selected by the same walk, so look apart for what it can't
     # follow: a line that names a top folder and gives no path the walk knows.
     top = re.compile(r"""(?:^|[^\w.-])(?:development|infra|\.github)(?=["'`/])""")
@@ -727,7 +778,7 @@ def security_given_a_suite_or_member_that_starts_to_read_an_area_that_would_not_
     a = load()
     say("Given", "this repository")
     ws = a.load_workspace(ROOT, None, with_reads=True)
-    if bad := drift(a, ws, MEMBER_MESSAGES):
+    if bad := drift(a, ws, MEMBER_MESSAGES | SUITE_MESSAGES):
         fail("\n      ".join(["add the suite to its area's row in affected.py, or give the read a reason there (ACCEPTED_READS):", *bad]))
     # Suites the walk doesn't find: they read an area as committed or through
     # git, so only this list keeps them in their rows.
@@ -737,11 +788,12 @@ def security_given_a_suite_or_member_that_starts_to_read_an_area_that_would_not_
     gone = [x for area in a.AREAS.values() for x in area.suites if x not in ws.suites]
     gone += [f for area in a.AREAS.values() for f in area.files if f not in ws.reach.files]
     gone += [f for f in (*a.PATH_TABLES, *a.RELEASE_READERS, *a.FIXTURE_NAMES) if f not in ws.reach.files]
-    gone += [f for pair in a.ACCEPTED_READS for f in pair if f not in ws.reach.files]
+    gone += [f for pair in a.ACCEPTED_READS for f in pair if not ws.reach.known(f.rstrip("/"))]
     gone += [m for m in a.WRANGLER_LISTERS if m.split(":", 1)[1] not in ws.edge]
+    gone += [f"{f}: {m}" for f, m in MEMBER_MESSAGES | SUITE_MESSAGES if m not in (ws.reach.read_text(f) or "")]
     if gone:
-        fail(f"affected.py names what isn't there any more: {gone}")
-    say("Then", "no suite outside an area's row reaches a file in it, every member's read can be followed, and the tables name only what exists")
+        fail(f"affected.py or this file names what isn't there any more: {gone}")
+    say("Then", "no suite outside an area's row reaches a file in it, every suite's and member's read can be followed, and the tables name only what exists")
     plants = {
         "a suite that reads a runbook": ({"development/scripts/tests/z/z.test.sh": 'cat "$ROOT/development/runbooks/r.md"\n'}, "suite z/z.test.sh reaches development/runbooks/r.md"),
         "a suite that reaches a release file through a script it runs": (

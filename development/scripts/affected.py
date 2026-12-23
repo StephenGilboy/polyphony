@@ -101,7 +101,10 @@ DOCS_FILES = (
 DEPENDENCY_FILES = ("Cargo.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", ".npmrc", ".pnpmfile.cjs")
 # These too keep a file out of the areas below, at any depth (infra/spikes
 # has its own lockfiles; the workspace suite looks for the version files).
-NEVER_IN_AREA = DEPENDENCY_FILES + (".terraform.lock.hcl", "package.json", ".nvmrc", ".tool-versions")
+NEVER_IN_AREA = DEPENDENCY_FILES + (
+    ".terraform.lock.hcl", "package.json", ".nvmrc", ".tool-versions", "pnpm-workspace.yaml",
+    "npm-shrinkwrap.json", "bun.lock", "bun.lockb", ".yarnrc", ".yarnrc.yml", ".cargo/config.toml",
+)
 # Docs a member's own tests read: a change to one checks that member (and its
 # dependents) and nothing else. The real-repo self-check in
 # tests/affected/cases.py fails if a member names one of the root docs and
@@ -193,7 +196,6 @@ WRANGLER_LISTERS = {
 # change to it running everything: its member and the release suites cover it.
 RELEASE_READERS = {
     "development/scripts/lib/workflow-policy.mjs": "its checks are the workflow-policy suite and the workflows step",
-    "development/scripts/lib/merge_reach.py": "its checks over this repository are merge/reach.test.sh",
     "development/scripts/lib/merge_rules.py": "a list of path patterns; it never opens the file",
     "development/scripts/lib/merge_lane.py": "a list of path patterns; it never opens the file",
 }
@@ -205,18 +207,21 @@ FIXTURE_NAMES = {f"{SUITES}merge/merge.test.sh": "names of files it writes in sc
 PATH_TABLES = {
     "development/scripts/affected.py": "this file: the classes and areas",
     "development/scripts/review-map.py": "which files a reviewer reads first",
-    "development/scripts/lib/merge_rules.py": "which paths a fix PR may change",
+    "development/scripts/lib/merge_reach.py": "where a deploy job starts; its run over this repository is merge/reach.test.sh",
     "development/scripts/lib/merge_lane.py": "which paths need the Owner",
     f"{SUITES}hygiene/hygiene-check.mjs": "which paths need an owner; its run over this repository is hygiene/repo.test.sh",
 }
 # Reads that select nothing, each (reader, file) pair with its reason: most go
-# through a step that runs whenever the file changes. Anything else the same
-# reader starts to read still counts.
+# through a step that runs whenever the file changes. A path that ends in "/"
+# is a use of the whole folder; a file named in it still counts, as does
+# anything else the same reader starts to read.
 ACCEPTED_READS = {
+    ("development/scripts/check.sh", "infra/spikes/"): "the fetch step, which always runs",
     ("development/scripts/check.sh", "development/scripts/infra/gate-infra.sh"): "the infra step, which a release plan runs",
     ("development/scripts/check.sh", "development/scripts/runbook-check.py"): "the backlog step, which always runs",
     ("development/scripts/lib/workflow-policy.mjs", "development/scripts/deploy/lib/config.mjs"): "the workflows step, which always runs",
     ("development/scripts/lib/workflow-policy.mjs", "development/scripts/deploy/require-full-check.sh"): "the workflows step, which always runs",
+    (f"{SUITES}infra/infra.test.sh", "development/scripts/"): "a copy for the infra step to run in; the scripts the step uses are named",
     (f"{SUITES}self-hosting/self-hosting.test.sh", "development/runbooks/bootstrap.md"): "a link it looks for in the guide; it doesn't open the runbook",
 }
 
@@ -241,7 +246,7 @@ class Workspace:
 
 def area_of(path: str) -> str | None:
     """The area a path outside the members lies in, or None."""
-    if path.rsplit("/", 1)[-1] in NEVER_IN_AREA:
+    if f"/{path}".endswith(tuple(f"/{x}" for x in NEVER_IN_AREA)):
         return None
     for name, a in AREAS.items():
         if path in a.files or path.startswith(a.prefixes):
@@ -338,8 +343,9 @@ def mentioned_paths(text: str, file_dir: str, member_root: str | None) -> tuple[
 
 
 # Neighbouring string arguments, as in join(repo, "development", "scripts",
-# "deploy", f). An argument that isn't a plain string ends the run.
-PIECES = re.compile(r"""(?:["'][\w.@+/-]+["']\s*,\s*)*["'][\w.@+/-]+["']""")
+# "deploy", f), or Python's root / "development" / "scripts". An argument that
+# isn't a plain string ends the run.
+PIECES = re.compile(r"""(?:["'][\w.@+/-]+["']\s*[,/]\s*)*["'][\w.@+/-]+["']""")
 PIECE = re.compile(r"""["']([\w.@+/-]+)["']""")
 REPO_TOPS = ("development", "infra", ".github")
 
@@ -355,7 +361,7 @@ def built_paths(text: str, known) -> set[tuple[str, int]]:
         for i, part in enumerate(parts):
             # "../development/x" after a folder's variable: from the repo root.
             up = re.sub(r"^(?:\.\./)+", "", part)
-            if up != part and (up.startswith("development/") or known(up)):
+            if up != part and (up.startswith("development/") or known(up.rstrip("/"))):
                 part = parts[i] = up
             if part.split("/")[0] not in REPO_TOPS:
                 continue
@@ -368,6 +374,36 @@ def built_paths(text: str, known) -> set[tuple[str, int]]:
     return out
 
 
+# A path after a variable in a template literal: `${root}/development/x`.
+TEMPLATE = re.compile(r"\$\{[\w.]+\}/((?:development|infra|\.github)/[\w.@+/-]*[\w@+-])")
+
+# Shell: NAME=value, a script's own folder, $(cd <path> && pwd), and a
+# variable with a path after it, the quote closed before the path or not.
+ASSIGN = re.compile(r"^\s*(?:(?:export|local|readonly)\s+)?(\w+)=(.+)$", re.M)
+OWN_DIR = re.compile(r"""\$\(dirname "?\$\{?(?:BASH_SOURCE(?:\[0\])?|0)\}?"?\)""")
+CD_PWD = re.compile(r"""^"?\$\(cd (?:-- )?(.+?) (?:>/dev/null )?&& pwd(?: -P)?\)"?""")
+VALUE = re.compile(r"^(@HERE@|@TOP@|\$\{?(\w+)\}?)((?:/[\w.@+-]+)*)/?(?:\s*[;#].*)?$")
+SHELL_PATH = re.compile(r"""\$\{?(\w+)\}?"?((?:/[\w.@+-]+)+)""")
+
+
+def shell_value(raw: str, here: str, names: dict[str, str]) -> str | None:
+    """The repo path a shell value gives ("" is the root), or None."""
+    raw = raw.strip()
+    if m := CD_PWD.match(raw):
+        raw = m.group(1)
+    raw = OWN_DIR.sub("@HERE@", raw).replace("$(git rev-parse --show-toplevel)", "@TOP@").replace('"', "")
+    m = VALUE.match(raw)
+    if not m:
+        return None
+    base = {"@HERE@": here, "@TOP@": ""}.get(m.group(1), names.get(m.group(2) or ""))
+    return None if base is None else repo_path(base, m.group(3))
+
+
+def repo_path(base: str, rest: str) -> str | None:
+    p = posixpath.normpath(posixpath.join(base or ".", rest.lstrip("/") or "."))
+    return None if p.startswith("..") else "" if p == "." else p
+
+
 # Files that act on the paths they name. Prose, data and workflows only
 # mention them (every workflow is judged by the always-run workflows step).
 CODE = (".sh", ".py", ".mjs", ".cjs", ".js", ".ts", ".mts", ".cts", ".tsx", ".rs")
@@ -377,8 +413,10 @@ HERE_REL = re.compile(r"\$\{?HERE\}?/([\w.@+/-]*[\w@+-])")
 class Reach:
     """What a file reads, followed through the files it reads: quoted relative
     paths, paths after the repo root's or $HERE's variable, and paths built
-    from strings (built_paths). A relative path to a folder is a root to join
-    onto, not a read; a built path to a folder reads everything in it."""
+    from strings (built_paths); in shell, also paths after any variable set
+    from the root or the script's own folder, in the file or in a helper
+    beside it. A relative path to a folder is a root to join onto, not a read,
+    unless the folder is in an area; any other folder reads what is in it."""
 
     def __init__(self, ws: Workspace, tracked: list[str], read_text, extra=()):
         self.ws, self.read_text = ws, read_text
@@ -404,14 +442,56 @@ class Reach:
                 _, sure = mentioned_paths(text, here, member_root(owner, self.ws) if owner else None)
                 sure |= {posixpath.normpath(posixpath.join(here, m.group(1))) for m in HERE_REL.finditer(text)}
                 out |= sure & self.files
+                out |= {q for p in sure if p in self.under and area_of(p + "/x") for q in self.within(path, p)}
+                if path.endswith(".sh"):
+                    # A folder of packages is listed or entered; what runs in
+                    # it is the package's own step.
+                    out |= {q for p in self.shell_paths(path, text) for q in self.within(path, p) if q == p or not member_of(q, self.ws)}
+                else:
+                    out |= {q for m in TEMPLATE.finditer(text) for q in self.within(path, m.group(1))}
                 for p, _ in built_paths(text, self.known):
                     # A top folder's name alone is a word in a script ("infra"
                     # is a story type), but a path cut short in a member.
                     if "/" not in p and not owner:
                         continue
-                    out |= {p} if p in self.files else set(self.under.get(p, ()))
+                    out |= set(self.within(path, p))
             self.memo[path] = frozenset(q for q in out if q != path and (path, q) not in ACCEPTED_READS)
         return self.memo[path]
+
+    def within(self, reader: str, p: str) -> list[str]:
+        """The file p, or every file in the folder p if the reader's use of
+        the folder isn't an accepted one."""
+        if p in self.files:
+            return [p]
+        return [] if (reader, p + "/") in ACCEPTED_READS else self.under.get(p, [])
+
+    def shell_names(self, path: str) -> dict[str, str]:
+        """A shell file's variables that hold a repo path, with those of the
+        helpers beside it (a suite sources its folder's lib.sh)."""
+        here = posixpath.dirname(path)
+        names = {"ROOT": "", "REPO": ""}
+        beside = [t for t in self.under.get(here, ()) if posixpath.dirname(t) == here and t.endswith(".sh") and not t.endswith(".test.sh")]
+        for t in [*(t for t in beside if t != path), path]:
+            for m in ASSIGN.finditer(self.read_text(t) or ""):
+                if (v := shell_value(m.group(2), here, names)) is not None:
+                    names[m.group(1)] = v
+        return names
+
+    def shell_paths(self, path: str, text: str) -> set[str]:
+        """The repo paths a shell file gives after a variable. Setting a
+        variable to a folder isn't a read; using it is."""
+        names, here = self.shell_names(path), posixpath.dirname(path)
+        out = set()
+        for line in text.split("\n"):
+            if line.lstrip().startswith("#"):
+                continue
+            a = ASSIGN.match(line)
+            sets = a is not None and shell_value(a.group(2), here, names) is not None
+            for m in SHELL_PATH.finditer(line):
+                p = repo_path(names[m.group(1)], m.group(2)) if m.group(1) in names else None
+                if p and (p in self.files or not sets):
+                    out.add(p)
+        return out
 
     def followed(self, starts) -> dict[str, str]:
         """Every file reached from these, with the file that names it."""
