@@ -174,7 +174,7 @@ REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MO
 **Your first Lesson**, in Claude Code (claude.ai shows no form, so `repertoire.approve` refuses there):
 
 1. `repertoire.import` one real Lesson, with a Theme and a Source label from your config. It answers a reference (`P-` and ten characters), and nothing is published.
-2. `repertoire.approve` that reference. Read the exact text in the form, then set every field yourself: Publish to Yes, and "Who may read" to "Public". This publishes it to the internet.
+2. Ask for `repertoire.proposal` with that reference and read the exact text in its own answer: Claude Code shows only the first three lines of a form. Then `repertoire.approve` it, one Proposal at a time, and set every field yourself: Publish to Yes, and "Who may read" to "Public". This publishes it to the internet.
 3. In a private browser window, ask the public chat about it. It shows "Searched <your name>'s lessons" or "Read a lesson", and answers from the Lesson.
 
 If a text turns out to be wrong or too private, `repertoire.withdraw` it at once.
