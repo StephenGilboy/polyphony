@@ -336,7 +336,7 @@ describe("given wrong codes on the connections page entered the lockout", () => 
   it("at its code step, then the mail says what the emailed link alone already showed, and not that nothing was shown", () => {
     const text = textOf(denied);
     expect(text).toContain("to see everyone's connections");
-    expect(text).toContain("They could see your own connections and end them, but not see anyone else's.");
+    expect(text).toContain("This sign-in could see your own connections and end them, but not see anyone else's.");
     expect(text).not.toMatch(/Nothing was shown|connections are unchanged|lockdown\.sh/);
   });
 

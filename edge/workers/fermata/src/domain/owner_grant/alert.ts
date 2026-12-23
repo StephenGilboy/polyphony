@@ -234,8 +234,8 @@ function enrolledMail(to: string, from: string, site: string, f: AlertFacts): Si
 
 const WRONG_CODES_END = "The wrong codes themselves changed nothing. Another lockout within the hour goes in the digest, not a new email.";
 
-/** A lockout at the code step: the emailed link alone already shows the Owner's own Grants and can end them. */
-const CODE_STEP_CLOSING = `If this wasn't you, someone can read your email and is guessing codes. They could see your own connections and end them, but not see anyone else's. ${WRONG_CODES_END}`;
+/** A lockout at the code step: the emailed link alone already shows the Owner's own Grants and can end them. It speaks for this sign-in only, because the lockout counts an hour of codes and an earlier session may have got further. */
+const CODE_STEP_CLOSING = `If this wasn't you, someone can read your email and is guessing codes. This sign-in could see your own connections and end them, but not see anyone else's. ${WRONG_CODES_END}`;
 
 /** A lockout past the code step: that session had everyone's Grants, and the page's Lockdown refuses codes until the lockout ends. */
 const PAST_CODE_STEP_CLOSING = `If this wasn't you, someone is using a sign-in where a right code was already entered. They could see everyone's connections and end them. Turn Lockdown on from the terminal (lockdown.sh), because the page takes no codes during the lock. Then change your email password and sign out its other devices. ${WRONG_CODES_END}`;
