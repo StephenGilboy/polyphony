@@ -24,7 +24,7 @@ paths:
   - development/scripts/tests/infra/**
   - development/scripts/tests/live/**
   - development/live/**
-  - development/runbooks/**
+  - development/runbooks/deploy.md
   - edge/workers/motif-fugue/**
   - edge/packages/fugue/**
   - crates/fugue-core/**
