@@ -769,10 +769,23 @@ given_a_first_pr_reviewed_under_its_github_number_when_the_next_listed_pr_is_jud
     then_ "PR 1 is taken"
     expect_refused 'PR 1 of the plan already landed'
     g reset -q --hard HEAD~1
-    late_verdict "### Round 1 (PR 2 of 2): APPROVE (mid tier, 2026-12-08)" ""
+    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
     given "the plan's second PR"
     dry
     then_ "it passes"
+    expect_rc 0
+
+    g checkout -q main
+    replace_in "$NOTES_REL" "(PR 550)" "(PR 1 of 2)"
+    commit_all "docs(TST-0001): a label"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g reset -q --hard HEAD~1
+    g merge -q --no-edit main
+    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+    given "a first PR that landed as PR 1 of 2"
+    dry
+    then_ "that names PR 1 alone, so PR 2 still passes"
     expect_rc 0
 }
 
@@ -849,7 +862,7 @@ security_given_a_number_check_that_fails_silently_when_a_pr_is_judged_then_it_is
     put requirements/decisions/D-0900-demo.md "a decision"
     commit_all "docs(TST-0001): a decision"
     mkdir -p "$WD/scripts"
-    cp -r "$SCRIPTS/." "$WD/scripts/"
+    cp -R "$SCRIPTS/." "$WD/scripts/"
     printf '#!/usr/bin/env bash\nexit 1\n' >"$WD/scripts/numbers.sh"
     local MERGE="$WD/scripts/review-and-merge.sh"
     given "a new number, and a ledger check that exits 1 and says nothing"
