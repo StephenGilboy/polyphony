@@ -52,22 +52,32 @@ mod support {
         stored_by(Sender::Verified(subject()), "A talk, please.")
     }
 
-    /// A Stored triage record at `priority` with the Tag `fits`.
+    /// A Known sender's Stored triage record at `priority` with the Tag `fits`.
     pub fn triaged(stored: &StoredMessage, priority: &str, spam: bool) -> StoredTriage {
+        let known = Facts::Verified {
+            standing: Standing::Known,
+        };
+        triaged_as(stored, known, priority, spam)
+    }
+
+    /// The same record for a sender with `facts`, whose cap it holds.
+    pub fn triaged_as(
+        stored: &StoredMessage,
+        facts: Facts,
+        priority: &str,
+        spam: bool,
+    ) -> StoredTriage {
         let triage = check_suggestion(
             &vocabulary(),
             &json!({"category": "question", "tags": ["fits"], "priority": priority, "spam": spam,
                     "summary": "A request for a talk"})
             .to_string(),
         );
-        let known = Facts::Verified {
-            standing: Standing::Known,
-        };
         store_triage(
             stored,
             &triage,
             &HintResult::default(),
-            known,
+            facts,
             &PolicyConfig::default(),
         )
         .unwrap()
@@ -160,13 +170,34 @@ mod acceptance {
 
     #[test]
     fn given_every_priority_then_the_owner_may_set_it_and_no_cap_applies() {
-        let first_time = stored();
         let chat =
             Sender::Chat(ChatSession::try_from(format!("{}A", "c".repeat(42)).as_str()).unwrap());
-        for s in [first_time, stored_by(chat, "Hello")] {
+        let chat = (stored_by(chat, "Hello"), Facts::Chat);
+        let verified = [
+            Standing::FirstTime,
+            Standing::Recognised,
+            Standing::Blocked,
+            Standing::Known,
+        ]
+        .map(|standing| (stored(), Facts::Verified { standing }));
+        for (s, facts) in verified.into_iter().chain([chat]) {
+            let records = [
+                None,
+                Some(triaged_as(&s, facts, "urgent", false)),
+                Some(triaged_as(&s, facts, "low", true)),
+            ];
             for priority in Priority::ALL {
                 let (c, _) = change(&s, None, json!({"priority": priority.as_str()}));
-                assert_eq!(in_effect(&s, None, Some(&c)).priority.value, priority);
+                for t in &records {
+                    assert_eq!(
+                        in_effect(&s, t.as_ref(), Some(&c)).priority,
+                        Effective {
+                            value: priority,
+                            by: SetBy::Owner
+                        },
+                        "{facts:?}"
+                    );
+                }
             }
         }
     }

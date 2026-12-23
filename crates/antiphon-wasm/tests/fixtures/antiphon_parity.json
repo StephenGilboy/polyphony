@@ -687,6 +687,15 @@
     },
     {
       "args": [
+        "none",
+        false
+      ],
+      "entry": "standing",
+      "envelope": "{\"ok\":true,\"value\":\"first_time\"}",
+      "name": "standing first time"
+    },
+    {
+      "args": [
         "vip",
         true
       ],
@@ -744,5 +753,5 @@
       "name": "oversized unknown entry"
     }
   ],
-  "count": 70
+  "count": 71
 }
