@@ -2,7 +2,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CELL_BYTES, type D1Part, READ_BYTES, SCHEMA_SQL, type SchemaRow, planDump, planRestore, quoteName, readD1, tableRows, TooLarge, WARN_BYTES } from "../src/index.ts";
+import { CELL_BYTES, COLUMNS_SQL, type ColumnRow, type D1Part, READ_BYTES, SCHEMA_SQL, type SchemaRow, planDump, planRestore, quoteName, readD1, tableRows, TooLarge, WARN_BYTES } from "../src/index.ts";
 import { type Db, WITH_D1, d1Of, databases, dump, fermata, fugue, repertoire, restore, rows, without } from "./fixtures/world.ts";
 
 const SUBJECT = "s".repeat(43);
@@ -190,50 +190,64 @@ describe("Given a database that isn't what the declaration says", () => {
     await expect(readD1(d1Of(fugue), racing)).rejects.toThrow(/changed during the copy/);
   });
 
-  it("when it is too large to read safely, then it fails before reading a row, and well before that it says so", async () => {
-    const { db } = await seeded(repertoire);
-    let batches = 0;
-    const sized = (size: number) => ({
-      prepare: (sql: string) => {
-        const s = db.prepare(sql);
-        return Object.assign(s, { all: async () => ({ results: await rows(db, sql), meta: { size_after: size } }) });
-      },
-      batch: (s: unknown[]) => { batches += 1; return db.batch(s); },
+  /** `db`, whose measure is `answer`; it counts the batches that read rows. */
+  const measuring = (db: Db, answer: unknown) => {
+    const seen = { batches: 0 };
+    return Object.assign(seen, {
+      prepare: (sql: string) => (sql.endsWith(" AS measured") ? { all: async () => ({ results: [{ measured: answer }] }) } : db.prepare(sql)),
+      batch: (s: unknown[]) => { seen.batches += 1; return db.batch(s); },
     });
-    await expect(readD1(d1Of(repertoire), sized(READ_BYTES + 1))).rejects.toBeInstanceOf(TooLarge);
-    expect(batches).toBe(0);
-    expect((await readD1(d1Of(repertoire), sized(WARN_BYTES + 1))).nearLimit).toBe(true);
-    expect((await readD1(d1Of(repertoire), sized(1024))).nearLimit).toBe(false);
+  };
+
+  it("when it is too large to read safely, or can't be measured, then it fails before reading a row, and well before that it says so", async () => {
+    const { db } = await seeded(repertoire);
+    const over = measuring(db, READ_BYTES + 1);
+    await expect(readD1(d1Of(repertoire), over)).rejects.toBeInstanceOf(TooLarge);
+    const unknown = measuring(db, undefined);
+    await expect(readD1(d1Of(repertoire), unknown)).rejects.toThrow(/could not be measured/);
+    expect([over.batches, unknown.batches]).toEqual([0, 0]);
+    expect((await readD1(d1Of(repertoire), measuring(db, WARN_BYTES + 1))).nearLimit).toBe(true);
+    expect((await readD1(d1Of(repertoire), measuring(db, WARN_BYTES))).nearLimit).toBe(false);
   });
 
-  it("when it is small but has too many values to hold, then it fails before reading a row", async () => {
-    const { db } = await seeded(repertoire);
-    let batches = 0;
-    const wide = (cells: number) => ({
-      prepare: (sql: string) => (sql.endsWith(" AS cells") ? { all: async () => ({ results: [{ cells }], meta: {} }) } : db.prepare(sql)),
-      batch: (s: unknown[]) => { batches += 1; return db.batch(s); },
-    });
-    await expect(readD1(d1Of(repertoire), wide(READ_BYTES / CELL_BYTES + 1))).rejects.toBeInstanceOf(TooLarge);
-    expect(batches).toBe(0);
-    expect((await readD1(d1Of(repertoire), wide(1))).count).toBeGreaterThan(0);
-  });
-
-  it("then the values counted beforehand are the values read, over every table", async () => {
-    const { db } = await seeded(repertoire);
-    let counted = 0;
+  it.each(WITH_D1.map((d) => [d.component, d] as const))("%s: what is measured beforehand is every value read, in bytes, and an allowance for each", async (_, d) => {
+    const { db } = await seeded(d);
+    let measured = 0;
     const watching = {
       prepare: (sql: string) => {
         const s = db.prepare(sql);
-        if (!sql.endsWith(" AS cells")) return s;
-        return { all: async () => { const r = await s.all(); counted = Number(r.results[0]?.["cells"]); return r; } };
+        if (!sql.endsWith(" AS measured")) return s;
+        return { all: async () => { const r = await s.all(); measured = Number(r.results[0]?.["measured"]); return r; } };
       },
       batch: (s: unknown[]) => db.batch(s),
     };
-    const { part } = await readD1(d1Of(repertoire), watching);
-    const read = part.tables.reduce((n, t) => n + t.rows.length * t.columns.length, 0);
+    await readD1(d1Of(d), watching);
+    const schema = (await rows(db, SCHEMA_SQL)) as unknown as SchemaRow[];
+    const { tables } = planDump(d1Of(d), schema, (await rows(db, COLUMNS_SQL)) as unknown as ColumnRow[]);
+    let read = 0;
+    for (const t of tables) {
+      for (const row of await rows(db, t.sql)) {
+        // Reals are measured as SQLite prints them, which is close to but not always the text that travels.
+        for (const [i] of t.columns.entries()) read += CELL_BYTES + new TextEncoder().encode(String(row[`v${i}`] ?? "")).length;
+      }
+    }
     expect(read).toBeGreaterThan(0);
-    expect(counted).toBeGreaterThanOrEqual(read);
-    expect(counted).toBeLessThan(read * 3);
+    expect(measured).toBe(read);
+  });
+
+  it("security: when a flood of sign-in requests fills Fermata's database, then its copy is made as before, because they aren't copied", async () => {
+    const { db } = await seeded(fermata);
+    const before = await readD1(d1Of(fermata), db);
+    const now = Math.floor(Date.now() / 1000);
+    const flood = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)";
+    await db.batch([
+      db.prepare(`${flood} INSERT INTO sign_in_links SELECT printf('%064x', i), 'someone@example.com', ${now}, NULL FROM n`),
+      db.prepare(`${flood} INSERT INTO sign_in_link_requests SELECT printf('%064x', i), printf('%.*c', 4096, 'x'), printf('%064x', i) FROM n`),
+    ]);
+    const [size] = await rows(db, "SELECT sum(length(auth_query)) AS n FROM sign_in_link_requests");
+    expect(size?.["n"]).toBeGreaterThan(READ_BYTES);
+    const after = await readD1(d1Of(fermata), db);
+    expect(after).toEqual({ ...before, nearLimit: false });
   });
 
   it("when it has a virtual table or a rowid column this can't copy, then planning refuses", () => {
