@@ -22,31 +22,28 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 2 | REP-0008 How an agent session holds the Agent Grant | round 3 | #512 | D-420 | OPS-0005, which edits the same incident page; its PR 2 also waits for a Fermata story | 5302f9dd |
 | 3 | CAD-0008 Motif status as a Tool, the Owner's switch as a command | round 2 | #523 | D-433, FU-929 | nothing for PR 1; CTR-0011 PR 3 for PRs 2 to 4; Stephen's yes to a read-only staging trial, before PR 3 | 5302f9dd |
 | 4 | OPS-0008 One spend ceiling for every model call | round 2 | #508 | D-421 | OVT-0012, the status page, which Stephen put first (D-434) and which has no plan yet; PLAT-0025 PR 2 for its PR 3 | 5302f9dd |
-| 5 | OVT-0004 The connection page (layout A, picked) | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; OVT-0011 PR 5 for PR 3 | 5302f9dd |
+| 5 | OVT-0004 The connection page (layout A, picked) | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; a plan fix and its review (D-425, below) and OVT-0011 PR 5 for PR 3 | 5302f9dd |
 | 6 | INFRA-0009 Tokens are checked against their specs | round 3 | #521 | D-424 | OPS-0005 PR 5 for PR 1; a green drift run and OPS-0007 PRs 1 to 3 for PR 2 | 5302f9dd |
 | 7 | OVT-0014 The chat's attack and fair-question evals | round 3 | #504 | none | nothing | 5302f9dd |
-| 8 | PLAT-0024 **(coming off in #562)** Each trust boundary names its proof | round 2 | #504 | none | nothing | 5302f9dd |
-| 9 | TON-0006 Public GitHub projects in Tonic | round 3 | #521 | D-423 | nothing | 5302f9dd |
-| 10 | KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
-| 11 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes for PR 6 | 5302f9dd |
-| 12 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 and OVT-0011 PR 5 | 5302f9dd |
-| 13 | REP-0006 The poisoning eval set and canary Lessons | round 3 | #514 | D-432 | REP-0014 PR 3 for PR 1; OVT-0014 PR 1 for PR 2. Its PR 1 alone unblocks REP-0004 | 5302f9dd |
-| 14 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
-| 15 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0011 PR 5; FUG-0017 on production for PR 4 | 5302f9dd |
-| 16 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
-| 17 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
-| 18 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0017 and FER-0019 | 5302f9dd |
-| 19 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013; CTR-0011 PR 3. Can run beside FER-0019 | 1d622358 |
-| 20 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, REP-0014 PR 3, FU-895 | 1d622358 |
-| 21 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | REP-0015; FER-0019 live on production for PR 6; REP-0004 and REP-0006's live report for PR 8 | 1d622358 |
-| 22 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | CTR-0011, KIT-0001 | 1d622358 |
-| 23 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
-| 24 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
-| 25 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
-| 26 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
-| 27 | ANT-0006 **(coming off in #563)** The Owner's inbox Tools | round 4 | #517 | D-444 to D-446, FU-963 | nothing | cc4410ea |
-| 28 | ANT-0007 **(coming off in #563)** Retention, the daily purge and Antiphon's side of Forget me | round 3 | #517 | D-447, D-448 | ANT-0006; CTR-0011 for PR 2 | cc4410ea |
-| 29 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 8 | TON-0006 Public GitHub projects in Tonic | round 3 | #521 | D-423 | nothing | 5302f9dd |
+| 9 | KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
+| 10 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes for PR 6 | 5302f9dd |
+| 11 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 and OVT-0011 PR 5 | 5302f9dd |
+| 12 | REP-0006 The poisoning eval set and canary Lessons | round 3 | #514 | D-432 | nothing for PR 1; OVT-0014 PR 1 for PR 2. Its PR 1 alone unblocks REP-0004 | 5302f9dd |
+| 13 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
+| 14 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0011 PR 5; FUG-0017 on production for PR 4 | 5302f9dd |
+| 15 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
+| 16 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
+| 17 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0017 and FER-0019 | 5302f9dd |
+| 18 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013; CTR-0011 PR 3. Can run beside FER-0019 | 1d622358 |
+| 19 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014 | 1d622358 |
+| 20 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan fix and its review (D-425, below); REP-0015; FER-0019 live on production for PR 6; REP-0004 and REP-0006's live report for PR 8 | 1d622358 |
+| 21 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | CTR-0011, KIT-0001 | 1d622358 |
+| 22 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
+| 23 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
+| 24 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
+| 25 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022, FER-0017, CTR-0011; **a question for Stephen first**, below | 1d622358 |
+| 26 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
 
@@ -70,11 +67,9 @@ Nothing here starts until Stephen has chosen.
 
 ## Things to know before taking one off
 
-- **INFRA-0009 and TON-0006** share one commit, and so do **OVT-0014 and PLAT-0024** with the notes on FU-839 to FU-843. To take one alone, take its own files from the commit (its plan, story, decision and epic row).
-- **OPS-0008, #504 and #517** all change ANT-0004, and the first two also change FUG-0006. The shelf holds every change; whichever comes off later will show a small conflict there. Keep all of them.
-- **ANT-0006 and ANT-0007** share one commit and come off together. It also adds ANT-0009 (Antiphon on production, no plan yet), splits production out of ANT-0008, and moves the go-live follow-ups to ANT-0009. ANT-0004 shows a small conflict even when the commit comes off alone: take only its own two lines.
+- **INFRA-0009 and TON-0006** share one commit. **OVT-0014** shares its commit with PLAT-0024, whose plan is on `main` (#562): take OVT-0014's own files and the notes on FU-839 to FU-842. To take one alone, take its own files from the commit (its plan, story, decision and epic row).
+- **OPS-0008 and #504** both change ANT-0004 and FUG-0006. The shelf holds both changes; whichever comes off second will show a small conflict there. Keep both, and `main`'s two lines from ANT-0006's plan (#563).
 - **ANT-0009 can't merge while FU-093 is open** (Forget me reaching each Motif). FU-093 has no story yet.
-- **What Stephen accepts by merging #517's plans:** opening a Message doesn't mark it read; Blocked senders aren't told, and nothing they write is kept (D-444); a steered agent could publish form wording before anyone notices (the guard itself is Stephen's choice, D-446); senders see 30 days of their own Messages (D-447); nightly copies leave out Messages and Marks; production waits for FU-093.
 - **OVT-0014 and OPS-0008** both correct boundary B17 in the threat model, and **PLAT-0024** edits the same file. The later build adapts.
 - **REP-0008** needs FER-0017 for its PR 2. Merging REP-0008's plan is not a yes to its step 1, which needs the Owner's own words.
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
@@ -129,7 +124,9 @@ Nothing here starts until Stephen has chosen.
   - Changes to D-10 and D-379 (D-418), and an exception to D-381 (D-415).
 - **#528's five stories** share one commit, which comes off after KIT-0001's: it edits the KIT epic page, and CTR-0012 depends on KIT-0001. That dependency, D-406 in two `decisions:` lists and the KIT line were added here, at the author's request. In the CTR and FER epic pages, take only its own lines.
 - **Production doesn't serve the plug-in pages** until hosting meets FU-916.
-- **Every story that adds a page to the site** (OVT-0002, OVT-0004, FUG-0010, ACC-0004, ACC-0005, OVT-0015) is checked against #548 (FU-921, D-425, in review) before it comes off. #548 gives Overture a catch-all route on staging and production. Once it is on `main`:
-  - A route row limited to staging no longer keeps a page off production. Overture itself keeps it off, by config, and a live check on production fails if a staging-only path answers anything but 404.
-  - These plans lean on route rows today: OVT-0002 (its rows are on staging only, and production gains them later), OVT-0004 (PR 5 opens `/connect*` by its route), FUG-0010 (PR 4 opens its pages by route rows and removes `POSTS_LIVE`), ACC-0005 (exact routes) and OVT-0015 (PR 6 adds the row). A plan whose release order changes because of it gets a fresh plan review.
-- **Every plan here gets a `prs:` line once #542 is on `main`,** right under `plan_round`: its PRs in build order, by the names in the plan's own table, such as `prs: [PR1, PR2a, PR2b, PR3]`. Today's lint refuses that field, so it isn't here yet. A story that comes off after #542 merges and before the line is added here gets it in its own PR to `main`.
+- **Overture's catch-all route is on `main`** (#548, D-425), so a missing route row no longer keeps a page off production: Overture itself must, by config. The page stories were read against it on 2026-12-23:
+  - **OVT-0004 needs a fix before its PR 3.** `CONNECT_PAGE` only hides the links, so PR 3 would open `/connect` on production before PR 5 releases it. The page must answer 404 there until PR 5. PRs 1 and 2 aren't touched by this.
+  - **OVT-0015 needs a fix before its PR 1.** Its pages are "not routed yet" until PR 6, and nothing else closes them, so PR 1 would open `/your/` on staging and production, before FER-0019 is live. They must answer 404 by config until PR 6.
+  - Each of these two fixes changes how a plan keeps something closed, so it gets a fresh plan review.
+  - **OVT-0002, FUG-0010, ACC-0005 and ACC-0004 hold.** OVT-0002 and ACC-0005 add their rows in the same PR as the pages, and FUG-0010's `POSTS_LIVE` already answers 404 in the router.
+- **Every plan here has its `prs:` line** (#542), in a commit of its own for each story. Once a plan is on `main`, only a new plan review may change the list. FER-0011 is a study with one PR.

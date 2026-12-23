@@ -53,11 +53,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 10 | PLAT-0025 Private settings are environment secrets, and the deploy prints names only | INFRA-0003, INFRA-0004, PLAT-0020, PLAT-0021, PLAT-0022, PLAT-0023, FUG-0011 and OVT-0007 merged | no |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged | yes |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged | yes |
-| unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged | no |
-| unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001 and OVT-0001 merged | no |
+| unplaced | ACC-0004 Live sweeps - production's public pages, once a day | ACC-0003, OVT-0001, OVT-0002, OVT-0011 and FUG-0010 merged | no |
+| unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001, OVT-0001, OVT-0002 and OVT-0011 merged | no |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged | yes |
-| unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 merged | no |
+| unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 and OPS-0008 merged | no |
 | unplaced | ANT-0005 Notifications - the Owner's email, Digests and flood mode | ANT-0004 merged | no |
 | unplaced | ANT-0006 The Owner's switchboard Tools and the Vocabulary | ANT-0003 and CTR-0005 merged | no |
 | unplaced | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | ANT-0003 and ANT-0006 merged | no |
@@ -73,17 +73,20 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0005 First production deploy of the MCP endpoint, approved by the Owner after staging's live checks (human-gated) | CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003, INFRA-0004 and OVT-0009 merged | no |
 | unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007, CAD-0002 and FER-0004 merged | yes |
 | unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged | yes |
-| unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004 and OPS-0008 merged | no |
+| unplaced | CAD-0008 Motif status as a Tool, and the Owner's switch from the command line | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004 and CTR-0011 merged | no |
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged | parked |
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged | withdrawn |
 | unplaced | CAD-0011 Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline | CTR-0009, CAD-0007 and OVT-0003 merged | yes |
 | unplaced | CAD-0012 Cadence passes MCP elicitation through - the input-required answer and the retried call | CAD-0007, CTR-0010 and CAD-0003 merged | yes |
 | unplaced | CAD-0013 A write that runs past Cadence's wait finishes, and the client is told to check before trying again | CAD-0007, CAD-0012 and FER-0009 merged | yes |
+| unplaced | CAD-0014 Cadence's Owner page calls - a closed list of Tools the Owner's own pages may use | FER-0013, CAD-0011, CAD-0013 and CTR-0011 merged | no |
+| unplaced | CAD-0015 The Owner switches a Motif from a page, with a fresh code | CAD-0008 and FER-0012 merged | no |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged | yes |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged | yes |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged | yes |
 | unplaced | CTR-0010 Counterpoint's input-required ToolResult - form elicitation requests and their checks | CTR-0004 merged | yes |
 | unplaced | CTR-0011 Signed claims are for one call - its Tool, its arguments and only the Scope it needs | CTR-0010, CAD-0012 and CAD-0013 merged | no |
+| unplaced | CTR-0012 The rules for approving a Motif from another repository and for its updates | CTR-0011 and KIT-0001 merged | no |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged | yes |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged | yes |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged | yes |
@@ -93,25 +96,43 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged | yes |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged | no |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged | yes |
+| unplaced | FER-0013 The Owner's browser session, and a fresh code that confirms exactly what was shown | FER-0005, FER-0007, FER-0008, FER-0009, FER-0010 and FER-0012 merged | no |
 | unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | no |
+| unplaced | FER-0015 The Owner adds a passkey and uses it for Owner steps | FER-0011, FER-0012 and FER-0018 merged | no |
+| unplaced | FER-0016 The Owner switches authenticator codes off once a passkey works | FER-0015 merged | no |
+| unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | no |
+| unplaced | FER-0018 Every app the Owner connects waits for his code | FER-0007, FER-0012, FER-0017, FER-0019 and OPS-0006 merged | no |
+| unplaced | FER-0019 A mailed code before a new authenticator or new backup codes | FER-0012 and FER-0013 merged | no |
+| unplaced | FER-0020 Your Motifs - look up a Motif in another repository and approve exactly one version | FER-0013 and CTR-0012 merged | no |
+| unplaced | FER-0021 Pause, start again and remove a Motif from another repository | FER-0020 merged | no |
+| unplaced | FER-0022 A Motif's updates - wait, tell the Owner, install, and ask when a version wants more | FER-0021 merged | no |
+| unplaced | FER-0023 The Owner chooses which added Motifs each app may use | CTR-0011, FER-0017 and FER-0022 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged | yes |
 | unplaced | FUG-0004 The Owner publishes Posts through Fugue - drafts, diff, signed publish, unpublish | FUG-0003 merged | yes |
 | unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged | yes |
-| unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 merged | no |
+| unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 and OPS-0008 merged | no |
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged | no |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged | parked |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged | no |
-| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007, OVT-0010 and CAD-0011 merged | no |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | OVT-0010, OVT-0011, CAD-0011 and FUG-0011 merged | no |
 | unplaced | FUG-0011 Fugue on staging and production, Owner publishing first, readers' Responses closed in production | FUG-0004, FUG-0005, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged | no |
 | unplaced | FUG-0012 Cadence's PublicChat method for Fugue - the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged | no |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged | yes |
 | unplaced | FUG-0014 Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool | FUG-0004 and CTR-0009 merged | yes |
 | unplaced | FUG-0015 Readers' Responses open in production | FUG-0006, FUG-0007, FUG-0009, FUG-0011 and OPS-0008 merged | no |
+| unplaced | FUG-0016 Answering a Post on its page - buttons, tallies, featured Responses and /notes | FUG-0010, FUG-0012 and FUG-0015 merged | no |
+| unplaced | FUG-0017 A published Post can be kept off the lists | FUG-0014 merged | no |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged | yes |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged | yes |
 | unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged | no |
+| unplaced | KIT-0001 The Release file - what a Motif from another repository asks for, judged by Counterpoint | CTR-0005 and CTR-0008 merged | no |
+| unplaced | KIT-0002 Every Motif answers calls through one shared pipeline | CTR-0011, CTR-0010 and REP-0005 merged | no |
+| unplaced | KIT-0003 The Motif kit - write and test a Motif outside this repository with one package | KIT-0001, KIT-0002 and CTR-0011 merged | no |
+| unplaced | KIT-0004 motif check and motif release - judge a Motif as Polyphony will, then write its release | KIT-0001 and KIT-0003 merged | no |
+| unplaced | KIT-0005 Publish the Motif kit on an immutable GitHub release | KIT-0003 and KIT-0004 merged | no |
+| unplaced | KIT-0006 motif dev - use a Motif from your own agent while you write it | KIT-0003 merged | no |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged | parked |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged | parked |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged | no |
@@ -134,24 +155,30 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0010 Composed pages - the spine, Panels for the Viewer, copies, notes and deadlines | CTR-0009, CAD-0011 and OVT-0006 merged | yes |
 | unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged | no |
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged | no |
-| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged | no |
+| unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0013 and CAD-0014 merged | no |
+| unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged | no |
+| unplaced | OVT-0015 Your Lessons - the page where the Owner reads and publishes Lessons | FER-0013, FER-0019, CAD-0014, REP-0015 and OVT-0010 merged | no |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged | yes |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged | yes |
 | unplaced | PLAT-0024 Each trust boundary names the tests and config that prove its guards | PLAT-0003, PLAT-0022 and PLAT-0023 merged | no |
 | unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged | yes |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged | yes |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged | yes |
-| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007, REP-0006, FER-0007 and REP-0014 merged | no |
+| unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007, FER-0007 and REP-0014 merged | no |
 | unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0003, CTR-0005 and CTR-0010 merged | yes |
-| unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003 and REP-0007 merged | no |
+| unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003, REP-0007, REP-0014 and OVT-0014 merged | no |
 | unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, CAD-0012, FUG-0011, CAD-0005 and OPS-0003 merged | yes |
-| unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 merged | no |
-| unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008 and REP-0004 merged | no |
+| unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 and OPS-0005 merged | no |
+| unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008, REP-0004 and OVT-0015 merged | no |
 | unplaced | REP-0010 Repertoire on production with an empty library | REP-0007 merged | no |
 | unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged | no |
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged | no |
 | unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged | withdrawn |
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged | no |
+| unplaced | REP-0015 Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed | REP-0014 and CAD-0014 merged | no |
+| unplaced | REP-0016 Search by meaning - a question in anyone's words finds the Lessons that answer it | REP-0010 and OPS-0008 merged | no |
+| unplaced | REP-0017 Combined Lessons - one Lesson that draws on several and says what each one adds | REP-0014 merged | no |
+| unplaced | REP-0018 The Librarian - reads across Lessons and proposes combined ones in plain words | REP-0006, REP-0016, REP-0017 and OPS-0008 merged | no |
 | unplaced | REP-0019 The Shelf Tools open on production | REP-0004 and REP-0006 merged | no |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged | yes |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged | yes |
@@ -160,7 +187,6 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged | yes |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged | no |
 | unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged | yes |
-| planned | CTR-0006 | story not yet written | no |
 
 <!-- backlog-lint:end -->
 
