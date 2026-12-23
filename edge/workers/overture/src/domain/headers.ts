@@ -7,7 +7,8 @@ export const CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'none'",
+  // The favicon (FU-927), from this site only; a browser holds an icon to img-src.
+  "img-src 'self'",
   "connect-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -25,7 +26,7 @@ export const CSP = [
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export const CHAT_CSP = CSP.replace("script-src 'self'", `script-src 'self' ${TURNSTILE_ORIGIN}`)
   .replace("connect-src 'none'", "connect-src 'self'")
-  .replace("img-src 'none'", `img-src 'none'; frame-src ${TURNSTILE_ORIGIN}`);
+  .replace("img-src 'self'", `img-src 'self'; frame-src ${TURNSTILE_ORIGIN}`);
 
 export const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=(), clipboard-write=(self)";
 
