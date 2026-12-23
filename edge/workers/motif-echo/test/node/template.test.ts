@@ -2,7 +2,7 @@
 // rendered for echo, its generic files equal Echo's, and the rendered
 // Worker typechecks and passes the domain-import check (MOT-0001).
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { namesFor, render } from "../../../../../development/templates/motif/new-motif.mjs";
@@ -29,19 +29,19 @@ const GENERIC = [
   "test/node/bundle.test.ts",
 ];
 
-// Rendered beside Echo, so its tsconfig's `extends` and the workspace resolve
-// as a real Worker's do; a dot name keeps it out of the workspace's packages.
-const scratch = mkdtempSync(join(edge, "workers", ".motif-template-check-"));
+// Rendered at the depth of a real Worker, so its tsconfig's `extends` resolves
+// as one's does, but never under edge/workers/: other tests list that folder
+// while this one runs, and take each folder in it for a Worker (FU-752).
+const holder = mkdtempSync(join(edge, ".motif-template-check-"));
+const scratch = join(holder, "motif-echo");
 let files: string[] = [];
 
 beforeAll(() => {
-  rmSync(scratch, { recursive: true, force: true });
-  mkdirSync(join(edge, "workers"), { recursive: true });
   files = render("echo", scratch);
   // The rendered package's dependencies are Echo's; reuse its install.
   symlinkSync(join(echo, "node_modules"), join(scratch, "node_modules"), "dir");
 });
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+afterAll(() => rmSync(holder, { recursive: true, force: true }));
 
 describe("the template renders to a Worker whose generic files equal Echo's", () => {
   it("outside edge/workers/, where other tests would take it for a Worker, and as deep as one (FU-752)", () => {
