@@ -56,6 +56,15 @@ describe("antiphon.inbox", () => {
     });
   });
 
+  it("says why Triage gave the Priority, and stops once the Owner sets it", async () => {
+    const why = async () => (await inbox({ priority: "spam" })).messages.map((m) => m.why);
+    await seed({ suggestion: { priority: "normal", spam: true } });
+    expect(await why()).toEqual([[{ step: "spam_flag" }]]);
+    await reset();
+    await seed({ suggestion: { priority: "normal", spam: true }, correction: { priority: "spam" } });
+    expect(await why()).toEqual([[]]);
+  });
+
   it("given no Messages, or none that match, says so", async () => {
     const empty = { messages: [], next: null, note: "No Messages here." };
     expect(await inbox()).toEqual(empty);
@@ -173,6 +182,7 @@ describe("antiphon.inbox", () => {
     await run("INSERT INTO message_tags (reference, tag) VALUES (?, ?)", reference, tag);
     expect((await logged("antiphon.inbox", {})).line.reason).toBe("inbox_drift");
     expect(await refs({ tag })).toEqual([]);
+    expect((await DB.prepare("SELECT COUNT(*) AS n FROM write_guard").first<{ n: number }>())?.n).toBe(0);
   });
 
   it("given the records changed since they were read, or the Message is gone, doesn't put a stale copy back", async () => {
@@ -182,6 +192,12 @@ describe("antiphon.inbox", () => {
     await expect(store().repairCopies("AN-0000000000000", { triage: null, correction: null }, stale)).rejects.toThrow("antiphon_changed");
     expect(await refs({ priority: "high", category: "speaking" })).toEqual([reference]);
     expect((await DB.prepare("SELECT COUNT(*) AS n FROM message_tags").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("given a Triage record that arrived since the Message was read, doesn't put a stale copy over the newer ones", async () => {
+    const reference = await seed({ suggestion: { priority: "high" } });
+    await expect(store().repairCopies(reference, { triage: null, correction: null }, { priority: 2, category: "speaking", tags: [] })).rejects.toThrow("antiphon_changed");
+    expect(await refs({ priority: "high" })).toEqual([reference]);
   });
 
   it("given D1 refusing the repair, still answers the list", async () => {

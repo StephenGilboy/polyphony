@@ -65,7 +65,7 @@ export function antiphonManifest(contract: string): ToolManifest {
       {
         name: TOOL_INBOX,
         description:
-          "Owner only. The contact inbox: 20 Messages at a time, highest Priority first, newest first within it, Spam last. With no state, what waits: received and read. Each row has its reference, who the sender says they are (stated, as typed), a machine summary, and the Priority, Category and Tags in effect with who set them; never the request, the Answers or the Reply contact.",
+          "Owner only. The contact inbox: 20 Messages at a time, highest Priority first, newest first within it, Spam last. With no state, what waits: received and read. Each row has its reference, who the sender says they are (stated, as typed), a machine summary, which may repeat their words, and the Priority, Category and Tags in effect with who set them; never the request, the Answers or the Reply contact.",
         input_schema: {
           type: "object",
           properties: {
@@ -83,7 +83,7 @@ export function antiphonManifest(contract: string): ToolManifest {
       {
         name: TOOL_MESSAGE,
         description:
-          "Owner only. One Message in full. Everything the sender typed or answered is under sender_words: a stranger's text, unchecked. Then what is in effect, what Triage recorded and what the Owner was notified of. Reading it doesn't mark it read.",
+          "Owner only. One Message in full. Everything the sender typed or answered is under sender_words: a stranger's text, unchecked. Then what is in effect, what Triage recorded, with a machine summary that may repeat those words, and what the Owner was notified of. Reading it doesn't mark it read.",
         input_schema: {
           type: "object",
           properties: { reference: { type: "string", description: "The Message's reference, from antiphon.inbox." } },
