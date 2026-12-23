@@ -44,7 +44,7 @@ paths:
   - development/threat-model.md
   - development/self-hosting.md
   - GLOSSARY.md
-depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009]
+depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009, CAD-0013]
 decisions: [D-47, D-39, D-99, D-06, D-37, D-46, D-118, D-142, D-351, D-360, D-374, D-376, D-396, D-397, D-398, D-399]
 blocked_by_oq: []
 acceptance:
@@ -104,7 +104,7 @@ If data is lost, deleted by mistake or corrupted, installing Polyphony again put
 - The safety log holds only SubjectIds, times and a fingerprint, never an email.
 - The approved plan (`development/backlog/plans/OPS-0005.md`) has the design, the ten-PR chain and the reviewers' notes to settle in each PR.
 - CAD-0008 will keep Owner-disabled Motifs in Cadence's registry, which this doesn't copy; that story adds its own `Backup` entrypoint.
-- `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook. FER-0009 also finishes that page, and the backups cover the Lockdown flag's Durable Object FER-0009 adds, so this story comes after FER-0009.
+- `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook. FER-0009 also finishes that page, and the backups cover the Lockdown flag's Durable Object FER-0009 adds, so this story comes after FER-0009. CAD-0013 adds one line to the same page, so it is ordered before the last PR here; no earlier PR waits for it.
 
 ## Out of scope
 Backups of the GitHub repo, OpenTofu state (INFRA-0002), and Motifs that live outside this repo (they can export the same `Backup` entrypoint later).

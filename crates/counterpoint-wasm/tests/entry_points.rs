@@ -520,6 +520,7 @@ mod entry_points {
         let routed = ok(&bound.route("echo.say"));
         assert_eq!(routed["motif"], json!("echo"));
         assert_eq!(routed["tool"]["name"], json!("echo.say"));
+        assert_eq!(routed["may_write"], json!(false));
         assert_eq!(
             err(&bound.route("tonic.ask")),
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
