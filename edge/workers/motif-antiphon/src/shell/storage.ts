@@ -209,9 +209,10 @@ export class AntiphonStore {
   /**
    * What writes a Message's copies, and the only thing that does after its
    * send: for the batch that also writes the record they come from. The 30
-   * days Spam is kept start at `minute` when it wasn't Spam before (D-448).
+   * days Spam is kept start at `minute` unless they have already, and stop when it isn't
+   * Spam (D-448); null never starts them.
    */
-  private copyStatements(reference: string, copies: Copies, minute: number): D1PreparedStatement[] {
+  private copyStatements(reference: string, copies: Copies, minute: number | null): D1PreparedStatement[] {
     const db = this.db;
     return [
       db
@@ -222,9 +223,13 @@ export class AntiphonStore {
     ];
   }
 
-  /** Puts a Message's copies right, unless it is gone or a record isn't what was `read` any more: then it throws and changes nothing. */
-  async repairCopies(reference: string, read: Records, copies: Copies, minute: number): Promise<void> {
-    await this.guarded(this.recordsGuard(reference, read), this.copyStatements(reference, copies, minute));
+  /**
+   * Puts a Message's copies right, unless it is gone or a record isn't what
+   * was `read` any more: then it throws and changes nothing. It never starts
+   * Spam's 30 days, so that listing the inbox can't bring a deletion closer.
+   */
+  async repairCopies(reference: string, read: Records, copies: Copies): Promise<void> {
+    await this.guarded(this.recordsGuard(reference, read), this.copyStatements(reference, copies, null));
   }
 
   /** Runs `writes` in one batch, unless `guard` inserts a 0: then it throws and changes nothing (0002_vocabulary.sql). */
