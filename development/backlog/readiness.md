@@ -50,7 +50,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 10 | PLAT-0021 Production's config is resolved and checked, changing nothing, before any production release | INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018 and PLAT-0019 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
-| unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged |
+| unplaced | ACC-0004 Live sweeps - production's public pages, once a day | ACC-0003, OVT-0001, OVT-0002, OVT-0011 and FUG-0010 merged |
 | unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001 and OVT-0001 merged |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged |
