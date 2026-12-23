@@ -66,7 +66,7 @@ Anonymous internet clients; chat visitors; verified Visitors and their AI client
 
 *(Accepted by Stephen by merging PR 536, D-434.)* **No chat app has an app-only view while views are parked.** Three risks below (Antiphon's Messages, Fugue's Responses, Repertoire's Proposals) were accepted with such a view as one mitigation. Without it:
 - When the Owner asks any chat app for the full text, its model reads it. Hostile text, written by a stranger or an injected agent, could steer that model into using other Tools in the same client, other Motifs' Private ones included.
-- Today only Proposals can be read this way (`repertoire.proposal`), and they are the Owner's own words. The risk grows when `antiphon.message` (ANT-0006) and `fugue.response` (FUG-0007) ship, and when agents may propose on production.
+- Today only Proposals can be read this way (`repertoire.proposal`), and only the Owner's own Grant can add one, by import, though an agent may have drafted its words. The risk grows when `antiphon.message` (ANT-0006) and `fugue.response` (FUG-0007) ship, and when agents may propose on production.
 - For Proposals it continues after the approval page (OVT-0015) is live. The page gives the Owner a way to read them that no model sees, but `repertoire.proposal` still answers in a chat.
 - What still holds: lists carry no raw text, and these Motifs' own Tools reach nothing outward.
 
