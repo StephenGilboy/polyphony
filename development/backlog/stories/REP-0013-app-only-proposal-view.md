@@ -24,7 +24,7 @@ tasks:
 ---
 
 ## Intent
-**Withdrawn (2026-12-23, D-434):** the Owner reads Proposals on Overture's approval page instead (OVT-0015, planned in #509), where no model sees the text. The last acceptance line, which opens `repertoire.propose` on production with a live check, moves to OVT-0015. Nothing here gets built.
+**Withdrawn (2026-12-23, D-434):** the Owner reads Proposals on Overture's approval page instead (OVT-0015, planned in #509), where no model sees the text. The last acceptance line, which opens `repertoire.propose` on production with a live check, moves to OVT-0015. REP-0006's plan (#514) proposes a condition that moves with it: neither `repertoire.propose` nor the Shelf Tools open on production without a current live report from REP-0006's reader harness. Nothing here gets built.
 
 On hosts that show app-only views, the Owner reads a Proposal's full text without that text ever reaching the Owner's model, which matters once agents propose (REP-0004).
 
