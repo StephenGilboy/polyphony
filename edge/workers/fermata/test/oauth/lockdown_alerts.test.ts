@@ -67,8 +67,8 @@ describe("given the Owner presses the panic button, then clears it", () => {
     expect((await switchTo(f, cookie, "off", await totpAt(0))).status).toBe(303);
     const sent = lockdownMails(f);
     expect(sent.map((m) => m.to)).toEqual([OWNER_EMAIL, OWNER_EMAIL]);
-    expect(sent[0]?.subject).toBe("Lockdown is now on for Example Site (staging)");
-    expect(sent[1]?.subject).toBe("Lockdown is now off for Example Site (staging)");
+    expect(sent[0]?.subject).toBe("Lockdown was turned on for Example Site (staging)");
+    expect(sent[1]?.subject).toBe("Lockdown was turned off for Example Site (staging)");
     expect(sent[0]?.text).toContain("from the Owner's Grants page");
     expect(await alerted()).toEqual([true, true]);
   });
@@ -105,6 +105,16 @@ describe("given a Lockdown row from the terminal (lockdown.sh)", () => {
     expect(await alerted()).toEqual([true]);
     await cron(f);
     expect(lockdownMails(f)).toHaveLength(1);
+  });
+
+  it("FU-980: turned on and off again before the cron runs, then both mails say what happened and neither subject says what the state is", async () => {
+    const f = owner();
+    await db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('on', 'cli')").run();
+    await db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('off', 'cli')").run();
+    await cron(f);
+    const subjects = lockdownMails(f).map((m) => m.subject);
+    expect(subjects).toEqual(["Lockdown was turned on for Example Site (staging)", "Lockdown was turned off for Example Site (staging)"]);
+    for (const s of subjects) expect(s).not.toMatch(/\bis\b|\bnow\b/);
   });
 
   it("given the send fails, then the row stays un-alerted and the next run sends it", async () => {
