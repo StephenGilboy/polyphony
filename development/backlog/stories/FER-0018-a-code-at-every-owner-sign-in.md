@@ -4,7 +4,7 @@ context: Access
 epic: FER
 title: Every app the Owner connects waits for his code
 type: security
-wave: null   # after FER-0017; not ready to build until the Owner answers OQ-25
+wave: null   # after FER-0017 and FER-0019
 branch: story/FER-0018-a-code-at-every-owner-sign-in
 model_tier: top
 paths:
@@ -19,8 +19,8 @@ paths:
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - GLOSSARY.md
 depends_on: [FER-0007, FER-0012, FER-0017, FER-0019, OPS-0006]
-decisions: [D-34, D-195, D-325, D-330, D-331, D-358, D-360]
-blocked_by_oq: [OQ-25]
+decisions: [D-34, D-195, D-325, D-330, D-331, D-358, D-360, D-443]
+blocked_by_oq: []
 acceptance:
   - "Given the Owner approves an app that asked for Public Scopes only, then the Grant is held and the page asks for his code, as it does for a Private Scope"
   - "Given the right code, then the app gets a Grant with exactly the Scopes shown"
@@ -44,8 +44,8 @@ tasks:
 One rule for the Owner: connecting an app always takes his inbox and his authenticator, whatever the app asks for. Today it depends on the Scopes in the request.
 
 ## Notes
-- PROPOSED, 2026-12-23. The Owner hasn't chosen this yet (OQ-25), and it changes D-34. Not ready to build before he does, also when everything in `depends_on` has merged.
-- If he chooses it, FER-0023's "Connect without private features" (#528) no longer goes on without a code. Its acceptance line changes in the same PR that closes OQ-25, if FER-0023 is on `main` by then; otherwise in #528.
+- Chosen by the Owner on 2026-12-23: a code for every app (D-443, which closes OQ-25 and changes D-34). The mechanics are PROPOSED.
+- FER-0023's "Connect without private features" still leaves the private features out, but a code follows once this story is on `main`. Whichever lands second makes the change; FER-0023's acceptance line says so.
 
 ## Out of scope
 - The Grants page, which already asks for a code before the Owner sees or changes other people's Grants.
