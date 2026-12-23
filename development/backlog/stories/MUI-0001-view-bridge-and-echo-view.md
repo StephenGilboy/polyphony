@@ -3,8 +3,9 @@ id: MUI-0001
 context: Motif
 epic: MUI
 title: The view bridge and Echo's view, the template for every Motif view
+status: parked
 type: edge
-wave: null   # after CAD-0009 and MOT-0001
+wave: null   # parked (D-434); after CAD-0009 and MOT-0001
 branch: story/MUI-0001-view-bridge
 model_tier: top
 paths:
@@ -43,6 +44,8 @@ tasks:
 ---
 
 ## Intent
+**Parked (2026-12-23, D-434):** don't build or plan this yet. Views in chat apps wait until a Motif in this repository has a good reason for one; D-434 says what counts and what comes back first.
+
 Give every Motif one safe, tested way to show a view, proven on Echo, so Tonic, Arpeggio and private Motifs start from a template that is already locked down (D-62, D-63).
 
 ## Notes

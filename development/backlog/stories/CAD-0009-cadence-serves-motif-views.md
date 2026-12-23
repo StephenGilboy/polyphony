@@ -3,8 +3,9 @@ id: CAD-0009
 context: Gateway
 epic: CAD
 title: Cadence serves Motif views - MCP Apps through the gateway
+status: parked
 type: security
-wave: null   # after CTR-0008, CTR-0003 and CAD-0007
+wave: null   # parked (D-434); after CTR-0008, CTR-0003 and CAD-0007
 branch: story/CAD-0009-serve-views
 model_tier: top
 paths:
@@ -43,6 +44,8 @@ tasks:
 ---
 
 ## Intent
+**Parked (2026-12-23, D-434):** don't build or plan this yet. Views in chat apps wait until a Motif in this repository has a good reason for one; D-434 says what counts and what comes back first. A full plan is drafted but unreviewed: `development/backlog/plans/CAD-0009.md`.
+
 A Motif can show a view in the visitor's chat client while it still has no public URL and Cadence still decides who sees what (D-62, D-63).
 
 ## Notes

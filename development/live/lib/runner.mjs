@@ -64,6 +64,7 @@ export function select(scenarios, selector, env) {
 const WHAT = {
   access: "CI's Access pair (CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET) is not available",
   "workers-dev": "the workers.dev subdomain and live version ids (POLYPHONY_WORKERS_DEV_SUBDOMAIN, POLYPHONY_PREVIEW_VERSIONS) are not available",
+  "production-host": "production's host (POLYPHONY_PRODUCTION_HOST) is not set",
 };
 
 const fixedWords = (e) => (e instanceof LiveCheckError ? e.message : `the request failed (${e?.name === "TimeoutError" ? "timed out" : "no answer"})`);
