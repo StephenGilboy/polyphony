@@ -258,8 +258,9 @@ pub enum Rule {
     /// A credential shape: a token, a private key block, a JWK private
     /// member or an AWS access key id (FUG-0004).
     CredentialShape,
-    /// 32 or more of `A-Za-z0-9_-` in a row, outside a link URL: most bearer
-    /// secrets, and also hashes and long names (FUG-0004).
+    /// 32 or more of `A-Za-z0-9_-` in a row: most bearer secrets, and also
+    /// hashes and long names (FUG-0004). In a link URL, a random-looking
+    /// token or the value of a credential-named parameter (FU-790).
     LongOpaqueRun,
     /// The run's own credential (the index signing key) (FUG-0004).
     RunCredential,

@@ -115,7 +115,7 @@ export const scenarios = Object.freeze([
       if (r.status !== 200 || result === undefined) return fail(`tonic.profile answered ${r.status} without a result`);
       if (result.isError === true) {
         const text = result.content?.[0]?.text;
-        return text === "The tool failed." ? pass("no staging Profile published (Tonic answers Unavailable)") : fail("tonic.profile failed with an unexpected error");
+        return text === "The tool failed." ? pass("WARNING: no staging Profile published, or Tonic can't read it (it answers Unavailable), so its version wasn't checked") : fail("tonic.profile failed with an unexpected error");
       }
       let version;
       try {

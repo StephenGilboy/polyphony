@@ -36,6 +36,18 @@ world() {
     export LOCAL_GATE_POLL_S=0.2 LOCAL_GATE_STALL_MIN=0.03 LOCAL_GATE_LIMIT_MIN=0.5 LOCAL_GATE_KILL_GRACE_S=1
 }
 gate() { OUT="$("$GATE" --full 2>&1)" && RC=0 || RC=$?; }
+# at_step <step>: waits until the running gate's status names <step>, up to 20
+# seconds: on a busy machine a start can take longer than any fixed wait.
+# Leaves the last status in OUT and RC.
+at_step() {
+    local deadline=$((SECONDS + 20))
+    while :; do
+        OUT="$("$GATE" --status 2>&1)" && RC=0 || RC=$?
+        if grep -Fq -- "running: $1," <<<"$OUT"; then return 0; fi
+        ((SECONDS < deadline)) || { show "$OUT"; fail "the run never showed as at $1"; }
+        sleep 0.1
+    done
+}
 records() { wc -l <"$LOCAL_GATE_DIR/runs.jsonl" | tr -d ' '; }
 
 scenario() { echo "  $1"; }
@@ -113,22 +125,20 @@ expect_rc 124
 expect_out "TIMED-OUT at suites"
 
 scenario "a running gate's status shows its step, minutes and last progress"
-world status "echo '▶ edge-test'; while :; do echo tick; sleep 0.1; done"
-export LOCAL_GATE_LIMIT_MIN=0.1
+world status "echo '▶ edge-test'; while [[ ! -e '$SCRATCH/status/stop' ]]; do echo tick; sleep 0.1; done"
 "$GATE" --full >"$W/out" 2>&1 &
 bg=$!
-sleep 1.5
-OUT="$("$GATE" --status 2>&1)" && RC=0 || RC=$?
+at_step edge-test
 expect_rc 0
-expect_out "running: edge-test"
 expect_out "min so far, last progress"
+touch "$W/stop"
 wait "$bg" || true
 
 scenario "a gate whose watchdog was killed shows as dead, not running"
 world dead "echo '▶ infra'; while :; do echo tick; sleep 0.1; done"
 "$GATE" --full >"$W/out" 2>&1 &
 bg=$!
-sleep 1
+at_step infra
 kill -KILL "$bg"
 wait "$bg" 2>/dev/null || true
 pkill -KILL -f "$W/check.sh" 2>/dev/null || true
@@ -153,13 +163,14 @@ expect_out "passed at fmt"
 expect_out "failed at clippy"
 
 scenario "a second gate in the same tree refuses at once"
-world second "echo '▶ suites'; while :; do echo tick; sleep 0.1; done"
+world second "echo '▶ suites'; while [[ ! -e '$SCRATCH/second/stop' ]]; do echo tick; sleep 0.1; done"
 "$GATE" --full >"$W/out" 2>&1 &
 bg=$!
-sleep 1
+at_step suites
 gate
 expect_rc 2
 expect_out "another local gate is running in this tree"
+touch "$W/stop"
 wait "$bg" || true
 
 echo "local-gate: all scenarios passed"
