@@ -35,6 +35,7 @@ paths:
   - development/review/risk-paths.toml
   - development/scripts/tests/environments/**
   - development/scripts/tests/deploy/**
+  - development/scripts/tests/affected/cases.py
   - development/scripts/tests/bootstrap/**
   - development/scripts/tests/repo-settings/**
   - development/scripts/tests/workflow-policy/**

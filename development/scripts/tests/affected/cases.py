@@ -1042,6 +1042,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/runbook-check.py", "(root / INCIDENTS).glob(\"*.md\")"): "the backlog step, which always runs",
     ("development/scripts/tests/deploy/unit/fermata.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/deploy/unit/fugue.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
+    ("development/scripts/tests/deploy/unit/private-config.test.mjs", "readdirSync(s.dir)"): (2, "the test's own scratch folder, not the repository"),
     ("development/scripts/tests/deploy/unit/repertoire-storage.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/environments/unit/assets.test.mjs", "cpSync(GOOD, t"): "the suite's own fixtures",
     ("development/scripts/tests/gate/gate.test.sh", "glob.glob(os.path.join(root, pat))"): "the crates' folders; adding or removing one changes Cargo.lock, which runs everything",
