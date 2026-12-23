@@ -35,7 +35,7 @@ paths:
   - development/review/abuse-cases.md
   - GLOSSARY.md
 depends_on: [FER-0005, FER-0007, FER-0008, FER-0009, FER-0010, FER-0012]
-decisions: [D-06, D-34, D-37, D-87, D-240, D-325, D-326, D-353, D-360, D-381, D-386]
+decisions: [D-06, D-34, D-37, D-87, D-240, D-325, D-326, D-353, D-360, D-381, D-386, D-426]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner enters a valid Owner code at the Grants page's Owner step, when it releases, then the browser also gets an Owner session, and the Grants session keeps its own short life"
@@ -64,7 +64,8 @@ security:
   - "Given Lockdown turns on, by the button or from the terminal, then every Owner session and Confirmation made before it never works again, also after the clear, and none starts while it is on"
   - "Given a new authenticator is confirmed, then every Owner session but the one in that browser ends, with its Confirmations"
   - "Given the session's life is removed while a session is live, then no Owner session resolves, no Confirmation is opened, confirmed or used, and the Grants page asks for no code to start one"
-  - "Given a sign-out that lands before an Owner code's commit, then no session starts and the code is not spent"
+  - "Given a sign-out that lands before the commit of an Owner code that would start an Owner session, then no session starts and the code is not spent; with Lockdown on or the setting off, the step works as it did before this story"
+  - "Given a Confirmation confirmed for one kind, when it is used as another, then it is refused and can still be used as its own"
   - "Given a cross-site POST to the confirm route, then it is refused and no code is counted; a null Origin counts as cross-site"
   - "Given a Visitor's Grants session, then no Owner session can start from it"
   - "Given Fermata's storage can't answer, when a session is resolved or a Confirmation used, then it is refused"
