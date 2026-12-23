@@ -3,6 +3,7 @@ id: CAD-0003
 context: Gateway
 epic: CAD
 title: Cadence as OAuth resource server - protected resource metadata, audience check, TokenAuthority backed by Fermata
+status: done
 type: security
 wave: null   # after CAD-0002, FER-0004, CTR-0005 and INFRA-0003
 branch: story/CAD-0003-resource-server

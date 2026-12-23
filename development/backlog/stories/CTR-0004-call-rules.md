@@ -3,6 +3,7 @@ id: CTR-0004
 context: Contract
 epic: CTR
 title: Counterpoint call rules - routing, manifest checks and claim issuing
+status: done
 type: domain
 wave: 4
 branch: claude/project-thread-z21whi-ctr-0004

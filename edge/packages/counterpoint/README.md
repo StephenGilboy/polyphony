@@ -36,6 +36,11 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `subjectKind` read the configured Owner. `parseLifetimes` checks the four
   configured lifetimes; `signInLinkState`, `grantLifetime`,
   `grantExpiresAt`, `accessTokenLifetime` and `mayRefresh` are the rules.
+- **Access's settings** (FER-0014): `readAccessFacts(team, aud)` reads the two
+  values `verifyAccessAssertion` takes from a Worker's settings. It checks
+  only how they are written and names what is wrong, never the value. It is
+  the one rule here that isn't Rust's, because it decides nothing about
+  access; it lives here so every Worker's domain code can import it.
 - **Call contexts:** `claimsForCall` takes a token's context, whose
   `subject` is always a SubjectId (`chat` is refused). The public chat uses
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes

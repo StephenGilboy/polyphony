@@ -11,5 +11,8 @@ export const TEST_SEND_LIMITS = {
   duplicate_window_minutes: 60,
 } as const;
 
+/** The Owner in tests: a made-up SubjectId (OWNER_SUBJECT_ID, which ANT-0008 adds to the deployed levels). */
+export const TEST_OWNER = `${"O".repeat(42)}w`;
+
 /** The bindings the Workers-pool projects add, as Miniflare takes them. */
-export const antiphonTestBindings = { ANTIPHON_SEND_LIMITS: JSON.stringify(TEST_SEND_LIMITS) } as const;
+export const antiphonTestBindings = { ANTIPHON_SEND_LIMITS: JSON.stringify(TEST_SEND_LIMITS), OWNER_SUBJECT_ID: TEST_OWNER } as const;

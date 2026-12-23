@@ -3,6 +3,7 @@ id: FUG-0008
 context: Publishing
 epic: FUG
 title: Views - the post view and the responses view as MCP Apps
+status: parked
 type: edge
 wave: null   # parked (D-434); after FUG-0009, MUI-0001 and CTR-0008
 branch: story/FUG-0008-views

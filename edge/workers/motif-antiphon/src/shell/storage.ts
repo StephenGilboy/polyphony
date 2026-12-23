@@ -2,6 +2,7 @@
 // parameterised and every read has a LIMIT. Nothing here decides anything:
 // every value read goes to antiphon-core (through @polyphony/antiphon),
 // which checks it again.
+import type { VocabularyVersion } from "../domain/owner.ts";
 
 // The parts of workerd's D1 binding Antiphon uses, declared here rather
 // than pulling in @cloudflare/workers-types.
@@ -37,6 +38,9 @@ export type NewMessage = {
   readonly minute: number;
 };
 
+/** A Category's form revision, as antiphon-core answers it. */
+export type CategoryForm = { readonly category: string; readonly revision: string };
+
 /** One count the send adds to, and the most it may reach. */
 export type Counted = { readonly key: string; readonly start: number; readonly max: number };
 
@@ -55,8 +59,32 @@ export class AntiphonStore {
 
   /** The Owner's current Vocabulary text, exactly as stored, or null when none is set (D-104). */
   async vocabulary(): Promise<string | null> {
-    const row = await this.db.prepare("SELECT body FROM vocabulary WHERE id = 1 LIMIT 1").first<{ body: unknown }>();
-    return row !== null && typeof row.body === "string" ? row.body : null;
+    return (await this.vocabularyVersion(undefined))?.body ?? null;
+  }
+
+  /** The Vocabulary version `revision`, or the current one (the highest) when undefined; null when there is none. */
+  async vocabularyVersion(revision: number | undefined): Promise<VocabularyVersion | null> {
+    const columns = "SELECT revision, body, set_minute AS minute, grant_id AS \"grant\" FROM vocabulary_versions";
+    const statement =
+      revision === undefined ? this.db.prepare(`${columns} ORDER BY revision DESC LIMIT 1`) : this.db.prepare(`${columns} WHERE revision = ? LIMIT 1`).bind(revision);
+    return statement.first<VocabularyVersion>();
+  }
+
+  /**
+   * Stores `next` as the current Vocabulary in one batch, whose guard fails
+   * (and rolls it all back) unless the revision before it is still the
+   * current one. A form an earlier version already has keeps pointing there.
+   */
+  async addVocabulary(next: VocabularyVersion, forms: readonly CategoryForm[]): Promise<void> {
+    const db = this.db;
+    await db.batch([
+      db.prepare("INSERT INTO write_guard (ok) SELECT COALESCE(MAX(revision), 0) = ? FROM vocabulary_versions").bind(next.revision - 1),
+      db.prepare("INSERT INTO vocabulary_versions (revision, body, set_minute, grant_id) VALUES (?, ?, ?, ?)").bind(next.revision, next.body, next.minute, next.grant),
+      ...forms.map((f) =>
+        db.prepare("INSERT INTO vocabulary_forms (category, form_revision, revision) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(f.category, f.revision, next.revision),
+      ),
+      db.prepare("DELETE FROM write_guard"),
+    ]);
   }
 
   /**

@@ -3,6 +3,7 @@ id: ARP-0001
 context: Ranking
 epic: ARP
 title: Rubric and Ranking core - validation, exact scoring, must-haves, tiers, explanations and Board visibility
+status: done
 type: domain
 wave: 3
 branch: claude/project-thread-vwog1m

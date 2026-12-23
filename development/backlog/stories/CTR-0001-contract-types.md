@@ -3,6 +3,7 @@ id: CTR-0001
 context: Contract
 epic: CTR
 title: Counterpoint types - ids, Scopes, Tool manifests, contract version
+status: done
 type: domain
 wave: 2
 branch: claude/project-thread-z21whi-ctr-0001

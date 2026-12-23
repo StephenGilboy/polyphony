@@ -45,13 +45,13 @@ export const PROPOSAL_DESCRIPTION =
 export const IMPORT_DESCRIPTION =
   `Imports the Owner's own Lessons as open Proposals, each given as the JSON text of one Proposal. Each is checked and stored for review, never published. Give Themes from repertoire.themes that fit, otherwise suggest one of at most three words. Safe to repeat: one whose exact content is already open is not stored again but listed in already_open, by its place in the call and its reference. For each one stored, answers the ids of up to three published Lessons: likely duplicates, and the closest others. ${WORDS_ONLY} ${NEW_THEMES} Owner only.`;
 export const APPROVE_DESCRIPTION =
-  "Asks the Owner, in the client's own form, to confirm the exact text of up to ten open Proposals; only the ones the Owner ticks are published. Owner only.";
+  "Asks the Owner, in the client's own form, to confirm the exact text of one open Proposal; it is published only if the Owner ticks it. Some clients cut the form short, so show the Owner repertoire.proposal's whole answer first. One Proposal at a time. Owner only.";
 export const DECLINE_DESCRIPTION =
   "Closes one open Proposal with a reason: not_a_lesson, duplicate, not_shareable, wrong or not_now. Owner only.";
 export const WITHDRAW_DESCRIPTION =
   "Withdraws one published Lesson: it becomes a tombstone with a reason (privacy, harmful, mistaken or duplicate). Owner only.";
 export const AUDIENCE_SET_DESCRIPTION =
-  "Sets who may read one published Lesson: public or owner. Narrowing takes effect at once; widening asks the Owner to confirm its exact text first. Owner only.";
+  "Sets who may read one published Lesson: public or owner. Narrowing takes effect at once; widening asks the Owner to confirm its exact text first, in a form some clients cut short, so show the Owner repertoire.read's whole answer first. Owner only.";
 
 const REFERENCE = { type: "string", description: "A Proposal's reference, as repertoire.proposals or repertoire.import gave it." } as const;
 const LESSON_ID = { type: "string", description: "The Lesson's id." } as const;
@@ -88,7 +88,7 @@ function curationTools(): ToolManifest["tools"] {
     {
       name: TOOL_APPROVE,
       description: APPROVE_DESCRIPTION,
-      input_schema: object({ references: { type: "array", items: REFERENCE, minItems: 1, maxItems: 10, uniqueItems: true } }, ["references"]),
+      input_schema: object({ references: { type: "array", items: REFERENCE, minItems: 1, maxItems: 1, uniqueItems: true } }, ["references"]),
       required_scope: SCOPE_CURATE,
       annotations: { destructiveHint: true },
     },

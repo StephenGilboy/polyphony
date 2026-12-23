@@ -3,6 +3,7 @@ id: ANT-0003
 context: Contact
 epic: ANT
 title: Antiphon Worker - intake, send and my_messages under antiphon:send
+status: done
 type: edge
 wave: null   # after ANT-0002 and MOT-0001
 branch: story/ANT-0003-intake-and-send

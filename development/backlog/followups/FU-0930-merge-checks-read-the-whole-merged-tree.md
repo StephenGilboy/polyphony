@@ -1,7 +1,7 @@
 ---
 id: FU-930
-picked_up_by: "Its own fix PR, after FU-891's (#534) merges"
-status: "open"
+picked_up_by: "Its own fix PR"
+status: "done: both checks write trees out through lib/merge_tree.sh, and a lockfile removed without its workspace is refused"
 ---
 
 FU-891's code review (round 1, 2026-12-23, non-blocking): make the merge checks see the merged tree exactly as a checkout would.

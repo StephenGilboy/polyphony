@@ -3,6 +3,7 @@ id: FUG-0014
 context: Publishing
 epic: FUG
 title: Pages - Owner-written Pages with Slots and Panel Blocks, and the fugue.page Tool
+status: done
 type: domain
 wave: null   # after FUG-0004 and CTR-0009
 branch: story/FUG-0014-pages

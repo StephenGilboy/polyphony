@@ -3,6 +3,7 @@ id: PLAT-0021
 context: Platform
 epic: PLAT
 title: Production's config is resolved and checked, changing nothing, before any production release
+status: done
 type: platform
 wave: 10
 branch: story/PLAT-0021-production-config-dry-run

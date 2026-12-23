@@ -95,7 +95,7 @@ export const DEPLOY_ENV = {
   POLYPHONY_LIVE_COMPONENTS: JSON.stringify(["fermata", "cadence", "overture", "motif-fugue"]),
   POLYPHONY_TONIC_FRAME: JSON.stringify({ owner: "Robin Fixture", about: "Tonic answers questions about Robin Fixture's published work.", source: "https://forge.example.org/robin/polyphony" }),
   POLYPHONY_OVERTURE_SITE: JSON.stringify({ description: "A fixture site for the deploy's tests.", examples: ["What does Robin build?"], jurisdiction: "Fixture County", contact: "https://contact.example.net/robin", links: [{ label: "Code", href: "https://code.example.net/robin" }], hsts: "on" }),
-  POLYPHONY_STORAGE_IDS: JSON.stringify({ d1: { fermata: D1, fugue: D1 }, kv: { fermata: KV } }),
+  POLYPHONY_STORAGE_IDS: JSON.stringify({ d1: { fermata: D1, fugue: D1 }, kv: { fermata: KV, overture: KV } }),
   CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
   CLOUDFLARE_API_TOKEN: "stand-in",
 };
