@@ -29,7 +29,11 @@ const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const withAPage = {
   PUBLIC_CHAT: {
     readSource: () => bytes({ lockdown: "off", state: "Online", key: "k", read: { type: "answered", items: 1 }, code: "ok", value: SAMPLE_HOME }),
-    readPage: () => bytes({ lockdown: "off", plan: { type: "page", items: [] }, motifs: {}, panels: [] }),
+    readPage: (blocksText: string) => {
+      let [own, section] = [0, 0];
+      const items = (JSON.parse(blocksText) as { blocks: { type: string }[] }).blocks.map((x) => (x.type === "own" ? { type: "own", own: own++ } : { ...x, section: ++section }));
+      return bytes({ lockdown: "off", plan: { type: "page", items }, motifs: {}, panels: [] });
+    },
   },
 };
 /** Every switch that opens a page, on. A page behind a new switch needs it here, or the control below fails. */

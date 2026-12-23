@@ -50,22 +50,41 @@ type Owned =
   | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName };
 
-function owned(path: string): Owned | null {
-  if (path === "/") return { kind: "home" };
-  if (path === "/index.md") return { kind: "home-twin" };
-  if (path === "/privacy") return { kind: "privacy" };
-  if (path === "/privacy.md") return { kind: "privacy-twin" };
-  if (path === "/terms") return { kind: "terms" };
-  if (path === "/terms.md") return { kind: "terms-twin" };
+/**
+ * Every path Overture answers, with CHAT_PATHS above: `owned` reads only
+ * these two. The catch-all route brings Overture every path (D-425), so a
+ * path added here is live on both hosts unless config keeps it off. The
+ * tests need a route table row for each, and a 404 on production from each
+ * that production doesn't route by name (FU-945).
+ */
+export const OWNED_EXACT = {
+  "/": { kind: "home" },
+  "/index.md": { kind: "home-twin" },
+  "/privacy": { kind: "privacy" },
+  "/privacy.md": { kind: "privacy-twin" },
+  "/terms": { kind: "terms" },
+  "/terms.md": { kind: "terms-twin" },
   // The crawlers' rules (FU-909); no Markdown twin.
-  if (path === "/robots.txt") return { kind: "robots" };
+  "/robots.txt": { kind: "robots" },
   // The chat page (OVT-0006); it has no Markdown twin.
-  if (path === "/chat") return { kind: "chat-page" };
-  if (path.startsWith(ASSETS_PREFIX)) {
-    const name = ASSET_NAMES.find((n) => ASSETS_PREFIX + n === path);
-    if (name !== undefined) return { kind: "asset", name };
-  }
-  return path.startsWith(PAGES_PREFIX) ? fuguePage(path.slice(PAGES_PREFIX.length)) : null;
+  "/chat": { kind: "chat-page" },
+} as const satisfies Readonly<Record<string, Owned>>;
+
+/** What Overture owns under a prefix, from the rest of the path. */
+export const OWNED_PREFIXES = {
+  [ASSETS_PREFIX]: asset,
+  [PAGES_PREFIX]: fuguePage,
+} as const satisfies Readonly<Record<string, (rest: string) => Owned | null>>;
+
+function owned(path: string): Owned | null {
+  if (Object.hasOwn(OWNED_EXACT, path)) return OWNED_EXACT[path as keyof typeof OWNED_EXACT];
+  for (const [prefix, read] of Object.entries(OWNED_PREFIXES)) if (path.startsWith(prefix)) return read(path.slice(prefix.length));
+  return null;
+}
+
+function asset(rest: string): Owned | null {
+  const name = ASSET_NAMES.find((n) => n === rest);
+  return name === undefined ? null : { kind: "asset", name };
 }
 
 /** Nothing is decoded: a slug has none of the characters an address would encode, nor the twin's dot. */
