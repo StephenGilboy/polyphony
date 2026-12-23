@@ -1,21 +1,22 @@
 // CTR-0003 acceptance, in the Workers runtime: Counterpoint's rules reached
 // from TypeScript, every decision made in WASM.
 import {
-  BoundMotifs,
-  type CounterpointError,
-  type ScopeClaims,
   authorizeCall,
+  BoundMotifs,
+  claimsFor,
+  type CounterpointError,
   createVerifyingKeys,
   lastUsedDue,
   motifForBinding,
   parseManifest,
+  type ScopeClaims,
   signClaims,
   verifyClaims,
   visibleTools,
 } from "@polyphony/counterpoint";
 import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { ECHO, errorOf, keyEntry, manifestJson, received, signer, testKeys, value } from "./helpers";
+import { NO_TEXTS, ECHO, errorOf, keyEntry, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 const TONIC = manifestJson("tonic", [["tonic.ask", "tonic:read"]]);
 
@@ -91,7 +92,9 @@ describe("Bound Motifs at the Gateway", () => {
   it("issue claims for a call by Tool name, with only the Scope the Tool requires", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
-    const claims = value(bound.claimsForCall(ctx("echo:read echo:write tonic:read"), "echo.say", TEST_NOW));
+    const allowed = value(bound.claimsForCall(ctx("echo:read echo:write tonic:read"), "echo.say", TEST_NOW));
+    expect(allowed).toEqual({ motif: "echo", tool: "echo.say", expiresAt: TEST_NOW + 30 });
+    const claims = value(claimsFor(allowed, NO_TEXTS));
     expect(claims.audience).toBe("echo");
     expect(claims.scopes).toEqual(["echo:read"]);
     expect(claims.issued_at).toBe(TEST_NOW);
@@ -105,11 +108,11 @@ describe("signing and verifying claims with Web Crypto", () => {
     const keys = await testKeys();
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
-    const claims = value(bound.claimsForCall(
+    const claims = value(claimsFor(value(bound.claimsForCall(
       { issuer: TEST_ISSUER, subject: TEST_SUBJECT, grant: "grant-1", token_scopes: "echo:read", request: "req-1" },
       "echo.say",
       TEST_NOW,
-    ));
+    )), NO_TEXTS));
     const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
     expect(signed.startsWith("scope-claims-v1.test-1.")).toBe(true);
     const verified = value(await verifyClaims(signed, keys, "echo", TEST_NOW + 1));
