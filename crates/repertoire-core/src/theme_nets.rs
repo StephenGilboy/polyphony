@@ -72,8 +72,8 @@ fn together(p: &mut Problems, pieces: &[Piece], check: impl Fn(&str) -> Result<(
     };
     for order in orders(pieces.len()) {
         let rest: Vec<usize> = order.iter().copied().filter(|i| !pieces[*i].1).collect();
-        if order.len() > 1
-            && rest.len() < order.len()
+        // Without a new Theme in it there is nothing to refuse.
+        if rest.len() < order.len()
             && let Err(rule) = joined(&order)
             && joined(&rest).is_ok()
         {

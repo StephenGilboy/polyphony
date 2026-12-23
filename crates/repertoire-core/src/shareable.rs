@@ -63,7 +63,6 @@ pub(crate) fn shareable_theme(text: &str, private_terms: &[&str]) -> Result<(), 
     let whole: Vec<String> = private_terms
         .iter()
         .map(|t| words_of(&fold(t)).concat())
-        .filter(|t| !t.is_empty())
         .collect();
     if runs(&words).any(|run| whole.contains(&run.concat())) {
         Err(Rule::PrivateTerm)
