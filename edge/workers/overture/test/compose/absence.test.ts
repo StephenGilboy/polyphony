@@ -94,8 +94,8 @@ describe("security: given a Fugue Page whose Panels leave no trace of their own 
     quoteItem(null, h(2, "Quoted"), p("Words.")),
   ];
   const SHOWN = [panelItem("fugue.latest"), panelItem("site.chat"), panelItem("site.mcp_url")];
-  /** The first three go by the plan; `tonic.profile` is planned, read, and shows nothing. */
-  const GONE = [panelItem("secret.thing"), panelItem("fugue.page", { slot: "home" }), panelItem("fugue.latest", { limit: 3 }), panelItem("tonic.profile")];
+  /** The first three go by the plan; `tonic.profile` is planned, read, and shows nothing; the site has no numbers here. */
+  const GONE = [panelItem("secret.thing"), panelItem("fugue.page", { slot: "home" }), panelItem("fugue.latest", { limit: 3 }), panelItem("tonic.profile"), panelItem("site.numbers")];
 
   function compose(items: readonly PageItem[], place: "home" | "path", profile: ReadResult) {
     const page = readPageText(pageAnswer(items), PLACES);

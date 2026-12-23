@@ -263,7 +263,9 @@ mod behaviour {
             ));
             assert_eq!(proposed_out["security_change"], true, "{p}");
             let stored = proposed_out["stored"].as_str().unwrap();
-            let summary = value(&proposal_summary(CONFIG, stored, &records, "[]", "local"));
+            let summary = value(&proposal_summary(
+                CONFIG, stored, &records, "[]", "[]", "[]", "local",
+            ));
             assert_eq!(summary["security_change"], true);
             assert_eq!(
                 approved(stored, "public", &records)["security_change"],

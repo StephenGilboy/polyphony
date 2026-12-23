@@ -9,17 +9,17 @@
 
 use repertoire_core::{
     Basis, ClientLabel, Date, Environment, LessonId, ProposalRef, Record, SourceLabel,
-    StoredProposal, Theme, Title, check_proposal, deployable, read_stored_proposal,
-    security_change, split_closest,
+    StoredProposal, Theme, Title, check_proposal, deployable, known_themes, new_themes,
+    read_stored_proposal, security_change, split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use repertoire_core::limits::MAX_LIKELY_DUPLICATES;
+use repertoire_core::limits::{MAX_LIKELY_DUPLICATES, MAX_THEMES};
 
-use crate::caps::fit;
-use crate::config::read as read_config;
-use crate::envelope::{BindingError, too_large};
+use crate::caps::{MAX_BESIDE, fit};
+use crate::config::{read as read_config, themes_in_use};
+use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::reading::{records, records_as};
 use crate::wire::{context, environment};
 
@@ -48,6 +48,21 @@ pub struct MyProposal {
     pub proposed: Date,
 }
 
+/// A new Theme on a Proposal, without its words: where it is, and what it is
+/// close to.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct NewThemeSummary {
+    /// Its place among the Proposal's Themes, from 1.
+    pub position: usize,
+    /// Up to three known Themes close to it, best first.
+    pub close_to: Vec<Theme>,
+    /// Up to three of the Proposals beside it that carry the same new Theme
+    /// or a close new one, best first, by reference only.
+    pub also_new_on: Vec<ProposalRef>,
+    /// How many more of them do.
+    pub also_new_on_more: usize,
+}
+
 /// A Stored Proposal as the Owner's list shows it. No title, text or
 /// review note: nothing an agent wrote, so nothing in the list can carry
 /// instructions to the Owner's model (B23).
@@ -55,8 +70,11 @@ pub struct MyProposal {
 pub struct ProposalSummary {
     /// The reference.
     pub reference: ProposalRef,
-    /// Its Themes, as checked when proposed.
+    /// Its known Themes: on a published Lesson, or in the config. A new
+    /// one's own words are the proposer's, so they are never here (D-401).
     pub themes: Vec<Theme>,
+    /// Its Themes that are not known, each by its place only.
+    pub new_themes: Vec<NewThemeSummary>,
     /// Its Basis.
     pub basis: Basis,
     /// Its Source label, as checked when proposed.
@@ -142,11 +160,38 @@ pub(crate) fn my_proposal(stored: &str, env: &str) -> Result<MyProposal, Binding
     })
 }
 
+/// The other Proposals in the import batch or on the list page: a JSON array
+/// of `[reference, [theme, ...]]`, at most [`MAX_BESIDE`]. One the core
+/// couldn't have written is `StoredInvalid` with its place.
+fn beside(text: &str) -> Result<Vec<(ProposalRef, Vec<Theme>)>, BindingError> {
+    let list: Vec<(String, Vec<String>)> =
+        serde_json::from_str(text).map_err(|_| invalid_wire("beside"))?;
+    if list.len() > MAX_BESIDE {
+        return Err(too_large("beside"));
+    }
+    list.iter()
+        .enumerate()
+        .map(|(i, (reference, themes))| {
+            let invalid = || stored_invalid("beside", i);
+            if themes.len() > MAX_THEMES {
+                return Err(invalid());
+            }
+            let themes: Result<Vec<Theme>, _> = themes.iter().map(|t| Theme::check(t)).collect();
+            Ok((
+                ProposalRef::parse(reference).map_err(|_| invalid())?,
+                themes.map_err(|_| invalid())?,
+            ))
+        })
+        .collect()
+}
+
 pub(crate) fn proposal_summary(
     config: &str,
     stored: &str,
     stored_records: &str,
     duplicates: &str,
+    used: &str,
+    others: &str,
     env: &str,
 ) -> Result<ProposalSummary, BindingError> {
     fit(
@@ -156,6 +201,8 @@ pub(crate) fn proposal_summary(
             ("stored", stored),
             ("records", stored_records),
             ("duplicates", duplicates),
+            ("used", used),
+            ("beside", others),
             ("environment", env),
         ],
     )?;
@@ -167,12 +214,31 @@ pub(crate) fn proposal_summary(
     if found.len() > MAX_LIKELY_DUPLICATES {
         return Err(too_large("duplicates"));
     }
+    let known = known_themes(&config, &themes_in_use(used, "used")?);
+    let others = beside(others)?;
+    let others: Vec<(ProposalRef, &[Theme])> =
+        others.iter().map(|(r, t)| (*r, t.as_slice())).collect();
     let refs: Vec<&Record> = records.iter().collect();
     let text = stored.proposal().text();
+    let new = new_themes(&text.themes, &known, &others);
     let closest = split_closest(text, &found.iter().collect::<Vec<_>>());
     Ok(ProposalSummary {
         reference: stored.reference(),
-        themes: text.themes.clone(),
+        themes: text
+            .themes
+            .iter()
+            .filter(|t| known.contains(t))
+            .cloned()
+            .collect(),
+        new_themes: new
+            .into_iter()
+            .map(|t| NewThemeSummary {
+                position: t.position,
+                close_to: t.close_to,
+                also_new_on: t.also_new_on.into_iter().map(|(r, _)| r).collect(),
+                also_new_on_more: t.also_new_on_more,
+            })
+            .collect(),
         basis: text.basis,
         source_label: text.source_label.clone(),
         client: stored.client().clone(),

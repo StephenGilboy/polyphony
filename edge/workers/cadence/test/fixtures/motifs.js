@@ -43,10 +43,10 @@ export class ReservedMotif extends Recording {
   }
 }
 
-/** Answers a call only long after any Motif timeout (a promise that never settles is cancelled by the runtime as hung). */
+/** A read (marked so: its made-up Scope alone would count as a write, D-404) that answers only long after any Motif timeout (a promise that never settles is cancelled by the runtime as hung). */
 export class HangingMotif extends WorkerEntrypoint {
   async manifest() {
-    return JSON.stringify({ motif: "hanging", contract: this.env.CONTRACT, tools: [tool("hanging.wait", "hanging:read")] });
+    return JSON.stringify({ motif: "hanging", contract: this.env.CONTRACT, tools: [{ ...tool("hanging.wait", "hanging:read"), annotations: { readOnlyHint: true } }] });
   }
   async call() {
     await new Promise((resolve) => setTimeout(resolve, 5_000));

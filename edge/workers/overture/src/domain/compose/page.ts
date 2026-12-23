@@ -9,7 +9,7 @@
 // because the package loads its WASM as it is imported and the page
 // registry, which imports this, also runs outside Workers.
 import type { MotifState, PagePlan, PanelOn, PanelOutcome, PanelOutcomeInput, PlanItem, ReadResult, ViewerTier } from "@polyphony/counterpoint";
-import type { SiteLink } from "../config.ts";
+import type { ShowcaseFact, SiteLink } from "../config.ts";
 import type { Block, PageAssets, PageView, Section } from "../home.ts";
 import { asOf } from "./as-of.ts";
 import { type Piece, cut } from "./sections.ts";
@@ -91,6 +91,8 @@ export interface PageInput {
   readonly own: readonly (OwnSection | OwnText)[];
   /** SITE_LINKS: `/` shows them whatever its words come from (D-383). */
   readonly links: readonly SiteLink[];
+  /** What `site.numbers` shows (numbers.ts); with none it is absent, as if the Page never had it. */
+  readonly numbers: readonly ShowcaseFact[];
   readonly answer: PageAnswer;
   readonly kinds: ReadonlyMap<string, PanelKind>;
   /** By Copy key. */
@@ -176,7 +178,7 @@ type Planned = Extract<PageAnswer, { type: "planned" }>;
 
 function planned(input: PageInput, answer: Planned): Part[] {
   const items = answer.plan.type === "page" ? answer.plan.items : [];
-  const seen = new Set<SpinePart>();
+  const seen = new Set<string>();
   return items.flatMap((item): Part[] => {
     if (item.type === "own") {
       const own = input.own[item.own];
@@ -186,6 +188,11 @@ function planned(input: PageInput, answer: Planned): Part[] {
       if (seen.has(item.kind)) return [];
       seen.add(item.kind);
       return [{ part: "spine", kind: item.kind }];
+    }
+    if (item.kind === "site.numbers") {
+      if (input.numbers.length === 0 || seen.has(item.kind)) return [];
+      seen.add(item.kind);
+      return [{ part: "own", piece: { facts: input.numbers } }];
     }
     const kind = input.kinds.get(item.kind);
     const part = kind === undefined ? null : panel(input, answer, item, kind);

@@ -26,6 +26,13 @@
         "$ref": "#/$defs/LessonId"
       }
     },
+    "new_themes": {
+      "description": "Its Themes that are not known, each by its place only.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NewThemeSummary"
+      }
+    },
     "proposed": {
       "description": "The day it was proposed.",
       "$ref": "#/$defs/Date"
@@ -43,7 +50,7 @@
       "$ref": "#/$defs/Line60"
     },
     "themes": {
-      "description": "Its Themes, as checked when proposed.",
+      "description": "Its known Themes: on a published Lesson, or in the config. A new\none's own words are the proposer's, so they are never here (D-401).",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Theme"
@@ -53,6 +60,7 @@
   "required": [
     "reference",
     "themes",
+    "new_themes",
     "basis",
     "source_label",
     "client",
@@ -136,6 +144,44 @@
       "type": "string",
       "maxLength": 60,
       "minLength": 1
+    },
+    "NewThemeSummary": {
+      "description": "A new Theme on a Proposal, without its words: where it is, and what it is\nclose to.",
+      "type": "object",
+      "properties": {
+        "also_new_on": {
+          "description": "Up to three of the Proposals beside it that carry the same new Theme\nor a close new one, best first, by reference only.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProposalRef"
+          }
+        },
+        "also_new_on_more": {
+          "description": "How many more of them do.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "close_to": {
+          "description": "Up to three known Themes close to it, best first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Theme"
+          }
+        },
+        "position": {
+          "description": "Its place among the Proposal's Themes, from 1.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "position",
+        "close_to",
+        "also_new_on",
+        "also_new_on_more"
+      ]
     },
     "ProposalRef": {
       "type": "string",

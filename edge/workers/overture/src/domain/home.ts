@@ -142,6 +142,7 @@ export function homeInput(model: HomePage): Omit<PageInput, "answer" | "kinds" |
     flags: { connectPage: model.connectPage, statusPage: model.statusPage },
     head: { origin: "config", title: model.title, heading: model.siteName, blocks: [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }] },
     links: model.links,
+    numbers: [],
     own: ownSections(model).map((section) => ({ origin: "config", section })),
     tier: "public",
     on: "composed",
