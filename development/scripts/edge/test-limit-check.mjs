@@ -9,12 +9,13 @@
 // loading Cadence's or the backup Worker's settings builds other Workers. So
 // the limit has to be written where the check can see it: a project is an
 // object with `plugins: [cloudflareTest(...)]` and, beside it,
-// `test: { testTimeout: <number> }`. In these files any other shape is refused
-// rather than passed. An object that spreads another one in beside its own
-// `test` needs the limit there too, because its `test` replaces the other's.
+// `test: { testTimeout: <number> }`. A cloudflareTest(...) call in any other
+// shape is refused. An object that spreads another one in beside a
+// `test: { ... }` needs the limit there too, because one replaces the other.
 //
-// What it can't see: a file that takes a finished project from another file
-// and changes its limit there.
+// It checks nothing else, so a project reused another way can lose its limit
+// unseen: `{ plugins: base.plugins, test: { ... } }`, `{ ...base, test }`,
+// Object.assign, mergeConfig, or a file that changes a project it imports.
 //
 // The Motif template needs no run of its own: Echo's template test holds its
 // file equal to Echo's.

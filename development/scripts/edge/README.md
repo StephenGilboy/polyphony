@@ -34,4 +34,4 @@ A directory under `edge/workers/` without a `wrangler.jsonc` is skipped here; th
 { plugins: [cloudflareTest({ ... })], test: { name, include, testTimeout: 20_000 } }
 ```
 
-`{ ...project, test: { ... } }` needs the limit in its own `test` too, because that replaces the project's. The check can't follow a project into a file that doesn't import the plugin, so don't change its `test` there.
+A `cloudflareTest(...)` call in any other shape is refused. `{ ...project, test: { ... } }` needs the limit in its own `test` too, because that replaces the project's. The check doesn't follow a project reused another way, such as `{ plugins: project.plugins, test: { ... } }`, `{ ...project, test }`, `mergeConfig`, or a change to a project imported from another file. Those can lose the limit unseen, so write such a project out in full.
