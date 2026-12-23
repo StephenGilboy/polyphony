@@ -38,10 +38,12 @@ acceptance:
   - "Given the approval page, then the repository is its largest text, and it shows the version, its date, a link to the source at that version, and that nobody has checked the code"
   - "Given the approval page, then it says in sentences what the Motif reads, changes, talks to, keeps, runs, links to and that it gets no keys, with the author's words in quotes"
   - "Given what a Motif reads and changes, then the page puts it as what the Motif says its Tools do"
-  - "Given a Motif with an address, then the page says it can send anything it knows there"
+  - "Given a Motif with an address, then the page says it can send anything it knows there, and that this includes whatever an app hands it"
   - "Given the approval page, then every Tool with its full description can be opened on it"
-  - "Given a valid Owner code on the approval page, when it is posted, then that version is approved with the chosen wait, and the Motif's own page opens"
+  - "Given a valid Owner code on the approval page, when it is posted, then that version is approved with whichever offered wait was picked beside the code, and the Motif's own page opens"
   - "Given 'Not now', then nothing is recorded as approved"
+  - "Given a repository whose Motif is already added, running or paused, when it is looked up, then that Motif's own page opens"
+  - "Given nothing is hosted yet, then the approval page and the Motif's page say that nothing runs yet"
   - "Given an approved Motif, then Your Motifs lists it in a row, and its page shows the version, the source, the wait and what it can do"
   - "Given a repository with no release, no Release file, or one this Polyphony is too old for, when it is looked up, then the page says which in words the Owner can act on"
   - "Given GitHub can't be reached, refuses the token or limits it, or no token is set, then looking up says so and everything already approved is unchanged"
@@ -49,16 +51,22 @@ acceptance:
 security:
   - "Given no Owner session, when any page under /oauth/motifs is opened, then the answer is one fixed page, the same whatever is installed, that links to sign-in and to itself"
   - "Given a live Owner session and no code, when an approval is posted, then nothing is approved"
-  - "Given a code typed for one version, when the release, the wait, the repository's owner or what is approved now has changed since the page was shown, then nothing is approved, no code is spent, and the new page is shown"
+  - "Given a code typed for one version, when what Fermata has recorded, or the repository's number, name or owner, or the release at GitHub has changed since the page was shown, then nothing is approved, no code is spent, and the page says what changed"
+  - "Given GitHub doesn't answer when an approval is posted, then nothing is approved and no code is counted"
+  - "Given a wait that wasn't offered, or two of them, when an approval is posted, then it is refused and no code is counted"
+  - "Given a Motif id held by a Motif that isn't removed, when an approval that adds it is posted, then it is refused"
   - "Given two posts of the same approval, when they race, then one approves and the other is refused"
   - "Given Cadence or any other caller of OwnerPages, when it opens or uses a Confirmation of a Motif kind, then it is refused"
   - "Given the general confirm page, when it is given a Motif Confirmation, then it is refused exactly as one that does not exist"
   - "Given a repository whose tag and Release file name different versions, when it is looked up, then it is refused"
-  - "Given a Motif id already held by another repository, by a removed Motif or by a built-in one, when it is looked up, then it is refused and says which name is taken"
+  - "Given a Motif id held by another repository, also by its removed Motif, or by a built-in Motif, when it is looked up, then it is refused and says which name is taken"
   - "Given text typed as owner/name that isn't exactly that, such as a URL, a dot segment or an encoded slash, when it is posted, then it is refused before any request leaves"
   - "Given GitHub answers with a redirect, when it leaves the allowed hosts, or a second one follows, then it is refused, and the token is never sent past api.github.com"
   - "Given an answer over the size or time limit, or one that isn't valid text, when it is read, then reading stops and the lookup is refused"
-  - "Given author text holding markup, when any page shows it, then it is shown as text, in quotes"
+  - "Given author text holding markup or a quotation mark of any form, when any page shows it, then it is shown as text inside Polyphony's quotes, which it can't close"
+  - "Given a session that looks up or posts approvals over and over, then the requests that reach GitHub are bounded"
+  - "Given a token that isn't a fine-grained one, when anything is deployed, then it isn't used, and the run says so"
+  - "Given a look-up that was never approved, when a day has passed, then it is deleted, and no version of an added Motif ever is"
   - "Given a Motif's display name on any page, then it is in quotes with its repository beside it"
   - "Given Lockdown is on, then nothing can be looked up or approved"
   - "Given a cross-site or null-Origin post, then it is refused and no code is counted"
@@ -74,7 +82,7 @@ tasks:
 ---
 
 ## Intent
-The Owner names a repository, reads on one plain page what a Motif would be able to do, and approves exactly that version with a fresh code. What he read, what he confirmed and what may later run are the same bytes.
+The Owner names a repository, reads on one plain page what a Motif would be able to do, and approves exactly that version with a fresh code. What they read, what they confirmed and what may later run are the same bytes.
 
 ## Interface
 ```
@@ -86,7 +94,7 @@ GET  /oauth/motifs/m/<motif id>    one Motif
 ```
 
 ## Notes
-- The pages were picked from a design board (D-414); build those. The sample Motif everywhere, tests included, is Garden log: id `garden`, repository `fernhill/garden-log`, address `api.weather.example`.
+- The pages were picked from a design board (D-414); build those, with two differences. The name is in quotes with the repository beside it also in the heading and the button, where the board has none. The board's "Nothing else in your Cloudflare account" and "nowhere else" wait until hosting can keep them (FU-916). The sample Motif everywhere, tests included, is Garden log: id `garden`, repository `fernhill/garden-log`, address `api.weather.example`.
 - **Add OVT-0015 to the shared line of Owner links** when both exist: Lessons, Motifs, Connections.
 - The Release file is D-406's (PR #506); add it to `decisions` once it is on `main`.
 - Nothing here installs or runs a Motif. FU-916 lists what hosting owes before production serves these pages.

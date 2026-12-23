@@ -14,9 +14,9 @@ group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 **Decided earlier (2026-12-22):** every Motif updates itself after its own wait, in days.
 
 **Proposed**, as what follows from the picks:
-- A step that adds trust takes a fresh Owner code: adding, allowing more, installing now, going back, shortening a wait, starting again after a pause, giving an app access. A step that takes trust away needs only the Owner session: pausing, skipping, waiting longer, removing.
+- A step that adds trust takes a fresh Owner code: adding, allowing more, installing now, going back, shortening a wait, starting again after a pause or a Lockdown, giving an app access. A step that takes trust away needs only the Owner session: pausing, skipping, waiting longer, removing.
 - The waits offered are 0, 3 and 7 days, and Never. 3 is chosen until the Owner picks another.
-- A version that asks for more also sends one email, for a Motif with any wait but Never, because it never installs until he answers. The pick speaks only of waits, so this is our reading.
+- A version that asks for more also sends one email, for a Motif with any wait but Never, because it never installs until they answer. The pick speaks only of waits, so this is our reading.
 - What a Motif reads and changes is shown as what it says its Tools do, because the effect of a Scope is the author's claim (D-406). Hosting makes a read Scope unable to change the Motif's data (FU-916).
-*Why:* the Owner can approve only what he can read, and asking for a code on the way out would slow him down when it matters most.
+*Why:* the Owner can approve only what they can read, and asking for a code on the way out would slow them down when it matters most.
 *Alternatives on the board:* a list of known Motifs to pick from; an approval in several steps or as a table of permissions; choosing app access while approving; an email per version or a weekly one; cards; deleting the data by default.

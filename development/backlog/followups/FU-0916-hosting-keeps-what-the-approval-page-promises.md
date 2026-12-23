@@ -11,4 +11,6 @@ FER-0020 to FER-0023 record approvals and run nothing. The hosting story owes th
 - Everything the page says is enforced: the addresses, timers and storage, and that a read Scope can't change the Motif's data.
 - It passes only answers whose links go to a listed site.
 - It supplies the Online state and "What it did" for the Motif's page.
+- The old version keeps running until every file of the new one is fetched and its hash matches, so an author who swaps a file can't stop the Motif.
+- Going back finds the earlier version's files without GitHub.
 - Pausing, removing, going back and Lockdown reach it from the next call and the next timer.
