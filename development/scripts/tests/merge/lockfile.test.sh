@@ -316,6 +316,18 @@ given_the_check_cannot_run_when_a_pr_is_merged_then_the_merge_script_stops_witho
     expect_not_out 'is not ready to merge:'
 }
 
+given_the_check_cannot_run_and_a_rule_is_broken_when_a_pr_is_merged_then_the_rule_is_what_it_names() {
+    story_crossing merge_both
+    stub_npm
+    old_pnpm
+    put other/o.txt "outside the story"
+    commit_all "docs(TST-0001): wandering"
+    publish 7
+    NPM_FAILS=1 run_merge 7
+    then_ "it is refused as a rule, so the lane blocks it instead of retrying"
+    expect_refused 'is not ready to merge:' 'other/o\.txt'
+}
+
 scenarios=(
     security_given_a_pr_with_install_scripts_and_a_pnpmfile_when_it_is_checked_then_nothing_of_it_runs
     security_given_a_secret_in_the_environment_when_a_pr_is_checked_then_pnpm_does_not_get_it
@@ -331,6 +343,7 @@ scenarios=(
     given_bad_arguments_when_the_check_starts_then_it_prints_its_usage
     given_a_reviewed_pr_that_would_break_mains_lockfile_when_it_is_merged_then_the_merge_script_refuses_it
     given_the_check_cannot_run_when_a_pr_is_merged_then_the_merge_script_stops_without_blocking_it
+    given_the_check_cannot_run_and_a_rule_is_broken_when_a_pr_is_merged_then_the_rule_is_what_it_names
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merged-lockfile "${scenarios[@]}"

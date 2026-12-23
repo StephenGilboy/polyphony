@@ -439,9 +439,10 @@ msg_out="$("${PY[@]}" "$SCRIPTS/build-merge-message.py" --dir "$facts" --out "$w
 # Green alone is not green together: the pnpm lockfiles as main would hold
 # them after this merge (FU-891).
 lock_out="$("$SCRIPTS/merged-lockfile.sh" --commits "$base_tip" "$head_sha" 2>"$work/err")" && rc=0 || rc=$?
-((rc <= 1)) || refuse "$(cat "$work/err")"
-((rc == 0)) || [[ -n "$lock_out" ]] || refuse "the lockfile check failed without naming a problem"
-((rc == 0)) || { grep -v ': [^ ]*pnpm-lock\.yaml installs$' <<<"$lock_out" || true; } >>"$work/problems"
+# Being unable to check stops the merge, but never hides a rule already broken.
+((rc <= 1)) || [[ -s "$work/problems" ]] || refuse "$(cat "$work/err")"
+((rc != 1)) || [[ -n "$lock_out" ]] || refuse "the lockfile check failed without naming a problem"
+((rc != 1)) || { grep -v ': [^ ]*pnpm-lock\.yaml installs$' <<<"$lock_out" || true; } >>"$work/problems"
 
 if [[ -s "$work/problems" ]]; then
     echo "refused: PR #$pr ($id) is not ready to merge:" >&2
