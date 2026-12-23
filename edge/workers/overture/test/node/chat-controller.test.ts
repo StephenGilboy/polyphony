@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ANNOUNCE_MS, announcer, paragraphs, parseAnswer, readEvents, sseReader, start } from "../../public/connect/assets/chat.js";
+import { CHAT_TURNSTILE_ACTION, turnstilePassed } from "../../src/domain/chat/turnstile.ts";
 
 type Events = ReturnType<ReturnType<typeof sseReader>["push"]>;
 
@@ -603,6 +604,16 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     await t.send(t.q.value);
     expect(t.ts.executes).toBe(2);
     expect(t.calls.map((c) => c.url)).toEqual(["/chat/session", "/chat/turn", "/chat/session", "/chat/turn"]);
+  });
+
+  it("then the widget names the action production checks, so a passed check opens a session there (FU-893)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
+    await t.send("Hi?");
+    const action = t.ts.renders[0]?.["action"];
+    expect(action).toBe(CHAT_TURNSTILE_ACTION);
+    // siteverify answers with the action the widget was rendered with; the staging test pair answers with none, so only this test and production see it.
+    expect(turnstilePassed({ success: true, hostname: "example.net", action }, { kind: "strict", hostname: "example.net" })).toBe(true);
   });
 
   it("then a browser Turnstile doesn't support gets the human refusal once, and Send still works afterwards (code review r1 finding 2)", async () => {

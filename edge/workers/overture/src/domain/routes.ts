@@ -20,6 +20,7 @@ export type Route =
   | { readonly kind: "terms" }
   | { readonly kind: "terms-twin" }
   | PageRoute
+  | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName }
   | { readonly kind: "chat-page" }
   | { readonly kind: "chat"; readonly name: ChatRouteName }
@@ -46,6 +47,7 @@ type Owned =
   | { readonly kind: "terms-twin" }
   | { readonly kind: "chat-page" }
   | PageRoute
+  | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName };
 
 function owned(path: string): Owned | null {
@@ -55,6 +57,8 @@ function owned(path: string): Owned | null {
   if (path === "/privacy.md") return { kind: "privacy-twin" };
   if (path === "/terms") return { kind: "terms" };
   if (path === "/terms.md") return { kind: "terms-twin" };
+  // The crawlers' rules (FU-909); no Markdown twin.
+  if (path === "/robots.txt") return { kind: "robots" };
   // The chat page (OVT-0006); it has no Markdown twin.
   if (path === "/chat") return { kind: "chat-page" };
   if (path.startsWith(ASSETS_PREFIX)) {
