@@ -133,7 +133,6 @@ describe("given a jump whose alert is on its way", () => {
         await sending;
       },
     });
-    const started = now();
     const first = cron(f);
     await vi.waitUntil(() => sends === 1);
     const second = cron(f);
@@ -142,7 +141,10 @@ describe("given a jump whose alert is on its way", () => {
     finish();
     await Promise.all([first, second]);
     expect(sends).toBe(1);
-    expect((await rows("sign_in_volume_alert"))[0]?.["sent_at"]).toBe(started);
+    // Both are the first run's own time: waitUntil moves the held clock, so the test's could be a second off.
+    const row = (await rows("sign_in_volume_alert"))[0];
+    expect(row?.["sent_at"]).not.toBeNull();
+    expect(row?.["sent_at"]).toBe(row?.["counted_at"]);
   });
 });
 
