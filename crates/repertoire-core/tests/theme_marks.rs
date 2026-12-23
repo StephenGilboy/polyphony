@@ -103,6 +103,29 @@ fn given_a_new_theme_with_nothing_close_then_the_form_says_so() {
 }
 
 #[test]
+fn given_a_new_theme_that_looks_like_a_listed_one_then_the_form_names_that_one() {
+    let used = themes(&["hosting", "caching", "deploys"]);
+    let in_use = ThemesInUse {
+        all: &used,
+        public: &used,
+    };
+    for (new, listed) in [
+        ("testlng", "testing"),
+        ("tesitng", "testing"),
+        ("tsting", "testing"),
+        ("test1ng", "testing"),
+        ("h0sting", "hosting"),
+        ("host1ng", "hosting"),
+        ("cach1ng", "caching"),
+        ("depl0ys", "deploys"),
+    ] {
+        let m = message(&stored(&[new], "public", 1), in_use);
+        let line = format!("\nNew Theme: {new} (close to: {listed}). ");
+        assert!(m.contains(&line), "{line} in {m}");
+    }
+}
+
+#[test]
 fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said() {
     let s = stored(&["guards", "deploys"], "public", 1);
     let form = approval_form(&ours(), &[&s], &[], ThemesInUse::default())

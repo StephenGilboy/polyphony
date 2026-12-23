@@ -170,8 +170,13 @@ fn words(theme: &Theme) -> Vec<&str> {
 
 /// Two words are the same when what [`stem`] leaves is equal, or the shorter
 /// has five letters or more and starts the longer (`deploy`, `deployment`),
-/// or both have six or more and are one typing slip apart.
+/// or both have six or more and are one typing slip apart. So are two whose
+/// letters look alike (`h0st`), and two with a slip in their ending, or one
+/// that cutting it off left too short to see ([`misspelt`]).
 fn same_word(a: &str, b: &str) -> bool {
+    if stem(&look_alike(a)) == stem(&look_alike(b)) || misspelt(a, b) {
+        return true;
+    }
     let (a, b) = (stem(a), stem(b));
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     short == long
@@ -211,6 +216,43 @@ fn stem(word: &str) -> String {
         [_, .., before, b'y'] if !b"aeiou".contains(before) => format!("{}i", &w[..w.len() - 1]),
         _ => w.to_owned(),
     }
+}
+
+/// Whether two words of six letters or more, endings and all, are one typing
+/// slip apart. One letter changed for another doesn't count while both keep
+/// an ending, because `hosting` and `posting`, or `batches` and `patches`,
+/// are two topics; a digit for a letter does.
+fn misspelt(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if short.len() < 6 || !one_slip(short.as_bytes(), long.as_bytes()) {
+        return false;
+    }
+    let ending = |w: &str| stem(w).len() < w.len();
+    let changed = |(x, y): &(u8, u8)| x != y;
+    let differ: Vec<(u8, u8)> = short.bytes().zip(long.bytes()).filter(changed).collect();
+    match differ[..] {
+        [(x, y)] if short.len() == long.len() => {
+            !(ending(short) && ending(long)) || x.is_ascii_digit() != y.is_ascii_digit()
+        }
+        _ => true,
+    }
+}
+
+/// `word` with characters that are easily read as another made one: `0` as
+/// `o`, `1` and `l` as `i`, `5` as `s`. A word with fewer than three letters
+/// is left alone: its digits are a number (`v10`, `s3`).
+fn look_alike(word: &str) -> String {
+    if word.bytes().filter(u8::is_ascii_alphabetic).count() < 3 {
+        return word.to_owned();
+    }
+    word.chars()
+        .map(|c| match c {
+            '0' => 'o',
+            '1' | 'l' => 'i',
+            '5' => 's',
+            c => c,
+        })
+        .collect()
 }
 
 /// Whether one letter added, dropped, changed or swapped with its neighbour
