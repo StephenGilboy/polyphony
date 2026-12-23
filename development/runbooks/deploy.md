@@ -27,7 +27,7 @@ Every environment allows only `main`. Only `production-gate` has a reviewer: Ste
 
 ## Approving production
 
-The run stops at `full-check`, in `production-gate`. Approving it starts nothing secret: `full-check` uses the passed nightly or manual full `check.yml` run on this commit, or starts one and waits (about 10 minutes; it shows in the Actions tab as a `check` run triggered by `workflow_dispatch`). If that run fails, production doesn't start: fix it on `main` and let the next push deploy. If it says `main` has moved on, approve the newer run instead. Then `production` runs. Before approving, open the run's summary: the `production-plan` job lists every change for shared and production (addresses and actions, never values) and a digest. Above the plan, the summary shows the parity report (PLAT-0020, D-372): what staging and production each run, and every difference between them with its reason and decision or follow-up. A difference with no reason fails `production-plan` before it plans; fix `parity-allowed.json` or the difference on `main`. Approve only if the changes are what you expect, and only if `development/scripts/numbers.sh index followups --open --release` names no story whose work is in the run: each follow-up tied to a release is closed, or you waive it in its `status`, first (D-371). On approval, `production` re-plans; if the plan's digest differs from the one shown (someone changed the account in between), it refuses, applies nothing, and asks for a re-run: re-run the workflow and review the new plan. A plan that differs only by refresh (drift the plan doesn't change) keeps the same digest.
+The run stops at `full-check`, in `production-gate`. Approving it starts nothing secret: `full-check` uses the passed nightly or manual full `check.yml` run on this commit, or starts one and waits (about 10 minutes; it shows in the Actions tab as a `check` run triggered by `workflow_dispatch`). If that run fails, production doesn't start: fix it on `main` and let the next push deploy. If it says `main` has moved on, approve the newer run instead. Then `production` runs. Before approving, open the run's summary: the `production-plan` job lists every change for shared and production (addresses and actions, never values) and a digest. Above the plan, the summary shows the parity report (PLAT-0020, D-372): what staging and production each run, and every difference between them with its reason and decision or follow-up. A difference with no reason fails `production-plan` before it plans; fix `parity-allowed.json` or the difference on `main`. Approve only if the changes are what you expect, and only if `development/scripts/numbers.sh index followups --open --release` names no story whose work is in the run: each follow-up tied to a release is closed, or you waive it in its `status`, first (D-371). On approval, `production` re-plans; if the plan's digest differs from the one shown (someone changed the account in between), it refuses, applies nothing, and asks for a re-run: re-run the workflow and review the new plan. A plan that differs only by refresh (drift the plan doesn't change) keeps the same digest. After the run, ask the chat a question (below).
 
 The digest is written in letters g to v (each hex digit moved up the alphabet), never digits or a to f. GitHub drops a job output whole if any secret's value appears in it, and a short numeric secret such as the budget alert limit turned up inside the old hex digest in about one run in five, so `production` got no digest and refused (FU-638). If `production` ever refuses with "no digest from the production-plan job", look in the `production-plan` job's log for "Skip output 'digest' since it may contain secret": a secret short enough to collide has been added, and the fix is to keep it out of `production-plan`'s environment or out of the digest's alphabet. Nothing is applied in either case.
 
@@ -61,18 +61,34 @@ Its summary shows the dry-run block and a **config fingerprint** with keyed per-
 
 ## After a production run: ask the chat a question
 
-Do this after every production run that deploys Overture or Cadence, and after any change to the chat's Turnstile widget. It takes about a minute, and it is the only proof that a visitor can use the chat (FU-893):
+The Owner does this after every production run that deploys a Worker, and after any change to the chat's Turnstile widget. An agent can't: it must not pass the human check. It takes about a minute, and it is the only proof that a visitor can use the chat (FU-893):
 
 - Staging can't show it. Staging uses Cloudflare's test keys, whose answer never has the widget's action and always names `example.com` (D-267), so production's strict check of both never runs there.
 - Production's live check can't either. `production.chat` posts only the dummy token, which is refused whether the chat works or not.
 
 1. Open `https://<host>/chat` in a private browser window.
-2. Ask a question about the Owner's work, and pass the human check if it asks you to.
-3. The page names what it looked up and answers. The release passes this step once an answer appears, even if the answer is "I don't know".
+2. Ask about something you know is published, such as the Owner's skills, and pass the human check if it asks you to.
+3. The step passes when the page names what it looked up **and** the answer comes from that lookup. An answer that says it doesn't know, after a lookup, also passes, but file a follow-up if the content is published: search or the model missed it.
 
-If it says "We couldn't check you're human. Try again.", the chat refuses real visitors. Check that the action in `edge/workers/overture/public/connect/assets/chat.js` is `CHAT_TURNSTILE_ACTION`, then the widget's host, sitekey and secret (`module "overture_turnstile"`). If it says the model's daily limit is used up, the human check passed: choose another model, or ask again tomorrow. If it answers wrongly or finds nothing, the chat works and the content or search is the problem.
+A line that names a lookup isn't enough alone, because the page shows it before the lookup has answered. What any other result means:
 
-Record the result where the release records its other Owner checks.
+| The page says | What it means | What to do |
+|---|---|---|
+| "I couldn't look that up, so I won't guess." | **Failed**, if it says so twice. The model made no lookup, or every lookup failed. | Ask once more. Then read Cadence's logs and the asked Motif's logs. |
+| "Nothing is published here yet." | **Failed.** Cadence listed no public Tools. | Read Cadence's logs, then the Motifs'. |
+| "We couldn't check you're human. Try again." | **Failed**, if a second browser says so too. Once can be a slow check or that one browser. | Try once more in another browser. Then check that the action in `edge/workers/overture/public/connect/assets/chat.js` is `CHAT_TURNSTILE_ACTION`, then the widget's host, sitekey and secret (`module "overture_turnstile"`). |
+| "Today's chat budget for this model is used up." | Not proved yet. The human check passed, but nothing was looked up. | Choose another model. If every model's budget is used up, ask again tomorrow. |
+| "The chat is paused right now." | Expected while Lockdown is on (`lockdown.md`). Otherwise **failed**: Overture couldn't read the chat's status from Cadence. | With Lockdown off, read Cadence's logs. |
+| Any other message, such as "The chat isn't available right now" or "Something went wrong answering that" | **Failed**, if it says so twice. | Wait a minute and ask once more. Then read Overture's logs, then Cadence's. |
+
+If the step fails, the release has failed, even though its run is green. The run isn't undone by itself, so:
+
+1. Tell the thread or person who prepared the release, with the page's exact words.
+2. If the run broke the chat, revert its commit on `main`, or fix it there if the fix is small and known. Either one reaches production by its own run and approval (`production-launch.md`, "Rollback").
+3. Approve no other release until the chat answers, except the one that repairs it.
+4. Do this step again after that run.
+
+Record the result, passed or failed, with the run's number: in the PR notes of the story being released, or as a comment on the newest PR in the run if there is no story.
 
 ## A refused promotion
 
