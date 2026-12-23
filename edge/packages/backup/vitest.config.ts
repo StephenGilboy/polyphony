@@ -1,7 +1,8 @@
-// Everything runs inside the Workers runtime with real local D1, KV and
-// R2: the package's own behaviour, and each component's declaration held
-// against its real migrations and the deploy's own list of secrets, read
-// here because a Worker has no file system.
+// The package runs inside the Workers runtime with real local D1, KV and
+// R2: its own behaviour, and each component's declaration held against its
+// real migrations and the deploy's own list of secrets, read here because a
+// Worker has no file system. A small Node project holds the recovery keys
+// the bootstrap makes against age-encryption (D-437).
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -16,7 +17,7 @@ const migrations = {
 };
 const oauth = readFileSync(createRequire(join(edge, "workers/fermata/package.json")).resolve("@cloudflare/workers-oauth-provider"), "utf8");
 
-export default defineConfig({
+const workers = {
   plugins: [
     cloudflareTest({
       wrangler: { configPath: "./test/wrangler.jsonc" },
@@ -37,4 +38,8 @@ export default defineConfig({
   // workerd's cold start, which can pass Vitest's 5 s default (FU-500). 20 s
   // still shows a real hang.
   test: { name: "workers", include: ["test/*.test.ts"], testTimeout: 20_000 },
+};
+
+export default defineConfig({
+  test: { projects: [workers, { test: { name: "node", include: ["test/node/*.test.ts"] } }] },
 });

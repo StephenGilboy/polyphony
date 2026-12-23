@@ -43,6 +43,7 @@ export const TESTKIT_ASSETS: PageAssets = {
   accent: { href: "/assets/accent.js", integrity: sri("accent.js") },
   page: { href: "/assets/page.js", integrity: sri("page.js") },
   chat: { href: "/assets/chat.js", integrity: sri("chat.js") },
+  icon: "/assets/favicon.svg",
 };
 
 function config(vars: Record<string, string>) {

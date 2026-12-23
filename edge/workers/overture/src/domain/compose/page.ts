@@ -113,6 +113,8 @@ export type ComposedPage =
       readonly degraded: boolean;
       /** 503 when what a `path` Page is for can't be shown; `/` always has the Spine to answer with (D-384). */
       readonly status: 200 | 503;
+      /** Nothing of the Page shows: what goes out is what any page has. */
+      readonly bare: boolean;
       /** Why Panels show their notes, each reason once, in fixed words for the log. */
       readonly reasons: readonly string[];
       readonly view: PageView;
@@ -146,11 +148,13 @@ export function composePage(input: PageInput): ComposedPage {
   };
   const rest = connect === null ? sections : input.place === "home" ? [connect, ...sections] : [...sections, connect];
   const reasons = [...new Set(parts.flatMap((p) => (p.part === "panel" && p.noted !== null ? [p.noted] : [])))];
+  const bare = parts.length === 0;
   const contentGone = paused || !shown(input.head.origin) || input.own.some((o) => !shown(o.origin));
   return {
     page: paused ? "paused" : "ok",
     degraded: general || reasons.length > 0,
-    status: input.place === "path" && contentGone ? 503 : 200,
+    status: input.place === "path" && (contentGone || (general && bare)) ? 503 : 200,
+    bare,
     reasons,
     view: {
       title: head.title,
