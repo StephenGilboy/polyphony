@@ -13,10 +13,12 @@ paths:
   - development/scripts/environments/README.md
   - development/scripts/environments/lib/guard.mjs
   - development/scripts/environments/lib/guard.d.mts
+  - development/scripts/environments/lib/rules.mjs
   - development/scripts/deploy/lib/config.mjs
   - development/scripts/deploy/lib/cli.mjs
   - development/scripts/deploy/lib/private-config.mjs
   - development/scripts/deploy/private-config.sh
+  - development/scripts/deploy/lib/repertoire-config-set.mjs
   - development/scripts/deploy/lib/chat-config-check.mjs
   - development/scripts/deploy/chat-config-check.sh
   - development/scripts/deploy/lib/fugue-config-check.mjs
@@ -45,22 +47,24 @@ decisions: [D-06, D-104, D-171, D-373, D-400]
 blocked_by_oq: []
 acceptance:
   - "Given a deploy through the wrangler guard, when it succeeds, then the output names the Worker, its environment and its bindings by name and kind, and nothing else about them"
-  - "Given a deploy through the wrangler guard, when Wrangler fails, then its error and exit status still show, without any line that holds a private setting's value"
+  - "Given a deploy through the wrangler guard, when an upload fails, then the output names the Worker, the exit status and either the build error or a cause from the guard's own list, and none of the upload's own text"
   - "Given a private setting, when a deploy job reads it, then it comes from that environment's secret, and a run that needs one that is missing refuses at its start, naming it"
   - "Given an approved production run, when a private setting differs from the one production-plan checked, or is absent from either job, then it refuses before any apply, naming the setting (D-373)"
-  - "Given no file yet, when the Owner's command runs, then it makes the Owner's private copy from the current variables and stores every setting as a secret in each environment that needs it"
+  - "Given no setting stored as a secret yet, when the Owner's command runs in its first mode, then it makes the Owner's private file from the current variables, outside every checkout, and stores nothing; once any is stored, it refuses"
+  - "Given no file at the path, when the Owner's command runs in any other mode, then it refuses and makes nothing"
   - "Given a run of the Owner's command that stopped half-way, when it runs again with the same file, then every setting is stored and staging, production and production-plan agree with the file"
   - "Given a value in the file the deploy would refuse, when the Owner's command runs, then it stores nothing and names every gap"
-  - "Given a variable changed by hand after its secret was stored, when the Owner's command runs, then it stops before writing anything, naming the variable and the choice"
-  - "Given a successful production release that read the secrets, when the Owner's command runs, then it removes the old variables; before one, it keeps them and says when to run again"
+  - "Given a variable changed by hand since the file took it, when the Owner's command runs, then it stops before writing anything, naming the variable and two ways on, each of which completes without touching the variable"
+  - "Given a successful production release that read the secrets, and a main that still does, when the Owner's command is asked to remove the old variables, then it removes them; otherwise it keeps them and says why"
 security:
-  - "Given known private values, when the guard runs Wrangler with them in a Worker's vars and rate limits, whether the call succeeds or fails, then none of them, whole or in part, is in its output"
+  - "Given known private values, when the guard uploads a Worker that uses them, whether the call succeeds or fails, then nothing Wrangler wrote is in its output, and that output is the same whatever the values are"
+  - "Given any other command through the guard, when Wrangler runs, then neither its config nor its environment holds a private setting"
   - "Given a workflow that refers to variables in any form but the name of a listed public one, when the workflow policy runs, then it refuses, naming the setting"
   - "Given a setting added to an environment's variables without being on the public list, when the gate runs, then it fails, naming the setting"
   - "Given the Owner's command, when it succeeds, refuses or fails part-way, then no value is in its output or in any process argument"
   - "Given an infra command, when it runs in a deploy job, then its environment holds no private setting"
 tasks:
-  - "PR 1: the guard runs Wrangler's deploys at error level and prints binding names itself"
+  - "PR 1: only an upload gets the private settings, and the guard prints names and its own words, never the upload's text"
   - "PR 2: the private and public lists, the workflow, the settings, the fingerprint and the Owner's command"
 ---
 
