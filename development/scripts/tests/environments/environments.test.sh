@@ -770,7 +770,8 @@ given_the_route_table_when_an_env_routes_differ_from_it_then_the_gate_fails() {
 
     given "Overture's catch-all route left out of production"
     t="$(tree)"
-    jmut "$t/$f" 'c.env.production.routes = c.env.production.routes.filter((r) => r.pattern !== "{{host}}/*")'
+    # The fixture has comments, so jmut can't read it: drop the last (production's) row and the comma before it.
+    node -e 'const fs = require("fs"); const [p] = process.argv.slice(1); const s = fs.readFileSync(p, "utf8"); const row = /,\s*\{ "pattern": "\{\{host\}\}\/\*".*\}/g; const at = [...s.matchAll(row)].pop(); fs.writeFileSync(p, s.slice(0, at.index) + s.slice(at.index + at[0].length))' "$t/$f"
     expect_finding "$t" route-table "missing {{host}}/*"
 
     given "a stray whole-host route added to Cadence in production"
