@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LessonSearch",
+  "description": "What one search looks for: Lessons with every word and, only when there\nare none, the closest ones (FU-894). Both run against the same table with\nthe same Audiences and Themes ([`search_scope`]).",
+  "type": "object",
+  "properties": {
+    "close": {
+      "description": "Finds the closest Lessons; `null` when no word tells Lessons apart.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SearchMatch"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "match": {
+      "description": "Finds Lessons that hold every word as written.",
+      "$ref": "#/$defs/SearchMatch"
+    }
+  },
+  "required": [
+    "match"
+  ],
+  "$defs": {
+    "SearchMatch": {
+      "description": "An FTS5 MATCH string. Only [`search_words`] and [`duplicate_words`] make\none, with every word a quoted FTS5 string, so no FTS5 or SQL syntax in\nthe words is ever read as such.",
+      "type": "string"
+    }
+  }
+}

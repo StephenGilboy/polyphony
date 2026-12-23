@@ -38,7 +38,7 @@ describe("given a request on https", () => {
   });
 
   it("then each manifest asset is served by name", () => {
-    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js", "chat.js"]);
+    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg"]);
     for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
   });
 
@@ -147,5 +147,20 @@ describe("given the chat page (OVT-0006)", () => {
     expect(at("/chat", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/chat" });
     for (const p of ["/chat.md", "/chat/", "/Chat", "/chat/page"]) expect(at(p), p).toEqual({ kind: "not-found" });
     expect(at("/chat/turn", "POST")).toEqual({ kind: "chat", name: "turn" });
+  });
+});
+
+describe("given a Page's address (OVT-0011, D-383)", () => {
+  it("then /pages/<slug> is that Page and /pages/<slug>.md its Markdown twin", () => {
+    expect(at("/pages/how-it-works")).toEqual({ kind: "page", slug: "how-it-works" });
+    expect(at("/pages/how-it-works.md", "HEAD")).toEqual({ kind: "page-twin", slug: "how-it-works" });
+    expect(at("/pages/md?x=1")).toEqual({ kind: "page", slug: "md" });
+    expect(at("/pages/a", "POST")).toEqual({ kind: "method-not-allowed" });
+    expect(at("/pages/a", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/pages/a" });
+  });
+
+  it.each(["/pages", "/pages/", "/pages/.md", "/pages/A", "/pages/a.html", "/pages/a.md.md", "/pages/a.MD", "/pages/a/b", "/pages/a%2Fb", "/pages/%61", "/pages/a/", "/Pages/a", "/pages//a", "/pages/a_b", "/pagesa"])("security: then %s names none, whatever the method", (path) => {
+    for (const m of ["GET", "POST"]) expect(at(path, m), m).toEqual({ kind: "not-found" });
+    expect(at(path, "GET", "http:")).toEqual({ kind: "not-found" });
   });
 });

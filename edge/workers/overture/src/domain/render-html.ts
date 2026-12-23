@@ -188,6 +188,7 @@ export function renderPage(model: PageView): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${html(model.title)}</title>
+<link rel="icon" href="${attr(a.icon)}" type="image/svg+xml">
 <link rel="stylesheet" href="${attr(a.tokens.href)}" integrity="${attr(a.tokens.integrity)}">
 <link rel="stylesheet" href="${attr(a.site.href)}" integrity="${attr(a.site.integrity)}">
 <script src="${attr(a.accent.href)}" integrity="${attr(a.accent.integrity)}"></script>

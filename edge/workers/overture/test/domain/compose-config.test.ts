@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_REFRESH_DEADLINE_MS, parsePages } from "../../src/domain/compose/config.ts";
 
-const GOOD = { page_deadline_ms: 20, read_deadline_ms: 10, refresh_deadline_ms: 30, copy_fresh_secs: 1, copy_stale_secs: 2, retry_secs: 1 };
+const GOOD = { page_deadline_ms: 20, read_deadline_ms: 10, source_deadline_ms: 5, refresh_deadline_ms: 30, copy_fresh_secs: 1, copy_stale_secs: 2, retry_secs: 1 };
 const kindOf = (over: Record<string, unknown>) => parsePages(JSON.stringify({ ...GOOD, ...over })).kind;
 
 describe("given PAGES", () => {
@@ -11,13 +11,19 @@ describe("given PAGES", () => {
     expect(parsePages("")).toEqual({ kind: "absent" });
   });
 
-  it("then its six times are read", () => {
-    expect(parsePages(JSON.stringify(GOOD))).toEqual({ kind: "ok", pages: { pageDeadlineMs: 20, readDeadlineMs: 10, refreshDeadlineMs: 30, copyFreshSecs: 1, copyStaleSecs: 2, retrySecs: 1 } });
+  it("then its seven times are read", () => {
+    expect(parsePages(JSON.stringify(GOOD))).toEqual({ kind: "ok", pages: { pageDeadlineMs: 20, readDeadlineMs: 10, sourceDeadlineMs: 5, refreshDeadlineMs: 30, copyFreshSecs: 1, copyStaleSecs: 2, retrySecs: 1 } });
   });
 
   it("then Cadence always gets less time than the page has", () => {
     expect(kindOf({ read_deadline_ms: 19 })).toBe("ok");
     expect(kindOf({ read_deadline_ms: 20 })).toBe("malformed");
+  });
+
+  it("then the Page itself gets at most half of the reads' time (OVT-0011)", () => {
+    expect(kindOf({ read_deadline_ms: 11 })).toBe("ok");
+    expect(kindOf({ source_deadline_ms: 6 })).toBe("malformed");
+    expect(kindOf({ read_deadline_ms: 9 })).toBe("malformed");
   });
 
   it("then a Copy is stale only after it stops being fresh", () => {
