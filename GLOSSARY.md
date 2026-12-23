@@ -240,7 +240,9 @@ Overture's words (D-31, D-80 to D-89).
 | **Closing line** | `ClosingLine` | The Owner's fixed sentence per Category, returned with the Acknowledgement, e.g. "If it's a good fit, Stephen will be in touch." |
 | **Fit hint** | `FitHint` | An Owner rule on a Field's answer that adds a Tag and may raise the suggested Priority, never above the cap (D-101). |
 | **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
-| **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
+| **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). Its labels, help, options, limits and Closing lines are public, so setting it is publishing (D-446). |
+| **Vocabulary revision** | `replaces`, `vocabulary_versions` | The number of a Vocabulary version, from 1. Every version is kept, so an old Message's Answers keep their labels and a change can be taken back. |
+| **Public change** | `PublicChange`, `public_changes` | One thing `intake` shows that differs between two Vocabularies: where, what it said and what it says now (D-446). |
 | **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. Triage gives the suggestion after the caps (D-93); the Owner's Correction replaces it. |
 | **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: a Known, Recognised, first-time or Blocked sender, or a chat sender (D-102). It limits senders and the model: only the Owner's Correction goes above it. |
 | **Known sender** | `Standing::Known` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent without a Correction. |
