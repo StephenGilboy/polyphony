@@ -11,3 +11,4 @@ group: "2026-12-19 Composed views (OVT-0010)"
 *Why:* today every web visitor is anonymous, so per-access pages only mean something for the Owner, and building that first keeps the new trust boundary to one person with TOTP. Planning the Viewer in from the start means "fluid views" never needs a rewrite.
 *Alternatives (on the board):* public only, no web sign-in ever (the Owner manages from his agent alone); web sign-in for everyone now (a new session store, sign-in emails from the web and per-visitor caching before any Motif needs it).
 *Amended 2026-12-23 by D-426:* the session is FER-0013's: at most 24 hours, at most one hour unused, and it can't publish or add trust on its own.
+*Amended 2026-12-23 by D-429:* the Owner's own pages may also write, through a closed list; the public pages rendered for the Owner stay reads only.
