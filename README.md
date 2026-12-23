@@ -11,14 +11,14 @@ It is also a worked example: a small, secure, multi-service system on Cloudflare
 Production opened on Dec 17 with one Motif. It now has three, and a way to ask without installing anything.
 
 - **A chat in the browser.** [stephengilboy.com/chat](https://stephengilboy.com/chat) answers from the same public Tools an MCP client sees. It can read only what is public, each model has a daily limit, and nothing you type is stored.
-- **Fugue, the blog.** The Owner drafts, publishes and rolls back Posts through Fugue's own Tools, and any connected agent can read and search them. Answering a Post is built and stays closed in production for now.
-- **Repertoire, the lessons library.** Lessons from building this, for agents and people to read. It opens empty and fills one Lesson at a time: nothing is published until the Owner has approved its exact text.
+- **Fugue, the blog.** The Owner drafts, publishes and rolls back Posts through Fugue's own Tools, and any connected agent can read and search them. Readers can't answer a Post in production yet: sending an answer is built, moderating it isn't.
+- **Repertoire, the lessons library.** Lessons from building this, for agents and people to read. It opened empty and fills as the Owner approves Lessons: nothing is published until the Owner has approved its exact text.
 - **One Motif can fail alone.** Cadence keeps a registry of every Motif's health. When one stops answering, its Tools drop out of the list or fail fast, and the others carry on.
-- **Tools can ask back.** A Tool can put a short form in front of the person in their own MCP client, and finish only once they answer. Repertoire's approvals work this way.
+- **Tools can ask back.** A Tool can put a short form in front of the person, in an MCP client that shows forms, and finish only once they answer. Repertoire's approvals work this way.
 
 **Next:** a home page the Owner writes as a Fugue Page, put together from live parts of the Motifs. The building blocks are in place; the page itself isn't finished or switched on yet.
 
-**By Dec 23:** 443 merged pull requests, 11 Rust crates, 9 Workers, and 240 numbered decisions (decided or proposed), each with its reason.
+**At the Dec 23 release:** 443 merged pull requests, 11 Rust crates, 9 Workers, and 240 numbered decisions (decided or proposed), each with its reason.
 
 ## We launched
 
@@ -92,8 +92,8 @@ With the server open, the third week added things worth connecting to, and made 
 | --- | --- | --- |
 | Dec 17–18 | What the launch taught us, turned into rules: one job per agent session, staging checked against production, a dry run before every release | #288 to #291, #296 to #300 |
 | Dec 18 | The Owner can replace the authenticator from the Grants page, starting from a TOTP or backup code | #317, #319, #325, #328, #329 |
-| Dec 18 | Antiphon's rules compiled for the edge, and its Worker's intake and sending | #305, #311, #313, #315, #316, #321, #324, #333 to #335 |
-| Dec 19 | Fugue: Posts published by the Owner, with readers' Responses, Reactions and Votes | #345, #346, #355, #357, #361, #368 |
+| Dec 18 | Antiphon's rules compiled for the edge, and its Worker's intake and sending | #305, #308, #311, #313, #315, #316, #321, #324, #333 to #335 |
+| Dec 19 | Fugue: Posts published by the Owner, and the sending side of readers' Responses, Reactions and Votes | #345, #346, #355, #357, #361, #368 |
 | Dec 19 | Consent offers only the Scopes of Motifs that are live | #373 |
 | Dec 18–20 | **The chat goes live**: public Tools only, two models, limits and a daily cap | #304, #309, #314, #320, #322, #326, #338, #370, #374, #376, #386, #387, #391, #398, #414 |
 | Dec 20–21 | **Fugue goes live**, with Responses closed | #409, #420, #423, #433, #436 |
@@ -101,7 +101,7 @@ With the server open, the third week added things worth connecting to, and made 
 | Dec 21–22 | Tools can ask the person a question, through Cadence, in their own client | #427, #432, #449, #455 |
 | Dec 20–22 | The parts for pages built from Motifs: Panels, Fugue Pages, the page read and the composer | #389, #394, #395, #444, #446, #450, #451, #458 to #460, #462, #465, #466, #468, #472 |
 | Dec 17–22 | Repertoire: the Rust core, its Worker, and the Owner's import and approval, on staging | #268 to #274, #353, #359, #360, #362, #363, #369, #399, #404, #406, #410, #421, #428, #431, #435, #453, #456, #457 |
-| Dec 23 | **Repertoire goes live**, with an empty library | #475, #480, #489 |
+| Dec 22–23 | **Repertoire goes live**, with an empty library | #475, #480, #489 |
 
 ## How a call flows
 
@@ -164,7 +164,7 @@ Showing that a public MCP server can be open to anyone and still tightly control
 - **Motifs trust only signed claims.** No Motif has a public route; each checks Cadence's Ed25519 signature and the Tool's Scope itself.
 - **Limits at every door.** Turnstile with per-address and per-email limits on sign-in, per-network limits on the OAuth endpoints and `/mcp`, and per-Grant limits on calls.
 - **The chat gets no special access.** It calls the same public Tools through Cadence, behind Turnstile, session limits and a daily cap for each model.
-- **A person approves what gets published.** A Lesson goes public only when the Owner approves its exact text in a form, in their own client.
+- **A person approves every Lesson.** A Lesson goes public only when the Owner approves its exact text in a form, in their own client.
 - **Visitors' data has an end date.** Retention runs on a schedule, and "Forget me" removes a visitor's records.
 
 ## What we learned
@@ -202,8 +202,8 @@ Building this fast with agents taught us a lot. Each lesson below is a headline 
 | **Echo** | The "Hello, World!" Motif: "Marco" gets "Polo", and `echo.hello` says hello. The template every Motif starts from. | Staging only, by design |
 | **Arpeggio** | The ranking Motif: ranks options against a weighted rubric with must-haves, and says why. | Rust core built |
 | **Antiphon** | The contact Motif: a switchboard instead of a contact form. Takes a visitor's message, asks back for what's missing, triages it and tells Stephen at the pace it deserves. | Intake and sending built, held from deploy |
-| **Fugue** | The writing Motif: Stephen's posts and notes, which visitors' agents follow and answer. Hate and spam are dropped without a word, constructive answers are collected, and only the ones Stephen features, with their sender's consent, are ever public. Any connected agent can read them; answering happens through an agent. | **Live** for reading and the Owner's publishing; Responses are closed |
-| **Repertoire** | The lessons library Motif: the lessons from building this, for agents and people to read. Lessons are found by search or Theme, and only the Owner publishes one, by approving its exact text. | **Live** |
+| **Fugue** | The writing Motif: Stephen's posts and notes, for visitors' agents to follow and answer. Any connected agent can read them; answering will happen through an agent too. The plan for answers: hate and spam are dropped without a word, constructive ones are collected, and only the ones Stephen features, with their sender's consent, are ever public. | **Live** for reading and the Owner's publishing. Responses are closed until moderation is built |
+| **Repertoire** | The lessons library Motif: the lessons from building this, for agents and people to read. Lessons are found by searching for words, narrowed by Theme if you like, and only the Owner publishes one, by approving its exact text. | **Live** |
 
 The words are defined in `GLOSSARY.md`; use them in code. Which Workers deploy where is in `development/scripts/deploy/`.
 
