@@ -384,8 +384,16 @@
         "gate NEAR( \"x"
       ],
       "entry": "search_words",
-      "envelope": "{\"ok\":true,\"value\":{\"match\":\"\\\"gate\\\" \\\"NEAR(\\\" \\\"\\\"\\\"x\\\"\"}}",
+      "envelope": "{\"ok\":true,\"value\":{\"match\":\"\\\"gate\\\" \\\"NEAR(\\\" \\\"\\\"\\\"x\\\"\",\"close\":\"(\\\"gate\\\" AND \\\"near\\\"*)\"}}",
       "name": "search words with FTS syntax"
+    },
+    {
+      "args": [
+        "What was learned about signing in after a server adds a permission?"
+      ],
+      "entry": "search_words",
+      "envelope": "{\"ok\":true,\"value\":{\"match\":\"\\\"What\\\" \\\"was\\\" \\\"learned\\\" \\\"about\\\" \\\"signing\\\" \\\"in\\\" \\\"after\\\" \\\"a\\\" \\\"server\\\" \\\"adds\\\" \\\"a\\\" \\\"permission?\\\"\",\"close\":\"(\\\"sign\\\"* AND \\\"server\\\"*) OR (\\\"sign\\\"* AND \\\"adds\\\") OR (\\\"sign\\\"* AND \\\"permission\\\"*) OR (\\\"server\\\"* AND \\\"adds\\\") OR (\\\"server\\\"* AND \\\"permission\\\"*) OR (\\\"adds\\\" AND \\\"permission\\\"*)\"}}",
+      "name": "a question of more than eight words, with its close match"
     },
     {
       "args": [
@@ -1153,5 +1161,5 @@
       "name": "oversized for its own argument"
     }
   ],
-  "count": 104
+  "count": 105
 }
