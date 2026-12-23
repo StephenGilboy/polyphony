@@ -91,8 +91,9 @@ pub fn lookup(viewer: &str, id: &str, records: &str, environment: &str) -> Strin
     answer(reading::lookup(viewer, id, records, environment))
 }
 
-/// The FTS5 MATCH string for a search's words: `SearchWordsAnswer`, or
-/// `Refused` naming `words` (REP-0003).
+/// The FTS5 MATCH strings for a search's words (the core's `LessonSearch`):
+/// every word, and the close match to run only when that finds nothing; or
+/// `Refused` naming `words` (REP-0003, FU-894).
 #[wasm_bindgen]
 pub fn search_words(words: &str) -> String {
     answer(reading::search_words(words))

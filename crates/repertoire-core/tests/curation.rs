@@ -393,6 +393,21 @@ mod duplicates {
         );
     }
 
+    /// The one letter whose lower case is a letter and a mark: `İ` becomes `i`
+    /// and U+0307, which full-text search drops from the word (FU-938).
+    #[test]
+    fn a_dotted_capital_i_is_searched_as_a_plain_i() {
+        for (title, term) in [
+            ("\u{130}stanbul", r#""istanbul" OR "ci""#),
+            ("DE\u{130}LY", r#""deily" OR "ci""#),
+            // Two letters, not the three characters its lower case has.
+            ("\u{130}\u{dcf}", r#""ci""#),
+        ] {
+            let words = duplicate_words(stored(&with("title", json!(title))).proposal().text());
+            assert_eq!(words.as_str(), term, "{title}");
+        }
+    }
+
     proptest! {
         #[test]
         fn every_term_is_a_quoted_string_of_letters_digits_or_a_theme(
@@ -538,6 +553,16 @@ mod closeness {
         );
         assert_eq!(split.likely_duplicates, vec![LessonId::from_random(1)]);
         assert_eq!(split.closest_lessons, vec![LessonId::from_random(2)]);
+    }
+
+    /// `İ` is compared as full-text search finds it: as a plain `i` (FU-938).
+    #[test]
+    fn a_dotted_capital_i_and_a_plain_one_are_the_same_word() {
+        let text = |title: &str, learned: &str, when: &str| json!({"title": title, "what_happened": "One story.", "what_we_learned": learned, "applies_when": when});
+        let dotted = text("\u{130}stanbul", "\u{130}zmir", "\u{130}znik");
+        let plain = text("Istanbul", "Izmir", "Iznik");
+        let split = split_closest(proposal(&full(&dotted)).text(), &[&record(&plain, 1)]);
+        assert_eq!(split.likely_duplicates, vec![LessonId::from_random(1)]);
     }
 
     /// Ten telling words each: four shared is 40%, three is not.

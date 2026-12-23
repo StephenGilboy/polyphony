@@ -15,9 +15,10 @@ import { addOwnerAlertLine } from "../../src/shell/storage/index.ts";
 import { TEST_SENDER, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, recordingMail, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, recordingMail, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
 const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");

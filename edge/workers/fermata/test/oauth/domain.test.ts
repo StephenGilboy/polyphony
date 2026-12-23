@@ -260,19 +260,19 @@ describe("clients", () => {
   });
 });
 
-describe("retiredByRefresh: the refresh token ids a rotation retires (FU-725, FU-734, D-357)", () => {
+describe("retiredByRefresh: the refresh token ids a rotation retires, and when (FU-725, FU-734, FU-944, D-357)", () => {
   const [a, b, c] = ["a".repeat(64), "b".repeat(64), "c".repeat(64)];
-  it("presenting the current token retires the previous one", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual([a]);
+  it("presenting the current token retires the previous one, before the rotation", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual({ first: [a], last: [] });
   });
-  it("presenting the previous one (the one-step grace) retires the current one and the presented one too, so the grace is used once", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual([b, a]);
-    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual([a]);
+  it("presenting the previous one (the one-step grace) retires the current one before the rotation and the presented one after it, so the grace is used once", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual({ first: [b], last: [a] });
+    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual({ first: [], last: [a] });
   });
-  it("retires nothing for the first rotation, a token in neither slot, or one in both", () => {
-    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual([]);
-    expect(retiredByRefresh({ current: b, previous: a }, c)).toEqual([]);
-    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual([]);
-    expect(retiredByRefresh({ current: null, previous: null }, a)).toEqual([]);
+  it("retires nothing for the first rotation or a token in both slots, and knows no rotation for a token in neither", () => {
+    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual({ first: [], last: [] });
+    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual({ first: [], last: [] });
+    expect(retiredByRefresh({ current: b, previous: a }, c)).toBeNull();
+    expect(retiredByRefresh({ current: null, previous: null }, a)).toBeNull();
   });
 });

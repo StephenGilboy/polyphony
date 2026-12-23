@@ -32,6 +32,7 @@ import type { EnvironmentWire } from "./generated/environment_wire.ts";
 import type { FramedLookup } from "./generated/framed_lookup.ts";
 import type { FramedProposal } from "./generated/framed_proposal.ts";
 import type { IndexRow } from "./generated/index_row.ts";
+import type { LessonSearch } from "./generated/lesson_search.ts";
 import type { LessonsAnswer } from "./generated/lessons_answer.ts";
 import type { Limits } from "./generated/limits.ts";
 import type { Lookup } from "./generated/lookup.ts";
@@ -53,7 +54,7 @@ import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
-export type { CallerWire, FramedLookup, IndexRow, SearchScope, SearchWordsAnswer };
+export type { CallerWire, FramedLookup, IndexRow, LessonSearch, SearchScope, SearchWordsAnswer };
 export type { ApprovalForm, AudienceChangeAnswer, Declined, FramedProposal, Rewidened };
 export type { BindingError, Result } from "./runtime.ts";
 
@@ -188,10 +189,13 @@ export function lookup(viewer: ViewerWire, id: string, records: readonly string[
 // ------------------------------------------------------------- the Library's reading path (REP-0003)
 
 /**
- * The FTS5 MATCH string for a search's `words`, to bind as one parameter:
- * every word quoted, so no FTS5 or SQL syntax is ever read as such.
+ * The FTS5 MATCH strings for a search's `words`, each to bind as one
+ * parameter: `match` finds Lessons with every word; `close` (null when no
+ * word tells Lessons apart) the closest ones, to run only when `match` finds
+ * none, with the same table, Audiences and Themes. Every word is quoted, so
+ * no FTS5 or SQL syntax is ever read as such.
  */
-export function searchWords(words: string): Result<SearchWordsAnswer> {
+export function searchWords(words: string): Result<LessonSearch> {
   return run("search_words", [["words", { text: words }]], (v) => raw.search_words(s(v[0])));
 }
 

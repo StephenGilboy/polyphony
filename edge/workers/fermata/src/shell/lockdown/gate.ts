@@ -1,13 +1,14 @@
 // Lockdown's gate (FER-0009 PR 4, D-360): one read of Lockdown's rows,
 // asked of Counterpoint, before the library or any other read. Lockdown on,
 // or unreadable, is 503 with Retry-After: the paused page for a person,
-// {"error":"locked"} for a client. Nothing a client sent is logged.
+// {"error":"locked"} for a client. A token request whose Lockdown read
+// failed is told to try again (FU-944). Nothing a client sent is logged.
 import { type LockdownRequest, lockdownAllows } from "@polyphony/counterpoint";
 import { LOCKDOWN_RETRY_AFTER_SECONDS, LOCKED_JSON, pausedAs, renderPaused } from "../../domain/lockdown/gate.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { pagesFor } from "../pages.ts";
 import type { FermataLog } from "../oauth/log.ts";
-import { unavailableNow } from "../oauth/respond.ts";
+import { tryAgain, unavailableNow } from "../oauth/respond.ts";
 import { type D1Database, lockdownRead } from "../storage/index.ts";
 
 const RETRY = { "retry-after": String(LOCKDOWN_RETRY_AFTER_SECONDS) };
@@ -24,7 +25,9 @@ export async function lockdownGate(request: LockdownRequest, env: Readonly<Recor
   const read = await lockdownRead(db);
   const verdict = read.ok ? lockdownAllows(read.value, request) : null;
   if (verdict !== null && verdict.ok && verdict.value === "Allow") return null;
-  if (verdict === null || !verdict.ok) log.problem("lockdown_read_failed", { reason: request });
-  else log.event("lockdown_refused", { reason: request });
+  if (verdict === null || !verdict.ok) {
+    log.problem("lockdown_read_failed", { reason: request });
+    if (request === "Token") return tryAgain();
+  } else log.event("lockdown_refused", { reason: request });
   return paused(request, env);
 }

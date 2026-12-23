@@ -49,3 +49,8 @@ export function toolsOf(listJson: unknown): McpTool[] | null {
 export function emptyStateText(connect: string): string {
   return `Nothing is published here yet. Check back soon, or connect your own agent${connect}.`;
 }
+
+/** What a turn says when the model answered without looking anything up, twice: the chat never passes on what a model says from nowhere (FU-828). */
+export function unlookedText(ownerName: string, connect: string): string {
+  return `I couldn't look that up, so I won't guess. Try asking about ${ownerName}'s work, projects or skills, or connect your own agent${connect}.`;
+}

@@ -14,6 +14,10 @@ function stats(times: number[]): string {
   return `median=${median.toFixed(3)}ms mean=${mean.toFixed(3)}ms`;
 }
 
+// A guard against a hang, not a budget: Vitest's default ran out on a machine
+// busy with every other package's tests (FU-874).
+const LIMIT_MS = 60_000;
+
 describe("1,000 calls each", () => {
   it("of acceptResponse and of moderationGate then moderate all answer", async () => {
     const w = await world();
@@ -30,5 +34,5 @@ describe("1,000 calls each", () => {
       mod.push(performance.now() - t);
     }
     console.log(`TIMING acceptResponse ${stats(accept)}; moderationGate+moderate ${stats(mod)}`);
-  });
+  }, LIMIT_MS);
 });

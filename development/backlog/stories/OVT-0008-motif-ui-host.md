@@ -4,7 +4,7 @@ context: Site
 epic: OVT
 title: Motif UIs in the chat, as an MCP Apps host
 type: security
-wave: null   # after OVT-0006 and the MUI epic
+wave: null   # withdrawn (D-434); was after OVT-0006 and the MUI epic
 branch: story/OVT-0008-apps-host
 model_tier: top
 paths:
@@ -34,6 +34,8 @@ tasks:
 ---
 
 ## Intent
+**Withdrawn (2026-12-23, D-434):** on the website Overture draws everything itself, from Panels (D-381), so its chat doesn't host Motif UIs. Nothing here gets built.
+
 Let the chat show the same interactive Motif UIs a visitor's own agent would, so the browser path and the agent path look alike, without giving UI content any reach into the page or beyond the Public scope.
 
 ## Notes
