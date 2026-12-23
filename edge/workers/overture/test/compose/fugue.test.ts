@@ -108,6 +108,46 @@ function world({ slug = false, pages = PAGES, real = false } = {}) {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("given a Page that comes so late that its Panels have less than half of the reads' time (OVT-0011)", () => {
+  const TIGHT: PagesConfig = { ...PAGES, pageDeadlineMs: 900, readDeadlineMs: 700, sourceDeadlineMs: 300 };
+  /** Cadence has the Page `ms` after it was asked, and can't tell Lockdown when it is asked for the Panels. */
+  const slow = (ms: number, panels: unknown) => {
+    const w = world({ pages: TIGHT, real: true });
+    w.source = async () => (await sleep(ms), bytes({ lockdown: "off", state: "Online", key: HOME_KEY, ...found(PAGE) }));
+    w.panels = async () => bytes(panels);
+    return w;
+  };
+
+  it.each([
+    ["Lockdown unknown", { lockdown: "unknown" }, "config", "lockdown_unknown:page_late"],
+    ["a problem", { lockdown: "off", problem: "x" }, "page", "problem:page_late"],
+  ])("then the log says so beside %s", async (_, panels, source, reason) => {
+    const w = slow(500, panels);
+    expect((await w.ask()).source).toBe(source);
+    expect(w.logged).toEqual([{ outcome: "page_degraded", reason, status: 200 }]);
+  });
+
+  it("then a Page in good time leaves the reason as it is", async () => {
+    const w = slow(20, { lockdown: "unknown" });
+    await w.ask();
+    expect(w.logged).toEqual([{ outcome: "page_degraded", reason: "lockdown_unknown", status: 200 }]);
+  });
+
+  it("then nothing is said of it when the Panels were asked for beside it", async () => {
+    const w = slow(500, { lockdown: "unknown" });
+    await w.keep(600);
+    await w.ask();
+    expect(w.logged).toEqual([{ outcome: "page_degraded", reason: "lockdown_unknown", status: 200 }]);
+  });
+
+  it("then a Page whose Panels were read all the same is an ordinary page", async () => {
+    const w = slow(500, null);
+    w.panels = async (_, text) => w.planned(text);
+    expect((await w.ask()).body).toContain(PANEL);
+    expect(w.logged).toEqual([{ outcome: "page_ok", reason: null, status: 200 }]);
+  });
+});
+
 describe("given a Fugue that hangs (OVT-0011)", () => {
   /** Cadence gives up on Fugue at the deadline it was given, and says so a moment after. */
   const hangs = (w: ReturnType<typeof world>) => {
