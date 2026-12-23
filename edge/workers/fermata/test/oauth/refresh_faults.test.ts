@@ -95,7 +95,7 @@ describe("security: storage faults during refresh answer try again (FU-944)", ()
     ["the Grant's standing can't be read", [{ sql: GRANTED }]],
     ["the Audit entry can't be written", [{ sql: "INSERT INTO audit_log" }]],
     ["the token that leaves can't be recorded", [{ sql: RETIRE }]],
-    ["that record's answer is lost", [{ sql: RETIRE, lost: true }]],
+    ["that record's answer is lost and it can't be looked up", [{ sql: RETIRE, lost: true }, { sql: RETIRED }]],
   ];
   for (const [name, rules] of D1) {
     it(`given ${name}, then no token goes out, and the same token works once D1 does`, async () => {
@@ -128,6 +128,14 @@ describe("security: storage faults during refresh answer try again (FU-944)", ()
       expect(await ends(t1)).toEqual([]);
     });
   }
+
+  it("given the record of the token that leaves is written but its answer is lost, then a read finds it and the tokens go out", async () => {
+    const { f, clientId, t1 } = await signedIn();
+    const second = await rotate(f, clientId, t1);
+    const { response } = await broken(f, "DB", failing([{ sql: RETIRE, lost: true }]), () => f.client.refresh(clientId, second.refresh_token));
+    expect(response.status).toBe(200);
+    expect((await f.authority().validateToken(((await response.json()) as Pair).access_token)).ok).toBe(true);
+  });
 
   it("given a spent token and a Grant's record that can't be read, then it gets no token, and ends the Grant once KV is back", async () => {
     const { f, clientId, t1 } = await signedIn();

@@ -2,12 +2,15 @@
 // RFC 7009 revocation; Fermata reads what the request proves before the
 // library acts, and afterwards writes the end entry that proof allows
 // (drift 8). The library's response goes back unchanged. A refresh token a
-// rotation retired that comes back ends its Grant (FU-725, D-357).
-import { MAX_TOKEN_REQUEST_BYTES, type RefreshIds, grantNamed, retiredByRefresh } from "../../domain/oauth/index.ts";
+// rotation retired that comes back ends its Grant (FU-725, D-357). A store
+// that fails anywhere in a refresh answers try again, and no token goes out
+// (FU-944).
+import { MAX_TOKEN_REQUEST_BYTES, type RefreshIds, type Retired, grantNamed, retiredByRefresh } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, refreshTokenRetired, retireRefreshToken } from "../storage/index.ts";
 import { writeEnd } from "./ends.ts";
 import { type FermataLog, logFermata, logOAuthError } from "./log.ts";
+import { tryAgain } from "./respond.ts";
 import { buildServer, type Env } from "./server.ts";
 
 type KvLike = { get(key: string, opts: { type: "json" }): Promise<unknown> };
@@ -91,34 +94,44 @@ async function revocationProof(env: Env, body: URLSearchParams, clientId: string
 
 type GrantRecord = { readonly clientId: unknown; readonly ids: RefreshIds };
 
-/** The Grant record a refresh request's token names, read before the library acts; null when there is none or it can't be read. */
-async function grantRecord(env: Env, subjectId: string, grantId: string): Promise<GrantRecord | null> {
+/** The Grant record a refresh request's token names, read before the library acts: null when there is none, "failed" when it can't be read. */
+async function grantRecord(env: Env, subjectId: string, grantId: string): Promise<GrantRecord | null | "failed"> {
   try {
     const rec = (await (env["OAUTH_KV"] as KvLike).get(`grant:${subjectId}:${grantId}`, { type: "json" })) as Record<string, unknown> | null;
     if (rec === null || typeof rec !== "object") return null;
     const id = (v: unknown) => (typeof v === "string" ? v : null);
     return { clientId: rec["clientId"], ids: { current: id(rec["refreshTokenId"]), previous: id(rec["previousRefreshTokenId"]) } };
   } catch {
-    return null;
+    return "failed";
   }
 }
 
 /**
- * A refresh_token grant (FU-725, D-357). After new tokens: the id that left
- * the record is retired. After the library's refresh_token_mismatch: a token
+ * Records ids as retired from a Grant; false when one can't be shown to be
+ * recorded. A write whose answer is lost may have been made, so a failed one
+ * is looked up, never sent again (D-245).
+ */
+async function retire(log: FermataLog, db: D1Database, grantId: string, ids: readonly string[]): Promise<boolean> {
+  for (const id of ids) {
+    if ((await retireRefreshToken(db, grantId, id)).ok) continue;
+    logFermata(log, "refresh_retire_failed");
+    const found = await refreshTokenRetired(db, grantId, id);
+    if (!found.ok || !found.value) return false;
+  }
+  return true;
+}
+
+/**
+ * A refresh the library refused (FU-725, D-357). After its refresh_token_mismatch: a token
  * retired from this Grant, presented by the Grant's own client, is reuse, so
  * the Grant's end entry is written first (D-255), then the library revokes it. A forged token, another
  * client's request or a failed read proves nothing and ends nothing.
  */
-async function afterRefresh(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, a: { refreshToken: string; clientId: string | null; before: GrantRecord | null; status: number; reasons: readonly (string | undefined)[] }): Promise<void> {
+async function afterRefused(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, a: { refreshToken: string; clientId: string | null; before: GrantRecord | null; reasons: readonly (string | undefined)[] }): Promise<void> {
   const named = grantNamed(a.refreshToken);
   if (named === null || a.before === null) return;
-  const presented = await sha256hex(a.refreshToken);
-  if (a.status === 200) {
-    for (const retired of retiredByRefresh(a.before.ids, presented)) if (!(await retireRefreshToken(db, named.grantId, retired)).ok) logFermata(log, "refresh_retire_failed");
-    return;
-  }
   if (!a.reasons.includes("refresh_token_mismatch") || a.clientId === null || a.before.clientId !== a.clientId) return;
+  const presented = await sha256hex(a.refreshToken);
   const hit = await refreshTokenRetired(db, named.grantId, presented);
   if (!hit.ok) {
     logFermata(log, "refresh_reuse_check_failed");
@@ -143,7 +156,7 @@ async function spentGrace(log: FermataLog, db: D1Database, revoke: (grantId: str
   const hit = await refreshTokenRetired(db, named.grantId, presented);
   if (!hit.ok) {
     logFermata(log, "refresh_reuse_check_failed");
-    return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    return tryAgain();
   }
   if (!hit.value) return null;
   if (a.clientId !== null && a.before.clientId === a.clientId) await endReused(log, db, revoke, named);
@@ -181,13 +194,31 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   const refreshToken = body !== null && grantType === "refresh_token" ? body.get("refresh_token") : null;
   const refreshNamed = grantNamed(refreshToken);
   const before = refreshNamed === null ? null : await grantRecord(env, refreshNamed.subjectId, refreshNamed.grantId);
+  if (before === "failed") {
+    logFermata(f.log, "refresh_grant_read_failed");
+    return tryAgain();
+  }
+  const clientId = refreshToken !== null && body !== null ? clientOf(request, body) : null;
   const revokeGrant = (grantId: string, subjectId: string) => server.getOAuthApi(env).revokeGrant(grantId, subjectId);
-  if (refreshToken !== null && body !== null) {
-    const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId: clientOf(request, body), before });
+  let retired: Retired | null = null;
+  if (refreshToken !== null) {
+    const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId, before });
     if (refused !== null) return refused;
+    // Only the Grant's own client retires anything: another's request, which the library refuses, spends no token.
+    if (refreshNamed !== null && before !== null && clientId !== null && before.clientId === clientId) {
+      retired = retiredByRefresh(before.ids, await sha256hex(refreshToken));
+      if (retired !== null && !(await retire(f.log, db, refreshNamed.grantId, retired.first))) return tryAgain();
+    }
   }
 
-  const response = await server.fetch(request, env, ctx);
+  let response: Response;
+  try {
+    response = await server.fetch(request, env, ctx);
+  } catch {
+    // A store the library reads or writes failed. A refresh token it had already rotated is good for one more try.
+    logFermata(f.log, "token_request_failed");
+    return tryAgain();
+  }
 
   if (body !== null && grantType === "authorization_code") {
     const named = grantNamed(body.get("code"));
@@ -202,8 +233,10 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
       }
     }
   }
-  if (refreshToken !== null && body !== null) {
-    await afterRefresh(f.log, db, revokeGrant, { refreshToken, clientId: clientOf(request, body), before, status: response.status, reasons });
+  if (refreshToken !== null) {
+    if (response.status !== 200) await afterRefused(f.log, db, revokeGrant, { refreshToken, clientId, before, reasons });
+    // New tokens go out only once what they replace is recorded as spent.
+    else if (refreshNamed === null || retired === null || !(await retire(f.log, db, refreshNamed.grantId, retired.last))) return tryAgain();
   }
   if (revocation && proof && response.status === 200) {
     const named = grantNamed(body?.get("token"));

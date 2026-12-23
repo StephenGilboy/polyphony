@@ -282,16 +282,24 @@ export function clientIdFits(id: unknown): boolean {
 /** A Grant's refresh token ids as the library holds them (SHA-256 hex), before a refresh. */
 export type RefreshIds = { readonly current: string | null; readonly previous: string | null };
 
+/** The ids a rotation spends for good: `first` are recorded before the library rotates, `last` after it has. */
+export type Retired = { readonly first: readonly string[]; readonly last: readonly string[] };
+
 /**
- * After a refresh the library answered with new tokens (FU-725, FU-734,
- * D-357): the ids that are spent for good. Presenting the current token
- * retires the previous one. Presenting the previous one (the library's grace
- * for a lost response) retires the current one, which its holder then can't
- * use, and the presented one too: the library keeps it in the previous slot,
- * so only its retirement makes the grace one step.
+ * What a refresh with the `presented` token retires (FU-725, FU-734, D-357),
+ * or null when the record names it in neither slot. Presenting the current
+ * token retires the previous one. Presenting the previous one (the library's
+ * grace for a lost response) retires the current one, which its holder then
+ * can't use, and the presented one too: the library keeps it in the previous
+ * slot, so only its retirement makes the grace one step.
+ *
+ * The token leaving the record goes first (FU-944): afterwards the record no
+ * longer names it, so a retry couldn't. The presented one goes last: until
+ * its client has new tokens, it must still work.
  */
-export function retiredByRefresh(before: RefreshIds, presented: string): readonly string[] {
-  if (before.current !== null && presented === before.current) return before.previous !== null && before.previous !== presented ? [before.previous] : [];
-  if (before.previous !== null && presented === before.previous) return before.current !== null ? [before.current, presented] : [presented];
-  return [];
+export function retiredByRefresh(before: RefreshIds, presented: string): Retired | null {
+  const { current, previous } = before;
+  if (current !== null && presented === current) return { first: previous !== null && previous !== presented ? [previous] : [], last: [] };
+  if (previous !== null && presented === previous) return { first: current !== null ? [current] : [], last: [presented] };
+  return null;
 }

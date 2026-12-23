@@ -14,11 +14,12 @@ import type { Fermata } from "../startup.ts";
 import { nowSeconds } from "./clock.ts";
 import { writeEnd } from "./ends.ts";
 import { logFermata } from "./log.ts";
+import { TRY_AGAIN_SECONDS } from "./respond.ts";
 
 type Options = TokenExchangeCallbackOptions<Record<string, unknown>>;
 
 const invalidGrant = (reason: string) => new OAuthError("invalid_grant", { description: "The grant is not valid", internal: { category: "fermata", reason } });
-const unavailable = (reason: string) => new OAuthError("temporarily_unavailable", { description: "Try again later", statusCode: 503, internal: { category: "fermata", reason } });
+const unavailable = (reason: string) => new OAuthError("temporarily_unavailable", { description: "Try again later", statusCode: 503, headers: { "Retry-After": String(TRY_AGAIN_SECONDS) }, internal: { category: "fermata", reason } });
 
 export function callbackFor(f: Fermata): (o: Options) => Promise<TokenExchangeCallbackResult> {
   return async (o) => {
