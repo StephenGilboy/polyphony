@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 const CONFIG: &str = include_str!("fixtures/config.synthetic.json");
 
-const LIMIT: &str = "\nThe security check can miss a new Theme that is only another word for a security topic. That is for the Owner to judge.";
+const LIMIT: &str = "\nThe security check can miss a new Theme that is only another word, or another spelling, for a security topic. That is for the Owner to judge.";
 
 fn config(themes: &[&str], security: &[&str]) -> RepertoireConfig {
     let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_else(|_| unreachable!("sample"));
@@ -34,8 +34,7 @@ fn themes(names: &[&str]) -> Vec<Theme> {
         .collect()
 }
 
-/// A stored Proposal with `names` as its Themes. Until PR 3 an agent can't
-/// suggest a new one, so it is checked under a config that has them all.
+/// A stored Proposal with `names` as its Themes.
 fn stored(names: &[&str], audience: &str, n: u64) -> StoredProposal {
     let v = json!({
         "title": "Measure the gate before cutting it",
@@ -49,12 +48,8 @@ fn stored(names: &[&str], audience: &str, n: u64) -> StoredProposal {
         "happened": "2026-09",
         "audience": audience
     });
-    let p = check_proposal(
-        v.to_string().as_bytes(),
-        &config(names, &[]),
-        &NetInput::default(),
-    )
-    .unwrap_or_else(|e| unreachable!("valid proposal: {e:?}"));
+    let p = check_proposal(v.to_string().as_bytes(), &ours(), &NetInput::default())
+        .unwrap_or_else(|e| unreachable!("valid proposal: {e:?}"));
     StoredProposal::new(
         p,
         ProposalRef::from_random(n),
@@ -109,7 +104,7 @@ fn given_a_new_theme_with_nothing_close_then_the_form_says_so() {
         ThemesInUse::default(),
     );
     assert!(m.contains(
-        "\nNew Theme: deploys (none close). Publishing this Lesson adds it to the list."
+        "\nNew Theme: deploys (none spelled alike). Publishing this Lesson adds it to the list."
     ));
 }
 
@@ -171,7 +166,10 @@ fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said
     let form = approval_form(&ours(), &[&s], &[], ThemesInUse::default())
         .unwrap_or_else(|e| unreachable!("a form: {e:?}"));
     assert!(form.items[0].security_change);
-    assert!(form.message.contains("\nNew Theme: deploys (none close)."));
+    assert!(
+        form.message
+            .contains("\nNew Theme: deploys (none spelled alike).")
+    );
     assert!(!form.message.contains(LIMIT));
 }
 

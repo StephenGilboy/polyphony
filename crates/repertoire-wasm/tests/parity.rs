@@ -163,13 +163,9 @@ mod parity {
         out["value"]["hash"].as_str().unwrap().to_owned()
     }
 
-    /// PROPOSAL as stored, its Themes changed to `themes`: the binding can't
-    /// make one with a new Theme yet, and the reader checks spelling only.
+    /// PROPOSAL as stored, with these Themes.
     fn with_themes(themes: &str) -> String {
-        let s = stored_proposal(PROPOSAL);
-        let at = s.find(r#""themes":["#).unwrap() + r#""themes":"#.len();
-        let end = at + s[at..].find(']').unwrap() + 1;
-        format!("{}{themes}{}", &s[..at], &s[end..])
+        stored_proposal(&PROPOSAL.replace(r#"["ci"]"#, themes))
     }
 
     /// The hash the widening form for Lesson 2 (Owner only) to the public

@@ -404,15 +404,15 @@ mod sketches {
     }
 
     #[test]
-    fn a_shelf_name_off_its_shape_or_a_theme_off_the_vocabulary_is_refused() {
+    fn a_shelf_name_or_a_theme_off_its_shape_is_refused() {
         let mut v = draft();
         v["shelf"] = json!("Gate Work");
-        v["themes"] = json!(["cooking"]);
+        v["themes"] = json!(["Cooking"]);
         assert_eq!(
             check(&v),
             Err(vec![
                 ("$.shelf".into(), Rule::NotASlug),
-                ("$.themes[0]".into(), Rule::NotInVocabulary)
+                ("$.themes[0]".into(), Rule::NotASlug)
             ])
         );
     }

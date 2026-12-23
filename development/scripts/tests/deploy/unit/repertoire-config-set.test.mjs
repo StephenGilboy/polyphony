@@ -87,15 +87,25 @@ test("given a config Repertoire's loader refuses, it names each member and rule 
   }
 });
 
-test("given a staging config lacking the seed's Themes or Source labels, or naming content_licence, it is refused naming them", () => {
+test("given a staging config lacking the seed's Source labels, or naming content_licence, it is refused naming them", () => {
   const noSeed = run({ text: library({ themes: ["security-checks"], source_labels: ["Fixture project"] }) });
   assert.equal(noSeed.code, 1);
-  assert.match(noSeed.lines.join("\n"), /lacks the Theme "deploys"/);
+  assert.doesNotMatch(noSeed.lines.join("\n"), /Theme/);
   assert.match(noSeed.lines.join("\n"), /lacks the Source label "Sample project"/);
   const licence = run({ text: library({ content_licence: "x" }) });
   assert.equal(licence.code, 1);
   assert.match(licence.lines.join("\n"), /names content_licence, which the deploy composes/);
   assert.deepEqual([...sets(noSeed.calls), ...sets(licence.calls)], []);
+});
+
+test("given a config with no themes member, or an empty one, it is set in either environment (D-401)", () => {
+  for (const env of ["staging", "production"]) {
+    for (const themes of [undefined, []]) {
+      const r = run({ argv: [env, "config.json"], text: library({ themes }) });
+      assert.equal(r.code, 0, r.lines.join("\n"));
+      assert.equal(sets(r.calls).length, 1);
+    }
+  }
 });
 
 test("pre-flight: every missing prerequisite is listed at once, before the config is judged, and nothing is set", () => {

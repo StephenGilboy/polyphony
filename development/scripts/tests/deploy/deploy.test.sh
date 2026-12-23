@@ -413,7 +413,7 @@ TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the
 FUGUE_CONFIG='{"notes":{"note_max_chars":281},"frame":{"about":"Fugue answers with the published Posts of Fixture Owner.","licence":{"url":"https://licence.example.net/fixture-1.0","notice":"Free to read and share; other uses need permission."}},"readers":{"response_max_chars":601,"display_name_max_chars":41,"featured_max_chars":121},"limits":{"post_per_hour":3,"post_per_day":7,"total_per_hour":5,"total_per_day":11,"ip_per_hour":13,"ip_per_day":17,"tally_per_hour":19,"daily_stored_cap":23},"moderation":{"drop_set":["S1","S2","S3","S4","S10"],"spam_drop_at":80,"spam_collect_below":30,"on_topic_min":60,"constructive_min":50,"mute_after_drops":3,"daily_call_cap":29,"sorter_harassment_drops":true},"flood":{"flood_on":31,"flood_off":20},"feed":{"page_size":4,"cursor_lifetime_secs":3601,"cursor_future_skew_secs":61,"push_edits_default":false},"retention":{"held_days":30,"collected_days":60,"handled_days":10,"duplicate_key_hours":24,"drop_count_days":7},"owner":{"date_skew_secs":301}}'
 OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture Owner build?"],"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
 # OVT-0007 PR 3: Overture's chat config, made up (every callable model capped; distinct numbers so a wrong fill shows).
-# REP-0007 PR 3: staging's Library config, made up: the seed's Themes and Source label, and a private term
+# REP-0007 PR 3: staging's Library config, made up: the seed's Source label, and a private term
 # that must never be printed (D-347). content_licence is composed from POLYPHONY_CONTENT_LICENCE.
 LIBRARY_TERM="Brightwater Fixture Term"
 REPERTOIRE_CONFIG='{"themes":["deploys","testing","fixture-theme"],"security_themes":[],"source_labels":["Sample project"],"evidence_hosts":["example.org"],"private_terms":["'"$LIBRARY_TERM"'"],"shelf_expiry_days":181,"max_open_proposals":51,"max_import_batch":11,"approval_expiry_minutes":16}'
@@ -947,7 +947,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
 
 security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vocabulary_then_the_staging_job_deploys_no_worker() {
     local out case
-    for case in missing refused no-seed-theme; do
+    for case in missing refused no-seed-label; do
         given "the staging job, where POLYPHONY_REPERTOIRE_CONFIG is $case (REP-0007 PR 3: Repertoire deploys to staging)"
         job_env staging
         use_fake_pnpm
@@ -955,7 +955,7 @@ security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vo
         case "$case" in
             missing) unset POLYPHONY_REPERTOIRE_CONFIG ;;
             refused) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/\"max_import_batch\":11/\"max_import_batch\":0}" ;;
-            no-seed-theme) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/\"testing\",/}" ;;
+            no-seed-label) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/Sample project/Other project}" ;;
         esac
         [[ "$case" == missing || "$POLYPHONY_REPERTOIRE_CONFIG" != "$REPERTOIRE_CONFIG" ]] || fail "the fixture wasn't changed"
         when "staging.sh runs"
@@ -964,7 +964,7 @@ security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vo
         case "$case" in
             missing) grep -q "needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG" <<<"$out" || { show "$out"; fail "not named"; } ;;
             refused) grep -q "POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses max_import_batch" <<<"$out" || { show "$out"; fail "not named"; } ;;
-            no-seed-theme) grep -q 'POLYPHONY_REPERTOIRE_CONFIG lacks the Theme "testing", which staging'"'"'s seed uses' <<<"$out" || { show "$out"; fail "not named"; } ;;
+            no-seed-label) grep -q 'POLYPHONY_REPERTOIRE_CONFIG lacks the Source label "Sample project", which staging'"'"'s seed uses' <<<"$out" || { show "$out"; fail "not named"; } ;;
         esac
         if grep -q "argv=exec wrangler \(deploy\|secret\|d1 migrations\) " < <(grep -v -- '--dry-run' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was migrated, given a secret or deployed"; fi
         if grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "the seed was written"; fi

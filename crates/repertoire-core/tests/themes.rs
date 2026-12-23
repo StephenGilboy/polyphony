@@ -42,6 +42,19 @@ fn given_no_themes_in_use_then_the_configs_come_back_in_their_order() {
 }
 
 #[test]
+fn given_a_theme_only_security_themes_names_then_it_is_listed_last_like_any_other() {
+    let c = config(&["ci"], &["payments", "ci"]);
+    assert_eq!(names(&known_themes(&c, &[])), ["ci", "payments"]);
+    let used = themes(&["payments"]);
+    assert_eq!(names(&known_themes(&c, &used)), ["payments", "ci"]);
+}
+
+#[test]
+fn given_no_configured_themes_and_none_in_use_then_the_list_is_empty() {
+    assert_eq!(names(&known_themes(&config(&[], &[]), &[])), [""; 0]);
+}
+
+#[test]
 fn given_a_theme_in_use_twice_then_it_is_listed_once_where_it_first_stood() {
     let c = config(&["ci"], &[]);
     let used = themes(&["b", "a", "b"]);

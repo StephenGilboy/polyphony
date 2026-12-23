@@ -81,7 +81,7 @@ mod acceptance {
     fn given_an_invalid_config_when_checked_then_the_cores_problems_come_back_naming_the_argument()
     {
         let mut v = parse(CONFIG);
-        v["themes"] = json!([]);
+        v["source_labels"] = json!([]);
         v["shelf_expiry_days"] = json!(-1);
         let bad = v.to_string();
         let problems = core_problems(&bad);

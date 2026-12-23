@@ -394,14 +394,11 @@ mod owner_curation {
         assert!(parse(&decline(&real, "wrong", "production"))["ok"] == true);
     }
 
-    /// A stored Proposal whose Themes are `themes`. An agent can't suggest a
-    /// new one until PR 3, so it is made with a known one and its Themes
-    /// changed; the reader checks a stored Theme's spelling only.
+    /// A stored Proposal whose Themes are `themes`.
     fn with_themes(themes: &Value, random: &str) -> String {
-        let s = stored(&proposal(), random, "local");
-        let old = format!(r#""themes":{}"#, proposal()["themes"]);
-        assert!(s.contains(&old));
-        s.replace(&old, &format!(r#""themes":{themes}"#))
+        let mut v = proposal();
+        v["themes"] = themes.clone();
+        stored(&v, random, "local")
     }
 
     #[test]
