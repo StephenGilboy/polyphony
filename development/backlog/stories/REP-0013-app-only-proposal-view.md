@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: The app-only Proposal view
 type: edge
-wave: null   # after REP-0011, MUI-0001 and CTR-0008
+wave: null   # withdrawn (D-434); was after REP-0011, MUI-0001 and CTR-0008
 branch: story/REP-0013-app-only-proposal-view
 model_tier: top
 paths:
@@ -24,6 +24,8 @@ tasks:
 ---
 
 ## Intent
+**Withdrawn (2026-12-23, D-434):** the Owner reads Proposals on Overture's approval page instead (OVT-0015, planned in #509), where no model sees the text. The last acceptance line, which opens `repertoire.propose` on production with a live check, moves to OVT-0015. The Shelf Tools open on production in REP-0019. REP-0006's reviewed plan, on the planning shelf, proposes that neither opens without a current live report from its reader harness (D-432 there). Nothing here gets built.
+
 On hosts that show app-only views, the Owner reads a Proposal's full text without that text ever reaching the Owner's model, which matters once agents propose (REP-0004).
 
 ## Notes
