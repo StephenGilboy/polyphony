@@ -16,6 +16,13 @@ describe("security: given the system prompt (security 13)", () => {
     expect(systemPrompt(facts, true)).toContain("connect their own agent at /connect");
   });
 
+  it("then it says the Tools' \"the Owner\" is this person, asks for a lookup before every answer, and forbids claiming access without one (FU-828, FU-832)", () => {
+    const p = systemPrompt(facts);
+    expect(p).toContain('The Tools call Sample Owner "the Owner"');
+    expect(p).toContain("Before you answer, look it up with a Tool");
+    expect(p).toContain("Never say you can see, have checked or have access to something unless a Tool returned it in this turn");
+  });
+
   it("then it holds no secret, key, token, limit or URL", () => {
     const p = systemPrompt(facts);
     for (const v of Object.values(chatBindings())) expect(p).not.toContain(v);
