@@ -79,6 +79,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
 | unplaced | CTR-0009 Panel rules - the closed list of Panel kinds, planning a page for a Viewer, and each Panel's outcome | CTR-0007 merged |
 | unplaced | CTR-0010 Counterpoint's input-required ToolResult - form elicitation requests and their checks | CTR-0004 merged |
+| unplaced | CTR-0011 Signed claims are for one call - its Tool, its arguments and only the Scope it needs | CTR-0010, CAD-0012 and CAD-0013 merged |
 | unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged; OQ-04 open; OQ-05 open |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003, ACC-0002 and FER-0007 merged |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |

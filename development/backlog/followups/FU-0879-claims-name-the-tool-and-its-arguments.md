@@ -1,6 +1,6 @@
 ---
 id: FU-879
-picked_up_by: "A CTR story, before the first Motif from outside this repository"
+picked_up_by: "CTR-0011"
 status: "open"
 ---
 

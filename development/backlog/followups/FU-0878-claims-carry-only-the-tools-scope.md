@@ -1,6 +1,6 @@
 ---
 id: FU-878
-picked_up_by: "A CTR story"
+picked_up_by: "CTR-0011"
 status: "open"
 ---
 
