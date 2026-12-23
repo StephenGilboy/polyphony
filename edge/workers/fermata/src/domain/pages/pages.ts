@@ -5,7 +5,7 @@
 // native and labelled (D-123): an error shows a summary that takes focus
 // and names the field, and nothing typed is lost.
 import type { ClientIdentity } from "../oauth/client_identity.ts";
-import { deviceNote, sourceLine } from "./client_lines.ts";
+import { DEVICE_NOTE_ID, deviceNote, sourceLine } from "./client_lines.ts";
 import { html, oauthPath, safeHref } from "./escape.ts";
 import { TURNSTILE_ACTION, TURNSTILE_FIELD, TURNSTILE_GRANTS_ACTION } from "../sign_in/turnstile.ts";
 
@@ -185,7 +185,7 @@ ${scopes}
 </ul>
 ${m.ownerCode === true ? "<p>This is private access. After you approve, you'll be asked for a code from your authenticator app.</p>\n" : ""}${deviceNote(m.identity, "consent")}<p>Didn't start this? Choose Deny. Nothing is granted.</p>
 <form method="post" action="${html(action)}">
-<button class="button" type="submit" name="decision" value="approve">Approve</button>
+<button class="button" type="submit" name="decision" value="approve"${m.identity.returnsToDevice ? ` aria-describedby="${DEVICE_NOTE_ID}"` : ""}>Approve</button>
 <button class="button" type="submit" name="decision" value="deny">Deny</button>
 </form>
 </section>`,
