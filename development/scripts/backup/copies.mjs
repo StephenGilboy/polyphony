@@ -8,13 +8,13 @@ import { pathToFileURL } from "node:url";
 import { cfApi } from "../deploy/lib/cf-api.mjs";
 import { VERIFYING_KEYS } from "./lib/recovery-keys.mjs";
 import { backblaze, listSets } from "./lib/backblaze.mjs";
-import { checkCopies, checkOutside } from "./lib/copies.mjs";
+import { HELD_BACK, checkCopies, checkOutside } from "./lib/copies.mjs";
 import { LIST_KEY } from "./lib/outside-key.mjs";
 
 const RUNBOOK = "development/runbooks/restore.md";
 
 /** The exit code: 0 only when both environments were read and every copy is right. */
-export async function run({ env, api, now, say, open = backblaze }) {
+export async function run({ env, api, now, say, open = backblaze, heldBack = HELD_BACK }) {
   let bad = false;
   for (const environment of ["staging", "production"]) {
     const name = `${environment.toUpperCase()}_${VERIFYING_KEYS}`;
@@ -32,7 +32,8 @@ export async function run({ env, api, now, say, open = backblaze }) {
       for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
       if (problems.length === 0) say(`${environment}: ok, ${note}`);
       bad ||= problems.length > 0;
-      bad = (await outsideIsBad({ env, environment, inside, now, say, open })) || bad;
+      if (heldBack.includes(environment)) say(`${environment}: nothing goes to Backblaze yet (FU-904)`);
+      else bad = (await outsideIsBad({ env, environment, inside, now, say, open })) || bad;
     } catch (e) {
       // One environment that can't be read never hides the other.
       say(`::error::${environment}: its copies could not be checked: ${e.message}. See ${RUNBOOK}.`);

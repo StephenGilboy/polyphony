@@ -1,7 +1,7 @@
 // The copy outside Cloudflare (OPS-0005 PR 5, D-399).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup } from "../src/index.ts";
-import { runNight } from "../src/shell/night.ts";
+import { HELD_BACK, runNight } from "../src/shell/night.ts";
 import type { BackupEnv } from "../src/shell/night.ts";
 import { type Backblaze, backblaze } from "./backblaze.ts";
 import { OUTSIDE_KEY } from "./outside-key.ts";
@@ -90,6 +90,21 @@ describe("Given the copy outside fails", () => {
     await createBackup(clock()).scheduled(null, world);
     expect(lines).toHaveLength(COMPONENTS.length + 1);
     for (const secret of [OUTSIDE_KEY, ...OUTSIDE_KEY.split(":"), btoa(OUTSIDE_KEY), "token", "backblaze", "never repeated"]) expect(lines.join("\n")).not.toContain(secret);
+  });
+});
+
+describe("Given an environment held back from Backblaze (FU-904)", () => {
+  it("security: when production's night ends, then Backblaze was never asked for anything", async () => {
+    expect(HELD_BACK).toEqual(["production"]);
+    await night({ ...world, POLYPHONY_ENVIRONMENT: "production" });
+    expect(outside.calls).toEqual([]);
+  });
+
+  it("then its copies are made, and old ones let go in Cloudflare, as before", async () => {
+    const set = await older("motif-fugue", 40 * DAY, { d1: 0 });
+    const alerts: string[] = [];
+    expect(await runNight(world, clock(), (a) => alerts.push(a), ["staging"])).toEqual({ copied: 4, removed: 1 });
+    expect([alerts, outside.calls, await files(`sets/${set}/`)]).toEqual([[], [], []]);
   });
 });
 

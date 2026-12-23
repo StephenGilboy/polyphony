@@ -71,6 +71,8 @@ A failed night never removes an older copy of that component.
 
 ### The copy at Backblaze
 
+**Staging only for now.** Production's bucket and keys are set up, but its copies stay in Cloudflare until they are sealed to post-quantum recovery keys (FU-904): a copy at Backblaze can't be sealed again for 30 days. The daily check says so each day.
+
 The bucket in Cloudflare is out of reach of every Worker's mistakes, but not of whoever holds the Cloudflare account or one of its deploy tokens. So the same sealed files also go to a private Backblaze B2 bucket in the Owner's own account, one for each environment, under the same names (D-399). Backblaze has no key that opens them.
 
 - **Nobody can delete a file there early**, the account's owner included: 30 days in production, 1 on staging. Backblaze has no way round that lock short of closing the account.

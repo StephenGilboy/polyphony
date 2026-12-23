@@ -189,7 +189,7 @@ test("given both environments over Cloudflare's API, a page at a time, then it r
   const said = [];
   const shelves = await both();
   const { cf, seen } = api(shelves, { page: 3 });
-  assert.equal(await run({ env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l) }), 0);
+  assert.equal(await run({ heldBack: [], env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l) }), 0);
   assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
   assert.deepEqual([...new Set(seen.map((s) => s.method))], ["GET"]);
 });
@@ -202,7 +202,7 @@ test("given one environment that can't be read, or whose keys are missing, then 
     [{}, { ...ENV, STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: "a mistake" }, /^::error::staging: .*the backup verifying keys can't be read/],
   ]) {
     const said = [];
-    assert.equal(await run({ env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l) }), 1);
+    assert.equal(await run({ heldBack: [], env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l) }), 1);
     assert.match(said[0], why);
     assert.ok(!said[0].includes("sentinel-token") && !said[0].includes("a mistake"));
     assert.deepEqual(said.slice(1), ["production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
@@ -276,10 +276,18 @@ test("security: given a Backblaze key that is missing, refused or for more than 
     [ENV, b2(shelves, { change: unlocked }), /^::error::staging: motif-tonic's copy from .* isn't locked at Backblaze\. See/],
   ]) {
     const said = [];
-    assert.equal(await run({ env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l) }), 1);
+    assert.equal(await run({ heldBack: [], env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l) }), 1);
     assert.equal(said.length, 4, said.join("\n"));
     assert.equal(said[0], "staging: ok, 4 components checked");
     assert.match(said[1], why);
     assert.deepEqual(said.slice(2), ["production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
   }
+});
+
+test("given production is held back from Backblaze (FU-904), then only staging's copies there are checked, and the job says so", async () => {
+  const shelves = await both();
+  const said = [];
+  const open = async (key) => (assert.equal(key, "staging-list"), b2(shelves)(key));
+  assert.equal(await run({ env: ENV, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l) }), 0);
+  assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: nothing goes to Backblaze yet (FU-904)"]);
 });

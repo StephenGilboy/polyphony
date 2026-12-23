@@ -10,7 +10,7 @@ import { TRIAL } from "./outside-key.mjs";
 
 const EDGE = new URL("../../../../edge/", import.meta.url);
 const { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } = await import(new URL("packages/backup/src/index.ts", EDGE).href);
-const { SOURCES } = await import(new URL("workers/backup/src/shell/night.ts", EDGE).href);
+export const { SOURCES, HELD_BACK } = await import(new URL("workers/backup/src/shell/night.ts", EDGE).href);
 
 /** Each component the nightly run copies, as its own Worker declares it. */
 export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) => describeCopies((await import(new URL(`workers/${c}/src/shell/backup.ts`, EDGE).href)).backup)));
