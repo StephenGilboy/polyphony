@@ -21,7 +21,7 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 1 | CTR-0011 Signed claims are for one call | round 2 | #503 | D-409, FU-899 | nothing; #503 goes to `main` itself | 5302f9dd |
 | 2 | OPS-0008 One spend ceiling for every model call | round 2 | #508 | D-421 | PLAT-0025 PR 2 (#524's plan, going to `main` itself), for its PR 3 only | 5302f9dd |
 | 3 | REP-0008 How an agent session holds the Agent Grant | round 3 | #512 | D-420 | OPS-0005, which edits the same incident page; its PR 2 also waits for a Fermata story | 5302f9dd |
-| 4 | OVT-0004 The connection page | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; OVT-0011 PR 5 for PR 3 | 5302f9dd |
+| 4 | OVT-0004 The connection page (layout A, picked) | round 2 | #516 | D-422, FU-919 | nothing for PRs 1 and 2; OVT-0011 PR 5 for PR 3 | 5302f9dd |
 | 5 | INFRA-0009 Tokens are checked against their specs | round 3 | #521 | D-424 | OPS-0005 PR 5 for PR 1; a green drift run and OPS-0007 PRs 1 to 3 for PR 2 | 5302f9dd |
 | 6 | OVT-0014 The chat's attack and fair-question evals | round 3 | #504 | none | nothing | 5302f9dd |
 | 7 | PLAT-0024 Each trust boundary names its proof | round 2 | #504 | none | PLAT-0023 PR 2 (#500) | 5302f9dd |
@@ -29,7 +29,9 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 9 | KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
 | 10 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes for PR 6 | 5302f9dd |
 | 11 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 and OVT-0011 PR 5 | 5302f9dd |
-| 12 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 5, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 12 | REP-0006 The poisoning eval set and canary Lessons | round 3 | #514 | D-432 | REP-0014 PR 3 for PR 1; OVT-0014 PR 1 for PR 2. Its PR 1 alone unblocks REP-0004 | 5302f9dd |
+| 13 | CAD-0008 Motif status as a Tool, the Owner's switch as a command | round 2 | #523 | D-433, FU-929 | nothing for PR 1; CTR-0011 PR 3 for PRs 2 to 4; Stephen's yes to a read-only staging trial, before PR 3 | 5302f9dd |
+| 14 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 5, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed as an epic, each story still to be planned
 
@@ -56,3 +58,11 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 - **OVT-0002 comes off before #520's commit**, whose texts cite D-413. Published Pages are listed by default, which Stephen decided on 2026-12-23. The rest of D-413 is proposed.
 - **OVT-0004, OVT-0002 and ACC-0005** each add rows to Overture's routes, page list and handler. The later build rebases.
 - **OPS-0008** has two commits here: the plan, and notes for its PR 3 from PLAT-0025's review.
+- **OVT-0004** has two commits here: the plan, and Stephen's pick of layout A. The pick covers the layout only. D-422 is still proposed.
+- **KIT-0001** has two commits here: the epic's plan, and one hand-written line in `readiness.md` that `--write` doesn't make.
+- **REP-0006** comes off after OVT-0014 or with it: its story depends on it, and the backlog step fails without it. It also edits REP-0004 on top of REP-0008's changes, so it comes off after REP-0008 or shows a small conflict there. Keep both.
+- **REP-0006 and REP-0013.** An approval page is replacing REP-0013's view. If REP-0013 is parked, its two D-432 lines move to whichever story opens agents' Proposals and Shelves in production. #509 and #526 also edit the REP epic page.
+- **CAD-0008's merge decides three things** that Stephen hasn't accepted yet: Disable and Enable from the terminal only for now, D-433 (it amends D-61, D-160, D-379 and D-385), and its new accepted risk.
+- **CAD-0008 and CTR-0011.** Once CTR-0011 is on `main`, add it to CAD-0008's `depends_on`. #523 couldn't, because the lint refuses a story that isn't there.
+- **CAD-0008 and OVT-0004** can land in either order. If OVT-0004 is first, CAD-0008's PR 2 adds its `visitorTools` file to `paths:`.
+- **CAD-0008** also adds CAD-0015 (a page for the same switch), which has no plan yet. It edits MUI-0002, OPS-0005, FU-065, OVT-0012, the CAD epic page and the model cost spike page.
