@@ -35,7 +35,10 @@
 //      2026-07-28 request, only the client's declared capabilities and a
 //      retried call's requestState and inputResponses, unchecked; a
 //      Motif's form goes back only to a client that declared forms
-//      (CAD-0012), every other caller gets a plain refusal.
+//      (CAD-0012), every other caller gets a plain refusal. The call of a
+//      Tool that may write is held to its end, for as long as its claims
+//      live, and its timeout says the change may have gone through
+//      (CAD-0013, D-404).
 // Every answer carries nosniff; every answer but the metadata is no-store
 // (D-290, FU-462).
 import { type CallContext, type HealthPolicy, type ToolSpec, liveScopes, publicScopes, visibleToolsAvailable } from "@polyphony/counterpoint";
@@ -69,6 +72,8 @@ export type CadenceOptions = {
   readonly fetchCerts?: FetchCerts;
   /** The Motif timeout (tests shorten it); MOTIF_TIMEOUT_MS otherwise. */
   readonly motifTimeoutMs?: number;
+  /** How long a write's call is held from its start (tests shorten it); until its claims expire otherwise. */
+  readonly writeHoldMs?: number;
   /** The clock for last-used, in Unix seconds (tests move it); the Worker's otherwise. */
   readonly nowSeconds?: () => number;
 };
@@ -148,6 +153,8 @@ async function readBody(request: Request, max: number): Promise<Body> {
 type Prepared = {
   readonly tools: ToolSpec[] | null;
   readonly call: PreparedCall | null;
+  /** Whether the call's Tool may write (D-404). */
+  readonly mayWrite?: boolean;
   /** The Tool Counterpoint found but whose Motif can't take calls now: answered with the fixed result, no Motif contacted. */
   readonly unavailable?: string;
 };
@@ -161,7 +168,7 @@ export function createCadence(options: CadenceOptions): Cadence {
   /** When this isolate last reported each Grant's use (D-09). */
   const reported = new Map<string, number>();
 
-  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number, used: { grant?: string }): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome | "lockdown"; cacheable?: true }> {
+  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number, used: { grant?: string }, execution: WaitUntil | undefined): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome | "lockdown"; cacheable?: true }> {
     const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
     const environment = env.POLYPHONY_ENVIRONMENT;
     const classified = classifyRequest(
@@ -271,13 +278,16 @@ export function createCadence(options: CadenceOptions): Cadence {
           // Counterpoint matched the Tool to a bound Motif, so both may be named now.
           log.motif = claims.value.audience;
           log.tool = message.toolName;
-          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
+          // It can't fail for a Tool the check just matched; if it ever did, the cautious answer is a write.
+          const routed = view.routing.motifs.route(message.toolName);
+          prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value }, mayWrite: !routed.ok || routed.value.may_write };
           if (view.snapshot !== null) allowedBy = { policy: view.policy, version: view.snapshot.registry.version };
         }
       }
     }
 
     const signer = keys.signer;
+    const holdWith = execution === undefined ? null : { execution, holdMs: options.writeHoldMs };
     const factory = () => {
       // D-367: the name the Owner's MCP client shows, per environment.
       const server = new Server({ name: config.value.serverName, version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });
@@ -295,7 +305,7 @@ export function createCadence(options: CadenceOptions): Cadence {
         if (binding === undefined) return GENERIC_FAILURE;
         // What the Motif learns of the client (CAD-0012): only a 2026-07-28 request's capabilities and a retried call's requestState and inputResponses, read from Cadence's own parse.
         const offer = elicitationOffer(message.body["params"], server.getNegotiatedProtocolVersion());
-        const { result, failure } = await callMotif(env, binding, call, req.params.arguments, offer, log, signer, motifTimeoutMs);
+        const { result, failure } = await callMotif(env, binding, call, req.params.arguments, offer, log, signer, motifTimeoutMs, prepared.mayWrite !== false, holdWith);
         if (failure !== "not_called" && allowedBy !== null) recordCall(env, call.motif, failure, Math.floor(Date.now() / 1000), allowedBy.version, allowedBy.policy);
         return result;
       });
@@ -319,7 +329,7 @@ export function createCadence(options: CadenceOptions): Cadence {
       let response: Response;
       let cacheable = false;
       try {
-        const r = await serve(request, env, log, started, used);
+        const r = await serve(request, env, log, started, used, ctx);
         response = r.response;
         cacheable = r.cacheable === true;
         if (r.answer !== undefined) {
