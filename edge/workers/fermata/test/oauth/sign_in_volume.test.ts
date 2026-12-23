@@ -212,7 +212,8 @@ describe("given what a stranger typed and the Owner's settings", () => {
     expect(jumped).toHaveLength(1);
     expect(jumped[0]).not.toContain(String(LINE + 3));
     expect(jumped[0]).not.toMatch(/"count"/);
-    expect(f.mail.sent[0]?.text).not.toContain(String(LINE) + " ");
+    // Without the "Counted" line: its date and time can hold the same number.
+    expect(f.mail.sent[0]?.text.replace(/^ *Counted: .*$/m, "")).not.toMatch(new RegExp(`\\b${LINE}\\b`));
   });
 });
 
