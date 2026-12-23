@@ -9,7 +9,10 @@ function issuerOf(assertion: string): string | null {
   const claims = parts[1];
   if (parts.length !== 3 || claims === undefined) return null;
   try {
-    const bytes = Uint8Array.from(atob(claims.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    // Padded by length, as the library does: atob refuses one "=" where two are due (FU-978).
+    const base64 = claims.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
     const iss = (JSON.parse(new TextDecoder().decode(bytes)) as { iss?: unknown } | null)?.iss;
     return typeof iss === "string" && iss !== "" ? iss : null;
   } catch {
@@ -21,8 +24,11 @@ function issuerOf(assertion: string): string | null {
 export function clientOf(request: Request, body: FormData): string | null {
   const auth = request.headers.get("authorization") ?? "";
   if (/^Basic(?:[ \t]|$)/i.test(auth)) {
+    // \s is every space the library trims off the credentials' ends; it refuses a space or tab inside them (FU-978).
+    const encoded = auth.slice("Basic".length).replace(/^\s+|\s+$/g, "");
+    if (/[ \t]/.test(encoded)) return null;
     try {
-      const credentials = atob(auth.slice("Basic".length).replace(/[ \t]/g, ""));
+      const credentials = atob(encoded);
       const end = credentials.indexOf(":");
       return end === -1 ? null : decodeURIComponent(credentials.slice(0, end).replace(/\+/g, " "));
     } catch {
