@@ -205,6 +205,14 @@ Not a security story.
 $body"
 }
 
+# name_prs <text>: the plan says which PRs the chain has.
+name_prs() {
+    replace_in "$PLAN_REL" "## Intent" "## Approach
+$1
+
+## Intent"
+}
+
 GOOD_APPROVE='### Round 1, APPROVE, top tier, 2026-12-07'
 
 put_notes() {
