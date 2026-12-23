@@ -2,7 +2,8 @@
 // live Grants session with its box ticked. Counterpoint decides first
 // whether the Subject may be erased (the Owner never is this way). Then,
 // in the request: every Grant the library lists gets its `revoked` end
-// entry (what makes the TokenAuthority refuse, D-255); the Subject's rows
+// entry (what makes the TokenAuthority refuse, D-255); the safety log gets
+// its entry (OPS-0005: a restored copy must not bring them back); the Subject's rows
 // go in one batch behind a `forgotten` Audit entry; and last, best effort,
 // the library's records. A failure before the batch deletes nothing and
 // answers 503, and pressing again carries on. Logs outcomes only.
@@ -18,10 +19,11 @@ import { writeEnd } from "../oauth/ends.ts";
 import { formOf } from "../oauth/link.ts";
 import { type FermataLog, logFermata } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
+import { record } from "../safety_log/index.ts";
 import { pagesFor } from "../pages.ts";
 import { type D1Database, auditStatement, forgetSubject } from "../storage/index.ts";
 import type { GrantsContext } from "./page.ts";
-import { sessionOf } from "./session.ts";
+import { hexId, sessionOf } from "./session.ts";
 
 const seeOther = (location: string) => new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
 
@@ -91,7 +93,7 @@ export async function forgetMe(request: Request, c: GrantsContext, now: number):
   const grants = await libraryGrants(c.api, subjectId);
   const entry = makeAuditEntry({ event: "forgotten", subjectId });
   const forgotten = entry.ok ? auditStatement(c.db, entry.value) : null;
-  if (grants === null || forgotten === null || !(await endEach(c.fermata.log, c.db, grants)) || !(await forgetSubject(c.db, subjectId, forgotten)).ok) {
+  if (grants === null || forgotten === null || !(await endEach(c.fermata.log, c.db, grants)) || !(await record(c.env, c.fermata.log, [{ kind: "forgotten", at: now, id: hexId(), subject: subjectId }])) || !(await forgetSubject(c.db, subjectId, forgotten)).ok) {
     logFermata(c.fermata.log, "forget_failed");
     return unavailableNow();
   }

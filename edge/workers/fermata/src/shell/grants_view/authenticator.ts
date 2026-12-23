@@ -27,10 +27,11 @@ import { deployFingerprintFor, ownerTotpKeyFor, totpKey } from "../owner_grant/t
 import { formOf } from "../oauth/link.ts";
 import { logFermata } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
+import { record, spendFacts } from "../safety_log/index.ts";
 import type { Pages } from "../pages.ts";
 import type { GrantsContext } from "./page.ts";
 import { setupQr } from "./qr.ts";
-import { sessionHashOf, sessionOf } from "./session.ts";
+import { hexId, sessionHashOf, sessionOf } from "./session.ts";
 
 /** RFC 4226 R6 asks for at least 128 bits; 160, as the bootstrap draws. */
 const SECRET_BYTES = 20;
@@ -64,11 +65,6 @@ async function verifiedOwner(request: Request, c: GrantsContext, p: Pages, k: Gr
   }
   if (session === null || !session.ownerVerified || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return k.seeOther("/oauth/grants");
   return session;
-}
-
-/** 16 random bytes as 32 lower-case hex: an enrolment's id. */
-function hexId(): string {
-  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** POST /oauth/grants/authenticator: a fresh Owner code starts a Pending enrolment and shows its secret once. */
@@ -109,6 +105,7 @@ export async function startEnrolment(request: Request, c: GrantsContext, p: Page
   if (outcome.kind !== "Release") return unavailableNow();
 
   const backup = "backup" in outcome.spend;
+  if (!(await record(c.env, c.fermata.log, spendFacts(outcome.spend, guessId)))) return unavailableNow();
   const statement = insert(backup ? "backup" : "totp");
   const committed = statement === null ? null : await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [statement]);
   if (committed === null || !committed.ok || !committed.value) {
@@ -159,7 +156,8 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   const replaceSet = row.beganWith === "backup";
   const backupKey = replaceSet ? await ownerBackupKeyFrom(c.env) : null;
   const drawn = backupKey === null ? null : await drawBackupSet(c.db, backupKey);
-  const newSet = drawn !== null && drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId: hexId(), hashes: drawn.value.hashes, now }) : null;
+  const setId = hexId();
+  const newSet = drawn !== null && drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId, hashes: drawn.value.hashes, now }) : null;
   const confirm = confirmEnrolment(c.db, { owner, enrolmentId: row.enrolmentId, now });
   // Every other Grants session of the Owner's ends with the old authenticator; this one stays (FU-775).
   const signOut = sessionRef === null ? null : endOtherGrantsSessions(c.db, owner, sessionRef);
@@ -191,6 +189,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   if (refused !== null) return page(refused, refused === "locked" ? 429 : 400);
   if (outcome.kind !== "Release") return unavailableNow();
 
+  if (!(await record(c.env, c.fermata.log, [{ kind: "authenticator", at: now, id: row.enrolmentId, replacesFp: row.replacesFp }, ...(replaceSet ? [{ kind: "backup-set" as const, at: now, id: setId }] : [])]))) return unavailableNow();
   const statements = [...confirm, signOut, ...(newSet ?? []), ...recorded.filter((s) => s !== null)];
   const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, statements);
   if (!committed.ok || !committed.value) {

@@ -67,6 +67,10 @@
 // Overture's privacy notice reads, OVT-0009). Fermata offers, grants and
 // accepts only the Scopes of its motif-<id> entries. Local's comes from the
 // tests' bindings, like its other settings.
+//
+// The safety log (OPS-0005, D-398): R2 `SAFETY_LOG` holds what a restore of
+// an older copy must not undo, outside D1. The bucket deletes an entry after
+// 90 days (infra/roots).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -85,6 +89,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "SAFETY_LOG", "bucket_name": "polyphony-fermata-local" }],
   "ratelimits": [
     { "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031000", "simple": { "limit": 1000, "period": 60 } },
     { "name": "OAUTH_NETWORK_LIMIT", "namespace_id": "7031003", "simple": { "limit": 1000, "period": 60 } }
@@ -121,6 +126,7 @@
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
+      "r2_buckets": [{ "binding": "SAFETY_LOG", "bucket_name": "polyphony-fermata-staging" }],
       "ratelimits": [
         { "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031002", "simple": { "limit": 1, "period": 60 } },
         { "name": "OAUTH_NETWORK_LIMIT", "namespace_id": "7031005", "simple": { "limit": 1, "period": 60 } }
@@ -162,6 +168,7 @@
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],
+      "r2_buckets": [{ "binding": "SAFETY_LOG", "bucket_name": "polyphony-fermata-production" }],
       "ratelimits": [
         { "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031001", "simple": { "limit": 1, "period": 60 } },
         { "name": "OAUTH_NETWORK_LIMIT", "namespace_id": "7031004", "simple": { "limit": 1, "period": 60 } }

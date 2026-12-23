@@ -1,7 +1,8 @@
 environment = "production"
 storage = {
-  tonic   = { kv = true }
-  fermata = { d1 = true, kv = true }
+  tonic = { kv = true }
+  # Its bucket is the safety log, whose entries go after 90 days (OPS-0005, D-398).
+  fermata = { d1 = true, kv = true, r2 = true, keep = { delete_days = 90 } }
   fugue   = { d1 = true, r2 = true, queue = true }
   # Repertoire's Lessons, Proposals and curation log (REP-0007, REP-0010).
   repertoire = { d1 = true }

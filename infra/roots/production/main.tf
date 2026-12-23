@@ -33,7 +33,7 @@ variable "storage" {
     r2    = optional(bool, false)
     queue = optional(bool, false)
     keep = optional(object({
-      lock_days   = number
+      lock_days   = optional(number)
       delete_days = number
     }))
   }))

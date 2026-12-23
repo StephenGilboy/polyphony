@@ -47,6 +47,7 @@ export const PROBLEMS = [
   "refresh_reuse_check_failed",
   "refresh_reuse_revoke_failed",
   "retention_failed",
+  "safety_log_failed",
   "sign_in_mail_failed",
   "sign_in_store_failed",
   "subject_record_failed",

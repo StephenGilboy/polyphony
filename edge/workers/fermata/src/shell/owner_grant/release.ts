@@ -27,6 +27,7 @@ import { redirectTo, unavailableNow } from "../oauth/respond.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, lockdownRead, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
+import { record, spendFacts } from "../safety_log/index.ts";
 import { alertOwner } from "./alert.ts";
 import { ownerBackupKeyFrom } from "./backup.ts";
 import { checkOwnerCode } from "./check.ts";
@@ -143,6 +144,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     return ended(p, "denied");
   }
 
+  if (!(await record(env, f.log, spendFacts(outcome.spend, id)))) return unavailableNow();
   const released = await releasePendingOwnerGrant(db, { cookieHash, owner: pending.ownerSubject, spend: outcome.spend, guessId: id, now, lifetime: PENDING_LIFETIME_SECS });
   if (!released.ok) {
     logFermata(f.log, "owner_grant_release_failed");
