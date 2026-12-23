@@ -340,3 +340,90 @@ if old not in s:
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 ' "$@"
 }
+
+# ------------------------------------- shared by merge.test.sh and reviews.test.sh
+
+widen_story() {
+    replace_in "$STORY_REL" "  - tools/*.txt" "  - tools/*.txt
+  - $1"
+    commit_all "backlog(TST-0001): story updated from approved plan"
+}
+
+dry() {
+    publish "${1:-7}"
+    run_merge --dry-run "${1:-7}"
+}
+
+# A plan PR that already merged: main holds the plan, approved or not.
+plan_on_main() {
+    put_plan "$@"
+    commit_all "plan(TST-0001): plan PR squash-merged"
+    g push -q origin main 2>/dev/null
+}
+
+# A `fix(FU-n)` PR (FU-804): FU-801, its code and its notes.
+FU_REL=development/backlog/followups/FU-0801-a-flaky-test.md
+FU_NOTES_REL=development/backlog/pr-notes/FU-801.md
+FIX_TITLE='fix(FU-801): whatever the author typed'
+FIX_CODE=edge/workers/demo/src/b.ts
+FIX_CODE2=edge/workers/demo/test/c.test.ts
+
+# put_followup <status>: FU-801's own file.
+put_followup() {
+    put "$FU_REL" "---
+id: FU-801
+picked_up_by: \"Its own fix PR\"
+status: \"$1\"
+---
+
+A test holds the parse to a fixed time, so slow runners fail it."
+}
+
+# put_fix_notes [verdict line] [not checked line]: FU-801's PR notes.
+put_fix_notes() {
+    put "$FU_NOTES_REL" "# PR notes: FU-801 The parse test without a fixed time
+
+A \`fix(FU-nnn)\` PR.
+
+## What was built
+- the parse test compares two sizes instead of a fixed time.
+
+## Why
+A fixed bound measures the machine, not the parse.
+
+## How it's tested
+Twenty runs under load, and a mutation that makes the parse quadratic fails it.
+
+## Deviations from the approved plan
+None (no plan: a \`fix(FU-nnn)\` PR).
+
+## Follow-ups
+None.
+
+## Surprises
+none
+
+## Code review
+${1:-### Round 1: APPROVE (2026-12-19, head abc1234)}
+${2:-#### Not checked
+- the runner load}"
+}
+
+# fix_world <name>: main holds FU-801 (open); the branch fixes it, marks it
+# done and adds its notes with a Code review APPROVE.
+fix_world() {
+    new_world "$1"
+    shift
+    put_followup open
+    commit_all "backlog: file FU-801"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    commit_all "docs(FU-801): mark FU-801 done"
+    put_fix_notes "$@"
+    commit_all "docs(FU-801): notes and code review"
+}
+
+fix_dry() { PR_TITLE="${PR_TITLE:-$FIX_TITLE}" dry; }
