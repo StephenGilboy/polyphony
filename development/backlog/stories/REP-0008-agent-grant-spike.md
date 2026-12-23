@@ -18,7 +18,7 @@ paths:
   - development/backlog/epics/FER.md
   - development/backlog/followups/**
   - development/backlog/readiness.md
-depends_on: [FER-0007]
+depends_on: [FER-0007, OPS-0005]
 decisions: [D-34, D-285, D-345, D-357, D-358, D-420]
 blocked_by_oq: []
 acceptance:
