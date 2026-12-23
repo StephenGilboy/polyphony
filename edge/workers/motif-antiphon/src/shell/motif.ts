@@ -162,7 +162,7 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
  * environment, outcome (refused_chat for the chat Subject turned away),
  * subject, grant_id, motif, tool, reason, kid, duration_ms and count: for
  * intake and send, how many keys the caller sent; for my_messages, how
- * many Messages it answered. Never the claims,
+ * many Messages it answered; for the Owner's reads, how many rows. Never the claims,
  * the arguments, a key, or an antiphon-core sample (FU-098). An exception is
  * a refusal to the caller and an "error" line with only its class.
  */
