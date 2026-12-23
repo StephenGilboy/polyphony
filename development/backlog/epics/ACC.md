@@ -22,7 +22,7 @@ Cross-cutting: the tools and checks that prove every page, view, chat answer and
 | ACC-0004 | Live sweeps: the testkit against staging before promotion, and production daily | Platform | top | ACC-0003, OPS-0003 |
 | ACC-0005 | `/accessibility`: what we aim for, how it is tested, and how to report a problem | Site | mid (top plan review) | ACC-0001, OVT-0001 |
 
-ACC-0001 can start now: it proves itself on fixture pages, including deliberately broken ones the testkit must catch, so it doesn't wait for a real page. OVT-0001, OVT-0004 and MUI-0001 now depend on it; OVT-0006, OVT-0008, FUG-0008, FER-0007 and FER-0008 on ACC-0002 (announcements and forms); OVT-0007 on ACC-0004, so Overture's pages go live only through the accessibility sweep.
+ACC-0001 can start now: it proves itself on fixture pages, including deliberately broken ones the testkit must catch, so it doesn't wait for a real page. OVT-0001, OVT-0004 and MUI-0001 (parked with FUG-0008, D-434) now depend on it; OVT-0006, FUG-0008, FER-0007 and FER-0008 on ACC-0002 (announcements and forms); OVT-0007 on ACC-0004, so Overture's pages go live only through the accessibility sweep.
 
 **Design board:** Stephen picked the two-ring focus indicator (D-124) on 2026-12-07.
 

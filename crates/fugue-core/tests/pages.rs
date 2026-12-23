@@ -160,6 +160,21 @@ mod security {
         );
     }
 
+    // FU-790: a Page's links are read like a Post's.
+    #[test]
+    fn given_a_random_looking_token_in_a_page_link_when_drafted_then_it_is_refused() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let v = with_block(
+            page_json("welcome", 1),
+            0,
+            json!({"kind": "text", "text": format!("[go](https://api.example.com/?t={t})")}),
+        );
+        assert_eq!(
+            refused(&v),
+            [("$.blocks[0].text".to_owned(), Rule::LongOpaqueRun)]
+        );
+    }
+
     // security 2: a Panel Block naming an unknown kind, an Owner or write
     // Tool, or arguments outside its bounds is refused, naming its place and
     // never echoing what the Page wrote.
