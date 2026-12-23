@@ -34,7 +34,7 @@
     - form "Revoke Fixture Client":
       - group "Revoke Fixture Client":
         - text: Revoke Fixture Client
-        - checkbox "Yes, revoke Fixture Client (required)"
+        - checkbox "Yes, revoke Fixture Client (required)" [required]
         - text: Yes, revoke Fixture Client (required)
       - button "Revoke"
   - article "A Fixture Client With A Long Descriptive Name":
@@ -61,7 +61,7 @@
     - form "Revoke A Fixture Client With A Long Descriptive Name":
       - group "Revoke A Fixture Client With A Long Descriptive Name":
         - text: Revoke A Fixture Client With A Long Descriptive Name
-        - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name (required)"
+        - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name (required)" [required]
         - text: Yes, revoke A Fixture Client With A Long Descriptive Name (required)
       - button "Revoke"
   - article "Revoked Client":
@@ -120,7 +120,7 @@
         - form "Revoke Fixture Client for someone@example.test":
           - group "Revoke Fixture Client for someone@example.test":
             - text: Revoke Fixture Client for someone@example.test
-            - checkbox "Yes, revoke Fixture Client for someone@example.test (required)"
+            - checkbox "Yes, revoke Fixture Client for someone@example.test (required)" [required]
             - text: Yes, revoke Fixture Client for someone@example.test (required)
           - button "Revoke"
       - article "A Fixture Client With A Long Descriptive Name":
@@ -147,7 +147,7 @@
         - form "Revoke A Fixture Client With A Long Descriptive Name for someone@example.test":
           - group "Revoke A Fixture Client With A Long Descriptive Name for someone@example.test":
             - text: Revoke A Fixture Client With A Long Descriptive Name for someone@example.test
-            - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)"
+            - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)" [required]
             - text: Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)
           - button "Revoke"
       - article "Revoked Client":
@@ -193,7 +193,7 @@
     - form "Forget me":
       - group "Forget me":
         - text: Forget me
-        - checkbox "Yes, revoke every connection and delete my email address (required)"
+        - checkbox "Yes, revoke every connection and delete my email address (required)" [required]
         - text: Yes, revoke every connection and delete my email address (required)
       - button "Forget me"
   - form "Sign out":
