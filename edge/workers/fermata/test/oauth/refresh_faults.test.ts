@@ -321,17 +321,20 @@ describe("security: a refresh the library refuses spends nothing (FU-944)", () =
 
 describe("a client in a web page can read that it should try again (FU-978)", () => {
   const ORIGIN = "https://app.example.test";
-  const faults: readonly (readonly [string, "DB" | "OAUTH_KV", (f: F) => unknown])[] = [
+  // The last two are only reached by a lost answer's retry, which presents the previous token.
+  const faults: readonly (readonly [string, "DB" | "OAUTH_KV", (f: F) => unknown, "previous"?])[] = [
     ["Fermata's Lockdown read", "DB", () => failing([{ sql: "SELECT (SELECT state FROM lockdown_events" }])],
     ["Fermata's read of the Grant's record", "OAUTH_KV", (f) => failingKv(f.kv, "get", "grant:", 1)],
     ["a read of the library's own", "OAUTH_KV", (f) => failingKv(f.kv, "get", "client:", 1)],
     ["the record of the token that leaves", "DB", () => failing([{ sql: RETIRE }])],
+    ["the look-up of a spent token", "DB", () => failing([{ sql: RETIRED, nth: 1 }]), "previous"],
+    ["the last record before tokens go out", "DB", () => failing([{ sql: RETIRE, nth: 2 }]), "previous"],
   ];
-  for (const [name, key, store] of faults) {
+  for (const [name, key, store, presents] of faults) {
     it(`given ${name} fails, then the answer allows that page's origin and shows it when to retry, as the library's answers do`, async () => {
       const { f, clientId, t1 } = await signedIn();
       const second = await rotate(f, clientId, t1);
-      const refresh = (headers: Record<string, string>) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: second.refresh_token, client_id: clientId }, headers);
+      const refresh = (headers: Record<string, string>) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: presents === "previous" ? t1 : second.refresh_token, client_id: clientId }, headers);
       const { response } = await broken(f, key, store(f), () => refresh({ origin: ORIGIN }));
       const cors = (r: Response) => [r.headers.get("access-control-allow-origin"), r.headers.get("vary"), r.headers.get("access-control-allow-credentials")];
       expect(response.headers.get("access-control-expose-headers")).toContain("Retry-After");
