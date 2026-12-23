@@ -21,7 +21,7 @@ afterEach(() => {
 
 const L = antiphon.limits();
 
-type Kind = "text" | "wire" | "number" | "maybeNumber" | "flag";
+type Kind = "text" | "maybeText" | "wire" | "number" | "maybeNumber" | "flag";
 type Entry = { names: string[]; kinds: Kind[]; good: string; call: (a: unknown[]) => Result<unknown> };
 
 const t = (v: unknown) => v as string;
@@ -84,6 +84,20 @@ const ENTRIES: Record<string, Entry> = {
     good: "owner_email",
     call: (a) => antiphon.ownerEmail(t(a[0]), t(a[1]), t(a[2]), t(a[3])),
   },
+  correct: {
+    names: ["vocabulary", "stored", "previous", "change"],
+    kinds: ["text", "text", "maybeText", "text"],
+    good: "correct again",
+    call: (a) => antiphon.correct(t(a[0]), t(a[1]), a[2] as string | null, t(a[3])),
+  },
+  in_effect: {
+    names: ["stored", "triage", "correction"],
+    kinds: ["text", "maybeText", "maybeText"],
+    good: "in_effect corrected",
+    call: (a) => antiphon.inEffect(t(a[0]), a[1] as string | null, a[2] as string | null),
+  },
+  standing: { names: ["mark", "handled"], kinds: ["text", "flag"], good: "standing recognised", call: (a) => antiphon.standing(w(a[0]), a[1] as boolean) },
+  marked_sender: { names: ["stored"], kinds: ["text"], good: "marked_sender verified", call: (a) => antiphon.markedSender(t(a[0])) },
   check_policy_config: { names: ["policy"], kinds: ["text"], good: "check_policy_config", call: (a) => antiphon.checkPolicyConfig(t(a[0])) },
   check_notify_config: { names: ["notify"], kinds: ["text"], good: "check_notify_config", call: (a) => antiphon.checkNotifyConfig(t(a[0])) },
 };
@@ -122,7 +136,7 @@ const probe = (bytes: number): string => `é${"x".repeat(bytes - 2)}`;
 describe("security: every capped argument is checked before it is copied into WASM", () => {
   it("has a cap for every text and wire argument the package copies in, and no other", () => {
     for (const [entry, e] of Object.entries(ENTRIES)) {
-      const capped = e.names.filter((_, i) => e.kinds[i] === "text" || e.kinds[i] === "wire").sort();
+      const capped = e.names.filter((_, i) => e.kinds[i] === "text" || e.kinds[i] === "maybeText" || e.kinds[i] === "wire").sort();
       expect(Object.keys(L.bytes[entry] ?? {}).sort(), entry).toEqual(capped);
     }
   });
@@ -136,12 +150,12 @@ describe("security: every capped argument is checked before it is copied into WA
     let checked = 0;
     for (const [entry, e] of Object.entries(ENTRIES)) {
       e.kinds.forEach((kind, i) => {
-        if (kind !== "text" && kind !== "wire") return;
+        if (kind !== "text" && kind !== "maybeText" && kind !== "wire") return;
         const argument = e.names[i] ?? "";
         const cap = L.bytes[entry]?.[argument] ?? 0;
         const args = goodArgs(e);
         // A wire is measured as the JSON text the package builds from it.
-        const over = kind === "text" ? probe(cap + 1) : { pad: probe(cap) };
+        const over = kind === "wire" ? { pad: probe(cap) } : probe(cap + 1);
         args[i] = over;
         let r: Result<unknown> | undefined;
         const seen = encoded(() => {
@@ -218,6 +232,7 @@ describe("security: input that can't reach Rust unchanged is refused before any 
   it("refuses every wrong JS type in every argument kind, and the isolate keeps serving", () => {
     const wrong: Record<Kind, unknown[]> = {
       text: [undefined, null, 1, {}, ["x"], true],
+      maybeText: [undefined, 1, {}, ["x"], true],
       wire: [undefined, null, "{}", 1, true],
       number: [undefined, null, "1", true, 1n],
       maybeNumber: [undefined, "1", true],

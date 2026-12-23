@@ -21,8 +21,8 @@ mod schema_export {
     use std::path::{Path, PathBuf};
 
     use antiphon_core::{
-        Acknowledgement, ContactError, Decision, Intake, Message, NotifyConfig, OwnerEmail, Plan,
-        PolicyConfig, Retention, Suggestion, Triage, Vocabulary,
+        Acknowledgement, ContactError, Decision, InEffect, Intake, Mark, Message, NotifyConfig,
+        OwnerEmail, Plan, PolicyConfig, Retention, Suggestion, Triage, Vocabulary,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -41,7 +41,9 @@ mod schema_export {
             ("acknowledgement.schema.json", render::<Acknowledgement>()),
             ("contact_error.schema.json", render::<ContactError>()),
             ("decision.schema.json", render::<Decision>()),
+            ("in_effect.schema.json", render::<InEffect>()),
             ("intake.schema.json", render::<Intake>()),
+            ("mark.schema.json", render::<Mark>()),
             ("message.schema.json", render::<Message>()),
             ("notification_plan.schema.json", render::<Plan>()),
             ("notify_config.schema.json", render::<NotifyConfig>()),
@@ -126,7 +128,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 13 }),
+            Ok(Outcome { checked: 15 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -163,8 +165,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 13 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 13 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 15 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 15 }));
     }
 
     #[test]
@@ -224,13 +226,13 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 13 schema files; review and commit them"),
+            error.contains("rewrote 15 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("vocabulary.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 13 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 13 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 15 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 15 }));
     }
 }
