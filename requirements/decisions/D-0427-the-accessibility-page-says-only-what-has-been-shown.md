@@ -1,0 +1,11 @@
+---
+group: "2026-12-23 The accessibility page and live checks (ACC-0005, ACC-0004)"
+---
+
+### D-427 The accessibility page says only what has been shown, a report is a public issue until Antiphon can take it, and live checks don't hold a release [PROPOSED 2026-12-23; written by ACC-0005 with ACC-0004; amends D-121's third layer and D-125's report path; follows D-380]
+- **What the page says.** `/accessibility` speaks for every page of the site, signing in included. It names an aim, WCAG 2.2 Level AA (D-120), and never claims to meet it. Every statement about testing rests on a check that runs or on a pass a person made, and tests hold the ones that can drift. The known gaps are on the page: what a person can't do or can't perceive today, parts we depend on and can't fix, and ways of using the site nobody has tried.
+- **Reporting a problem (amends D-125).** The page links to a new issue on the public repository. It says first that this needs a GitHub account and that anyone can read it. When Antiphon's contact inbox takes Messages, it replaces the link (FU-195).
+- **Live checks (amends D-121's third layer).** No sweep of staging, and no sweep blocks a release. Once a day, one read-only run opens production's public pages: a few fixed ones, those `/llms.txt` lists and the Posts `/posts` lists. A Page the Owner turned off (D-413) isn't swept, because the run's log is public and would give its address away. The run holds no credential, sends nothing, and is red when it finds something.
+- **When.** The sweep waits until the Owner has published Pages and Posts on production and FU-724's pause is over.
+*Why:* a page that claims more than was tested misleads the people who need it. The nightly already covers every registered page on sample content (D-378), so a blocking live check would protect little more (D-380); what is left is what only production shows.
+*Alternatives:* a table of checks with results (nothing keeps a written "Passing" true); reports to the Owner's profile page (it has no message form); no report path until Antiphon is live (someone who meets a barrier could tell nobody); a sweep that reads every Page with the Owner's Tools (it needs a credential, and would write quiet addresses into a public log).
