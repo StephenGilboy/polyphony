@@ -463,7 +463,8 @@ status:"
     expect_clean "$b"
     local n=0
     for line in "release: TST-0099" "release: TST-0001, TST-0002" "release: soon" 'release: ""' \
-        "release:TST-0002" "release: 'TST-0002'" "release: TST-0002 " "release : TST-0002"; do
+        "release:TST-0002" "release: 'TST-0002'" "release: TST-0002 " "release : TST-0002" \
+        "Release: TST-0002" $'release: TST-0002\nrelease: TST-0001'; do
         n=$((n + 1))
         given "the line [$line], which numbers.sh index would not read as exactly one written story"
         then_ "it fails naming the file and release-followup"
@@ -495,8 +496,16 @@ given_a_done_story_with_a_follow_up_its_release_needs_when_the_lint_runs_then_on
         v="$line"
         expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
     done
-    then_ "a closed or waived one passes"
-    for line in 'status: "done (TST-0001)"' 'status: "waived: Stephen 2026-12-14, not needed"'; do
+    then_ "one whose status the reader doesn't know, or that has none, counts as open"
+    for line in "status: 'open'" 'status: "Open"' 'status: " open"' 'status:  "open"' 'status : "open"' \
+        'status: "partly done"' 'status: "reopened"' 'status: "undone"' 'status: "doneish"' 'status: ""' 'status:' 'note: "no status"'; do
+        replace_in "$f" "$v" "$line"
+        v="$line"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
+    done
+    then_ "a done, closed, moved or waived one passes"
+    for line in 'status: "done (TST-0001)"' 'status: done' 'status: "closed: not needed"' 'status: "moved: FU-002"' \
+        'status: "waived: Stephen 2026-12-14, not needed"'; do
         replace_in "$f" "$v" "$line"
         v="$line"
         expect_clean "$b"
