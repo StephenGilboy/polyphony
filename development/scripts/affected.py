@@ -390,28 +390,36 @@ class Listed:
                 d = posixpath.dirname(d)
 
     def matching(self, path: str) -> set[str]:
-        """The file, or what is in the folder, or in each a pattern matches. A
-        last segment that is only a variable names what is in the folder."""
-        segs = path.rstrip("/").split("/")
-        while segs and VARIABLE.fullmatch(segs[-1]):
-            segs.pop()
-        segs = [VARIABLE.sub("*", s) for s in segs]
+        """The file, or what is in the folder, or in each a pattern matches:
+        "**" stands for any number of folders, none included, and a segment
+        that is only a variable for one or more. A last segment that is only
+        one of these names what is in the folder."""
+        segs = self.cut(path)
         path = "/".join(segs)
-        if not WILD.search(path):
+        if not (WILD.search(path) or VARIABLE.search(path)):
             return {path} if path in self.files else self.under.get(path, set())
-        fixed = "/".join(segs[: next(i for i, s in enumerate(segs) if WILD.search(s))])
-        return {
-            f for f in self.under.get(fixed, ())
-            if len(fs := f.split("/")) >= len(segs) and all(map(fnmatch.fnmatchcase, fs, segs))
-        }
+        fixed = "/".join(segs[: next(i for i, s in enumerate(segs) if WILD.search(s) or VARIABLE.search(s))])
+        rule = "/".join(
+            "(?:[^/]+/)*" if s == "**" else "(?:[^/]+/)+" if VARIABLE.fullmatch(s)
+            else re.sub(r"\\\*(?:\\\*)*", "[^/]*", re.escape(VARIABLE.sub("*", s))).replace(r"\?", "[^/]")
+            for s in segs
+        ).replace(")*/", ")*").replace(")+/", ")+")
+        whole = re.compile(rf"{rule}(?:/.*)?")
+        return {f for f in self.under.get(fixed, ()) if whole.fullmatch(f)}
+
+    @staticmethod
+    def cut(path: str) -> list[str]:
+        """A path's segments, without the last ones that name no folder."""
+        segs = path.rstrip("/").split("/")
+        while segs and (segs[-1] == "**" or VARIABLE.fullmatch(segs[-1])):
+            segs.pop()
+        return segs
 
     def below_member(self, path: str) -> bool:
         """Whether a path goes past a member's own folder. That folder or the
         one that holds the members is a list of members or a name: adding or
         removing a member runs everything already."""
-        segs = path.rstrip("/").split("/")
-        while segs and VARIABLE.fullmatch(segs[-1]):
-            segs.pop()
+        segs = self.cut(path)
         return len(segs) > {"edge": 3, "crates": 2}.get(segs[0] if segs else "", 99)
 
     def paths(self, line: str) -> list[tuple[str, str]]:
