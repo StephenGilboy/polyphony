@@ -253,6 +253,17 @@ pub const MAX_STORED_TRIAGE_BYTES: usize = object(
         + field(8, DECISION),
 );
 
+/// What a Correction may set: a Priority, a Category and Tags.
+const CORRECTION: usize = field(8, WORD) + field(8, ID) + field(4, array(MAX_TAGS, ID));
+
+/// The most bytes in the change [`correct`](crate::correct) reads, derived
+/// from the limits above.
+pub const MAX_CHANGE_BYTES: usize = object(CORRECTION);
+
+/// The most bytes in a Stored correction (ANT-0006): the Message hash and
+/// what the Owner set, derived from the limits above.
+pub const MAX_STORED_CORRECTION_BYTES: usize = object(field(12, 2 + 64) + CORRECTION);
+
 /// The most bytes in a Triage suggestion's JSON, derived from the limits
 /// above.
 pub const MAX_SUGGESTION_BYTES: usize = object(
@@ -289,6 +300,7 @@ const _: () = assert!(MAX_VOCABULARY_BYTES < 2 * 1024 * 1024);
 const _: () = assert!(MAX_MESSAGE_BYTES < 256 * 1024);
 const _: () = assert!(MAX_STORED_TRIAGE_BYTES >= MAX_SUGGESTION_BYTES + DECISION);
 const _: () = assert!(MAX_STORED_TRIAGE_BYTES < 64 * 1024);
+const _: () = assert!(MAX_STORED_CORRECTION_BYTES < 4 * 1024);
 const _: () = assert!(MAX_STORED_MESSAGE_BYTES >= MAX_MESSAGE_BYTES + 3 * 12 + MAX_FIELDS * 16);
 const _: () = assert!(MAX_STORED_MESSAGE_BYTES < 256 * 1024);
 const _: () = assert!(MAX_EMAIL_REQUEST_CHARS < MAX_EMAIL_BODY_CHARS);

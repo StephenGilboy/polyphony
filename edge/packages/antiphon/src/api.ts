@@ -24,11 +24,14 @@ import * as raw from "../wasm/antiphon_wasm.js";
 import type { Accepted } from "./generated/accepted.ts";
 import type { Acknowledgement } from "./generated/acknowledgement.ts";
 import type { ConfirmRequest } from "./generated/confirm_request.ts";
+import type { Corrected } from "./generated/corrected.ts";
 import type { FactsWire } from "./generated/facts_wire.ts";
 import type { FloodStep } from "./generated/flood_step.ts";
 import type { FloodWire } from "./generated/flood_wire.ts";
+import type { InEffect } from "./generated/in_effect.ts";
 import type { Intake, PublicCategory } from "./generated/intake.ts";
 import type { Limits } from "./generated/limits.ts";
+import type { Mark } from "./generated/mark.ts";
 import type { ModelWire } from "./generated/model_wire.ts";
 import type { MyMessage } from "./generated/my_message.ts";
 import type { NotifyAnswer } from "./generated/notify_answer.ts";
@@ -42,7 +45,7 @@ import type { TriageAnswer } from "./generated/triage_answer.ts";
 import type { Vocabulary } from "./generated/vocabulary.ts";
 import { MALFORMED, type Result, Runtime, fail, utf8Length } from "./runtime.ts";
 
-export type { Accepted, Acknowledgement, ConfirmRequest, FactsWire, FloodStep, FloodWire, Intake, Limits, ModelWire, MyMessage };
+export type { Accepted, Acknowledgement, ConfirmRequest, Corrected, FactsWire, FloodStep, FloodWire, InEffect, Intake, Limits, Mark, ModelWire, MyMessage };
 export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
 export type { AntiphonError, Result } from "./runtime.ts";
 
@@ -66,8 +69,11 @@ function json(value: unknown): string | undefined {
   return bad || typeof text !== "string" ? undefined : text;
 }
 
-/** An argument as it is copied in: text, a wire value, or a JS number or flag. */
-type Arg = { text: unknown } | { wire: unknown } | { number: unknown } | { maybeNumber: unknown } | { flag: unknown };
+/** A verified sender's standing, as `triage`'s facts take it. */
+export type Standing = NonNullable<FactsWire["standing"]>;
+
+/** An argument as it is copied in: text (or null, where it may be missing), a wire value, or a JS number or flag. */
+type Arg = { text: unknown } | { maybeText: unknown } | { wire: unknown } | { number: unknown } | { maybeNumber: unknown } | { flag: unknown };
 
 /**
  * Checks `args` (named as `exports.txt` names them) in order and runs
@@ -81,6 +87,10 @@ function run<T>(entry: string, args: readonly (readonly [string, Arg])[], call: 
       const problem = rt.check(a.text, entry, argument);
       if (problem) return fail(problem);
       values.push(a.text);
+    } else if ("maybeText" in a) {
+      const problem = a.maybeText === null ? undefined : rt.check(a.maybeText, entry, argument);
+      if (problem) return fail(problem);
+      values.push(a.maybeText ?? undefined);
     } else if ("wire" in a) {
       if (a.wire === null || typeof a.wire !== "object") return fail(MALFORMED);
       const text = json(a.wire);
@@ -104,6 +114,7 @@ function run<T>(entry: string, args: readonly (readonly [string, Arg])[], call: 
 
 const s = (v: unknown): string => v as string;
 const n = (v: unknown): number => v as number;
+const maybe = (v: unknown): string | undefined => v as string | undefined;
 
 /** Every cap, by raw entry point and argument, and the model output's (plain data). */
 export function limits(): Limits {
@@ -334,6 +345,66 @@ export function ownerEmail(vocabulary: string, stored: string, triage: string, r
     ],
     (v) => raw.owner_email(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
   );
+}
+
+// ------------------------------------------- the Owner's Corrections and Marks
+
+/**
+ * Checks the Owner's change to a Stored Message (JSON text with at least one
+ * of `priority`, `category` and `tags`) over an earlier Stored correction, or
+ * null. Store `stored_correction` exactly as answered; the same text as
+ * `previous` means nothing changed.
+ */
+export function correct(vocabulary: string, stored: string, previous: string | null, change: string): Result<Corrected> {
+  return run(
+    "correct",
+    [
+      ["vocabulary", { text: vocabulary }],
+      ["stored", { text: stored }],
+      ["previous", { maybeText: previous }],
+      ["change", { text: change }],
+    ],
+    (v) => raw.correct(s(v[0]), s(v[1]), maybe(v[2]), s(v[3])),
+  );
+}
+
+/**
+ * The Priority, Category and Tags a Stored Message has now and who set each,
+ * from its Stored triage record and Stored correction (null when there is none).
+ */
+export function inEffect(stored: string, triage: string | null, correction: string | null): Result<InEffect> {
+  return run(
+    "in_effect",
+    [
+      ["stored", { text: stored }],
+      ["triage", { maybeText: triage }],
+      ["correction", { maybeText: correction }],
+    ],
+    (v) => raw.in_effect(s(v[0]), maybe(v[1]), maybe(v[2])),
+  );
+}
+
+/**
+ * A verified sender's standing. `handled` is whether any of their earlier
+ * Messages was marked handled while its Priority in effect isn't Spam (D-445).
+ */
+export function standing(mark: Mark, handled: boolean): Result<Standing> {
+  return run(
+    "standing",
+    [
+      ["mark", { text: mark }],
+      ["handled", { flag: handled }],
+    ],
+    (v) => raw.standing(s(v[0]), v[1] as boolean),
+  );
+}
+
+/**
+ * The SubjectId a Mark set through this Stored Message is kept under, or
+ * `ChatSender`. For the store only: no answer may show it (D-96).
+ */
+export function markedSender(stored: string): Result<string> {
+  return run("marked_sender", [["stored", { text: stored }]], (v) => raw.marked_sender(s(v[0])));
 }
 
 /** Checks the priority policy config. */
