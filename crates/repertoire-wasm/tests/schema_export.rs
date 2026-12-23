@@ -19,7 +19,7 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use repertoire_core::{ApprovalForm, IndexRow, SearchScope};
+    use repertoire_core::{ApprovalForm, IndexRow, LessonSearch, SearchScope};
     use repertoire_wasm::{
         AddedSketch, Approval, AudienceChangeAnswer, BindingError, CallerWire, ContextWire,
         Declined, EnvironmentWire, FramedLookup, FramedProposal, LessonsAnswer, Limits, MyProposal,
@@ -53,6 +53,7 @@ mod schema_export {
             ("framed_lookup.schema.json", render::<FramedLookup>()),
             ("framed_proposal.schema.json", render::<FramedProposal>()),
             ("index_row.schema.json", render::<IndexRow>()),
+            ("lesson_search.schema.json", render::<LessonSearch>()),
             ("lessons_answer.schema.json", render::<LessonsAnswer>()),
             ("limits.schema.json", render::<Limits>()),
             ("my_proposal.schema.json", render::<MyProposal>()),

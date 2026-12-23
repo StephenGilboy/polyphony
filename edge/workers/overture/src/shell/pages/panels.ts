@@ -1,0 +1,95 @@
+// The Panels of a composed page (OVT-0010, D-384): their Copies are looked
+// up and Cadence is asked for the rest. What the read leaves to do (Copies
+// to store, remove and refresh, keys that rest) waits until its caller says
+// the answer is used: a read made on a Page that has changed since is
+// dropped, and leaves nothing behind (OVT-0011).
+import type { PageBlock } from "@polyphony/counterpoint";
+import type { CheckedAnswer } from "../../domain/compose/answer.ts";
+import { type AfterRead, afterRead } from "../../domain/compose/after.ts";
+import type { Copy, PageAnswer, PageInput, PanelKind, PanelResult } from "../../domain/compose/page.ts";
+import type { Holder } from "../../domain/compose/resting.ts";
+import { copyKeys } from "./outcomes.ts";
+import { askCadence } from "./read.ts";
+import { blocksOf, refresh } from "./refresh.ts";
+import type { Visit } from "./visit.ts";
+
+export interface PanelRead {
+  readonly read: CheckedAnswer;
+  readonly copies: ReadonlyMap<string, Copy>;
+  /** Uses the answer: its Copies are stored, removed and refreshed after the response. */
+  readonly keep: () => void;
+}
+
+export interface PanelAsk {
+  /** The Page's Blocks, as Counterpoint's PageBlocks JSON. */
+  readonly blocksText: string;
+  readonly done: Promise<PanelRead>;
+  /** Gives back the keys the read held, before or after it ends. */
+  readonly drop: () => void;
+}
+
+export function askPanels(visit: Visit, input: Pick<PageInput, "place" | "tier" | "kinds">, blocksText: string): PanelAsk {
+  const { resting, now, pages } = visit;
+  const holder: Holder = Symbol("panels");
+  const keys = panelKeys(input, blocksText);
+  const held = new Set<string>();
+  let dropped = false;
+
+  const done = (async (): Promise<PanelRead> => {
+    const found = keys.size === 0 ? new Map<string, Copy>() : await visit.find(keys.keys());
+    const copies = usable(found, keys, pages.copyStaleSecs, Math.floor(now() / 1000));
+    const unread = [...keys.keys()].filter((key) => {
+      if (copies.has(key) || resting.rests(key, now())) return true;
+      if (!dropped && retry(visit, key, holder)) held.add(key);
+      return false;
+    });
+    const read = await askCadence(visit.publicChat, { place: input.place, blocksText, deadlineMs: Math.max(1, visit.readLeft()), waitMs: visit.left(), copyKeys: unread, requestId: visit.requestId });
+    const keep = () => {
+      const after = afterRead({ results: resultsOf(read.answer), keys, copies, held, holder, now: now(), copyFreshSecs: pages.copyFreshSecs }, resting);
+      settle(visit, after, keys, holder, async (refreshed, times) => {
+        const again = JSON.stringify({ place: "path", blocks: blocksOf(read.answer, refreshed) satisfies PageBlock[] });
+        return resultsOf((await askCadence(visit.publicChat, { place: "path", blocksText: again, ...times, copyKeys: [], requestId: visit.requestId })).answer);
+      });
+    };
+    return { read, copies, keep };
+  })();
+
+  return {
+    blocksText,
+    done,
+    drop() {
+      dropped = true;
+      for (const key of held) resting.giveBack(key, holder, now());
+    },
+  };
+}
+
+/** Takes a key whose rest is over, so that this request tries again and the others see it resting. */
+export const retry = ({ resting, now }: Visit, key: string, holder: Holder): boolean => resting.due(key, now()) && resting.take(key, holder, now());
+
+type Again = (keys: ReadonlyMap<string, PanelKind>, times: { readonly deadlineMs: number; readonly waitMs: number }) => Promise<readonly PanelResult[]>;
+
+/** Leaves a read's Copies, and its one more try for what was late, for after the response. */
+export function settle(visit: Visit, after: AfterRead, keys: ReadonlyMap<string, PanelKind>, holder: Holder, again: Again): void {
+  if (after.store.size > 0 || after.remove.length > 0) visit.later(visit.change(after.store, after.remove));
+  if (after.refresh.length === 0) return;
+  const late = new Map([...keys].filter(([key]) => after.refresh.includes(key)));
+  visit.later(refresh(visit, late, holder, (times) => again(late, times)));
+}
+
+const resultsOf = (answer: PageAnswer): readonly PanelResult[] => (answer.type === "planned" ? answer.panels : []);
+
+/** The Page's Panels that can have a Copy, each key with its kind as Overture shows it. */
+function panelKeys({ kinds, tier }: Pick<PageInput, "tier" | "kinds">, blocksText: string): Map<string, PanelKind> {
+  return new Map(
+    [...copyKeys(blocksText, tier)].flatMap(([key, name]) => {
+      const kind = kinds.get(name);
+      return kind === undefined ? [] : [[key, kind] as const];
+    }),
+  );
+}
+
+/** The Copies that could show: any other is no Copy, so its Panel is read. */
+export function usable(found: ReadonlyMap<string, Copy>, keys: ReadonlyMap<string, PanelKind>, staleSecs: number, now: number): Map<string, Copy> {
+  return new Map([...found].filter(([key, { madeAt, value }]) => madeAt <= now && now - madeAt <= staleSecs && (keys.get(key)?.blocks(value) ?? null) !== null));
+}

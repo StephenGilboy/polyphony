@@ -451,6 +451,8 @@ production_routes() {
     out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
+    # FU-909: robots.txt, the exact text the live check compares.
+    out+=",{\"url\":\"^$h/robots\\\\.txt$\",\"raw\":true,\"body\":$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { ROBOTS } = await import(pathToFileURL(process.argv[1])); process.stdout.write(JSON.stringify(ROBOTS))' "$ROOT/development/live/overture/robots.mjs"),\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     # OVT-0007 PR 4: production's chat, released: the page with a real (non-test) sitekey and the chat CSP; no session, no turn; the dummy token refused.
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/turn$\",\"status\":401,\"body\":{\"error\":\"session\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
@@ -1438,7 +1440,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -q 'polyphony-motif-echo-production' "$FAKE_PNPM_CONFIGS"; then fail "a production config binds Echo"; fi
     then_ "the live checks' unauthenticated subset runs: the smoke checks and production-routes pass, and no access scenario runs"
     grep -q '^live-check: production --select without-need:access: ' <<<"$out" || { show "$out"; fail "the hook didn't run production's selection"; }
-    for id in production.metadata production.mcp-challenge production.unrouted-paths production.legal-pages production.home-page reachability.production-routes reachability.bypass-hosts; do
+    for id in production.metadata production.mcp-challenge production.unrouted-paths production.legal-pages production.home-page production.robots reachability.production-routes reachability.bypass-hosts; do
         grep -q "^live-check: ok $id: " <<<"$out" || { show "$(grep '^live-check' <<<"$out")"; fail "$id didn't pass"; }
     done
     if grep -q "^live-check: ok production\..* - none deployed$" <<<"$out"; then show "$out"; fail "a smoke check found nothing deployed"; fi
