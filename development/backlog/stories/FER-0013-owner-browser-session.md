@@ -84,7 +84,7 @@ page     GET, POST /oauth/confirm?c=<reference>
 RPC (Cadence only)
   OwnerPages.session(cookie)                      -> { subject, scopes, endsAt } | refused
   OwnerPages.openConfirmation(cookie, kind, digest, counts) -> { reference } | refused
-  OwnerPages.useConfirmation(cookie, reference)   -> { kind, digest } | refused      (once)
+  OwnerPages.useConfirmation(cookie, kind, reference) -> { kind, digest } | refused  (once; another kind is refused and not used up)
 ```
 
 ## Notes

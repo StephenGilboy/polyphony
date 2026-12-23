@@ -13,6 +13,7 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/cadence/**
   - edge/workers/overture/wrangler.jsonc
+  - edge/workers/overture/test/**
   - development/scripts/environments/**
   - development/scripts/tests/**
   - development/threat-model.md
@@ -27,20 +28,23 @@ acceptance:
   - "Given a confirmed Confirmation, when Overture hands over its reference, then Cadence uses it once and calls the Tool its kind names, with its digest"
   - "Given a Motif that can't be called, or Lockdown, when Overture hands over a confirmed reference, then the Confirmation is not used up"
   - "Given a list was carried out, when Overture asks for the last result, then the session alone is enough"
-  - "Given a Motif that is Offline, Disabled or slow, when an Owner page call is made, then the answer says which, within the page's deadline"
+  - "Given a Motif that is Offline, Disabled or slow, when an Owner page call is made, then the answer says which, within the page's deadline, and a slow page call never shuts the Motif for /mcp"
   - "Given a write that runs past the deadline, then it finishes and the answer says to check before trying again (CAD-0013)"
 security:
   - "Given a Tool that is not on the list, when Overture asks for it, then it is refused before any Motif is contacted"
-  - "Given the Tool that carries out a Confirmation, when it is called over /mcp with every Scope, then it is refused: only claims made for a used Confirmation reach it"
+  - "Given the Tool that carries out a Confirmation, when it is called over /mcp with every Scope, then it is refused: only claims made for a used Confirmation reach it. The one other way to publish is finishing a list a code already confirmed, within an hour and unchanged (REP-0015)"
+  - "Given a cookie or reference of the wrong shape, then the answer is the same as for an unknown one, and Fermata is not asked"
+  - "Given arguments or an answer over the size limit, then the call is refused or fails, and nothing larger is passed on"
+  - "Given a token path in Counterpoint, when its Scopes include a Page Scope, then no call context can be made"
   - "Given a token request naming a Page Scope, the Owner's included, then it is neither offered nor granted"
   - "Given no session, a refused one, or Fermata not answering, then no Motif is contacted and the answers are the same"
   - "Given Lockdown on or unknown, then no Motif is contacted"
   - "Given a call for the Owner's page, then its claims say so, so a Motif and the logs tell it from the Owner's agents, a Visitor and the public page read"
   - "Given any Owner page call, then the cookie, the arguments and the answer appear in no log line"
-  - "Given a Worker other than Overture, when its config binds the OwnerPage entrypoint, then the environments check refuses it"
+  - "Given a Worker other than Overture, when its config binds the OwnerPageCalls entrypoint, then the environments check refuses it"
 tasks:
   - the closed list and the reserved Grant name in Counterpoint
-  - the OwnerPage entrypoint for Overture; the plan sets the split
+  - the OwnerPageCalls entrypoint for Overture; the plan sets the split
 ---
 
 ## Intent
