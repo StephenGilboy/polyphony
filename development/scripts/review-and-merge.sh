@@ -232,9 +232,11 @@ for p in "${foreign[@]}"; do
     done < <(merged_pulls_of "$p")
 done
 
-# The notes main already holds at the merge base: an APPROVE in them reviewed
-# an earlier PR of the chain, never this one (FU-863).
+# The notes main already holds, at the merge base and at its tip: an APPROVE in
+# them reviewed another PR, never this one (FU-863). The tip's catch a verdict
+# copied from main by a branch that never merged it (FU-872).
 git show "$merge_base:$notes_rel" >"$facts/main-notes.md" 2>/dev/null || rm -f "$facts/main-notes.md"
+git show "$base_tip:$notes_rel" >"$facts/main-tip-notes.md" 2>/dev/null || rm -f "$facts/main-tip-notes.md"
 
 # The PR's own commits (none of the merged bases'), oldest first, and the
 # one that added the latest Code review APPROVE, with its verdict line.

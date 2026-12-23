@@ -13,8 +13,8 @@ and DIR/late-files: what that review saw and allowed) and prints the problems. P
 Facts folder: pr.json, reviews.json and checks.json (GitHub's answers; paged
 answers may be concatenated), owner (the repository owner's login), changed
 (NUL-separated paths changed since the merge base) and commits/NNN/ for each
-commit, oldest first (main-notes.md: the PR notes on main at the merge base,
-when it has them): sha, files (NUL-separated; for a merge of main, only
+commit, oldest first (main-notes.md and main-tip-notes.md: the PR notes on
+main at the merge base and at its tip, when it has them): sha, files (NUL-separated; for a merge of main, only
 the paths it adds itself, `git diff-tree --cc`), merge (an empty file, only for
 a merge commit), plan, story and notes (the
 files as of that commit, absent when the commit has none).
@@ -203,6 +203,14 @@ LATE_FILE = re.compile(r"`([^`]+)`(?=\.?$|[\s:,;])")
 HEADING = re.compile(r"^\s*#")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 LIST_MARKER = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
+# Inline code, a closed HTML comment, or an opener with no end on the line,
+# whichever starts first (FU-872): an opener quoted in backticks opens nothing.
+CODE_OR_COMMENT = re.compile(r"(?<![\\`])(`+)(?!`).*?(?<!`)\1(?!`)|<!--.*?-->|<!--")
+
+
+def _opens_comment(line: str) -> bool:
+    """Whether the line opens an HTML comment it doesn't close."""
+    return any(m.group(0) == "<!--" for m in CODE_OR_COMMENT.finditer(line))
 
 
 def review_date(verdict_line: str) -> str | None:
@@ -247,10 +255,9 @@ def round_list(section_text: str, heading: re.Pattern[str]) -> list[str] | None:
         if comment:
             comment = "-->" not in line
             continue
-        if "<!--" in line:
-            comment = "-->" not in line.rsplit("<!--", 1)[1]
-            if line.lstrip().startswith("<!--"):
-                continue
+        comment = _opens_comment(line)
+        if line.lstrip().startswith("<!--"):
+            continue
         opened = FENCE.match(line)
         if opened:
             if items is not None:
@@ -337,18 +344,15 @@ def _code_review_at(c: Commit) -> Verdict | None:
 
 
 def approval_index(verdicts: list[Verdict | None]) -> int | None:
-    """The index of the commit that added the last verdict's APPROVE: walk
-    back while the verdict before is an APPROVE of the same round, so
-    rewording the line (tier, date) does not move the approval, while an
-    APPROVE of another PR of the chain does not count. None when the last
-    verdict is not APPROVE."""
+    """The index of the commit that added the last verdict's APPROVE: the
+    first whose last verdict is an APPROVE of the same round and chain label.
+    So rewording the line (tier, date) does not move the approval, nor does
+    taking it out and putting it back (FU-872), while an APPROVE of another PR
+    of the chain does not count. None when the last verdict is not APPROVE."""
     if not verdicts or verdicts[-1] is None or verdicts[-1].word != "APPROVE":
         return None
     key = verdict_key(verdicts[-1])
-    k = len(verdicts) - 1
-    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdict_key(verdicts[k - 1]) == key:
-        k -= 1
-    return k
+    return next(i for i, v in enumerate(verdicts) if v is not None and v.word == "APPROVE" and verdict_key(v) == key)
 
 
 ROUND_LABEL = re.compile(r"^\s*#*\s*Round\s+(\d+)\s*(\([^)]*\))?")
@@ -381,12 +385,15 @@ def check_order(
     carries a Plan review APPROVE (a chain PR after its plan PR merged,
     FU-774): it stands before the branch's first commit, so code in that commit
     follows the merged APPROVE. Its notes are left out: a Code review on main
-    belongs to another PR of the chain."""
+    belongs to another PR of the chain. While the branch has no Plan review
+    round of its own, the story frozen is main's (FU-793): a path the branch
+    adds was in no approved plan, so it needs the reviewer's OK under `Late
+    files`, however early it came."""
     if not commits:
         return ["the branch has no commits of its own"], None
     if base is not None:
         commits = [Commit(base.sha, (), base.plan, base.story, None)] + list(commits)
-    paperwork = _Paperwork({plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS})
+    paperwork = _paperwork(plan_rel, story_rel, notes_rel)
     problems: list[str] = []
     verdicts: list[Verdict | None] = []
     head_ambiguity: str | None = None
@@ -416,7 +423,9 @@ def check_order(
             )
     frozen = head.story
     k = approval_index(verdicts)
-    if k is not None:
+    if base is not None and k == 0:
+        frozen = base.story
+    elif k is not None:
         for j in range(k + 1, len(commits)):
             if not all(f in paperwork for f in commits[j].files):
                 frozen = commits[j - 1].story
@@ -434,22 +443,26 @@ def check_order(
     return problems, frozen
 
 
-def _verdict_keys(notes: str | None) -> set[tuple[int, str | None]]:
-    """The round and chain label of every verdict line in the notes' Code review."""
+def _verdict_keys(notes: str, word: str | None = None) -> set[tuple[int, str | None]]:
+    """The round and chain label of every verdict line in the notes' Code
+    review, or only of those with this word."""
     out = set()
-    for line in section(notes or "", "Code review").split("\n"):
+    for line in section(notes, "Code review").split("\n"):
         m = VERDICT_LINE.match(line)
-        if m and VERDICT_WORD.search(m.group(2)):
+        words = VERDICT_WORD.findall(m.group(2)) if m else []
+        if m and words and (word is None or word in words):
             out.add(verdict_key(Verdict(int(m.group(1)), "", None, line.strip())))
     return out
 
 
-def own_review(commits: list[Commit], main_notes: str | None) -> tuple[Commit | None, str | None]:
+def own_review(commits: list[Commit], main_notes: list[str]) -> tuple[Commit | None, str | None]:
     """The commit that added this PR's own latest Code review APPROVE, or None
     and why the APPROVE there is not this PR's (FU-863). Every PR of a chain
-    edits the same notes, so an APPROVE may have come in from main: one a
-    merge commit added, or one whose round and chain label main's notes
-    already hold at the merge base (`main_notes`), reviewed another PR.
+    edits the same notes, and so does a second fix PR for one follow-up, so an
+    APPROVE may have come from main: one a merge commit added, or one whose
+    round and chain label main's notes already hold, reviewed another PR.
+    `main_notes` are main's notes at the merge base and at its tip: a verdict
+    copied from main without merging it is only at the tip (FU-872).
     (None, None) when the last verdict is not an APPROVE at all."""
     r = approval_index([_code_review_at(c) for c in commits])
     if r is None:
@@ -459,7 +472,7 @@ def own_review(commits: list[Commit], main_notes: str | None) -> tuple[Commit | 
     assert v is not None  # approval_index found an APPROVE there
     if c.merge:
         return None, f"the last Code review APPROVE came in with merge commit {c.sha[:7]}, so it is not a review of this PR; ask for a Code review round"
-    if verdict_key(v) in _verdict_keys(main_notes):
+    if any(verdict_key(v) in _verdict_keys(n) for n in main_notes):
         return None, (
             f"the last Code review APPROVE ({v.line.lstrip('# ')}) has a round and label main's PR notes already hold, so it counts as an "
             "earlier PR's; ask for a Code review round with this PR's own label, such as `Round 1 (PR 2)`"
@@ -467,7 +480,50 @@ def own_review(commits: list[Commit], main_notes: str | None) -> tuple[Commit | 
     return c, None
 
 
-def reviewed_late_files(commits: list[Commit], main_notes: str | None) -> tuple[str | None, list[str]]:
+PR_LABEL = re.compile(r"\(PRs? ([^)]*)\)")
+PR_NUMBER = re.compile(r"\b\d+[a-z]?(?:-\d+)?\b")
+PLAN_PR = re.compile(r"(?P<story>\b[A-Z]{2,5}-[0-9]{4}(?:'s)? )?\bPRs? (?P<n>\d+[a-z]?(?:-\d+)?)\b")
+
+
+def _label_prs(label: str | None) -> set[str]:
+    """The PRs of the chain a verdict's label names: {"2a", "3"} for
+    `(PR 2a + PR 3)`, nothing for any other label."""
+    m = PR_LABEL.fullmatch(label or "")
+    return set(PR_NUMBER.findall(m.group(1))) if m else set()
+
+
+def check_planned_pr(commits: list[Commit], base: Commit | None, plan_rel: str, main_notes: list[str], code: bool) -> list[str]:
+    """A story whose planned PRs have all landed takes no more code on a Code
+    review alone (FU-793). Once main's notes hold a Code review APPROVE, the
+    next PR's own APPROVE must be labelled with a PR (`Round 1 (PR 3)`) that
+    main's approved plan names and that main's notes hold no APPROVE for.
+    A new Plan review APPROVE on the branch covers anything else, and a PR
+    that changes only paperwork (`code` false) needs neither. `base` as in
+    check_order; the plan is read there, never from the branch."""
+    if base is None or not commits or not code:
+        return []
+    landed = {label for n in main_notes for _, label in _verdict_keys(n, "APPROVE")}
+    v = _code_review_at(commits[-1])
+    if not landed or v is None or v.word != "APPROVE":
+        return []
+    if approval_index([_verdict_at(c)[0] for c in [base, *commits]]) != 0:
+        return []
+    ask = f"it needs a new Plan review round in {plan_rel}, or the label of a PR the plan on main names and that hasn't landed"
+    label = verdict_key(v)[1]
+    prs = _label_prs(label)
+    if not prs:
+        return [f"main's PR notes already hold a Code review APPROVE for this story, and this PR's ({v.line.lstrip('# ')}) names no PR of the plan, such as `Round 1 (PR 2)`; {ask}"]
+    planned = {m.group("n") for m in PLAN_PR.finditer(base.plan or "") if not m.group("story")}
+    problems = []
+    if prs - planned:
+        problems.append(f"the approved plan on main names no PR {', '.join(sorted(prs - planned))} (this PR's Code review label is {label}); {ask}")
+    done = prs & {n for x in landed for n in _label_prs(x)}
+    if done:
+        problems.append(f"PR {', '.join(sorted(done))} of the plan already landed: main's PR notes hold its Code review APPROVE; {ask}")
+    return problems
+
+
+def reviewed_late_files(commits: list[Commit], main_notes: list[str]) -> tuple[str | None, list[str]]:
     """The story and the `Late files` list as of the commit that added the
     latest Code review APPROVE (FU-863); (None, []) without one. Read only
     there, so an edit to the list or the story after the review allows nothing."""
@@ -480,6 +536,11 @@ class _Paperwork(set):
 
     def __contains__(self, f: object) -> bool:
         return super().__contains__(f) or (isinstance(f, str) and ENTRY_FILE.fullmatch(f) is not None)
+
+
+def _paperwork(plan_rel: str, story_rel: str, notes_rel: str) -> _Paperwork:
+    """What a story PR may change without it counting as code."""
+    return _Paperwork({plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS})
 
 
 def _first_code_file(c: Commit, paperwork: set[str]) -> str:
@@ -734,6 +795,11 @@ def _commits(d: Path) -> list[Commit]:
     return out
 
 
+def _main_notes(d: Path) -> list[str]:
+    """Main's PR notes at the merge base and at its tip, those that exist."""
+    return [n for n in (_read(d / "main-notes.md"), _read(d / "main-tip-notes.md")) if n is not None]
+
+
 def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[str]:
     """Every rule for a `fix(FU-<n>)` PR (FU-804). FU_REL is '-' when the
     head has no file for the follow-up."""
@@ -745,7 +811,11 @@ def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[st
     changed = _paths(d / "changed")
     problems += check_fix_paths(changed, _owner_paths(), notes_rel)
     problems += check_fix_reach(changed, _read(d / "reached"), _read(d / "reach-problems"))
-    problems += check_fix_order(_commits(d), rel, notes_rel)
+    commits = _commits(d)
+    problems += check_fix_order(commits, rel, notes_rel)
+    _, not_own = own_review(commits, _main_notes(d))
+    if not_own:
+        problems.append(not_own)
     problems += check_ci(load_pages((d / "checks.json").read_text(encoding="utf-8")))
     return problems
 
@@ -766,10 +836,11 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
     problems += order
     if frozen is not None:
         (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
-    main_notes = _read(d / "main-notes.md")
+    main_notes = _main_notes(d)
     _, not_own = own_review(commits, main_notes)
-    if not_own:
-        problems.append(not_own)
+    paperwork = _paperwork(plan_rel, story_rel, notes_rel)
+    code = any(f not in paperwork for f in changed)
+    problems += [not_own] if not_own else check_planned_pr(commits, base, plan_rel, main_notes, code)
     reviewed_story, late = reviewed_late_files(commits, main_notes)
     if reviewed_story is not None:
         (d / "reviewed-story.md").write_text(reviewed_story, encoding="utf-8")
