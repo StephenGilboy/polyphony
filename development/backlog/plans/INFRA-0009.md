@@ -1,6 +1,6 @@
 ---
 story: INFRA-0009
-plan_round: 1
+plan_round: 2
 ---
 
 # Plan for INFRA-0009: Token permission groups are checked by scope before, after and between bootstrap runs
@@ -19,6 +19,8 @@ Read on `main` at d5cfd01.
   3. `tokenPolicies` silently drops a permission whose scope is neither account nor zone.
   4. Lists are read as one page. `findToken` looks at the first 50 tokens only: past that, the bootstrap would miss a token and make a second one with the same name.
   5. Nothing looks between runs. Drift's token is read-only and can't read tokens.
+  6. `rollToken` ends the old value before anything is compared. If a run stops between that and the write to GitHub, GitHub keeps a dead value, and a plain run says "kept".
+- **Drift is red.** `drift.yml` has run five times and failed five times, for reasons that have nothing to do with tokens. Another thread is getting it green.
 - **Who notices today:** staging's deploy token fails within a day if it loses a permission, because staging deploys daily. Production's fails at a release, after the approval. **A token that gained a permission is never noticed.**
 - **In flight on the same files:** OPS-0005 PR 5 (the Backblaze copy) and OPS-0007 (#513, plan). See "With the other two".
 - **Drift from the story:** its Interface checks scopes only. Comparing the whole token with its spec covers wrong scope, missing, extra and wrong resource with one rule, so that replaces it. `followups.md` and `decisions.md` are now one file per entry.
@@ -27,7 +29,7 @@ Read on `main` at d5cfd01.
 | Source (URL) | Published / updated | Read on | What it changed in this plan |
 | --- | --- | --- | --- |
 | https://developers.cloudflare.com/api/resources/user/subresources/tokens/subresources/permission_groups/methods/list/ | current docs | 2026-12-23 | Groups carry `scopes` (account, zone, user, R2 bucket) and `is_selectable`. The answer carries `result_info`, but no page parameter is documented: read on until `total_count` is reached, and fail if it can't be |
-| https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/get/ | current docs | 2026-12-23 | Reading a token needs API Tokens Read or Write. The answer has policies, status and expiry, **never the value**, only its first and last characters. Those must not be logged either |
+| https://developers.cloudflare.com/api/resources/user/subresources/tokens/methods/get/ | current docs | 2026-12-23 | Reading a token needs API Tokens Read or Write. The answer has policies, status and expiry, **never the value**, only its first and last characters. Also its id, address filter and start date. None of these may be logged |
 | https://developers.cloudflare.com/fundamentals/api/reference/permissions/ | 2026-12-18 | 2026-12-23 | API Tokens Read is a user permission: it covers all of the user's tokens, not one account's |
 | https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/ | 2026-09-28 | 2026-12-23 | Groups are matched by id because names can change. A user permission's resource is that one user |
 | https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/ | 2026-12-18 | 2026-12-23 | Account-owned tokens could be read with an account permission, but don't support Turnstile, which the deploy tokens need. Not an option today |
@@ -40,57 +42,86 @@ No dependency is added. One page carried a note asking agents to use its search 
 A new pure module, `development/scripts/infra/lib/token-policies.mjs`. It takes over `groupsAt`, `tokenPolicies`, `samePolicies` and `missingPermissionGroups` from `bootstrap.mjs`, so both bootstraps use the same code (`bootstrap.mjs` already imports from there).
 
 - Four scopes: account, zone, R2 bucket and user. **Any other scope is refused.** Groups Cloudflare marks as not selectable don't count as offered.
-- `tokenFindings(token, spec, groups, ids)`: from a token as Cloudflare reports it to a sorted list of findings. Each names the token and the permission: missing, not in its spec, at the wrong scope, or on a resource the spec doesn't name. A policy with an effect other than allow and a token that isn't active are findings too. A group id Cloudflare no longer lists is reported as "an unknown permission".
+- `tokenFindings(token, spec, groups, ids, now)`: from a token as Cloudflare reports it to a sorted list of findings. Each names the token and the permission: missing, not in its spec, at the wrong scope, or on a resource the spec doesn't name. A policy with an effect other than allow and a token that isn't active are findings too. **So are:** no expiry, an expiry further off than the spec's life, a condition such as an address filter, and a start date still to come. These name the field, never its value. A resource map with a nested or wildcard form (`all zones`) is a finding, since no spec has one. Each finding ends with the command that fixes it. A group id Cloudflare no longer lists is reported as "an unknown permission".
 - `stateTokenSpecs()`: the six state tokens in the same form as the four API tokens. The pre-check covers all ten, before the first write.
 
-**Read back after every write.** `createToken`, `ensureTokenPermissions` and `rollToken` read the token again and run `tokenFindings`. A finding stops the run **before the value goes to GitHub**. Running it again is safe: the token now exists without its secret, which is the case the bootstrap already repairs. A read that comes back stale is tried again for a few seconds before it counts.
+**Compare around every write, so that a stop never leaves CI with a dead token.**
+
+| Write | Order | If the comparison finds something, or the run stops |
+| --- | --- | --- |
+| Correct a token (`ensureTokenPermissions`) | write the policies, read back, compare | The value never changed, so CI goes on as before. A plain re-run tries again |
+| Make a token | make, read back, compare, **then** store in GitHub | The new token is deleted; nobody has its value. If the delete fails too, a re-run finds a token whose value GitHub holds nowhere: an API token is rolled, as today, and a state token is deleted and made again, instead of asking him to do it |
+| Roll a token (`rollToken`) | correct it, set the expiry, read back, compare, **then** delete the GitHub secret, roll and store the new value, with no check in between; compare once more at the end | Before the delete: the old value still works. Between the delete and the store: the secret is missing, which a plain re-run already repairs by rolling again. After it: GitHub has the new, working value |
+
+Deleting the secret first is what makes a stop visible: a dead value looks the same to GitHub as a good one, and a missing one doesn't. `--rotate staging-state` takes the same check before its roll. It needs no delete, because running it again starts with a fresh roll.
+
+**State tokens are corrected too.** Every plain bootstrap run now also runs `ensureTokenPermissions` on the six, values kept, whether or not a secret is missing. So the command that corrects any of our tokens is `bootstrap.sh`, with nothing added.
+
+A read that comes back stale is tried again for a few seconds before it counts.
+
+**`bootstrap.sh --check-tokens`**, alone and read-only: the same comparison over every token with a spec, on his machine, with the short-lived token the bootstrap already asks for. It changes nothing. It also names every other `polyphony-` token, which the public log never does.
+
+**The errors.** The Cloudflare adapter puts the path in its errors, token id included. It now replaces every id in a path, as it already does for the account and the zone.
 
 **Every page.** One helper reads a whole list, for groups and for tokens. Two tokens with one of our names is an error that names it; the bootstrap doesn't guess which is real.
 
 ### 2. The weekly look (PR 2)
-`development/scripts/deploy/lib/token-check.mjs`, called by `drift.sh` after the three plans. It lists the tokens, takes only names starting with `polyphony-`, reads each, and reports:
-- every finding of `tokenFindings` for a token with a spec;
-- a spec with no token, or with two;
-- a `polyphony-` token with no spec, such as a one-off mail token whose delete failed.
+**A job of its own in `drift.yml`, `tokens`**, which runs `development/scripts/deploy/token-check.sh`. It has the reader, the account id and the zone id, and nothing else: no OpenTofu, no provider, no state credential. The `infra` and `settings` jobs never get the reader. `config.mjs` lists the job's names separately, so a missing reader turns this job red and leaves the three plans alone.
 
-It fails closed: a refused request, an unreadable answer or a missing credential is red. The log is public, so it prints our own token names and Cloudflare's permission names, both public in this repo already. A name that isn't one of ours in form is counted, not printed. It never prints an id, a resource, a value's first or last characters, or anything about a token outside the prefix. When all is well it prints one line.
+It lists the tokens, takes only names starting with `polyphony-`, reads each that has a spec, and reports:
+- every finding of `tokenFindings`;
+- a spec with no token, or with two;
+- how many `polyphony-` tokens have no spec, such as one made by hand.
+
+**What the public log may hold.** Names the code already knows: the specs, the one-off mail tokens and the retired ones. Any other `polyphony-` token is red and only **counted**; `bootstrap.sh --check-tokens` tells him its name. No id, resource, date, filter, or first or last characters of a value, and nothing at all about a token outside the prefix. When all is well it prints one line.
+
+It fails closed: a refused request, an unreadable answer or a missing credential is red.
+
+**It must not be one more red line in a red run.** PR 2 waits until `drift.yml` has had a green run on `main`; the other thread has that work. From then on a red drift means something, and GitHub's email about it is news. It stays in `drift.yml` rather than a workflow of its own because `production-plan` already refuses when that one is switched off.
 
 **The credential, which is Stephen's choice.** None of the tokens CI holds can read tokens. Recommended: an eleventh token, `polyphony-token-reader`, with **API Tokens Read and nothing else**, for 90 days, made by the bootstrap and stored only in the `drift` environment.
-- *What it could tell a thief:* the names, permissions and last use of all his Cloudflare tokens, those for other accounts included. No values, and it can change nothing.
-- *Why that is acceptable:* `drift` runs only on `main`, and already holds the passphrases that open all three states, which are worth far more.
+- *What it could tell a thief,* about **every Cloudflare token he has, those for his other accounts included**: its name, permissions and last use; the ids of the accounts, zones and buckets it reaches; any address filter; its own id, which for an R2 token is the S3 access key id; and the first and last few characters of its value. Never a whole value, and it can change nothing.
+- *What is new in that* is the reach beyond this project's account. Within it, `drift` already holds more.
+- *Why that is acceptable:* `drift` runs only on `main`, and already holds the passphrases that open all three states, which are worth far more. The job that has the reader runs nothing but our own script.
 - *What it buys:* a widened or broken production token is known within a week, not at the next release or never.
 
 Its own spec is checked like the others.
 
+**Where the user id comes from.** The reader's policy must name his Cloudflare user. The bootstrap asks Cloudflare which token it is using (`/user/tokens/verify`), reads that token, and takes the user from its own policy. The weekly look does the same with the reader. A user policy can only name the token's own user, so this can't be pointed at someone else. It is part of the read-only pre-check: anything but exactly one user stops the run before the first write.
+
 *Alternatives considered:*
-- *No new token; the check runs only when he runs the bootstrap* (`bootstrap.sh --check-tokens`). Nothing new to steal or renew, but nobody looks between runs, which acceptance line 3 asks for.
+- *No new token; the check runs only when he runs the bootstrap* (`--check-tokens`, which PR 1 adds anyway). Nothing new to steal or renew, but nobody looks between runs, which acceptance line 3 asks for.
 - *Give drift's existing token the permission.* One token fewer, but a widened one, and it is used by OpenTofu and its providers. The story warns against it.
 - *Try each token against the API.* A write permission can't be tested without writing, and an extra one never shows.
 - *Account-owned tokens.* See Research.
 
-If Stephen prefers no new token, PR 2 becomes that command, and acceptance line 3 changes to match. PR 1 is the same either way.
+If Stephen prefers no new token, PR 2 isn't built and acceptance line 3 becomes that command. PR 1 is the same either way.
 
 ### With the other two
 | Matter | Who |
 | --- | --- |
-| Order on `bootstrap.mjs`, `settings.json` and `config.mjs` | One PR open on these files at a time: OPS-0005 PR 5, then PR 1 here, then OPS-0007's PRs, then PR 2 here. PR 1 here doesn't touch `settings.json`. **OPS-0007 PR 2 has a date (end of February). If this story is late, it goes first** and PR 1 rebases |
+| Order on `bootstrap.mjs`, `settings.json` and `config.mjs` | One PR open on these files at a time: OPS-0005 PR 5, then PR 1 here, then OPS-0007's PRs 1 to 3, then PR 2 here. OPS-0007's PRs 4 and 5 come later and don't hold this up. PR 1 here doesn't touch `settings.json`. **OPS-0007 PR 2 has a date (end of February). If this story is late, it goes first** and PR 1 rebases |
 | Backblaze's keys | Not Cloudflare tokens, so outside this story. Their permissions are OPS-0005 PR 5's to check |
 | "Each token has the permissions of its spec", in OPS-0007's `--rotate tokens` pre-flight | It calls `tokenFindings`. Whichever PR lands second joins them |
-| The reader's own expiry | One more row in OPS-0007's inventory and in `--rotate tokens`, which then rolls eleven |
+| The reader's own expiry | PR 2 here adds its row to `inventory.json`, whose gate check insists, and to `--rotate tokens`, which then rolls eleven |
 | Expiry dates | OPS-0007 works them out from when GitHub last wrote each secret. The reader could read Cloudflare's real dates. Offered to that story, not assumed here |
 
 ### The chain
 | PR | What | Code / tests (lines) |
 | --- | --- | --- |
-| 1 | The shared module, state tokens in the pre-check, read-back, whole lists | 150 / 230 (about 60 moved) |
-| 2 | The reader token, the weekly look, runbooks | 120 / 200 |
+| 1 | The shared module, state tokens in the pre-check and corrected, the order around each write, whole lists, `--check-tokens` | 210 / 320 (about 60 more moved) |
+| 2 | The reader token and its inventory row, the `tokens` job, runbooks | 130 / 210 |
 
-Both are Owner paths, so each is Stephen's merge. **His one step by hand:** before PR 2 merges, he runs the bootstrap from its branch, as for any token change. The bootstrap's pre-check already looks for the new permission before it writes. Between his run and the merge, drift is red for a secret name `main` doesn't know yet.
+PR 1 is over the 400-line budget because the order around a write and the comparison it uses can't be tested apart.
+
+Both are Owner paths, so each is Stephen's merge. **His steps by hand:**
+1. Before PR 1 merges, `bootstrap.sh --check-tokens` from its branch. Read-only, about a minute. It is the first look at how Cloudflare reports an R2 token.
+2. Before PR 2 merges, the bootstrap from its branch, as for any change to the tokens. It makes the reader and ends with the same check over all eleven. Drift is red until the merge, because `main` doesn't know the new name yet; the runbook says so for every change to a token's spec.
 
 ## Contexts and paths
 Platform only. Glossary: none.
 
-`development/scripts/infra/lib/{token-policies,state-bootstrap}.mjs`, `development/scripts/tests/infra/**`, `development/scripts/bootstrap/lib/bootstrap.mjs`, `development/scripts/tests/bootstrap/**`, `development/scripts/deploy/drift.sh`, `development/scripts/deploy/lib/token-check.mjs`, `development/scripts/tests/deploy/**`, `development/scripts/repo-settings/settings.json` and its tests, `.github/workflows/drift.yml`, `development/runbooks/{bootstrap,deploy}.md`, `development/threat-model.md`, the new decision's file.
+`development/scripts/infra/lib/{token-policies,state-bootstrap}.mjs`, `development/scripts/tests/infra/**`, `development/scripts/bootstrap/bootstrap.sh`, `development/scripts/bootstrap/lib/{bootstrap,state-rotation}.mjs`, `development/scripts/tests/bootstrap/**`, `development/scripts/deploy/token-check.sh`, `development/scripts/deploy/lib/{token-check,config}.mjs`, `development/scripts/deploy/inventory.json` (OPS-0007 makes it), `development/scripts/lib/workflow-policy.mjs` and its tests, `development/scripts/tests/deploy/**`, `development/scripts/repo-settings/settings.json` and its tests, `.github/workflows/drift.yml`, `development/runbooks/{bootstrap,deploy}.md`, `development/threat-model.md`, the new decision's file.
 
 ## Changes to the story
 | What | Before | After | Reason |
@@ -99,37 +130,42 @@ Platform only. Glossary: none.
 | acceptance 1 | names only the bootstrap's specs | adds "for the four API tokens, the six state tokens and the reader" | State tokens were outside it |
 | acceptance 2 | "every permission group's scopes include its policy's scope" | "its permissions, scopes and resources are exactly its spec's", and "before its value is stored" | One rule covers more; a bad token never reaches CI |
 | acceptance 3 | "a deploy token whose permission group has drifted to the wrong scope" | "any of the bootstrap's tokens that differs from its spec" | Same check |
+| acceptance, new | | "Given a run that stops at any comparison or write, when the bootstrap runs again, then every token works and GitHub holds its value" | A stop after a roll could break a working token |
+| acceptance, new | | "Given `--check-tokens`, when the Owner runs it, then it compares every token and changes nothing" | A look before anything merges |
 | acceptance, new | | "Given more tokens than one page holds, when the bootstrap looks for one, then it finds it, and two with the same name stop the run" | State of the world, 4 |
 | security, new | | "Given the weekly check's credential, then it can read tokens and change nothing, and it is in the `drift` environment only" | The new token |
-| security, new | | "Given any outcome of the check, then the public log holds no id, no resource, no part of a value and nothing about a token outside `polyphony-`" | The reader sees all his tokens |
-| Interface | `assertTokenScopes(token, groups)` | `tokenFindings(token, spec, groups, ids)` | Drift |
+| security, new | | "Given any outcome of the check, then the public log holds only token names the code knows, and no id, resource, date, filter or part of a value" | The reader sees all his tokens |
+| security, new | | "Given the drift workflow, then only the `tokens` job gets the reader, and no OpenTofu process does" | Its providers are other people's code |
+| security, new | | "Given a token edited to have no expiry, a longer one, an address filter or a start date, then the check fails" | D-47 asks for an expiry |
+| Interface | `assertTokenScopes(token, groups)` | `tokenFindings(token, spec, groups, ids, now)` | Drift |
 | tasks | pin #71's check; record the Dec 11 repair | the first is done; the runbook gets one line on the repair and how to read a finding | Already pinned |
 
 ## Decision impacts
-One new PROPOSED entry, written after APPROVE, so **the PR waits for Stephen**: *a read-only token that can read tokens checks CI's tokens weekly*. It amends D-47's list of CI credentials. CI still can't make or change a token.
+One new PROPOSED entry, written after APPROVE, so **the PR waits for Stephen**: *a read-only token that can read tokens checks CI's tokens weekly*. It amends D-47's list of CI credentials, and says what a thief of it would learn, in the words above. CI still can't make or change a token.
 
 ## Threat model wording
 For the build's PR 2 to add to B9 (operator and CI to Cloudflare):
 
-> A token changed by hand, or made with a group at the wrong scope: the bootstrap reads back each token it writes, and drift compares all of them with their specs once a week. The credential for that reads every token the Owner has, never a value, and can change none; it is in `drift` alone.
+> A token changed by hand, or made with a group at the wrong scope: the bootstrap reads back each token it writes, and drift compares all of them with their specs once a week. The credential for that reads every token the Owner has, never a whole value, and can change none; only the `tokens` job of `drift` gets it.
 
-Accepted risk to propose with it: *someone with code running in the `drift` job could list the names and permissions of all the Owner's Cloudflare tokens, those for his other accounts included.*
+Accepted risk to propose with it: *someone with code running in that job, or holding its credential, could learn for every Cloudflare token the Owner has, those for his other accounts included: its name, permissions, last use, address filter and id, the accounts, zones and buckets it reaches, and the first and last few characters of its value.*
 
 ## Attacker scenarios
-- **A widened token:** a write permission added to each read-only token; a second zone or bucket added to a policy; a zone-scoped group in an account policy, and the reverse. Each is a named finding.
-- **A look-alike:** a second `polyphony-deploy-production`; a `polyphony-` token with no spec; a token name holding terminal codes or a workflow command, which is counted and not printed.
-- **Leakage:** planted values, ids, prefixes and suffixes, and a token for another account, are looked for in every output, on success and on each failure.
+- **A widened token:** a write permission added to each read-only token; a second zone or bucket added to a policy; a zone-scoped group in an account policy, and the reverse; a nested or wildcard resource; no expiry or a longer one; an address filter; a start date to come. Each is a named finding.
+- **A look-alike:** a second `polyphony-deploy-production`; a `polyphony-` token with no spec; a `polyphony-` name the code doesn't know, terminal codes or a workflow command in it, which is counted and not printed.
+- **The wrong hands:** a test reads `drift.yml` and `config.mjs` and finds the reader in the `tokens` job only.
+- **Leakage:** a 403 on a single token, whose id is in the path; planted values, ids, prefixes and suffixes, and a token for another account, are looked for in every output, on success and on each failure.
 - **Silence:** the reader missing, expired, refused, or answered with an empty or shortened list is red, never green.
 - **Lying lists:** a `total_count` that is never reached ends with an error, not an endless loop.
 
 ## Test plan
-Security lines first, with the bootstrap's existing fakes. PR 1: a table of near-miss tokens for `tokenFindings`; a property test that a token made from a spec has no findings and any single change gives at least one; a stop at each read-back, with nothing stored and a clean second run. The moved functions keep their tests unchanged. PR 2: `drift.sh` with a fake API for each outcome. After the merge, one drift run started by hand and green.
+Security lines first, with the bootstrap's existing fakes. PR 1: a table of near-miss tokens for `tokenFindings`; a property test that a token made from a spec has no findings and any single change gives at least one; a stop at each comparison, delete and write in the table above, for an API token, a state token and the staging rotation, each followed by a second run that ends with a working value in GitHub. `--check-tokens` sends no request but reads. The moved functions keep their tests unchanged. PR 2: `token-check.sh` with a fake API for each outcome. After the merge, one drift run started by hand and green.
 
 ## Risks and questions
-- **How Cloudflare reports an R2 token's policy** hasn't been seen; only what the bootstrap sends has. If it reads back in another form, the check would be red for a good token. PR 2's first run, before it merges, shows it, and the comparison is fixed there.
-- **Whether API Tokens Read may be given to a token made through the API** isn't stated. The pre-check finds out before any write. If not, PR 2 falls back to the command.
-- **More red drift runs.** Drift is red today for other reasons, and a check inside a red run is easy to miss. The findings go in the run's summary, and drift needs to be green for this to be worth much.
-- **For Stephen:** the reader token, yes or no (yes recommended), given by merging this plan; then one bootstrap run before PR 2.
+- **How Cloudflare reports an R2 token's policy** hasn't been seen; only what the bootstrap sends has. If it reads back in another form, a good token would look wrong. His `--check-tokens` run from PR 1's branch shows it before anything depends on it. The same goes for the reader's user policy, in PR 2's run.
+- **Whether API Tokens Read may be given to a token made through the API** isn't stated. The pre-check finds out before any write. If not, PR 2 isn't built and the command stays.
+- **PR 2 waits for others:** a green drift run on `main`, and OPS-0007's PRs 1 to 3. PR 1 is useful without it.
+- **For Stephen:** the reader token, yes or no (yes recommended), given by merging this plan; then the two steps above.
 
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
