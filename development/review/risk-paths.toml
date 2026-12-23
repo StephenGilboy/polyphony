@@ -135,12 +135,8 @@ glob = "edge/workers/fermata/*"
 reason = "Fermata: sign-in, tokens and revocation"
 
 [[tier.rule]]
-glob = "edge/workers/cadence/src/shell/access_gate.ts"
-reason = "Cadence's Access gate"
-
-[[tier.rule]]
-glob = "edge/workers/mail-capture/src/shell/access_gate.ts"
-reason = "the capture store's Access gate"
+glob = "edge/packages/access-gate/*"
+reason = "staging's Access gate, shared by Cadence and the mail capture"
 
 [[tier.rule]]
 glob = "crates/counterpoint/*"

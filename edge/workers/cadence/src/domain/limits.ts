@@ -39,8 +39,5 @@ export const MAX_FRESH_KEY_CHARS = 128;
  */
 export const MAX_PAGE_ANSWER_BYTES = 24 * 1024 * 1024;
 
-/** The least time between two fetches of the Access team's certs, when an assertion names a key Cadence hasn't seen. */
-export const CERTS_REFETCH_MS = 60_000;
-
 /** How long a client may cache a tools/list answer (2026-07-28 `ttlMs`); always `private`, since the list depends on the token. */
 export const TOOLS_LIST_TTL_MS = 60_000;
