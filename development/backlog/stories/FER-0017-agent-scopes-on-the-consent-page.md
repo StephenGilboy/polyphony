@@ -1,0 +1,55 @@
+---
+id: FER-0017
+context: Access
+epic: FER
+title: On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for
+type: security
+wave: null   # after FER-0014
+branch: story/FER-0017-agent-scopes-on-the-consent-page
+model_tier: top
+paths:
+  - crates/counterpoint/**
+  - crates/counterpoint-wasm/**
+  - edge/packages/counterpoint/**
+  - edge/workers/fermata/src/**
+  - edge/workers/fermata/test/**
+  - development/live/attack/**
+  - development/runbooks/owner-sign-in.md
+  - development/threat-model.md
+  - GLOSSARY.md
+depends_on: [FER-0004, FER-0007, FER-0014]
+decisions: [D-10, D-34, D-195, D-345, D-357, D-379]
+blocked_by_oq: []
+acceptance:
+  - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then he can choose between what the app asked for and his agents' Scopes, each with its Scopes listed, and neither is chosen for him"
+  - "Given the Owner chose his agents' Scopes and approved, then the Grant is held for his code, and once released it holds exactly repertoire:read, repertoire:shelf and repertoire:propose, whatever the app asked for"
+  - "Given the Owner chose what the app asked for, then the request goes on exactly as it does today"
+  - "Given the Owner presses Approve with nothing chosen, then the page comes back with an error that names the choice, the Sign-in link still works, and nothing is held or granted"
+  - "Given the Owner presses Deny, then no choice is needed and the app gets access_denied"
+  - "Given a Grant that holds exactly the agents' Scopes, when it is refreshed naming other Scopes, then the new token holds the Grant's three and the answer names them"
+  - "Given the Grants page, when a Grant holds exactly the agents' Scopes, then it says the Grant is for the Owner's agents"
+  - "Given Repertoire isn't live in the environment, or no authenticator is set up, then the choice isn't offered"
+  - "The choice, its error and the code page pass the a11y checks in every look, by keyboard and at 400% zoom"
+security:
+  - "Given a Visitor, when the consent page is shown, then there is no choice; and when a Visitor's browser posts the agents' choice anyway, then nothing is granted"
+  - "Given the agents' choice, then it can never add repertoire:curate or any Scope outside the fixed set, whatever the app or the form sends"
+  - "Given a form with two choices, an unknown one, or one the page didn't offer, then nothing is granted and the link isn't spent"
+  - "Given Repertoire stops being live between the hold and the code, then nothing is released (D-379)"
+  - "Given a refresh of any Grant that doesn't hold exactly the agents' Scopes, then it is narrowed to what it names, as today"
+  - "Given a refresh of an agents' Grant that names repertoire:curate as well, then the token holds the three Scopes and nothing more"
+tasks:
+  - the fixed set and its rule in Counterpoint; the authorization and refresh rules in Fermata
+  - the choice on the consent page and the name on the Grants page
+---
+
+## Intent
+A connector on claude.ai can't say which Scopes it wants, so the Owner has no way to give his agents only what they need. He should be able to choose that himself, once, on the page where he approves the app.
+
+## Notes
+- From REP-0008's plan, step 3. Picks up FU-326. REP-0008's PR 2 tries it with a real connector.
+- The set is D-345's Agent Grant. Changing it is a decision.
+- The Owner picks the look on a design board before the pages are built.
+
+## Out of scope
+- Ticking Scopes one by one, and sets for other kinds of app.
+- A new kind of Subject for agents (FU-713), and a longer life for this Grant (D-358).
