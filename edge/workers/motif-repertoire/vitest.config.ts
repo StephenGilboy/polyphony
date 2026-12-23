@@ -22,7 +22,9 @@ const bindings = {
 
 function workers(name: string, environment: "staging" | "production" | undefined, include: string[]) {
   const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
-  return { plugins: [cloudflareTest({ wrangler, miniflare: { bindings } })], test: { name, include, setupFiles: ["./test/setup.ts"] } };
+  // Every package's tests run at once, so a project's first test pays the
+  // Worker's cold start against Vitest's 5 s default (FU-500).
+  return { plugins: [cloudflareTest({ wrangler, miniflare: { bindings } })], test: { name, include, testTimeout: 20_000, setupFiles: ["./test/setup.ts"] } };
 }
 
 export default defineConfig({
@@ -31,7 +33,7 @@ export default defineConfig({
       workers("staging", "staging", ["test/*.test.ts"]),
       workers("local", undefined, ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
-      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
+      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 180_000, hookTimeout: 180_000 } },
     ],
   },
 });

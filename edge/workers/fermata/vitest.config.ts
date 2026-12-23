@@ -20,7 +20,9 @@ const migrations = await readD1Migrations(join(import.meta.dirname, "migrations"
 function workers(name: string, environment: Env, include: string[]) {
   const wrangler = environment === "local" ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
   const bindings = { ...fermataBindings(environment), TEST_MIGRATIONS: migrations };
-  return { plugins: [cloudflareTest({ wrangler, miniflare: { bindings } })], test: { name, include, setupFiles: ["./test/storage/setup.ts"] } };
+  // Every package's tests run at once, so a project's first test pays the
+  // Worker's cold start against Vitest's 5 s default (FU-500).
+  return { plugins: [cloudflareTest({ wrangler, miniflare: { bindings } })], test: { name, include, testTimeout: 20_000, setupFiles: ["./test/storage/setup.ts"] } };
 }
 
 export default defineConfig({
@@ -31,7 +33,7 @@ export default defineConfig({
       workers("staging", "staging", ["test/*.test.ts", "test/storage/*.test.ts", "test/oauth/*.test.ts"]),
       workers("local", "local", ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
-      { test: { name: "node", include: ["test/node/*.test.ts", "test/storage/node/*.test.ts", "test/pages/*.test.ts", "test/domain/*.test.ts", "test/grants_view/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
+      { test: { name: "node", include: ["test/node/*.test.ts", "test/storage/node/*.test.ts", "test/pages/*.test.ts", "test/domain/*.test.ts", "test/grants_view/*.test.ts"], pool: "forks", testTimeout: 180_000, hookTimeout: 180_000 } },
     ],
   },
 });
