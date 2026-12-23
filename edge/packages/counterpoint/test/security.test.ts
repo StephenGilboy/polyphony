@@ -305,7 +305,9 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     expect(all.length).toBeGreaterThan(5);
     const isRaw = (v: unknown) => v instanceof raw.Keys || v instanceof raw.Manifest || v instanceof raw.Bound || v instanceof Live;
     const hasPointer = (v: unknown) => v !== null && typeof v === "object" && "__wbg_ptr" in v;
-    expect(all.filter((v) => isRaw(v) || hasPointer(v)).length).toBe(0);
+    const leaked = all.filter((v) => isRaw(v) || hasPointer(v));
+    const kinds = new Set(leaked.map((v) => (v as object).constructor?.name));
+    expect(leaked.length, `raw: ${[...kinds].join(", ")}`).toBe(0);
   });
 });
 

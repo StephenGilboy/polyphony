@@ -91,8 +91,7 @@ export function reachable(root: unknown): unknown[] {
     if (!pairs.has(v)) pairs.set(v, pairs.size);
     return pairs.get(v);
   };
-  const rounds = 4;
-  for (let round = 1; queue.length > 0 && round <= rounds; round++) {
+  for (let round = 0; queue.length > 0 && round < 4; round++) {
     // By index: shift() moves the rest of the queue each time, and it holds tens of thousands (FU-953).
     for (let i = 0; i < queue.length; i++) {
       const v = queue[i];
@@ -125,11 +124,11 @@ export function reachable(root: unknown): unknown[] {
       }
     }
     queue.length = 0;
-    // No later round would look at what the last round's calls give.
-    if (round === rounds) break;
     // Every reached function, called with each reached object as its argument
     // and as its receiver: a static such as `constructor.state(keys)` that
-    // hands back private state shows up here.
+    // hands back private state shows up here. The last round's results are
+    // dropped, but its calls still count: one can put a raw handle on an object
+    // that another root shows (FU-953).
     const values = [...seen];
     for (const f of values) {
       if (typeof f !== "function") continue;
