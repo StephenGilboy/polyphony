@@ -27,6 +27,7 @@ paths:
   - crates/counterpoint-wasm/**
   - crates/fugue-core/**
   - edge/packages/counterpoint/**
+  - edge/packages/backup/test/declarations.test.ts
   - edge/workers/cadence/test/**
   - edge/workers/motif-fugue/test/**
 depends_on: [OVT-0010, FUG-0014, FUG-0011]

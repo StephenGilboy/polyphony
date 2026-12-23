@@ -22,6 +22,9 @@ export interface PageLine {
   readonly duration_ms: number;
 }
 
+/** What went wrong with a Copy after the response, in fixed words. */
+export type CopyFault = "store" | "remove" | "home_store" | "home_remove";
+
 export type PageLog = (outcome: PageOutcome, line: PageLine) => void;
 
 /** What every composed page is asked and served under. */
@@ -73,6 +76,8 @@ export interface Visit {
   readonly find: (keys: Iterable<string>) => Promise<Map<string, Copy>>;
   /** Stores and removes the Copies of a read asked for at `askedMs` (milliseconds), which dates them: one from a read asked for later stays. Tells the log which of the two failed: never why, or for which key. */
   readonly change: (store: ReadonlyMap<string, unknown>, remove: readonly string[], askedMs: number) => Promise<void>;
+  /** Says in the log that a Copy couldn't be changed. */
+  readonly copyFailed: (what: CopyFault) => void;
   /** Work for after the response. */
   readonly later: (work: Promise<void>) => void;
   /** The page as a Response's parts, with its line in the log. `reason` says what it lacks as a whole, instead of each Panel's own. */
@@ -90,6 +95,7 @@ export function openVisit(publicChat: unknown, asked: Asked, log: PageLog, deps:
   let status = 200;
   const line = (reason: string | null): PageLine => ({ request_id: requestId, reason, status, duration_ms: now() - startedMs });
   const left = () => until(pages.pageDeadlineMs);
+  const copyFailed = (what: CopyFault) => log("page_copy_failed", line(what));
 
   return {
     publicChat,
@@ -113,12 +119,12 @@ export function openVisit(publicChat: unknown, asked: Asked, log: PageLog, deps:
         const at = kept.get(key)?.madeAt ?? 0;
         return at > madeAt && at * 1000 <= now();
       };
-      const failed = (what: "store" | "remove") => log("page_copy_failed", line(what));
       await Promise.all([
-        ...[...put].filter(([key]) => !newer(key)).map(([key, value]) => store.put(key, { madeAt, value }).catch(() => failed("store"))),
-        ...remove.map((key) => store.remove(key).catch(() => failed("remove"))),
+        ...[...put].filter(([key]) => !newer(key)).map(([key, value]) => store.put(key, { madeAt, value }).catch(() => copyFailed("store"))),
+        ...remove.map((key) => store.remove(key).catch(() => copyFailed("remove"))),
       ]);
     },
+    copyFailed,
     later: (work) => deps.waitUntil?.(work),
     serve(page, reason, homeSource) {
       status = page.status;
