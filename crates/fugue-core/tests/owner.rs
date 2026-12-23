@@ -373,6 +373,21 @@ mod security {
         assert_eq!(link_rules(&url(31)), []);
     }
 
+    #[test]
+    fn given_a_random_looking_run_in_a_link_when_drafted_then_24_are_refused_and_23_are_not() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let url = |t: &str| format!("https://e.example.com/{t}");
+        assert_eq!(link_rules(&url(&t)), [Rule::LongOpaqueRun]);
+        assert_eq!(link_rules(&url(&t[..23])), []);
+    }
+
+    #[test]
+    fn given_a_token_encoded_four_times_in_a_link_when_drafted_then_it_is_refused() {
+        let t = ["q7Rt", "Zk2m", "Wx9P", "b4Lc", "V8nd", "H3sy"].concat();
+        let url = format!("https://e.example.com/?t=%25252571{}", &t[1..]);
+        assert_eq!(link_rules(&url), [Rule::LongOpaqueRun]);
+    }
+
     // A hex key looks like a commit or a digest, so only its parameter's
     // name gives it away.
     #[test]
@@ -433,7 +448,16 @@ mod security {
             format!("https://code.example.com/o/r/compare/{sha}...{sha}"),
             format!("https://api.example.com/o/r/contents/a.rs?ref={sha}"),
             format!("https://registry.example.com/image@sha256:{digest}"),
+            format!("https://code.example.com/o/r/commit/{sha}#diff-{digest}R24"),
+            format!("https://code.example.com/o/r/commit/{sha}#diff-{digest}L10-R24"),
+            format!("https://e.example.com/view?url=https%3A%2F%2Fcode.example.com%2F{sha}%2Fa.md"),
+            format!("https://store.example.com/detail/a-tool/{}", "abcdmnop".repeat(4)),
             "https://e.example.com/item/3f2b8c1d-9a4e-4d7b-8c6f-1e2d3a4b5c6d".to_owned(),
+            "https://e.example.com/item/3F2B8C1D-9A4E-4D7B-8C6F-1E2D3A4B5C6D".to_owned(),
+            // The host isn't read.
+            format!("https://{}.example.com/", "a1w2".repeat(9)),
+            "https://e.example.com/?key=https%3A%2F%2Fa.example.com%2F2026%2F12%2Fa-long-title"
+                .to_owned(),
             "https://notes.example.com/My-Reading-List-a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8".to_owned(),
             "https://video.example.com/watch?v=dQ4w9WgXcQ1&t=42s".to_owned(),
             "https://docs.example.com/workers/runtime-apis/bindings/service-bindings/rpc/error-handling/"
