@@ -478,6 +478,8 @@ fn claims_for_routed(
     ScopeClaims::new(ClaimsFields {
         issuer: ctx.issuer.clone(),
         audience: audience.clone(),
+        // Named by Cadence once every Motif can read it (CTR-0011 PR 3).
+        call: None,
         subject: ctx.subject.clone(),
         grant: ctx.grant.clone(),
         scopes: std::iter::once(required.clone()).collect(),

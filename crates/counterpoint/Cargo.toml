@@ -1,6 +1,6 @@
 [package]
 name = "counterpoint"
-version = "0.2.1"
+version = "0.2.2"
 description = "The contract between Cadence and every Motif."
 edition.workspace = true
 license.workspace = true

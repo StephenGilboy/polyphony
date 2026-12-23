@@ -104,11 +104,12 @@ struct Limits {
     max_probe_timeout_ms: u32,
     max_input_required_bytes: usize,
     max_retry_bytes: usize,
+    max_call_text_bytes: usize,
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
 /// Pending owner grant's lifetime, a backup set's shape, the Health
-/// policy's longest probe timeout and an input-required result's and a retry's byte caps, so TypeScript refuses
+/// policy's longest probe timeout and the byte caps of an input-required result, a retry and a call's texts, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -131,5 +132,6 @@ pub fn limits() -> String {
         max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
         max_input_required_bytes: counterpoint::MAX_INPUT_REQUIRED_BYTES,
         max_retry_bytes: counterpoint::MAX_RETRY_BYTES,
+        max_call_text_bytes: counterpoint::MAX_CALL_TEXT_BYTES,
     })
 }

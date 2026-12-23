@@ -55,7 +55,10 @@ pub use calls::{
     BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, CallGate, LAST_USED_INTERVAL_SECS, LockdownGate,
     last_used_due, motif_for_binding,
 };
-pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
+pub use claims::{
+    CallDigest, CallTexts, ClaimsFields, Issuer, MAX_CALL_TEXT_BYTES, MAX_SIGNED_CLAIMS_BYTES,
+    NamedCall, ScopeClaims, UnixSeconds,
+};
 pub use digest::Sha256Digest;
 pub use elicitation::{
     AnswerValue, Answers, ElicitAction, ElicitResponse, MAX_RETRY_BYTES, RetryInput, RetryRefusal,

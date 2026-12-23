@@ -142,6 +142,17 @@ pub enum CounterpointError {
         /// The claims' audience.
         got: MotifId,
     },
+    /// The claims are for another call: another Tool, or other texts than the
+    /// Motif received. Never says which, nor holds a digest.
+    #[error("claims are for another call")]
+    WrongCall,
+    /// The texts sent beside the claims are longer than
+    /// `MAX_CALL_TEXT_BYTES` together. None of them is kept.
+    #[error("call texts too large ({len} bytes)")]
+    CallTextsTooLarge {
+        /// Their length in bytes, together.
+        len: usize,
+    },
     /// The claims expired: now is at or after their expiry.
     #[error("claims expired")]
     Expired,

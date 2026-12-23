@@ -452,6 +452,47 @@
       ]
     },
     {
+      "description": "The claims are for another call: another Tool, or other texts than the\nMotif received. Never says which, nor holds a digest.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "WrongCall"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The texts sent beside the claims are longer than\n`MAX_CALL_TEXT_BYTES` together. None of them is kept.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "Their length in bytes, together.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "CallTextsTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
       "description": "The claims expired: now is at or after their expiry.",
       "type": "object",
       "properties": {

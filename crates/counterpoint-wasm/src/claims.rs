@@ -3,8 +3,8 @@
 //! signing and the signature check itself; nothing here holds a private key.
 
 use counterpoint::{
-    CounterpointError, Issuer, KeyId, MotifId, ScopeClaims, SignedClaims, VerifiedClaims,
-    VerifyingKeySet, authorize_call, edge,
+    CallDigest, CallTexts, CounterpointError, Issuer, KeyId, MotifId, ScopeClaims, SignedClaims,
+    VerifiedClaims, VerifyingKeySet, authorize_call, edge,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -95,6 +95,27 @@ struct KeysStatus<'a> {
     kids: Vec<&'a KeyId>,
 }
 
+/// The digest of a call's texts, each exactly as it crossed the service
+/// binding (Counterpoint's `CallTexts::digest`): what Cadence signs and a
+/// Motif compares. No text is parsed.
+#[wasm_bindgen]
+pub fn call_digest(
+    arguments: &str,
+    capabilities: Option<String>,
+    request_state: Option<String>,
+    input_responses: Option<String>,
+) -> String {
+    answer(
+        CallTexts {
+            arguments,
+            capabilities: capabilities.as_deref(),
+            request_state: request_state.as_deref(),
+            input_responses: input_responses.as_deref(),
+        }
+        .digest(),
+    )
+}
+
 /// A verifying key set for one issuer, built once per isolate from the same
 /// key bytes the shell imports into Web Crypto. A refused set keeps its
 /// refusal and answers every call with it.
@@ -134,7 +155,9 @@ impl Keys {
     /// audience and time, which the shell keeps) let their holder call
     /// `tool`, as the Motif's own `manifest` lists it: the post-signature
     /// checks again, to get Counterpoint's `VerifiedClaims`, then
-    /// `authorize_call`. A Tool the manifest doesn't list is `UnknownTool`.
+    /// `authorize_call` with `received`, what [`call_digest`] gave for the
+    /// texts the Motif received (absent when it gave none). A Tool the
+    /// manifest doesn't list is `UnknownTool`.
     pub fn authorize(
         &self,
         signed: &str,
@@ -142,8 +165,12 @@ impl Keys {
         now: f64,
         manifest: &Manifest,
         tool: &str,
+        received: Option<String>,
     ) -> String {
-        answer(self.authorized(signed, audience, now, manifest, tool))
+        answer(
+            self.checked(signed, audience, now)
+                .and_then(|verified| authorized(&verified, manifest, tool, received)),
+        )
     }
 }
 
@@ -172,23 +199,21 @@ impl Keys {
         let now = unix_seconds(now)?;
         edge::check_signed_payload(&parts, set, &audience, now)
     }
+}
 
-    fn authorized(
-        &self,
-        signed: &str,
-        audience: &str,
-        now: f64,
-        manifest: &Manifest,
-        tool: &str,
-    ) -> Result<(), CounterpointError> {
-        let verified = self.checked(signed, audience, now)?;
-        let manifest = manifest.get()?;
-        let tool = counterpoint::ToolName::try_from(tool)?;
-        let spec = manifest
-            .tools()
-            .iter()
-            .find(|spec| spec.name() == &tool)
-            .ok_or_else(|| CounterpointError::UnknownTool(tool.clone()))?;
-        authorize_call(spec, &verified)
-    }
+fn authorized(
+    verified: &VerifiedClaims,
+    manifest: &Manifest,
+    tool: &str,
+    received: Option<String>,
+) -> Result<(), CounterpointError> {
+    let manifest = manifest.get()?;
+    let tool = counterpoint::ToolName::try_from(tool)?;
+    let spec = manifest
+        .tools()
+        .iter()
+        .find(|spec| spec.name() == &tool)
+        .ok_or_else(|| CounterpointError::UnknownTool(tool.clone()))?;
+    let received = received.map(CallDigest::try_from).transpose()?;
+    authorize_call(spec, verified, received.as_ref())
 }
