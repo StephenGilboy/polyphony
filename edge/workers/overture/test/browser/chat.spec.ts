@@ -125,8 +125,10 @@ function serve(route: Route) {
 
 /** A fake Turnstile at Turnstile's URL: renders nothing and passes at once. */
 const FAKE_TURNSTILE = `window.turnstile = { render(el, o) { window.__turnstile = o; return "w"; }, execute() { setTimeout(() => window.__turnstile.callback("token"), 20); }, reset() {} };`;
+/** One that needs the visitor and is left alone: it says so, then runs out of time. The second check passes. */
+const UNSOLVED_TURNSTILE = `let n = 0; window.turnstile = { render(el, o) { window.__turnstile = o; return "w"; }, execute() { n += 1; if (n > 1) return setTimeout(() => window.__turnstile.callback("token"), 20); setTimeout(() => window.__turnstile["before-interactive-callback"](), 20); }, reset() {} };`;
 
-async function open(page: Page) {
+async function open(page: Page, turnstile = FAKE_TURNSTILE) {
   const outside: string[] = [];
   await page.addInitScript(() => {
     const w = window as unknown as { __violations: string[] };
@@ -137,7 +139,7 @@ async function open(page: Page) {
   await page.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.origin === ORIGIN) return serve(route);
-    if (u.href === "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit") return route.fulfill({ status: 200, contentType: "text/javascript", body: FAKE_TURNSTILE });
+    if (u.href === "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit") return route.fulfill({ status: 200, contentType: "text/javascript", body: turnstile });
     outside.push(u.href);
     return route.abort();
   });
@@ -160,8 +162,13 @@ test.describe("given the chat page in Chromium", () => {
     await ask(page, "Who are you?");
     const answer = page.locator("#chat-turns article").nth(1);
     await expect(answer).toHaveAttribute("aria-busy", "true");
+    // From Send to the first text a sighted visitor sees words that say it is working, and nothing that moves (FU-831, D-122).
+    await expect(answer.locator(".working")).toBeVisible();
+    await expect(answer.locator(".working")).toHaveText("Answering...");
+    expect(await answer.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     await expect(answer.locator(".tools")).toHaveText("Looked up Example Owner's profile");
     await expect(answer.locator(".answer")).toHaveText("First paragraph.");
+    await expect(answer.locator(".working")).toHaveCount(0);
     await expect(page.locator("#chat-stop")).toBeVisible();
     await expect(answer).toHaveAttribute("aria-busy", "false");
     await expect(answer.locator(".answer p")).toHaveText(["First paragraph.", "Second, with a link (example.com)."]);
@@ -222,6 +229,41 @@ test.describe("given the chat page in Chromium", () => {
     await expect(answer).toHaveAttribute("aria-busy", "false");
     await expect(page.getByLabel("Your question")).toBeFocused();
     await expect(page.getByLabel("Your question")).toHaveValue("Long?");
+    await expect(page.locator("#chat-alert")).toHaveText("");
+  });
+
+  test("then Send pressed again while an answer streams says why nothing is sent, with the box empty or not, and the note goes with the answer (FU-966)", async ({ page }) => {
+    await open(page);
+    await ask(page, "Long?");
+    await expect(page.locator("#chat-turns .answer")).toHaveText("Once upon a time");
+    const box = page.getByLabel("Your question");
+    // Send emptied the box: the browser's own "required" check stops this one before any submit.
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator("#chat-alert")).toHaveText("Still working on your last question.");
+    await expect(box).toBeFocused();
+    await ask(page, "Next?");
+    await expect(page.locator("#chat-alert")).toHaveText("Still working on your last question. Send this one when it's done.");
+    await expect(box).toHaveValue("Next?");
+    await expect(page.locator("#chat-turns > li")).toHaveCount(1);
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(page.locator("#chat-alert")).toHaveText("");
+    await expect(box).toHaveValue("Next?");
+  });
+
+  test("then a human check that needs the visitor says so, and when it runs out of time the question is back and Send works again (FU-966)", async ({ page }) => {
+    await open(page, UNSOLVED_TURNSTILE);
+    await ask(page, "Who are you?");
+    const working = page.locator("#chat-turns .working");
+    await expect(working).toHaveText("Checking you're human. Complete the check below the question box.");
+    await expect(page.locator("#chat-status")).toHaveText("Checking you're human. Complete the check below the question box.");
+    await expect(page.locator("#chat-stop")).toBeVisible();
+    await page.evaluate(() => (window as unknown as { __turnstile: Record<string, () => void> }).__turnstile["timeout-callback"]?.());
+    await expect(page.locator("#chat-alert")).toHaveText("The check that you're human ran out of time. Press Send to try again.");
+    await expect(page.locator("#chat-turns > li")).toHaveCount(0);
+    await expect(page.locator("#chat-stop")).toBeHidden();
+    await expect(page.getByLabel("Your question")).toHaveValue("Who are you?");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator("#chat-turns .answer")).toContainText("First paragraph.");
     await expect(page.locator("#chat-alert")).toHaveText("");
   });
 

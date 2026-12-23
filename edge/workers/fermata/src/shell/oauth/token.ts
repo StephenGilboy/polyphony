@@ -2,23 +2,27 @@
 // RFC 7009 revocation; Fermata reads what the request proves before the
 // library acts, and afterwards writes the end entry that proof allows
 // (drift 8). The library's response goes back unchanged. A refresh token a
-// rotation retired that comes back ends its Grant (FU-725, D-357).
-import { MAX_TOKEN_REQUEST_BYTES, type RefreshIds, grantNamed, retiredByRefresh } from "../../domain/oauth/index.ts";
+// rotation retired that comes back ends its Grant (FU-725, D-357). A store
+// that fails anywhere in a refresh answers try again, and no token goes out
+// (FU-944).
+import { MAX_TOKEN_REQUEST_BYTES, type RefreshIds, type Retired, grantNamed, retiredByRefresh } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, refreshTokenRetired, retireRefreshToken } from "../storage/index.ts";
 import { writeEnd } from "./ends.ts";
 import { type FermataLog, logFermata, logOAuthError } from "./log.ts";
+import { tryAgain } from "./respond.ts";
 import { buildServer, type Env } from "./server.ts";
+import { clientOf } from "./token_client.ts";
 
 type KvLike = { get(key: string, opts: { type: "json" }): Promise<unknown> };
 
 /** The request's body, read from a clone up to MAX_TOKEN_REQUEST_BYTES; "too_large" past it (declared or streamed). */
-async function boundedText(request: Request): Promise<string | "too_large" | null> {
+async function boundedBody(request: Request): Promise<Uint8Array<ArrayBuffer> | "too_large" | null> {
   const declared = request.headers.get("content-length");
   if (declared !== null && !(Number(declared) <= MAX_TOKEN_REQUEST_BYTES)) return "too_large";
-  if (request.body === null) return "";
+  if (request.body === null) return new Uint8Array();
   const reader = request.clone().body?.getReader();
-  if (reader === undefined) return "";
+  if (reader === undefined) return new Uint8Array();
   const parts: Uint8Array[] = [];
   let size = 0;
   try {
@@ -41,33 +45,31 @@ async function boundedText(request: Request): Promise<string | "too_large" | nul
     all.set(p, at);
     at += p.byteLength;
   }
-  return new TextDecoder().decode(all);
+  return all;
 }
 
-function form(request: Request, text: string | null): URLSearchParams | null {
-  if (text === null || !/^application\/x-www-form-urlencoded/i.test(request.headers.get("content-type") ?? "")) return null;
+/**
+ * The request's fields, or null when the library would read none. They come from the runtime's own form parser over
+ * the same bytes and content type the library gives it (FU-944), so both see the same names and values: another
+ * parser may take a field's name, or the bytes before the first one, differently.
+ */
+async function form(request: Request, body: Uint8Array<ArrayBuffer> | null): Promise<FormData | null> {
+  const type = request.headers.get("content-type") ?? "";
+  if (body === null || !/^\s*application\/x-www-form-urlencoded\s*(?:;|$)/i.test(type)) return null;
   try {
-    return new URLSearchParams(text);
+    return await new Response(body, { headers: { "content-type": type } }).formData();
   } catch {
     return null;
   }
 }
 
-const TOO_LARGE = '{"error":"invalid_request","error_description":"The request is too large."}';
-
-/** The client a token request names: Basic auth's user, else the form's client_id. */
-function clientOf(request: Request, body: URLSearchParams): string | null {
-  const auth = request.headers.get("authorization");
-  if (auth !== null && /^Basic /i.test(auth)) {
-    try {
-      const user = atob(auth.slice(6)).split(":")[0];
-      return user === undefined ? null : decodeURIComponent(user);
-    } catch {
-      return null;
-    }
-  }
-  return body.get("client_id");
+/** A field sent exactly once, or null: the library refuses a request that repeats one of these. */
+function only(body: FormData | null, name: string): string | null {
+  const values = body?.getAll(name) ?? [];
+  return values.length === 1 && typeof values[0] === "string" ? values[0] : null;
 }
+
+const TOO_LARGE = '{"error":"invalid_request","error_description":"The request is too large."}';
 
 async function sha256hex(s: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
@@ -75,10 +77,9 @@ async function sha256hex(s: string): Promise<string> {
 }
 
 /** Whether a revocation holds its Grant's current or previous refresh token, for the Grant's own client. */
-async function revocationProof(env: Env, body: URLSearchParams, clientId: string | null): Promise<boolean> {
-  const token = body.get("token");
+async function revocationProof(env: Env, token: string, clientId: string | null): Promise<boolean> {
   const named = grantNamed(token);
-  if (token === null || named === null || clientId === null) return false;
+  if (named === null || clientId === null) return false;
   try {
     const rec = (await (env["OAUTH_KV"] as KvLike).get(`grant:${named.subjectId}:${named.grantId}`, { type: "json" })) as Record<string, unknown> | null;
     if (rec === null || typeof rec !== "object" || rec["clientId"] !== clientId) return false;
@@ -91,34 +92,44 @@ async function revocationProof(env: Env, body: URLSearchParams, clientId: string
 
 type GrantRecord = { readonly clientId: unknown; readonly ids: RefreshIds };
 
-/** The Grant record a refresh request's token names, read before the library acts; null when there is none or it can't be read. */
-async function grantRecord(env: Env, subjectId: string, grantId: string): Promise<GrantRecord | null> {
+/** The Grant record a refresh request's token names, read before the library acts: null when there is none, "failed" when it can't be read. */
+async function grantRecord(env: Env, subjectId: string, grantId: string): Promise<GrantRecord | null | "failed"> {
   try {
     const rec = (await (env["OAUTH_KV"] as KvLike).get(`grant:${subjectId}:${grantId}`, { type: "json" })) as Record<string, unknown> | null;
     if (rec === null || typeof rec !== "object") return null;
     const id = (v: unknown) => (typeof v === "string" ? v : null);
     return { clientId: rec["clientId"], ids: { current: id(rec["refreshTokenId"]), previous: id(rec["previousRefreshTokenId"]) } };
   } catch {
-    return null;
+    return "failed";
   }
 }
 
 /**
- * A refresh_token grant (FU-725, D-357). After new tokens: the id that left
- * the record is retired. After the library's refresh_token_mismatch: a token
+ * Records ids as retired from a Grant; false when one can't be shown to be
+ * recorded. A write whose answer is lost may have been made, so a failed one
+ * is looked up, never sent again (D-245).
+ */
+async function retire(log: FermataLog, db: D1Database, grantId: string, ids: readonly string[]): Promise<boolean> {
+  for (const id of ids) {
+    if ((await retireRefreshToken(db, grantId, id)).ok) continue;
+    logFermata(log, "refresh_retire_failed");
+    const found = await refreshTokenRetired(db, grantId, id);
+    if (!found.ok || !found.value) return false;
+  }
+  return true;
+}
+
+/**
+ * A refresh the library refused (FU-725, D-357). After its refresh_token_mismatch: a token
  * retired from this Grant, presented by the Grant's own client, is reuse, so
  * the Grant's end entry is written first (D-255), then the library revokes it. A forged token, another
  * client's request or a failed read proves nothing and ends nothing.
  */
-async function afterRefresh(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, a: { refreshToken: string; clientId: string | null; before: GrantRecord | null; status: number; reasons: readonly (string | undefined)[] }): Promise<void> {
+async function afterRefused(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, a: { refreshToken: string; clientId: string | null; before: GrantRecord | null; reasons: readonly (string | undefined)[] }): Promise<void> {
   const named = grantNamed(a.refreshToken);
   if (named === null || a.before === null) return;
-  const presented = await sha256hex(a.refreshToken);
-  if (a.status === 200) {
-    for (const retired of retiredByRefresh(a.before.ids, presented)) if (!(await retireRefreshToken(db, named.grantId, retired)).ok) logFermata(log, "refresh_retire_failed");
-    return;
-  }
   if (!a.reasons.includes("refresh_token_mismatch") || a.clientId === null || a.before.clientId !== a.clientId) return;
+  const presented = await sha256hex(a.refreshToken);
   const hit = await refreshTokenRetired(db, named.grantId, presented);
   if (!hit.ok) {
     logFermata(log, "refresh_reuse_check_failed");
@@ -143,7 +154,7 @@ async function spentGrace(log: FermataLog, db: D1Database, revoke: (grantId: str
   const hit = await refreshTokenRetired(db, named.grantId, presented);
   if (!hit.ok) {
     logFermata(log, "refresh_reuse_check_failed");
-    return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    return tryAgain();
   }
   if (!hit.value) return null;
   if (a.clientId !== null && a.before.clientId === a.clientId) await endReused(log, db, revoke, named);
@@ -166,31 +177,56 @@ async function endReused(log: FermataLog, db: D1Database, revoke: (grantId: stri
 
 export async function token(request: Request, env: Env, ctx: ExecutionContext, f: Fermata): Promise<Response> {
   const reasons: string[] = [];
-  const server = buildServer(f, (e) => {
-    reasons.push(e.internal?.reason);
-    logOAuthError(f.log, e);
-  });
-  if (server === null) return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const text = await boundedText(request);
-  if (text === "too_large") return new Response(TOO_LARGE, { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const body = form(request, text);
   const db = env["DB"] as D1Database;
-  const grantType = body?.get("grant_type") ?? null;
-  const revocation = body !== null && grantType === null && body.get("token") !== null;
-  const proof = revocation && body !== null ? await revocationProof(env, body, clientOf(request, body)) : false;
-  const refreshToken = body !== null && grantType === "refresh_token" ? body.get("refresh_token") : null;
+  // What this refresh replaces, once the Grant's record has said so. The library asks for it to be recorded when it
+  // has checked the client and the token and is about to rotate: a request it refuses spends nothing, and a token
+  // whose place in the record isn't known, or a Grant other than the one read here, rotates nothing.
+  let replaced: { readonly grantId: string; readonly retired: Retired } | null = null;
+  const server = buildServer(
+    f,
+    (e) => {
+      reasons.push(e.internal?.reason);
+      logOAuthError(f.log, e);
+    },
+    async (grantId) => replaced !== null && replaced.grantId === grantId && (await retire(f.log, db, replaced.grantId, replaced.retired.first)),
+  );
+  if (server === null) return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const bytes = await boundedBody(request);
+  if (bytes === "too_large") return new Response(TOO_LARGE, { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const body = await form(request, bytes);
+  const grantType = only(body, "grant_type");
+  const clientId = body === null ? null : clientOf(request, body);
+  // A revocation, as the library knows one: a token, and no grant type or an empty one.
+  const revoked = grantType === null || grantType === "" ? only(body, "token") : null;
+  const proof = revoked !== null && (await revocationProof(env, revoked, clientId));
+  const refreshToken = grantType === "refresh_token" ? only(body, "refresh_token") : null;
   const refreshNamed = grantNamed(refreshToken);
   const before = refreshNamed === null ? null : await grantRecord(env, refreshNamed.subjectId, refreshNamed.grantId);
+  if (before === "failed") {
+    logFermata(f.log, "refresh_grant_read_failed");
+    return tryAgain();
+  }
   const revokeGrant = (grantId: string, subjectId: string) => server.getOAuthApi(env).revokeGrant(grantId, subjectId);
-  if (refreshToken !== null && body !== null) {
-    const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId: clientOf(request, body), before });
+  if (refreshToken !== null) {
+    const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId, before });
     if (refused !== null) return refused;
+    if (refreshNamed !== null && before !== null) {
+      const retired = retiredByRefresh(before.ids, await sha256hex(refreshToken));
+      if (retired !== null) replaced = { grantId: refreshNamed.grantId, retired };
+    }
   }
 
-  const response = await server.fetch(request, env, ctx);
+  let response: Response;
+  try {
+    response = await server.fetch(request, env, ctx);
+  } catch {
+    // A store the library reads or writes failed. A refresh token it had already rotated is good for one more try.
+    logFermata(f.log, "token_request_failed");
+    return tryAgain();
+  }
 
-  if (body !== null && grantType === "authorization_code") {
-    const named = grantNamed(body.get("code"));
+  if (grantType === "authorization_code") {
+    const named = grantNamed(only(body, "code"));
     if (named !== null && reasons.includes("code_replayed")) await writeEnd(f.log, db, named.grantId, "code_replayed");
     if (named !== null && reasons.includes("client_mismatch")) {
       // A genuine code (its hash matched) presented by another client: the code is out, so its Grant goes.
@@ -202,11 +238,13 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
       }
     }
   }
-  if (refreshToken !== null && body !== null) {
-    await afterRefresh(f.log, db, revokeGrant, { refreshToken, clientId: clientOf(request, body), before, status: response.status, reasons });
+  if (refreshToken !== null) {
+    if (response.status !== 200) await afterRefused(f.log, db, revokeGrant, { refreshToken, clientId, before, reasons });
+    // New tokens go out only once what they replace is recorded as spent.
+    else if (replaced === null || !(await retire(f.log, db, replaced.grantId, replaced.retired.last))) return tryAgain();
   }
-  if (revocation && proof && response.status === 200) {
-    const named = grantNamed(body?.get("token"));
+  if (proof && response.status === 200) {
+    const named = grantNamed(revoked);
     if (named !== null) await writeEnd(f.log, db, named.grantId, "refresh_revoked");
   }
   return response;

@@ -312,6 +312,7 @@ function parseBlocks(text, places) {
  *   append(...nodes: (object | string)[]): void,
  *   replaceChildren(...nodes: (object | string)[]): void,
  *   setAttribute(name: string, value: string): void,
+ *   remove(): void,
  *   textContent: string | null,
  * }} BuiltElement
  */
@@ -518,21 +519,24 @@ export const REFILL_MS = 50;
  * then set again a moment later, so a reader hears it again.
  * @param {{ textContent: string | null }} region
  * @param {Clock} clock
- * @returns {{ say(text: string): void }}
+ * @returns {{ say(text: string): void, clear(): void }}
  */
 export function announcer(region, clock) {
   let last = -Infinity;
   /** @type {string[]} */
   const queued = [];
   let waiting = false;
+  /** Counts clears, so a refill that was on its way when the region was cleared stays away. */
+  let clears = 0;
   const next = () => {
     waiting = false;
     const text = queued.shift();
     if (text === undefined) return;
     if (region.textContent === text) {
       region.textContent = "";
+      const at = clears;
       clock.setTimeout(() => {
-        region.textContent = text;
+        if (at === clears) region.textContent = text;
       }, REFILL_MS);
     } else region.textContent = text;
     last = clock.now();
@@ -551,6 +555,12 @@ export function announcer(region, clock) {
         waiting = true;
         clock.setTimeout(next, wait);
       }
+    },
+    /** Takes back what is said and what waits: a refused turn leaves no "Answering" for someone reading on. */
+    clear() {
+      clears++;
+      queued.length = 0;
+      region.textContent = "";
     },
   };
 }
@@ -604,6 +614,7 @@ export function paragraphs() {
  *   addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void,
  *   append(...nodes: (object | string)[]): void,
  *   replaceChildren(...nodes: (object | string)[]): void,
+ *   remove(): void,
  *   focus(): void,
  *   scrollIntoView?(options: { block: string, inline: string }): void,
  *   querySelectorAll(selectors: string): Iterable<PageElement>,
@@ -635,6 +646,17 @@ export function paragraphs() {
  * }} PageWindow
  */
 
+/** What the answer's place says while the human check runs, before the visitor's part of it (if any) shows. */
+const CHECKING = "Checking you're human";
+/** What it says once the check needs the visitor: the widget shows between the question box and Send. */
+const CHECK_NEEDED = "Checking you're human. Complete the check below the question box.";
+/** An unsolved check ran out of time (D-123: say what happened, keep what was typed). */
+const CHECK_TIMED_OUT = "The check that you're human ran out of time. Press Send to try again.";
+/** Send, pressed while the last question is still being checked or answered. */
+const WAITING = "Still working on your last question.";
+const WAITING_TYPED = `${WAITING} Send this one when it's done.`;
+/** A check that passes sooner than this is never spoken: "Answering" is then the first thing heard (D-122). */
+const CHECK_SPOKEN_MS = 1000;
 /** How long the first Send waits for Turnstile's script to load. */
 const TURNSTILE_WAIT_MS = 10_000;
 /** The most history entries the service takes (OVT-0005's HISTORY_ENTRIES_MAX). */
@@ -714,10 +736,21 @@ export function start(doc, win, clock) {
   const history = [];
   let session = false;
   let busy = false;
+  /** The turns kept in the conversation. */
+  let answers = 0;
   /** @type {string | null} */
   let widget = null;
-  /** @type {((token: string | null) => void) | null} */
+  /** @typedef {{ token: string } | { failed: "check" | "timeout" }} Checked */
+  /** @type {((checked: Checked) => void) | null} */
   let pending = null;
+  /** Ends the wait for the human check, if one is on. @param {Checked} checked */
+  const settle = (checked) => {
+    const p = pending;
+    pending = null;
+    p?.(checked);
+  };
+  /** Says that the check now needs the visitor. @type {(() => void) | null} */
+  let needed = null;
   /** @type {{ signal: unknown, abort(): void } | null} */
   let controller = null;
 
@@ -741,26 +774,23 @@ export function start(doc, win, clock) {
   stop.addEventListener("click", () => {
     stopping = controller !== null;
     controller?.abort();
+    settle({ failed: "check" });
   });
 
   /** @returns {Promise<Turnstile | null>} */
   const turnstileReady = async () => {
-    for (let waited = 0; !win.turnstile && waited < TURNSTILE_WAIT_MS; waited += 100) await new Promise((r) => clock.setTimeout(() => r(undefined), 100));
+    for (let waited = 0; !win.turnstile && !stopping && waited < TURNSTILE_WAIT_MS; waited += 100) await new Promise((r) => clock.setTimeout(() => r(undefined), 100));
     return win.turnstile ?? null;
   };
 
-  /** A fresh Turnstile token, or null when the check didn't pass. @returns {Promise<string | null>} */
-  const token = async () => {
+  /** A fresh Turnstile token, or why there is none. @returns {Promise<Checked>} */
+  const check = async () => {
     const ts = await turnstileReady();
-    if (!ts) return null;
+    if (!ts || stopping) return { failed: "check" };
+    /** @type {Promise<Checked>} */
     const answer = new Promise((resolve) => {
       pending = resolve;
     });
-    const settle = (/** @type {string | null} */ t) => {
-      const p = pending;
-      pending = null;
-      p?.(t);
-    };
     if (widget === null) {
       widget = ts.render(box, {
         sitekey,
@@ -768,18 +798,20 @@ export function start(doc, win, clock) {
         action: "chat",
         execution: "execute",
         appearance: "interaction-only",
-        callback: (/** @type {string} */ t) => settle(t),
-        "error-callback": () => settle(null),
-        "expired-callback": () => settle(null),
+        callback: (/** @type {string} */ t) => settle({ token: t }),
+        "error-callback": () => settle({ failed: "check" }),
+        "expired-callback": () => settle({ failed: "check" }),
         // A browser Turnstile doesn't support: say so (the human refusal points to connecting an agent) rather than wait forever.
-        "unsupported-callback": () => settle(null),
-        // No "timeout-callback": Turnstile resets the widget itself for another try, and the pending answer still settles.
+        "unsupported-callback": () => settle({ failed: "check" }),
+        "before-interactive-callback": () => needed?.(),
+        // An unsolved check gives up after about two minutes and, rendered to run on execute, never runs again by itself (seen with the real widget, 2026-12-23): without this the page would wait for good. The reset below clears it for the next Send.
+        "timeout-callback": () => settle({ failed: "timeout" }),
       });
     }
     ts.execute(widget);
-    const t = /** @type {string | null} */ (await answer);
+    const checked = await answer;
     ts.reset(widget);
-    return t;
+    return checked;
   };
 
   /** The service's refusal from a response that isn't ok. */
@@ -792,17 +824,43 @@ export function start(doc, win, clock) {
   const post = (/** @type {string} */ url, /** @type {unknown} */ body, /** @type {unknown} */ signal) =>
     win.fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", ...(signal ? { signal } : {}) });
 
-  /** @returns {Promise<boolean>} */
-  const openSession = async () => {
-    const t = await token();
-    if (t === null) {
-      refuse(refusals.human);
+  /**
+   * Checks you're human and opens a session, saying so in the answer's place.
+   * @param {Shown["working"]} working
+   * @param {unknown} signal
+   * @returns {Promise<boolean>}
+   */
+  const openSession = async (working, signal) => {
+    let spoken = false;
+    let over = false;
+    /** @param {string} text */
+    const say = (text) => {
+      spoken = true;
+      voice.say(text);
+    };
+    needed = () => {
+      working.textContent = CHECK_NEEDED;
+      say(CHECK_NEEDED);
+    };
+    clock.setTimeout(() => {
+      if (!spoken && !over) say(CHECKING);
+    }, CHECK_SPOKEN_MS);
+    try {
+      const checked = await check();
+      if (stopping) return false;
+      if ("failed" in checked) {
+        refuse(checked.failed === "timeout" ? CHECK_TIMED_OUT : refusals.human);
+        return false;
+      }
+      working.textContent = `${CHECKING}...`;
+      const res = await post("/chat/session", { turnstile: checked.token }, signal);
+      if (res.ok) return (session = true);
+      refuse((await refusalOf(res)).message);
       return false;
+    } finally {
+      over = true;
+      needed = null;
     }
-    const res = await post("/chat/session", { turnstile: t }, null);
-    if (res.ok) return (session = true);
-    refuse((await refusalOf(res)).message);
-    return false;
   };
 
   /** @param {string} text @param {"h3"} tag */
@@ -812,17 +870,15 @@ export function start(doc, win, clock) {
     return h;
   };
 
-  /** @param {string} model @param {string} label @param {string} message */
-  const turn = async (model, label, message) => {
-    controller = new win.AbortController();
-    stopping = false;
-    const res = await post("/chat/turn", { model, message, history: sendable(history, historyTurns, historyChars) }, controller.signal);
-    if (!res.ok || res.body === null) {
-      const r = res.ok ? { code: "failed", message: refusals.failed } : await refusalOf(res);
-      if (r.code === "session") session = false;
-      refuse(r.message);
-      return;
-    }
+  /**
+   * The turn as it shows from Send: the question, and an answer that says in
+   * words (D-122 bans anything that moves) what the page is doing until its
+   * first text, an error or Stop: checking you're human, then answering
+   * (FU-831, FU-966).
+   * @param {string} label
+   * @param {string} message
+   */
+  const show = (label, message) => {
     const li = doc.createElement("li");
     const asked = doc.createElement("article");
     const said = doc.createElement("p");
@@ -832,14 +888,39 @@ export function start(doc, win, clock) {
     answered.setAttribute("aria-busy", "true");
     const tools = doc.createElement("p");
     tools.setAttribute("class", "tools");
+    const working = doc.createElement("p");
+    working.setAttribute("class", "working");
+    working.textContent = `${CHECKING}...`;
     const answer = doc.createElement("div");
     answer.setAttribute("class", "answer");
-    answered.append(heading(`Answer from ${label}`, "h3"), tools, answer);
+    answered.append(heading(`Answer from ${label}`, "h3"), tools, working, answer);
     li.append(asked, answered);
     turns.append(li);
     empty.hidden = true;
     question.value = "";
-    stop.hidden = false;
+    return { li, answered, tools, working, answer };
+  };
+
+  /** @typedef {ReturnType<typeof show>} Shown */
+
+  /** Ends an answer's place with a line of the page's own. @param {Shown["answered"]} answered @param {string} text */
+  const note = (answered, text) => {
+    const p = doc.createElement("p");
+    p.textContent = text;
+    answered.append(p);
+  };
+
+  /**
+   * One turn: "complete"; "partial" when it ended early but had begun (or was
+   * stopped), so it stays in the conversation; "refused" when nothing began.
+   * @param {string} model
+   * @param {string} message
+   * @param {Shown} shown
+   * @param {unknown} signal
+   * @returns {Promise<"complete" | "partial" | "refused">}
+   */
+  const turn = async (model, message, { answered, tools, working, answer }, signal) => {
+    working.textContent = "Answering...";
     voice.say("Answering");
     const paras = paragraphs();
     /** @type {string[]} */
@@ -848,8 +929,17 @@ export function start(doc, win, clock) {
     /** @type {Block[]} */
     let blocks = [];
     let ended = false;
-    let complete = false;
+    /** @type {"complete" | "partial" | "refused"} */
+    let outcome = "refused";
     try {
+      const res = await post("/chat/turn", { model, message, history: sendable(history, historyTurns, historyChars) }, signal);
+      if (!res.ok || res.body === null) {
+        const r = res.ok ? { code: "failed", message: refusals.failed } : await refusalOf(res);
+        if (r.code === "session") session = false;
+        refuse(r.message);
+        return outcome;
+      }
+      outcome = "partial";
       for await (const e of readEvents(res.body)) {
         if (e.kind === "tool") {
           const phrase = phraseOf(e.tool);
@@ -858,6 +948,7 @@ export function start(doc, win, clock) {
           voice.say(phrase);
         } else if (e.kind === "text") {
           text += e.text;
+          working.remove();
           blocks = parseAnswer(text, places);
           answer.replaceChildren(build(doc, blocks));
           for (const p of paras.update(blocks)) voice.say(p);
@@ -867,35 +958,48 @@ export function start(doc, win, clock) {
           history.push({ role: "user", content: message }, { role: "assistant", content: text });
           history.splice(0, Math.max(0, history.length - HISTORY_MAX));
           ended = true;
-          complete = true;
+          outcome = "complete";
         } else {
           if (e.code === "session") session = false;
+          if (text === "") voice.clear();
           refuse(e.message ?? refusals.failed);
           ended = true;
         }
       }
     } catch {
       if (!ended && stopping) {
-        const note = doc.createElement("p");
-        note.textContent = "Stopped.";
-        answered.append(note);
+        note(answered, "Stopped.");
         voice.say("Stopped");
-      } else if (!ended) refuse(refusals.failed);
+        outcome = "partial";
+      } else if (!ended) {
+        if (text === "") voice.clear();
+        refuse(refusals.failed);
+      }
     } finally {
+      working.remove();
       answered.setAttribute("aria-busy", "false");
-      if (doc.activeElement === stop) question.focus();
-      stop.hidden = true;
-      controller = null;
-      // A question that wasn't answered stays, so it can be sent again.
-      if (!complete && question.value === "") question.value = message;
     }
+    return outcome;
   };
+
+  /** Send, pressed while a question is under way: say why nothing is sent. What was typed stays in the box. */
+  const wait = () => refuse(question.value.trim() === "" ? WAITING : WAITING_TYPED);
+
+  // Send emptied the box, so pressing it again fails the box's own "required"
+  // check and no submit comes: say why here too, in place of the browser's
+  // "fill out this field".
+  question.addEventListener("invalid", (event) => {
+    if (!busy) return;
+    event.preventDefault();
+    question.focus();
+    wait();
+  });
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     // Sending keeps focus in the question box, even when Send was pressed (acceptance 10).
     question.focus();
-    if (busy) return;
+    if (busy) return wait();
     const message = question.value;
     const model = select.value;
     const label = models.find((m) => m.id === model)?.label;
@@ -905,12 +1009,40 @@ export function start(doc, win, clock) {
     if (message.trim() === "") return;
     if (n > messageChars) return refuse(refusals.too_long);
     busy = true;
+    const running = new win.AbortController();
+    controller = running;
+    stopping = false;
+    stop.hidden = false;
     void (async () => {
+      const shown = show(label, message);
+      /** @type {"complete" | "partial" | "refused"} */
+      let outcome = "refused";
       try {
-        if (session || (await openSession())) await turn(model, label, message);
+        if (session || (await openSession(shown.working, running.signal))) outcome = await turn(model, message, shown, running.signal);
       } catch {
-        refuse(refusals.failed);
+        if (!stopping) refuse(refusals.failed);
       } finally {
+        // The wait is over; a refusal said since then stays.
+        if (alert.textContent === WAITING || alert.textContent === WAITING_TYPED) alert.textContent = "";
+        if (doc.activeElement === stop) question.focus();
+        stop.hidden = true;
+        controller = null;
+        if (outcome === "refused") {
+          voice.clear();
+          if (stopping) voice.say("Stopped");
+          if (question.value === "" || question.value === message) {
+            shown.li.remove();
+            empty.hidden = answers > 0;
+          } else {
+            // Something else is in the box by now: the question stays on the page, or its words would be lost (D-123).
+            shown.working.remove();
+            shown.answered.setAttribute("aria-busy", "false");
+            note(shown.answered, stopping ? "Stopped." : "Not answered.");
+            answers++;
+          }
+        } else answers++;
+        // A question that wasn't answered stays, so it can be sent again.
+        if (outcome !== "complete" && question.value === "") question.value = message;
         busy = false;
       }
     })();

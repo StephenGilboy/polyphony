@@ -2,7 +2,8 @@
 // and the apply check refuses deletes and replaces unless named.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarizePlan, refusedDestroys, formatSummary, changedAttributes } from "../../../infra/lib/plan-summary.mjs";
+import { WAITING_OUTPUTS, summarizePlan, refusedDestroys, formatSummary, changedAttributes } from "../../../infra/lib/plan-summary.mjs";
+import { declaredQueueUse } from "../../../infra/lib/queue-use.mjs";
 
 const SENTINEL = "sentinel-value-7f3a";
 const rc = (address, actions, mode = "managed") => ({ address, mode, change: { actions, before: { secret: SENTINEL }, after: { secret: SENTINEL } } });
@@ -68,19 +69,21 @@ test("given an import that also deletes, the apply check refuses it unless named
 
 // The command line, as infra-apply.sh calls it.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const CLI = fileURLToPath(new URL("../../../infra/lib/plan-summary.mjs", import.meta.url));
-const applyCheck = (plan, ...args) => {
+const ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
+const run = (plan, ...args) => {
   const dir = mkdtempSync(join(tmpdir(), "plan-summary-"));
   try {
     writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
-    const r = spawnSync(process.execPath, [CLI, join(dir, "plan.json"), "--apply-check", ...args], { encoding: "utf8" });
+    const r = spawnSync(process.execPath, [CLI, join(dir, "plan.json"), ...args], { encoding: "utf8" });
     return { code: r.status, out: r.stdout + r.stderr };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
+const applyCheck = (plan, ...args) => run(plan, "--apply-check", ...args);
 
 test("given an import that also replaces, --apply-check refuses it, and allows it when named with --allow-destroy", () => {
   const addr = 'cloudflare_r2_bucket.state["shared"]';
@@ -215,4 +218,129 @@ test("given a drift entry without a type, the type comes from its address", () =
   const { type, ...noType } = driftOf('module.storage.cloudflare_d1_database.this["fermata"]', "cloudflare_d1_database", { file_size: 1 }, { file_size: 2 });
   assert.equal(type, "cloudflare_d1_database");
   assert.equal(summarizePlan({ resource_drift: [noType] }).ignoredDrift.length, 1);
+});
+
+// FU-912: a queue's producers and consumers come from the Workers' own
+// deploys (wrangler), so a binding this repo declares is no drift, and any
+// other one is.
+const QUEUE = 'module.storage.cloudflare_queue.this["fugue"]';
+const DECLARED = { "polyphony-fugue-staging": { producers: ["polyphony-motif-fugue-staging"], consumers: [] } };
+const queueState = (o = {}) => ({ queue_name: "polyphony-fugue-staging", producers: null, consumers: null, producers_total_count: 0, consumers_total_count: 0, modified_on: "a", ...o });
+const bound = (o = {}) => queueState({ producers: [{ type: "worker", script: "polyphony-motif-fugue-staging" }], consumers: [], producers_total_count: 1, ...o });
+const queuePlan = (after, before = queueState()) => summarizePlan({ resource_drift: [driftOf(QUEUE, "cloudflare_queue", before, after)] }, { queueUse: DECLARED });
+
+test("given a queue whose only news is the producer the repo's own Worker binds, the drift is ignored", () => {
+  const s = queuePlan(bound());
+  assert.deepEqual(s.drift, []);
+  assert.deepEqual(formatSummary(s), [`  ignored drift: ${QUEUE} (declared in edge/workers: consumers, producers, producers_total_count)`]);
+});
+
+test("security: given a queue with a producer or consumer the repo doesn't declare, it is drift", () => {
+  const other = "someone-elses-worker";
+  for (const [why, after] of [
+    ["another producer", bound({ producers: [{ type: "worker", script: "polyphony-motif-fugue-staging" }, { type: "worker", script: other }], producers_total_count: 2 })],
+    ["a producer that isn't a Worker", bound({ producers: [{ type: "r2_bucket", bucket_name: "b" }] })],
+    ["a consumer", bound({ consumers: [{ type: "worker", script: other }], consumers_total_count: 1 })],
+    ["a pull consumer", bound({ consumers: [{ type: "http_pull" }], consumers_total_count: 1 })],
+    ["a count with more than the list shows", bound({ consumers_total_count: 1 })],
+    ["a queue no config names", bound({ queue_name: "polyphony-other-staging" })],
+  ]) {
+    const s = queuePlan(after);
+    assert.equal(s.drift.length, 1, why);
+    assert.ok(!formatSummary(s).join("\n").includes(other), "no value is printed");
+  }
+});
+
+test("security: given a declared producer beside a setting changed by hand, or no declarations to judge by, the queue is drift", () => {
+  assert.equal(queuePlan(bound({ settings: { delivery_paused: true } })).drift.length, 1);
+  assert.equal(summarizePlan({ resource_drift: [driftOf(QUEUE, "cloudflare_queue", queueState(), bound())] }).drift.length, 1);
+});
+
+test("security: given a queue losing the producer the repo declares, it is drift", () => {
+  assert.equal(queuePlan(queueState({ producers: [] }), bound()).drift.length, 1);
+});
+
+test("given this repository's Worker configs, each queue's producers and consumers are read per environment", () => {
+  const use = declaredQueueUse(ROOT);
+  assert.deepEqual(use["polyphony-fugue-staging"], { producers: ["polyphony-motif-fugue-staging"], consumers: [] });
+  assert.deepEqual(use["polyphony-fugue-production"], { producers: ["polyphony-motif-fugue-production"], consumers: [] });
+});
+
+// FU-912, FU-612: production and shared change only after the Owner's
+// approval, so main may be ahead of them. That is a deploy waiting, not drift.
+const held = { prior_state: { values: { root_module: { child_modules: [{ resources: [{ mode: "managed", address: "a.b" }] }] } } } };
+const create = (address) => ({ address, mode: "managed", change: { actions: ["create"], before: null, after: {} } });
+
+test("given a root behind the approval with changes merged but not deployed, the drift check passes and names them as waiting", () => {
+  const r = run({ ...held, resource_changes: [create("a.new")], output_changes: { storage: { actions: ["update"] } } }, "--tofu-exit", "2", "--drift", "--behind-approval");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /create: a\.new/);
+  assert.match(r.out, /no drift: .*2 planned change\(s\) not applied: a\.new, output\.storage/);
+  assert.ok(!/account matches the repo/.test(r.out), r.out);
+});
+
+test("security: given a resource changed or deleted by hand behind the approval, the drift check fails naming it, even beside waiting changes", () => {
+  const gone = { address: "a.gone", mode: "managed", change: { actions: ["delete"], before: { x: 1 }, after: null } };
+  const edited = { address: "a.edited", mode: "managed", change: { actions: ["update"], before: { on: true }, after: { on: false } } };
+  for (const d of [gone, edited]) {
+    const r = run({ ...held, resource_changes: [create("a.new"), create(d.address)], resource_drift: [d] }, "--tofu-exit", "2", "--drift", "--behind-approval");
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, new RegExp(`drift: .*${d.address.replace(".", "\\.")}`));
+  }
+});
+
+test("security: given a root behind the approval whose state holds nothing, every planned change still fails, since a lost state looks the same", () => {
+  for (const prior of [{}, { prior_state: { values: { root_module: { resources: [{ mode: "data", address: "data.a.b" }] } } } }]) {
+    const r = run({ ...prior, resource_changes: [create("a.new")] }, "--tofu-exit", "2", "--drift", "--behind-approval");
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /state holds no resource/);
+  }
+});
+
+test("security: given a waiting change on staging, or changes the summary can't name behind the approval, the drift check still fails", () => {
+  assert.equal(run({ ...held, resource_changes: [create("a.new")] }, "--tofu-exit", "2", "--drift").code, 1);
+  assert.equal(run({ ...held }, "--tofu-exit", "2", "--drift", "--behind-approval").code, 1);
+});
+
+// OpenTofu lists a data source's change nowhere but in the outputs it feeds,
+// so an output that reads the account must not pass as a waiting merge.
+test("security: given an output that reads the account changed, behind the approval the drift check fails naming it, alone and beside waiting changes", () => {
+  const config = { configuration: { root_module: { outputs: { zone_facts: {}, storage: {}, brand_new: {} } } } };
+  for (const name of ["zone_facts", "zone_id", "brand_new"]) for (const action of ["update", "create", "delete"]) {
+    const output_changes = { [name]: { actions: [action] }, storage: { actions: ["update"] } };
+    if (name === "zone_id") config.configuration.root_module.outputs.zone_id = {};
+    for (const resource_changes of [[], [create("a.new")]]) {
+      const r = run({ ...held, ...config, resource_changes, output_changes }, "--tofu-exit", "2", "--drift", "--behind-approval");
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, new RegExp(`^drift: .*output\\.${name}$`, "m"));
+    }
+  }
+});
+
+test("given an output removed from the code, it waits like any merge; with no configuration to tell, it fails", () => {
+  const plan = { ...held, output_changes: { old_keys: { actions: ["delete"] } } };
+  const args = ["--tofu-exit", "2", "--drift", "--behind-approval"];
+  assert.equal(run({ ...plan, configuration: { root_module: { outputs: {} } } }, ...args).code, 0);
+  assert.equal(run(plan, ...args).code, 1);
+});
+
+test("security: given the roots behind the approval, only the zone facts read the account, and nothing that may wait uses them", () => {
+  const read = (p) => readFileSync(join(ROOT, p), "utf8");
+  for (const root of ["production", "shared"]) {
+    const text = readdirSync(join(ROOT, "infra/roots", root)).filter((f) => f.endsWith(".tf")).map((f) => read(`infra/roots/${root}/${f}`)).join("\n");
+    assert.doesNotMatch(text, /^\s*data\s+"/m, `${root} reads no data source of its own`);
+    const modules = [...text.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([a-z-]+)"/g)].map((m) => m[1]);
+    const reading = modules.filter((m) => /^\s*data\s+"/m.test(read(`infra/modules/${m}/main.tf`)));
+    assert.deepEqual(reading, root === "production" ? ["zone-facts"] : [], `${root}: a module that reads the account needs a decision here`);
+    const users = text.split(/^(?=(?:output|module|resource|locals|variable)\b)/m).filter((b) => /module\.zone_facts\b/.test(b)).map((b) => /^output "(\w+)"/.exec(b)?.[1]);
+    for (const u of users) assert.ok(u && !WAITING_OUTPUTS.includes(u), `${u} reads the account`);
+  }
+});
+
+test("security: given a declared consumer already on the queue whose settings changed, it is drift", () => {
+  const use = { "polyphony-fugue-staging": { producers: [], consumers: ["w"] } };
+  const at = (max_retries) => queueState({ consumers: [{ type: "worker", script_name: "w", settings: { max_retries } }], consumers_total_count: 1 });
+  const s = (before, after) => summarizePlan({ resource_drift: [driftOf(QUEUE, "cloudflare_queue", before, after)] }, { queueUse: use });
+  assert.equal(s(queueState(), at(3)).drift.length, 0);
+  assert.equal(s(at(3), at(9)).drift.length, 1);
 });

@@ -168,6 +168,21 @@ describe("given the polite status region's voice (the announcer, D-122)", () => 
     expect(r.said).toEqual(["Used a tool", "", "Used a tool"]);
   });
 
+  it("then clearing it takes back what was said, what waits and a refill on its way, and it can speak again (FU-831)", () => {
+    const clock = fakeClock();
+    const r = region();
+    const voice = announcer(r, clock);
+    voice.say("Used a tool");
+    voice.say("Used a tool");
+    clock.advance(ANNOUNCE_MS);
+    voice.say("Waiting");
+    voice.clear();
+    clock.advance(ANNOUNCE_MS * 3);
+    expect(r.said).toEqual(["Used a tool", "", ""]);
+    voice.say("Answering");
+    expect(r.said.at(-1)).toBe("Answering");
+  });
+
   it("then after a quiet second the next thing is said at once", () => {
     const clock = fakeClock();
     const r = region();
@@ -247,8 +262,13 @@ class El {
     for (const f of this.listeners.get(type) ?? []) f({ preventDefault: () => void (prevented = true) });
     return prevented;
   }
+  parent: El | null = null;
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+  }
   append(...nodes: (El | string)[]) {
     for (const n of nodes) {
+      if (n instanceof El) n.parent = this;
       if (n instanceof El && n.tag === "#fragment") this.children.push(...n.children);
       else this.children.push(n);
     }
@@ -351,7 +371,8 @@ function streamed() {
 }
 type Reply = { kind: "ok" } | { kind: "refuse"; status: number; error: string; message: string } | { kind: "stream"; s: ReturnType<typeof streamed> };
 
-type Check = "pass" | "fail" | "unsupported" | "none";
+/** `waits`: the check does nothing by itself; the test fires the widget's callbacks. */
+type Check = "pass" | "fail" | "unsupported" | "none" | "waits";
 function fakeWindow(replies: Reply[], turnstile: Check = "pass") {
   const calls: Call[] = [];
   const ts = { renders: [] as Record<string, unknown>[], executes: 0, resets: 0 };
@@ -378,6 +399,7 @@ function fakeWindow(replies: Reply[], turnstile: Check = "pass") {
       execute() {
         ts.executes += 1;
         const o = ts.renders[0] ?? {};
+        if (turnstile === "waits") return;
         // An unsupported browser fails once; the next check passes (a visitor who switched browsers, or a fake that recovers).
         const outcome = turnstile === "unsupported" && ts.executes > 1 ? "pass" : turnstile;
         queueMicrotask(() =>
@@ -701,12 +723,247 @@ describe("given the chat page with JavaScript on (the controller)", () => {
     expect(t.q.value).toBe("Long answer?");
   });
 
-  it("then a second Send while an answer streams does nothing", async () => {
+  it("then from Send the question and a still line saying what the page is doing show, first the human check, then \"Answering...\", as the status region says it (FU-831, FU-966)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
+    t.q.value = "Hello?";
+    t.page.el("chat-form").fire("submit");
+    // Nothing has been awaited: no check has passed and nothing was fetched.
+    expect(t.calls).toEqual([]);
+    const [asked, answered] = t.page.el("chat-turns").all("article");
+    expect(asked?.text).toBe("You askedHello?");
+    expect(answered?.text).toBe("Answer from Model OneChecking you're human...");
+    expect(t.page.el("chat-empty").hidden).toBe(true);
+    expect(t.page.el("chat-stop").hidden).toBe(false);
+    // A check that passes at once is never spoken: "Answering" is the first thing heard (D-122).
+    expect(t.said).toEqual([]);
+    await settle();
+    expect(answered?.text).toBe("Answer from Model OneAnswering...");
+    expect(t.said).toEqual(["Answering"]);
+    // A Tool line joins it; the first text replaces it.
+    s.send("tool", { tool: "tonic.profile" });
+    await settle();
+    expect(answered?.text).toBe("Answer from Model OneLooked up the profileAnswering...");
+    s.send("text", { text: "Hi." });
+    await settle();
+    expect(answered?.text).toBe("Answer from Model OneLooked up the profileHi.");
+    s.send("done", {});
+    s.close();
+    await settle();
+    t.clock.advance(ANNOUNCE_MS * 5);
+    expect(t.said.filter((x) => x === "Answering")).toHaveLength(1);
+  });
+
+  it.each([
+    ["the human check fails", [] as Reply[], "fail" as Check, REFUSALS.human],
+    ["the service refuses the turn", [{ kind: "ok" }, { kind: "refuse", status: 429, error: "limited", message: "Wait a minute." }] as Reply[], "pass" as Check, "Wait a minute."],
+    ["the network fails", [{ kind: "ok" }] as Reply[], "pass" as Check, REFUSALS.failed],
+  ])("then when %s nothing is left saying it is answering, and the question is back in the box (FU-831)", async (_when, replies, check, message) => {
+    const t = setup(replies, check);
+    await t.send("Hello?");
+    expect(t.page.el("chat-turns").children).toEqual([]);
+    expect(t.page.el("chat-empty").hidden).toBe(false);
+    expect(t.page.el("chat-stop").hidden).toBe(true);
+    expect(t.alert.textContent).toBe(message);
+    expect(t.page.el("chat-status").textContent).toBe("");
+    expect(t.q.value).toBe("Hello?");
+  });
+
+  it("then a refusal after an answered question leaves that answer in place, and neither the refused question nor what was typed meanwhile is lost (FU-831, FU-966)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }, { kind: "refuse", status: 429, error: "limited", message: "Wait a minute." }]);
+    await t.send("One?");
+    s.send("text", { text: "First." });
+    s.send("done", {});
+    s.close();
+    await settle();
+    t.q.value = "Two?";
+    t.page.el("chat-form").fire("submit");
+    t.q.value = "Three?";
+    await settle();
+    const [first, refused] = t.page.el("chat-turns").all("li");
+    expect(first?.text).toContain("First.");
+    expect(refused?.text).toBe("You askedTwo?Answer from Model OneNot answered.");
+    expect(refused?.all("article")[1]?.getAttribute("aria-busy")).toBe("false");
+    expect(t.page.el("chat-empty").hidden).toBe(true);
+    expect(t.q.value).toBe("Three?");
+  });
+
+  it("then an error or Stop before any text takes the \"Answering...\" line away (FU-831)", async () => {
+    const s1 = streamed();
+    const s2 = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s: s1 }, { kind: "stream", s: s2 }]);
+    await t.send("One?");
+    s1.send("error", { error: "failed", message: "Something went wrong." });
+    s1.close();
+    await settle();
+    expect(t.page.el("chat-status").textContent).toBe("");
+    await t.send("Two?");
+    t.page.el("chat-stop").fire("click");
+    await settle();
+    const answers = t.page.el("chat-turns").all("article").filter((_, i) => i % 2 === 1);
+    expect(answers.map((a) => a.text)).toEqual(["Answer from Model One", "Answer from Model OneStopped."]);
+  });
+
+  it("then a second Send while an answer streams sends nothing, says why, and keeps the words; the note goes when the answer is done (FU-966)", async () => {
     const s = streamed();
     const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
     await t.send("One?");
     await t.send("Two?");
     expect(t.calls).toHaveLength(2);
+    expect(t.alert.textContent).toBe("Still working on your last question. Send this one when it's done.");
+    expect(t.q.value).toBe("Two?");
+    expect(t.page.focused).toBe(t.q);
+    s.send("text", { text: "First." });
+    s.send("done", {});
+    s.close();
+    await settle();
+    expect(t.alert.textContent).toBe("");
+    expect(t.q.value).toBe("Two?");
+  });
+
+  it("then a refusal that ends the answer replaces the note about waiting, and stays (FU-966)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
+    await t.send("One?");
+    await t.send("Two?");
+    s.send("error", { error: "cap", message: "This model's daily limit is used up." });
+    s.close();
+    await settle();
+    expect(t.alert.textContent).toBe("This model's daily limit is used up.");
+  });
+
+  it("then pressing Send again with the box already emptied says the page is still working, not that the box is required; with nothing under way the browser's own words show (FU-966)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
+    // The browser fires "invalid" on the empty required box, and no submit.
+    expect(t.q.fire("invalid")).toBe(false);
+    expect(t.alert.textContent).toBeFalsy();
+    await t.send("One?");
+    t.page.focused = new El("button", t.page);
+    expect(t.q.fire("invalid")).toBe(true);
+    expect(t.alert.textContent).toBe("Still working on your last question.");
+    expect(t.page.focused).toBe(t.q);
+    s.send("done", {});
+    s.close();
+    await settle();
+    expect(t.alert.textContent).toBe("");
+    expect(t.q.fire("invalid")).toBe(false);
+  });
+
+  it("then a connection that breaks after the stream began and before any text leaves nothing saying it is answering (FU-966)", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }]);
+    await t.send("One?");
+    s.send("tool", { tool: "tonic.profile" });
+    await settle();
+    expect(t.page.el("chat-status").textContent).toBe("Answering");
+    s.fail(new TypeError("network error"));
+    await settle();
+    t.clock.advance(ANNOUNCE_MS * 3);
+    expect(t.page.el("chat-status").textContent).toBe("");
+    expect(t.page.el("chat-turns").all("article")[1]?.text).toBe("Answer from Model OneLooked up the profile");
+    expect(t.alert.textContent).toBe(REFUSALS.failed);
+    expect(t.q.value).toBe("One?");
+  });
+});
+
+describe("given a human check that doesn't pass by itself (FU-966)", () => {
+  /** Fires one of the widget's callbacks, as Turnstile would. */
+  const fire = async (t: ReturnType<typeof setup>, name: string, ...args: unknown[]) => {
+    const callback = t.ts.renders[0]?.[name] as ((...a: unknown[]) => void) | undefined;
+    if (!callback) throw new Error(`the widget has no ${name}`);
+    callback(...args);
+    await settle();
+  };
+  const CHECKING = "Checking you're human";
+  const NEEDED = "Checking you're human. Complete the check below the question box.";
+
+  it("then a slow check is spoken after a second, and \"Answering\" is said once it passes", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }], "waits");
+    await t.send("Hi?");
+    t.clock.advance(999);
+    expect(t.said).toEqual([]);
+    t.clock.advance(1);
+    expect(t.said).toEqual([CHECKING]);
+    t.clock.advance(ANNOUNCE_MS);
+    await fire(t, "callback", "token");
+    expect(t.said).toEqual([CHECKING, "Answering"]);
+    expect(t.page.el("chat-turns").all("article")[1]?.text).toBe("Answer from Model OneAnswering...");
+    t.clock.advance(ANNOUNCE_MS * 3);
+    expect(t.said).toEqual([CHECKING, "Answering"]);
+  });
+
+  it("then a check that needs the visitor says so and where it is, on the page and aloud, once", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }], "waits");
+    await t.send("Hi?");
+    await fire(t, "before-interactive-callback");
+    expect(t.page.el("chat-turns").all("article")[1]?.text).toBe(`Answer from Model One${NEEDED}`);
+    t.clock.advance(ANNOUNCE_MS * 3);
+    expect(t.said).toEqual([NEEDED]);
+    await fire(t, "callback", "token");
+    expect(t.calls.map((c) => c.url)).toEqual(["/chat/session", "/chat/turn"]);
+    expect(t.said).toEqual([NEEDED, "Answering"]);
+  });
+
+  it("then an unsolved check that runs out of time says so, keeps the question, and the next Send checks again", async () => {
+    const s = streamed();
+    const t = setup([{ kind: "ok" }, { kind: "stream", s }], "waits");
+    await t.send("Hi?");
+    await fire(t, "before-interactive-callback");
+    await fire(t, "timeout-callback");
+    expect(t.alert.textContent).toBe("The check that you're human ran out of time. Press Send to try again.");
+    expect(t.page.el("chat-status").textContent).toBe("");
+    expect(t.page.el("chat-turns").children).toEqual([]);
+    expect(t.page.el("chat-stop").hidden).toBe(true);
+    expect(t.q.value).toBe("Hi?");
+    expect(t.ts.resets).toBe(1);
+    expect(t.calls).toEqual([]);
+    // A late word from the old check changes nothing.
+    await fire(t, "callback", "late");
+    await fire(t, "before-interactive-callback");
+    expect(t.calls).toEqual([]);
+    expect(t.page.el("chat-status").textContent).toBe("");
+    await t.send(t.q.value);
+    expect(t.alert.textContent).toBe("");
+    expect(t.ts.executes).toBe(2);
+    await fire(t, "callback", "token");
+    expect(t.calls.map((c) => c.url)).toEqual(["/chat/session", "/chat/turn"]);
+    expect(t.calls[0]?.body).toEqual({ turnstile: "token" });
+  });
+
+  it("then Stop ends the check without an alert, gives the question back, and the next Send checks again", async () => {
+    const t = setup([], "waits");
+    await t.send("Hi?");
+    t.page.el("chat-stop").focus();
+    t.page.el("chat-stop").fire("click");
+    await settle();
+    t.clock.advance(ANNOUNCE_MS * 3);
+    expect(t.said.at(-1)).toBe("Stopped");
+    expect(t.said).not.toContain(CHECKING);
+    expect(t.alert.textContent).toBe("");
+    expect(t.page.el("chat-turns").children).toEqual([]);
+    expect(t.page.el("chat-stop").hidden).toBe(true);
+    expect(t.page.focused).toBe(t.q);
+    expect(t.q.value).toBe("Hi?");
+    expect(t.calls).toEqual([]);
+    await t.send(t.q.value);
+    expect(t.ts.executes).toBe(2);
+  });
+
+  it("then Send pressed again during the check says why it waits, and a question typed meanwhile and the one being checked are both kept when the check runs out", async () => {
+    const t = setup([], "waits");
+    await t.send("One?");
+    await t.send("Two?");
+    expect(t.alert.textContent).toBe("Still working on your last question. Send this one when it's done.");
+    expect(t.ts.executes).toBe(1);
+    await fire(t, "timeout-callback");
+    expect(t.alert.textContent).toBe("The check that you're human ran out of time. Press Send to try again.");
+    expect(t.q.value).toBe("Two?");
+    expect(t.page.el("chat-turns").text).toBe("You askedOne?Answer from Model OneNot answered.");
+    expect(t.page.el("chat-empty").hidden).toBe(true);
   });
 });
 

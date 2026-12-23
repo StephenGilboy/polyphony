@@ -42,10 +42,13 @@ pub const MAX_SHELF_NAME_CHARS: usize = 40;
 /// An Evidence link, in bytes.
 pub const MAX_URL_BYTES: usize = 2_048;
 
-/// Themes in the Owner's vocabulary (config).
+/// Starting Themes, and security Themes, in config.
 pub const MAX_VOCABULARY: usize = 64;
 /// One Theme's name.
 pub const MAX_THEME_CHARS: usize = 40;
+/// The most words in a Theme the config doesn't name (D-401), so a Theme
+/// can't be a list of search words.
+pub const MAX_NEW_THEME_WORDS: usize = 3;
 /// The most Themes in use one call takes (D-401): the Worker's query stops
 /// there, most used first. Past it a rarely used Theme is left off the list.
 pub const MAX_USED_THEMES: usize = 512;
@@ -68,8 +71,9 @@ pub const MAX_PRIVATE_TERM_CHARS: usize = 80;
 pub const MAX_LICENCE_CHARS: usize = 200;
 /// The longest search, in characters: a Lesson's title.
 pub const MAX_SEARCH_CHARS: usize = MAX_TITLE_CHARS;
-/// The most words one search holds.
-pub const MAX_SEARCH_WORDS: usize = 8;
+/// The most words a search for close matches uses (FU-894): the first ones
+/// that tell Lessons apart. Later ones are left out, not refused.
+pub const MAX_CLOSE_WORDS: usize = 8;
 /// The longest Shelf expiry, in days.
 pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
 /// The highest `max_open_proposals` a config may set (D-345: the number

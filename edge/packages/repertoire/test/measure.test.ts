@@ -13,6 +13,10 @@ function stats(times: number[]): string {
   return `median=${median.toFixed(3)}ms mean=${mean.toFixed(3)}ms`;
 }
 
+// A guard against a hang, not a budget: Vitest's default ran out on a machine
+// busy with every other package's tests (FU-874).
+const LIMIT_MS = 60_000;
+
 describe("1,000 calls each", () => {
   it("of lessons and of propose all answer", () => {
     const read: number[] = [];
@@ -26,5 +30,5 @@ describe("1,000 calls each", () => {
       write.push(performance.now() - t);
     }
     console.log(`TIMING lessons ${stats(read)}; propose ${stats(write)}`);
-  });
+  }, LIMIT_MS);
 });

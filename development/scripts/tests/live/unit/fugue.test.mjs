@@ -43,7 +43,7 @@ test("given the honest world before any publish, every Fugue check passes: lates
   assert.equal(r.code, 0, r.text);
   for (const id of IDS) assert.ok(ok(r.text, id), `${id}: ${r.text}`);
   assert.match(line(r.text, "fugue.latest"), /no items and no cursor/);
-  assert.match(line(r.text, "fugue.responses"), /no staging Post published/);
+  assert.match(line(r.text, "fugue.responses"), / - WARNING: no staging Post published/);
 });
 
 test("given a published Post with a Poll, the round trip sends, lists, withdraws a Response, then reacts and votes, leaving no Response", async () => {
@@ -62,7 +62,7 @@ test("given an index whose newest page holds only unpublished entries (published
   assert.equal(r.code, 0, r.text);
   for (const id of IDS) assert.ok(ok(r.text, id), `${id}: ${r.text}`);
   assert.match(line(r.text, "fugue.latest"), /no items, with a cursor/);
-  assert.match(line(r.text, "fugue.responses"), /no staging Post published/);
+  assert.match(line(r.text, "fugue.responses"), / - WARNING: no staging Post published/);
 });
 
 test("given a published Post without a Poll, no Vote is sent", async () => {
@@ -76,7 +76,7 @@ test("given a published Post without a Poll, no Vote is sent", async () => {
 test("given no staging home Page, fugue.page by the Slot home passes on Fugue's not-found answer; given one, on the Page placed home", async () => {
   const none = await run(world());
   assert.ok(ok(none.text, "fugue.page"), none.text);
-  assert.match(line(none.text, "fugue.page"), /no staging home Page/);
+  assert.match(line(none.text, "fugue.page"), / - WARNING: no staging home Page/);
   const home = await run(world({ fugueHome: true }));
   assert.equal(home.code, 0, home.text);
   assert.match(line(home.text, "fugue.page"), /the home Page: 2 Block\(s\), placed home$/);
