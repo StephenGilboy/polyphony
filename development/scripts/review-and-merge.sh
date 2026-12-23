@@ -22,6 +22,8 @@
 set -euo pipefail
 
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=development/scripts/lib/merge_tree.sh
+source "$SCRIPTS/lib/merge_tree.sh"
 
 refuse() {
     echo "refused: $*" >&2
@@ -130,13 +132,13 @@ if ((fix)); then
     # What the jobs holding secrets run (lib/merge_reach.py), on main's tree
     # and the head's: a fix PR may change none of it, even a file a story PR
     # brought into reach that FIX_ALLOWED_EXCEPT doesn't name yet. The trees
-    # are read as data (git archive); nothing in them runs.
+    # are read as data (lib/merge_tree.sh); nothing in them runs.
     : >"$facts/reached"
     : >"$facts/reach-problems"
     for tree in "$base_tip" "$head_sha"; do
         tdir="$work/tree-${tree:0:12}"
-        mkdir -p "$tdir"
-        git archive "$tree" | tar -x -C "$tdir" || refuse "cannot read the tree of ${tree:0:7}"
+        rm -rf "$tdir"
+        write_tree "$tree" "$tdir" || refuse "cannot read the tree of ${tree:0:7}"
         out="$("${PY[@]}" "$SCRIPTS/lib/merge_reach.py" reached "$tdir")" && rc=0 || rc=$?
         ((rc <= 1)) || refuse "the reach of the jobs that hold secrets could not be read at ${tree:0:7}"
         grep -v '^problem: ' <<<"$out" >>"$facts/reached" || true

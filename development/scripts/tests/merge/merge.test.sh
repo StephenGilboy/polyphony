@@ -1292,7 +1292,7 @@ fugue-core = { path = "../fugue-core" }'
     put crates/fugue-wasm/src/lib.rs 'pub fn w() {}'
     put crates/fugue-core/src/lib.rs 'pub fn c() {}'
     put crates/fugue-core/tests/t.rs '#[test] fn t() {}'
-    given "a live check reaching a file that imports Fugue's WASM glue, in a tree with no edge-wasm build (as review-and-merge.sh's git archive trees are)"
+    given "a live check reaching a file that imports Fugue's WASM glue, in a tree with no edge-wasm build (as the trees review-and-merge.sh writes are)"
     [[ ! -e edge/packages/fugue/wasm ]] || fail "the scenario's tree must have no WASM build"
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
     then_ "the walk passes, and the glue counts as the src/ of crates/fugue-wasm and its path dependency, not their tests"
