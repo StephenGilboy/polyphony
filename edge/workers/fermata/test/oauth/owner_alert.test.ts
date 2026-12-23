@@ -84,11 +84,12 @@ describe("given no Owner alert in the last 24 hours, when a Pending owner grant 
     const [m] = f.mail.sent;
     expect(m?.to).toBe(OWNER_EMAIL);
     expect(m?.from).toBe(TEST_SENDER);
-    expect(m?.text).toContain('calls itself "Totally Your Laptop"');
+    expect(m?.subject).toContain("(staging)");
+    expect(m?.text).toContain('App: "Totally Your Laptop" (the name it gave itself, not checked)');
     expect(m?.text).toContain(new URL(TEST_REDIRECT_URI).host);
     expect(m?.text).toContain("fugue:write");
     expect(m?.text).toContain("Firefox");
-    expect(m?.text).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/);
+    expect(m?.text).toMatch(/When: \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} UTC/);
     const [w] = await windows();
     expect(w?.lines).toEqual([]);
     expect(w?.sent).toBe(0);
@@ -277,7 +278,7 @@ describe("security: given an Owner alert, when it is sent", () => {
 
 describe("the alert's parts", () => {
   const facts: AlertFacts = { kind: "held", at: 1_797_000_000, client: "Laptop", host: "app.example.test", scopes: "fugue:write", country: "NZ", browser: "Safari" };
-  const mail = (f: Partial<AlertFacts>, to = OWNER_EMAIL) => ownerAlertMail({ to, from: TEST_SENDER, siteName: "Example Site", facts: { ...facts, ...f } });
+  const mail = (f: Partial<AlertFacts>, to = OWNER_EMAIL) => ownerAlertMail({ to, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts: { ...facts, ...f } });
 
   it("names the browser's family only, never its version", () => {
     expect(browserFamily(FIREFOX)).toBe("Firefox");
@@ -321,9 +322,128 @@ describe("the alert's parts", () => {
     expect(mail({ ...grants, kind: "locked" })).toBeNull();
     const line = JSON.parse(digestLine({ ...facts, ...grants, kind: "locked" }));
     expect(line).toEqual({ kind: "locked", at: 1_797_000_000, client: "", host: "", scopes: "", place: "grants" });
-    const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", lines: [line, { ...line, place: "elsewhere" }] });
+    const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", now: line.at + 60, lines: [line, { ...line, place: "elsewhere" }] });
     expect(digest?.text).toContain("A code was posted on your connections page during the lockout");
     expect(digest?.text).not.toContain("The app calls itself");
     expect(digest?.text).toContain("1 more could not be read.");
+  });
+});
+
+describe("FU-979: what the held alert and the digest say", () => {
+  // 22 December 2026 at 15:38:24 UTC.
+  const AT = 1_797_953_904;
+  const HOUR = 60 * 60;
+  const facts: AlertFacts = { kind: "held", at: AT, client: "Laptop", host: "localhost:57202", scopes: "fugue:read fugue:write", country: "NZ", browser: "Safari" };
+  const base = { to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging" as const };
+  const alert = (over: Partial<Parameters<typeof ownerAlertMail>[0]> = {}) => ownerAlertMail({ ...base, facts, ...over });
+  const entry = (over: Partial<AlertFacts> = {}): unknown => JSON.parse(digestLine({ ...facts, ...over }));
+  const grants = { client: "", host: "", scopes: "", place: "grants" as const };
+  const digest = (lines: readonly unknown[], over: Partial<Parameters<typeof ownerDigestMail>[0]> = {}) => ownerDigestMail({ ...base, now: AT + 25 * HOUR, lines, ...over });
+
+  it("the alert for a waiting sign-in reads as the Owner approved it", () => {
+    expect(alert()).toEqual({
+      to: OWNER_EMAIL,
+      from: TEST_SENDER,
+      subject: "An app is waiting for your code on Example Site (staging)",
+      text: `An app is asking for your private access on staging and is waiting for a code from your authenticator.
+
+  When: 22 December 2026 at 15:38 UTC
+  App: "Laptop" (the name it gave itself, not checked)
+  Returns to: localhost:57202 (an app on the computer that was signing in)
+  Asked for: fugue:read fugue:write
+  From: Safari, country NZ
+
+If you are connecting an app right now, this is you. Enter the code on the page in your browser.
+
+If it isn't you, don't enter a code. The app gets no access without one. Typing your email address is not enough to get this far: someone opened the sign-in link we emailed you and pressed Approve, so they can probably read your email. Change your email password and sign out its other devices.
+
+Any more sign-ins like this in the next day will come in one summary, not separate emails.
+`,
+    });
+  });
+
+  it("the digest of one waiting sign-in reads as the Owner approved it", () => {
+    expect(digest([entry()])).toEqual({
+      to: OWNER_EMAIL,
+      from: TEST_SENDER,
+      subject: "Owner sign-ins on Example Site (staging): daily summary",
+      text: `This is a daily summary for staging. Everything in it has already happened.
+
+An app got as far as asking for your authenticator code
+  When: 22 December 2026 at 15:38 UTC, about 25 hours before this email
+  App: "Laptop" (the name it gave itself, not checked)
+  Returns to: localhost:57202 (an app on the computer that was signing in)
+  Asked for: fugue:read fugue:write
+
+If you were connecting an app around then, this was you. There is nothing to do.
+
+If it wasn't you: typing your email address is not enough to get this far. Someone opened the sign-in link we emailed you and pressed Approve, so they can probably read your email. Change your email password and sign out its other devices. Then check your connections page on staging (/oauth/grants) for apps you don't recognise.
+
+This step alone gave the app no access. It also needed a code from your authenticator or a backup code.
+`,
+    });
+  });
+
+  it("both name production when they come from production", () => {
+    const a = alert({ environment: "production" });
+    const d = digest([entry()], { environment: "production" });
+    for (const m of [a, d]) {
+      expect(m?.subject).toContain("Example Site (production)");
+      expect(m?.text).toContain("production");
+      expect(m?.text).not.toContain("staging");
+    }
+  });
+
+  it("only a host on the same computer is called one, and never a look-alike", () => {
+    for (const host of ["localhost", "localhost:1", "127.0.0.1:8080", "[::1]:9"]) expect(alert({ facts: { ...facts, host } })?.text).toContain(`Returns to: ${host} (an app on the computer`);
+    for (const host of ["claude.ai", "localhost.example.test", "127.0.0.1.example.test", "notlocalhost:1", ""]) expect(alert({ facts: { ...facts, host } })?.text).not.toContain("an app on the computer");
+  });
+
+  it("the digest says how long before the email each thing happened, and nothing when the clock can't tell", () => {
+    const at = (secs: number) => digest([entry()], { now: AT + secs })?.text;
+    expect(at(59 * 60)).toContain("UTC, less than an hour before this email");
+    expect(at(HOUR)).toContain("UTC, about 1 hour before this email");
+    expect(at(24 * HOUR + 39 * 60)).toContain("UTC, about 25 hours before this email");
+    expect(at(72 * HOUR)).toContain("UTC, about 3 days before this email");
+    expect(at(-1)).toContain("When: 22 December 2026 at 15:38 UTC\n");
+  });
+
+  it("security: a digest that lists a used code never says that no access was given", () => {
+    for (const kind of ["backup_used", "backup_set_made", "totp_enrolled"] as const) {
+      const text = digest([entry(), entry({ ...grants, kind })])?.text;
+      expect(text).toContain("A right code was used, so access may have been given.");
+      expect(text).not.toContain("no access");
+      expect(text).not.toContain("None of the steps listed here");
+    }
+    expect(digest([entry({ ...grants, kind: "backup_used" })])?.text).toContain("make a new set of backup codes at once");
+    expect(digest([entry({ ...grants, kind: "totp_enrolled" })])?.text).toContain("authenticator reset");
+  });
+
+  it("security: a digest that lists wrong codes says someone was trying codes and that those steps alone gave no access", () => {
+    for (const kind of ["denied", "locked", "backup_spent_reuse"] as const) {
+      const text = digest([entry(), entry({ kind })])?.text;
+      expect(text).toContain("None of the steps listed here gives access on its own.");
+      expect(text).not.toContain("access may have been given");
+      expect(text).toContain("they can probably read your email");
+    }
+    expect(digest([entry({ kind: "denied" })])?.text).toContain("They were also trying codes.");
+    expect(digest([entry({ kind: "backup_spent_reuse" })])?.text).toContain("one of your used backup codes");
+  });
+
+  it("security: a digest with entries it can't show makes no promise about them", () => {
+    for (const lines of [[entry(), { kind: "more", count: 3 }], [entry(), { kind: "unknown" }]]) {
+      const text = digest(lines)?.text;
+      expect(text).toContain("None of the steps listed here gives access on its own.");
+      expect(text).not.toContain("this was you. There is nothing to do.");
+    }
+    const none = digest([{ kind: "unknown" }])?.text;
+    expect(none).toContain("1 more could not be read.");
+    expect(none).not.toContain("None of the steps listed here");
+  });
+
+  it("several waiting sign-ins and nothing else are described together", () => {
+    const text = digest([entry(), entry({ at: AT + HOUR })])?.text;
+    expect(text).toContain("If you were connecting apps at those times, this was you. There is nothing to do.");
+    expect(text).toContain("These steps alone gave no app access.");
   });
 });
