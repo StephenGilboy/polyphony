@@ -52,6 +52,23 @@ describe("given a visitor or an agent on /", () => {
   });
 });
 
+describe("given a browser tab showing one of Overture's pages (FU-927)", () => {
+  it.each(["/", "/privacy", "/terms", "/chat"])("then %s names its favicon, the file it names is served, and the page's CSP lets the browser load it from this site only", async (path) => {
+    const r = await get(path);
+    const icons = [...(await r.text()).matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(icons).toEqual(["/connect/assets/favicon.svg"]);
+    for (const icon of icons) expect((await get(icon)).status, icon).toBe(200);
+    expect(r.headers.get("content-security-policy")).toContain("img-src 'self';");
+  });
+
+  it("security: then the SVG icon holds shapes only: no script, no style, no event handler and no reference to anything else", async () => {
+    const svg = await (await get("/connect/assets/favicon.svg")).text();
+    expect([...new Set([...svg.matchAll(/<([^\s/>]+)/g)].map((m) => m[1]))].sort()).toEqual(["path", "svg"]);
+    expect([...new Set([...svg.matchAll(/\s([\w:-]+)=/g)].map((m) => m[1]))].sort()).toEqual(["d", "fill", "shape-rendering", "viewBox", "xmlns"]);
+    expect(svg.replace('xmlns="http://www.w3.org/2000/svg"', "")).not.toMatch(/url\(|https?:|data:/);
+  });
+});
+
 describe("given PAGES, which switches composed pages on (OVT-0010)", () => {
   it("then absent, empty or malformed, / and its twin answer the same bytes and headers, and only a malformed one is logged, once, without its value", async () => {
     const answers = async (env: Record<string, unknown>) =>
@@ -82,7 +99,7 @@ describe("given SITE_NUMBERS, which the deploy fills (OVT-0011)", () => {
 
 describe("given the stable asset paths (acceptance 10; D-87, D-261)", () => {
   it("then each is served from the assets binding, its bytes hashing to the manifest, with its type and the security headers", async () => {
-    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/ };
+    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/, svg: /^image\/svg\+xml$/ };
     for (const name of ASSET_NAMES) {
       const r = await get(`/connect/assets/${name}`);
       expect(r.status, name).toBe(200);
