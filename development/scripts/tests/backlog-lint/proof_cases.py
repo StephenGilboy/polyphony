@@ -25,8 +25,8 @@ MJS = "development/scripts/tests/demo/unit/demo.test.mjs"
 RUST = "crates/demo/src/limits.rs"
 LIVE = "development/live/demo/index.mjs"
 WRANGLER = "edge/workers/demo/wrangler.jsonc"
-ROOT_TF = "infra/roots/production/main.tf"
-MODULE_TF = "infra/modules/rate-limit/main.tf"
+ROOT_TF = "infra/roots/demo/main.tf"
+MODULE_TF = "infra/modules/demo-limit/main.tf"
 
 TITLE = "given a token past its time, then it is refused"
 
@@ -327,7 +327,7 @@ terraform {
 }
 
 module "rate_limit" {
-  source = "../../modules/rate-limit"
+  source = "../../modules/demo-limit"
   note   = "a } in a string, ${join("}", ["{"])}"
   path   = "/mcp"
 }
@@ -355,7 +355,7 @@ module "rate_limit" {
     def test_given_a_module_line_then_a_root_must_prove_it_uses_the_module(self) -> None:
         rule = entry(config=MODULE_TF, block='resource "ruleset" "limit"', line='action = "block"')
         files = {MODULE_TF: 'resource "ruleset" "limit" {\n  action = "block"\n}\n', ROOT_TF: self.TF}
-        used = entry(config=ROOT_TF, block='module "rate_limit"', line='source = "../../modules/rate-limit"')
+        used = entry(config=ROOT_TF, block='module "rate_limit"', line='source = "../../modules/demo-limit"')
         self.finds({**files, PROOFS: rule}, "B1", MODULE_TF, "module")
         self.finds({**files, PROOFS: rule + used.replace("[[B1]]", "[[B2]]"), MODEL: model("B1", "B2")}, "B1", MODULE_TF, "module")
         self.clean({**files, PROOFS: rule + used, MODEL: model("B1")})
@@ -418,9 +418,9 @@ module "rate_limit" {
     # ---------------------------------------------------------- the real files
 
     def test_given_the_merge_scripts_then_they_still_load_the_lint(self) -> None:
-        for script in ("changed-scope.py", "build-merge-message.py"):
-            with self.subTest(script):
-                run = subprocess.run([sys.executable, "-I", str(REPO / "development/scripts" / script), "--help"], capture_output=True, text=True, check=False)
+        for script in (REPO / "development/scripts/changed-scope.py", REPO / "development/scripts/build-merge-message.py"):
+            with self.subTest(script.name):
+                run = subprocess.run([sys.executable, "-I", str(script), "--help"], capture_output=True, text=True, check=False)
                 self.assertNotIn("Traceback", run.stderr)
 
 
