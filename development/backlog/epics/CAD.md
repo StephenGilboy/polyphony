@@ -18,3 +18,5 @@ Written 2026-12-19: CAD-0011 Cadence's page read, Panel reads for Overture under
 Written 2026-12-20: CAD-0012 Cadence passes MCP elicitation through (FU-090's Cadence half): the client capability read, the pass-through and the retried call routed back to the same Motif with fresh claims, after a first HUMAN check that Claude Code completes the round trip. After CAD-0007 and CTR-0010. Repertoire's Approval (REP-0005) needs it first; Antiphon's and Fugue's confirmations (FU-765, FU-771) follow.
 
 Written 2026-12-22: CAD-0013 a write that runs past Cadence's wait finishes, and the client is told to check before trying again. After CAD-0012.
+
+Written 2026-12-23: CAD-0015 the Owner switches a Motif from a page, with a fresh code (FU-065). After CAD-0008, and after FER-0013 and CAD-0014, which are planned in #509.

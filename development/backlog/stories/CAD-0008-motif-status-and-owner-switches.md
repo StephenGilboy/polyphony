@@ -15,9 +15,13 @@ paths:
   - crates/counterpoint/src/policy.rs
   - crates/counterpoint/src/own_tools.rs
   - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/health/view.rs
   - crates/counterpoint/tests/own_tools_*.rs
+  - crates/counterpoint/tests/health_*.rs
+  - crates/counterpoint/tests/schema_export.rs
   - crates/counterpoint/schema/**
   - crates/counterpoint-wasm/src/**
+  - crates/counterpoint-wasm/tests/**
   - edge/packages/counterpoint/**
   - edge/workers/cadence/src/index.ts
   - edge/workers/cadence/src/shell/mcp.ts
@@ -29,6 +33,7 @@ paths:
   - development/scripts/tests/motif-switch/**
   - development/scripts/environments/**
   - development/scripts/tests/environments/**
+  - development/scripts/tests/live/**
   - development/live/**
   - development/threat-model.md
   - GLOSSARY.md
@@ -41,11 +46,12 @@ decisions: [D-61, D-60, D-10, D-24, D-34, D-37, D-38, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:
   - "Cadence's own Tool manifest, for the reserved Motif cadence, is built in code and passes the same Counterpoint checks as any Motif's"
-  - "cadence:read is in the Public scope set and cadence:admin is a Private scope, decided by Counterpoint's grantable-scopes function and nowhere else"
+  - "cadence:read is in the Public scope set and cadence:read_private is a Private scope, decided by Counterpoint's grantable-scopes function and nowhere else"
   - "Given a Visitor's Grant, when cadence.motifs is called, then it lists the state and last change of the Motifs that Grant can see, and nothing else"
   - "Given a Grant that can see no Motif, when cadence.motifs is called, then the answer is an empty list with the one fixed note that says so"
-  - "Given the Owner's Grant with cadence:admin, when cadence.motifs is called, then it also shows reasons, manifest digests and recent transitions for every Motif"
+  - "Given the Owner's Grant with cadence:read_private, when cadence.motifs is called, then it also shows reasons, manifest digests and recent transitions for every Motif"
   - "Given Stephen runs the documented command, when he disables or enables a Motif, then the registry changes through ownerAction as CommandLine, the change is logged, and the command prints the state it read back"
+  - "Given a Disable, when the command ends, then it prints how soon calls stop: normally within the snapshot's fresh time, at worst its maximum age when the registry can't be read, and that a write already running may still finish"
   - "Given an enabled Motif, when the next one-minute probe run accepts it, then it takes calls again"
   - "cadence.motifs is Cadence's only own Tool: there is no Disable Tool and no Enable Tool"
   - "every answer has complete text content, so an agent without MCP Apps gets the same information"
@@ -56,7 +62,7 @@ security:
   - "Given a Tool result or profile text telling the Owner's model to disable or enable a Motif, when the model tries, then no Tool can do it"
   - "Given the command names cadence, an unknown Motif or a look-alike name, when it is run, then it is refused and nothing changes"
   - "Given the registry can't be written, when the command is run, then it reports failure and never claims success; if the answer is lost it says the state is not known"
-  - "Given someone without Stephen's own Cloudflare credentials, when they try the command-line path, then it is unreachable: no public route, no workers.dev, no Worker in the repo binds it, the command refuses to run in CI and no workflow names it"
+  - "Given someone who can't edit Workers in the Cloudflare account, when they try the command-line path, then it is unreachable: no public route, no workers.dev and no Worker in the repo binds it; and the command refuses to run in CI and no workflow names it"
   - "Given the command-line path is used, when it changes a Motif, then the history records how = command line, and during Lockdown it changes the registry without lifting Lockdown"
   - "Given an attacker with a stolen Owner token, when they try to switch Motifs, then nothing they can call does it; and however often the command is run, each change is logged and the history stays bounded"
   - "Given a Motif disabled by the command, when Lockdown is cleared later, then the Motif stays Disabled"
@@ -66,7 +72,7 @@ security:
   - "Given the chat, when it lists or calls Tools, then cadence.motifs is not among them"
 tasks:
   - "Cadence's own manifest and handler in its domain and shell"
-  - "add cadence:read and cadence:admin to Counterpoint's grantable scopes, with CTR-0005's tests"
+  - "add cadence:read and cadence:read_private to Counterpoint's grantable scopes, with CTR-0005's tests"
   - "command-line status, Disable and Enable through Cadence's OwnerSwitch entrypoint, run with Stephen's own Cloudflare login, and a runbook"
 ---
 
@@ -80,4 +86,4 @@ The Owner sees Motif health from his own chat client and can switch a Motif off 
 - `development/runbooks/incidents/flood-on-antiphon-or-fugue.md` is in paths because OPS-0006's runbook check refuses its `(planned: CAD-0008)` marker once this story's PR notes exist; replace the marker with the real runbook. OPS-0004 also edits that page, so this story comes after it.
 
 ## Out of scope
-Disable or Enable from a chat client, and an Owner page for either (FU-065). An Owner email alert when a Motif goes Offline (FU-061).
+Disable or Enable from a chat client. An Owner page for either (CAD-0015). An Owner email alert when a Motif goes Offline (FU-061).
