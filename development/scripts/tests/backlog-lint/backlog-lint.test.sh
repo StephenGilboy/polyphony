@@ -553,6 +553,20 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
     b="$(backlog planround)"
     replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: one"
     expect_finding "$b" "^$PLANS/TST-0001\.md: plan: .*plan_round"
+    given "a plan whose build hasn't started and that doesn't list its PRs, or lists them in a way the merge script can't read"
+    b="$(backlog planprs)"
+    local list
+    for list in "" "prs: PR2" "prs: [PR1to3]" "prs: []" "prs: [PR1, PR1]" "prs: [PR-1]"; do
+        sed -i '/^prs:/d' "$b/$PLANS/TST-0001.md"
+        [[ -z "$list" ]] || replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
+$list"
+        expect_finding "$b" "^$PLANS/TST-0001\.md: plan: prs"
+    done
+    given "a plan with no list whose story has PR notes: it was approved before the list existed"
+    sed -i '/^prs:/d' "$b/$PLANS/TST-0001.md"
+    mkdir -p "$b/development/backlog/pr-notes"
+    printf '# PR notes\n' >"$b/development/backlog/pr-notes/TST-0001.md"
+    expect_clean "$b"
     given "a plan template with no ## heading"
     then_ "it fails naming the template: plans would be checked against nothing"
     b="$(backlog plantemplate)"

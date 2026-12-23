@@ -169,7 +169,7 @@ security_given_an_approve_a_merge_of_main_brought_in_when_it_names_a_late_file_t
 chain_world() {
     new_world "$1"
     put_plan "$GOOD_APPROVE"
-    name_prs "PR 1 adds the core, PR 2 the Tool."
+    name_prs "PR1, PR2"
     put_notes
     replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" ""
     commit_all "plan(TST-0001): the plan"
@@ -1652,13 +1652,13 @@ given_a_chain_pr_that_widens_its_paths_when_a_new_plan_review_approved_it_then_i
     expect_rc 0
 }
 
-# finished_world <world> <plan line>: a chain of two PRs, both landed on main
-# with their own APPROVE; the plan names them and holds <plan line>. The branch
+# finished_world <world> [more PRs]: a chain of two PRs, both landed on main
+# with their own APPROVE; the plan lists them and <more PRs>. The branch
 # adds code and its notes; the caller writes the review.
 finished_world() {
     new_world "$1"
     put_plan "$GOOD_APPROVE"
-    name_prs "PR 1 adds the core, PR 2 the Tool. $2"
+    name_prs "PR1, PR2${2:+, $2}"
     put_notes
     replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)
 ### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)"
@@ -1672,7 +1672,7 @@ finished_world() {
 
 security_given_a_finished_story_when_more_code_comes_with_only_a_code_review_then_it_is_refused() {
     local line
-    finished_world finished "See OTH-0001 PR 3."
+    finished_world finished
     for line in "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" "### Round 2 (PR 2): APPROVE (mid tier, 2026-12-08)" \
         "### Round 2: APPROVE (mid tier, 2026-12-08)" "### Round 1 (PR 2b): APPROVE (mid tier, 2026-12-08)" \
         "### Round 1 (PR 1 + PR 3): APPROVE (mid tier, 2026-12-08)" "### Round 1 (a fix): APPROVE (mid tier, 2026-12-08)"; do
@@ -1684,17 +1684,162 @@ security_given_a_finished_story_when_more_code_comes_with_only_a_code_review_the
         g reset -q --hard HEAD~1
     done
 
-    given "the plan naming a PR 3 only on the branch"
-    replace_in "$PLAN_REL" "PR 2 the Tool." "PR 2 the Tool, PR 3 more."
+    given "the plan listing a PR 3 only on the branch"
+    replace_in "$PLAN_REL" "prs: [PR1, PR2]" "prs: [PR1, PR2, PR3]"
     commit_all "plan(TST-0001): one more PR"
     late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
     dry
-    then_ "the plan on main is what was approved"
-    expect_refused 'needs a new Plan review round'
+    then_ "the plan on main is what was approved, and only a Plan review changes its list"
+    expect_refused 'lists no PR 3' 'needs a new Plan review round' "changes the plan's list of PRs"
+}
+
+security_given_a_plan_whose_prose_names_a_pr_when_more_code_comes_then_only_its_list_counts() {
+    new_world prose_pr
+    put_plan "### Round 1, CHANGES, top tier, 2026-12-07" "Don't add a PR 3." "" "$GOOD_APPROVE"
+    replace_in "$PLAN_REL" "## Intent" "## Approach
+PR 3 may follow. | 3 | the page |
+
+## Intent"
+    name_prs "PR1, PR2"
+    replace_in "$PLAN_REL" "### Round 1, APPROVE" "### Round 2, APPROVE"
+    put_notes
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)"
+    commit_all "feat(TST-0001): PR 1 (#5)"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt again."
+    commit_all "docs(TST-0001): pr notes"
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a plan that lists PRs 1 and 2, and names a PR 3 in its text and in its review"
+    dry
+    then_ "PR 3 is refused"
+    expect_refused 'the approved plan on main lists no PR 3 \(its .prs.: 1, 2'
+}
+
+given_a_plan_with_no_readable_list_of_prs_when_a_later_chain_pr_is_judged_then_it_is_refused() {
+    local list
+    for list in "" "prs:" "prs: PR1, PR2, PR3" "prs: [PR1 to PR3]" "prs: []" "prs: [PR1, PR2, PR3, PR3]" "prs: [1, 2, 3]"; do
+        finished_world nolist
+        g checkout -q main
+        if [[ -n "$list" ]]; then
+            replace_in "$PLAN_REL" "prs: [PR1, PR2]" "$list"
+        else
+            replace_in "$PLAN_REL" "prs: [PR1, PR2]
+" ""
+        fi
+        commit_all "plan(TST-0001): the list"
+        g push -q origin main 2>/dev/null
+        g checkout -q -
+        late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+        given "a plan on main with ${list:-no prs line}"
+        dry
+        then_ "it is refused, and says what the plan needs"
+        expect_refused "the plan on main has no readable list of its PRs"
+        cd "$SCRATCH" && rm -rf "$WD"
+    done
+}
+
+security_given_a_landed_review_with_no_pr_label_when_the_plan_has_no_pr_left_then_more_code_is_refused() {
+    finished_world unlabelled
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1 (PR 1): APPROVE" "### Round 1: APPROVE"
+    commit_all "docs(TST-0001): a review with no label"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g merge -q --no-edit main
+    late_verdict "### Round 2 (PR 1): APPROVE (mid tier, 2026-12-08)" ""
+    given "two landed PRs, one of them reviewed without a label, and a third that takes the free name"
+    dry
+    then_ "the review with no label counts as the first PR that has none"
+    expect_refused 'PR 1 of the plan already landed'
+}
+
+security_given_a_chain_branch_cut_before_its_plan_merged_when_it_is_judged_then_it_must_merge_main() {
+    new_world cut_early
+    start_branch
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    commit_all "plan(TST-0001): the plan"
+    widen_story 'docs/**'
+    put docs/x.md "wide"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    g checkout -q main
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    commit_all "plan(TST-0001): the plan (#4)"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    given "a branch that carries its own copy of a plan main approved since"
+    dry
+    then_ "it is refused until it merges main"
+    expect_refused "main has an approved plan for this story that the branch hasn't merged; merge main and run again"
+}
+
+security_given_a_branch_that_drops_the_plans_last_review_when_it_is_judged_then_that_is_no_new_review() {
+    new_world dropped_round
+    put_plan "$GOOD_APPROVE" "### Round 2, APPROVE, top tier, 2026-12-08"
+    name_prs "PR1, PR2"
+    put_notes
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)
+### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)"
+    commit_all "feat(TST-0001): the chain (#5, #6)"
+    g push -q origin main 2>/dev/null
+    start_branch
+    replace_in "$PLAN_REL" "### Round 2, APPROVE, top tier, 2026-12-08" ""
+    commit_all "plan(TST-0001): a merge gone wrong"
+    widen_story 'docs/**'
+    put docs/x.md "wide"
+    replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt again."
+    commit_all "feat(TST-0001): more"
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a finished story whose plan loses its last review round on the branch"
+    dry
+    then_ "both chain rules still hold"
+    expect_refused 'docs/x\.md: added to the story.s paths after the work began' 'needs a new Plan review round'
+}
+
+given_a_chain_pr_that_adds_a_path_when_it_is_judged_then_the_run_names_the_path() {
+    new_world names_paths
+    plan_on_main "$GOOD_APPROVE"
+    start_branch
+    widen_story 'docs/**'
+    step_code
+    step_notes
+    given "a chain PR that adds a path to its story and changes nothing under it"
+    dry
+    then_ "it passes, and the run names the path, which counts for the next PR of the chain"
+    expect_rc 0
+    expect_out 'note: this PR adds docs/\*\* to the story.s paths with no new Plan review'
+}
+
+security_given_a_file_of_main_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused() {
+    local rel blob f
+    finished_world unreadable
+    g checkout -q main
+    replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt, on main."
+    commit_all "docs(TST-0001): notes on main"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+    for rel in "$NOTES_REL" "$PLAN_REL"; do
+        blob="$(g rev-parse "main:$rel")"
+        f="$(g rev-parse --git-path "objects/${blob:0:2}/${blob:2}")"
+        given "a clone where main's $rel is missing"
+        # The run pushes the branch and fetches main first; take the object after that.
+        publish 7
+        g fetch -q origin main
+        mv "$f" "$SCRATCH/kept"
+        run_merge --dry-run 7
+        then_ "it is refused, not read as a file that isn't there"
+        expect_refused "cannot read $rel"
+        mv "$SCRATCH/kept" "$f"
+    done
 }
 
 given_a_finished_story_when_a_pr_changes_only_its_paperwork_then_it_passes() {
-    finished_world paperwork ""
+    finished_world paperwork
     g reset -q --hard main
     replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt again."
     commit_all "docs(TST-0001): pr notes"
@@ -1706,14 +1851,14 @@ given_a_finished_story_when_a_pr_changes_only_its_paperwork_then_it_passes() {
 }
 
 given_a_chain_with_a_planned_pr_left_when_it_is_merged_then_it_passes() {
-    finished_world planned "PR 3 adds the page."
+    finished_world planned PR3
     late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
-    given "a third PR the approved plan on main names"
+    given "a third PR the approved plan on main lists"
     dry
     then_ "it passes"
     expect_rc 0
 
-    finished_world replanned ""
+    finished_world replanned
     g reset -q --hard main
     put_plan "$GOOD_APPROVE" "### Round 2, APPROVE, top tier, 2026-12-08"
     commit_all "plan(TST-0001): plan review round 2 - APPROVE"
@@ -1799,6 +1944,13 @@ scenarios=(
     security_given_a_finished_story_when_more_code_comes_with_only_a_code_review_then_it_is_refused
     given_a_finished_story_when_a_pr_changes_only_its_paperwork_then_it_passes
     given_a_chain_with_a_planned_pr_left_when_it_is_merged_then_it_passes
+    security_given_a_plan_whose_prose_names_a_pr_when_more_code_comes_then_only_its_list_counts
+    given_a_plan_with_no_readable_list_of_prs_when_a_later_chain_pr_is_judged_then_it_is_refused
+    security_given_a_landed_review_with_no_pr_label_when_the_plan_has_no_pr_left_then_more_code_is_refused
+    security_given_a_chain_branch_cut_before_its_plan_merged_when_it_is_judged_then_it_must_merge_main
+    security_given_a_branch_that_drops_the_plans_last_review_when_it_is_judged_then_that_is_no_new_review
+    given_a_chain_pr_that_adds_a_path_when_it_is_judged_then_the_run_names_the_path
+    security_given_a_file_of_main_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

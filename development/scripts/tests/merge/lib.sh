@@ -205,12 +205,10 @@ Not a security story.
 $body"
 }
 
-# name_prs <text>: the plan says which PRs the chain has.
+# name_prs <list>: the plan's front matter lists the PRs of the chain.
 name_prs() {
-    replace_in "$PLAN_REL" "## Intent" "## Approach
-$1
-
-## Intent"
+    replace_in "$PLAN_REL" "plan_round: 1" "plan_round: 1
+prs: [$1]"
 }
 
 GOOD_APPROVE='### Round 1, APPROVE, top tier, 2026-12-07'
