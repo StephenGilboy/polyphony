@@ -30,7 +30,7 @@ paths:
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - development/threat-model.md
   - GLOSSARY.md
-depends_on: [FER-0011, FER-0012]
+depends_on: [FER-0011, FER-0012, FER-0018]
 decisions: [D-34, D-36, D-37, D-266, D-355, D-374, D-410]
 blocked_by_oq: []
 acceptance:
