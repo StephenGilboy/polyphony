@@ -73,8 +73,9 @@ A part is sealed in the age format, version 1, to recipients of the kind `mlkem7
 3. **Open it.** The Owner's step. It asks for the saved key without showing it, and the key is never in a file or in the shell's history:
 
    ```sh
-   printf 'Recovery key: '; read -rs KEY; echo
-   printf '%s\n' "$KEY" | age -d -i - -o part.json part.age; unset KEY
+   printf 'Recovery key: '; read -rs KEY; echo; printf '%s\n' "$KEY" | age -d -i - -o part.json part.age; unset KEY
    ```
+
+   Keep it on one line: as two, some terminals take the second line for the key, and the key then lands on the command line.
 
    `part.json` is personal data in the clear, so delete it when you are done. If the copy was made before the keys were replaced, use the older key, and the header shows `X25519` instead.

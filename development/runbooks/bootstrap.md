@@ -156,11 +156,12 @@ From the run until the merge, every deploy from `main` is refused, production's 
 
 **The run**
 
-1. Check out the pull request's branch and run the bootstrap as usual. It shows staging's new key, then production's. Save each as a **new** entry beside the older one, never over it, and paste it back.
-2. The run ends with "yours checked" for both. **Look at how each key starts before you delete anything.** Delete production's older key; it opens nothing. Keep staging's older key, renamed "Polyphony recovery key, staging, older", with the date it can go: 90 days after the first staging deploy with the new keys.
-3. Merge the pull request.
+1. **In your password store, rename both older entries first:** "Polyphony recovery key, staging, older" and "Polyphony recovery key, production, older". The new keys are saved under the names those have now, and a password store may offer to write over an entry of the same name. That would lose the last key to staging's older copies.
+2. Check out the pull request's branch and run the bootstrap as usual. It shows staging's new key, then production's. Save each as a **new** entry, "Polyphony recovery key, staging" and "Polyphony recovery key, production", and paste it back.
+3. The run ends with "yours checked" for both. Merge the pull request.
+4. After the merge, **keep three keys**: both new ones, and staging's older one. Note on that one the date it can go: 90 days after the first staging deploy with the new keys. Production's older key opens nothing, so delete it now. **Look at how it starts first:** the one to delete starts `AGE-SECRET-KEY-1`, never `AGE-SECRET-KEY-PQ-1`.
 
-**If the run stops part-way**, run it again from the same branch. It either asks for the new key you saved and finishes, or says that key is void and shows another.
+**If the run stops part-way**, run it again from the same branch. It either asks for the new key you saved and finishes, or shows another new key. **When it shows another, any new key it showed before for that environment is void**, whether or not the run says so: delete that entry and save the one just shown. Never delete an older key for this. A run that finishes an earlier one may not repeat the advice about the older keys; step 4 holds all the same.
 
 **If the merge can't follow**, either fix and merge, when that takes an hour or two, or go back:
 
