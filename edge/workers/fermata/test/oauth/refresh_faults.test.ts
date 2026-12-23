@@ -319,6 +319,34 @@ describe("security: a refresh the library refuses spends nothing (FU-944)", () =
   });
 });
 
+describe("a client in a web page can read that it should try again (FU-978)", () => {
+  const ORIGIN = "https://app.example.test";
+  const faults: readonly (readonly [string, "DB" | "OAUTH_KV", (f: F) => unknown])[] = [
+    ["Fermata's Lockdown read", "DB", () => failing([{ sql: "SELECT (SELECT state FROM lockdown_events" }])],
+    ["Fermata's read of the Grant's record", "OAUTH_KV", (f) => failingKv(f.kv, "get", "grant:", 1)],
+    ["a read of the library's own", "OAUTH_KV", (f) => failingKv(f.kv, "get", "client:", 1)],
+    ["the record of the token that leaves", "DB", () => failing([{ sql: RETIRE }])],
+  ];
+  for (const [name, key, store] of faults) {
+    it(`given ${name} fails, then the answer allows that page's origin and shows it when to retry, as the library's answers do`, async () => {
+      const { f, clientId, t1 } = await signedIn();
+      const second = await rotate(f, clientId, t1);
+      const refresh = (headers: Record<string, string>) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: second.refresh_token, client_id: clientId }, headers);
+      const { response } = await broken(f, key, store(f), () => refresh({ origin: ORIGIN }));
+      const cors = (r: Response) => [r.headers.get("access-control-allow-origin"), r.headers.get("vary"), r.headers.get("access-control-allow-credentials")];
+      expect(response.headers.get("access-control-expose-headers")).toContain("Retry-After");
+      const ours = cors(response);
+      await expectTryAgain(response);
+      const { response: plain } = await broken(f, key, store(f), () => refresh({}));
+      expect(cors(plain)).toEqual([null, null, null]);
+      const library = await refresh({ origin: ORIGIN });
+      expect(library.status).toBe(200);
+      expect(ours).toEqual([ORIGIN, "Origin", null]);
+      expect(cors(library)).toEqual(ours);
+    });
+  }
+});
+
 /** A token request exactly as given: no client_id is added. */
 const tokenRequest = (f: F, fields: Record<string, string>, headers: Record<string, string> = {}) =>
   f.send(new Request(`${f.origin}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ resource: f.resource, ...fields }).toString() }));
@@ -347,8 +375,15 @@ describe("security: the client is the one the library names (FU-944)", () => {
   const DOC = "https://client.example.test/cimd/signed.json";
   const b64 = (v: string | Uint8Array) => btoa(typeof v === "string" ? v : String.fromCharCode(...v)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 
+  /** A signed assertion's claims part with one "=" where base64 is due two: the claims are padded with spaces to that length. */
+  const halfPadded = (claims: object) => {
+    let json = JSON.stringify(claims);
+    while (new TextEncoder().encode(json).length % 3 !== 1) json += " ";
+    return `${b64(json)}=`;
+  };
+
   /** A client known by its metadata URL that signs an assertion for each request and never sends client_id. */
-  async function assertionClient() {
+  async function assertionClient(claimsPart: (claims: object) => string = (c) => b64(JSON.stringify(c))) {
     const f = fermataFor();
     const keys = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const jwk = { ...((await crypto.subtle.exportKey("jwk", keys.publicKey)) as JsonWebKey), kid: "k1", alg: "ES256", use: "sig" };
@@ -356,7 +391,7 @@ describe("security: the client is the one the library names (FU-944)", () => {
       Response.json({ client_id: DOC, client_name: "Fixture CIMD Client", redirect_uris: [TEST_REDIRECT_URI], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "ES256", jwks: { keys: [jwk] }, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }));
     const auth = async (): Promise<Record<string, string>> => {
       const now = Math.floor(Date.now() / 1000);
-      const signed = `${b64(JSON.stringify({ alg: "ES256", kid: "k1", typ: "JWT" }))}.${b64(JSON.stringify({ iss: DOC, sub: DOC, aud: f.issuer, iat: now, exp: now + 60, jti: crypto.randomUUID() }))}`;
+      const signed = `${b64(JSON.stringify({ alg: "ES256", kid: "k1", typ: "JWT" }))}.${claimsPart({ iss: DOC, sub: DOC, aud: f.issuer, iat: now, exp: now + 60, jti: crypto.randomUUID() })}`;
       const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(signed)));
       return { client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: `${signed}.${b64(sig)}` };
     };
@@ -384,12 +419,43 @@ describe("security: the client is the one the library names (FU-944)", () => {
     expect(await ends(t1)).toEqual(["revoked"]);
   });
 
-  it("given Basic auth with a tab after the scheme, which the library reads, then the client's reused token ends the Grant", async () => {
-    const { f, basic, t1 } = await secretClient("client_secret_basic");
-    const refresh = (t: string) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: t }, basic("\t"));
-    expect((await refresh(t1)).status).toBe(200);
-    expect((await refresh(t1)).status).toBe(200);
-    expect((await refresh(t1)).status).toBe(400);
+  it("given an assertion whose claims carry one padding character of two, which the library reads, then the client's reused token ends the Grant (FU-978)", async () => {
+    const { refresh, t1 } = await assertionClient(halfPadded);
+    for (const status of [200, 200, 400]) expect((await refresh(t1)).status).toBe(status);
     expect(await ends(t1)).toEqual(["revoked"]);
+  });
+
+  it("given that client revokes its token, then the Grant's end is recorded (FU-978)", async () => {
+    const { f, auth, t1 } = await assertionClient(halfPadded);
+    expect((await tokenRequest(f, { token: t1, ...(await auth()) })).status).toBe(200);
+    expect(await ends(t1)).toEqual(["revoked"]);
+  });
+
+  // The header's value is trimmed as text, so every space a header can carry counts, not only a space or a tab.
+  const spaces: readonly [string, string, string][] = [
+    ["a tab after the scheme", "\t", ""],
+    ["several spaces after the scheme", "   ", ""],
+    ["a vertical tab before the credentials", " \v", ""],
+    ["a form feed before the credentials", " \f", ""],
+    ["a no-break space before the credentials", " \u00a0", ""],
+    ["a no-break space after the credentials", " ", "\u00a0"],
+  ];
+  for (const [name, before, after] of spaces) {
+    it(`given Basic auth with ${name}, which the library reads, then the client's reused token ends the Grant`, async () => {
+      const { f, basic, t1 } = await secretClient("client_secret_basic");
+      const headers = { authorization: `${basic(before).authorization}${after}` };
+      const refresh = (t: string) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: t }, headers);
+      for (const status of [200, 200, 400]) expect((await refresh(t1)).status).toBe(status);
+      expect(await ends(t1)).toEqual(["revoked"]);
+    });
+  }
+
+  it("given Basic auth with a space inside the credentials, which the library refuses, then it names no client and ends nothing (FU-978)", async () => {
+    const { f, basic, t1 } = await secretClient("client_secret_basic");
+    const [scheme, credentials = ""] = basic().authorization.split(" ");
+    const refresh = (authorization: string) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: t1 }, { authorization });
+    for (const status of [200, 200]) expect((await refresh(basic().authorization)).status).toBe(status);
+    expect((await refresh(`${scheme} ${credentials.slice(0, 8)} ${credentials.slice(8)}`)).status).toBe(400);
+    expect(await ends(t1)).toEqual([]);
   });
 });
