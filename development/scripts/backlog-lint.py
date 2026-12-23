@@ -4,7 +4,8 @@ by the gate like code.
 
 Usage: python3 -I development/scripts/backlog-lint.py [--root DIR] [--write]
 
-Reads development/backlog/{stories,plans,epics}/, the two templates,
+Reads development/backlog/{stories,plans,epics}/, the names in pr-notes/,
+the two templates,
 requirements/decisions.md and decisions/, development/backlog/followups.md
 and followups/, requirements/open-questions.md and
 development/backlog/readiness.md under --root (default: this repo). Prints
@@ -30,6 +31,7 @@ from pathlib import Path
 
 STORIES = "development/backlog/stories"
 PLANS = "development/backlog/plans"
+PR_NOTES = "development/backlog/pr-notes"
 EPICS = "development/backlog/epics"
 STORY_TEMPLATE = "development/backlog/STORY-TEMPLATE.md"
 PLAN_TEMPLATE = "development/backlog/plans/TEMPLATE.md"
@@ -723,6 +725,10 @@ def check_overlap(stories: list[Story]) -> list[Finding]:
 # -------------------------------------------------------------------- plans
 
 
+# As merge_rules.PLAN_PR, which reads the list when a chain PR merges.
+PR_NAME = re.compile(r"PR\d+[a-z]?(?:-\d+)?")
+
+
 def template_headings(plan_template_text: str) -> tuple[str, ...]:
     return tuple(line.rstrip() for line in plan_template_text.split("\n") if line.startswith("## "))
 
@@ -734,7 +740,9 @@ def check_plan_template(headings: tuple[str, ...]) -> list[Finding]:
     return [Finding(PLAN_TEMPLATE, "template", "no ## heading; every plan would pass the heading check")]
 
 
-def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str]) -> list[Finding]:
+def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str], started: frozenset[str]) -> list[Finding]:
+    """`started`: the ids that have PR notes, so their build began. Their plan
+    may predate the `prs` list (FU-793); every other plan needs one."""
     out = []
 
     def bad(detail: str) -> None:
@@ -746,8 +754,8 @@ def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: 
         out.append(Finding(rel, "file-name", "a plan is named <ID>.md"))
     f = fm.fields
     for key in f:
-        if key not in ("story", "plan_round"):
-            bad(f"{key} is not a plan field (story, plan_round)")
+        if key not in ("story", "plan_round", "prs"):
+            bad(f"{key} is not a plan field (story, plan_round, prs)")
     story = f.get("story")
     if not isinstance(story, str) or not STORY_ID.match(story):
         bad("story: must name a story id")
@@ -759,6 +767,12 @@ def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: 
     rnd = f.get("plan_round")
     if not isinstance(rnd, int) or isinstance(rnd, bool) or rnd < 1:
         bad("plan_round must be a whole number from 1")
+    prs = f.get("prs")
+    if "prs" not in f:
+        if story not in started:
+            bad("prs: must list the plan's PRs in order, such as [PR1, PR2a, PR2b]; [PR1] for one PR")
+    elif not isinstance(prs, tuple) or not prs or len(set(prs)) != len(prs) or not all(PR_NAME.fullmatch(p) for p in prs):
+        bad("prs must be one line with each PR once, such as [PR1, PR2a, PR2b] (no ranges)")
     lines = {line.rstrip() for line in fm.body.split("\n")}
     for h in headings:
         if h not in lines:
@@ -921,8 +935,10 @@ def main(argv: list[str]) -> int:
     findings.extend(check_plan_template(headings))
     story_ids = frozenset(written(stories))
     findings.extend(check_release_followups(entries[FOLLOWUPS_DIR], story_ids))
+    notes = root / PR_NOTES
+    started = frozenset(p.stem for p in notes.iterdir()) if notes.is_dir() else frozenset()
     for rel, fm in parse_files(plan_files, findings):
-        findings.extend(check_plan(rel, fm, headings, story_ids))
+        findings.extend(check_plan(rel, fm, headings, story_ids, started))
 
     questions = open_question_rows(texts[OPEN_QUESTIONS])
     planned = planned_ids(epics)

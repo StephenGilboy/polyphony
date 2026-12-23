@@ -69,6 +69,16 @@ trap 'rm -rf "$work"' EXIT
 facts="$work/facts"
 mkdir -p "$facts/commits"
 : >"$work/problems"
+# read_file <commit> <path> <out>: writes the file as of that commit; 1, and
+# no <out>, when the commit has no such file. Anything git can't read refuses:
+# a failed read must never look like "there is nothing there" (FU-793).
+read_file() {
+    local entry
+    rm -f "$3"
+    entry="$(git ls-tree --full-tree "$1" -- "$2" 2>"$work/err")" || refuse "cannot read $2 at ${1:0:7}: $(cat "$work/err")"
+    [[ -n "$entry" ]] || return 1
+    git show "$1:$2" >"$3" 2>"$work/err" || refuse "cannot read $2 at ${1:0:7}: $(cat "$work/err")"
+}
 problem() { printf '%s\n' "$*" >>"$work/problems"; }
 
 PY=(python3 -I)
@@ -155,15 +165,20 @@ else
     # change its PR notes. Main at the merge base then stands before the branch's
     # first commit in the order walk below (merge_rules.check_order, `base`).
     base_plan_approved=0
-    if git cat-file -e "$merge_base:$plan_rel" 2>/dev/null; then
-        git show "$merge_base:$plan_rel" >"$work/base-plan.md"
+    if read_file "$merge_base" "$plan_rel" "$work/base-plan.md"; then
         "${PY[@]}" "$rules" plan-approved "$work/base-plan.md" && base_plan_approved=1
+    fi
+    # A branch cut before its plan merged, and never caught up, would be judged
+    # as if main had no plan, by the branch's own copy of it (FU-793).
+    if read_file "$base_tip" "$plan_rel" "$facts/main-tip-plan.md" && ((!base_plan_approved)) &&
+        "${PY[@]}" "$rules" plan-approved "$facts/main-tip-plan.md"; then
+        problem "main has an approved plan for this story that the branch hasn't merged; merge main and run again"
     fi
     if ((base_plan_approved)); then
         mkdir -p "$facts/base-commit"
         printf '%s\n' "$merge_base" >"$facts/base-commit/sha"
         cp "$work/base-plan.md" "$facts/base-commit/plan"
-        git cat-file -e "$merge_base:$story_rel" 2>/dev/null && git show "$merge_base:$story_rel" >"$facts/base-commit/story"
+        read_file "$merge_base" "$story_rel" "$facts/base-commit/story" || true
         [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$notes_rel")" ]] || problem "the branch changes neither its plan $plan_rel nor its PR notes $notes_rel (the PR title names $id)"
     else
         [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
@@ -235,8 +250,8 @@ done
 # The notes main already holds, at the merge base and at its tip: an APPROVE in
 # them reviewed another PR, never this one (FU-863). The tip's catch a verdict
 # copied from main by a branch that never merged it (FU-872).
-git show "$merge_base:$notes_rel" >"$facts/main-notes.md" 2>/dev/null || rm -f "$facts/main-notes.md"
-git show "$base_tip:$notes_rel" >"$facts/main-tip-notes.md" 2>/dev/null || rm -f "$facts/main-tip-notes.md"
+read_file "$merge_base" "$notes_rel" "$facts/main-notes.md" || true
+read_file "$base_tip" "$notes_rel" "$facts/main-tip-notes.md" || true
 
 # The PR's own commits (none of the merged bases'), oldest first, and the
 # one that added the latest Code review APPROVE, with its verdict line.
@@ -244,8 +259,7 @@ own=()
 own_notes=()
 while read -r c; do
     own+=("$c")
-    if git cat-file -e "$c:$notes_rel" 2>/dev/null; then
-        git show "$c:$notes_rel" >"$stack_work/n-${#own[@]}"
+    if read_file "$c" "$notes_rel" "$stack_work/n-${#own[@]}"; then
         own_notes+=("$stack_work/n-${#own[@]}")
     else
         own_notes+=("-")
@@ -353,25 +367,25 @@ while read -r sha parents; do
         git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"
     fi
     if ((!fix)); then
-        git cat-file -e "$sha:$plan_rel" 2>/dev/null && git show "$sha:$plan_rel" >"$d/plan"
-        git cat-file -e "$sha:$story_rel" 2>/dev/null && git show "$sha:$story_rel" >"$d/story"
+        read_file "$sha" "$plan_rel" "$d/plan" || true
+        read_file "$sha" "$story_rel" "$d/story" || true
     fi
-    git cat-file -e "$sha:$notes_rel" 2>/dev/null && git show "$sha:$notes_rel" >"$d/notes"
+    read_file "$sha" "$notes_rel" "$d/notes" || true
 done < <(git rev-list --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}")
 
-git cat-file -e "$merge_base:$readiness_rel" 2>/dev/null && git show "$merge_base:$readiness_rel" >"$work/base-readiness.md"
-git cat-file -e "$head_sha:$readiness_rel" 2>/dev/null && git show "$head_sha:$readiness_rel" >"$work/head-readiness.md"
+read_file "$merge_base" "$readiness_rel" "$work/base-readiness.md" || true
+read_file "$head_sha" "$readiness_rel" "$work/head-readiness.md" || true
 
 # What the message is built from: the head's files, new decisions, trailers.
 # A fix PR's message comes from its follow-up file in place of a story and plan.
 if ((fix)); then
     [[ -z "$fu_rel" ]] || printf '%s\n' "$fu_rel" >"$facts/followup_path"
 else
-    git show "$head_sha:$story_rel" >"$facts/story.md" 2>/dev/null || true
-    git show "$head_sha:$plan_rel" >"$facts/plan.md" 2>/dev/null || true
+    read_file "$head_sha" "$story_rel" "$facts/story.md" || : >"$facts/story.md"
+    read_file "$head_sha" "$plan_rel" "$facts/plan.md" || : >"$facts/plan.md"
     printf '%s\n' "$story_rel" >"$facts/story_path"
 fi
-git show "$head_sha:$notes_rel" >"$facts/notes.md" 2>/dev/null || true
+read_file "$head_sha" "$notes_rel" "$facts/notes.md" || : >"$facts/notes.md"
 # Entry files (PLAT-0011): requirements/decisions/D-<n>-*.md and
 # development/backlog/followups/FU-<n>-*.md. entry_ids TREE prints the ids
 # a tree holds, from the file names and from the old one-page files.
@@ -419,6 +433,11 @@ fi
 ((rc == 0)) || [[ -n "$rules_out" ]] || refuse "the merge rules failed without naming a problem"
 [[ -z "$rules_out" ]] || printf '%s\n' "$rules_out" >>"$work/problems"
 
+# A path a chain PR adds is main's for the next PR, so the reviewer sees it even
+# when this PR changes no file under it.
+if [[ -s "$facts/added-paths" ]]; then
+    echo "note: this PR adds $(paste -sd ' ' "$facts/added-paths") to the story's paths with no new Plan review" >&2
+fi
 if [[ -f "$facts/frozen-story.md" ]]; then
     scope_args=(--story-file "$facts/frozen-story.md" --story-id "$id" --story-path "$story_rel")
     [[ ! -f "$work/base-readiness.md" ]] || scope_args+=(--base-readiness "$work/base-readiness.md")
