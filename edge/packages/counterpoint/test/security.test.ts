@@ -303,11 +303,9 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
     const all = [keys, s, manifest, verified, bound].flatMap((root) => reachable(root));
     expect(all.length).toBeGreaterThan(5);
-    for (const v of all) {
-      const isRaw = v instanceof raw.Keys || v instanceof raw.Manifest || v instanceof raw.Bound || v instanceof Live;
-      const hasPointer = v !== null && typeof v === "object" && "__wbg_ptr" in v;
-      expect(isRaw || hasPointer).toBe(false);
-    }
+    const isRaw = (v: unknown) => v instanceof raw.Keys || v instanceof raw.Manifest || v instanceof raw.Bound || v instanceof Live;
+    const hasPointer = (v: unknown) => v !== null && typeof v === "object" && "__wbg_ptr" in v;
+    expect(all.filter((v) => isRaw(v) || hasPointer(v)).length).toBe(0);
   });
 });
 

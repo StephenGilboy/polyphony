@@ -91,9 +91,11 @@ export function reachable(root: unknown): unknown[] {
     if (!pairs.has(v)) pairs.set(v, pairs.size);
     return pairs.get(v);
   };
-  for (let round = 0; queue.length > 0 && round < 4; round++) {
-    while (queue.length > 0) {
-      const v = queue.shift();
+  const rounds = 4;
+  for (let round = 1; queue.length > 0 && round <= rounds; round++) {
+    // By index: shift() moves the rest of the queue each time, and it holds tens of thousands (FU-953).
+    for (let i = 0; i < queue.length; i++) {
+      const v = queue[i];
       if (v === null || (typeof v !== "object" && typeof v !== "function") || seen.has(v) || BUILTIN_PROTOTYPES.has(v)) continue;
       seen.add(v);
       for (const key of Reflect.ownKeys(v)) {
@@ -122,6 +124,9 @@ export function reachable(root: unknown): unknown[] {
         }
       }
     }
+    queue.length = 0;
+    // No later round would look at what the last round's calls give.
+    if (round === rounds) break;
     // Every reached function, called with each reached object as its argument
     // and as its receiver: a static such as `constructor.state(keys)` that
     // hands back private state shows up here.
