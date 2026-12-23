@@ -26,6 +26,19 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 6 | OVT-0014 The chat's attack and fair-question evals | round 3 | #504 | none | nothing | 5302f9dd |
 | 7 | PLAT-0024 Each trust boundary names its proof | round 2 | #504 | none | PLAT-0023 PR 2 (#500) | 5302f9dd |
 | 8 | TON-0006 Public GitHub projects in Tonic | round 3 | #521 | D-423 | nothing | 5302f9dd |
+| 9 | KIT-0001 The Release file, judged by Counterpoint | epic, round 3 | #506 | D-405 to D-408, FU-896 to FU-898 | its own plan and plan review; then nothing | 5302f9dd |
+
+### Reviewed as an epic, each story still to be planned
+
+#506's review covers the Motif kit's design and the order of its stories, not a plan for any one of them. Each gets its own plan and plan review before a build. They come off the shelf together, in #506's one commit, when KIT-0001's turn comes.
+
+| Story | Waits for |
+| --- | --- |
+| KIT-0002 One shared call pipeline | CTR-0011, at least its PR 3 |
+| KIT-0003 The Motif kit package | KIT-0001, KIT-0002 |
+| KIT-0004 `motif check` and `motif release` | KIT-0003 |
+| KIT-0006 `motif dev` | KIT-0003 |
+| KIT-0005 Publish the kit: **not ready to build** | KIT-0004; a plan that settles the four points in its Notes; the Owner's yes to a trial on the repository's settings |
 
 ## Things to know before taking one off
 
@@ -36,3 +49,4 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 - **REP-0008** also gained `depends_on: OPS-0005` here: both edit the leaked Grant page, and `runbook-check.py` wants an order. #512 lacks that line and fails the backlog step without it.
 - **D-424** (INFRA-0009) was claimed on the ledger under TON-0006, the ID in #521's title. Use that ID with `numbers.sh check-claims`.
 - **INFRA-0009's** plan changed after its approval where round 3 asked for it (expired tokens are replaced, never renewed). Its PR 1's code review checks those points one by one.
+- **#506** takes the number B27 in the threat model. A plan that says "the next free number" (OPS-0008, TON-0006) takes the one after whatever is on `main` by then.
