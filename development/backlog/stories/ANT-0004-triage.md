@@ -4,13 +4,13 @@ context: Contact
 epic: ANT
 title: Triage - the Queue consumer, Workers AI in JSON mode and the daily cap
 type: edge
-wave: null   # after ANT-0003
+wave: null   # after ANT-0003 and OPS-0008 PR 3
 branch: story/ANT-0004-triage
 model_tier: top
 paths:
   - edge/workers/motif-antiphon/**
-depends_on: [ANT-0003]
-decisions: [D-100, D-101, D-06, D-13, D-27, D-29, D-30, D-33, D-38, D-93, D-97, D-98]
+depends_on: [ANT-0003, OPS-0008]
+decisions: [D-100, D-101, D-06, D-13, D-27, D-29, D-30, D-33, D-38, D-93, D-97, D-98, D-421]
 blocked_by_oq: []
 acceptance:
   - "Given a Triage job, when consumed, then the Message is read by reference, the triage cap is reserved, one Workers AI call is made in JSON mode with the closed schema built from the current Vocabulary, and the checked suggestion and the Priority in effect (from antiphon-core) are stored"
@@ -29,13 +29,17 @@ security:
   - "Given the cap counter unavailable, when a job is consumed, then no model call is made (fail closed)"
   - "Given a triage result, when logged, then the log line holds the reference, Category id, Priority, outcome, tokens and timing, never text or summary"
 tasks:
-  - Queue consumer, cap counter (a Durable Object, D-29's shape), Workers AI binding
+  - Queue consumer and Workers AI binding; reserves through @polyphony/spend as antiphon-triage (OPS-0008), no counter of its own
   - schema builder from the Vocabulary
   - fake model for tests
 ---
 
 ## Intent
 Give every Message a Category, Tags and a Priority without letting the person who wrote it decide them: a model with nothing to reach reads it, and the core keeps its suggestion within what the facts allow, at a cost that can't run away.
+
+## Notes
+- **Merge order (OPS-0008):** the build may start once OPS-0008 PR 1 is on `main`, against the package's fake, although `readiness.md` shows it waiting for the whole story. It merges only after OPS-0008 PR 3, because a deployed Worker can't bind `spend` while `spend` is held.
+- **The Owner's step before the merge:** set the cap for `antiphon-triage` in the model spend limits, with the command OPS-0008 PR 3 documents. Without it the deploy is refused.
 
 ## Out of scope
 Sending email (ANT-0005); Owner corrections (ANT-0006).
