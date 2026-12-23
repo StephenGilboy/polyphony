@@ -109,11 +109,10 @@ function world({ slug = false, pages = PAGES, real = false } = {}) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("given a Page that comes so late that its Panels have less than half of the reads' time (OVT-0011)", () => {
-  const TIGHT: PagesConfig = { ...PAGES, pageDeadlineMs: 900, readDeadlineMs: 700, sourceDeadlineMs: 300 };
   /** Cadence has the Page `ms` after it was asked, and can't tell Lockdown when it is asked for the Panels. */
   const slow = (ms: number, panels: unknown) => {
-    const w = world({ pages: TIGHT, real: true });
-    w.source = async () => (await sleep(ms), bytes({ lockdown: "off", state: "Online", key: HOME_KEY, ...found(PAGE) }));
+    const w = world();
+    w.source = async () => (await sleep(0), (w.ms += ms), bytes({ lockdown: "off", state: "Online", key: HOME_KEY, ...found(PAGE) }));
     w.panels = async () => bytes(panels);
     return w;
   };
@@ -122,7 +121,7 @@ describe("given a Page that comes so late that its Panels have less than half of
     ["Lockdown unknown", { lockdown: "unknown" }, "config", "lockdown_unknown:page_late"],
     ["a problem", { lockdown: "off", problem: "x" }, "page", "problem:page_late"],
   ])("then the log says so beside %s", async (_, panels, source, reason) => {
-    const w = slow(500, panels);
+    const w = slow(900, panels);
     expect((await w.ask()).source).toBe(source);
     expect(w.logged).toEqual([{ outcome: "page_degraded", reason, status: 200 }]);
   });
@@ -134,14 +133,14 @@ describe("given a Page that comes so late that its Panels have less than half of
   });
 
   it("then nothing is said of it when the Panels were asked for beside it", async () => {
-    const w = slow(500, { lockdown: "unknown" });
+    const w = slow(900, { lockdown: "unknown" });
     await w.keep(600);
     await w.ask();
     expect(w.logged).toEqual([{ outcome: "page_degraded", reason: "lockdown_unknown", status: 200 }]);
   });
 
   it("then a Page whose Panels were read all the same is an ordinary page", async () => {
-    const w = slow(500, null);
+    const w = slow(900, null);
     w.panels = async (_, text) => w.planned(text);
     expect((await w.ask()).body).toContain(PANEL);
     expect(w.logged).toEqual([{ outcome: "page_ok", reason: null, status: 200 }]);
@@ -309,11 +308,14 @@ describe("given a Copy of the Page past the fresh time (D-402)", () => {
     const w = world();
     await w.keep(61);
     w.resting.rest(LATEST_KEY, w.ms - 45_000);
-    let taken = false;
-    w.panels = async (_ms, text) => ((taken ||= w.resting.rests(LATEST_KEY, w.ms)), w.planned(text));
+    const taken = Promise.withResolvers<void>();
+    w.panels = async (_ms, text) => {
+      if (w.resting.rests(LATEST_KEY, w.ms)) taken.resolve();
+      return w.planned(text);
+    };
     // Fugue answers only once the Panels have been asked for.
     w.source = async () => {
-      await vi.waitUntil(() => taken);
+      await taken.promise;
       return bytes({ lockdown: "off", state: "Online", key: "k", ...got });
     };
     await w.ask();

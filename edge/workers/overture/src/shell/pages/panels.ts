@@ -26,6 +26,8 @@ export interface PanelAsk {
   /** The Page's Blocks, as Counterpoint's PageBlocks JSON. */
   readonly blocksText: string;
   readonly done: Promise<PanelRead>;
+  /** What was left of the reads' time when it was asked for, in milliseconds. */
+  readonly readMs: number;
   /** Gives back the keys the read held, before or after it ends. */
   readonly drop: () => void;
 }
@@ -35,6 +37,7 @@ export function askPanels(visit: Visit, input: Pick<PageInput, "place" | "tier" 
   const holder: Holder = Symbol("panels");
   const keys = panelKeys(input, blocksText);
   const held = new Set<string>();
+  const readMs = visit.readLeft();
   let dropped = false;
 
   const done = (async (): Promise<PanelRead> => {
@@ -60,6 +63,7 @@ export function askPanels(visit: Visit, input: Pick<PageInput, "place" | "tier" 
   return {
     blocksText,
     done,
+    readMs,
     drop() {
       dropped = true;
       for (const key of held) resting.giveBack(key, holder, now());

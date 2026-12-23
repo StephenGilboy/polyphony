@@ -14,7 +14,7 @@ import type { Holder } from "../../domain/compose/resting.ts";
 import { type PageFrame, type PageName, type SourceAnswer, type Words, framed, fuguesAnswer, pageKind, withPanelRead, wordless, wordsOf } from "../../domain/compose/source.ts";
 import type { LinkPlace } from "../../domain/chat/places.ts";
 import { outcomesUnder, sourceKey } from "./outcomes.ts";
-import { type PanelAsk, type PanelRead, askPanels, retry, settle, spared, usable } from "./panels.ts";
+import { type PanelAsk, askPanels, retry, settle, spared, usable } from "./panels.ts";
 import { askSource } from "./read.ts";
 import { type Asked, type PageDeps, type PageLog, type ServedPage, type Visit, openVisit } from "./visit.ts";
 
@@ -47,9 +47,10 @@ export async function serveFuguePage(publicChat: unknown, page: FuguePage, log: 
     return without(visit, frame, said, compose);
   }
 
-  const panels = await panelsOf(said.text, place, early, ask);
+  const asked = panelsOf(said.text, place, early, ask);
+  const panels = await asked.done;
   panels.keep();
-  const { words, read } = withPanelRead(said, panels.read);
+  const { words, read } = withPanelRead(said, panels.read, asked.readMs < page.pages.readDeadlineMs / 2);
   if (words.type !== "page") return without(visit, frame, words, compose);
   const composed = compose(framed(frame, words, seconds()), read.answer, panels.copies);
   if (composed.page === "not_found") return without(visit, frame, { type: "no_page" }, compose);
@@ -59,11 +60,11 @@ export async function serveFuguePage(publicChat: unknown, page: FuguePage, log: 
   return without(visit, frame, { type: "unplanned", reason: read.reason }, compose);
 }
 
-/** The answer for the Page that shows: the early read's if it was made for the same Blocks, or a new one in the time that is left. */
-function panelsOf(text: PageText, place: "home" | "path", early: PanelAsk | null, ask: (text: PageText) => PanelAsk): Promise<PanelRead> {
-  if (early?.blocksText === JSON.stringify({ place, blocks: text.blocks })) return early.done;
+/** The read for the Page that shows: the early one if it was made for the same Blocks, or a new one in the time that is left. */
+function panelsOf(text: PageText, place: "home" | "path", early: PanelAsk | null, ask: (text: PageText) => PanelAsk): PanelAsk {
+  if (early?.blocksText === JSON.stringify({ place, blocks: text.blocks })) return early;
   early?.drop();
-  return ask(text).done;
+  return ask(text);
 }
 
 interface Source {
