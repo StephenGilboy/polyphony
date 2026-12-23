@@ -40,7 +40,7 @@ const SECRET_BYTES = 20;
 export interface GrantsKit {
   readonly now: () => number;
   readonly again: (request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number, answer: AuthenticatorAnswer) => Promise<Response>;
-  readonly alert: (request: Request, c: GrantsContext, p: Pages, owner: string, now: number) => (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced?: boolean) => void;
+  readonly alert: (request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number) => (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced?: boolean) => void;
   readonly audit: (c: GrantsContext, event: "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string) => Promise<void>;
   readonly guessId: () => string;
   readonly refusedCrossSite: () => Response;
@@ -99,7 +99,7 @@ export async function startEnrolment(request: Request, c: GrantsContext, p: Page
   const guessId = k.guessId();
   const outcome = await checkOwnerCode(c.db, { key, backupKey, owner, code: typed, now, guessId });
   if (outcome.kind === "failed") return unavailableNow();
-  const alert = k.alert(request, c, p, owner, now);
+  const alert = k.alert(request, c, p, session, now);
   const refused = await refusal(c, k, alert, owner, outcome);
   if (refused !== null) return k.again(request, c, p, session, now, { at: "authenticator", error: refused, typed });
   if (outcome.kind !== "Release") return unavailableNow();
@@ -183,7 +183,7 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   // Only a TOTP code from the new secret confirms it: no backup code, and not the old authenticator's.
   const outcome = await checkOwnerCode(c.db, { key, backupKey: null, owner, code: typed, now, guessId });
   if (outcome.kind === "failed") return unavailableNow();
-  const alert = k.alert(request, c, p, owner, now);
+  const alert = k.alert(request, c, p, session, now);
   const refused = await refusal(c, k, alert, owner, outcome);
   const page = (error: OwnerStepError, status: number) => new Response(renderAuthenticatorSetup({ ...p.shell, error, typed }), { status, headers: pageHeaders(p.config.hsts) });
   if (refused !== null) return page(refused, refused === "locked" ? 429 : 400);

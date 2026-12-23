@@ -37,6 +37,8 @@ export interface AlertFacts {
   readonly left?: number | null;
   /** totp_enrolled only: the backup set was replaced in the same commit. */
   readonly backupReplaced?: boolean;
+  /** denied on the Grants page only, for the mail sent at once: the session had already passed the Owner's code step. */
+  readonly pastCodeStep?: boolean;
 }
 
 export type AlertPlace = "hold" | "grants";
@@ -129,13 +131,14 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   if (m.facts.place === "grants") {
     // Only a lockout entry comes from the Grants page: it holds nothing for an app.
     if (kind !== "denied") return null;
+    const past = m.facts.pastCodeStep === true;
     const text = [
-      `Too many wrong codes were entered on your connections page on ${site}, to see everyone's connections, so every Owner code is locked for the next hour.`,
+      `Too many wrong codes were entered on your connections page on ${site}, ${past ? "by a sign-in that had already passed its code step" : "to see everyone's connections"}, so every Owner code is locked for the next hour.`,
       "",
       `When: ${isoUtc(m.facts.at)}`,
       `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
       "",
-      GRANTS_CLOSING,
+      past ? PAST_CODE_STEP_CLOSING : CODE_STEP_CLOSING,
       "",
     ].join("\n");
     return Object.freeze({ to: m.to, from: m.from, subject: `Wrong codes on your connections page on ${site}`, text });
@@ -229,7 +232,13 @@ function enrolledMail(to: string, from: string, site: string, f: AlertFacts): Si
   return Object.freeze({ to, from, subject: `A new authenticator was set up on ${site}`, text });
 }
 
-const GRANTS_CLOSING = "If this wasn't you, someone can read your email and is guessing codes. Nothing was shown and existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.";
+const WRONG_CODES_END = "The wrong codes themselves changed nothing. Another lockout within the hour goes in the digest, not a new email.";
+
+/** A lockout at the code step: the emailed link alone already shows the Owner's own Grants and can end them. */
+const CODE_STEP_CLOSING = `If this wasn't you, someone can read your email and is guessing codes. They could see your own connections and end them, but not see anyone else's. ${WRONG_CODES_END}`;
+
+/** A lockout past the code step: that session had everyone's Grants, and the page's Lockdown refuses codes until the lockout ends. */
+const PAST_CODE_STEP_CLOSING = `If this wasn't you, someone is using a sign-in where a right code was already entered. They could see everyone's connections and end them. Turn Lockdown on from the terminal (lockdown.sh), because the page takes no codes during the lock. Then change your email password and sign out its other devices. ${WRONG_CODES_END}`;
 
 const GRANTS_KINDS: Record<AlertKind, string> = {
   held: "A code was entered on your connections page",

@@ -26,7 +26,7 @@ export function lockdownMail(m: { readonly to: string; readonly from: string; re
       : [
           `Lockdown was turned off for ${site} ${WHERE[a.via]} at ${when}.`,
           "",
-          "People can sign in again. Every connection from before Lockdown stays stopped: each app has to connect again.",
+          "People could sign in again from then. Every connection from before Lockdown stays stopped: each app has to connect again.",
           "",
           "If you didn't do this, turn Lockdown back on and follow the Lockdown runbook.",
         ];

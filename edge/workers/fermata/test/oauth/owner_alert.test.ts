@@ -329,6 +329,26 @@ describe("the alert's parts", () => {
   });
 });
 
+describe("given wrong codes on the connections page entered the lockout", () => {
+  const denied = { kind: "denied" as const, place: "grants" as const, at: 1_797_000_000, client: "", host: "", scopes: "", country: "NZ", browser: "Firefox" };
+  const textOf = (facts: AlertFacts) => ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts })?.text ?? "";
+
+  it("at its code step, then the mail says what the emailed link alone already showed, and not that nothing was shown", () => {
+    const text = textOf(denied);
+    expect(text).toContain("to see everyone's connections");
+    expect(text).toContain("They could see your own connections and end them, but not see anyone else's.");
+    expect(text).not.toMatch(/Nothing was shown|connections are unchanged|lockdown\.sh/);
+  });
+
+  it("past its code step, then the mail says everyone's connections could be seen and points to the terminal Lockdown", () => {
+    const text = textOf({ ...denied, pastCodeStep: true });
+    expect(text).toContain("by a sign-in that had already passed its code step");
+    expect(text).toContain("They could see everyone's connections and end them.");
+    expect(text).toContain("Turn Lockdown on from the terminal (lockdown.sh)");
+    expect(text).not.toMatch(/Nothing was shown|connections are unchanged|to see everyone's/);
+  });
+});
+
 describe("FU-979: what the held alert and the digest say", () => {
   // 22 December 2026 at 15:38:24 UTC.
   const AT = 1_797_953_904;

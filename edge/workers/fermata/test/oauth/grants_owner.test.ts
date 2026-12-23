@@ -183,6 +183,7 @@ describe("given the Owner's Grants session, when a wrong code is entered", () =>
     expect(await events()).toContain("owner_view_denied");
     const mail = f.mail.sent.at(-1);
     expect(mail?.subject).toContain("Wrong codes on your connections page");
+    expect(mail?.text).toContain("but not see anyone else's.");
     expect(mail?.text).not.toContain("000000");
     expect(mail?.text).not.toContain(OWNER);
     const sent = f.mail.sent.length;

@@ -387,6 +387,8 @@ describe("security: re-enrolment", () => {
     expect((await confirm(f, cookie, await codeNow(f, secret))).status).toBe(429);
     expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: false })]);
     expect(await events()).toContain("owner_view_denied");
+    const mail = f.mail.sent.find((m) => m.subject.startsWith("Wrong codes on your connections page"));
+    expect(mail?.text).toContain("They could see everyone's connections and end them.");
   });
 
   it("Given a Pending enrolment started in one Grants session, when another session or Subject posts a confirm code, then it is refused", async () => {
