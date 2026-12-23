@@ -2,6 +2,9 @@
 //! Message, kept as canonical bytes bound to that Message, and what is in
 //! effect once they are counted in.
 //!
+//! The hash covers what was sent and not who sent it, so the store finds a
+//! Correction by its Message's reference, never by the Message's content.
+//!
 //! A Correction is bound to the Message and not to a Stored triage record:
 //! Triage may finish after the Owner has already corrected the Message, and
 //! its result must not undo the Correction. No Priority cap applies to it;

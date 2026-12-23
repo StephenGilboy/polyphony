@@ -182,6 +182,13 @@ mod owner {
                 _ => marked_sender(&x),
             };
             assert_eq!(out, oversized(entry, argument), "{entry}.{argument}");
+            if ["previous", "correction", "triage", "stored"].contains(&argument) {
+                assert_eq!(
+                    error(&out),
+                    json!({"type": "StoredInvalid", "detail": {"argument": argument}}),
+                    "{entry}.{argument}"
+                );
+            }
         }
     }
 

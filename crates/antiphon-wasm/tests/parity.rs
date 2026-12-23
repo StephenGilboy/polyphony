@@ -633,6 +633,7 @@ mod parity {
                 vec![t(&stored), t(&edited), none()],
             ),
             ("standing recognised", "standing", vec![t("none"), n(true)]),
+            ("standing first time", "standing", vec![t("none"), n(false)]),
             ("standing unknown mark", "standing", vec![t("vip"), n(true)]),
             ("marked_sender verified", "marked_sender", vec![t(&stored)]),
             ("marked_sender chat", "marked_sender", vec![t(&chat_stored)]),

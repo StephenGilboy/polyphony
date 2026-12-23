@@ -38,7 +38,7 @@
       ]
     },
     {
-      "description": "A stored value (a Stored Message, Stored triage record or Stored\ncorrection) failed its reader or is over its cap. Nothing from it is shown: stored\nbytes are the sender's words.",
+      "description": "A stored value (a Stored Message, Stored triage record or Stored\ncorrection) failed its reader or is over its cap. Nothing from it is\nshown: stored bytes are the sender's words.",
       "type": "object",
       "properties": {
         "detail": {
