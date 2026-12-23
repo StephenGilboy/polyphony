@@ -12,6 +12,7 @@ paths:
   - development/backlog/plans/FER-0015.md
   - development/backlog/pr-notes/FER-0015.md
   - crates/counterpoint/src/owner_passkey.rs
+  - crates/counterpoint/src/owner_backup.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/tests/**
   - crates/counterpoint/schema/**
@@ -35,9 +36,12 @@ blocked_by_oq: []
 acceptance:
   - "Given no passkey, when the verified Owner opens the Grants page, then the Passkeys panel says none is set up and offers to add one, and every Owner step asks for a code as before"
   - "Given a verified Owner and a fresh Owner step, when the browser makes a passkey, then Fermata stores it, logs owner_passkey_added, emails the Owner at once and ends his other Grants and Owner sessions with their Confirmations"
-  - "Given the fresh Owner step was a backup code, when the passkey is added, then the backup set is replaced in the same commit and the new codes are shown once"
+  - "Given the fresh Owner step was a backup code, when the passkey is added, then the backup set is replaced in the same commit the new codes are shown once, and the page lists every earlier passkey with a way to remove it"
   - "Given the passkey prompt is cancelled after that step, when the Owner tries again before the enrolment expires, then no second code is asked for"
-  - "Given a stored passkey, when the Owner replaces it, then the new one works and the old one stops in the same commit"
+  - "Given a stored passkey, when the Owner replaces it, then the old one stops only in the commit that saves the new one, and the page says to delete the old entry from the password manager"
+  - "Given a replacement whose answer never reaches Fermata, then the old passkey still works, in the password manager and in Fermata"
+  - "Given a stored passkey, when the Owner adds a second one in the same password manager, then both work"
+  - "Given a passkey was added, when the next Owner step is shown, then it says when"
   - "Given a stored passkey, when it answers on the Owner code page, then the Pending owner grant is released exactly as a valid code releases it"
   - "Given a stored passkey, when it answers at any other Owner step on the Grants page, then that step completes as it does with a code"
   - "Given a passkey answer at the Grants page's Owner step, when it releases, then an Owner session starts exactly as a code starts one"
@@ -63,6 +67,7 @@ security:
   - "Given D1's rows, when someone reads them, then no passkey public key is readable without its sealing key"
   - "Given a passkey answer, then neither it, its challenge nor the public key appears in a log line, Audit entry, email or URL"
   - "Given the bootstrap reset changed the deploy secret, then no passkey and no backup set made before it works, a set an attacker made included"
+  - "Given adding or replacing a passkey, or making a backup set, was begun before the bootstrap reset changed the deploy secret, when it is finished after, then it is refused and nothing is stored"
   - "Given a backup set with no recorded fingerprint, then it works as before and the Grants page asks for a new set"
   - "Given a challenge made for one Confirmation, when its answer is posted for another, then it is refused"
   - "Given an ES256 answer under either of its numbers (-7 or -9), then it is stored and judged as ES256"
@@ -81,6 +86,7 @@ The Owner confirms Owner steps with Touch ID or a password manager instead of ty
 - The finding, sources and library choice are in `development/backlog/plans/FER-0011.md`. Check them again: the algorithm support page changes monthly.
 - When FER-0013 and FER-0014 are on `main`, add them to `depends_on`: they change the same pages. OVT-0015 and CAD-0014 join them if they are built first.
 - **Confirmations.** Overture's Owner pages carry no script, so a passkey can't be used there. Fermata says, as it opens a Confirmation, whether a passkey is stored; Cadence passes that on; Overture shows "Continue to confirm" to `/oauth/confirm?c=` in place of the code field. Nothing about the passkey itself leaves Fermata. If OVT-0015 isn't built yet, it is built this way from the start.
+- **User handle:** random, one per passkey. A shared one lets a new passkey overwrite the old in the password manager before Fermata has saved it (WebAuthn §5.4).
 - **RP ID:** Fermata's own host in each environment. It is permanent: a new host ends every passkey.
 - **The backup set's fingerprint** amends D-355. `bootstrap.md` says today that backup codes survive a reset; change it. The incident runbook then says that a new set follows a reset, and that a stolen device leaves the syncing account before the passkey is replaced.
 - **Restores.** `restore.md` says to check the Passkeys panel after Fermata's database is restored, because a removed passkey can come back, and to run the bootstrap reset if the restore follows a break-in.
