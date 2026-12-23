@@ -42,7 +42,7 @@ tasks:
 Find accessibility faults that only show on the pages people really get: deployed config, the Owner's own words published after the last deploy, real headers, and anything added between the Worker and the browser.
 
 ## Notes
-**Not to be built yet.** It waits for OVT-0002's PR 6 and FUG-0010's PR 5 on production, something published there, and the end of the pause FU-724 tracks.
+**Not to be built yet.** It waits for OVT-0002's PR 6 and FUG-0010's PR 4 on production, something published there, and the end of the pause FU-724 tracks.
 
 Settled after plan review round 2. The repository's run logs are public, so for the builder:
 - **Which Pages are swept.** Pages are discoverable by default (D-413, Stephen, 2026-12-23), so the sweep covers every published Page except those the Owner turned off, as far as `/llms.txt` lists them. Where the plan says "marked discoverable", read "not turned off".
