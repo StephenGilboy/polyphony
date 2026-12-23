@@ -77,7 +77,7 @@ export function antiphonManifest(contract: string): ToolManifest {
       {
         name: TOOL_VOCABULARY_SET,
         description:
-          "Owner only. Publishes a new version of the contact form at once; there is no draft step. Anyone can read its Category labels, Closing lines, and each Field's id, label, help, options and limits, so it must hold nothing private. The answer lists every public wording that changed, old and new. A refused document lists each finding by path and rule and stores nothing. To undo, set an old revision's document again.",
+          "Owner only. Publishes a new version of the contact form at once; there is no draft step. Anyone can read its Category labels, Closing lines, and each Field's id, label, help, options and limits, so it must hold nothing private. The answer lists every public wording that changed, old and new; a change of order alone isn't listed. A refused document lists each finding by path and rule and stores nothing. To undo, set an old revision's document again.",
         input_schema: {
           type: "object",
           properties: {
