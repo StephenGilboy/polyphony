@@ -17,12 +17,12 @@ decisions: [D-64, D-61, D-62, D-63, D-30, D-32, D-35, D-38, D-120, D-121, D-124]
 blocked_by_oq: []
 acceptance:
   - "cadence.motifs names a view, ui://cadence/motifs, that shows each Motif the caller can see with its state and when it last changed"
-  - "Given the Owner's Grant, when the view shows, then it also shows reasons and recent transitions, a Disable button that calls the app-only Tool, and for a Disabled Motif the enable command as static text from the public runbook"
+  - "Given the Owner's Grant, when the view shows, then it also shows reasons and recent transitions, for each Motif the command that switches it off or on, as static text from the public runbook (D-433: there is no Disable Tool; if one exists by then, this story's plan may add its button)"
   - "the view refreshes by calling cadence.motifs again, never by reaching anything else"
   - "the state is shown by text and shape as well as colour, and axe finds no WCAG 2.2 AA violation in light and dark host themes and at a phone width"
   - "the status view passes the a11y testkit, and a state change is announced through a polite status in words (Online, Degraded, Offline, Disabled)"
 security:
-  - "Given a Visitor's view, when it is rendered, then the page shows no Disable control, and a Disable call sent from it anyway is refused by Scope (the view's HTML is the same for everyone, so the Scope check is the guard)"
+  - "Given a Visitor's view, when it is rendered, then the page shows no Disable control, and a Disable call sent from it anyway is refused: as an unknown Tool while none exists, by Scope if one does (the view's HTML is the same for everyone, so Cadence's check is the guard)"
   - "Given a Motif's reason text, when it is shown, then it is rendered as text"
   - "Given the view is read by a Grant that can see no Motif, when it shows, then it says so and reveals no Motif name"
 tasks:

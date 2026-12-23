@@ -42,7 +42,7 @@ paths:
   - development/runbooks/README.md
   - development/runbooks/incidents/flood-on-antiphon-or-fugue.md
 depends_on: [CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004]
-decisions: [D-61, D-60, D-10, D-24, D-34, D-37, D-38, D-30, D-32, D-35, D-42]
+decisions: [D-433, D-61, D-60, D-160, D-379, D-10, D-24, D-34, D-37, D-38, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:
   - "Cadence's own Tool manifest, for the reserved Motif cadence, is built in code and passes the same Counterpoint checks as any Motif's"
@@ -63,6 +63,7 @@ security:
   - "Given the command names cadence, an unknown Motif or a look-alike name, when it is run, then it is refused and nothing changes"
   - "Given the registry can't be written, when the command is run, then it reports failure and never claims success; if the answer is lost it says the state is not known"
   - "Given someone who can't edit Workers in the Cloudflare account, when they try the command-line path, then it is unreachable: no public route, no workers.dev and no Worker in the repo binds it; and the command refuses to run in CI and no workflow names it"
+  - "Given a Cloudflare account that doesn't have this environment's Cadence, whether found or given by hand, when the command is run, then it stops before anything is uploaded"
   - "Given the command-line path is used, when it changes a Motif, then the history records how = command line, and during Lockdown it changes the registry without lifting Lockdown"
   - "Given an attacker with a stolen Owner token, when they try to switch Motifs, then nothing they can call does it; and however often the command is run, each change is logged and the history stays bounded"
   - "Given a Motif disabled by the command, when Lockdown is cleared later, then the Motif stays Disabled"

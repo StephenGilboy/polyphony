@@ -20,7 +20,7 @@ paths:
   - development/runbooks/motif-switch.md
   - GLOSSARY.md
 depends_on: [CAD-0008, FER-0012]
-decisions: [D-61, D-34, D-37, D-60, D-160, D-24, D-30, D-32, D-35, D-42]
+decisions: [D-433, D-61, D-34, D-37, D-60, D-160, D-24, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner signed in on the site, when they open the Motifs page, then it lists every Motif in the registry with its state, reason and last change"
