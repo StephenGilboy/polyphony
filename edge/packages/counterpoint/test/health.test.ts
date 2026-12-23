@@ -243,7 +243,8 @@ describe("security at the edge", () => {
     const policy = c.policy as HealthPolicy;
     const malformed = { type: "MalformedInput" };
     expect(errorOf(checkOwnCall(own, null as never, "cadence.motifs", now, gate, policy))).toEqual(malformed);
-    expect(errorOf(checkOwnCall(own, c.ctx as never, "cadence.motifs", Number.NaN, gate, policy))).toEqual(malformed);
+    expect(errorOf(checkOwnCall(own, c.ctx as never, "cadence.motifs", "1" as never, gate, policy))).toEqual(malformed);
+    expect(errorOf(checkOwnCall(own, c.ctx as never, "cadence.motifs", Number.NaN, gate, policy)).type).toBe("TimeOutOfRange");
     expect(errorOf(checkOwnCall(own, c.ctx as never, "cadence.motifs", now, null as never, policy))).toEqual(malformed);
     expect(errorOf(checkOwnCall(own, c.ctx as never, 7 as never, now, gate, policy))).toEqual(malformed);
     expect(errorOf(ownToolsVisible(own, 7 as never))).toEqual(malformed);
