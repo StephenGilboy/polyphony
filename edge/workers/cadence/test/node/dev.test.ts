@@ -43,11 +43,11 @@ describe("the dev session's configs", () => {
 });
 
 describe("the dev session's Grant limit (CAD-0004, found in CAD-0012)", () => {
-  it("gives Cadence the local GRANT_LIMIT binding from its own wrangler.jsonc, so a Tool call isn't refused as limit_unavailable", () => {
+  it("gives Cadence the local GRANT_LIMIT binding from its own wrangler.jsonc, and the pages' beside it, so neither is refused as limit_unavailable", () => {
     const read = readJsonc(readFileSync(resolve(worker, "wrangler.jsonc"), "utf8")) as { ok: true; value: { ratelimits: { name: string }[] } };
     expect(read.ok).toBe(true);
     expect(devConfigs().cadence.ratelimits).toEqual(read.value.ratelimits);
-    expect(read.value.ratelimits.map((r) => r.name)).toEqual(["GRANT_LIMIT"]);
+    expect(read.value.ratelimits.map((r) => r.name)).toEqual(["GRANT_LIMIT", "PAGE_LIMIT"]);
   });
 });
 

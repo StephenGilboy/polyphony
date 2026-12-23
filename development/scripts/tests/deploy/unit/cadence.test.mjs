@@ -57,3 +57,23 @@ test("given the repo settings, staging's and production's environments list it a
     assert.ok(!envs[name].variables.includes(VAR), name);
   }
 });
+
+// FU-852: the pages' own limit is a second variable, asked for and passed exactly as the Grant limit is.
+test("given the pages' limit, a run that deploys Cadence needs it, refuses a bad shape by name, and the same three jobs and environments hold it", () => {
+  const PAGE = "POLYPHONY_CADENCE_PAGE_LIMIT";
+  const uses = new Set(["{{cadence-page-limit}}"]);
+  assert.deepEqual(CONDITIONAL_VARS[PAGE], [...uses]);
+  for (const env of ["staging", "production"]) assert.ok(placeholdersInRun(REPO, env).has("{{cadence-page-limit}}"), env);
+  for (const job of ["staging-live", "production"]) assert.ok(checkJob(job, base(job), { placeholders: uses }).some((x) => x.includes(`${PAGE} not set`)), job);
+  const p = checkJob("staging-live", { ...base("staging-live"), [PAGE]: JSON.stringify({ limit: 47, period: 30 }) }, { placeholders: uses });
+  assert.ok(p.some((x) => x.includes(PAGE)) && !p.join(" ").includes("47"), p.join("; "));
+  assert.deepEqual(checkJob("staging-live", { ...base("staging-live"), [PAGE]: JSON.stringify({ limit: 47, period: 60 }) }, { placeholders: uses }), []);
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  assert.equal(yml.split(`\n          ${PAGE}: \${{ vars.${PAGE} }}\n`).length - 1, 3);
+  for (const name of ["staging", "production", "production-plan"]) {
+    const job = yml.slice(yml.indexOf(`\n  ${name}:\n`)).slice(1).split(/\n  [a-z-]+:\n/)[0];
+    assert.ok(job.includes(`${PAGE}: `), name);
+  }
+  const { environments } = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const name of ["staging", "production", "production-plan"]) assert.ok(environments[name].variables.includes(PAGE), name);
+});
