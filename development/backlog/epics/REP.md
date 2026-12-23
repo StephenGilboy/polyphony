@@ -49,7 +49,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007 |
 | REP-0007 | Repertoire on staging, live checks | top | REP-0005, CAD-0012, FUG-0011, CAD-0005, OPS-0003 |
 | REP-0008 | Spike: how an agent session holds the Agent Grant | top | FER-0007 |
-| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, REP-0013 |
+| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, OVT-0015 |
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
