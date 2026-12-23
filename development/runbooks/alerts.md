@@ -48,11 +48,11 @@ Staging's Access service tokens (INFRA-0005, INFRA-0008) expire. Renewing one is
 
 Fermata's mail "Unusual number of sign-in emails", which names the environment it came from.
 
-In one hour Fermata made at least as many Sign-in links as five inboxes at their limit get (`per_email` in `POLYPHONY_FERMATA_SIGN_IN_LIMITS`), and never fewer than a fixed floor (`edge/workers/fermata/src/domain/sign_in/volume.ts`). It counts links for sign-ins and for the connections page together, and not requests a limit held back, which send nothing. It looks once an hour and mails at most once a day per environment. It only tells the Owner: the limits (D-268) do the stopping.
+In one hour Fermata made at least five times as many Sign-in links as the per-email limit's count (`per_email.count` in `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, whatever its window), and never fewer than a fixed floor (`edge/workers/fermata/src/domain/sign_in/volume.ts`). It counts links for sign-ins and for the connections page together, and not requests a limit held back, which send nothing. A link counts even if Email Service then refused its mail. It looks once an hour and mails at most once a day per environment. It only tells the Owner: the limits (D-268) do the stopping.
 
 First three checks:
 1. Whether it is real people: was the site just shared somewhere? If the number of addresses is close to the number of emails, it is either that or a flood across many inboxes; many emails to few addresses is one person's inbox being filled.
-2. Whether it is still going: `sign_in_volume_jumped` in the environment's Fermata logs, one line for each hour with a jump. `sign_in_turnstile_failed`, `sign_in_ip_limited` and `sign_in_email_limited` show how much the guards are holding back. No line holds an address.
+2. Whether it is still going: `sign_in_volume_jumped` in the environment's Fermata logs, one line for each hour with a jump. The mail gives only the hour it counted, and a small jump uses up the day's mail, so a bigger one after it shows only here. `sign_in_turnstile_failed`, `sign_in_ip_limited` and `sign_in_email_limited` show how much the guards are holding back. No line holds an address.
 3. Whether mail still goes out: `sign_in_mail_failed` with an `E_*` code means Email Service refused some, and real sign-ins may be missing theirs.
 
 If it is a flood and it is still going:

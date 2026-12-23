@@ -4,7 +4,7 @@
 // the Worker's scheduled() directly. On real local D1.
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { JUMP_FLOOR, JUMP_INBOXES } from "../../src/domain/sign_in/volume.ts";
+import { JUMP_FLOOR, JUMP_TIMES } from "../../src/domain/sign_in/volume.ts";
 import { insertSignInLink, insertSignInLinkUnderLimit } from "../../src/shell/storage/index.ts";
 import { TEST_SENDER, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
@@ -17,7 +17,7 @@ holdClockPerTest();
 const OWNER_EMAIL = identityOf("staging").ownerEmail;
 const HOUR = 60 * 60;
 const LIMIT = 6;
-const LINE = JUMP_INBOXES * LIMIT;
+const LINE = JUMP_TIMES * LIMIT;
 
 type F = ReturnType<typeof fermataFor>;
 const now = () => Math.floor(Date.now() / 1000);
@@ -48,15 +48,15 @@ const useMail = (f: F, binding: unknown) => {
 describe("given an hour's Sign-in mail", () => {
   it("when it is a jump, then the Owner alone is mailed, once, with the counts", async () => {
     const f = fermata();
-    await links(LINE - 2);
-    await links(2, now(), email("person1"));
+    await links(LINE - 3);
+    await links(3, now(), email("again"));
     await cron(f);
     expect(f.mail.sent).toHaveLength(1);
     const m = f.mail.sent[0];
     expect(m?.to).toBe(OWNER_EMAIL);
     expect(m?.from).toBe(TEST_SENDER);
     expect(m?.subject).toBe("Unusual number of sign-in emails from Example Site (staging)");
-    expect(m?.text).toContain(`Emails: ${LINE}, to `);
+    expect(m?.text).toContain(`Emails: ${LINE}, for ${LINE - 2} different addresses`);
     expect(m?.text).toContain("in the last hour");
   });
 
@@ -120,7 +120,43 @@ describe("given a jump that keeps going", () => {
   });
 });
 
+describe("given a jump whose alert is on its way", () => {
+  it("security: when another run starts during its send, then the Owner still gets one mail", async () => {
+    const f = fermata();
+    await links(LINE);
+    let sends = 0;
+    let finish: () => void = () => undefined;
+    const sending = new Promise<void>((r) => (finish = r));
+    useMail(f, {
+      send: async () => {
+        sends += 1;
+        await sending;
+      },
+    });
+    const started = now();
+    const first = cron(f);
+    await vi.waitUntil(() => sends === 1);
+    const second = cron(f);
+    // The second run ends by itself, unless it is sending too; then its send is already counted.
+    await Promise.race([second, new Promise((r) => setTimeout(r, 2000))]);
+    finish();
+    await Promise.all([first, second]);
+    expect(sends).toBe(1);
+    expect((await rows("sign_in_volume_alert"))[0]?.["sent_at"]).toBe(started);
+  });
+});
+
 describe("given a jump whose alert couldn't be sent", () => {
+  it("when the limits can't be read by the next run, then that run still sends it", async () => {
+    const f = fermata({ SIGN_IN_MAIL: recordingMail({ code: "E_INTERNAL_SERVER_ERROR" }) });
+    await links(LINE);
+    await cron(f);
+    later(HOUR);
+    const next = fermata({ FERMATA_SIGN_IN_LIMITS: "{}" });
+    await cron(next);
+    expect(next.mail.sent).toHaveLength(1);
+  });
+
   it("when the next hour is quiet, then that run still sends it, and the day starts from there", async () => {
     const f = fermata();
     const working = f.env["SIGN_IN_MAIL"];
@@ -132,7 +168,7 @@ describe("given a jump whose alert couldn't be sent", () => {
     later(HOUR);
     await cron(f);
     expect(f.mail.sent).toHaveLength(1);
-    expect(f.mail.sent[0]?.text).toContain(`Emails: ${LINE}, to ${LINE} different addresses`);
+    expect(f.mail.sent[0]?.text).toContain(`Emails: ${LINE}, for ${LINE} different addresses`);
     expect(f.mail.sent[0]?.text).toContain("in one hour");
     later(23 * HOUR);
     await links(LINE);

@@ -11,8 +11,8 @@ import { type SignInMail, address, hasControl } from "./mail.ts";
 
 const HOUR = 60 * 60;
 
-/** A jump is as many links in an hour as this many inboxes at their limit get. */
-export const JUMP_INBOXES = 5;
+/** A jump is this many times the per-email limit's count of links in an hour, whatever window that limit has. */
+export const JUMP_TIMES = 5;
 /** However low the per-email limit is, fewer links than this in an hour are ordinary use. */
 export const JUMP_FLOOR = 20;
 /** How long after one alert the next may go, in seconds. */
@@ -27,11 +27,13 @@ export type SignInVolume = { readonly links: number; readonly addresses: number 
 export const volumeSince = (now: number): number => Math.max(0, now - HOUR);
 
 /** Whether an hour's links are a jump under these limits. */
-export const isJump = (links: number, limits: SignInLimits): boolean => links >= Math.max(JUMP_FLOOR, JUMP_INBOXES * limits.perEmail.count);
+export const isJump = (links: number, limits: SignInLimits): boolean => links >= Math.max(JUMP_FLOOR, JUMP_TIMES * limits.perEmail.count);
 
 /**
  * The alert. `countedAt` is when the hour was counted; a mail that went out
- * late (an earlier send failed) doesn't call it the last hour. Null when a
+ * late (an earlier send failed) doesn't call it the last hour. The counts
+ * are of links made, each before its mail is sent, so the words don't say
+ * that every mail arrived. Null when a
  * part could inject a header or an address isn't one.
  */
 export function volumeAlertMail(m: {
@@ -46,10 +48,11 @@ export function volumeAlertMail(m: {
   if (!address(m.to) || !address(m.from) || hasControl(m.siteName)) return null;
   const { links, addresses } = m.volume;
   const late = m.now - m.countedAt >= VOLUME_CLAIM_SECS;
+  const place = `${m.environment.charAt(0).toUpperCase()}${m.environment.slice(1)}`;
   const text = [
-    `An unusual number of sign-in emails went out from ${m.environment} in ${late ? "one hour" : "the last hour"}.`,
+    `${place} tried to send an unusual number of sign-in emails in ${late ? "one hour" : "the last hour"}. Some may not have been delivered.`,
     "",
-    `  Emails: ${links}, to ${addresses === 1 ? "one address" : `${addresses} different addresses`}`,
+    `  Emails: ${links}, for ${addresses === 1 ? "one address" : `${addresses} different addresses`}`,
     `  Counted: ${dateInWords(m.countedAt)}`,
     "",
     "If you just shared the site with a lot of people, this may be them. There is nothing to do.",
@@ -58,7 +61,7 @@ export function volumeAlertMail(m: {
     "",
     'To look into it, ask Claude to follow "Sign-in emails" in development/runbooks/alerts.md.',
     "",
-    "You will get at most one of these emails a day, even if it keeps going.",
+    `You will get at most one of these emails a day from ${m.environment}, even if it keeps going.`,
     "",
   ].join("\n");
   return Object.freeze({ to: m.to, from: m.from, subject: `Unusual number of sign-in emails from ${m.siteName} (${m.environment})`, text });
