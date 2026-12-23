@@ -804,7 +804,7 @@ export function start(doc, win, clock) {
         // A browser Turnstile doesn't support: say so (the human refusal points to connecting an agent) rather than wait forever.
         "unsupported-callback": () => settle({ failed: "check" }),
         "before-interactive-callback": () => needed?.(),
-        // Left to itself the widget starts over, and the page would wait for as long as nobody solves it. The reset below clears it.
+        // An unsolved check gives up after about two minutes and, rendered to run on execute, never runs again by itself (seen with the real widget, 2026-12-23): without this the page would wait for good. The reset below clears it for the next Send.
         "timeout-callback": () => settle({ failed: "timeout" }),
       });
     }
