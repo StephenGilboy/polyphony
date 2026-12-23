@@ -6,38 +6,83 @@ title: Agent discovery - llms.txt, AI Catalog and MCP Server Card
 type: edge
 wave: null
 branch: story/OVT-0002-discovery
-model_tier: mid
+model_tier: top
 paths:
   - edge/workers/overture/**
-  - edge/workers/cadence/src/shell/**
+  - edge/workers/cadence/src/**
+  - edge/workers/cadence/test/**
+  - edge/workers/cadence/wrangler.jsonc
+  - edge/packages/testkit/src/environments.ts
+  - edge/packages/testkit/test/**
+  - infra/modules/rate-limit/**
+  - infra/roots/production/**
+  - development/scripts/environments/**
+  - development/scripts/deploy/**
+  - development/scripts/infra/**
+  - development/scripts/tests/environments/**
+  - development/scripts/tests/deploy/**
+  - development/scripts/tests/infra/**
+  - development/scripts/tests/live/**
+  - development/live/**
+  - development/runbooks/**
+  - edge/workers/motif-fugue/**
+  - edge/packages/fugue/**
+  - crates/fugue-core/**
+  - crates/fugue-wasm/**
+  - crates/counterpoint/data/panels.json
+  - crates/counterpoint/src/panels.rs
+  - crates/counterpoint/src/panels/**
+  - crates/counterpoint/tests/**
+  - crates/counterpoint-wasm/**
+  - edge/packages/counterpoint/**
+  - GLOSSARY.md
+  - development/threat-model.md
 depends_on: [OVT-0001, CAD-0003]
-decisions: [D-06, D-14, D-35, D-42, D-80, D-81]
+decisions: [D-06, D-14, D-35, D-42, D-80, D-81, D-365, D-382, D-393, D-395, D-402, D-413]
 blocked_by_oq: []
 acceptance:
-  - "GET /llms.txt lists the MCP URL, what the server is for, and links to every page's Markdown twin"
-  - "GET /llms.txt lists the published Pages under /pages/, and none when nothing is published (moved from OVT-0011; needs FU-868)"
+  - "GET /llms.txt lists the MCP URL, what the server is for, and links to the Markdown twin of every page that has one"
+  - "GET /llms.txt lists the published Pages the Owner marked discoverable, under /pages/, and shows no section, the Copy's list or a line exactly as the table in the plan's step 5 says when there are none, more than 50, a stale Copy or a failed read; if the site's live components include Fugue and the list can't be planned, it shows the may be missing line"
+  - "fugue.page_list answers slug, title and date of each discoverable Page to a caller with fugue:read, at most 50 and whether there are more, leaves out the Page in Slot home, and answers an empty list and a fixed sentence saying so when there are none or no Page index was ever signed (FU-868)"
+  - "Given a refused, lost or unreadable Page index, when fugue.page_list is called, then it answers unavailable, never an empty list"
+  - "Given a Page is published without the mark, then it is not discoverable; and the publish preview, the publish answer and fugue.pages each say whether the Page is discoverable"
+  - "Given a Page index signed before this story, then every Page in it reads as not discoverable"
+  - "Given a discoverable Page, when it is published again without the argument, a Slot moves, or another Page is published or unpublished, then it is still discoverable, also in a Fugue that can read the mark but not set it"
   - "GET /.well-known/ai-catalog.json links Polyphony's MCP Server Card, in the format of the AI Catalog and Server Card extension current when the plan is written"
   - "the Server Card names the remote endpoint, supported protocol versions, name, description, repository and website, and lists no Tools, resources or prompts (D-81)"
-  - "the Server Card validates against the extension's published schema in a test"
+  - "Given each protocol version the card names, then a client can connect with it, and every version server/discover names is on the card"
+  - "the Server Card validates in a test against a copy of the extension's schema pinned by commit"
   - "both documents are built from environment config, so staging's card names staging's URL"
-  - "both are served with open CORS, cache headers and the right media type"
+  - "the card, the catalog and /llms.txt carry exactly the headers in the plan's header table, for 200, 304 and the preflight; If-None-Match is compared weakly and may hold a list, * or a weak tag"
 security:
   - "Given any request, then the card and catalog carry no Tool, Scope list, user data, internal host or secret"
-  - "Given a flood of requests for discovery documents, then they are rate-limited and served from cache without touching Cadence's MCP handling or any Motif"
+  - "Given a flood of requests for discovery documents, then the zone's rule counts them per address in production, the card and catalog are static, and /llms.txt reaches Fugue at most as often as a composed page does"
+  - "Given a path for the zone's rule that holds a quote, a space, a brace, a backslash, a . or .. segment or //, then the module refuses it"
   - "Given a request with crafted Host or forwarding headers, then no URL in a document comes from a request header"
-  - "Given the card on Cadence's path, when a non-GET request, an encoded or dot-segment path, or a suffix on server-card arrives, then OAuth still applies and only the exact GET path is public"
+  - "Given the card on Cadence's path, when an encoded or dot-segment path, a suffix on server-card or another method arrives, then the answer is 404, or 405 for another method, and never the card; only the exact path answers GET, HEAD and the OPTIONS preflight"
   - "Given the card, when a client connects, then access still comes only from tools/list under the client's own Scopes (the card cannot widen anything)"
+  - "Given drafts, unpublished Pages, superseded versions or Pages not marked discoverable, then fugue.page_list never shows their slug, title or number; and /llms.txt shows a Page that was unpublished or unmarked only from a Copy, for at most D-402's bounds, and never while Fugue is Disabled or Lockdown is on or unknown"
+  - "Given a Page title holding Markdown, a line break or text aimed at an agent, then /llms.txt shows it as one line of link text"
 tasks:
-  - survey the Server Card extension's current schema and discovery document (D-42, recording sources with dates)
-  - decide where the card lives (Cadence's `<MCP URL>/server-card` or an Overture path) and say why in the plan
-  - build llms.txt from OVT-0001's page models
+  - "PR 1: the card, the repository placeholder and the rate limit's paths (Stephen merges)"
+  - "PR 2: the catalog, /llms.txt without Pages, Link headers, production's route rows and the live checks (Stephen merges)"
+  - "PR 3: the Page index reads and carries the mark, and nothing sets it; needs Stephen's answer (D-413) first"
+  - "PR 4: publish, preview and fugue.pages set and say the mark; not labelled merge-ready until PR 3 is live on production"
+  - "PR 5: fugue.page_list, its source kind, the chat's words and the Tool lists"
+  - "PR 6: the Pages section of /llms.txt, after OVT-0011's /pages routes"
 ---
 
 ## Intent
 Let agents and registries find and configure Stephen's MCP server on their own, from documents that carry only public metadata and can never say anything about access.
 
 ## Notes
-Plan review at top tier. The Cadence shell path applies only if the plan puts the card on Cadence's path (handler and router). SEP-2127 (MCP Server Cards) is Final on the Extensions Track; the wire format lives in the extension repository. Read it fresh.
+SEP-2127 (MCP Server Cards) is Final on the Extensions Track, but the card's and the catalog's formats are pre-release: read both again before PR 1 and PR 2.
+
+Settled after plan review round 2, for the builders of PRs 3 to 5:
+- **The mark is called `discoverable`.** Where the plan says `listed`, read `discoverable`. In Fugue "listed" already means "published", and an agent told to take a Page off the list could unpublish it. `discoverable` is the member in the signed index (only ever `true`), the argument of the publish Tools and the word in their answers.
+- **A Page index that can't be used is `unavailable`** from `fugue.page_list`, as from `fugue.latest`. Only an index never signed is the empty list.
+- **PR 3 carries the mark, not only reads it:** the next index keeps every entry's mark, and `MAX_PAGE_INDEX_BYTES` grows with the entry. Otherwise a publish after a rollback from PR 4 would clear marks silently.
+- **If Stephen chooses every published Page,** the lines above that name the mark are reworded, PR 3 falls away and PR 4 becomes only the words (D-413).
 
 ## Out of scope
 Listing Tools anywhere but `tools/list`. Submitting to registries (a follow-up once production is live).
