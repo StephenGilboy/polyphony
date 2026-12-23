@@ -61,7 +61,6 @@ FILES = {
     "development/scripts/lib/e.mjs": 'import { x } from "../../../edge/packages/q/src/env.ts";\n',
     "development/scripts/tests/z/z.test.sh": (
         '#!/usr/bin/env bash\n'
-        'grep FU-1 "$ROOT/development/backlog/followups.md"\n'
         'put "$b/requirements/decisions.md" "### D-1"\n'
         'echo "a story that lists D-99, which requirements/decisions.md does not have"\n'
     ),
@@ -356,7 +355,7 @@ def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path
     root, base = repo(s, "decisions")
     change(root, {"requirements/decisions.md": "# d3\n", "development/backlog/followups.md": "# f2\n", "README.md": "# r2\n"})
     expect_affected(plan(root, base), [], [])
-    say("Then", "a lockfile, a root file, an edge workspace file, infra, runbooks, Wrangler config, package.json, files a script reads ($ROOT/... or relative) and unknown paths each run everything; a file named only in a suite's prose or fixture tree does not, nor do the root docs and followups.md (an accepted suite read, main is the backstop)")
+    say("Then", "a lockfile, a root file, an edge workspace file, infra, runbooks, Wrangler config, package.json, files a script reads ($ROOT/... or relative) and unknown paths each run everything; a file named only in a suite's prose or fixture tree does not, nor do the root docs and followups.md")
 
 
 # Quoted root-doc names in member files that read some other file of that
@@ -708,6 +707,187 @@ def given_a_wrangler_config_or_a_member_file_release_scripts_read_then_its_membe
     say("Then", "rules.mjs selects the Workers whose tests read it; a Wrangler config its Worker and the members that read them all; limits.ts Cadence and the release suites; a file the gate suite reads, everything")
 
 
+def both_plans(root: Path, base: str) -> dict:
+    """The gate job's plan, after checking a CI leg plans the same suites."""
+    p, leg = plan(root, base), plan(root, base, mode_only=True)
+    if any(p.get(k) != leg.get(k) for k in ("mode", "suites", "release")):
+        fail(f"the gate job plans {p}, a CI leg {leg}")
+    return p
+
+
+# One change to a listed folder of each kind: (what, edits).
+def folder_changes(folder: str, name: str, new: str) -> list[tuple[str, dict[str, str | None]]]:
+    return [
+        ("adds a file to", {f"{folder}/{new}": "-- new\n"}),
+        ("edits a file in", {f"{folder}/{name}": "-- edited\n"}),
+        ("deletes a file from", {f"{folder}/{name}": None}),
+        ("renames a file in", {f"{folder}/{name}": None, f"{folder}/{new}": "-- first\n"}),
+    ]
+
+
+def security_given_a_member_folder_a_script_lists_when_a_file_in_it_changes_then_both_plans_run_what_a_named_file_would(s: Path):
+    folder = "edge/workers/k/migrations"
+    unit = "development/scripts/tests/deploy/unit/k.test.mjs"
+    forms = {
+        "by its path": (unit, f'const dir = join(REPO, "{folder}");\nreaddirSync(dir);\n'),
+        "with the Worker in a variable": (unit, "readdirSync(join(REPO, `edge/workers/${worker}/migrations`));\n"),
+        "after the root in a template": (unit, "readdirSync(`${root}/edge/workers/k/migrations`);\n"),
+        "from a shell variable": ("development/scripts/tests/lockdown/lockdown.test.sh", f'M="$ROOT/{folder}"\npython3 x.py "$M"\n'),
+        "by a glob, the quote closed early": ("development/scripts/tests/lockdown/lockdown.test.sh", f'cat "$ROOT"/{folder}/*.sql\n'),
+    }
+    for i, (form, (reader, text)) in enumerate(forms.items()):
+        say("Given", f"a release suite that lists a Worker's migrations {form}")
+        root, first = targeted_repo(s, f"f{i}", {f"{folder}/0001_a.sql": "-- first\n", reader: text})
+        # Every kind of change for the first form; the others differ only in how the folder is found.
+        for what, edits in folder_changes(folder, "0001_a.sql", "0002_b.sql")[: None if i == 0 else 1]:
+            git(root, "checkout", "-q", "-B", "main", first)
+            change(root, edits)
+            p = both_plans(root, first)
+            if p.get("suites") is None or p["edge"] != ["workers/k"]:
+                fail(f"a change that {what} it: {p}")
+            expect_targeted(p, ("release",), [], ["workers/k"])
+    git(root, "checkout", "-q", "-B", "main", first)
+    change(root, {"edge/workers/k/src/index.ts": "export default {k: 3};\n"})
+    p = both_plans(root, first)
+    expect_affected(p, [], ["workers/k"])
+    if "suites" in p:
+        fail(f"a file outside the folder: {p}")
+    say("Then", "a file added, edited, deleted or renamed there runs its member and the release suites; one beside the folder only its member")
+    say("Given", "a suite outside the release row that lists the folder")
+    root, first = targeted_repo(s, "full", {f"{folder}/0001_a.sql": "-- first\n", Z: f'ls "$ROOT/{folder}"\n'})
+    change(root, {f"{folder}/0002_b.sql": "-- new\n"})
+    expect_full(both_plans(root, first), "a file the gate's scripts read")
+    say("Then", "a new file there runs everything")
+
+
+def security_given_a_file_a_suite_names_in_a_copy_of_the_repository_when_it_changes_then_both_plans_run_everything(s: Path):
+    forms = {
+        "after the copy's variable": 'f="$ws/edge/packages/q/src/x.ts"\n[[ -f "$f" ]]\n',
+        "in a second copy": 'sed -i s/x/y/ "$ws.2/edge/packages/q/src/x.ts"\n',
+        "through a variable set to its package": 'q="$ws/edge/packages/q"\ndom="$q/src"\nprintf x >>"$dom/x.ts"\n',
+        "by the package's name": "printf 'import { x } from \"@f/q/src/x.ts\";' >\"$dom/bad.ts\"\n",
+    }
+    for i, (form, text) in enumerate(forms.items()):
+        say("Given", f"a gate suite that names a package's file {form}")
+        root, first = targeted_repo(s, f"c{i}", {Z: text})
+        for edits in ({"edge/packages/q/src/x.ts": "export const x = 2;\n"}, {"edge/packages/q/src/x.ts": None}):
+            git(root, "checkout", "-q", "-B", "main", first)
+            change(root, edits)
+            expect_full(both_plans(root, first), "edge/packages/q/src/x.ts: a file the gate's scripts read")
+    say("Then", "editing or deleting it runs everything")
+    say("Given", "a suite that only writes in a package's folder in the copy, or names files of its own there")
+    root, first = targeted_repo(s, "writes", {Z: 'mkdir -p "$ws/edge/packages/q/src"\nput crates/$c/src/lib.rs "$ws/crates/$c/src/new.rs"\n'})
+    change(root, {"edge/packages/q/src/x.ts": "export const x = 2;\n", "crates/c/src/lib.rs": "//! c2\n"})
+    p = both_plans(root, first)
+    if p["mode"] != "affected" or "suites" in p:
+        fail(f"a folder the suite writes in: {p}")
+    say("Then", "a change there runs no suite")
+
+
+def given_a_folder_of_documents_a_suite_lists_when_one_changes_then_that_suite_runs_and_no_other(s: Path):
+    stories = "development/backlog/stories"
+    one = {"mode": "affected", "suites": ["z/z.test.sh"], "release": False}
+
+    def expect_one(p: dict, what: str) -> None:
+        if {k: p.get(k) for k in one} != one:
+            fail(f"{what}: {p}")
+
+    forms = {
+        "a Python heredoc": f'python3 - "$ROOT" <<PY\nfor p in (root / "{stories}").glob("*.md"):\nPY\n',
+        "a variable": f'D="$ROOT/{stories}"\nls "$D"\n',
+        "a wildcard": f'cat "$ROOT"/{stories}/X*.md\n',
+    }
+    for i, (form, text) in enumerate(forms.items()):
+        say("Given", f"a suite that lists the stories with {form}")
+        root, first = targeted_repo(s, f"d{i}", {Z: text})
+        for what, edits in folder_changes(stories, "X.md", "X2.md")[: None if i == 0 else 1]:
+            git(root, "checkout", "-q", "-B", "main", first)
+            change(root, edits)
+            p = both_plans(root, first)
+            expect_one(p, f"a change that {what} it")
+            expect_affected(p, [], [])
+    say("Then", "a story added, edited, deleted or renamed runs that suite alone: not the release suites, infra or the drift test")
+    git(root, "checkout", "-q", "-B", "main", first)
+    change(root, {f"{stories}/X.md": "# s2\n", "crates/c/src/lib.rs": "//! c2\n"})
+    p = both_plans(root, first)
+    expect_one(p, "a story and a crate")
+    expect_affected(p, ["c"], [])
+    say("Then", "with a crate beside it, the crate is checked too")
+    change(root, {"development/runbooks/r.md": "# changed\n"})
+    expect_targeted(both_plans(root, first), ("runbook",), ["c"], [], extra=("z/z.test.sh",))
+    say("Then", "and with a runbook, the runbook suites join it")
+    change(root, {"development/scripts/check.sh": "# changed\n"})
+    expect_full(both_plans(root, first), "the gate, CI, infra")
+    git(root, "checkout", "-q", "-B", "main", first)
+    change(root, {"requirements/decisions.md": "# d2\n"})
+    if "suites" in both_plans(root, first):
+        fail("a document in another folder ran the suite")
+    say("Then", "a change that needs everything still runs it, and a document elsewhere runs no suite")
+    say("Given", "a branch whose gate can't read a plan that names suites")
+    change(root, {"development/scripts/affected.py": "# predates suites\n"})
+    old = git(root, "rev-parse", "HEAD").strip()
+    change(root, {f"{stories}/X.md": "# s3\n"})
+    p = both_plans(root, old)
+    if p["mode"] != "affected" or "suites" in p:
+        fail(f"an older branch: {p}")
+    say("Then", "a story there is planned as before, not refused")
+    say("Given", "a suite that names the folder in a scratch tree or in a message")
+    root, first = targeted_repo(s, "prose", {Z: f'mkdir -p "$d/{stories}"\nls "$d"/{stories}/X*.md\nput {stories}/T.md x\nstory "{stories}/**"\n'})
+    change(root, {f"{stories}/X.md": "# s2\n"})
+    if "suites" in both_plans(root, first):
+        fail("a scratch tree's folder counted")
+    say("Then", "a story runs no suite")
+
+
+def security_given_this_repository_when_a_folder_or_copy_its_suites_read_changes_then_those_suites_run_and_every_listing_call_is_placed(s: Path):
+    a = load()
+    workers = ("fermata", "motif-antiphon", "motif-fugue", "motif-repertoire")
+    new = {w: f"edge/workers/{w}/migrations/9999_new.sql" for w in workers}
+    ws = a.load_workspace(ROOT, None, with_reads=True, changed=list(new.values()))
+    say("Given", "a new migration in each Worker that has them, and Fermata's Lockdown migration deleted")
+    for w, f in [*new.items(), ("fermata", "edge/workers/fermata/migrations/0011_lockdown.sql")]:
+        p = a.make_plan([f], ws, mode_only=False, moved=frozenset([f]))
+        if p["mode"] != "affected" or f"workers/{w}" not in p["edge"] or not {"deploy/deploy.test.sh", "lockdown/lockdown.test.sh"} <= set(p.get("suites", ())):
+            fail(f"{f}: {p}")
+    say("Then", "each runs its Worker, the deploy suite and the Lockdown suite")
+    for f in ("crates/counterpoint/schema/scope_claims.schema.json", "edge/packages/counterpoint/src/generated/scope_claims.ts",
+              "edge/packages/fugue/src/generated/facts_wire.ts", "edge/packages/tonic/src/domain/json.ts"):
+        expect_full(a.make_plan([f], ws, mode_only=False), "a file the gate's scripts read")
+    say("Then", "each file the gate suite names in its copies runs everything")
+    fu = next(f for f in ws.reach.files if "/followups/FU-0152-" in f)
+    for f, suite in ((fu, RUNBOOK_SUITE), ("development/backlog/stories/PLAT-0023-only-the-suites-that-read-the-change.md", "merge/backlog.test.sh"), ("development/backlog/plans/PLAT-0023.md", "merge/backlog.test.sh")):
+        if f not in ws.reach.files:
+            fail(f"{f} isn't there any more")
+        p = a.make_plan([f], ws, mode_only=False)
+        if p.get("suites") != [suite] or p["release"] or p["crates"] or p["edge"]:
+            fail(f"{f}: {p}")
+    say("Then", "FU-152's file runs the runbook check's suite, a story or a plan the backlog suite, and nothing else")
+    if bad := unlisted(a, ws, LISTINGS):
+        fail("\n      ".join(["name the folder by its path from the repo root, or give the call a reason in LISTINGS:", *bad]))
+    gone = [f"{f}: {part}" for f, part in LISTINGS if not any(part in x and LISTING_CALL.search(x) for x in (ws.reach.read_text(f) or "").split("\n"))]
+    gone += [f for f in a.PATTERN_TABLES if f not in ws.reach.files]
+    if gone:
+        fail(f"the tables name what isn't there any more: {gone}")
+    say("Then", "every call in a script that lists a folder lists one whose changes run it, or has a reason")
+    plants = {
+        "a folder built from a variable": ("development/scripts/tests/z/l.mjs", 'for (const f of readdirSync(join(edge, "packages", p, "data"))) read(f);\n', "l.mjs:1 lists a folder affected.py can't tell"),
+        "a folder of a package, in pieces": ("development/scripts/tests/z/l.py", 'files = sorted((ROOT / "edge" / "packages" / "q" / "src").iterdir())\n', "l.py:1 lists a folder affected.py can't tell"),
+        "documents, in a script the suites run": ("development/scripts/lib/l.mjs", 'const dir = join(repo, "requirements");\nreaddirSync(join(repo, "development/backlog/stories"));\n', "l.mjs:2 lists a folder, and a change to development/backlog/stories/X.md"),
+    }
+    for i, (what, (f, text, want)) in enumerate(plants.items()):
+        root, _ = targeted_repo(s, f"p{i}")
+        meta = root.parent / f"p{i}-meta.json"
+        meta.write_text(json.dumps(metadata(root)))
+        if bad := unlisted(a, a.load_workspace(root, str(meta), with_reads=True)):
+            fail(f"the fixture fails before the plant: {bad}")
+        say("Given", f"a script that lists {what}")
+        change(root, {f: text})
+        bad = unlisted(a, a.load_workspace(root, str(meta), with_reads=True))
+        if len(bad) != 1 or want not in bad[0]:
+            fail(f"not named: {bad}")
+    say("Then", "each is named, with its line")
+
+
 # Lines of member files that name development/, infra/ or .github/ in a
 # message, not to read it.
 MEMBER_MESSAGES = {
@@ -797,6 +977,76 @@ def drift(a, ws, messages=frozenset()) -> list[str]:
             found = {p for p, _ in a.built_paths(line, ws.reach.known)} | {p for p in sure if ws.reach.known(p)}
             if not any("/" in p and p.split("/")[0] in a.REPO_TOPS for p in found):
                 out.append(f"{t}:{n} names a repo folder in a way affected.py can't follow, so a change there may not check {m}")
+    return out
+
+
+# Calls in the scripts that list a folder this repository's plan can't tell
+# from the text, or one whose documents it leaves out: (file, part of the
+# line) -> why a change there needs no more than it gets.
+LISTINGS: dict[tuple[str, str], str] = {
+    ("development/scripts/advisories/advisories.py", "os.listdir(db_root)"): "the fetched advisory database, not the repository",
+    ("development/scripts/backlog-lint.py", "os.scandir(d)"): "the backlog step, which always runs",
+    ("development/scripts/deploy/lib/workers.mjs", "readdirSync(workersDir)"): "the Workers; adding or removing one runs everything",
+    ("development/scripts/edge/bundle.mjs", "readdirSync(out)"): "a build it just made",
+    ("development/scripts/edge/console-check.mjs", "readdirSync(dir)"): "the edge-lint step, which always checks the whole of edge/",
+    ("development/scripts/edge/console-check.mjs", "readdirSync(top)"): "the edge-lint step, which always checks the whole of edge/",
+    ("development/scripts/environments/lib/overture.mjs", "readdirSync(dir, { withFileTypes: true })"): "counts the Rust tests for the home page; any number will do",
+    ("development/scripts/environments/lib/overture.mjs", "readdirSync(join(root, \"requirements/decisions\"))"): "counts the decisions for the home page; any number will do",
+    ("development/scripts/environments/lib/parity.mjs", "readdirSync(dirs[m[1]])"): "whether a decision or follow-up exists; review-and-merge.sh refuses a change that loses one",
+    ("development/scripts/environments/lib/tree.mjs", "of readdirSync(dir).sort()"): "the Workers; adding or removing one runs everything",
+    ("development/scripts/environments/lib/tree.mjs", "of readdirSync(d)"): "a Worker's assets folder: only a symlink or a _headers, _redirects or similar file there is refused, and the deploy runs this check itself",
+    ("development/scripts/environments/wrangler.mjs", "of readdirSync(d)"): "looks for .env files, which are never committed",
+    ("development/scripts/infra/lib/static-checks.mjs", "readdirSync(dir)"): "walks infra/, a release area",
+    ("development/scripts/lib/local_gate.py", "Path(\"/proc\").iterdir()"): "the machine's processes",
+    ("development/scripts/lib/number_ledger.py", "(root / d).glob("): "a tool a person runs; the backlog step, which always runs, checks the same entries",
+    ("development/scripts/lib/number_ledger.py", "p.glob(\"*.md\")"): "a tool a person runs; the backlog step, which always runs, checks the same entries",
+    ("development/scripts/lib/number_ledger.py", "d.glob(f"): "a tool a person runs; the backlog step, which always runs, checks the same entries",
+    ("development/scripts/lib/tools.sh", "os.walk(root)"): "a fetched browser, not the repository",
+    ("development/scripts/owner-name-check.mjs", "readdirSync(dir)"): "the owner-name step, which always runs",
+    ("development/scripts/runbook-check.py", "self.root.glob(pattern)"): "the backlog step, which always runs",
+    ("development/scripts/runbook-check.py", "os.walk(root)"): "the backlog step, which always runs",
+    ("development/scripts/runbook-check.py", "(root / STORIES).glob(\"*.md\")"): "the backlog step, which always runs",
+    ("development/scripts/runbook-check.py", "(root / PR_NOTES).glob(\"*.md\")"): "the backlog step, which always runs",
+    ("development/scripts/runbook-check.py", "(root / INCIDENTS).glob(\"*.md\")"): "the backlog step, which always runs",
+    ("development/scripts/tests/gate/gate.test.sh", "glob.glob(os.path.join(root, pat))"): "the crates' folders; adding or removing one changes Cargo.lock, which runs everything",
+    ("development/scripts/tests/gate/gate.test.sh", "os.walk(root)"): "looks for .cargo/ config; a crate or edge package has none, and one elsewhere runs everything",
+    ("development/scripts/tests/lockdown/lockdown.test.sh", "os.path.join(migrations, \"*.sql\")"): "$MIGRATIONS, which the script sets to a path the planner reads",
+    ("development/scripts/tests/workspace/workspace.test.sh", "fs.readdirSync(d,"): "looks for package.json files; a package's own runs everything",
+}
+LISTING_CALL = re.compile(r"\b(?:readdir|opendir|r?glob|iglob|scandir|iterdir|listdir|os\.walk)(?:Sync)?\s*\(")
+
+
+def unlisted(a, ws, reasons=()) -> list[str]:
+    """Each call that lists a folder, in a script, that the planner can't
+    place: one that names no path it knows, or whose files wouldn't run what
+    lists them. The planner's rule finds a folder by its path in the text, so
+    this looks for the call instead and asks what it lists."""
+    out = []
+    listed = a.Listed(ws, ws.reach.files)
+    for t in sorted(ws.reach.files):
+        if not t.startswith("development/scripts/") or not t.endswith(a.CODE) or t in a.PATH_TABLES or t in a.PATTERN_TABLES:
+            continue
+        lines = [(n, x) for n, x in enumerate((ws.reach.read_text(t) or "").split("\n"), 1) if not a.COMMENT.match(x)]
+        sets: dict[str, list[str]] = {}
+        for _, x in lines:
+            if m := a.SETS.match(x):
+                sets.setdefault(m.group(1), []).append(x)
+        for n, x in lines:
+            if not LISTING_CALL.search(x) or any(t == f and part in x for f, part in reasons):
+                continue
+            of = [x] + [y for w in set(re.findall(r"\w+", x)) for y in sets.get(w, ())]
+            named = {p for y in of for how, p in listed.paths(y) if how != "copy"}
+            missed = [
+                f for p in named for f in listed.matching(p)
+                if (listed.below_member(p) and a.member_of(f, ws) and not a.is_wrangler_config(f) and f not in ws.script_reads)
+                or (p.startswith(a.DOCS_PREFIXES) and a.classify(f, ws)[0] == a.DOCS and not ws.suite_reads.get(f, set()) & (a.suites_of(t, ws) if t.startswith(a.SUITES) else set()))
+            ]
+            # infra/, workflows and the scripts themselves: drift's to judge.
+            others = {p for y in of for p, _ in a.built_paths(y, ws.reach.known) if p.startswith(("infra", ".github", "development/scripts"))}
+            if not named and not others:
+                out.append(f"{t}:{n} lists a folder affected.py can't tell, so a change there may not run what lists it: {x.strip()[:120]}")
+            elif missed:
+                out.append(f"{t}:{n} lists a folder, and a change to {min(missed)} doesn't run what lists it")
     return out
 
 
