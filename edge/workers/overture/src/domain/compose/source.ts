@@ -97,12 +97,19 @@ export const pageKind = (places: readonly LinkPlace[]): PanelKind => ({ heading:
 /**
  * What the Panel read adds: the stricter of the two reads wins (D-402). One
  * that gave no usable answer leaves the Page's own sections, with no Panels
- * and the general line, unless it was Lockdown it couldn't tell.
+ * and the general line, unless it was Lockdown it couldn't tell. `late` is a
+ * Page that came so late that its Panels had less than half of the reads'
+ * time: the log says so, or it would blame Lockdown for a read that had no
+ * time to ask about it (D-395's count).
  */
-export function withPanelRead(words: Extract<Words, { type: "page" }>, read: CheckedAnswer): { readonly words: Words; readonly read: CheckedAnswer } {
-  const { answer, reason } = read;
+export function withPanelRead(words: Extract<Words, { type: "page" }>, read: CheckedAnswer, late: boolean): { readonly words: Words; readonly read: CheckedAnswer } {
+  const { answer } = read;
   if (answer.type === "paused") return { words: { type: "paused" }, read };
-  if (answer.type === "unknown") return reason === "lockdown_unknown" ? { words: { type: "unknown", reason }, read } : { words, read: { answer: { type: "unplanned" }, reason } };
+  if (answer.type === "unknown" || answer.type === "unplanned") {
+    const reason = `${read.reason}${late ? ":page_late" : ""}`;
+    if (read.reason === "lockdown_unknown") return { words: { type: "unknown", reason }, read };
+    return { words, read: { answer: { type: "unplanned" }, reason } };
+  }
   if (answer.type === "planned" && answer.motifs["fugue"] === "Disabled") return { words: { type: "missing", reason: "disabled" }, read };
   return { words, read };
 }

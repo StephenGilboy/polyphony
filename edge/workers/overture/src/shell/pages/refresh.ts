@@ -14,9 +14,10 @@ const ANSWER_GRACE_MS = 1_000;
 
 export async function refresh(visit: Visit, keys: ReadonlyMap<string, PanelKind>, holder: Holder, read: (times: ReadTimes) => Promise<readonly PanelResult[]>): Promise<void> {
   const deadlineMs = visit.pages.refreshDeadlineMs;
+  const askedMs = visit.now();
   const { store, remove, failed } = afterRefresh(await read({ deadlineMs, waitMs: deadlineMs + ANSWER_GRACE_MS }), keys);
   // The Copy first: a request that comes between finds the key resting, not a second read to make.
-  await visit.change(store, remove);
+  await visit.change(store, remove, askedMs);
   for (const key of keys.keys()) visit.resting.end(key, holder, failed.has(key), visit.now());
 }
 
