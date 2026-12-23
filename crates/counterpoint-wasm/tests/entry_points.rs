@@ -137,7 +137,7 @@ mod entry_points {
                 split(&s),
                 Keys::new(&s, &s).status(),
                 keys.check_signed_payload(&s, &s, n),
-                keys.authorize(&s, &s, n, &manifest, &s),
+                keys.authorize(&s, &s, n, &manifest, &s, None),
                 bound.chat_claims_for_call(&s, &s, n),
                 grantable_scopes(&s, Some(s.clone())),
                 grant_scopes(&s, &s, Some(s.clone())),
@@ -297,13 +297,13 @@ mod entry_points {
             &claims("echo", &["echo:read"], NOW, NOW + 30.0),
         );
         assert_eq!(
-            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say")),
+            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", None)),
             Value::Null
         );
         // D-196: echo:write is not Public, so the answer is UnknownTool,
         // as for a Tool the manifest doesn't list.
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write")),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write", None)),
             json!({"type": "UnknownTool", "detail": "echo.write"})
         );
         let fugue = Manifest::new(&manifest_json(
@@ -319,21 +319,21 @@ mod entry_points {
             &claims("fugue", &["fugue:read"], NOW, NOW + 30.0),
         );
         assert_eq!(
-            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply")),
+            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", None)),
             json!({"type": "ScopeNotGranted", "detail": "fugue:respond"})
         );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask")),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", None)),
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
         );
         // authorize re-runs every post-signature check with the time it is given.
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say")),
+            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say", None)),
             "Expired"
         );
         let bad = Manifest::new("{");
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say")),
+            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", None)),
             "MalformedManifest"
         );
     }
@@ -432,6 +432,7 @@ mod entry_points {
                 "max_ui_resource_bytes": MAX_UI_RESOURCE_BYTES,
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
+                "max_call_text_bytes": counterpoint::MAX_CALL_TEXT_BYTES,
                 "max_page_blocks_bytes": counterpoint::MAX_PAGE_BLOCKS_BYTES,
                 "max_panel_answer_bytes": counterpoint::PanelVocabulary::shipped().unwrap().max_answer_bytes(),
                 "contract_version": CONTRACT_VERSION.to_string(),

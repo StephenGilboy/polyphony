@@ -62,6 +62,8 @@ export function bytesOfHex(hex: string): Uint8Array<ArrayBuffer> {
 export type TestClaims = {
   issuer: string;
   audience: string;
+  /** The one call they are for (CTR-0011); absent in the form from before Contract 0.2.2. */
+  call?: { sha256: string; tool: string };
   subject: string;
   grant: string;
   scopes: string[];
@@ -88,6 +90,37 @@ export function testClaims(overrides: Partial<TestClaims> = {}): TestClaims {
     request: "testkit-synthetic",
     ...overrides,
   };
+}
+
+/** The texts sent beside the claims, as they cross the service binding; null or undefined is absent. */
+export type TestCallTexts = {
+  readonly argsJson: string;
+  readonly metaJson?: string | null | undefined;
+  readonly requestState?: string | null | undefined;
+  readonly inputResponsesJson?: string | null | undefined;
+};
+
+/**
+ * The `call` of claims for `tool` with `texts` (CTR-0011, D-409), hashed here
+ * with Web Crypto from the rule Counterpoint documents, not by Counterpoint:
+ * a test that signs it and has it accepted checks the two against each other.
+ */
+export async function namedCall(tool: string, texts: TestCallTexts): Promise<{ sha256: string; tool: string }> {
+  const utf8 = new TextEncoder();
+  const input: number[] = [...utf8.encode("polyphony-call-texts-v1")];
+  for (const t of [texts.argsJson, texts.metaJson, texts.requestState, texts.inputResponsesJson]) {
+    if (t === null || t === undefined) {
+      input.push(0);
+      continue;
+    }
+    const bytes = utf8.encode(t);
+    const length = new Uint8Array(8);
+    new DataView(length.buffer).setBigUint64(0, BigInt(bytes.length));
+    input.push(1, ...length);
+    for (const b of bytes) input.push(b);
+  }
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(input)));
+  return { sha256: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), tool };
 }
 
 function base64(bytes: Uint8Array<ArrayBuffer>, url: boolean): string {
