@@ -12,14 +12,16 @@
 //        config.mjs secret-names <job>      the secrets among them, and the job's optional ones (to mask)
 //        config.mjs masks <job>             ::add-mask:: lines for values derived from them (REP-0007)
 //        config.mjs check <job>             exit 1 naming what is missing
-//        config.mjs exec <job> <root> -- <command> [args...]
+//        config.mjs exec <job> <root> [--with-private] -- <command> [args...]
+//          --with-private: the command also gets the private settings (D-428); only for cli.mjs
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
 import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYING_KEYS, backupVariableProblems } from "../../backup/lib/recovery-keys.mjs";
+import { PRIVATE_CONFIG } from "../../environments/lib/guard.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, fugueConfigProblem } from "../../environments/lib/fugue.mjs";
 import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureChatProblem, overtureSiteProblem } from "../../environments/lib/overture.mjs";
@@ -63,6 +65,38 @@ const REPERTOIRE_CONFIG = "POLYPHONY_REPERTOIRE_CONFIG";
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
 
 /**
+ * Every other variable a workflow reads or settings.json lists, for any
+ * environment or the repository: the ones anyone may read (D-428). Written out, not worked out, so a new
+ * variable fails config.test.mjs until someone lists it here or puts it on
+ * PRIVATE_CONFIG (environments/lib/guard.mjs), and the workflow policy lets a
+ * deploy workflow read no other.
+ */
+export const PUBLIC_VARS = Object.freeze([
+  "POLYPHONY_AGENT_LOGIN",
+  "POLYPHONY_BACKUP_RECIPIENTS",
+  "POLYPHONY_BACKUP_VERIFYING_KEYS",
+  "POLYPHONY_CONTENT_LICENCE",
+  "POLYPHONY_LICENCE_HOLDER",
+  "POLYPHONY_LICENCE_REQUEST_POINTER",
+  "POLYPHONY_MCP_SERVER_NAME",
+  "POLYPHONY_OVERTURE_SITE",
+  "POLYPHONY_OWNER_DISPLAY_NAME",
+  "POLYPHONY_OWNER_SUBJECT_ID",
+  "POLYPHONY_PRODUCTION_HOST",
+  "POLYPHONY_PRODUCTION_MAIL_HOST",
+  "POLYPHONY_PRODUCTION_ZONE",
+  "POLYPHONY_SITE_NAME",
+  "POLYPHONY_STAGING_HOST",
+  "POLYPHONY_STAGING_MAIL_HOST",
+  "POLYPHONY_STAGING_ZONE",
+  "POLYPHONY_STATE_ROTATE_MODE",
+  "POLYPHONY_TONIC_FRAME",
+  "POLYPHONY_UPSTREAM_OWNER_NAMES",
+  "PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS",
+  "STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS",
+]);
+
+/**
  * production-plan's copy of production's variables (PLAT-0021, D-373):
  * exactly settings.json's production variables, read from there so a new
  * one can't be forgotten. The bootstrap copies their live values from
@@ -103,16 +137,16 @@ export function childEnv(env) {
 export const JOBS = {
   // Staging's Owner TOTP secret, like production's: random, from the
   // bootstrap, shown once, never derived (FER-0012, D-374).
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG, ...PRIVATE_CONFIG] },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
-  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS },
+  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS, optional: PRIVATE_CONFIG },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
   // once (D-170), kept here for the deploy to put into Fermata (FU-270,
   // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
   // likewise from the bootstrap (D-206). Its claims seed (D-388), from the
   // bootstrap, held only here. Both environments' backup signing root
   // (D-397), likewise; GitHub's recovery key stays out until a job restores.
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG, ...PRIVATE_CONFIG] },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -128,8 +162,9 @@ export const JOBS = {
 };
 
 /**
- * Variables a job needs only when a Worker it deploys or prepares holds the
- * placeholder they fill (FER-0004): POLYPHONY_FERMATA_LIFETIMES fills
+ * Settings a job needs only when a Worker it deploys or prepares holds the
+ * placeholder they fill (FER-0004); those on PRIVATE_CONFIG are secrets, the
+ * rest variables: POLYPHONY_FERMATA_LIFETIMES fills
  * {{fermata-lifetimes}}; POLYPHONY_FERMATA_SIGN_IN_LIMITS fills
  * {{fermata-sign-in-limits}} and the Rate Limiting binding's
  * {{fermata-sign-in-network-limit}} (FER-0003 PR 3b), so either asks for it. checkJob is told the run's placeholders (the
@@ -170,6 +205,11 @@ const SHAPE = {
   // Judged with its composed sources, read from the same environment (FUG-0011).
   [FUGUE_CONFIG_VAR]: fugueConfigProblem,
 };
+
+/** What is wrong with one conditional setting as env holds it (every gap, joined), or null. Names members and rules, never a value. */
+export function settingProblem(name, env) {
+  return SHAPE[name]?.(env[name], env) ?? null;
+}
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
 export function runEnvironment(job) {
@@ -232,8 +272,12 @@ export function retiredIn(env) {
     .map(([old, now]) => `refusing to run: ${old} is retired; rename that secret to ${now} (OPS-0004, runbook alerts.md)`);
 }
 
-/** The environment a root's command runs with, or a refusal naming variables. */
-export function rootEnv(job, root, env) {
+/**
+ * The environment a root's command runs with, or a refusal naming variables.
+ * It holds no private setting (D-428) unless withPrivate, which is for this
+ * folder's cli.mjs alone (runsCli).
+ */
+export function rootEnv(job, root, env, { withPrivate = false } = {}) {
   const spec = JOBS[job];
   if (!spec) return { ok: false, reason: `unknown job: ${job}` };
   const r = spec.roots[root];
@@ -243,7 +287,7 @@ export function rootEnv(job, root, env) {
   const retired = retiredIn(env);
   if (retired.length) return { ok: false, reason: retired[0] };
   const out = { ...env };
-  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id", NEXT_PASSPHRASE]) delete out[n];
+  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, ...(withPrivate ? [] : PRIVATE_CONFIG), "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id", NEXT_PASSPHRASE]) delete out[n];
   out.TF_VAR_state_passphrase = env[r.pass];
   out.AWS_ACCESS_KEY_ID = env[r.key];
   out.AWS_SECRET_ACCESS_KEY = env[r.secret];
@@ -260,6 +304,11 @@ export function rootEnv(job, root, env) {
   return { ok: true, env: out };
 }
 
+/** Whether a command is this folder's cli.mjs run by node: the one command that may be given the private settings (D-428). */
+export function runsCli(command, args) {
+  return command === "node" && args[0] !== undefined && resolve(args[0]) === join(dirname(fileURLToPath(import.meta.url)), "cli.mjs");
+}
+
 /**
  * The whole check a job's script runs first: names (and each conditional
  * variable a placeholder in the run needs, with its shape), then the D-104
@@ -272,7 +321,10 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   const retired = retiredIn(env);
   if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`, ...retired];
   if (retired.length) return retired;
-  const bad = needed.map((n) => SHAPE[n]?.(env[n], env) ?? null).filter((p) => p !== null);
+  // GitHub masks a secret line by line, and a line of a few characters would blank other text (D-428).
+  const lines = (JOBS[job].optional ?? []).filter((n) => PRIVATE_CONFIG.includes(n) && /[\r\n]/.test(env[n] ?? ""));
+  if (lines.length) return lines.map((n) => `refusing to run: ${n} has more than one line; store it with development/scripts/deploy/private-config.sh, which writes one`);
+  const bad = needed.map((n) => settingProblem(n, env)).filter((p) => p !== null);
   // D-388: a malformed seed refuses like a missing one, before anything runs, naming the variable only.
   if (JOBS[job].extra.includes(CLAIMS_SEED) && parsePepper(env[CLAIMS_SEED]) === null) bad.push(`${CLAIMS_SEED} isn't 32 bytes of unpadded base64url; run the bootstrap (D-388)`);
   // The stand-in is in the repo, so anyone could derive its pair: never a real seed.
@@ -320,9 +372,14 @@ async function main(argv) {
       return p.length ? 1 : 0;
     }
     if (cmd === "exec") {
-      const [root, dashes, command, ...args] = rest;
+      const withPrivate = rest[1] === "--with-private";
+      const [root, dashes, command, ...args] = withPrivate ? rest.toSpliced(1, 1) : rest;
       if (dashes !== "--" || !command) return usage();
-      const r = rootEnv(job, root, process.env);
+      if (withPrivate && !runsCli(command, args)) {
+        console.error("deploy: refusing to run: --with-private is only for node and deploy/lib/cli.mjs (D-428)");
+        return 1;
+      }
+      const r = rootEnv(job, root, process.env, { withPrivate });
       if (!r.ok) {
         console.error(`deploy: ${r.reason}`);
         return 1;
@@ -342,7 +399,7 @@ async function main(argv) {
 }
 
 function usage() {
-  console.error("usage: config.mjs names|secret-names|masks|check <job> | exec <job> <root> -- <command> [args...]");
+  console.error("usage: config.mjs names|secret-names|masks|check <job> | exec <job> <root> [--with-private] -- <command> [args...]");
   return 2;
 }
 

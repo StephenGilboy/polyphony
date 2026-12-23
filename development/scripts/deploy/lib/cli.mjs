@@ -8,8 +8,8 @@
 //   cli.mjs summary <root> <plan.json>         addresses and actions
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs digest-parts <production.json> <shared.json> [indent]   the digest's keyed parts (FU-665)
-//   cli.mjs config-fingerprint [--parts [indent]]   D-373: the mirrored variables' keyed fingerprint (TF_VAR_state_passphrase: production's)
-//   cli.mjs config-check                        D-373: refuses unless the variables give EXPECTED_CONFIG (and names those differing from EXPECTED_CONFIG_PARTS)
+//   cli.mjs config-fingerprint [--parts [indent]]   D-373, D-428: the mirrored variables' and the private settings' keyed fingerprint (TF_VAR_state_passphrase: production's)
+//   cli.mjs config-check                        D-373: refuses unless they give EXPECTED_CONFIG (and names those differing from EXPECTED_CONFIG_PARTS)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
 //   cli.mjs notifications-readable              fails unless the job's token can list notification
 //                                               policies (OPS-0004; run through deploy_root <job> shared)
@@ -41,11 +41,11 @@ import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoC
 import { CLAIMS_SEED, readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
-import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
+import { absentSettings, configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
 import { RECIPIENTS, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
-import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, PRIVATE_CONFIG, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -171,8 +171,10 @@ function accessFacts(file) {
 
 function runWith(extra, argv) {
   if (argv[0] !== "--" || !argv[1]) throw new Error("expected -- <command...>");
-  // The live hook and anything it starts never get the held-back secrets.
-  const r = spawnSync(argv[1], argv.slice(2), { env: { ...childEnv(process.env), ...extra }, stdio: "inherit" });
+  // The live hook and anything it starts never get the held-back secrets or a private setting (D-428).
+  const env = childEnv(process.env);
+  for (const n of PRIVATE_CONFIG) delete env[n];
+  const r = spawnSync(argv[1], argv.slice(2), { env: { ...env, ...extra }, stdio: "inherit" });
   return r.status ?? 1;
 }
 
@@ -235,6 +237,13 @@ function libraryConfig(vars, env) {
   return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env, env === "staging" ? { required: stagingSeedVocabulary() } : {});
 }
 
+// What the fingerprint covers (D-373, D-428), and the refusal for a private setting this process wasn't given.
+const FINGERPRINTED = [...PLAN_MIRRORED_VARS, ...PRIVATE_CONFIG];
+const absentReason = () => {
+  const absent = absentSettings(PRIVATE_CONFIG, process.env);
+  return absent.length ? `${absent.join(", ")} not set, so the config fingerprint would cover less than it says (D-428)` : null;
+};
+
 const commands = {
   summary([root, file]) {
     for (const l of summaryLines(root, readJson(file))) console.log(l);
@@ -249,19 +258,26 @@ const commands = {
     return 0;
   },
   "config-fingerprint"([flag, indent = ""]) {
+    const absent = absentReason();
+    if (absent !== null) throw new Error(absent);
     if (flag === "--parts") {
-      for (const l of fingerprintParts(PLAN_MIRRORED_VARS, process.env, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
+      for (const l of fingerprintParts(FINGERPRINTED, process.env, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
       return 0;
     }
     if (flag !== undefined) throw new Error("usage: config-fingerprint [--parts [indent]]");
-    console.log(configFingerprint(PLAN_MIRRORED_VARS, process.env, process.env.TF_VAR_state_passphrase));
+    console.log(configFingerprint(FINGERPRINTED, process.env, process.env.TF_VAR_state_passphrase));
     return 0;
   },
   "config-check"() {
+    const absent = absentReason();
+    if (absent !== null) {
+      console.error(`production: refused: ${absent}`);
+      return 1;
+    }
     const approvedParts = (process.env.EXPECTED_CONFIG_PARTS ?? "").split(";").map((l) => l.trim()).filter(Boolean);
-    const p = fingerprintProblem({ names: PLAN_MIRRORED_VARS, env: process.env, passphrase: process.env.TF_VAR_state_passphrase, approved: process.env.EXPECTED_CONFIG, approvedParts });
+    const p = fingerprintProblem({ names: FINGERPRINTED, privateNames: PRIVATE_CONFIG, env: process.env, passphrase: process.env.TF_VAR_state_passphrase, approved: process.env.EXPECTED_CONFIG, approvedParts });
     if (p === null) {
-      console.log("production: its variables match the ones checked before the approval (D-373)");
+      console.log("production: its settings match the ones checked before the approval (D-373)");
       return 0;
     }
     for (const l of p) console.error(`production: refused: ${l}`);
