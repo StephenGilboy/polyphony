@@ -5,7 +5,7 @@ import type { ShowcaseFact } from "../config.ts";
 
 /** Each count, named as the deploy names it (`repoCounts`), and what the page says it counts, in order. */
 const LABELS = {
-  "pull-requests": "pull requests merged, each planned and reviewed",
+  "pull-requests": "pull requests merged",
   "rust-tests": "Rust tests on the rules",
   decisions: "decisions, each with its reason",
 } as const;

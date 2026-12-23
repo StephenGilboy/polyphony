@@ -19,6 +19,7 @@
     - list
   - text: Your question (required)
   - textbox "Your question (required)"
+  - paragraph: Answers appear above this box. Go to the previous heading to read them.
   - button "Send"
   - status
   - alert

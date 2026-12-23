@@ -7,6 +7,7 @@
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
 import { fail, guarded, pass } from "../fermata/scenarios.mjs";
 import { chatScenarios } from "./chat.mjs";
+import { checkRobots } from "./robots.mjs";
 
 export const scenarios = [
   {
@@ -27,6 +28,15 @@ export const scenarios = [
       }
       return bad.length ? fail(bad.join("; ")) : pass(good.join("; "));
     }),
+  },
+  {
+    id: "overture.robots",
+    title: "Given staging, when /robots.txt is requested through Access, then it answers 200 with exactly Overture's text",
+    boundary: "B19",
+    environments: ["staging"],
+    needs: ["access"],
+    targets: (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []),
+    run: guarded((ctx) => checkRobots(ctx, { withAccess: true })),
   },
   ...chatScenarios,
 ];
