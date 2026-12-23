@@ -19,6 +19,9 @@ paths:
   - edge/workers/fermata/vitest.config.ts
   - edge/workers/fermata/wrangler.jsonc
   - edge/packages/access-gate/**
+  - edge/packages/counterpoint/src/index.ts
+  - edge/packages/counterpoint/README.md
+  - edge/packages/counterpoint/test/**
   - edge/packages/testkit/**
   - edge/packages/site-shell/README.md
   - edge/packages/site-shell/src/**
@@ -29,11 +32,14 @@ paths:
   - edge/workers/cadence/package.json
   - edge/workers/mail-capture/src/**
   - edge/workers/mail-capture/test/access_certs.test.ts
+  - edge/workers/mail-capture/test/store/reader.test.ts
   - edge/workers/mail-capture/package.json
   - edge/pnpm-lock.yaml
   - development/live/attack/scenarios.mjs
   - development/scripts/tests/live/**
   - development/scripts/environments/parity-allowed.json
+  - development/scripts/tests/environments/unit/**
+  - development/review/risk-paths.toml
   - development/threat-model.md
   - development/runbooks/staging-access.md
 depends_on: [FER-0004, FER-0007, CAD-0002]
@@ -60,7 +66,7 @@ security:
   - "Given a refused assertion, then no log line or answer holds it, any part of it or the identity in it"
 tasks:
   - say where the app's name comes from and warn on a way back to this device, on every consent and Owner code page
-  - move the Access gate and the rule for its two settings, which Cadence and the mail capture each copy, into one package, with no change in behaviour
+  - move the Access gate, which Cadence and the mail capture each copy, into one package and the rule for its two settings into Counterpoint, with no change in behaviour
   - give Fermata the gate on staging
 ---
 
@@ -83,7 +89,7 @@ The box, only when the way back is this device:
 - From FER-0006's findings 2 and 3 (FU-731, FU-732). MCP 2026-07-28 asks for the warning (SHOULD) and the redirect host (MUST, met already).
 - No page says a name is proven. A metadata document proves only which website it came from.
 - Local coding agents use a loopback way back every day, so the words stay calm and nothing is blocked.
-- The Owner picks the look by merging the plan. Option A is the same words without the box; option C adds a tick before Approve works.
+- The Owner picked option B on 2026-12-22. Option A was the same words without the box; option C added a tick before Approve works.
 
 ## Out of scope
 - Plain words for each Scope (FU-490).
