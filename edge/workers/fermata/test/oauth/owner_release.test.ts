@@ -68,6 +68,17 @@ const age = async (secs: number) => {
 };
 
 describe("given a Pending owner grant, when a valid code is entered", () => {
+  it("for a request whose first client_id has a name that starts with a question mark, then the Grant is the held client's, the one the library reads (FU-944)", async () => {
+    const { f, clientId } = await owner();
+    const other = await registered(f, { client_name: "Other Client" });
+    const { verifier, challenge } = await pkce();
+    const url = new URL(f.client.authorizeUrl({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" }));
+    const r = await f.send(new Request(`${url.origin}${url.pathname}??client_id=${encodeURIComponent(other)}&${url.search.slice(1)}`, { redirect: "manual" }));
+    expect((await rows("pending_owner_grants"))[0]).toMatchObject({ client_id: clientId, client_name: "Fixture Client" });
+    const got = f.client.codeFrom(await post(f, cookieValue(r), await codeFor()));
+    expect((await f.client.exchange(clientId, got?.code ?? "", verifier)).status).toBe(200);
+  });
+
   it("for the current step, then the Grant is released with the Scopes asked for and owner_grant_released is logged", async () => {
     const { f, clientId } = await owner();
     const { cookie, verifier } = await held(f, clientId);

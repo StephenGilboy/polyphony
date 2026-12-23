@@ -21,8 +21,8 @@ type Options = TokenExchangeCallbackOptions<Record<string, unknown>>;
 const invalidGrant = (reason: string) => new OAuthError("invalid_grant", { description: "The grant is not valid", internal: { category: "fermata", reason } });
 const unavailable = (reason: string) => new OAuthError("temporarily_unavailable", { description: "Try again later", statusCode: 503, headers: { "Retry-After": String(TRY_AGAIN_SECONDS) }, internal: { category: "fermata", reason } });
 
-/** Records the refresh token a rotation takes out of the Grant's record; false when it can't be shown to be recorded. */
-export type BeforeRotation = () => Promise<boolean>;
+/** Records the refresh token a rotation of this Grant takes out of its record; false when it can't be shown to be recorded. */
+export type BeforeRotation = (grantId: string) => Promise<boolean>;
 
 export function callbackFor(f: Fermata, beforeRotation: BeforeRotation): (o: Options) => Promise<TokenExchangeCallbackResult> {
   return async (o) => {
@@ -83,7 +83,7 @@ async function refreshed(f: Fermata, db: D1Database, o: Options, beforeRotation:
   if (!entry.ok) throw invalidGrant("entry_invalid");
   // Every check has passed and the library rotates next. The token that leaves is recorded now (FU-944, D-357): after
   // the rotation the record no longer names it, so a retry couldn't.
-  if (!(await beforeRotation())) throw unavailable("refresh_not_recorded");
+  if (!(await beforeRotation(o.grantId))) throw unavailable("refresh_not_recorded");
   const r = await appendAudit(db, entry.value);
   if (!r.ok) {
     logFermata(f.log, "refresh_record_failed");

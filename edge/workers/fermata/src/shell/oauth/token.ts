@@ -17,12 +17,12 @@ import { clientOf } from "./token_client.ts";
 type KvLike = { get(key: string, opts: { type: "json" }): Promise<unknown> };
 
 /** The request's body, read from a clone up to MAX_TOKEN_REQUEST_BYTES; "too_large" past it (declared or streamed). */
-async function boundedText(request: Request): Promise<string | "too_large" | null> {
+async function boundedBody(request: Request): Promise<Uint8Array<ArrayBuffer> | "too_large" | null> {
   const declared = request.headers.get("content-length");
   if (declared !== null && !(Number(declared) <= MAX_TOKEN_REQUEST_BYTES)) return "too_large";
-  if (request.body === null) return "";
+  if (request.body === null) return new Uint8Array();
   const reader = request.clone().body?.getReader();
-  if (reader === undefined) return "";
+  if (reader === undefined) return new Uint8Array();
   const parts: Uint8Array[] = [];
   let size = 0;
   try {
@@ -45,16 +45,28 @@ async function boundedText(request: Request): Promise<string | "too_large" | nul
     all.set(p, at);
     at += p.byteLength;
   }
-  return new TextDecoder().decode(all);
+  return all;
 }
 
-function form(request: Request, text: string | null): URLSearchParams | null {
-  if (text === null || !/^application\/x-www-form-urlencoded/i.test(request.headers.get("content-type") ?? "")) return null;
+/**
+ * The request's fields, or null when the library would read none. They come from the runtime's own form parser over
+ * the same bytes and content type the library gives it (FU-944), so both see the same names and values: another
+ * parser may take a field's name, or the bytes before the first one, differently.
+ */
+async function form(request: Request, body: Uint8Array<ArrayBuffer> | null): Promise<FormData | null> {
+  const type = request.headers.get("content-type") ?? "";
+  if (body === null || !/^\s*application\/x-www-form-urlencoded\s*(?:;|$)/i.test(type)) return null;
   try {
-    return new URLSearchParams(text);
+    return await new Response(body, { headers: { "content-type": type } }).formData();
   } catch {
     return null;
   }
+}
+
+/** A field sent exactly once, or null: the library refuses a request that repeats one of these. */
+function only(body: FormData | null, name: string): string | null {
+  const values = body?.getAll(name) ?? [];
+  return values.length === 1 && typeof values[0] === "string" ? values[0] : null;
 }
 
 const TOO_LARGE = '{"error":"invalid_request","error_description":"The request is too large."}';
@@ -65,10 +77,9 @@ async function sha256hex(s: string): Promise<string> {
 }
 
 /** Whether a revocation holds its Grant's current or previous refresh token, for the Grant's own client. */
-async function revocationProof(env: Env, body: URLSearchParams, clientId: string | null): Promise<boolean> {
-  const token = body.get("token");
+async function revocationProof(env: Env, token: string, clientId: string | null): Promise<boolean> {
   const named = grantNamed(token);
-  if (token === null || named === null || clientId === null) return false;
+  if (named === null || clientId === null) return false;
   try {
     const rec = (await (env["OAUTH_KV"] as KvLike).get(`grant:${named.subjectId}:${named.grantId}`, { type: "json" })) as Record<string, unknown> | null;
     if (rec === null || typeof rec !== "object" || rec["clientId"] !== clientId) return false;
@@ -169,7 +180,7 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   const db = env["DB"] as D1Database;
   // What this refresh replaces, once the Grant's record has said so. The library asks for it to be recorded when it
   // has checked the client and the token and is about to rotate: a request it refuses spends nothing, and a token
-  // whose place in the record isn't known rotates nothing.
+  // whose place in the record isn't known, or a Grant other than the one read here, rotates nothing.
   let replaced: { readonly grantId: string; readonly retired: Retired } | null = null;
   const server = buildServer(
     f,
@@ -177,23 +188,24 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
       reasons.push(e.internal?.reason);
       logOAuthError(f.log, e);
     },
-    async () => replaced !== null && (await retire(f.log, db, replaced.grantId, replaced.retired.first)),
+    async (grantId) => replaced !== null && replaced.grantId === grantId && (await retire(f.log, db, replaced.grantId, replaced.retired.first)),
   );
   if (server === null) return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const text = await boundedText(request);
-  if (text === "too_large") return new Response(TOO_LARGE, { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const body = form(request, text);
-  const grantType = body?.get("grant_type") ?? null;
-  const revocation = body !== null && grantType === null && body.get("token") !== null;
-  const proof = revocation && body !== null ? await revocationProof(env, body, clientOf(request, body)) : false;
-  const refreshToken = body !== null && grantType === "refresh_token" ? body.get("refresh_token") : null;
+  const bytes = await boundedBody(request);
+  if (bytes === "too_large") return new Response(TOO_LARGE, { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const body = await form(request, bytes);
+  const grantType = only(body, "grant_type");
+  const clientId = body === null ? null : clientOf(request, body);
+  // A revocation, as the library knows one: a token, and no grant type or an empty one.
+  const revoked = grantType === null || grantType === "" ? only(body, "token") : null;
+  const proof = revoked !== null && (await revocationProof(env, revoked, clientId));
+  const refreshToken = grantType === "refresh_token" ? only(body, "refresh_token") : null;
   const refreshNamed = grantNamed(refreshToken);
   const before = refreshNamed === null ? null : await grantRecord(env, refreshNamed.subjectId, refreshNamed.grantId);
   if (before === "failed") {
     logFermata(f.log, "refresh_grant_read_failed");
     return tryAgain();
   }
-  const clientId = refreshToken !== null && body !== null ? clientOf(request, body) : null;
   const revokeGrant = (grantId: string, subjectId: string) => server.getOAuthApi(env).revokeGrant(grantId, subjectId);
   if (refreshToken !== null) {
     const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId, before });
@@ -213,8 +225,8 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
     return tryAgain();
   }
 
-  if (body !== null && grantType === "authorization_code") {
-    const named = grantNamed(body.get("code"));
+  if (grantType === "authorization_code") {
+    const named = grantNamed(only(body, "code"));
     if (named !== null && reasons.includes("code_replayed")) await writeEnd(f.log, db, named.grantId, "code_replayed");
     if (named !== null && reasons.includes("client_mismatch")) {
       // A genuine code (its hash matched) presented by another client: the code is out, so its Grant goes.
@@ -231,8 +243,8 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
     // New tokens go out only once what they replace is recorded as spent.
     else if (replaced === null || !(await retire(f.log, db, replaced.grantId, replaced.retired.last))) return tryAgain();
   }
-  if (revocation && proof && response.status === 200) {
-    const named = grantNamed(body?.get("token"));
+  if (proof && response.status === 200) {
+    const named = grantNamed(revoked);
     if (named !== null) await writeEnd(f.log, db, named.grantId, "refresh_revoked");
   }
   return response;

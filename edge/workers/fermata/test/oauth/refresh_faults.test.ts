@@ -149,8 +149,9 @@ describe("security: storage faults during refresh answer try again (FU-944)", ()
     const { f, clientId, t1 } = await signedIn();
     await rotate(f, clientId, t1);
     const retried = await rotate(f, clientId, t1);
-    const { response } = await broken(f, "OAUTH_KV", failingKv(f.kv, "get", "grant:", 1), () => f.client.refresh(clientId, t1));
+    const { response, lines } = await broken(f, "OAUTH_KV", failingKv(f.kv, "get", "grant:", 1), () => f.client.refresh(clientId, t1));
     await expectTryAgain(response);
+    expect(lines.join()).toContain("refresh_grant_read_failed");
     expect((await f.authority().validateToken(retried.access_token)).ok).toBe(true);
     expect((await f.client.refresh(clientId, t1)).status).toBe(400);
     expect(await ends(t1)).toEqual(["revoked"]);
@@ -196,6 +197,40 @@ describe("security: a lost response retried while D1 fails (FU-944, D-357's one-
     });
   }
 
+  it("given the record of the token that leaves fails, when the retry has worked, then that token is still known as spent: presented again, it ends the Grant", async () => {
+    const { f, clientId, t1 } = await signedIn();
+    const second = await rotate(f, clientId, t1);
+    const { response } = await broken(f, "DB", failing([{ sql: RETIRE }]), () => f.client.refresh(clientId, second.refresh_token));
+    await expectTryAgain(response);
+    // Nothing rotated, so the Grant's record still names t1 and the retry can record it.
+    const third = await rotate(f, clientId, second.refresh_token);
+    expect((await f.client.refresh(clientId, t1)).status).toBe(400);
+    expect(await ends(t1)).toEqual(["revoked"]);
+    expect((await f.authority().validateToken(third.access_token)).ok).toBe(false);
+  });
+
+  it("given the same in the grace, then the token the retry replaced is still known as spent", async () => {
+    const { f, clientId, t1, lost, response } = await retried([{ sql: RETIRE, nth: 1 }]);
+    await expectTryAgain(response);
+    await rotate(f, clientId, t1);
+    expect((await f.client.refresh(clientId, lost.refresh_token)).status).toBe(400);
+    expect(await ends(t1)).toEqual(["revoked"]);
+  });
+
+  it("given a spent token and only the read that checks it fails, then it gets no token and nothing rotates; once D1 is back it ends the Grant", async () => {
+    const { f, clientId, t1 } = await signedIn();
+    await rotate(f, clientId, t1);
+    await rotate(f, clientId, t1);
+    const key = `grant:${t1.split(":").slice(0, 2).join(":")}`;
+    const record = await f.kv.get(key, { type: "json" });
+    const { response } = await broken(f, "DB", failing([{ sql: RETIRED, nth: 1 }]), () => f.client.refresh(clientId, t1));
+    await expectTryAgain(response);
+    expect(await f.kv.get(key, { type: "json" })).toEqual(record);
+    expect(await ends(t1)).toEqual([]);
+    expect((await f.client.refresh(clientId, t1)).status).toBe(400);
+    expect(await ends(t1)).toEqual(["revoked"]);
+  });
+
   it("given t1's record is written but D1's answer is lost, then a read finds it and the tokens go out: the client isn't locked out by a good write", async () => {
     const { f, clientId, t1, response } = await retried([{ sql: RETIRE, nth: 2, lost: true }]);
     expect(response.status).toBe(200);
@@ -239,11 +274,11 @@ describe("security: a lost response retried while D1 fails (FU-944, D-357's one-
 
 describe("security: a token whose place in the Grant's record isn't known gets no tokens (FU-944)", () => {
   const older: readonly [string, (old: unknown) => unknown][] = [
-    ["an older record, which doesn't name the token", (old) => structuredClone(old)],
+    ["a record that doesn't name the token", (old) => structuredClone(old)],
     ["no record", () => null],
   ];
   for (const [name, answer] of older) {
-    it(`given Fermata reads ${name}, though the library reads the newest, then nothing rotates and no token goes out`, async () => {
+    it(`given ${name}, then nothing rotates and no token goes out`, async () => {
       const { f, clientId, t1 } = await signedIn();
       const key = `grant:${t1.split(":").slice(0, 2).join(":")}`;
       const old = await f.kv.get(key, { type: "json" });

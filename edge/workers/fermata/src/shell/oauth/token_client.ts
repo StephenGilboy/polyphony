@@ -18,7 +18,7 @@ function issuerOf(assertion: string): string | null {
 }
 
 /** The client a token request names, or null when it names none that can be read. */
-export function clientOf(request: Request, body: URLSearchParams): string | null {
+export function clientOf(request: Request, body: FormData): string | null {
   const auth = request.headers.get("authorization") ?? "";
   if (/^Basic(?:[ \t]|$)/i.test(auth)) {
     try {
@@ -30,7 +30,7 @@ export function clientOf(request: Request, body: URLSearchParams): string | null
     }
   }
   // The library skips an empty value, so an empty client_id counts as none.
-  const sent = (name: string) => body.getAll(name).find((v) => v !== "") ?? null;
+  const sent = (name: string) => body.getAll(name).find((v): v is string => typeof v === "string" && v !== "") ?? null;
   const assertion = sent("client_assertion");
   return sent("client_id") ?? (assertion === null ? null : issuerOf(assertion));
 }
