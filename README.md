@@ -16,9 +16,9 @@ Production opened on Dec 17 with one Motif. It now has three, and a way to ask w
 - **One Motif can fail alone.** Cadence keeps a registry of every Motif's health. When one stops answering, its Tools drop out of the list or fail fast, and the others carry on.
 - **Tools can ask back.** A Tool can put a short form in front of the person in their own MCP client, and finish only once they answer. Repertoire's approvals work this way.
 
-**Next:** a home page the Owner writes as a Fugue Page, put together from live parts of the Motifs. Most of the pieces are merged; the page isn't switched on yet.
+**Next:** a home page the Owner writes as a Fugue Page, put together from live parts of the Motifs. The building blocks are in place; the page itself isn't finished or switched on yet.
 
-**So far:** 441 merged pull requests, 11 Rust crates, 9 Workers, and 240 numbered decisions (decided or proposed), each with its reason.
+**By Dec 23:** 443 merged pull requests, 11 Rust crates, 9 Workers, and 240 numbered decisions (decided or proposed), each with its reason.
 
 ## We launched
 
@@ -101,7 +101,7 @@ With the server open, the third week added things worth connecting to, and made 
 | Dec 21–22 | Tools can ask the person a question, through Cadence, in their own client | #427, #432, #449, #455 |
 | Dec 20–22 | The parts for pages built from Motifs: Panels, Fugue Pages, the page read and the composer | #389, #394, #395, #444, #446, #450, #451, #458 to #460, #462, #465, #466, #468, #472 |
 | Dec 17–22 | Repertoire: the Rust core, its Worker, and the Owner's import and approval, on staging | #268 to #274, #353, #359, #360, #362, #363, #369, #399, #404, #406, #410, #421, #428, #431, #435, #453, #456, #457 |
-| Dec ?? | **Repertoire goes live**, with an empty library | #475, #480, #489 |
+| Dec 23 | **Repertoire goes live**, with an empty library | #475, #480, #489 |
 
 ## How a call flows
 
