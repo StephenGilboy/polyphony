@@ -233,7 +233,7 @@ class Workspace:
     crates: dict[str, str] = field(default_factory=dict)  # name -> dir (crates/x)
     edge: dict[str, str] = field(default_factory=dict)  # dir (packages/x) -> package name
     deps: dict[str, set[str]] = field(default_factory=dict)  # member -> members it depends on
-    script_reads: set[str] = field(default_factory=set)  # tracked files the gate's scripts name
+    script_reads: set[str] = field(default_factory=set)  # tracked or changed files the gate's scripts name
     beyond_release: set[str] = field(default_factory=set)  # those of them a script outside the release area names
     reach: Reach | None = None  # who reads what, followed; None with path classes only
     suites: set[str] = field(default_factory=set)  # suite files, as <dir>/<name>.test.sh
@@ -547,9 +547,11 @@ def member_root(member: str, ws: Workspace) -> str:
     return ws.crates[key] if kind == "crate" else f"edge/{key}"
 
 
-def add_discovered(ws: Workspace, tracked: list[str], read_text) -> None:
-    """Discovered reads (both member to member and the gate's scripts)."""
-    tracked_set = set(tracked)
+def add_discovered(ws: Workspace, tracked: list[str], read_text, changed: list[str] = ()) -> None:
+    """Discovered reads (both member to member and the gate's scripts). The
+    changed paths count beside the tracked ones: a script that names a file
+    the change deletes or renames still reads it."""
+    files = {*tracked, *changed}
     for path in tracked:
         owner = member_of(path, ws)
         is_script = path.startswith("development/scripts/")
@@ -569,7 +571,7 @@ def add_discovered(ws: Workspace, tracked: list[str], read_text) -> None:
                 # name them too.
                 if p in ACCEPTED_SUITE_READS:
                     continue
-                if p in tracked_set and (member_of(p, ws) or (path.startswith(SUITES) and p in sure)):
+                if p in files and (member_of(p, ws) or (path.startswith(SUITES) and p in sure)):
                     ws.script_reads.add(p)
                     if not is_release_script(path) and not (path in FIXTURE_NAMES and p not in sure):
                         ws.beyond_release.add(p)
@@ -862,16 +864,16 @@ def load_workspace(root: Path, metadata_file: str | None, with_reads: bool, chan
             if len(b) > 2_000_000 or b"\0" in b[:8192]:
                 return None
             return b.decode("utf-8", "replace")
-        add_discovered(ws, tracked, read_text)
         # The changed paths too, so a reader of a deleted file is still found.
+        add_discovered(ws, tracked, read_text, changed)
         ws.reach = Reach(ws, tracked, read_text, changed)
     return ws
 
 
-def load_paths(root: Path) -> Workspace:
+def load_paths(root: Path, changed: list[str] = ()) -> Workspace:
     """What the path classes alone need, without cargo: the members, and every
-    tracked file the scripts read, so a suites leg places a path as the gate
-    job does."""
+    tracked or changed file the scripts read, so a suites leg places a path as
+    the gate job does."""
     ws = Workspace()
     add_suites(ws, root)
     tracked = [p.decode() for p in git(root, "ls-files", "-z").split(b"\0") if p]
@@ -892,7 +894,7 @@ def load_paths(root: Path) -> Workspace:
             return (root / p).read_text("utf-8", "replace")
         except OSError:
             return None
-    add_discovered(ws, tracked, read_script)
+    add_discovered(ws, tracked, read_script, changed)
     return ws
 
 
@@ -907,7 +909,7 @@ def cmd_plan(a: argparse.Namespace) -> dict:
         return full_plan(f"base {base} is not a commit in this repository")
     changed, moved = changed_paths(root, base, a.head)
     if a.mode_only:
-        return make_plan(changed, load_paths(root), mode_only=True, moved=moved)
+        return make_plan(changed, load_paths(root, changed), mode_only=True, moved=moved)
     ws = load_workspace(root, a.cargo_metadata, with_reads=True, changed=changed)
     return make_plan(changed, ws, mode_only=False, moved=moved)
 
