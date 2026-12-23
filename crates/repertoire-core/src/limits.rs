@@ -83,8 +83,9 @@ pub const MAX_IMPORT_BATCH: i64 = 50;
 /// The longest an Approval request (one form's requestState) may stay
 /// open, in minutes (REP-0005 PR 3; MCP's "short expiry").
 pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
-/// The most Proposals one Approval form holds (REP-0005: "up to ten").
-pub const MAX_FORM_PROPOSALS: usize = 10;
+/// The most Proposals one Approval form holds: one, so the few lines a
+/// client may show are about it alone (FU-895; D-345 allows up to ten).
+pub const MAX_FORM_PROPOSALS: usize = 1;
 /// The most likely duplicates shown beside one Proposal (REP-0005).
 pub const MAX_LIKELY_DUPLICATES: usize = 3;
 /// How much of two Lessons' telling words must be shared before one is

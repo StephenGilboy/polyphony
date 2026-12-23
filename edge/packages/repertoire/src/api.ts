@@ -434,9 +434,10 @@ export function decline(stored: string, reason: DeclineReason, environment: Envi
 }
 
 /**
- * The Approval form for one to ten stored Proposals: each one's exact text
- * in `message`, only choices in `requested_schema` (publish and security
- * boxes default to false), and per item the SHA-256 of the stored bytes the
+ * The Approval form for one stored Proposal (more is refused): its exact text
+ * in `message`, after three lines that say what matters where a client cuts
+ * it short, only choices in `requested_schema` (publish and security
+ * boxes default to false), and in its item the SHA-256 of the stored bytes the
  * form was made from, for the Worker's approval row. The message marks each
  * Theme that is new (`used` as `themes` takes it) and each that is on no
  * public Lesson yet (`publicThemes`, the same for public Lessons alone).

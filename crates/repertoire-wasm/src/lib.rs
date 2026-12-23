@@ -274,13 +274,14 @@ pub fn decline(stored: &str, reason: &str, environment: &str) -> String {
     answer(curation::decline(stored, reason, environment))
 }
 
-/// The Approval form for one to ten stored Proposals (`ApprovalForm`):
-/// each one's exact text in `message` (framing first, Evidence links
-/// without a scheme), and only choices in `requested_schema` (publish and
+/// The Approval form for one stored Proposal (`ApprovalForm`): its exact
+/// text in `message` (after three lines that say what matters where a
+/// client cuts it short, Evidence links without a scheme), and only choices in `requested_schema` (publish and
 /// security boxes default `false`, an Audience of `public` or `owner`
-/// defaulting to the suggestion). `proposals` is a JSON array of stored
-/// Proposals as kept; `records` the stored Lessons they link to, for the
-/// security flag. Each item carries the SHA-256 of its stored bytes. `used`
+/// defaulting to the suggestion). `proposals` is a JSON array of one
+/// stored Proposal as kept (more is `too_many`); `records` the stored
+/// Lessons it links to, for the security flag. The item carries the SHA-256
+/// of its stored bytes. `used`
 /// (as [`themes`] takes it) and `public`, the same for public Lessons alone,
 /// are what the message marks new Themes and not yet public ones by.
 #[wasm_bindgen]
