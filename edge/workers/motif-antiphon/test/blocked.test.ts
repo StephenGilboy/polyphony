@@ -189,11 +189,12 @@ describe("a block set or taken back while they write", () => {
     expect((await mine(who)).map((m) => m.reference)).toEqual([after, during, before]);
   });
 
-  it("two dropped in the same minute are listed newest first", async () => {
+  it("one kept and two dropped in the same minute are listed newest first", async () => {
     const who = someone();
+    const kept = await sent(who, message(0));
     await block(who);
-    const all = [await sent(who, message(1)), await sent(who, message(2)), await sent(who, message(3))];
-    await run("UPDATE blocked_sends SET arrived_minute = 1000");
+    const all = [kept, await sent(who, message(1)), await sent(who, message(2))];
+    for (const t of ["messages", "blocked_sends"]) await run(`UPDATE ${t} SET arrived_minute = 1000`);
     expect((await mine(who)).map((m) => m.reference)).toEqual(all.reverse());
   });
 });
