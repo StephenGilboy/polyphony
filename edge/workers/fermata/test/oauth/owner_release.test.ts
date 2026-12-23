@@ -35,12 +35,12 @@ const cookieValue = (r: Response): string | null => {
 };
 
 /** Signs the Owner in, approves a Private scope and answers the held pending's cookie value and the PKCE verifier. */
-async function held(f: F, clientId: string, scope = "fugue:write"): Promise<{ cookie: string; verifier: string }> {
+async function held(f: F, clientId: string, scope = "fugue:write", redirectUri = TEST_REDIRECT_URI): Promise<{ cookie: string; verifier: string; page: string }> {
   const { verifier, challenge } = await pkce();
-  const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope });
+  const r = await f.client.authorize({ clientId, redirectUri, challenge, scope });
   const cookie = cookieValue(r);
   if (r.status !== 200 || cookie === null) throw new Error(`not held: ${r.status}`);
-  return { cookie, verifier };
+  return { cookie, verifier, page: await r.text() };
 }
 
 async function owner(): Promise<{ f: F; clientId: string }> {
@@ -137,6 +137,45 @@ describe("given a Pending owner grant, when a wrong code is entered", () => {
     expect(await locked.text()).toContain("Too many codes");
     expect(f.client.codeFrom(locked)).toBeNull();
     expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
+  });
+});
+
+describe("FER-0014: given a Pending owner grant whose way back is this device", () => {
+  const ASKED = "http://localhost:33418/callback";
+  const box = "The code sends access to a program on this device.";
+  const unchecked = "This app chose its own name, and nobody has checked it.";
+
+  it("then the first, refused and locked code pages all show the box and where the name comes from, and the right code still releases", async () => {
+    const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+    const clientId = await registered(f, { redirect_uris: ["http://localhost/callback"] });
+    const { cookie, verifier, page } = await held(f, clientId, "fugue:write", ASKED);
+    const refused = await post(f, cookie, "000000");
+    expect(refused.status).toBe(400);
+    for (const p of [page, await refused.text()]) {
+      expect(p).toContain(box);
+      expect(p).toContain(unchecked);
+      expect(p).toContain("<strong>localhost:33418</strong>");
+    }
+    const got = f.client.codeFrom(await post(f, cookie, await codeFor()));
+    expect((await f.client.exchange(clientId, got?.code ?? "", verifier, { redirect_uri: ASKED })).status).toBe(200);
+
+    const again = await held(f, clientId, "fugue:write", ASKED);
+    for (let i = 0; i < 4; i++) await post(f, again.cookie, "000000");
+    const third = await held(f, clientId, "fugue:write", ASKED);
+    const locked = await post(f, third.cookie, "000000");
+    expect(locked.status).toBe(429);
+    const lockedPage = await locked.text();
+    expect(lockedPage).toContain(box);
+    expect(lockedPage).toContain(unchecked);
+  });
+
+  it("but when the way back is a website, then neither the first nor the refused page has the box", async () => {
+    const { f, clientId } = await owner();
+    const { cookie, page } = await held(f, clientId);
+    for (const p of [page, await (await post(f, cookie, "000000")).text()]) {
+      expect(p).not.toContain("on this device");
+      expect(p).toContain(unchecked);
+    }
   });
 });
 
