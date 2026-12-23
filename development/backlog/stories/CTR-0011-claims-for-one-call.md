@@ -48,6 +48,7 @@ paths:
   - edge/workers/cadence/test/**
   - development/threat-model.md
   - development/runbooks/deploy.md
+  - development/runbooks/production-launch.md
   - development/backlog/epics/CTR.md
   - development/backlog/followups/**
   - GLOSSARY.md
