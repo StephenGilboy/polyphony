@@ -3,6 +3,7 @@ id: PLAT-0011
 context: Platform
 epic: PLAT
 title: One file per decision and follow-up, numbers claimed from a ledger and checked at merge
+status: done
 type: platform
 wave: 8
 branch: story/PLAT-0011-numbers-at-merge

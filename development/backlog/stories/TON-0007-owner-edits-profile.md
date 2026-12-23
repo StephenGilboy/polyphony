@@ -3,6 +3,7 @@ id: TON-0007
 context: Profile
 epic: TON
 title: The Owner edits the Profile through Tonic
+status: done
 type: edge
 wave: null   # after TON-0005
 branch: story/TON-0007-owner-edits-profile

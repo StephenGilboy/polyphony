@@ -3,6 +3,7 @@ id: PLAT-0004
 context: Platform
 epic: PLAT
 title: Worktree and review-and-merge scripts
+status: done
 type: platform
 wave: 3
 branch: story/PLAT-0004-merge

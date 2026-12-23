@@ -3,6 +3,7 @@ id: CTR-0007
 context: Contract
 epic: CTR
 title: Motif health rules - states, circuit breaker and what is routable
+status: done
 type: domain
 wave: null   # after CTR-0004
 branch: story/CTR-0007-motif-health

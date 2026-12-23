@@ -3,6 +3,7 @@ id: ANT-0001
 context: Contact
 epic: ANT
 title: Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention
+status: done
 type: domain
 wave: 4
 branch: story/ANT-0001-contact-core

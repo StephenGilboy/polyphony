@@ -3,6 +3,7 @@ id: REP-0010
 context: Library
 epic: REP
 title: Repertoire on production with an empty library
+status: done
 type: infra
 wave: null   # after REP-0007 (Owner-only first version, 2026-12-20)
 branch: story/REP-0010-production-and-seed
