@@ -58,15 +58,17 @@ export class TokenAuthority extends WorkerEntrypoint<Record<string, unknown>> {
     }
   }
 
-  /** Records that Cadence used a Grant now; answers whether a row changed. */
+  /** Records that Cadence used a Grant now; answers whether a row changed. A failed write is logged, without the Grant (FU-667). */
   async recordLastUsed(grantId: unknown): Promise<boolean> {
     try {
       if (!isGrantId(grantId)) return false;
       const st = await startup(this.env);
       if (!st.ok) return false;
       const r = await recordLastUsed(this.env["DB"] as D1Database, grantId, nowSeconds());
+      if (!r.ok) logFermata(st.fermata.log, "last_used_record_failed");
       return r.ok && r.value;
     } catch {
+      logFermata(fermataLogFor(this.env), "last_used_record_failed");
       return false;
     }
   }
