@@ -109,9 +109,11 @@ describe("given a visitor opens /privacy", () => {
   it("then it says how long the nightly copies last, as the bucket's own rules hold them, and what Forget me can't reach at once (OPS-0005)", () => {
     const h = html({ live: ["fermata", "backup"] });
     expect(sectionOf(h, FACTS.backup.name)).toContain("A sealed copy lasts up to 30 days, and 90 at the most.");
+    expect(sectionOf(h, FACTS.backup.name)).toContain("kept with a second company, Backblaze");
+    expect(sectionOf(h, FACTS.backup.name)).toContain("Backblaze stores the second copy, and has no key that opens it.");
     expect(sectionOf(h, FACTS.fermata.name)).toContain("If you use Forget me, your SubjectId and the time are kept for 90 days");
     const deleting = sectionOf(h, "Deleting your data");
-    expect(deleting).toContain("Sealed copies made before you pressed it still hold your address until they are deleted, up to 30 days later (90 at the most).");
+    expect(deleting).toContain("Sealed copies made before you pressed it still hold your address until they are deleted, up to about 30 days later (90 at the most).");
     expect(deleting).toContain("everyone who has used Forget me since it was made is removed again");
     expect(deleting).toContain("a request made since the last good copy may need making again");
     const production = readFileSync(new URL("../../../../../infra/roots/production/terraform.tfvars", import.meta.url), "utf8");

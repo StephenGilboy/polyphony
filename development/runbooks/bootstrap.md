@@ -139,6 +139,7 @@ Each environment has two keys that open its backups (D-397): yours, which is sto
 - **A deploy or a run names a backup value that doesn't read, or says two don't belong together.** A run keeps what exists, so delete the named value from that GitHub environment first (`POLYPHONY_BACKUP_SIGNING_ROOT` when two don't belong together), then run the bootstrap and paste your saved key. It works the value out again.
 - **"a saved key can't be checked"**: both public variables and `drift`'s copy are gone. With no backup of that environment yet, delete its remaining values as above and start afresh. With backups, stop: a wrong key here would make them all fail their signature check. Ask an agent to rebuild `POLYPHONY_BACKUP_VERIFYING_KEYS` from an earlier copy first.
 - `--rotate` for a recovery key is refused until that part ships.
+- The keys for the copies at Backblaze aren't the bootstrap's. `development/scripts/backup/outside-store.sh` makes them, once, after this: [restore.md](restore.md#the-copy-at-backblaze).
 
 ## If it fails
 

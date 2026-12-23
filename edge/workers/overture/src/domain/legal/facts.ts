@@ -146,8 +146,8 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     collects: ["a sealed copy, made each night, of what this site keeps: your email address and SubjectId and the Audit log are in it. Your Grants, tokens, sign-in links and sessions are not"],
     why: "To put this site back if what it keeps is ever lost.",
     retention: [],
-    kept: [`A sealed copy lasts up to ${COPY_DAYS} days, and ${COPY_DAYS_MOST} at the most. It can't be changed in that time, so nothing is taken out of it early.`, "A copy is encrypted before it is stored, and only the Owner's recovery keys open it."],
-    processors: CLOUDFLARE,
+    kept: [`A sealed copy lasts up to ${COPY_DAYS} days, and ${COPY_DAYS_MOST} at the most. It can't be changed in that time, so nothing is taken out of it early.`, "The same sealed copy is kept with a second company, Backblaze, so that losing one account doesn't lose both. It is deleted there within about three days of the first, and inside the same limit.", "A copy is encrypted before it is stored, and only the Owner's recovery keys open it."],
+    processors: `${CLOUDFLARE} Backblaze stores the second copy, and has no key that opens it.`,
   },
 };
 
