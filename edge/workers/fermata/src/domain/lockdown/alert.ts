@@ -30,5 +30,5 @@ export function lockdownMail(m: { readonly to: string; readonly from: string; re
           "",
           "If you didn't do this, turn Lockdown back on and follow the Lockdown runbook.",
         ];
-  return Object.freeze({ to: m.to, from: m.from, subject: `Lockdown is ${a.state} on ${site}`, text: lines.join("\n") });
+  return Object.freeze({ to: m.to, from: m.from, subject: `Lockdown is now ${a.state} for ${site}`, text: lines.join("\n") });
 }
