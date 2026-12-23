@@ -13,5 +13,16 @@ export const isOutsideKey = (text) => isKey(text) && text.indexOf(":") > 12;
 /** The release dry run's public stand-in for the Worker's key (D-373), never a real one. */
 export const OUTSIDE_KEY_STAND_IN = "000000000000000000000dead:dry-run-stand-in";
 
-/** The one file the setup adds, to try its keys. The daily check reads from it when the store was set up. */
+/**
+ * The listing key as it is stored: with when it was made in front. The daily
+ * check waits for the first copies from then, which only the setup can say:
+ * anything at Backblaze itself, the Worker's key could write again.
+ */
+export const datedKey = (key, at) => `${at}@${key}`;
+export function readDatedKey(text) {
+  const [, at, key] = /^(\d{10})@(.+)$/.exec(text ?? "") ?? [];
+  return isKey(key) ? { key, madeAt: Number(at) } : null;
+}
+
+/** The one file the setup adds, to try its keys, and hides again. */
 export const TRIAL = "sets/setup-check";

@@ -13,6 +13,8 @@ const AUTHORIZE = "https://api.backblazeb2.com/b2api/v4/b2_authorize_account";
 /** `<key id>:<key>`, as the setup script stores it. */
 const KEY = /^[0-9a-f]+:[\x21-\x7e]+$/;
 const TIMEOUT_MS = 60_000;
+/** All the time Backblaze gets in one night: a cron run is stopped at 15 minutes, and then says nothing. */
+export const BUDGET_SECONDS = 6 * 60;
 /** The waits before the second and the third try. */
 const WAITS_MS = [2_000, 10_000];
 /** What B2 answers when there is nothing left to hide. */
@@ -40,9 +42,11 @@ async function codeOf(res: Response): Promise<string> {
 export async function openOutside(credential: string, clock: Clock): Promise<Outside> {
   if (!KEY.test(credential)) throw new BackupError("outside key does not read");
 
+  const until = clock.now() + BUDGET_SECONDS;
   /** Asks until an answer isn't a passing trouble. `again` says which other answers are worth another try. */
   const ask = async (request: () => Promise<Response>, again: (status: number) => boolean = () => false): Promise<Response> => {
     for (const wait of [...WAITS_MS, null]) {
+      if (clock.now() > until) throw new BackupError("outside store took too long");
       const res = await request().catch(() => null);
       if (res !== null && !passing(res.status) && !again(res.status)) return res;
       await res?.body?.cancel();
@@ -86,7 +90,9 @@ export async function openOutside(credential: string, clock: Clock): Promise<Out
       // An upload address runs out by answering 401, which a new one puts right.
       const res = await ask(() => uploadOnce(name, bytes, sha1), (status) => status === 401);
       if (!res.ok) throw refusal(res.status);
-      await res.body?.cancel();
+      // Something in between can answer 200 too.
+      const stored = (await res.json().catch(() => null)) as { contentSha1?: unknown } | null;
+      if (stored?.contentSha1 !== sha1) throw new BackupError("outside store answered wrongly");
     },
     async hide(name) {
       const res = await ask(() => send(`${apiUrl}/b2api/v4/b2_hide_file`, { method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify({ bucketId: bucket.id, fileName: name }) }));

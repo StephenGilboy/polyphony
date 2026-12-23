@@ -4,6 +4,7 @@
 // a stand-in for the bucket and for Cloudflare's API.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 31, 10, 23) / 1000;
-const TRIAL = "sets/setup-check";
+const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
 /** The nightly run, `nights` before the one of NOW's own morning. */
 const night = (nights) => Date.UTC(2026, 11, 31, 8, 41) / 1000 - nights * DAY;
 
@@ -158,15 +159,16 @@ function api(shelves, { page = 1000, refuse = () => false } = {}) {
   };
   return { seen, cf: cfApi({ token: "sentinel-token", accountId: "acc", fetchImpl }) };
 }
-const ENV = { STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.staging.verifying, PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.production.verifying, STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "staging-list", PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "production-list" };
+const listKey = (id, days = 30) => `${NOW - days * DAY}@${id}:made-up`;
+const ENV = { STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.staging.verifying, PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS: KEYS.production.verifying, STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: listKey("aa"), PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: listKey("bb") };
 
-/** What Backblaze lists of the same shelf: every file sent and locked, and the setup's own. */
+/** What Backblaze lists of the same shelf: every file sent and locked. */
 const LOCKED = { value: { mode: "compliance" } };
-const setUpAt = (at) => [TRIAL, { fileName: TRIAL, contentLength: 1, uploadTimestamp: at * 1000, fileRetention: LOCKED }];
-const outsideOf = (s, at = NOW - 30 * DAY) => new Map([setUpAt(at), ...[...s.files].map(([k, v]) => [k, { fileName: k, contentLength: v.length, uploadTimestamp: NOW * 1000, fileRetention: LOCKED }])]);
+const sent = (name, bytes) => [name, { fileName: name, contentLength: bytes.length, contentSha1: sha1(bytes), fileRetention: LOCKED }];
+const outsideOf = (s) => new Map([...s.files].map(([k, v]) => sent(k, v)));
 /** Backblaze over both shelves, `page` files at a time: the key's own bucket, listed and nothing else. */
 const b2 = (shelves, { page = 1000, buckets, change = () => {} } = {}) => async (key) => {
-  const env = /^(staging|production)-list$/.exec(key)[1];
+  const env = { "aa:made-up": "staging", "bb:made-up": "production" }[key];
   const all = outsideOf(shelves[env]);
   change(env, all);
   return {
@@ -227,52 +229,82 @@ test("given the drift workflow, then the copies are checked every day, after the
 // The copy outside Cloudflare (OPS-0005 PR 5, D-399).
 const outside = async (s, change = () => {}, over = {}) => {
   const files = outsideOf(s);
-  change(files);
-  return checkOutside({ outside: files, inside: await s.bucket.list(), now: NOW, ...over });
+  await change(files);
+  return checkOutside({ environment: "staging", outside: files, bucket: s.bucket, setUpAt: NOW - 30 * DAY, verifyingKeys: KEYS.staging.verifying, now: NOW, ...over });
 };
 const last = (files, end) => [...files.keys()].filter((k) => k.endsWith(end)).sort().at(-1);
+const drop = (test) => (files) => { for (const k of [...files.keys()]) if (test(k)) files.delete(k); };
+const none = (c) => `${c} has no good copy at Backblaze from the last two days.`;
+const STRANGER = "Backblaze has files that Cloudflare doesn't: someone else may be adding them, or copies were lost from Cloudflare.";
+const OF = "/motif-tonic/";
 
-test("given one component missing at Backblaze, old, cut short, without a file or not locked, then each is named and the others aren't", async () => {
+test("given one component missing at Backblaze, old, without a file, different or not locked, then each is named and the others aren't", async () => {
   const s = shelf();
   await nights(s, [2, 1, 0]);
   assert.deepEqual(await outside(s), { problems: [], note: "4 at Backblaze" });
-  const of = "/motif-tonic/";
-  const drop = (test) => (files) => { for (const k of [...files.keys()]) if (test(k)) files.delete(k); };
-  assert.deepEqual((await outside(s, drop((k) => k.includes(of)))).problems, ["there is no copy of motif-tonic at Backblaze."]);
   const newest = setIdAt(night(0));
-  assert.deepEqual((await outside(s, drop((k) => k.includes(of) && k.includes(newest)))).problems, [], "one night can fail");
-  assert.deepEqual((await outside(s, drop((k) => k.includes(of) && k.includes(newest)), { now: NOW + DAY })).problems, ["the newest copy of motif-tonic at Backblaze is from 2026-12-30 08:41 UTC."]);
-  const part = [...s.files.keys()].find((k) => k.startsWith(`sets/${newest}${of}`) && !k.endsWith("index.json"));
-  const whole = ["motif-tonic's copy from 2026-12-31 08:41 UTC isn't whole at Backblaze."];
-  assert.deepEqual((await outside(s, (f) => f.delete(part))).problems, whole);
-  assert.deepEqual((await outside(s, (f) => f.set(part, { ...f.get(part), contentLength: 1 }))).problems, whole);
+  assert.deepEqual((await outside(s, drop((k) => k.includes(OF)))).problems, [none("motif-tonic")]);
+  assert.deepEqual((await outside(s, drop((k) => k.includes(OF) && k.includes(newest)))).problems, [], "one night can fail");
+  assert.deepEqual((await outside(s, drop((k) => k === `sets/${newest}${OF}index.json`))).problems, [], "or be cut off");
+  assert.deepEqual((await outside(s, drop((k) => k.includes(OF) && !k.includes(setIdAt(night(2)))))).problems, [none("motif-tonic")]);
+  const part = [...s.files.keys()].find((k) => k.startsWith(`sets/${newest}${OF}`) && !k.endsWith("index.json"));
+  const wrong = (what) => [`motif-tonic's copy from 2026-12-31 08:41 UTC ${what}.`];
+  assert.deepEqual((await outside(s, (f) => f.delete(part))).problems, wrong("isn't whole at Backblaze"));
   for (const fileRetention of [undefined, { value: null }, { value: { mode: "governance" } }]) {
-    assert.deepEqual((await outside(s, (f) => f.set(part, { ...f.get(part), fileRetention }))).problems, ["motif-tonic's copy from 2026-12-31 08:41 UTC isn't locked at Backblaze."]);
+    assert.deepEqual((await outside(s, (f) => f.set(part, { ...f.get(part), fileRetention }))).problems, wrong("isn't locked at Backblaze"));
   }
 });
 
-test("given a copy Backblaze still has after the bucket let it go, then nothing is wrong", async () => {
+test("security: given junk under a real copy's names, the size kept, then it doesn't count as the copy", async () => {
   const s = shelf();
-  await nights(s, [0]);
-  const files = outsideOf(s);
-  assert.deepEqual(checkOutside({ outside: files, inside: new Map(), now: NOW }).problems, []);
+  await nights(s, [1, 0]);
+  const junk = (f) => { for (const [k, v] of s.files) if (k.includes(OF)) f.set(...sent(k, new Uint8Array(v.length))); };
+  const { problems } = await outside(s, junk);
+  assert.deepEqual(problems, [...[31, 30].map((d) => `motif-tonic's copy from 2026-12-${d} 08:41 UTC isn't the same at Backblaze as in Cloudflare.`), none("motif-tonic")]);
 });
 
-test("given a store that was just set up, then its first copies are waited for, a week and no longer", async () => {
-  const at = (days) => checkOutside({ outside: new Map([setUpAt(NOW - days * DAY)]), inside: new Map(), now: NOW });
-  assert.deepEqual(at(6), { problems: [], note: "its first copies at Backblaze are due" });
-  assert.equal(at(8).problems.length, 4);
-  assert.equal(checkOutside({ outside: new Map(), inside: new Map(), now: NOW }).problems.length, 4, "nothing there at all");
+test("security: given an index for each component in a set dated ahead, or one Cloudflare doesn't have, then no such set counts and the job is red", async () => {
+  const s = shelf();
+  await nights(s, [1, 0]);
+  for (const at of [NOW + 300 * DAY, NOW - 2 * HOUR]) {
+    const plant = (f) => { for (const { component } of COMPONENTS) f.set(...sent(indexPath(setIdAt(at), component), new Uint8Array(1))); };
+    const alone = (f) => (f.clear(), plant(f));
+    assert.deepEqual((await outside(s, alone)).problems, [STRANGER, ...COMPONENTS.map((c) => none(c.component))]);
+    assert.deepEqual((await outside(s, plant)).problems, [STRANGER], "beside good copies too");
+  }
+  // Nor one that Cloudflare does have, dated ahead by its own Worker.
+  const ahead = shelf();
+  await ahead.copy("motif-tonic", NOW + 300 * DAY, FULL["motif-tonic"]);
+  assert.ok((await outside(ahead)).problems.includes(none("motif-tonic")));
+});
+
+test("security: given every copy hidden, with or without the setup's own file written again, then the wait for the first copies doesn't start over", async () => {
+  const s = shelf();
+  await nights(s, [1, 0]);
+  const all = COMPONENTS.map((c) => none(c.component));
+  assert.deepEqual((await outside(s, (f) => f.clear())).problems, all);
+  const again = (f) => (f.clear(), f.set("sets/setup-check", { ...sent("sets/setup-check", new Uint8Array(1))[1], uploadTimestamp: NOW * 1000 }));
+  assert.deepEqual((await outside(s, again)).problems, [STRANGER, ...all]);
+});
+
+test("given a store that was just set up, then its first copies are waited for, a week and no longer, but nobody else's files", async () => {
+  const s = shelf();
+  await nights(s, [1, 0]);
+  const at = (days, change = (f) => f.clear()) => outside(s, change, { setUpAt: NOW - days * DAY });
+  assert.deepEqual(await at(6), { problems: [], note: "its first copies at Backblaze are due" });
+  assert.equal((await at(8)).problems.length, 4);
+  assert.ok((await at(6, (f) => (f.clear(), f.set(...sent("sets/x", new Uint8Array(1)))))).problems.includes(STRANGER));
 });
 
 test("security: given a Backblaze key that is missing, refused or for more than one bucket, or a copy not locked, then that environment is red and both are still checked", async () => {
   const shelves = await both();
-  const refused = async (key) => (key === "staging-list" ? Promise.reject(new Error("Backblaze b2_authorize_account answered 401 (unauthorized)")) : b2(shelves)(key));
+  const refused = async (key) => (key.startsWith("aa") ? Promise.reject(new Error("Backblaze b2_authorize_account answered 401 (unauthorized)")) : b2(shelves)(key));
   const unlocked = (env, files) => env === "staging" && delete files.get(last(files, "/index.json")).fileRetention;
   for (const [env, open, why] of [
     [{ ...ENV, STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "" }, b2(shelves), /^::error::staging: its copies at Backblaze could not be checked: STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY is not set/],
+    [{ ...ENV, STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY: "aa:made-up" }, b2(shelves), /^::error::staging: .*STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY doesn't read; run outside-store.sh --rotate/],
     [ENV, refused, /^::error::staging: its copies at Backblaze could not be checked: Backblaze b2_authorize_account answered 401/],
-    [ENV, async (key) => b2(shelves, key === "staging-list" ? { buckets: ["one", "two"] } : {})(key), /^::error::staging: .*is not a key for one bucket/],
+    [ENV, async (key) => b2(shelves, key.startsWith("aa") ? { buckets: ["one", "two"] } : {})(key), /^::error::staging: .*is not a key for one bucket/],
     [ENV, b2(shelves, { change: unlocked }), /^::error::staging: motif-tonic's copy from .* isn't locked at Backblaze\. See/],
   ]) {
     const said = [];
@@ -287,7 +319,7 @@ test("security: given a Backblaze key that is missing, refused or for more than 
 test("given production is held back from Backblaze (FU-904), then only staging's copies there are checked, and the job says so", async () => {
   const shelves = await both();
   const said = [];
-  const open = async (key) => (assert.equal(key, "staging-list"), b2(shelves)(key));
+  const open = async (key) => (assert.equal(key, "aa:made-up"), b2(shelves)(key));
   assert.equal(await run({ env: ENV, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l) }), 0);
   assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: nothing goes to Backblaze yet (FU-904)"]);
 });

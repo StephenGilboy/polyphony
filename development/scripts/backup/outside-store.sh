@@ -6,7 +6,8 @@
 # machine; running it again changes nothing that is in place.
 # It asks for your Backblaze master key without showing it, and keeps it nowhere.
 # Usage: development/scripts/backup/outside-store.sh [--rotate]
-#   --rotate  replace every key (after a leak); deploy both environments next
+#   --rotate  replace every key (after a leak); deploy both environments next.
+#             If it stops part-way, run it again with --rotate
 # See development/runbooks/restore.md, "The copy at Backblaze".
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

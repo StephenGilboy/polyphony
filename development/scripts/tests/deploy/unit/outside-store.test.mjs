@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backblaze, listSets } from "../../../backup/lib/backblaze.mjs";
-import { ADD_KEY, LIST_KEY, READ_KEY, TRIAL, isOutsideKey } from "../../../backup/lib/outside-key.mjs";
+import { ADD_KEY, LIST_KEY, READ_KEY, TRIAL, isOutsideKey, readDatedKey } from "../../../backup/lib/outside-key.mjs";
 import { LIFECYCLE, LOCK_DAYS, bucketName, keysOf, setUp } from "../../../backup/lib/outside-store.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -20,7 +20,7 @@ const ALL = ["listKeys", "writeKeys", "deleteKeys", "listBuckets", "writeBuckets
 const NEEDS = { b2_list_keys: "listKeys", b2_create_key: "writeKeys", b2_delete_key: "deleteKeys", b2_list_buckets: "listBuckets", b2_create_bucket: "writeBuckets", b2_update_bucket: "writeBuckets", b2_get_upload_url: "writeFiles", b2_hide_file: "writeFiles", b2_list_file_names: "listFiles", b2_list_file_versions: "listFiles", b2_delete_file_version: "deleteFiles" };
 
 /** Backblaze, as far as the setup uses it. `twist(name, body, answer)` may change an answer, or throw one. */
-function fakeB2({ twist = (_n, _b, a) => a } = {}) {
+function fakeB2({ twist = (_n, _b, a) => a, busy = null } = {}) {
   const keys = new Map([[MASTER.id, { secret: MASTER.secret, capabilities: ALL, bucketIds: null, namePrefix: null }]]);
   const buckets = [];
   const files = []; // newest first
@@ -28,7 +28,12 @@ function fakeB2({ twist = (_n, _b, a) => a } = {}) {
   const retention = (k, f) => (k.capabilities.includes("readFileRetentions") ? { isClientAuthorizedToRead: true, value: f.lock } : { isClientAuthorizedToRead: false, value: null });
   const seen = (k, b) => files.filter((f) => f.bucketId === b.bucketId && f.fileName.startsWith(b.prefix)).map((f) => ({ ...f, fileRetention: retention(k, f) }));
   const act = {
-    b2_list_keys: () => ({ keys: [...keys].filter(([id]) => id !== MASTER.id).map(([applicationKeyId, k]) => ({ applicationKeyId, keyName: k.name })), nextApplicationKeyId: null }),
+    // Two at a time, so a run that reads only the first page leaves old keys alive.
+    b2_list_keys(b) {
+      const all = [...keys].filter(([id]) => id !== MASTER.id).map(([applicationKeyId, k]) => ({ applicationKeyId, keyName: k.name }));
+      const from = b.startApplicationKeyId === undefined ? 0 : all.findIndex((k) => k.applicationKeyId === b.startApplicationKeyId);
+      return { keys: all.slice(from, from + 2), nextApplicationKeyId: all[from + 2]?.applicationKeyId ?? null };
+    },
     b2_create_key(b) {
       const applicationKeyId = `${ACCOUNT}${String(keys.size).padStart(13, "0")}${calls.length}`;
       const applicationKey = `sentinel-key-${applicationKeyId}`;
@@ -80,6 +85,7 @@ function fakeB2({ twist = (_n, _b, a) => a } = {}) {
     const body = JSON.parse(init.body);
     const k = keys.get(auth);
     calls.push([name, auth === MASTER.id ? "master" : k.name, body]);
+    if (name === busy) return no(503, "service_unavailable");
     const place = body.prefix ?? body.fileName;
     if (!k.capabilities.includes(NEEDS[name]) || (k.bucketIds !== null && !k.bucketIds.includes(body.bucketId)) || (k.namePrefix !== null && place !== undefined && !place.startsWith(k.namePrefix))) return no(401, "unauthorized");
     try {
@@ -101,6 +107,10 @@ function fakeGh({ missing = [], failOn = () => false } = {}) {
       if (failOn(env, name)) throw new Error(`gh secret set ${name} --env ${env} failed`);
       stored[env][name] = value;
     },
+    async deleteSecret(env, name) {
+      if (failOn(env, name, "delete")) throw new Error(`gh secret delete ${name} --env ${env} failed`);
+      delete stored[env][name];
+    },
   };
 }
 
@@ -110,13 +120,16 @@ async function go(b2, gh, { rotate, answers = [MASTER.id, MASTER.secret] } = {})
   const left = [...answers];
   let error = null;
   try {
-    await setUp({ gh, rotate, open: (key) => backblaze(key, b2.fetchImpl), log: (l) => said.push(l), ask: async (p) => (said.push(p), left.shift()) });
+    await setUp({ gh, rotate, now: () => 1_800_000_000, open: (key) => backblaze(key, b2.fetchImpl), log: (l) => said.push(l), ask: async (p) => (said.push(p), left.shift()) });
   } catch (e) {
     error = e.message;
   }
   assert.ok(!/sentinel/.test([...said, error].join("\n")), "no key and nothing Backblaze quotes back is printed");
   return { said, error, asked: answers.length - left.length };
 }
+const listOf = (gh, env) => readDatedKey(gh.stored.drift[`${env.toUpperCase()}_${LIST_KEY}`]);
+/** Every key GitHub holds, as Backblaze would be given it. */
+const keysIn = (stored) => Object.values(stored).flatMap((s) => Object.values(s)).map((v) => readDatedKey(v)?.key ?? v);
 const names = (env) => [`polyphony-backup-${env}-add`, `polyphony-backup-${env}-list`, `polyphony-backup-${env}-read`];
 
 test("given nothing at Backblaze, then one run makes a private locked bucket and three tried keys for each environment, and stores them in GitHub", async () => {
@@ -130,8 +143,10 @@ test("given nothing at Backblaze, then one run makes a private locked bucket and
     assert.deepEqual(b.fileLockConfiguration.value, { isFileLockEnabled: true, defaultRetention: { mode: "compliance", period: { duration: LOCK_DAYS[env], unit: "days" } } });
     assert.deepEqual(b.lifecycleRules.map(({ fileNamePrefix, daysFromUploadingToHiding, daysFromHidingToDeleting }) => ({ fileNamePrefix, daysFromUploadingToHiding, daysFromHidingToDeleting })), LIFECYCLE);
     assert.deepEqual(Object.keys(gh.stored[env]).sort(), [ADD_KEY, READ_KEY].sort());
-    // Left in sight, for the daily check to read when the store was set up.
-    assert.ok((await listSets(await backblaze(gh.stored.drift[`${env.toUpperCase()}_${LIST_KEY}`], b2.fetchImpl), b.bucketId)).has(TRIAL));
+    assert.equal(listOf(gh, env).madeAt, 1_800_000_000);
+    // Its trial file is out of sight, so the daily check doesn't take it for a stranger's.
+    assert.ok(b2.files.some((f) => f.bucketId === b.bucketId && f.fileName === TRIAL));
+    assert.equal((await listSets(await backblaze(listOf(gh, env).key, b2.fetchImpl), b.bucketId)).size, 0);
   }
   assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);
   assert.deepEqual(Object.keys(gh.stored.drift).sort(), [`PRODUCTION_${LIST_KEY}`, `STAGING_${LIST_KEY}`]);
@@ -143,13 +158,13 @@ test("security: given the keys it stored, then each is for one environment's buc
   await go(b2, gh);
   for (const [i, env] of ["staging", "production"].entries()) {
     const open = async (home, name) => backblaze(gh.stored[home][name], b2.fetchImpl);
-    const [add, read, list] = [await open(env, ADD_KEY), await open(env, READ_KEY), await open("drift", `${env.toUpperCase()}_${LIST_KEY}`)];
+    const [add, read, list] = [await open(env, ADD_KEY), await open(env, READ_KEY), await backblaze(listOf(gh, env).key, b2.fetchImpl)];
     assert.deepEqual([add, read, list].map((k) => k.buckets), Array(3).fill([`bucket-${i + 1}`]));
     assert.deepEqual([add.capabilities, add.prefix], [["writeFiles"], "sets/"]);
     assert.deepEqual([read.capabilities, read.prefix], [["listFiles", "readFiles"], null]);
     assert.deepEqual([list.capabilities, list.prefix], [["listFiles", "readFileRetentions"], "sets/"]);
   }
-  const values = Object.values(gh.stored).flatMap((s) => Object.values(s));
+  const values = keysIn(gh.stored);
   assert.equal(new Set(values).size, 6);
   for (const v of values) assert.ok(isOutsideKey(v) && !v.includes(MASTER.secret));
 });
@@ -159,7 +174,7 @@ test("given everything is in place, then a second run changes nothing and asks f
   await go(b2, gh);
   const before = [structuredClone(gh.stored), b2.calls.length];
   const r = await go(b2, gh);
-  assert.deepEqual([r.error, r.asked, r.said], [null, 0, ["nothing to do: every key is already in GitHub"]]);
+  assert.deepEqual([r.error, r.asked, r.said], [null, 0, ["nothing to do: every key is already in GitHub, by name. To replace them, after a leak say, use --rotate"]]);
   assert.deepEqual([gh.stored, b2.calls.length], before);
 });
 
@@ -180,7 +195,41 @@ test("given one secret is gone, or --rotate, then new keys replace the old ones 
   assert.equal(b2.buckets.length, 2);
   assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);
   for (const env of ["staging", "production"]) for (const k of [ADD_KEY, READ_KEY]) assert.notEqual(gh.stored[env][k], first[env][k]);
-  for (const v of Object.values(first.production)) await assert.rejects(backblaze(v, b2.fetchImpl));
+  for (const v of keysIn(first)) await assert.rejects(backblaze(v, b2.fetchImpl));
+});
+
+test("security: given a --rotate that stops anywhere, then it says older keys may work and how to finish, and the next run, with --rotate or without, leaves none of them alive", async () => {
+  const stops = {
+    "GitHub refuses a secret": [(env, name) => env === "staging" && name === READ_KEY, null],
+    "GitHub refuses production's": [(env, name) => env === "production" && name === ADD_KEY, null],
+    "GitHub refuses the last one": [(env, name, how) => env === "drift" && how !== "delete", null],
+    "Backblaze won't delete an old key": [() => false, "b2_delete_key"],
+    "Backblaze makes no key": [() => false, "b2_create_key"],
+  };
+  for (const [what, [ghStop, b2Stop]] of Object.entries(stops)) {
+    for (const rotate of [true, false]) {
+      let stopped = false;
+      const b2 = fakeB2({ twist: (name, _b, a) => { if (stopped && name === b2Stop) throw Object.assign(new Error("no"), { status: 503, code: "service_unavailable" }); return a; } });
+      const gh = fakeGh({ failOn: (...x) => stopped && ghStop(...x) });
+      await go(b2, gh);
+      const old = keysIn(gh.stored);
+      stopped = true;
+      assert.match((await go(b2, gh, { rotate: true })).error, /STOPPED PART-WAY: older keys may still work\. Finish with: development\/scripts\/backup\/outside-store\.sh --rotate$/, what);
+      stopped = false;
+      const r = await go(b2, gh, { rotate });
+      assert.deepEqual([r.error, r.said.at(-1)], [null, "done"], what);
+      for (const v of old) await assert.rejects(backblaze(v, b2.fetchImpl), /401/, `${what}, then rotate: ${rotate}`);
+      for (const v of keysIn(gh.stored)) await backblaze(v, b2.fetchImpl);
+      assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);
+    }
+  }
+});
+
+test("given Backblaze can't answer while a key is tried, then that isn't taken for a refusal", async () => {
+  const b2 = fakeB2({ busy: "b2_delete_file_version" });
+  const gh = fakeGh();
+  assert.match((await go(b2, gh)).error, /b2_delete_file_version answered 503/);
+  assert.deepEqual([b2.made(), gh.stored.staging], [[], {}]);
 });
 
 test("security: given a bucket someone loosened, then its lock, privacy and limit are put back before a key is made for it", async () => {
@@ -237,7 +286,8 @@ test("security: given new keys that fail their trial, then none is stored, they 
     const before = structuredClone(gh.stored);
     twisted = true;
     assert.match((await go(b2, gh, { rotate: true })).error, why);
-    assert.deepEqual(gh.stored, before);
+    // The marks that say "done" are gone until a run finishes; what the Worker and a restore use stays.
+    assert.deepEqual(gh.stored, { ...before, drift: {} });
     assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);
     await backblaze(before.staging[ADD_KEY], b2.fetchImpl);
   }
@@ -246,7 +296,7 @@ test("security: given new keys that fail their trial, then none is stored, they 
 test("given GitHub stops answering half way through storing, then the next run finishes and leaves three keys for each", async () => {
   let down = true;
   const [b2, gh] = [fakeB2(), fakeGh({ failOn: (env, name) => down && env === "staging" && name === READ_KEY })];
-  assert.match((await go(b2, gh)).error, /gh secret set POLYPHONY_BACKUP_OUTSIDE_READ_KEY --env staging failed/);
+  assert.match((await go(b2, gh)).error, /gh secret set POLYPHONY_BACKUP_OUTSIDE_READ_KEY --env staging failed\. Not finished; run it again$/);
   down = false;
   assert.equal((await go(b2, gh)).error, null);
   assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);

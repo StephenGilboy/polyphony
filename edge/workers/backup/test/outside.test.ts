@@ -1,11 +1,13 @@
 // The copy outside Cloudflare (OPS-0005 PR 5, D-399).
+import { setTime } from "@polyphony/backup";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup } from "../src/index.ts";
 import { HELD_BACK, runNight } from "../src/shell/night.ts";
-import type { BackupEnv } from "../src/shell/night.ts";
+import type { BackupEnv, Clock } from "../src/shell/night.ts";
 import { type Backblaze, backblaze } from "./backblaze.ts";
+import { BUDGET_SECONDS } from "../src/shell/outside.ts";
 import { OUTSIDE_KEY } from "./outside-key.ts";
-import { COMPONENTS, DAY, clear, clock, files, older, read, tonicKv, world } from "./world.ts";
+import { COMPONENTS, DAY, clear, clock, files, now, older, read, tonicKv, world } from "./world.ts";
 
 let outside: Backblaze;
 beforeEach(async () => {
@@ -14,7 +16,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-async function night(env: BackupEnv = world, c = clock()) {
+async function night(env: BackupEnv = world, c: Clock = clock()) {
   const alerts: string[] = [];
   return { ...(await runNight(env, c, (a) => alerts.push(a))), alerts };
 }
@@ -65,6 +67,7 @@ describe("Given the copy outside fails", () => {
     ["the key was withdrawn", "authorize", { status: 401, code: "unauthorized" }, "all:outside-key-was-refused"],
     ["the account is over its limit", "upload", { status: 403, code: "cap_exceeded" }, "outside-store-is-over-its-limit"],
     ["the request is refused for another reason", "upload", { status: 400, code: "bad_request" }, "outside-store-refused-a-file"],
+    ["the answer says 200 but isn't Backblaze's", "upload", "a stranger's 200", "outside-store-answered-wrongly"],
   ] as const)("when %s, then it isn't asked again, the copies in Cloudflare stand, and the Owner is told why", async (_, step, answer, why) => {
     outside.fail(step, answer);
     const c = clock();
@@ -73,6 +76,21 @@ describe("Given the copy outside fails", () => {
     expect(done.alerts).toEqual(why.startsWith("all:") ? [why] : COMPONENTS.map((x) => `${x}:${why}`.slice(0, x.length + 1 + 32)));
     expect(c.waits).toEqual([]);
     expect(await files()).not.toEqual([]);
+  });
+
+  it("when every upload hangs, then Backblaze gets its few minutes and no more, so the night still ends and says so", async () => {
+    outside.fail("upload", "no answer");
+    let passed = 0;
+    // Each try takes the two minutes it may: one for an address, one for the upload.
+    const slow = { now: () => clock().now() + passed, wait: async () => void (passed += 120) };
+    expect((await night(world, slow)).alerts).toEqual(["fermata:outside-store-did-not-answer", ...COMPONENTS.slice(1).map((c) => `${c}:outside-store-took-too-long`)]);
+    expect(passed).toBeLessThanOrEqual(BUDGET_SECONDS + 120);
+  });
+
+  it("when the key is for two buckets, then nothing is sent to either", async () => {
+    outside = backblaze(["bucket-1", "bucket-2"]);
+    expect((await night()).alerts).toEqual(["all:outside-key-is-not-for-one"]);
+    expect(outside.calls).toEqual(["authorize"]);
   });
 
   it("when the key isn't one, then the Owner is told, and Backblaze is never asked", async () => {
@@ -139,6 +157,14 @@ describe("Given a set past its 30 days", () => {
     expect(await there(set)).toBe(true);
     expect([...outside.hidden].every((f) => f.startsWith(`sets/${other}/`))).toBe(true);
     expect(outside.hidden.size).toBeGreaterThan(0);
+  });
+
+  it("when it holds two components and only one's new copy reached Backblaze, then it is kept whole", async () => {
+    const set = await old();
+    expect(await older("motif-repertoire", now() - (setTime(set) ?? 0), { d1: 0 })).toBe(set);
+    outside.fail("upload", { status: 503, code: "service_unavailable" }, Infinity, "/motif-fugue/");
+    expect(await night()).toMatchObject({ removed: 0 });
+    expect(new Set((await files(`sets/${set}/`)).map(componentOf))).toEqual(new Set(["motif-fugue", "motif-repertoire"]));
   });
 
   it("when Backblaze won't hide it, then it stays here too, so the next night tries again, and the Owner is told", async () => {

@@ -9,7 +9,7 @@ import { cfApi } from "../deploy/lib/cf-api.mjs";
 import { VERIFYING_KEYS } from "./lib/recovery-keys.mjs";
 import { backblaze, listSets } from "./lib/backblaze.mjs";
 import { HELD_BACK, checkCopies, checkOutside } from "./lib/copies.mjs";
-import { LIST_KEY } from "./lib/outside-key.mjs";
+import { LIST_KEY, readDatedKey } from "./lib/outside-key.mjs";
 
 const RUNBOOK = "development/runbooks/restore.md";
 
@@ -21,10 +21,12 @@ export async function run({ env, api, now, say, open = backblaze, heldBack = HEL
     try {
       if (!env[name]) throw new Error(`${name} is not set; run the bootstrap (D-397)`);
       const bucket = `polyphony-backup-${environment}`;
+      // Listed once, so both checks judge the same files.
       const inside = await api.r2List(bucket, "sets/");
+      const copies = { list: async () => inside, get: (key) => api.r2Get(bucket, key) };
       const { problems, note } = await checkCopies({
         environment,
-        bucket: { list: async () => inside, get: (key) => api.r2Get(bucket, key) },
+        bucket: copies,
         workerMadeAt: await api.workerMadeAt(bucket),
         verifyingKeys: env[name],
         now,
@@ -33,7 +35,7 @@ export async function run({ env, api, now, say, open = backblaze, heldBack = HEL
       if (problems.length === 0) say(`${environment}: ok, ${note}`);
       bad ||= problems.length > 0;
       if (heldBack.includes(environment)) say(`${environment}: nothing goes to Backblaze yet (FU-904)`);
-      else bad = (await outsideIsBad({ env, environment, inside, now, say, open })) || bad;
+      else bad = (await outsideIsBad({ env, environment, bucket: copies, verifyingKeys: env[name], now, say, open })) || bad;
     } catch (e) {
       // One environment that can't be read never hides the other.
       say(`::error::${environment}: its copies could not be checked: ${e.message}. See ${RUNBOOK}.`);
@@ -44,13 +46,15 @@ export async function run({ env, api, now, say, open = backblaze, heldBack = HEL
 }
 
 /** The same environment's copies at Backblaze, a problem of their own beside the others. */
-async function outsideIsBad({ env, environment, inside, now, say, open }) {
+async function outsideIsBad({ env, environment, bucket, verifyingKeys, now, say, open }) {
   const name = `${environment.toUpperCase()}_${LIST_KEY}`;
   try {
     if (!env[name]) throw new Error(`${name} is not set; run development/scripts/backup/outside-store.sh (D-399)`);
-    const store = await open(env[name]);
+    const dated = readDatedKey(env[name]);
+    if (dated === null) throw new Error(`${name} doesn't read; run outside-store.sh --rotate`);
+    const store = await open(dated.key);
     if (store.buckets?.length !== 1) throw new Error(`${name} is not a key for one bucket`);
-    const { problems, note } = checkOutside({ outside: await listSets(store, store.buckets[0]), inside, now });
+    const { problems, note } = await checkOutside({ environment, outside: await listSets(store, store.buckets[0]), bucket, setUpAt: dated.madeAt, verifyingKeys, now });
     for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
     if (problems.length === 0) say(`${environment}: ok, ${note}`);
     return problems.length > 0;

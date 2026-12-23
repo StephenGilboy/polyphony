@@ -6,7 +6,7 @@
 //
 // It holds the public halves only, so it opens nothing. The rules are the
 // backup package's own, the ones the nightly run and a restore use.
-import { TRIAL } from "./outside-key.mjs";
+import { createHash } from "node:crypto";
 
 const EDGE = new URL("../../../../edge/", import.meta.url);
 const { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } = await import(new URL("packages/backup/src/index.ts", EDGE).href);
@@ -82,27 +82,48 @@ export async function checkCopies({ environment, bucket, workerMadeAt, verifying
   return { problems, note: `${components.length} components checked` };
 }
 
-/**
- * The copy outside Cloudflare (D-399): whether each component's newest one at
- * Backblaze is recent, whole and locked. `outside` is what B2 lists there by
- * name, and `inside` the bucket's own files with their sizes. Backblaze checked
- * each file's hash as it came in, and the bucket's copies are read above.
- */
-export function checkOutside({ outside, inside, now, components = COMPONENTS }) {
-  const paths = [...outside.keys()].map((k) => k.split("/")).filter(([, set = ""]) => setTime(set) !== null);
-  const setUpAt = outside.get(TRIAL)?.uploadTimestamp / 1000;
-  if (paths.length === 0 && now - setUpAt <= OUTSIDE_STARTS_SECONDS) return { problems: [], note: "its first copies at Backblaze are due" };
-  const problems = [];
-  for (const { component } of components) {
-    const set = paths.filter(([, , c, file]) => c === component && file === "index.json").map(([, s]) => s).toSorted().at(-1);
-    if (set === undefined) {
-      problems.push(`there is no copy of ${component} at Backblaze.`);
-      continue;
-    }
-    if (now - setTime(set) > STALE_SECONDS) problems.push(`the newest copy of ${component} at Backblaze is from ${day(set)} UTC.`);
-    const place = `sets/${set}/${component}/`;
-    for (const [name, size] of inside) if (name.startsWith(place) && outside.get(name)?.contentLength !== size) problems.push(`${component}'s copy from ${day(set)} UTC isn't whole at Backblaze.`);
-    if ([...outside].some(([name, f]) => name.startsWith(place) && f.fileRetention?.value?.mode !== "compliance")) problems.push(`${component}'s copy from ${day(set)} UTC isn't locked at Backblaze.`);
+const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
+
+/** What is wrong with one copy at Backblaze, compared byte for byte (by hash) with the bucket's own; null when nothing is. */
+async function wrongOutside(outside, bucket, index, component) {
+  const paths = [...index.parts.map((p, i) => partPath(index.set, component, i, p.store)), indexPath(index.set, component)];
+  if (paths.some((k) => !outside.has(k))) return "isn't whole at Backblaze";
+  if (paths.some((k) => outside.get(k).fileRetention?.value?.mode !== "compliance")) return "isn't locked at Backblaze";
+  for (const k of paths) {
+    const bytes = await bucket.get(k);
+    if (bytes === null || sha1(bytes) !== outside.get(k).contentSha1) return "isn't the same at Backblaze as in Cloudflare";
   }
-  return { problems: [...new Set(problems)], note: `${components.length} at Backblaze` };
+  return null;
+}
+
+/**
+ * The copy outside Cloudflare (D-399). `outside` is what B2 lists there by
+ * name, `bucket` reads the copies in Cloudflare, and `setUpAt` is when the
+ * setup made its keys. Whoever holds the Worker's key can put any file there
+ * under any name, or hide ours, so nothing there is taken at its word: a copy
+ * counts only if Cloudflare holds the same one, signed and usable, and a file
+ * that Cloudflare doesn't hold is a problem of its own.
+ */
+export async function checkOutside({ environment, outside, bucket, setUpAt, verifyingKeys, now, components = COMPONENTS }) {
+  const files = await bucket.list();
+  const problems = [...outside.keys()].every((k) => files.has(k)) ? [] : ["Backblaze has files that Cloudflare doesn't: someone else may be adding them, or copies were lost from Cloudflare."];
+  if (outside.size === 0 && now - setUpAt <= OUTSIDE_STARTS_SECONDS) return { problems, note: "its first copies at Backblaze are due" };
+  const verifiers = await parseVerifiers(verifyingKeys);
+  for (const described of components) {
+    const { component } = described;
+    let left = (await candidatesOf(bucket, files, environment, component, verifiers)).filter((c) => setTime(c.set) <= now);
+    for (;;) {
+      const { chosen } = chooseCopy(described, left);
+      if (chosen === null || now - setTime(chosen.set) > STALE_SECONDS) {
+        problems.push(`${component} has no good copy at Backblaze from the last two days.`);
+        break;
+      }
+      const wrong = await wrongOutside(outside, bucket, chosen, component);
+      if (wrong === null) break;
+      // A night that failed there sent no index, which comes last, and can clear by itself.
+      if (outside.has(indexPath(chosen.set, component))) problems.push(`${component}'s copy from ${day(chosen.set)} UTC ${wrong}.`);
+      left = left.filter((c) => c.set !== chosen.set);
+    }
+  }
+  return { problems, note: `${components.length} at Backblaze` };
 }

@@ -11,12 +11,15 @@
 // Each key is tried before it is stored, straight into GitHub. The Owner's
 // master key is asked for without echo, used here and stored nowhere.
 // Safe to run again: what is there is kept, and only what is missing is made.
+// An environment's list key is stored last, once its older keys are deleted,
+// and taken away first by --rotate. So a run that stopped anywhere is one that
+// the next run finds unfinished.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { askHidden, realGh } from "../../bootstrap/lib/bootstrap.mjs";
 import { backblaze } from "./backblaze.mjs";
-import { ADD_KEY, LIST_KEY, READ_KEY, TRIAL } from "./outside-key.mjs";
+import { ADD_KEY, LIST_KEY, READ_KEY, TRIAL, datedKey } from "./outside-key.mjs";
 
 /** The days nobody can delete a copy: the Cloudflare bucket's own (infra/roots; a test holds them equal). */
 export const LOCK_DAYS = Object.freeze({ staging: 1, production: 30 });
@@ -29,7 +32,7 @@ export const LIFECYCLE = Object.freeze([{ fileNamePrefix: "sets/", daysFromUploa
 const PREFIX = "sets/";
 const ROTATE = "--rotate";
 
-/** The keys an environment needs, and where each goes. */
+/** The keys an environment needs, and where each goes. The last one stored says that the environment is done. */
 export const keysOf = (env) => [
   { use: "add", home: env, secret: ADD_KEY, capabilities: ["writeFiles"], prefix: PREFIX },
   { use: "read", home: env, secret: READ_KEY, capabilities: ["listFiles", "readFiles"], prefix: null },
@@ -93,6 +96,8 @@ async function tryKeys(keys, bucketId, env, open) {
   if (seen?.fileId !== fileId) throw new Error(`${env}: the reading key doesn't see the new file; nothing more was stored`);
   await refuses(() => add.call("b2_list_file_names", { bucketId, prefix: PREFIX, maxFileCount: 1 }), `${env}: the adding key can list files`);
   await refuses(() => add.call("b2_delete_file_version", { fileName: TRIAL, fileId }), `${env}: the adding key can delete a file`);
+  // Out of sight again: the daily check takes any file Cloudflare doesn't hold for someone else's.
+  await add.call("b2_hide_file", { bucketId, fileName: TRIAL });
 }
 
 /** Every key of this account with one of these names. */
@@ -111,44 +116,56 @@ async function keysNamed(b2, names) {
  * The whole run with its outside world passed in: gh (bootstrap.mjs's realGh),
  * open(key) -> backblaze(key), ask(prompt), log. rotate: replace every key.
  */
-export async function setUp({ gh, open, ask, log, rotate = false }) {
+export async function setUp({ gh, open, ask, log, now = () => Math.floor(Date.now() / 1000), rotate = false }) {
   const environments = Object.keys(LOCK_DAYS);
   const gone = [];
   for (const env of [...environments, "drift"]) if (!(await gh.environmentExists(env))) gone.push(env);
   if (gone.length > 0) throw new Error(`GitHub has no ${gone.join(" or ")} environment; run the bootstrap first`);
   const have = Object.fromEntries(await Promise.all([...environments, "drift"].map(async (env) => [env, await gh.secretNames(env)])));
   const todo = environments.filter((env) => rotate || keysOf(env).some((k) => !have[k.home].includes(k.secret)));
-  if (todo.length === 0) return log("nothing to do: every key is already in GitHub");
+  if (todo.length === 0) return log(`nothing to do: every key is already in GitHub, by name. To replace them, after a leak say, use ${ROTATE}`);
 
   const id = (await ask("Backblaze master key: its keyID (it won't show)")).trim();
   const b2 = await open(`${id}:${(await ask("Its applicationKey (it won't show)")).trim()}`);
   const lacks = NEEDED.filter((c) => !b2.capabilities.includes(c));
   if (lacks.length > 0) throw new Error(`that key can't ${lacks.join(", ")}: it isn't the master key; nothing was changed`);
 
-  for (const env of todo) {
-    const bucketId = await bucketFor(b2, env, log);
-    const specs = keysOf(env).map((k) => ({ ...k, name: `polyphony-backup-${env}-${k.use}` }));
-    const old = await keysNamed(b2, specs.map((k) => k.name));
-    const made = {};
-    const ids = [];
-    try {
-      for (const k of specs) {
-        const key = await b2.call("b2_create_key", { accountId: b2.accountId, keyName: k.name, capabilities: k.capabilities, bucketIds: [bucketId], ...(k.prefix === null ? {} : { namePrefix: k.prefix }) });
-        ids.push(key.applicationKeyId);
-        made[k.use] = `${key.applicationKeyId}:${key.applicationKey}`;
-      }
-      await tryKeys(made, bucketId, env, open);
-    } catch (e) {
-      // Keys nobody stored are no use to anyone but a finder.
-      for (const applicationKeyId of ids) await b2.call("b2_delete_key", { applicationKeyId }).catch(() => log(`${env}: a key that wasn't stored couldn't be deleted; delete it on Backblaze's App Keys page`));
-      throw e;
-    }
-    for (const k of specs) await gh.setSecret(k.home, k.secret, made[k.use]);
-    // Last: until all three are stored, the ones in use still work.
-    for (const { applicationKeyId } of old) await b2.call("b2_delete_key", { applicationKeyId });
-    log(`${env}: three keys made, tried and stored in GitHub (never shown)${old.length > 0 ? `; ${old.length} older one(s) deleted, so the nightly copy to Backblaze fails until the next ${env} deploy` : ""}`);
+  for (const env of environments) if (!todo.includes(env)) log(`${env}: already set up; its keys are kept`);
+  try {
+    // Before anything else, for both: a stop from here on can't look finished.
+    if (rotate) for (const env of todo) for (const k of keysOf(env).slice(-1)) if (have[k.home].includes(k.secret)) await gh.deleteSecret(k.home, k.secret);
+    for (const env of todo) await setUpOne({ gh, b2, open, log, now, env });
+  } catch (e) {
+    if (rotate) throw new Error(`${e.message}. STOPPED PART-WAY: older keys may still work. Finish with: development/scripts/backup/outside-store.sh ${ROTATE}`);
+    throw new Error(`${e.message}. Not finished; run it again`);
   }
   log("done");
+}
+
+/** One environment: its bucket, three new keys, tried and stored, and every older one deleted. */
+async function setUpOne({ gh, b2, open, log, now, env }) {
+  const bucketId = await bucketFor(b2, env, log);
+  const specs = keysOf(env).map((k) => ({ ...k, name: `polyphony-backup-${env}-${k.use}` }));
+  const old = await keysNamed(b2, specs.map((k) => k.name));
+  const made = {};
+  const ids = [];
+  try {
+    for (const k of specs) {
+      const key = await b2.call("b2_create_key", { accountId: b2.accountId, keyName: k.name, capabilities: k.capabilities, bucketIds: [bucketId], ...(k.prefix === null ? {} : { namePrefix: k.prefix }) });
+      ids.push(key.applicationKeyId);
+      made[k.use] = `${key.applicationKeyId}:${key.applicationKey}`;
+    }
+    await tryKeys(made, bucketId, env, open);
+  } catch (e) {
+    // Keys nobody stored are no use to anyone but a finder.
+    for (const applicationKeyId of ids) await b2.call("b2_delete_key", { applicationKeyId }).catch(() => log(`${env}: a key that wasn't stored couldn't be deleted; delete it on Backblaze's App Keys page`));
+    throw e;
+  }
+  const last = specs.at(-1);
+  for (const k of specs.slice(0, -1)) await gh.setSecret(k.home, k.secret, made[k.use]);
+  for (const { applicationKeyId } of old) await b2.call("b2_delete_key", { applicationKeyId });
+  await gh.setSecret(last.home, last.secret, datedKey(made[last.use], now()));
+  log(`${env}: three keys made, tried and stored in GitHub (never shown)${old.length > 0 ? `; ${old.length} older one(s) deleted, so the nightly copy to Backblaze fails until the next ${env} deploy` : ""}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
