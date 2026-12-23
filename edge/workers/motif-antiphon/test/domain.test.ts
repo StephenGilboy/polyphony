@@ -9,14 +9,27 @@ import { type Form, explainProblems } from "../src/domain/words.ts";
 describe("the Tool manifest is built in the domain from code", () => {
   const m = antiphonManifest(CONTRACT_VERSION);
 
-  it("lists antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, and Counterpoint accepts it", () => {
+  it("lists the public Tools on antiphon:send and the Owner's on the Private Scopes, and Counterpoint accepts it", () => {
     expect(m.motif).toBe("antiphon");
     expect(m.tools.map((t) => [t.name, t.required_scope])).toEqual([
       ["antiphon.intake", "antiphon:send"],
       ["antiphon.send", "antiphon:send"],
       ["antiphon.my_messages", "antiphon:send"],
+      ["antiphon.vocabulary", "antiphon:read_private"],
+      ["antiphon.vocabulary_set", "antiphon:write"],
     ]);
     expect(parseManifest(JSON.stringify(m)).ok).toBe(true);
+  });
+
+  it("marks what only reads readOnly, what publishes destructive, and nothing openWorld (FU-882, D-446)", () => {
+    const having = (hint: "readOnlyHint" | "destructiveHint") => m.tools.filter((t) => t.annotations?.[hint] === true).map((t) => t.name);
+    expect(having("readOnlyHint")).toEqual(["antiphon.intake", "antiphon.my_messages", "antiphon.vocabulary"]);
+    expect(having("destructiveHint")).toEqual(["antiphon.vocabulary_set"]);
+    expect(m.tools.map((t) => t.annotations?.openWorldHint)).toEqual(m.tools.map(() => false));
+  });
+
+  it("says that antiphon.vocabulary_set publishes, at once, what anyone can read (D-446)", () => {
+    expect(m.tools.find((t) => t.name === "antiphon.vocabulary_set")?.description).toMatch(/Publishes .* at once.*Anyone can read .* nothing private/);
   });
 
   it("gives no Tool an argument that names a Subject, a sender or a Message reference", () => {

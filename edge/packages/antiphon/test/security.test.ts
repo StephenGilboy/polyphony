@@ -108,6 +108,12 @@ const ENTRIES: Record<string, Entry> = {
     good: "owner_view triaged and corrected",
     call: (a) => antiphon.ownerView(t(a[0]), t(a[1]), a[2] as string | null, a[3] as string | null),
   },
+  public_changes: {
+    names: ["previous", "vocabulary"],
+    kinds: ["maybeText", "text"],
+    good: "public_changes reworded",
+    call: (a) => antiphon.publicChanges(a[0] as string | null, t(a[1])),
+  },
   standing: { names: ["mark", "handled"], kinds: ["text", "flag"], good: "standing recognised", call: (a) => antiphon.standing(w(a[0]), a[1] as boolean) },
   marked_sender: { names: ["stored"], kinds: ["text"], good: "marked_sender verified", call: (a) => antiphon.markedSender(t(a[0])) },
   check_policy_config: { names: ["policy"], kinds: ["text"], good: "check_policy_config", call: (a) => antiphon.checkPolicyConfig(t(a[0])) },

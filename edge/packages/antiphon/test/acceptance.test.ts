@@ -26,6 +26,7 @@ const PUBLIC_NAMES = [
   "ownerEmail",
   "ownerView",
   "publicCategories",
+  "publicChanges",
   "retention",
   "standing",
   "triage",
