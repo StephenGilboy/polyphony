@@ -3,6 +3,7 @@ id: TON-0003
 context: Profile
 epic: TON
 title: Publish command - validated, signed, idempotent; promote, roll back and withdraw
+status: done
 type: infra
 wave: null   # after TON-0002 (shares its package), INFRA-0002, INFRA-0003
 branch: story/TON-0003-publish

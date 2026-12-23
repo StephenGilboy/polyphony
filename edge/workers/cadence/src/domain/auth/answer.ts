@@ -9,6 +9,7 @@ export type FermataAnswer =
   | { readonly kind: "granted"; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
   | { readonly kind: "refused" }
   | { readonly kind: "locked" }
+  | { readonly kind: "unavailable" }
   | { readonly kind: "ill-shaped" };
 
 const SUBJECT_ID = /^[A-Za-z0-9_-]{43}$/;
@@ -21,15 +22,19 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 /** Reads exactly Fermata's Lockdown answer, `{ ok: false, locked: true }` (FER-0009, D-360). */
 const isLocked = (v: Record<string, unknown>): boolean => Object.keys(v).length === 2 && v.locked === true;
 
-/** Reads the binding's answer: Fermata's `{ ok: false }` is a refusal, its Lockdown answer is locked; a granted answer must hold together; anything else is ill-shaped. */
+/** Reads exactly Fermata's answer for a token it couldn't check, `{ ok: false, unavailable: true }` (FU-880). */
+const isUnavailable = (v: Record<string, unknown>): boolean => Object.keys(v).length === 2 && v.unavailable === true;
+
+/** Reads the binding's answer: Fermata's `{ ok: false }` is a refusal, its Lockdown answer is locked, a token it couldn't check is unavailable; a granted answer must hold together; anything else is ill-shaped. */
 export function readAnswer(v: unknown): FermataAnswer {
   if (!isObject(v)) return { kind: "ill-shaped" };
   if (v.ok === false) {
     if (Object.keys(v).length === 1) return { kind: "refused" };
+    if (isUnavailable(v)) return { kind: "unavailable" };
     return isLocked(v) ? { kind: "locked" } : { kind: "ill-shaped" };
   }
-  // A granted answer that also says locked contradicts itself (FER-0009).
-  if (v.ok !== true || Object.hasOwn(v, "locked")) return { kind: "ill-shaped" };
+  // A granted answer that also says locked or unavailable contradicts itself (FER-0009, FU-880).
+  if (v.ok !== true || Object.hasOwn(v, "locked") || Object.hasOwn(v, "unavailable")) return { kind: "ill-shaped" };
   const { subjectId, grantId, scopes, expiresAt } = v;
   // Counterpoint's SubjectId parse (it reads any SubjectId, not only the Owner's): a non-canonical last character is ill-shaped, not a held-Scope refusal.
   if (typeof subjectId !== "string" || !SUBJECT_ID.test(subjectId) || !parseOwnerSubject(subjectId).ok) return { kind: "ill-shaped" };

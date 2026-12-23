@@ -5,16 +5,16 @@
 use antiphon_core::limits::MAX_CLAIM_LIFETIME;
 use antiphon_core::{
     ConfirmClaim, Confirmation, Day, Expected, Message, Minute, Minutes, Nonce, Priority,
-    Retention, StoredMessage, check_claim, check_elicited_reply, check_message, elicitation_schema,
-    read_stored_message, read_stored_triage,
+    Retention, check_claim, check_elicited_reply, check_message, elicitation_schema,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::caps::fit;
-use crate::envelope::{BindingError, stored_invalid, whole, written};
+use crate::envelope::{BindingError, whole, written};
 use crate::send::{Accepted, accepted, vocabulary};
+use crate::triage::{record, stored};
 use crate::wire;
 
 /// The largest day or minute the binding takes: far past any real clock,
@@ -81,10 +81,6 @@ fn nonce(text: &str) -> Result<Nonce, BindingError> {
         *slot = (hi << 4) | lo;
     }
     Ok(Nonce(out))
-}
-
-fn stored(text: &str) -> Result<StoredMessage, BindingError> {
-    read_stored_message(text.as_bytes()).map_err(|_| stored_invalid("stored"))
 }
 
 pub(crate) fn confirm_request(
@@ -205,7 +201,7 @@ pub(crate) fn retention(
     let handled = handled.map(|h| day(h, "handled")).transpose()?;
     let today = day(today, "today")?;
     let s = stored(text)?;
-    let record = read_stored_triage(triage.as_bytes(), &s).map_err(|_| stored_invalid("triage"))?;
+    let record = record(triage, &s)?;
     // Spam from the record's Decision; an Untriaged Message is not Spam.
     let spam = record.decision().priority() == Priority::Spam;
     Ok(antiphon_core::retention(spam, arrived, handled, today))

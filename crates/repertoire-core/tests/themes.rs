@@ -42,6 +42,19 @@ fn given_no_themes_in_use_then_the_configs_come_back_in_their_order() {
 }
 
 #[test]
+fn given_a_theme_only_security_themes_names_then_it_is_listed_last_like_any_other() {
+    let c = config(&["ci"], &["payments", "ci"]);
+    assert_eq!(names(&known_themes(&c, &[])), ["ci", "payments"]);
+    let used = themes(&["payments"]);
+    assert_eq!(names(&known_themes(&c, &used)), ["payments", "ci"]);
+}
+
+#[test]
+fn given_no_configured_themes_and_none_in_use_then_the_list_is_empty() {
+    assert_eq!(names(&known_themes(&config(&[], &[]), &[])), [""; 0]);
+}
+
+#[test]
 fn given_a_theme_in_use_twice_then_it_is_listed_once_where_it_first_stood() {
     let c = config(&["ci"], &[]);
     let used = themes(&["b", "a", "b"]);
@@ -120,6 +133,36 @@ mod new_ones {
         }
     }
 
+    /// The Owner reads the form for these: a Theme that looks like a listed
+    /// one must never be called "none found spelled alike".
+    #[test]
+    fn given_a_misspelling_or_look_alike_of_a_listed_theme_then_it_is_close() {
+        for (a, b) in [
+            // The slip is in the ending, or the cut-down word is short.
+            ("testlng", "testing"),
+            ("tesitng", "testing"),
+            ("tsting", "testing"),
+            ("test1ng", "testing"),
+            ("testung", "testing"),
+            ("t3sting", "testing"),
+            ("h0sting", "hosting"),
+            ("host1ng", "hosting"),
+            ("h0st1ng", "hosting"),
+            ("cach1ng", "caching"),
+            ("depl0ys", "deploys"),
+            // Short words, by look-alikes only.
+            ("t0ken", "tokens"),
+            ("h0st", "hosting"),
+            ("ru1es", "rules"),
+            ("te5ts", "tests"),
+            // In one word of several.
+            ("testlng-notes", "testing"),
+            ("slow-h0sting", "hosting-costs"),
+        ] {
+            assert!(pair(a, b), "{a}/{b}");
+        }
+    }
+
     #[test]
     fn given_two_topics_with_like_spellings_then_they_are_not_close() {
         for (a, b) in [
@@ -134,6 +177,22 @@ mod new_ones {
             ("v10", "v100"),
             ("ci-cost", "ci-speed"),
             ("model", "modal"),
+            // One letter apart, both with their ending: two topics.
+            ("hosting", "posting"),
+            ("hosting", "costing"),
+            ("testing", "nesting"),
+            ("linting", "listing"),
+            ("linting", "linking"),
+            ("parsing", "passing"),
+            ("batching", "matching"),
+            ("patches", "batches"),
+            ("locking", "mocking"),
+            ("scoping", "scoring"),
+            // Digits that are numbers, not letters.
+            ("v1", "vi"),
+            ("s3", "s5"),
+            ("ipv4", "ipv6"),
+            ("ip10", "ip100"),
         ] {
             assert!(!pair(a, b), "{a}/{b}");
         }
@@ -147,6 +206,9 @@ mod new_ones {
             ("alias", "aliases"),
             ("docs", "documentation"),
             ("ci", "continuous-integration"),
+            // A wrong letter in a short word: the same as `hosting`/`posting`.
+            ("tedting", "testing"),
+            ("tokan", "token"),
         ] {
             assert!(!pair(a, b), "now caught: {a}/{b}");
         }
@@ -155,6 +217,10 @@ mod new_ones {
             ("state", "stats"),
             ("roles", "rolling"),
             ("review", "preview"),
+            ("tracing", "tracking"),
+            ("caching", "catching"),
+            ("sending", "spending"),
+            ("blocking", "locking"),
         ] {
             assert!(pair(a, b), "no longer marked: {a}/{b}");
         }

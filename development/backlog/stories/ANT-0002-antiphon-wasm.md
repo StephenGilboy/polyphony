@@ -3,6 +3,7 @@ id: ANT-0002
 context: Contact
 epic: ANT
 title: antiphon-wasm and the TS binding the Worker uses
+status: done
 type: domain
 wave: null   # after ANT-0001, CTR-0003 and MOT-0001
 branch: story/ANT-0002-antiphon-wasm

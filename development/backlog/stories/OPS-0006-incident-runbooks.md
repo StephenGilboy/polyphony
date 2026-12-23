@@ -3,6 +3,7 @@ id: OPS-0006
 context: Platform
 epic: OPS
 title: Incident runbooks - what to do when something leaks, floods or costs too much
+status: done
 type: platform
 wave: null   # after INFRA-0002, INFRA-0005 and PLAT-0007
 branch: story/OPS-0006-incident-runbooks

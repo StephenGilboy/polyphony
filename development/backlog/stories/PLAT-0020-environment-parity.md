@@ -3,6 +3,7 @@ id: PLAT-0020
 context: Platform
 epic: PLAT
 title: Staging runs what production runs - a parity report and live checks from the route table
+status: done
 type: platform
 wave: 9
 branch: story/PLAT-0020-environment-parity

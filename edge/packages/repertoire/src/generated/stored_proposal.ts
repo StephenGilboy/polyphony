@@ -92,7 +92,7 @@ export interface ApprovedText {
    */
   supersedes: Supersede[];
   /**
-   * One to three Themes from the vocabulary.
+   * One to three Themes.
    */
   themes: Theme[];
   /**

@@ -861,8 +861,7 @@ security_given_a_number_check_that_fails_silently_when_a_pr_is_judged_then_it_is
     good_branch
     put requirements/decisions/D-0900-demo.md "a decision"
     commit_all "docs(TST-0001): a decision"
-    mkdir -p "$WD/scripts"
-    cp -R "$SCRIPTS/." "$WD/scripts/"
+    cp -R "$SCRIPTS" "$WD/scripts"
     printf '#!/usr/bin/env bash\nexit 1\n' >"$WD/scripts/numbers.sh"
     local MERGE="$WD/scripts/review-and-merge.sh"
     given "a new number, and a ledger check that exits 1 and says nothing"

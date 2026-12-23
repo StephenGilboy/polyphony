@@ -150,11 +150,11 @@ fn notify_config(text: &str) -> Result<NotifyConfig, BindingError> {
     antiphon_core::check_notify_config(text).map_err(|p| BindingError::refused("notify", p))
 }
 
-fn stored(text: &str) -> Result<StoredMessage, BindingError> {
+pub(crate) fn stored(text: &str) -> Result<StoredMessage, BindingError> {
     read_stored_message(text.as_bytes()).map_err(|_| stored_invalid("stored"))
 }
 
-fn record(text: &str, s: &StoredMessage) -> Result<StoredTriage, BindingError> {
+pub(crate) fn record(text: &str, s: &StoredMessage) -> Result<StoredTriage, BindingError> {
     read_stored_triage(text.as_bytes(), s).map_err(|_| stored_invalid("triage"))
 }
 

@@ -3,6 +3,7 @@ id: OPS-0009
 context: Platform
 epic: OPS
 title: Rotate staging's state passphrase and read-only state credential, so the Owner holds working ones
+status: done
 type: security
 wave: 9
 branch: story/OPS-0009-staging-state-rotation

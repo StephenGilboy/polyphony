@@ -76,7 +76,8 @@ describe("given an Owner alert window whose 24 hours have ended", () => {
     const digest = f.mail.sent[1];
     expect(digest?.to).toBe(OWNER_EMAIL);
     expect(digest?.from).toBe(TEST_SENDER);
-    expect(digest?.text).toContain('calls itself "Totally Your Laptop"');
+    expect(digest?.text).toContain('App: "Totally Your Laptop" (the name it gave itself, not checked)');
+    expect(digest?.text).toContain("daily summary for staging");
     expect(digest?.text).toContain("fugue:write");
     expect(digest?.text).toContain(new URL(TEST_REDIRECT_URI).host);
     expect(digest?.subject).not.toContain("Totally Your Laptop");
@@ -187,7 +188,7 @@ describe("given Pending owner grants", () => {
     await agePendings(600);
     await Promise.all([cron(f), cron(f), cron(f)]);
     // The hold's own alert opened a new window at once; only the ended one is a digest.
-    expect(f.mail.sent.filter((m) => m.subject.includes("digest"))).toHaveLength(1);
+    expect(f.mail.sent.filter((m) => m.subject.includes("daily summary"))).toHaveLength(1);
     expect(await expiredEntries()).toHaveLength(1);
   });
 });

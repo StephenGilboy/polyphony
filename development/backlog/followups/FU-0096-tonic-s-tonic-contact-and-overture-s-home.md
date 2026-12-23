@@ -1,6 +1,6 @@
 ---
 id: FU-096
-picked_up_by: "TON and OVT stories after ANT-0008"
+picked_up_by: "TON and OVT stories after ANT-0009"
 status: "open"
 ---
 

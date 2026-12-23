@@ -88,10 +88,10 @@ describe("Bound Motifs at the Gateway", () => {
     expect(["echo.say", "echo.write", "tonic.ask", "tonic.look"].map((t) => value(bound.route(t)).may_write)).toEqual([false, true, true, false]);
   });
 
-  it("issue claims for a call by Tool name, never with another Motif's Scopes", () => {
+  it("issue claims for a call by Tool name, with only the Scope the Tool requires", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
-    const claims = value(bound.claimsForCall(ctx("echo:read tonic:read"), "echo.say", TEST_NOW));
+    const claims = value(bound.claimsForCall(ctx("echo:read echo:write tonic:read"), "echo.say", TEST_NOW));
     expect(claims.audience).toBe("echo");
     expect(claims.scopes).toEqual(["echo:read"]);
     expect(claims.issued_at).toBe(TEST_NOW);

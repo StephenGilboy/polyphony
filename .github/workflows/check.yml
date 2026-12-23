@@ -24,6 +24,12 @@
 # all run or not affected. So a gate plan made full by the graph alone (a
 # missing WASM link, an error) still leaves the suites not affected: whether
 # they are is decided by the path classes, which both plans share.
+# The plan job makes a suites leg's plan first, only to say how many legs
+# start (FU-928): one when the plan leaves the suites out (a pull request
+# that changes only documents, say) or names some without the release ones,
+# every leg for anything else, a plan job that failed included. The count
+# can't leave a unit out: each leg still makes its own plan, and one leg is
+# part 1/1, which holds every unit that plan asks for.
 name: check
 
 on:
@@ -39,7 +45,44 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops its older run (FU-928). A run on main,
+# nightly or by hand is alone in its group, so nothing stops or queues it.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # How many suites legs start: "one" or "all" (FU-928, above).
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      legs: ${{ steps.legs.outputs.legs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Plan the gate from the base commit's rules (PLAT-0010)
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          plan="$RUNNER_TEMP/gate-plan.json"
+          if [[ "$EVENT" == pull_request || "$EVENT" == push ]] && [[ ! "$BASE_SHA" =~ ^0*$ ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
+            git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"
+            python3 -I "$RUNNER_TEMP/affected.py" plan --root "$PWD" --base "$BASE_SHA" --mode-only --out "$plan"
+          else
+            echo '{"mode": "full", "reasons": ["a scheduled or manual run, a first push, or a base commit with no affected.py"]}' >"$plan"
+          fi
+          cat "$plan"
+      - name: One suites leg, or all of them
+        id: legs
+        run: |
+          legs=all
+          if python3 -I -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(not (p["mode"] == "affected" and ("suites" not in p or p["release"] is False)))' "$RUNNER_TEMP/gate-plan.json"; then legs=one; fi
+          echo "legs=$legs" | tee -a "$GITHUB_OUTPUT"
+
   gate:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -90,13 +133,16 @@ jobs:
 
   # The suites' lane units, split into parts that run at once. The part is
   # the matrix leg over the leg count, so adding a leg needs no other edit.
+  # They start even when the plan job failed: no answer means every leg.
   suites:
+    needs: plan
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: ${{ fromJSON(needs.plan.outputs.legs == 'one' && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -14,6 +14,10 @@ function stats(times: number[]): string {
   return `median=${median.toFixed(3)}ms mean=${mean.toFixed(3)}ms`;
 }
 
+// A guard against a hang, not a budget: Vitest's default ran out on a machine
+// busy with every other package's tests (FU-874).
+const LIMIT_MS = 60_000;
+
 describe("1,000 calls each", () => {
   it("of acceptMessage and of notify all answer", () => {
     const state = wire<StateWire>("notify high immediate", 4);
@@ -28,5 +32,5 @@ describe("1,000 calls each", () => {
       plan.push(performance.now() - t);
     }
     console.log(`TIMING acceptMessage ${stats(accept)}; notify ${stats(plan)}`);
-  });
+  }, LIMIT_MS);
 });

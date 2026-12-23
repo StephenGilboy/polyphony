@@ -3,7 +3,8 @@
 // store, behind a fake Access) and fails, naming itself, against one that
 // gives in exactly where it attacks; no detail repeats a secret; on a run
 // that may not send mail every scenario is "none deployed"; and when no
-// Sign-in mail arrives (the hourly budget) every one passes with a WARNING.
+// Sign-in mail arrives (the hourly budget) every one passes with a WARNING,
+// but the audience check, which fails: production wasn't asked (FU-640).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -76,7 +77,7 @@ function fakeStaging({ bad = null, mail = true } = {}) {
       const headers = { "content-type": "text/html", "cache-control": bad === "consent-cacheable" ? "private" : "no-store", "content-security-policy": bad === "consent-frameable" ? "default-src 'none'" : "default-src 'none'; frame-ancestors 'none'" };
       if (req.method === "POST" && req.headers.get("origin") !== ORIGIN && bad !== "consent-cross-origin") return new Response("Cross-site requests are refused.\n", { status: 403 });
       if (!same) return new Response("Open this link where you asked for it", { status: 403, headers });
-      if (req.method === "GET") return new Response(`<p>live-check.example.com</p><button name="decision" value="approve">${MARK}`, { status: 200, headers });
+      if (req.method === "GET") return new Response(`<p>live-check.example.com</p>${bad === "consent-name-unsaid" ? "" : "<p>This app chose its own name, and nobody has checked it.</p>"}<button name="decision" value="approve">${MARK}`, { status: 200, headers });
       if (l.used) return new Response("used", { status: 410 });
       l.used = true;
       const code = fresh("code");
@@ -143,7 +144,15 @@ function fakeStaging({ bad = null, mail = true } = {}) {
     const req = new Request(input, init);
     const url = new URL(req.url);
     seen.push({ url: req.url, headers: Object.fromEntries(req.headers) });
-    if (url.hostname === PROD) return json(bad === "production-takes-staging" ? 200 : 401, { error: "invalid_token" });
+    if (url.hostname === PROD) {
+      if (bad === "production-takes-staging") return json(200, { jsonrpc: "2.0", id: 1, result: { tools: [] } });
+      if (bad === "production-redirects") return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login" } });
+      if (bad === "production-silent") throw new TypeError("fetch failed");
+      if (bad === "production-no-worker") return new Response("error code: 522", { status: 522 });
+      if (bad === "production-unavailable") return json(503, { error: "unavailable" });
+      if (bad === "production-never-read-it") return json(401, { error: "no_token" }, { "www-authenticate": "Bearer" });
+      return json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer error="invalid_token"' });
+    }
     if (url.hostname !== HOST) throw new TypeError("no such host");
     if (req.headers.get("cf-access-client-id") !== PAIR.CF_ACCESS_CLIENT_ID) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login" } });
     if (url.pathname === "/mcp") return cadence(req);
@@ -179,6 +188,7 @@ const CASES = [
   ["consent-frameable", "attack.consent-page"],
   ["consent-cacheable", "attack.consent-page"],
   ["consent-cross-origin", "attack.consent-page"],
+  ["consent-name-unsaid", "attack.consent-page"],
   ["no-iss", "attack.mix-up-iss"],
   ["code-any-redirect", "attack.code-misuse"],
   ["code-replayable", "attack.code-misuse"],
@@ -186,6 +196,11 @@ const CASES = [
   ["any-resource", "attack.audience"],
   ["bearer-session", "attack.audience"],
   ["production-takes-staging", "attack.audience"],
+  ["production-redirects", "attack.audience"],
+  ["production-silent", "attack.audience"],
+  ["production-no-worker", "attack.audience"],
+  ["production-unavailable", "attack.audience"],
+  ["production-never-read-it", "attack.audience"],
   ["reuse-undetected", "attack.refresh-reuse"],
   ["retired-accepted", "attack.refresh-reuse"],
   ["cadence-honours-after-reuse", "attack.refresh-reuse"],
@@ -198,6 +213,23 @@ for (const [bad, id] of CASES) {
   });
 }
 
+test("security: given a run that may send mail but wasn't given production's host, attack.audience fails naming the variable and nothing else in the chain does (FU-640)", async () => {
+  const world = fakeStaging();
+  const { byId, results } = await attack(world, { production: false });
+  assert.equal(byId["attack.audience"].ok, false, byId["attack.audience"].detail);
+  assert.match(byId["attack.audience"].detail, /^needs production-host: .*POLYPHONY_PRODUCTION_HOST/);
+  for (const r of results) if (r.id !== "attack.audience") assert.equal(r.ok, true, `${r.id}: ${r.detail}`);
+  assert.ok(world.seen.every((s) => new URL(s.url).hostname === HOST), "only staging was asked");
+});
+
+test("security: given an honest production, attack.audience says production refused the token as invalid; given one that takes it, it says so; given a redirect, it never says accepted", async () => {
+  assert.match((await attack(fakeStaging())).byId["attack.audience"].detail, /the staging token at production: 401 invalid_token/);
+  assert.match((await attack(fakeStaging({ bad: "production-takes-staging" }))).byId["attack.audience"].detail, /production ACCEPTED the staging token: 200/);
+  const redirected = (await attack(fakeStaging({ bad: "production-redirects" }))).byId["attack.audience"].detail;
+  assert.match(redirected, /the staging token at production: 302, not Cadence's 401 invalid_token/);
+  assert.doesNotMatch(redirected, /ACCEPTED/);
+});
+
 test("security: no detail repeats a link, cookie, code, token or a page's text, and every token the chain learns is registered as a secret first", async () => {
   for (const bad of [null, "reuse-undetected", "code-replayable"]) {
     const { results, secrets } = await attack(fakeStaging({ bad }));
@@ -206,16 +238,20 @@ test("security: no detail repeats a link, cookie, code, token or a page's text, 
   }
 });
 
-test("given a deploy's run (no Sign-in mail), every attack scenario is none deployed and nothing is sent", async () => {
+test("given a deploy's run (no Sign-in mail), every attack scenario is none deployed and nothing is sent, with production's host or without it", async () => {
   const world = fakeStaging();
-  const { results } = await attack(world, { signInMail: false });
+  const { results } = await attack(world, { signInMail: false, production: false });
   for (const r of results) assert.equal(r.detail, "none deployed", r.id);
   assert.equal(world.seen.length, 0);
 });
 
-test("given no Sign-in mail arrives (the hourly budget is spent), every attack scenario passes with a WARNING that says it didn't run", async () => {
-  const { results } = await attack(fakeStaging({ mail: false }));
-  for (const r of results) {
+test("given no Sign-in mail arrives (the hourly budget is spent), every attack scenario passes with a WARNING that says it didn't run, but the audience check fails saying production wasn't asked (FU-640)", async () => {
+  const world = fakeStaging({ mail: false });
+  const { results, byId } = await attack(world);
+  assert.equal(byId["attack.audience"].ok, false, byId["attack.audience"].detail);
+  assert.match(byId["attack.audience"].detail, /^production wasn't asked to refuse a staging token: no Sign-in mail arrived/);
+  assert.ok(world.seen.every((s) => new URL(s.url).hostname === HOST), "production was asked");
+  for (const r of results.filter((x) => x.id !== "attack.audience")) {
     assert.equal(r.ok, true, r.id);
     assert.match(r.detail, /^WARNING: not run: no Sign-in mail arrived/);
   }
@@ -237,9 +273,9 @@ test("security: CI's Access pair goes only to staging; the production probe carr
   assert.ok(world.seen.some((s) => new URL(s.url).hostname === PROD), "production was probed");
 });
 
-test("every attack scenario is staging only and needs CI's Access pair", () => {
+test("every attack scenario is staging only and needs CI's Access pair; the audience check needs production's host too", () => {
   for (const s of scenarios) {
     assert.deepEqual(s.environments, ["staging"], s.id);
-    assert.deepEqual(s.needs, ["access"], s.id);
+    assert.deepEqual(s.needs, s.id === "attack.audience" ? ["access", "production-host"] : ["access"], s.id);
   }
 });

@@ -30,6 +30,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import number_ledger
+
 STORIES = "development/backlog/stories"
 PLANS = "development/backlog/plans"
 PR_NOTES = "development/backlog/pr-notes"
@@ -237,10 +240,15 @@ REQUIRED = (
     "id", "context", "epic", "title", "type", "wave", "branch", "model_tier",
     "paths", "depends_on", "decisions", "blocked_by_oq", "acceptance", "tasks",
 )
-OPTIONAL = ("security", "human_gate")
+OPTIONAL = ("security", "human_gate", "status")
 TEMPLATE_KEYS = frozenset(REQUIRED) | {"security"}
 TYPES = ("domain", "platform", "edge", "infra", "spike", "security")
 MODEL_TIERS = ("mid", "top")
+# What a story's `status:` may say (FU-780). done: its last PR is
+# merged and every check it asks for after the deploy is recorded. A story with
+# no status isn't finished, so forgetting it shows too little, never too much.
+# Parked: the Owner put it off, so nobody starts it until the field goes.
+STATUSES = ("done", "parked", "withdrawn")
 # D-31's contexts, Contact (D-90), Publishing (D-110), Library (D-343), Platform, and Motif (D-35). A constant, not read from
 # D-31's table: check_contexts_table makes a decision edit fail loudly.
 ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Contact", "Publishing", "Library", "Site", "Platform", "Motif")
@@ -260,6 +268,7 @@ class Story:
     context: str
     wave: int | None
     human_gate: bool
+    status: str
     paths: tuple[str, ...]
     depends_on: tuple[str, ...]
     decisions: tuple[str, ...]
@@ -284,6 +293,7 @@ def to_story(rel: str, fm: Frontmatter) -> Story:
         context=_str(f.get("context")),
         wave=wave if isinstance(wave, int) and not isinstance(wave, bool) else None,
         human_gate=f.get("human_gate") is True,
+        status=_str(f.get("status")),
         paths=_ids(f.get("paths")),
         depends_on=_ids(f.get("depends_on")),
         decisions=_ids(f.get("decisions")),
@@ -343,6 +353,8 @@ def check_story(rel: str, fm: Frontmatter) -> list[Finding]:
         bad("bad-value", "wave must be a whole number or null")
     if "human_gate" in f and not isinstance(f["human_gate"], bool):
         bad("bad-value", "human_gate must be true or false")
+    if "status" in f and f["status"] not in STATUSES:
+        bad("bad-value", f"status must be one of {', '.join(STATUSES)}, or left out while the story isn't finished")
     for key in ("paths", "acceptance", "tasks", "security"):
         if key in f and (not isinstance(f[key], tuple) or not f[key]):
             bad("bad-value", f"{key} must be a non-empty list")
@@ -454,9 +466,10 @@ def check_release_followups(followups: list[tuple[str, str]] | None, story_ids: 
         lines = text.split("\n")
         if not lines or lines[0] != "---" or "---" not in lines[1:]:
             continue
-        for line in lines[1 : lines.index("---", 1)]:
-            if not re.match(r"\s*release\s*:", line):
-                continue
+        tags = [line for line in lines[1 : lines.index("---", 1)] if re.match(r"\s*release\s*:", line, flags=re.I)]
+        if len(tags) > 1:
+            out.append(Finding(f"{FOLLOWUPS_DIR}/{name}", "release-followup", "two release: lines; a follow-up blocks one story"))
+        for line in tags:
             # Exactly the spellings number_ledger.front() reads back as the
             # bare id, so a tag the lint accepts can't drop out of the listing.
             m = re.fullmatch(r'release: ("?)([A-Z]{2,5}-\d{4})\1', line)
@@ -465,6 +478,24 @@ def check_release_followups(followups: list[tuple[str, str]] | None, story_ids: 
                 out.append(Finding(rel, "release-followup", f"{line!r}: write release: <one story id>, the story this follow-up must land before"))
             elif m.group(2) not in story_ids:
                 out.append(Finding(rel, "release-followup", f"release: {m.group(2)} has no story file"))
+    return out
+
+
+def check_done_releases(stories: list[Story], followups: list[tuple[str, str]] | None) -> list[Finding]:
+    """A done story has no open follow-up that had to close before its release
+    (D-371). number_ledger reads both, so this and `numbers.sh index followups
+    --open --release` name the same ones."""
+    done = {s.id: s.rel for s in stories if s.status == "done"}
+    out = []
+    for _, text in followups or []:
+        if not text.startswith("---\n") or "---" not in text.split("\n")[1:]:
+            continue
+        f = number_ledger.front(text)
+        rel = done.get(f.get("release", ""))
+        if rel and number_ledger.is_open(f):
+            out.append(Finding(rel, "done-too-early", (
+                f"{f['release']} says status: done, but {f.get('id', '')} isn't closed (its status doesn't start with done, closed, moved or waived) and must close before its release; close it, or take the status away"
+            )))
     return out
 
 
@@ -478,10 +509,11 @@ def decision_ids(decisions_text: str) -> frozenset[str]:
 
 
 def open_question_rows(oq_text: str) -> dict[str, bool]:
-    """Each OQ id in the table, and whether it is still open (not Closed)."""
+    """Each OQ id in the table, and whether it is still open: not Closed, and
+    not answered by the Owner's own decision (`**Owner: D-<n>**`)."""
     rows = {}
     for m in re.finditer(r"^\|\s*(OQ-\d+)\s*\|(.*)$", oq_text, flags=re.M):
-        rows[m.group(1)] = not re.search(r"\bClosed\b", m.group(2))
+        rows[m.group(1)] = not re.search(r"\bClosed\b|\*\*Owner: D-[0-9]+\*\*", m.group(2))
     return rows
 
 
@@ -809,22 +841,24 @@ def _and(items: list[str]) -> str:
 
 def render_table(stories: list[Story], planned: frozenset[str], open_oqs: frozenset[str]) -> str:
     """One row per story by wave then id, unplaced last, then the planned ids
-    that have no story file yet."""
+    that have no story file yet. An open question is named only on a story that
+    isn't finished: a done one was built on the question's default."""
     by_id = written(stories)
-    rows = ["| Wave | Story | Can start when |", "| --- | --- | --- |"]
+    rows = ["| Wave | Story | Can start when | Done |", "| --- | --- | --- | --- |"]
     order = sorted(by_id.values(), key=lambda s: (s.wave is None, s.wave or 0, s.id))
     for s in order:
         cell = f"{s.id} {s.title}" + (" (human-gated)" if s.human_gate else "")
         deps = [d if d in by_id else f"{d} (not yet written)" for d in s.depends_on]
         start = _and(deps) + " merged" if deps else "now"
         for q in s.blocked_by_oq:
-            if q in open_oqs:
+            if q in open_oqs and s.status not in ("done", "withdrawn"):
                 start += f"; {q} open"
+        done = {"done": "yes", "parked": "parked", "withdrawn": "withdrawn"}.get(s.status, "no")
         wave = "unplaced" if s.wave is None else str(s.wave)
-        rows.append(f"| {wave} | {cell.replace('|', chr(92) + '|')} | {start} |")
+        rows.append(f"| {wave} | {cell.replace('|', chr(92) + '|')} | {start} | {done} |")
     later = sorted(planned - set(by_id), key=lambda i: (i.split("-")[0], int(i.split("-")[1])))
     if later:
-        rows.append(f"| planned | {', '.join(later)} | story not yet written |")
+        rows.append(f"| planned | {', '.join(later)} | story not yet written | no |")
     return "\n".join(rows)
 
 
@@ -952,6 +986,7 @@ def main(argv: list[str]) -> int:
     findings.extend(check_plan_template(headings))
     story_ids = frozenset(written(stories))
     findings.extend(check_release_followups(entries[FOLLOWUPS_DIR], story_ids))
+    findings.extend(check_done_releases(stories, entries[FOLLOWUPS_DIR]))
     notes = root / PR_NOTES
     started = frozenset(p.stem for p in notes.iterdir()) if notes.is_dir() else frozenset()
     for rel, fm in parse_files(plan_files, findings):

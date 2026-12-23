@@ -172,7 +172,7 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("then Overture's home page, its legal pages and their Markdown twins (D-260, OVT-0009) are exact routes with no wildcard, beside its prefix and exact routes", () => {
+  it("then Overture's home page, its legal pages and their Markdown twins (D-260, OVT-0009) are exact routes with no wildcard, beside its prefix routes and the catch-all (FU-921)", () => {
     assert.deepEqual(
       value(routesFor("overture", "staging", H)).map((r) => r.pattern),
       [
@@ -187,14 +187,15 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
         "staging.owner-fixture.net/terms",
         "staging.owner-fixture.net/terms.md",
         "staging.owner-fixture.net/robots.txt",
+        "staging.owner-fixture.net/*",
       ],
     );
   });
 
-  it("security: then production's Overture serves exactly the home page, the legal pages, their twins, the page shell's assets, the chat and robots.txt (FU-909), and no connect page or discovery file (CAD-0005, D-369, OVT-0007)", () => {
+  it("security: then production's Overture names the home page, the legal pages, their twins, the page shell's assets, the chat and robots.txt (FU-909), no connect page or discovery file (CAD-0005, D-369, OVT-0007), and takes the rest of the host (D-425)", () => {
     assert.deepEqual(
       value(routesFor("overture", "production", H)).map((r) => r.pattern),
-      ["owner-fixture.net/connect/assets*", "owner-fixture.net/chat*", "owner-fixture.net/", "owner-fixture.net/index.md", "owner-fixture.net/privacy", "owner-fixture.net/privacy.md", "owner-fixture.net/terms", "owner-fixture.net/terms.md", "owner-fixture.net/robots.txt"],
+      ["owner-fixture.net/connect/assets*", "owner-fixture.net/chat*", "owner-fixture.net/", "owner-fixture.net/index.md", "owner-fixture.net/privacy", "owner-fixture.net/privacy.md", "owner-fixture.net/terms", "owner-fixture.net/terms.md", "owner-fixture.net/robots.txt", "owner-fixture.net/*"],
     );
   });
 
@@ -215,13 +216,10 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     }
   });
 
-  it("then no route takes the whole host", () => {
-    for (const component of Object.keys(ROUTE_TABLE)) {
-      for (const env of DEPLOYED_ENVIRONMENTS) {
-        for (const r of [...value(routesFor(component, env, H)), ...value(routeTemplateFor(component, env))]) {
-          assert.ok(!r.pattern.endsWith("/*"), r.pattern);
-        }
-      }
+  it("security: then only Overture takes the whole host, once per environment, so no path is left without a Worker and no other Worker can take one (D-425)", () => {
+    for (const env of DEPLOYED_ENVIRONMENTS) {
+      const taking = Object.keys(ROUTE_TABLE).flatMap((component) => value(routesFor(component, env, H)).filter((r) => r.pattern === `${H[env].host}/*`).map(() => component));
+      assert.deepEqual(taking, ["overture"], env);
     }
   });
 

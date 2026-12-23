@@ -3,7 +3,7 @@
 // and KV. A link is minted the way PR 4's form will: its token and the
 // browser cookie's keyed hashes, with the authorize query, in one batch.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
@@ -14,6 +14,9 @@ import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 type Fermata = ReturnType<typeof fermataFor>;
 type Link = { token: string; browser: string; path: string; verifier: string; authQuery: string; cookie: string };
@@ -22,9 +25,9 @@ const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replac
 const random32 = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 const now = () => Math.floor(Date.now() / 1000);
 
-async function mint(f: Fermata, clientId: string, o: { email?: string; scope?: string; createdAt?: number } = {}): Promise<Link> {
+async function mint(f: Fermata, clientId: string, o: { email?: string; scope?: string; createdAt?: number; redirectUri?: string } = {}): Promise<Link> {
   const { verifier, challenge } = await pkce();
-  const authQuery = new URL(f.client.authorizeUrl({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: o.scope ?? "echo:read" })).search.slice(1);
+  const authQuery = new URL(f.client.authorizeUrl({ clientId, redirectUri: o.redirectUri ?? TEST_REDIRECT_URI, challenge, scope: o.scope ?? "echo:read" })).search.slice(1);
   const pages = await pagesFor(f.env);
   if (pages === null) throw new Error("pages unconfigured");
   const token = random32();
@@ -337,5 +340,49 @@ describe("FER-0007: given the Owner's Sign-in link for a request with a Private 
     expect(ownerGrantCookie(r)).toMatch(/; SameSite=Strict; Path=\/$/);
     expect(await rows("pending_owner_grants")).toHaveLength(1);
     expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
+  });
+});
+
+describe("FER-0014: given a request whose way back is this device", () => {
+  const LOOPBACK = "http://127.0.0.1/callback";
+  const ASKED = "http://127.0.0.1:33418/callback";
+  const DOCUMENT = "https://apps.example.test/client.json";
+  const approvedToTheEnd = async (f: Fermata, clientId: string, l: Link) => {
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie });
+    const got = f.client.codeFrom(r);
+    expect(`${got?.location.origin}${got?.location.pathname}`).toBe(ASKED);
+    const tokens = await f.client.exchange(clientId, got?.code ?? "", l.verifier, { redirect_uri: ASKED });
+    expect(tokens.status).toBe(200);
+  };
+
+  it("security: when a program borrows a known app's metadata document on any port, then the page names the document's host and shows the box, and approving completes as before", async () => {
+    const f = fermataFor();
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ client_id: DOCUMENT, client_name: "Known App", redirect_uris: [LOOPBACK], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+    );
+    const l = await mint(f, DOCUMENT, { redirectUri: ASKED });
+    const page = await (await open(f, l.path, l.cookie)).text();
+    expect(page).toContain("details come from <strong>apps.example.test</strong>");
+    expect(page).toContain("Approving sends access to a program on this device.");
+    expect(page).toContain("<strong>127.0.0.1:33418</strong>");
+    await approvedToTheEnd(f, DOCUMENT, l);
+  });
+
+  it("when the client registered itself, then the page says it chose its own name and shows the box, and approving completes as before", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f, { redirect_uris: [LOOPBACK] });
+    const l = await mint(f, clientId, { redirectUri: ASKED });
+    const page = await (await open(f, l.path, l.cookie)).text();
+    expect(page).toContain("This app chose its own name, and nobody has checked it.");
+    expect(page).toContain("Approving sends access to a program on this device.");
+    await approvedToTheEnd(f, clientId, l);
+  });
+
+  it("but when the way back is a website, then the page says where the name comes from and shows no box", async () => {
+    const f = fermataFor();
+    const l = await mint(f, await registered(f));
+    const page = await (await open(f, l.path, l.cookie)).text();
+    expect(page).toContain("This app chose its own name, and nobody has checked it.");
+    expect(page).not.toContain("on this device");
   });
 });

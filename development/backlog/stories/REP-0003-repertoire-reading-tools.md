@@ -3,6 +3,7 @@ id: REP-0003
 context: Library
 epic: REP
 title: Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search
+status: done
 type: edge
 wave: null   # after REP-0002 and CTR-0005
 branch: story/REP-0003-reading-tools

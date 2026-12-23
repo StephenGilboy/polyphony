@@ -3,6 +3,7 @@ id: FUG-0005
 context: Publishing
 epic: FUG
 title: Responses, Reactions and Votes under fugue:respond
+status: done
 type: edge
 wave: null   # after FUG-0004
 branch: story/FUG-0005-respond

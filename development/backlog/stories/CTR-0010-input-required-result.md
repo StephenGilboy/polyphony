@@ -3,6 +3,7 @@ id: CTR-0010
 context: Contract
 epic: CTR
 title: Counterpoint's input-required ToolResult - form elicitation requests and their checks
+status: done
 type: domain
 wave: null   # after CTR-0004
 branch: story/CTR-0010-input-required-result

@@ -3,6 +3,7 @@ id: FER-0009
 context: Access
 epic: FER
 title: Panic button - Lockdown revokes every Grant and stops all calls
+status: done
 type: security
 wave: null   # after FER-0005, FER-0007 and CAD-0003
 branch: story/FER-0009-lockdown

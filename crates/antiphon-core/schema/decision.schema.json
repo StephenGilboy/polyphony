@@ -128,7 +128,7 @@
           "const": "high"
         },
         {
-          "description": "One email at once; only a Known sender's Message can be Urgent.",
+          "description": "One email at once; only a Known sender's Message, or one the Owner\ncorrected, can be Urgent.",
           "type": "string",
           "const": "urgent"
         }
