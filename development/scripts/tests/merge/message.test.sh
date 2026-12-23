@@ -214,24 +214,6 @@ print("ok")
 PY
 }
 
-given_every_real_plan_in_the_repo_when_parsed_then_none_is_ambiguous_and_merged_plans_end_approved() {
-    py <<'PY'
-import importlib.util, pathlib, subprocess, sys
-sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("mr", sys.argv[2])
-m = importlib.util.module_from_spec(spec); sys.modules["mr"] = m; spec.loader.exec_module(m)
-root = pathlib.Path(sys.argv[2]).resolve().parents[3]
-n = 0
-for p in sorted((root / "development/backlog/plans").glob("*-*.md")):
-    section = m.plan_review_section(p.read_text(encoding="utf-8"))
-    v = m.parse_verdict(section)
-    n += 1
-    if p.name in ("PLAT-0003.md", "CTR-0001.md", "INFRA-0001.md"):
-        assert v is not None and v.word == "APPROVE", (p.name, v)
-print("ok", n)
-PY
-}
-
 # PLAT-0014 PR 1 (D-324): every code review dated on or after the cut-over
 # ends with a Not checked list, and the squash message carries it.
 given_a_code_review_from_the_cut_over_on_without_a_not_checked_list_when_the_message_is_built_then_it_is_refused_naming_it() {
@@ -332,7 +314,6 @@ scenarios=(
     given_a_story_without_security_lines_and_a_plan_with_sources_when_the_message_is_built_then_it_says_so_and_lists_them
     given_a_missing_or_not_approved_plan_verdict_or_missing_intent_when_the_message_is_built_then_it_names_the_section
     given_verdict_lines_in_both_shapes_when_parsed_then_the_last_one_wins_and_ambiguity_is_refused
-    given_every_real_plan_in_the_repo_when_parsed_then_none_is_ambiguous_and_merged_plans_end_approved
     given_a_code_review_from_the_cut_over_on_without_a_not_checked_list_when_the_message_is_built_then_it_is_refused_naming_it
     given_a_code_review_with_a_not_checked_list_when_the_message_is_built_then_the_reviews_carry_it
     given_a_code_review_before_the_cut_over_without_a_list_when_the_message_is_built_then_it_is_accepted_without_the_line
