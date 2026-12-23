@@ -20,14 +20,14 @@ async function paused(request: LockdownRequest, env: Readonly<Record<string, unk
   return new Response(renderPaused(p.shell), { status: 503, headers: { ...pageHeaders(p.config.hsts), ...RETRY } });
 }
 
-/** null when `request` may go on; otherwise the answer. */
-export async function lockdownGate(request: LockdownRequest, env: Readonly<Record<string, unknown>>, db: D1Database, log: FermataLog): Promise<Response | null> {
+/** null when `asked`, a request of kind `request`, may go on; otherwise the answer. */
+export async function lockdownGate(asked: Request, request: LockdownRequest, env: Readonly<Record<string, unknown>>, db: D1Database, log: FermataLog): Promise<Response | null> {
   const read = await lockdownRead(db);
   const verdict = read.ok ? lockdownAllows(read.value, request) : null;
   if (verdict !== null && verdict.ok && verdict.value === "Allow") return null;
   if (verdict === null || !verdict.ok) {
     log.problem("lockdown_read_failed", { reason: request });
-    if (request === "Token") return tryAgain();
+    if (request === "Token") return tryAgain(asked);
   } else log.event("lockdown_refused", { reason: request });
   return paused(request, env);
 }

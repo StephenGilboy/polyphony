@@ -528,6 +528,7 @@ mod security {
         let fields = |audience: &str, held: &[&str]| ClaimsFields {
             issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
             audience: counterpoint::MotifId::try_from(audience).unwrap(),
+            call: None,
             subject: Subject::chat(),
             grant: GrantId::try_from("grant-1").unwrap(),
             scopes: scopes(held),

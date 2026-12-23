@@ -39,6 +39,7 @@ paths:
   - edge/workers/motif-tonic/src/index.ts
   - edge/workers/motif-tonic/src/shell/motif.ts
   - edge/workers/motif-tonic/test/**
+  - development/templates/motif/README.md
   - development/templates/motif/worker/**
   - edge/workers/cadence/src/shell/call_motif.ts
   - edge/workers/cadence/src/shell/mcp.ts

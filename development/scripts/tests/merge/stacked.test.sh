@@ -23,6 +23,7 @@ notes_with() {
 # plan_change <n>: the paperwork commit every PR of the chain makes first.
 plan_change() {
     put_plan "$GOOD_APPROVE" "" "## Changes during the build (PR $1)" "- PR $1."
+    name_prs "PR1, PR2"
     commit_all "plan(TST-0001): changes during the build (PR $1)"
 }
 
@@ -32,6 +33,7 @@ plan_change() {
 chain() {
     new_world "$1"
     put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
     commit_all "plan(TST-0001): implementation plan, APPROVE"
     g push -q origin main 2>/dev/null
     MAIN0="$(head_sha)"
