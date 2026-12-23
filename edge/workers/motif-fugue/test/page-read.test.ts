@@ -5,7 +5,7 @@
 // (D-32). Every value is synthetic.
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
-import { DB, POSTS, type ToolResult, body, call, callLogged, fugueClaims, fugueWith, reset, signIndex } from "./fixtures/world.ts";
+import { DB, POSTS, type ToolResult, body, call, callLogged, fugueClaims, fugueWith, reset, sha256, signIndex } from "./fixtures/world.ts";
 import { sign } from "./helpers.ts";
 
 beforeEach(reset);
@@ -242,5 +242,54 @@ describe("acceptance: a stored Page text is read by its listed version", () => {
     const version = await publish(m, "welcome", 0, "home");
     await POSTS.delete(`pages/${version}`);
     expect(JSON.stringify(await call(fugue(), "fugue.page", { slug: "welcome" }))).toBe(await notFoundAnswer(m));
+  });
+});
+
+// ------------------------------------------------------------ FU-877
+
+/** The Page `page("welcome")` with `extra` Blocks after its own, published into home by a Fugue whose Panel list had them. */
+async function publishedElsewhere(extra: unknown[]): Promise<void> {
+  const own = page("welcome");
+  const text = JSON.stringify({ ...own, blocks: [...(own["blocks"] as unknown[]), ...extra] });
+  const version = await sha256(text);
+  await POSTS.put(`pages/${version}`, text);
+  const index = JSON.stringify({ environment: "staging", generation: 1, pages: [{ slug: "welcome", version, revision: 1, slot: "home" }], unpublished: [] });
+  await POSTS.put("pages/index/current", await signIndex(index, INDEX_KEY, INDEX_KEY.kid, "fugue-page-index-v1"));
+}
+
+const GONE = { kind: "panel", panel: "site.later", args: { words: "zucchini-secretish" } };
+
+describe("given a published Page holding a Panel of a kind this Fugue's list no longer has (FU-877)", () => {
+  it.each([[{ slot: "home" }], [{ slug: "welcome" }]])("when read at %j, then the log's reason is panel-left-out, and the reader's bytes are those of the Page without it", async (at) => {
+    await publishedElsewhere([]);
+    const whole = await callLogged(fugue(), "fugue.page", at);
+    expect(whole.line).toMatchObject({ tool: "fugue.page", outcome: "ok", reason: null });
+    await publishedElsewhere([GONE]);
+    const cut = await callLogged(fugue(), "fugue.page", at);
+    expect(cut.line).toMatchObject({ tool: "fugue.page", outcome: "ok", reason: "panel-left-out", counts: { items: 1 } });
+    expect(JSON.stringify(cut.result)).toBe(JSON.stringify(whole.result));
+  });
+
+  it("security: then the log line never holds the kind, its arguments, the Page's words or its slug", async () => {
+    await publishedElsewhere([GONE]);
+    const { raw } = await callLogged(fugue(), "fugue.page", { slug: "welcome" });
+    for (const banned of ["site.later", "zucchini", "Build things", "Welcome", "welcome"]) expect(raw).not.toContain(banned);
+  });
+
+  it("given the floor update failing too, then that is the reason: the lost Panel is logged again on the next read", async () => {
+    await publishedElsewhere([GONE]);
+    const failing = new Proxy(DB, {
+      get(t, p) {
+        const v = Reflect.get(t, p, t) as unknown;
+        if (p !== "prepare" || typeof v !== "function") return typeof v === "function" ? (v as () => unknown).bind(t) : v;
+        return (sql: string) => {
+          if (sql.startsWith("UPDATE page_index_state")) throw new Error("D1 is down");
+          return (v as (s: string) => unknown).call(t, sql);
+        };
+      },
+    });
+    const m = fugue({ DB: failing });
+    expect((await callLogged(m, "fugue.page", { slot: "home" })).line).toMatchObject({ outcome: "ok", reason: "floor-update-failed" });
+    expect((await callLogged(fugue(), "fugue.page", { slot: "home" })).line).toMatchObject({ outcome: "ok", reason: "panel-left-out" });
   });
 });
