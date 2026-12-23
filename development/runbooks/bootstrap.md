@@ -1,6 +1,6 @@
 # Runbook: the bootstrap
 
-The bootstrap (`development/scripts/bootstrap/bootstrap.sh`) is the one command Stephen runs on his own machine to give the deploy pipeline everything a machine can make (D-47, INFRA-0004). It never runs on CI, and it refuses without a terminal. It is idempotent: run it again at any time, and it keeps whatever already exists and says what it changed, or that there was nothing to do. `bootstrap.sh --dry-run` lists the steps without touching anything.
+The bootstrap (`development/scripts/bootstrap/bootstrap.sh`) is the one command Stephen runs on his own machine to give the deploy pipeline everything a machine can make (D-47, INFRA-0004). It never runs on CI, and it refuses without a terminal. It is idempotent: run it again at any time, and it keeps whatever already exists and says what it changed, or that there was nothing to do. `bootstrap.sh --dry-run` lists the steps without touching anything, and fails if this machine's Node can't make the recovery keys.
 
 Stephen's human steps are exactly: create the agents' GitHub account and its token (once), run the bootstrap, and approve production deploys. The Profile is edited through Tonic's own Owner Tools (TON-0007, D-351), so there is no content source to create and no publish to approve here.
 
@@ -69,7 +69,7 @@ In order, each step keeping what exists:
 8. **What the retired Tonic step made** (TON-0003, retired by TON-0007; D-351), wherever it finds it: removes the variables `TF_VAR_tonic_publish_keys` (in `staging`, `production-plan` and `production`) and the drift environment's `STAGING_TF_VAR_tonic_publish_keys` and `PRODUCTION_TF_VAR_tonic_publish_keys`, and deletes the API tokens `polyphony-tonic-publish-staging` and `polyphony-tonic-publish-production`, naming each one it removes. A `content_source` left in the config is ignored, and the run says to remove it. Tonic's signing key is now a generated secret the deploy makes (the `tonic-profile` pair), never the bootstrap's.
 9. Deletes `POLYPHONY_OWNER_BACKUP_CODES` from `production` if an older run left it there, and says so. Fermata makes every set of backup codes (FER-0008, D-355), so the bootstrap keeps none.
 10. Generates each environment's Owner TOTP secret, staging's and production's, stores each as that environment's secret (production's behind the approval), and shows each once. Enrol each in your authenticator then and there, named for its environment. Once the next deploy of that environment has put it into Fermata, make your backup codes on that environment's Grants page (`/oauth/grants`, under "Backup codes") and keep them offline. Staging's secret is random like production's and no longer derived from staging's passphrase, so a staging state rotation leaves it alone (FER-0012, D-374).
-11. **The recovery keys** (OPS-0005, D-397), for `staging`, then `production`. If an environment has none, the run makes yours, shows it once and asks you to paste it back; the paste doesn't show. Nothing about it is stored until the paste matches. Then it writes GitHub's own key (`POLYPHONY_RECOVERY_KEY`) and the backup signing root (`POLYPHONY_BACKUP_SIGNING_ROOT`) as that environment's secrets, never shown, and the public halves as the variables `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` (`drift` gets a copy of the second). A re-run keeps them all. See "The recovery keys" below.
+11. **The recovery keys** (OPS-0005, D-397), for `staging`, then `production`. If an environment has none, the run makes yours, shows it once and asks you to paste it back; the paste doesn't show. Nothing about it is stored until the paste matches. Then it writes the backup signing root (`POLYPHONY_BACKUP_SIGNING_ROOT`, a secret, never shown), the public halves as the variables `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` (`drift` gets a copy of the second), and GitHub's own key (`POLYPHONY_RECOVERY_KEY`, a secret, never shown) last. A re-run keeps them all. Keys of the older kind are replaced once (D-437). See "The recovery keys" below.
 12. **Copies production's variables to `production-plan`** (PLAT-0021, D-373), last, after every production write above. For each of production's variables in `settings.json`, it reads `production`'s live value (never the config file) and makes `production-plan`'s copy match: set when missing, overwritten when it differs, deleted when `production` doesn't have it. It logs each name it changes, never a value, and touches no other environment. This is the one place the bootstrap overwrites an existing variable. `production-plan` runs the release dry run with these before your approval, and `production` refuses a run whose variables don't give the fingerprint `production-plan` showed you. **After changing a production variable, run the bootstrap before the next release**; otherwise that release refuses after your approval, naming the variable. The change itself is a `gh variable set`, since step 6 keeps existing values (see "Changing a variable that already exists").
 
 ## Changing a variable that already exists
@@ -139,6 +139,45 @@ Each environment has two keys that open its backups (D-397): yours, which is sto
 - **A deploy or a run names a backup value that doesn't read, or says two don't belong together.** A run keeps what exists, so delete the named value from that GitHub environment first (`POLYPHONY_BACKUP_SIGNING_ROOT` when two don't belong together), then run the bootstrap and paste your saved key. It works the value out again.
 - **"a saved key can't be checked"**: both public variables and `drift`'s copy are gone. With no backup of that environment yet, delete its remaining values as above and start afresh. With backups, stop: a wrong key here would make them all fail their signature check. Ask an agent to rebuild `POLYPHONY_BACKUP_VERIFYING_KEYS` from an earlier copy first.
 - `--rotate` for a recovery key is refused until that part ships.
+- **"this Node can't make the post-quantum recovery keys"**: nothing was changed. Install the Node version the message names and run it again.
+
+### Replacing the older recovery keys, once (OPS-0010)
+
+Recovery keys are post-quantum hybrid keys (D-437). The first ones were of an older kind, and one bootstrap run replaces them, before production makes its first copy. **An older key starts `AGE-SECRET-KEY-1`; a new one starts `AGE-SECRET-KEY-PQ-1`.**
+
+From the run until the merge, every deploy from `main` is refused, production's included. Nothing served is affected.
+
+**Before the run**, the agent shows that all of these hold:
+
+- the pull request's code review is APPROVE, `main` is merged into its branch, and CI is green on that exact head;
+- no deploy is running, no production run waits for approval, and other merges to `main` are held;
+- `development/scripts/bootstrap/bootstrap.sh --dry-run`, from the branch, passes on your machine;
+- you have about half an hour, to run it and merge in one sitting.
+
+**The run**
+
+1. Check out the pull request's branch and run the bootstrap as usual. It shows staging's new key, then production's. Save each as a **new** entry beside the older one, never over it, and paste it back.
+2. The run ends with "yours checked" for both. **Look at how each key starts before you delete anything.** Delete production's older key; it opens nothing. Keep staging's older key, renamed "Polyphony recovery key, staging, older", with the date it can go: 90 days after the first staging deploy with the new keys.
+3. Merge the pull request.
+
+**If the run stops part-way**, run it again from the same branch. It either asks for the new key you saved and finishes, or says that key is void and shows another.
+
+**If the merge can't follow**, either fix and merge, when that takes an hour or two, or go back:
+
+```sh
+for env in staging production; do
+  gh secret delete POLYPHONY_RECOVERY_KEY --env "$env"
+  gh secret delete POLYPHONY_BACKUP_SIGNING_ROOT --env "$env"
+  gh variable delete POLYPHONY_BACKUP_RECIPIENTS --env "$env"
+  gh variable delete POLYPHONY_BACKUP_VERIFYING_KEYS --env "$env"
+done
+gh variable delete STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS --env drift
+gh variable delete PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS --env drift
+```
+
+Then check out `main` and run its bootstrap. It makes keys of the older kind again, which you save; the new ones are void. Staging's copies made so far no longer count, and those from before the first run still open with the older key you kept. After the merge, going back is a revert and then the same steps, and you also keep the new staging key until the copies it opens have gone.
+
+**This way back ends when production has copies.** Never delete these values then. From then on the bootstrap doesn't replace older keys either: it stops and changes nothing. Only an old checkout still would, so run the bootstrap from an up-to-date `main`, or from the pull request that asks for it.
 
 ## If it fails
 

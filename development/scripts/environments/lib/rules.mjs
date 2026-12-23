@@ -1103,6 +1103,9 @@ export function checkAll(workers, stagingOnly = []) {
   return out;
 }
 
+/** Cloudflare's 5 KB per variable, read as the smaller 5,000. */
+const WORKER_VARIABLE_BYTES = 5000;
+
 /** One var with its placeholder filled ({ ok, value }), or the reason it can't be. */
 function fillVar(env, k, v, hosts, facts) {
   if (typeof v !== "string" || !has(VAR_PLACEHOLDERS, v)) return { ok: true, value: v };
@@ -1210,7 +1213,10 @@ function fillVar(env, k, v, hosts, facts) {
     const recipients = typeof facts?.backupRecipients === "string" ? parseRecipients(facts.backupRecipients) : null;
     if (recipients === null) return { ok: false, reason: `vars.${k}: ${v} needs ${RECIPIENTS}, from the bootstrap (D-397)` };
     if (!COMMIT_RE.test(String(facts.commit))) return { ok: false, reason: `vars.${k}: ${v} needs GITHUB_SHA, a full commit SHA` };
-    return { ok: true, value: JSON.stringify({ commit: facts.commit, recipients: recipients.map(({ id, recipient }) => ({ id, recipient })), resources: facts.boundResources }) };
+    const value = JSON.stringify({ commit: facts.commit, recipients: recipients.map(({ id, recipient }) => ({ id, recipient })), resources: facts.boundResources });
+    const size = Buffer.byteLength(value);
+    if (size > WORKER_VARIABLE_BYTES) return { ok: false, reason: `vars.${k}: ${v} is ${size} bytes, and a Worker variable holds ${WORKER_VARIABLE_BYTES} (D-437)` };
+    return { ok: true, value };
   }
   const access = facts?.access;
   if (v === "{{mail-capture-address}}") {
