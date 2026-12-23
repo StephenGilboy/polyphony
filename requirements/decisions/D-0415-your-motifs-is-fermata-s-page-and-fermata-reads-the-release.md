@@ -1,8 +1,8 @@
 ---
-group: "2026-12-23 Approving plug-in Motifs (FER-0015 to FER-0018)"
+group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 ---
 
-### D-415 Your Motifs is Fermata's page, and Fermata reads the Release file itself [PROPOSED 2026-12-23; written by FER-0015; an exception to D-381; extends D-87]
+### D-415 Your Motifs is Fermata's page, and Fermata reads the Release file itself [PROPOSED 2026-12-23; written by FER-0020; an exception to D-381; extends D-87]
 - **The pages are Fermata's**, under `/oauth/motifs`, in Overture's look, like the Grants page (D-87). The records, the Owner session and the code are all Fermata's, so what the Owner reads and the code he types are on one page made from Fermata's own records. No other Worker supplies a word of it.
 - **D-381 still holds for everything a Motif serves.** These pages show no Motif's data, only what Fermata recorded about the Motif.
 - **Fermata fetches `release.json` from GitHub itself**, and nothing else of the release. The part that later runs a Motif is told what is approved; it never tells Fermata.

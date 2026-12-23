@@ -1,6 +1,6 @@
 ---
 id: FU-324
-picked_up_by: "CTR-0012 and FER-0018"
+picked_up_by: "CTR-0012 and FER-0023"
 status: "open: answered by D-418 (proposed): neither; the Scopes come from the approval"
 ---
 

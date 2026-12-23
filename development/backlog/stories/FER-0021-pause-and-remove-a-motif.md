@@ -1,11 +1,11 @@
 ---
-id: FER-0016
+id: FER-0021
 context: Access
 epic: FER
 title: Pause, start again and remove a Motif from another repository
 type: security
-wave: null   # after FER-0015
-branch: story/FER-0016-pause-and-remove-a-motif
+wave: null   # after FER-0020
+branch: story/FER-0021-pause-and-remove-a-motif
 model_tier: top
 paths:
   - crates/counterpoint/src/lockdown.rs
@@ -21,7 +21,7 @@ paths:
   - development/runbooks/restore.md
   - development/threat-model.md
   - development/review/abuse-cases.md
-depends_on: [FER-0015]
+depends_on: [FER-0020]
 decisions: [D-34, D-37, D-414, D-419]
 blocked_by_oq: []
 acceptance:
@@ -59,4 +59,4 @@ GET, POST /oauth/motifs/m/<id>/remove
 - Runbook `incidents/outside-motif-turned-hostile.md`: pause, look at what it could reach and send, tell whoever that data belongs to, remove. Lockdown if more than one Motif is in doubt.
 
 ## Out of scope
-Deleting data and its undo (FU-918: there is no data until Motifs have storage). Going back a version (FER-0017).
+Deleting data and its undo (FU-918: there is no data until Motifs have storage). Going back a version (FER-0022).

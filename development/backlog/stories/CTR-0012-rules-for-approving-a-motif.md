@@ -4,7 +4,7 @@ context: Contract
 epic: CTR
 title: The rules for approving a Motif from another repository and for its updates
 type: domain
-wave: null   # after CTR-0011 and KIT-0001; before FER-0015
+wave: null   # after CTR-0011 and KIT-0001; before FER-0020
 branch: story/CTR-0012-rules-for-approving-a-motif
 model_tier: top
 paths:
@@ -70,4 +70,4 @@ installed_scopes(approvals)         -> Installed Scopes with their effect and wo
 - CTR-0011 edits the same Counterpoint files. Its PR 3 on `main` is enough if PR 4 leaves them alone.
 
 ## Out of scope
-Storage, pages, email and GitHub (FER-0015 to FER-0018). Running a Motif.
+Storage, pages, email and GitHub (FER-0020 to FER-0023). Running a Motif.

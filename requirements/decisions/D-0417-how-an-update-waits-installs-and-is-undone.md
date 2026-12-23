@@ -1,8 +1,8 @@
 ---
-group: "2026-12-23 Approving plug-in Motifs (FER-0015 to FER-0018)"
+group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 ---
 
-### D-417 How an update waits, installs, is skipped and is undone [PROPOSED 2026-12-23; written by FER-0017; Stephen chose automatic updates after a wait per Motif on 2026-12-22]
+### D-417 How an update waits, installs, is skipped and is undone [PROPOSED 2026-12-23; written by FER-0022; Stephen chose automatic updates after a wait per Motif on 2026-12-22]
 - **The wait starts when Fermata first sees the version**, never at the date GitHub gives, which the author can influence. Each version waits its own days. When several are due, the newest installs.
 - **Right before installing**, Fermata looks again: the release is still there with the same fingerprint, it still asks for nothing more than what is approved now, and the Motif isn't paused. If GitHub doesn't answer, nothing installs, and the approved version carries on.
 - **A withdrawn version never installs.** A skipped one doesn't either.

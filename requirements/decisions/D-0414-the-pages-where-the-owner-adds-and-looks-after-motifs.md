@@ -1,8 +1,8 @@
 ---
-group: "2026-12-23 Approving plug-in Motifs (FER-0015 to FER-0018)"
+group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 ---
 
-### D-414 The pages where the Owner adds and looks after Motifs from other repositories [DECIDED by Stephen 2026-12-23: the six picks; the parts under Proposed are PROPOSED; written by FER-0015]
+### D-414 The pages where the Owner adds and looks after Motifs from other repositories [DECIDED by Stephen 2026-12-23: the six picks; the parts under Proposed are PROPOSED; written by FER-0020]
 **Decided.** Stephen looked at a design board with choices for six pages and took the recommended one for each ("The recommended pages are prefect"):
 1. **Adding** starts on a page called Your Motifs, by typing `owner/name`. Looking a repository up runs nothing.
 2. **Approving** is one page of plain sentences. The repository is the largest thing on it. Words in quotes are the author's; Polyphony writes and enforces the rest. It says that nobody has checked the code.

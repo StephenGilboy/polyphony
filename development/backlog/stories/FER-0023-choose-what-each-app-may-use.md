@@ -1,11 +1,11 @@
 ---
-id: FER-0018
+id: FER-0023
 context: Access
 epic: FER
-title: The Owner chooses which private features each app may use, added Motifs included
+title: The Owner chooses which added Motifs each app may use
 type: security
-wave: null   # after FER-0017 and CTR-0011; before hosting
-branch: story/FER-0018-choose-what-each-app-may-use
+wave: null   # after FER-0017, FER-0022 and CTR-0011; before hosting
+branch: story/FER-0023-choose-what-each-app-may-use
 model_tier: top
 paths:
   - crates/counterpoint/src/policy.rs
@@ -20,16 +20,17 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - GLOSSARY.md
-depends_on: [CTR-0011, FER-0017]
+depends_on: [CTR-0011, FER-0017, FER-0022]
 decisions: [D-10, D-34, D-195, D-291, D-379, D-414, D-418]
 blocked_by_oq: []
 acceptance:
   - "Given an approved Motif, when the Owner connects an app, then the consent page lists that Motif's Scopes in the approved words, reads ticked and writes not"
-  - "Given a built-in Motif's Private Scope, then it is listed too, ticked only if the app asked for it"
-  - "Given the Owner's ticks and a valid code, then the Grant holds exactly those and the Public Scopes, for seven days, and the token's answer names them"
+  - "Given FER-0017's choice for the Owner's agents, when it is made, then the Grant holds exactly that fixed set, whatever is ticked, and the page says the ticks belong to the other choice"
+  - "Given the Owner's ticks and a valid code, then the Grant holds what the app asked for and exactly the ticked Scopes, for seven days, and the token's answer names them"
   - "Given 'Connect without private features', then the Grant holds only Public Scopes and needs no code"
-  - "Given no private Scope is on offer, then the consent page is as it is today"
+  - "Given no added Motif is running, then the consent page is as FER-0017 left it"
   - "Given a held Installed Scope, when Cadence checks the token, then Fermata names it with its effect, and Cadence accepts it for the Owner"
+  - "Given a Grant with an added Motif's Scope, when it is refreshed naming other Scopes, then the new token still holds the Grant's Scopes that are live, and the answer names them"
   - "Given a Motif is removed, when an app that held its Scope makes its next call, then that Scope is gone and everything else still works"
   - "Given a Motif is paused and started again, then the app has its Scope back without signing in again"
   - "Given the Grants page, then each app's row names the added Motifs it may use"
@@ -37,6 +38,7 @@ security:
   - "Given a Visitor who asks for an added Motif's Scope, at any step, then every answer is byte for byte the one for a Scope that does not exist"
   - "Given a form posted with a Scope that wasn't on offer, or for a Motif changed since the page was shown, then nothing is granted and no code is spent"
   - "Given a Grant made before a Motif was removed, when the Motif is added again, then the Grant doesn't get its Scope back"
+  - "Given a form that names both the agents' choice and an added Motif's Scope, then the Grant never holds that Scope"
   - "Given an update that adds a Scope, when an existing app calls, then it doesn't hold the new Scope"
   - "Given Fermata's storage can't answer, when a token is checked, then it is refused as unavailable, never answered without the check"
   - "Given a refresh, when a Motif was removed since, then the new token leaves its Scope out and the Grant lives on"
@@ -66,5 +68,8 @@ Fermata -> Cadence   { subjectId, grantId, scopes, installed: [{ scope, effect }
 - D-379 ends a Grant with a Scope that isn't live. For Installed Scopes, D-418 changes that to leaving the Scope out.
 - An app has to accept more Scopes than it asked for. Claude Code does, tried on 2026-12-22, also after a refresh. claude.ai is tried on staging here.
 
+- **FER-0017 lands first** (the agents' choice, planned from REP-0008's PR #512). It gives the page its choice between "what it asked for" and one fixed set for the Owner's agents. This story adds ticks for added Motifs under "what it asked for", and nothing to the agents' set. They stay two stories: FER-0017 has a use today and needs no plug-in Motif, while this one waits for CTR-0011 and three stories here.
+- Built-in Private Scopes get no ticks: FER-0017 weighed that and chose the fixed set, because one wrong tick could give an agent the power to publish.
+
 ## Out of scope
-Changing an app's ticks without connecting it again. Listing an added Motif's Tools and calling them (hosting).
+Ticks for built-in Motifs' Scopes (FER-0017 closes FU-326). Words for built-in Scopes (FU-490). Changing an app's ticks without connecting it again. Listing an added Motif's Tools and calling them (hosting).

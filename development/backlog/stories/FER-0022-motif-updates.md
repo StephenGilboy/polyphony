@@ -1,11 +1,11 @@
 ---
-id: FER-0017
+id: FER-0022
 context: Access
 epic: FER
 title: A Motif's updates - wait, tell the Owner, install, and ask when a version wants more
 type: security
-wave: null   # after FER-0016
-branch: story/FER-0017-motif-updates
+wave: null   # after FER-0021
+branch: story/FER-0022-motif-updates
 model_tier: top
 paths:
   - crates/counterpoint/src/owner_session.rs
@@ -20,7 +20,7 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - GLOSSARY.md
-depends_on: [FER-0016]
+depends_on: [FER-0021]
 decisions: [D-34, D-37, D-414, D-416, D-417, D-419]
 blocked_by_oq: []
 acceptance:

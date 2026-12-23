@@ -1,6 +1,6 @@
 ---
 id: FU-490
-picked_up_by: "FER-0018"
+picked_up_by: "FER-0003 or a CTR story"
 status: "open"
 ---
 

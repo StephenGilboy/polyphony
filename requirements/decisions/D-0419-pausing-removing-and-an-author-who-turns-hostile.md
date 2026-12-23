@@ -1,8 +1,8 @@
 ---
-group: "2026-12-23 Approving plug-in Motifs (FER-0015 to FER-0018)"
+group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 ---
 
-### D-419 Pausing, removing, and what holds when an author turns hostile [PROPOSED 2026-12-23; written by FER-0016]
+### D-419 Pausing, removing, and what holds when an author turns hostile [PROPOSED 2026-12-23; written by FER-0021]
 - **Pausing and removing work from the next call**, need only the Owner session, and never wait for GitHub or for the Motif.
 - **Removing keeps the approval's history and the name.** The Motif's id stays with its repository until its data is deleted, so another repository can't pick up the name and find the first one's data.
 - **A restored Fermata starts every added Motif paused.** A copy may be older than a removal, so a code starts each one again.

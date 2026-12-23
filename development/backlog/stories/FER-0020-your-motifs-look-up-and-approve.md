@@ -1,11 +1,11 @@
 ---
-id: FER-0015
+id: FER-0020
 context: Access
 epic: FER
 title: Your Motifs - look up a Motif in another repository and approve exactly one version
 type: security
 wave: null   # after FER-0013 and CTR-0012; not served in production until hosting
-branch: story/FER-0015-your-motifs-look-up-and-approve
+branch: story/FER-0020-your-motifs-look-up-and-approve
 model_tier: top
 paths:
   - crates/counterpoint/src/owner_session.rs
@@ -91,4 +91,4 @@ GET  /oauth/motifs/m/<motif id>    one Motif
 - Nothing here installs or runs a Motif. FU-916 lists what hosting owes before production serves these pages.
 
 ## Out of scope
-Pausing and removing (FER-0016). Updates (FER-0017). Giving an app access (FER-0018). Adding a Motif from anywhere but GitHub.
+Pausing and removing (FER-0021). Updates (FER-0022). Giving an app access (FER-0023). Adding a Motif from anywhere but GitHub.

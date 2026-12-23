@@ -5,4 +5,4 @@ Composed views (D-381 to D-386, written 2026-12-19): CTR-0009 Panel rules (the c
 
 Written 2026-12-20: CTR-0010 Counterpoint's input-required ToolResult (FU-090's Counterpoint half): form elicitation requests in one checked flat shape, and the retried call's wire types. After CTR-0004; CAD-0012 and REP-0005 build on it.
 
-Written 2026-12-23: CTR-0012 the rules for approving a Motif from another repository (what an approval binds to, when an update asks for more, the wait, Installed Scopes; D-416 to D-418). After KIT-0001 (PR #506), which gives it the checked Release file, and CTR-0011 (PR #503), which edits the same files. FER-0015 to FER-0018 build on it.
+Written 2026-12-23: CTR-0012 the rules for approving a Motif from another repository (what an approval binds to, when an update asks for more, the wait, Installed Scopes; D-416 to D-418). After KIT-0001 (PR #506), which gives it the checked Release file, and CTR-0011 (PR #503), which edits the same files. FER-0020 to FER-0023 build on it.

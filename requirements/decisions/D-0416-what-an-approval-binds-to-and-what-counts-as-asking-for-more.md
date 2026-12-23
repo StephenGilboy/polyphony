@@ -1,5 +1,5 @@
 ---
-group: "2026-12-23 Approving plug-in Motifs (FER-0015 to FER-0018)"
+group: "2026-12-23 Approving plug-in Motifs (FER-0020 to FER-0023)"
 ---
 
 ### D-416 An approval is for one repository, one version and one fingerprint, and an update that asks for more waits for the Owner [PROPOSED 2026-12-23; written by CTR-0012; builds on D-406]
