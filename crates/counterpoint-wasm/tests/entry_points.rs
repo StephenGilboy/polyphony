@@ -14,10 +14,11 @@ mod entry_points {
         MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
-        grant_scopes, grantable_scopes, is_owner, last_used_due, last_used_interval_secs, limits,
-        motif_for_binding, normalise_email, public_scopes, resolve_view, signing_input, split,
-        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
+        Bound, Keys, Manifest, assemble, call_digest, chat_model_scopes, check_held_scopes,
+        check_ui_resource, grant_scopes, grantable_scopes, is_owner, last_used_due,
+        last_used_interval_secs, limits, motif_for_binding, normalise_email, public_scopes,
+        resolve_view, signing_input, split, split_scope_request, subject_id_from_digest,
+        view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -132,6 +133,7 @@ mod entry_points {
                 bound.visible_tools(&s),
                 bound.route(&s),
                 bound.claims_for_call(&s, &s, n),
+                call_digest(&s, Some(s.clone()), None, Some(s.clone())),
                 signing_input(&s, &s),
                 assemble(&s, &s, s.as_bytes()),
                 split(&s),
