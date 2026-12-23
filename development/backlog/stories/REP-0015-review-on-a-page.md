@@ -30,10 +30,11 @@ acceptance:
   - "Given a likely duplicate, when the page shows it, then the answer holds the published Lesson's own text beside the Proposal's (FU-883)"
   - "Given the Owner's choice for a Proposal (publish for an Audience, decline with a reason, or leave it), when it is sent, then it is kept with the stored hash of what was shown, and nothing is published or closed yet"
   - "Given kept choices, when the Owner asks to confirm them, then Repertoire fixes the list and answers its digest and counts"
+  - "Given a kept choice whose Proposal closed elsewhere, changed or became flagged, when the Owner confirms, then it is named apart with why and the other choices still go through"
   - "Given a used Confirmation for that digest, when Repertoire carries it out, then every listed Proposal is published or closed, and each one that wasn't is named with why; one that only changed since it was shown stays open"
   - "Given one item that is refused, when the list is carried out, then its result says so and the rest still go through"
   - "Given a confirmed list that was cut off, when it is continued, then only what is left is done, with no new code"
-  - "Given a list was carried out, when the page asks for the last result with only the session, then it is the same answer again, also after a reload or a lost answer"
+  - "Given a list was carried out, when the page asks for the last result with only the session, then it is the same answer again, also after a reload or a lost answer, and also while a newer list waits for its code"
   - "Given no open Proposals, when the page asks for the pile, then it is empty and says how many Lessons are published"
 security:
   - "Given a flagged Proposal, when a choice to publish it comes without the security tick, then it is refused"
