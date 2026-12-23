@@ -1,7 +1,7 @@
 ---
 id: FU-960
 picked_up_by: "Its own fix PR, after FU-886"
-status: "open"
+status: "done (fix PR: a listed folder, a copy and a glob count as reads)"
 ---
 
 Found by FU-886's code review. `affected.py` counts a file as read by the gate's scripts when a script names its path. It misses these reads, for an edit as much as for a deletion, so the suite doesn't run in either plan until the nightly run or the run before production:
