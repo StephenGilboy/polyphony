@@ -16,7 +16,7 @@ Someone reports a vulnerability through GitHub's private vulnerability reporting
 ## Contain
 
 - Reproduce it, and share a first assessment within 30 days with the reporter: confirmed or not, how severe, what is affected.
-- If it is being used against production now, the Owner may turn on Lockdown or disable a Motif while the fix is made.
+- If it is being used against production now, the Owner may turn on Lockdown ([from the terminal](../lockdown.md#from-the-terminal), which needs no code) or disable a Motif while the fix is made.
 
 ## Recover
 

@@ -6,7 +6,7 @@
 // pending, its cookie or the same origin is refused and counts toward
 // nothing. On real local D1 and KV.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
@@ -15,6 +15,9 @@ import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 holdClockPerTest();
 
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
@@ -36,12 +39,12 @@ const cookieValue = (r: Response): string | null => {
 };
 
 /** Signs the Owner in, approves a Private scope and answers the held pending's cookie value and the PKCE verifier. */
-async function held(f: F, clientId: string, scope = "fugue:write"): Promise<{ cookie: string; verifier: string }> {
+async function held(f: F, clientId: string, scope = "fugue:write", redirectUri = TEST_REDIRECT_URI): Promise<{ cookie: string; verifier: string; page: string }> {
   const { verifier, challenge } = await pkce();
-  const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope });
+  const r = await f.client.authorize({ clientId, redirectUri, challenge, scope });
   const cookie = cookieValue(r);
   if (r.status !== 200 || cookie === null) throw new Error(`not held: ${r.status}`);
-  return { cookie, verifier };
+  return { cookie, verifier, page: await r.text() };
 }
 
 async function owner(): Promise<{ f: F; clientId: string }> {
@@ -149,6 +152,78 @@ describe("given a Pending owner grant, when a wrong code is entered", () => {
     expect(await locked.text()).toContain("Too many codes");
     expect(f.client.codeFrom(locked)).toBeNull();
     expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
+  });
+});
+
+describe("FER-0014: given a Pending owner grant whose way back is this device", () => {
+  const ASKED = "http://localhost:33418/callback";
+  const box = "The code sends access to a program on this device.";
+  const unchecked = "This app chose its own name, and nobody has checked it.";
+
+  it("then the first, refused and locked code pages all show the box and where the name comes from, and the right code still releases", async () => {
+    const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+    const clientId = await registered(f, { redirect_uris: ["http://localhost/callback"] });
+    const { cookie, verifier, page } = await held(f, clientId, "fugue:write", ASKED);
+    const refused = await post(f, cookie, "000000");
+    expect(refused.status).toBe(400);
+    for (const p of [page, await refused.text()]) {
+      expect(p).toContain(box);
+      expect(p).toContain(unchecked);
+      expect(p).toContain("<strong>localhost:33418</strong>");
+    }
+    const got = f.client.codeFrom(await post(f, cookie, await codeFor()));
+    expect((await f.client.exchange(clientId, got?.code ?? "", verifier, { redirect_uri: ASKED })).status).toBe(200);
+
+    const again = await held(f, clientId, "fugue:write", ASKED);
+    for (let i = 0; i < 4; i++) await post(f, again.cookie, "000000");
+    const third = await held(f, clientId, "fugue:write", ASKED);
+    const locked = await post(f, third.cookie, "000000");
+    expect(locked.status).toBe(429);
+    const lockedPage = await locked.text();
+    expect(lockedPage).toContain(box);
+    expect(lockedPage).toContain(unchecked);
+  });
+
+  it("but when the way back is a website, then neither the first nor the refused page has the box", async () => {
+    const { f, clientId } = await owner();
+    const { cookie, page } = await held(f, clientId);
+    for (const p of [page, await (await post(f, cookie, "000000")).text()]) {
+      expect(p).not.toContain("on this device");
+      expect(p).toContain(unchecked);
+    }
+  });
+});
+
+describe("security: given a Pending owner grant, when a code page says where the app's name comes from (FER-0014)", () => {
+  /** The first and the refused code page of a held request from `clientId`. */
+  async function codePages(f: F, clientId: string): Promise<readonly string[]> {
+    const { cookie, page } = await held(f, clientId);
+    const refused = await post(f, cookie, "000000");
+    expect(refused.status).toBe(400);
+    return [page, await refused.text()];
+  }
+
+  it("then an app known by a Client ID Metadata Document is said to come from that document's host", async () => {
+    const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+    const id = "https://apps.example.test/client.json";
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ client_id: id, client_name: "Known App", redirect_uris: [TEST_REDIRECT_URI], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+    );
+    for (const p of await codePages(f, id)) {
+      expect(p).toContain('<h2 id="client">Known App</h2>');
+      expect(p).toContain("details come from <strong>apps.example.test</strong>");
+      expect(p).not.toContain("chose its own name");
+    }
+  });
+
+  it("then an app that registered itself and is named like a metadata document's URL is still said to have chosen its own name", async () => {
+    const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+    const name = "https://claude.ai/client.json";
+    for (const p of await codePages(f, await registered(f, { client_name: name }))) {
+      expect(p).toContain(`<h2 id="client">${name}</h2>`);
+      expect(p).toContain("This app chose its own name, and nobody has checked it.");
+      expect(p).not.toContain("details come from");
+    }
   });
 });
 

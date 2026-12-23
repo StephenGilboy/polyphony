@@ -8,6 +8,12 @@ import manifest from "../asset-manifest.json" with { type: "json" };
 export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg"] as const;
 export type AssetName = (typeof ASSET_NAMES)[number];
 
+/**
+ * The classes inside `main` both Workers may rely on (the README's markup
+ * contract). Overture's test fails if its stylesheet stops defining one.
+ */
+export const SHELL_CLASSES = ["panel", "prompt", "button", "status", "field", "error-summary", "missing"] as const;
+
 export interface AssetManifest {
   /** Where the assets are served, on the same origin as the pages. */
   readonly path: "/connect/assets/";

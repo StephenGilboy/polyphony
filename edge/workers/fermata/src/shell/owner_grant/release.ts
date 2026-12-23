@@ -13,6 +13,7 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { lockdownAllows } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
+import { clientIdentity } from "../../domain/oauth/client_identity.ts";
 import { clientLabel, grantProps, releasableScopes } from "../../domain/oauth/index.ts";
 import { pendingTimedOut } from "../../domain/owner_grant/code.ts";
 import { PENDING_LIFETIME_SECS, ownerGrantCookieClear, ownerGrantCookieOf, ownerGrantHashInput } from "../../domain/owner_grant/pending.ts";
@@ -43,7 +44,8 @@ function ended(p: Pages, reason: OwnerEndedReason): Response {
 }
 
 function codePage(p: Pages, pending: StoredPendingOwnerGrant, error: OwnerCodeError, typed: string): Response {
-  const body = renderOwnerCode({ ...p.shell, clientLabel: pending.clientName, redirectHost: pending.redirectHost, scopes: pending.scopes.split(" "), lifetime: PENDING_LIFETIME_SECS, error, typed });
+  const identity = clientIdentity(pending.clientId, pending.redirectHost);
+  const body = renderOwnerCode({ ...p.shell, clientLabel: pending.clientName, redirectHost: pending.redirectHost, identity, scopes: pending.scopes.split(" "), lifetime: PENDING_LIFETIME_SECS, error, typed });
   return new Response(body, { status: error === "locked" ? 429 : 400, headers: pageHeaders(p.config.hsts) });
 }
 

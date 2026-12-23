@@ -10,7 +10,7 @@ Cadence signs every Scope claim it sends a Motif with its Ed25519 claim key (D-2
 
 ## First five minutes
 
-1. Claim key: turn Lockdown on, which stops every call before it reaches a Motif (D-37). Steps: [Lockdown](../lockdown.md).
+1. Claim key: turn Lockdown on, which stops every call before it reaches a Motif (D-37). Start with the terminal command, which needs no authenticator or backup code: [Lockdown from the terminal](../lockdown.md#from-the-terminal).
 2. Publish key: nothing signed by it is trustworthy until it is rotated. Note the newest version the Owner knows he published.
 3. Don't delete the evidence (the commit, the log line); rotate first.
 
@@ -22,7 +22,7 @@ Cadence signs every Scope claim it sends a Motif with its Ed25519 claim key (D-2
 ## Recover
 
 - Check that each Motif verifies only the new key id, and that Tonic and Fugue serve the version the Owner published.
-- Owner: clear Lockdown with a fresh code; everyone reconnects.
+- Owner: clear Lockdown ([Lockdown](../lockdown.md)); everyone reconnects.
 
 ## Tell people
 

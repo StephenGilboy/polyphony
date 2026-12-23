@@ -59,7 +59,7 @@ test("given a repository, it counts squash-merged pull requests, Rust #[test] fu
     writeFileSync(join(root, "requirements/decisions/D-0001-one.md"), "x");
     writeFileSync(join(root, "requirements/decisions/D-0002-two.md"), "x");
     writeFileSync(join(root, "requirements/decisions/README.md"), "x");
-    const commit = (m) => git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", m);
+    const commit = (m) => git("-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", m);
     git("add", "-A");
     commit("docs: first");
     commit("feat(X-1): one (#1)");

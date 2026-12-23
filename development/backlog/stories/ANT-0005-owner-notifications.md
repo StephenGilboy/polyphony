@@ -38,5 +38,7 @@ Tell Stephen about what matters, at the pace it matters, in an email he can trus
 ## Notes
 Email, as Stephen chose (D-94); another channel would plug in behind the same plan.
 
+Emails and Digests use the Priority in effect, so the Owner's Correction wins over Triage's (the rest of FU-755).
+
 ## Out of scope
 Replying to senders (D-95).
