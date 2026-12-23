@@ -7,7 +7,8 @@ Usage: python3 -I development/scripts/backlog-lint.py [--root DIR] [--write]
 Reads development/backlog/{stories,plans,epics}/, the two templates,
 requirements/decisions.md and decisions/, development/backlog/followups.md
 and followups/, requirements/open-questions.md and
-development/backlog/readiness.md under --root (default: this repo). Prints
+development/backlog/readiness.md under --root (default: this repo), and the
+threat model with its proofs (threat-proofs.py, PLAT-0024). Prints
 one finding per line, `path: rule: detail`, sorted. --write rewrites only
 the generated table in readiness.md, and only when there is no other
 finding. Exit 0 clean, 1 findings, 2 usage (bad argument, missing or
@@ -22,11 +23,13 @@ text and dataclasses), imperative shell (`main`).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 STORIES = "development/backlog/stories"
 PLANS = "development/backlog/plans"
@@ -40,6 +43,8 @@ FOLLOWUPS = "development/backlog/followups.md"
 FOLLOWUPS_DIR = "development/backlog/followups"
 ENTRY_NAME = re.compile(r"^(D|FU)-([0-9]{4,})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 OPEN_QUESTIONS = "requirements/open-questions.md"
+THREAT_MODEL = "development/threat-model.md"
+THREAT_PROOFS = "development/threat-proofs.toml"
 
 
 @dataclass(frozen=True, order=True)
@@ -869,6 +874,51 @@ def parse_files(files: list[tuple[str, bytes]], findings: list[Finding]) -> list
     return out
 
 
+def threat_proofs() -> ModuleType:
+    """threat-proofs.py, by path: `python3 -I` leaves this folder off
+    sys.path. Loaded when the lint runs, so the merge scripts, which import
+    this file for its readers, don't need it beside them."""
+    spec = importlib.util.spec_from_file_location("threat_proofs", Path(__file__).resolve().parent / "threat-proofs.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["threat_proofs"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def followup_statuses(followups: list[tuple[str, str]] | None) -> dict[str, str]:
+    """Each follow-up's status by FU-n; one that can't be read has its own
+    finding (check_entries) and no status here."""
+    out = {}
+    for _, text in followups or []:
+        try:
+            fields = read_frontmatter(text).fields
+        except ReadError:
+            continue
+        out[_str(fields.get("id"))] = _str(fields.get("status"))
+    return out
+
+
+def check_proofs(root: Path, model: str, proofs: str, followups: list[tuple[str, str]] | None) -> list[Finding]:
+    tool = threat_proofs()
+
+    def read(rel: str) -> str:
+        """A proof's file, never one reached through a link."""
+        at = root
+        for part in rel.split("/"):
+            at = at / part
+            if at.is_symlink():
+                raise tool.Problem("the path goes through a link")
+        if not at.is_file():
+            raise tool.Problem(f"the file isn't there; {tool.HOW_TO_CHANGE}")
+        try:
+            return at.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            raise tool.Problem("not UTF-8") from None
+
+    return [Finding(THREAT_PROOFS, "threat-proofs", p) for p in tool.check(model, proofs, followup_statuses(followups), read)]
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="backlog-lint.py", description="Lint the backlog and its wave table.")
     parser.add_argument("--root", help="repo root (default: this script's repo)")
@@ -880,7 +930,7 @@ def main(argv: list[str]) -> int:
         return 2
     findings: list[Finding] = []
     try:
-        texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS)}
+        texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS, THREAT_MODEL, THREAT_PROOFS)}
         story_files = markdown_files(root, STORIES, findings)
         epics = {}
         for rel, data in markdown_files(root, EPICS, findings):
@@ -912,6 +962,8 @@ def main(argv: list[str]) -> int:
     findings.extend(check_entries(texts[DECISIONS], texts[FOLLOWUPS], entries[DECISIONS_DIR], entries[FOLLOWUPS_DIR]))
     all_decisions = joined_decisions(texts[DECISIONS], entries[DECISIONS_DIR])
     findings.extend(check_contexts_table(all_decisions))
+
+    findings.extend(check_proofs(root, texts[THREAT_MODEL], texts[THREAT_PROOFS], entries[FOLLOWUPS_DIR]))
 
     stories = []
     for rel, fm in parse_files(story_files, findings):
