@@ -2,11 +2,17 @@
 # plan with read-only credentials must show no change, and the repo's
 # settings must match development/scripts/repo-settings/settings.json. Main
 # only, in the drift environment, which holds only read-only credentials.
+#
+# And, every day, the backups (OPS-0005): the nightly run can't say that it
+# never ran, so a red run here (GitHub emails it) is what does. The daily run
+# does nothing in the two weekly jobs: a job's if: is fixed by the workflow
+# policy, so their steps carry it.
 name: drift
 
 on:
   schedule:
     - cron: '17 6 * * 1'
+    - cron: '23 10 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,14 +26,18 @@ jobs:
     environment: drift
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event.schedule != '23 10 * * *'
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event.schedule != '23 10 * * *'
         with:
           node-version-file: .node-version
           package-manager-cache: false
       - run: development/scripts/deploy/setup.sh
-      - env:
+        if: github.event.schedule != '23 10 * * *'
+      - if: github.event.schedule != '23 10 * * *'
+        env:
           CLOUDFLARE_API_TOKEN_READONLY: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TF_VAR_zone_id: ${{ secrets.TF_VAR_zone_id }}
@@ -59,14 +69,38 @@ jobs:
     environment: drift
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event.schedule != '23 10 * * *'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event.schedule != '23 10 * * *'
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - if: github.event.schedule != '23 10 * * *'
+        env:
+          GH_SETTINGS_READ_TOKEN: ${{ secrets.GH_SETTINGS_READ_TOKEN }}
+          POLYPHONY_REPO_OWNER: ${{ github.repository_owner }}
+          POLYPHONY_AGENT_LOGIN: ${{ vars.POLYPHONY_AGENT_LOGIN }}
+        run: development/scripts/repo-settings/drift.sh
+
+  copies:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: drift
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - run: development/scripts/deploy/setup.sh
       - env:
-          GH_SETTINGS_READ_TOKEN: ${{ secrets.GH_SETTINGS_READ_TOKEN }}
-          POLYPHONY_REPO_OWNER: ${{ github.repository_owner }}
-          POLYPHONY_AGENT_LOGIN: ${{ vars.POLYPHONY_AGENT_LOGIN }}
-        run: development/scripts/repo-settings/drift.sh
+          CLOUDFLARE_API_TOKEN_READONLY: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: ${{ vars.STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS }}
+          PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS: ${{ vars.PRODUCTION_POLYPHONY_BACKUP_VERIFYING_KEYS }}
+        run: development/scripts/deploy/copies.sh

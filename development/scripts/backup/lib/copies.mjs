@@ -1,0 +1,78 @@
+// The daily check of the backups (OPS-0005): whether every component has a
+// recent copy that could be restored, read from outside Cloudflare. The
+// nightly Worker can't say that it never ran, and Workers Issues may stay
+// quiet about a second problem while a first is open, so this check says
+// both: it goes red every day until the copies are right again.
+//
+// It holds the public halves only, so it opens nothing. The rules are the
+// backup package's own, the ones the nightly run and a restore use.
+const EDGE = new URL("../../../../edge/", import.meta.url);
+const { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } = await import(new URL("packages/backup/src/index.ts", EDGE).href);
+const { SOURCES } = await import(new URL("workers/backup/src/shell/night.ts", EDGE).href);
+
+/** Each component the nightly run copies, as its own Worker declares it. */
+export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) => describeCopies((await import(new URL(`workers/${c}/src/shell/backup.ts`, EDGE).href)).backup)));
+
+/** One night can fail and clear by itself (development/runbooks/restore.md); two in a row can't be ignored. */
+export const STALE_SECONDS = 2 * 24 * 60 * 60;
+
+const NO_INDEX = "it has no index";
+const day = (set) => new Date(setTime(set) * 1000).toISOString().slice(0, 16).replace("T", " ");
+
+/** Every copy of a component: its index verified, and its parts there in the size it signs for. */
+async function candidatesOf(bucket, files, environment, component, verifiers) {
+  const sets = [...new Set([...files.keys()].map((k) => k.split("/")).filter(([, set = "", c]) => c === component && setTime(set) !== null).map(([, set]) => set))];
+  return Promise.all(
+    sets.map(async (set) => {
+      const path = indexPath(set, component);
+      const bytes = files.has(path) ? await bucket.get(path) : null;
+      if (bytes === null) return { set, refused: NO_INDEX };
+      try {
+        const index = await verifyIndex(bytes, verifiers, { environment, component, set });
+        const signed = new Map(index.parts.map((p, i) => [partPath(set, component, i, p.store), p.sha256]));
+        // Only sizes here: the nightly run had R2 check each hash, and the copy that would be used is read whole below.
+        const missing = missingPart(index, new Map([...signed].filter(([k]) => files.has(k)).map(([k, hash]) => [k, { bytes: files.get(k), sha256: hash }])));
+        return missing === null ? { set, index } : { set, index, refused: missing };
+      } catch (e) {
+        if (!(e instanceof BackupError)) throw e;
+        return { set, refused: e.message };
+      }
+    }),
+  );
+}
+
+/** What is wrong with one component's copies, each as a sentence; none when all is well. */
+async function judge(bucket, files, environment, described, verifiers, now) {
+  const { component } = described;
+  const candidates = await candidatesOf(bucket, files, environment, component, verifiers);
+  const { chosen, passedOver } = chooseCopy(described, candidates);
+  const newer = passedOver.map((p) => ` ${day(p.set)}: ${p.reason}.`).join("");
+  if (chosen === null) return [`no copy of ${component} could be restored.${newer}`];
+  const problems = [];
+  if (now - setTime(chosen.set) > STALE_SECONDS) problems.push(`the newest copy of ${component} that could be restored is from ${day(chosen.set)} UTC.${newer}`);
+  // A night that failed leaves no index. Anything else that spoils a newer copy won't clear by itself.
+  else for (const p of passedOver) if (p.reason !== NO_INDEX) problems.push(`${component}'s copy from ${day(p.set)} UTC can't be used: ${p.reason}.`);
+  for (const [i, p] of chosen.parts.entries()) {
+    const bytes = await bucket.get(partPath(chosen.set, component, i, p.store));
+    if (bytes === null || (await sha256(bytes)) !== p.sha256) problems.push(`the ${p.store} part of ${component}'s copy from ${day(chosen.set)} UTC is not what was signed.`);
+  }
+  const verified = candidates.flatMap((c) => (c.index === undefined || "refused" in c ? [] : [c.index])).toSorted((a, b) => (a.set < b.set ? 1 : -1));
+  const [latest, before] = verified;
+  for (const s of latest?.tooLarge ?? []) problems.push(`${component}'s last copy left out ${s}: it is too large to copy.`);
+  if (latest !== undefined && before !== undefined) for (const s of shrunkStores(described, before, latest)) problems.push(`${component}'s ${s} lost more than half of what it held.`);
+  return problems;
+}
+
+/**
+ * One environment. `bucket` reads its copies ({ list, get }), and
+ * `workerMadeAt` is when its backup Worker was first deployed, or null.
+ */
+export async function checkCopies({ environment, bucket, workerMadeAt, verifyingKeys, now, components = COMPONENTS }) {
+  const files = await bucket.list();
+  if (files.size === 0 && workerMadeAt === null) return { problems: [], note: "its backups haven't started" };
+  if (files.size === 0 && now - workerMadeAt <= STALE_SECONDS) return { problems: [], note: "its first copies are due" };
+  const verifiers = await parseVerifiers(verifyingKeys);
+  const problems = workerMadeAt === null ? ["the backup Worker is gone, so no more copies are made."] : [];
+  for (const c of components) problems.push(...(await judge(bucket, files, environment, c, verifiers, now)));
+  return { problems, note: `${components.length} components checked` };
+}

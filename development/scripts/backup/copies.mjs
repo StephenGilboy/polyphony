@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// The daily check of both environments' backups (lib/copies.mjs), run by
+// development/scripts/deploy/copies.sh in the drift environment with the
+// read-only token. It writes nothing, and prints components, stores and
+// times, never a key, a count or anything from inside a copy.
+import { pathToFileURL } from "node:url";
+import { cfApi } from "../deploy/lib/cf-api.mjs";
+import { VERIFYING_KEYS } from "./lib/recovery-keys.mjs";
+import { checkCopies } from "./lib/copies.mjs";
+
+const RUNBOOK = "development/runbooks/restore.md";
+
+/** The exit code: 0 only when both environments were read and every copy is right. */
+export async function run({ env, api, now, say }) {
+  let bad = false;
+  for (const environment of ["staging", "production"]) {
+    const name = `${environment.toUpperCase()}_${VERIFYING_KEYS}`;
+    try {
+      if (!env[name]) throw new Error(`${name} is not set; run the bootstrap (D-397)`);
+      const bucket = `polyphony-backup-${environment}`;
+      const { problems, note } = await checkCopies({
+        environment,
+        bucket: { list: () => api.r2List(bucket, "sets/"), get: (key) => api.r2Get(bucket, key) },
+        workerMadeAt: await api.workerMadeAt(bucket),
+        verifyingKeys: env[name],
+        now,
+      });
+      for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
+      if (problems.length === 0) say(`${environment}: ok, ${note}`);
+      bad ||= problems.length > 0;
+    } catch (e) {
+      // One environment that can't be read never hides the other.
+      say(`::error::${environment}: its copies could not be checked: ${e.message}. See ${RUNBOOK}.`);
+      bad = true;
+    }
+  }
+  return bad ? 1 : 0;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const api = cfApi({ token: process.env.CLOUDFLARE_API_TOKEN_READONLY, accountId: process.env.CLOUDFLARE_ACCOUNT_ID });
+  process.exitCode = await run({ env: process.env, api, now: Math.floor(Date.now() / 1000), say: console.log });
+}
