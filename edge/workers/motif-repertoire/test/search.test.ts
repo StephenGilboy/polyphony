@@ -100,7 +100,7 @@ describe("repertoire.search", () => {
   });
 
   // The question production's chat was asked, and a Lesson that answers it.
-  const QUESTION = "What has Stephen learned about signing in again after a server adds a permission?";
+  const QUESTION = "What has the Owner learned about signing in again after a server adds a permission?";
   const SIGN_IN = { audience: "public", title: "A new permission means signing in again", learned: "When a server adds a permission, tell people first." } as const;
 
   it.each([QUESTION, "signing in again after server added permission", "login again, permissions", "sign in permission"])("given no Lesson with every word of %s, then the closest Lesson is found (FU-894)", async (words) => {
@@ -124,7 +124,7 @@ describe("repertoire.search", () => {
     expect(ids(page)[0]).toBe(best.id);
   });
 
-  it.each(["What is the best recipe for chocolate cake?", "Who won the football match before the gate opened?", "What has Stephen learned about this?"])("given a question about something else (%s), then nothing is found, though a Lesson shares a word (FU-894)", async (words) => {
+  it.each(["What is the best recipe for chocolate cake?", "Who won the football match before the gate opened?", "What has the Owner learned about this?"])("given a question about something else (%s), then nothing is found, though a Lesson shares a word (FU-894)", async (words) => {
     await lesson({ n: 1, audience: "public", title: "What a recipe gate learned about this", learned: "Measure before you cut." });
     expect(body<Page>(await call(TOOL_SEARCH, { words })).found).toEqual([]);
   });
