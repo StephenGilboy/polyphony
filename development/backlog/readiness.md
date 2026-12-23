@@ -173,7 +173,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0010 Repertoire on production with an empty library | REP-0007 merged |
 | unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0004 merged |
 | unplaced | REP-0012 The Owner's seed Lessons and the seed runbook | REP-0010, REP-0009 and REP-0014 merged |
-| unplaced | REP-0013 The app-only Proposal view | REP-0004, REP-0006, REP-0011, MUI-0001 and CTR-0008 merged |
+| unplaced | REP-0013 The app-only Proposal view | REP-0011, MUI-0001 and CTR-0008 merged |
 | unplaced | REP-0014 Themes grow from published Lessons | REP-0005 and REP-0007 merged |
 | unplaced | REP-0015 Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed | REP-0014 and CAD-0014 merged |
 | unplaced | REP-0016 Search by meaning - a question in anyone's words finds the Lessons that answer it | REP-0010 and OPS-0008 merged |
