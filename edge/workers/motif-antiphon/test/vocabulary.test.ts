@@ -112,6 +112,7 @@ describe("antiphon.vocabulary_set", () => {
     expect([r.set, r.revision]).toEqual([true, 1]);
     expect(r.published.every((p) => p.old === null && p.new !== null)).toBe(true);
     expect((await call("antiphon.intake", {})).kind).toBe("ok");
+    expect((await DB.prepare("SELECT COUNT(*) AS n FROM write_guard").first<{ n: number }>())?.n).toBe(0);
   });
 
   it("answers each kind of public wording that changed, old and new; intake shows it, and setting the old revision takes it back (D-446)", async () => {
