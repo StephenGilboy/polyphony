@@ -2,13 +2,17 @@
 // fails, and whenever, the answer is 503 temporarily_unavailable (the OAuth
 // error a client retries; an answer it can't read starts a new sign-in), no
 // token goes out, and the same refresh token works once the store does.
+import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { type KvLike, auditFor, db, fermataFor, grantOf, registered } from "./harness.ts";
 
 freshStorePerTest();
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 type F = ReturnType<typeof fermataFor>;
 type Pair = { access_token: string; refresh_token: string };
@@ -89,14 +93,25 @@ async function broken(f: F, key: "DB" | "OAUTH_KV", store: unknown, run: () => P
 
 const ends = async (token: string) => (await auditFor(grantOf(token))).map((e) => e["event"]).filter((e) => e !== "refreshed" && e !== "granted");
 
+const spentCount = async () => (await db.prepare("SELECT * FROM retired_refresh_tokens").all()).results.length;
+
+const D1: readonly [string, Parameters<typeof failing>[0]][] = [
+  ["Lockdown can't be read", [{ sql: "SELECT (SELECT state FROM lockdown_events" }]],
+  ["the Grant's standing can't be read", [{ sql: GRANTED }]],
+  ["the Audit entry can't be written", [{ sql: "INSERT INTO audit_log" }]],
+  ["the token that leaves can't be recorded", [{ sql: RETIRE }]],
+  ["that record's answer is lost and it can't be looked up", [{ sql: RETIRE, lost: true }, { sql: RETIRED }]],
+];
+
+const KV: readonly [string, "get" | "put", string, number][] = [
+  ["the Grant's record can't be read before the library acts", "get", "grant:", 1],
+  ["the library can't read the Grant's record", "get", "grant:", 2],
+  ["the client can't be read", "get", "client:", 1],
+  ["the rotated Grant can't be written", "put", "grant:", 1],
+  ["the new Access token can't be written", "put", "token:", 1],
+];
+
 describe("security: storage faults during refresh answer try again (FU-944)", () => {
-  const D1: readonly [string, Parameters<typeof failing>[0]][] = [
-    ["Lockdown can't be read", [{ sql: "SELECT (SELECT state FROM lockdown_events" }]],
-    ["the Grant's standing can't be read", [{ sql: GRANTED }]],
-    ["the Audit entry can't be written", [{ sql: "INSERT INTO audit_log" }]],
-    ["the token that leaves can't be recorded", [{ sql: RETIRE }]],
-    ["that record's answer is lost and it can't be looked up", [{ sql: RETIRE, lost: true }, { sql: RETIRED }]],
-  ];
   for (const [name, rules] of D1) {
     it(`given ${name}, then no token goes out, and the same token works once D1 does`, async () => {
       const { f, clientId, t1 } = await signedIn();
@@ -109,13 +124,6 @@ describe("security: storage faults during refresh answer try again (FU-944)", ()
     });
   }
 
-  const KV: readonly [string, "get" | "put", string, number][] = [
-    ["the Grant's record can't be read before the library acts", "get", "grant:", 1],
-    ["the library can't read the Grant's record", "get", "grant:", 2],
-    ["the client can't be read", "get", "client:", 1],
-    ["the rotated Grant can't be written", "put", "grant:", 1],
-    ["the new Access token can't be written", "put", "token:", 1],
-  ];
   for (const [name, op, prefix, nth] of KV) {
     it(`given ${name}, then no token goes out, and the same token works once KV does`, async () => {
       const { f, clientId, t1 } = await signedIn();
@@ -157,6 +165,22 @@ describe("security: a lost response retried while D1 fails (FU-944, D-357's one-
     const { response, lines } = await broken(s.f, "DB", failing(rules), () => s.f.client.refresh(s.clientId, s.t1));
     return { ...s, lost, response, lines };
   };
+
+  const faults: readonly (readonly [string, "DB" | "OAUTH_KV", (f: F) => unknown])[] = [
+    ...D1.map(([name, rules]) => [name, "DB", () => failing(rules)] as const),
+    ...KV.map(([name, op, prefix, nth]) => [name, "OAUTH_KV", (f: F) => failingKv(f.kv, op, prefix, nth)] as const),
+  ];
+  for (const [name, key, store] of faults) {
+    it(`given ${name}, then the token presented isn't spent: it works once the store does, and nothing ends`, async () => {
+      const { f, clientId, t1 } = await signedIn();
+      await rotate(f, clientId, t1);
+      const { response } = await broken(f, key, store(f), () => f.client.refresh(clientId, t1));
+      await expectTryAgain(response);
+      const next = await rotate(f, clientId, t1);
+      expect((await f.authority().validateToken(next.access_token)).ok).toBe(true);
+      expect(await ends(t1)).toEqual([]);
+    });
+  }
 
   for (const nth of [1, 2]) {
     it(`given record ${nth} of 2 isn't written, then no token goes out, and the client isn't sent to sign in again`, async () => {
@@ -210,5 +234,127 @@ describe("security: a lost response retried while D1 fails (FU-944, D-357's one-
     expect((await f.client.refresh(other, second.refresh_token)).status).toBe(400);
     expect((await db.prepare("SELECT * FROM retired_refresh_tokens").all()).results).toEqual([]);
     await rotate(f, clientId, t1);
+  });
+});
+
+describe("security: a token whose place in the Grant's record isn't known gets no tokens (FU-944)", () => {
+  const older: readonly [string, (old: unknown) => unknown][] = [
+    ["an older record, which doesn't name the token", (old) => structuredClone(old)],
+    ["no record", () => null],
+  ];
+  for (const [name, answer] of older) {
+    it(`given Fermata reads ${name}, though the library reads the newest, then nothing rotates and no token goes out`, async () => {
+      const { f, clientId, t1 } = await signedIn();
+      const key = `grant:${t1.split(":").slice(0, 2).join(":")}`;
+      const old = await f.kv.get(key, { type: "json" });
+      const second = await rotate(f, clientId, t1);
+      const now = await f.kv.get(key, { type: "json" });
+      let reads = 0;
+      const stale: KvLike = {
+        get: async (k, o) => (k === key && ++reads === 1 ? answer(old) : f.kv.get(k, o)),
+        put: (k, v, o) => f.kv.put(k, v, o),
+        delete: (k) => f.kv.delete(k),
+        list: (o) => f.kv.list(o),
+      };
+      const { response } = await broken(f, "OAUTH_KV", stale, () => f.client.refresh(clientId, second.refresh_token));
+      await expectTryAgain(response);
+      expect(reads).toBe(2);
+      expect(await f.kv.get(key, { type: "json" })).toEqual(now);
+      expect(await spentCount()).toBe(0);
+      await rotate(f, clientId, second.refresh_token);
+      expect(await ends(t1)).toEqual([]);
+    });
+  }
+});
+
+describe("security: a refresh the library refuses spends nothing (FU-944)", () => {
+  it("given the previous token with a Scope the Grant doesn't hold, then it is refused and the live token isn't recorded as spent", async () => {
+    const { f, clientId, t1 } = await signedIn();
+    await rotate(f, clientId, t1);
+    expect((await f.client.refresh(clientId, t1, { scope: "nothing:real" })).status).toBe(400);
+    expect(await spentCount()).toBe(0);
+  });
+
+  it("given the previous token with a wrong client secret, then it is refused and the live token isn't recorded as spent", async () => {
+    const { f, clientId, secret, t1 } = await secretClient("client_secret_post");
+    const refresh = (client_secret: string) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: t1, client_id: clientId, client_secret });
+    expect((await refresh(secret)).status).toBe(200);
+    expect((await refresh("wrong")).status).toBe(401);
+    expect(await spentCount()).toBe(0);
+  });
+});
+
+/** A token request exactly as given: no client_id is added. */
+const tokenRequest = (f: F, fields: Record<string, string>, headers: Record<string, string> = {}) =>
+  f.send(new Request(`${f.origin}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ resource: f.resource, ...fields }).toString() }));
+
+/** Signs in with a client that authenticates; `auth` proves the client on the code exchange. */
+async function signInWith(f: F, clientId: string, auth: () => Promise<{ fields?: Record<string, string>; headers?: Record<string, string> }>): Promise<string> {
+  const { verifier, challenge } = await pkce();
+  const got = f.client.codeFrom(await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge }));
+  if (got === null) throw new Error("no code");
+  const a = await auth();
+  const r = await tokenRequest(f, { grant_type: "authorization_code", code: got.code, redirect_uri: TEST_REDIRECT_URI, code_verifier: verifier, ...a.fields }, a.headers);
+  expect(r.status).toBe(200);
+  return ((await r.json()) as Pair).refresh_token;
+}
+
+async function secretClient(method: "client_secret_basic" | "client_secret_post") {
+  const f = fermataFor();
+  const { response } = await f.client.register({ token_endpoint_auth_method: method });
+  const { client_id: clientId, client_secret: secret } = (await response.json()) as { client_id: string; client_secret: string };
+  const basic = (space = " ") => ({ authorization: `Basic${space}${btoa(`${clientId}:${secret}`)}` });
+  const t1 = await signInWith(f, clientId, async () => (method === "client_secret_basic" ? { headers: basic() } : { fields: { client_id: clientId, client_secret: secret } }));
+  return { f, clientId, secret, basic, t1 };
+}
+
+describe("security: the client is the one the library names (FU-944)", () => {
+  const DOC = "https://client.example.test/cimd/signed.json";
+  const b64 = (v: string | Uint8Array) => btoa(typeof v === "string" ? v : String.fromCharCode(...v)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+
+  /** A client known by its metadata URL that signs an assertion for each request and never sends client_id. */
+  async function assertionClient() {
+    const f = fermataFor();
+    const keys = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const jwk = { ...((await crypto.subtle.exportKey("jwk", keys.publicKey)) as JsonWebKey), kid: "k1", alg: "ES256", use: "sig" };
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ client_id: DOC, client_name: "Fixture CIMD Client", redirect_uris: [TEST_REDIRECT_URI], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "ES256", jwks: { keys: [jwk] }, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }));
+    const auth = async (): Promise<Record<string, string>> => {
+      const now = Math.floor(Date.now() / 1000);
+      const signed = `${b64(JSON.stringify({ alg: "ES256", kid: "k1", typ: "JWT" }))}.${b64(JSON.stringify({ iss: DOC, sub: DOC, aud: f.issuer, iat: now, exp: now + 60, jti: crypto.randomUUID() }))}`;
+      const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(signed)));
+      return { client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: `${signed}.${b64(sig)}` };
+    };
+    const refresh = async (t: string) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: t, ...(await auth()) });
+    return { f, auth, refresh, t1: await signInWith(f, DOC, async () => ({ fields: await auth() })) };
+  }
+
+  it("given a client that signs an assertion and leaves out client_id, then it refreshes again and again, and its reused token ends the Grant", async () => {
+    const { refresh, t1 } = await assertionClient();
+    const tokens = [t1];
+    for (let i = 0; i < 3; i++) {
+      const r = await refresh(tokens.at(-1) ?? "");
+      expect(r.status).toBe(200);
+      tokens.push(((await r.json()) as Pair).refresh_token);
+    }
+    expect((await refresh(t1)).status).toBe(400);
+    expect(await ends(t1)).toEqual(["revoked"]);
+  });
+
+  it("given that client's second use of the grace, then it is reuse and ends the Grant", async () => {
+    const { refresh, t1 } = await assertionClient();
+    expect((await refresh(t1)).status).toBe(200);
+    expect((await refresh(t1)).status).toBe(200);
+    expect((await refresh(t1)).status).toBe(400);
+    expect(await ends(t1)).toEqual(["revoked"]);
+  });
+
+  it("given Basic auth with a tab after the scheme, which the library reads, then the client's reused token ends the Grant", async () => {
+    const { f, basic, t1 } = await secretClient("client_secret_basic");
+    const refresh = (t: string) => tokenRequest(f, { grant_type: "refresh_token", refresh_token: t }, basic("\t"));
+    expect((await refresh(t1)).status).toBe(200);
+    expect((await refresh(t1)).status).toBe(200);
+    expect((await refresh(t1)).status).toBe(400);
+    expect(await ends(t1)).toEqual(["revoked"]);
   });
 });

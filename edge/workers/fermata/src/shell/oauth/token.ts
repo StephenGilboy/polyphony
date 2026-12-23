@@ -12,6 +12,7 @@ import { writeEnd } from "./ends.ts";
 import { type FermataLog, logFermata, logOAuthError } from "./log.ts";
 import { tryAgain } from "./respond.ts";
 import { buildServer, type Env } from "./server.ts";
+import { clientOf } from "./token_client.ts";
 
 type KvLike = { get(key: string, opts: { type: "json" }): Promise<unknown> };
 
@@ -57,20 +58,6 @@ function form(request: Request, text: string | null): URLSearchParams | null {
 }
 
 const TOO_LARGE = '{"error":"invalid_request","error_description":"The request is too large."}';
-
-/** The client a token request names: Basic auth's user, else the form's client_id. */
-function clientOf(request: Request, body: URLSearchParams): string | null {
-  const auth = request.headers.get("authorization");
-  if (auth !== null && /^Basic /i.test(auth)) {
-    try {
-      const user = atob(auth.slice(6)).split(":")[0];
-      return user === undefined ? null : decodeURIComponent(user);
-    } catch {
-      return null;
-    }
-  }
-  return body.get("client_id");
-}
 
 async function sha256hex(s: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
@@ -179,15 +166,23 @@ async function endReused(log: FermataLog, db: D1Database, revoke: (grantId: stri
 
 export async function token(request: Request, env: Env, ctx: ExecutionContext, f: Fermata): Promise<Response> {
   const reasons: string[] = [];
-  const server = buildServer(f, (e) => {
-    reasons.push(e.internal?.reason);
-    logOAuthError(f.log, e);
-  });
+  const db = env["DB"] as D1Database;
+  // What this refresh replaces, once the Grant's record has said so. The library asks for it to be recorded when it
+  // has checked the client and the token and is about to rotate: a request it refuses spends nothing, and a token
+  // whose place in the record isn't known rotates nothing.
+  let replaced: { readonly grantId: string; readonly retired: Retired } | null = null;
+  const server = buildServer(
+    f,
+    (e) => {
+      reasons.push(e.internal?.reason);
+      logOAuthError(f.log, e);
+    },
+    async () => replaced !== null && (await retire(f.log, db, replaced.grantId, replaced.retired.first)),
+  );
   if (server === null) return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const text = await boundedText(request);
   if (text === "too_large") return new Response(TOO_LARGE, { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const body = form(request, text);
-  const db = env["DB"] as D1Database;
   const grantType = body?.get("grant_type") ?? null;
   const revocation = body !== null && grantType === null && body.get("token") !== null;
   const proof = revocation && body !== null ? await revocationProof(env, body, clientOf(request, body)) : false;
@@ -200,14 +195,12 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   }
   const clientId = refreshToken !== null && body !== null ? clientOf(request, body) : null;
   const revokeGrant = (grantId: string, subjectId: string) => server.getOAuthApi(env).revokeGrant(grantId, subjectId);
-  let retired: Retired | null = null;
   if (refreshToken !== null) {
     const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId, before });
     if (refused !== null) return refused;
-    // Only the Grant's own client retires anything: another's request, which the library refuses, spends no token.
-    if (refreshNamed !== null && before !== null && clientId !== null && before.clientId === clientId) {
-      retired = retiredByRefresh(before.ids, await sha256hex(refreshToken));
-      if (retired !== null && !(await retire(f.log, db, refreshNamed.grantId, retired.first))) return tryAgain();
+    if (refreshNamed !== null && before !== null) {
+      const retired = retiredByRefresh(before.ids, await sha256hex(refreshToken));
+      if (retired !== null) replaced = { grantId: refreshNamed.grantId, retired };
     }
   }
 
@@ -236,7 +229,7 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   if (refreshToken !== null) {
     if (response.status !== 200) await afterRefused(f.log, db, revokeGrant, { refreshToken, clientId, before, reasons });
     // New tokens go out only once what they replace is recorded as spent.
-    else if (refreshNamed === null || retired === null || !(await retire(f.log, db, refreshNamed.grantId, retired.last))) return tryAgain();
+    else if (replaced === null || !(await retire(f.log, db, replaced.grantId, replaced.retired.last))) return tryAgain();
   }
   if (revocation && proof && response.status === 200) {
     const named = grantNamed(body?.get("token"));
