@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 
 use counterpoint::{OwnerSubject, Subject};
 use proptest::prelude::*;
-use repertoire_core::limits::{MAX_SEARCH_CHARS, MAX_SEARCH_WORDS};
+use repertoire_core::limits::{MAX_CLOSE_WORDS, MAX_SEARCH_CHARS};
 use repertoire_core::{
-    Audience, Date, FlagInput, GroupId, LIBRARY_FRAMING, LessonId, NetInput, Record, RecordState,
+    Audience, Date, FlagInput, GroupId, LIBRARY_FRAMING, LessonId, LessonSearch, NetInput, Record, RecordState,
     RepertoireConfig, Rule, SearchAudiences, SearchTable, Viewer, WithdrawalReason, check_config,
     check_proposal, index_row, licence_line, publish, render_lessons, render_library, search_scope,
     search_words, viewer_for, withdraw,
@@ -133,38 +133,101 @@ mod words {
         e.rule
     }
 
+    fn found(text: &str) -> LessonSearch {
+        search_words(text).unwrap_or_else(|_| unreachable!("accepted"))
+    }
+
+    fn close(text: &str) -> Option<String> {
+        found(text).close.map(|m| m.as_str().to_owned())
+    }
+
     #[test]
     fn words_become_quoted_fts_strings_joined_by_spaces() {
-        let m = search_words("  gate  baseline ").unwrap_or_else(|_| unreachable!());
-        assert_eq!(m.as_str(), r#""gate" "baseline""#);
+        assert_eq!(
+            found("  gate  baseline ").every.as_str(),
+            r#""gate" "baseline""#
+        );
     }
 
     #[test]
     fn fts_operators_and_quotes_are_only_words() {
-        let m = search_words(r#"NEAR( title:x * "a OR b"#).unwrap_or_else(|_| unreachable!());
-        assert_eq!(m.as_str(), r#""NEAR(" "title:x" "*" """a" "OR" "b""#);
+        assert_eq!(
+            found(r#"NEAR( title:x * "a OR b"#).every.as_str(),
+            r#""NEAR(" "title:x" "*" """a" "OR" "b""#
+        );
     }
 
     #[test]
-    fn empty_too_long_too_many_and_control_characters_are_refused() {
+    fn empty_too_long_and_control_characters_are_refused() {
         assert_eq!(refused("   "), Rule::Empty);
         assert_eq!(refused(&"a".repeat(MAX_SEARCH_CHARS + 1)), Rule::TooLong);
-        assert_eq!(
-            refused(&["w"; MAX_SEARCH_WORDS + 1].join(" ")),
-            Rule::TooMany
-        );
         assert_eq!(refused("gate\tbaseline"), Rule::RefusedCharacter);
         assert_eq!(refused("gate\u{202e}"), Rule::RefusedCharacter);
+    }
+
+    #[test]
+    fn a_close_match_needs_two_of_the_telling_words() {
+        assert_eq!(
+            close("What about the gate, a queue and Merging?").as_deref(),
+            Some(r#"("gate" AND "queu"*) OR ("gate" AND "merg"*) OR ("queu"* AND "merg"*)"#)
+        );
+    }
+
+    #[test]
+    fn one_telling_word_is_enough_when_it_is_the_only_one() {
+        assert_eq!(close("what about deploying?").as_deref(), Some(r#""deploy"*"#));
+    }
+
+    #[test]
+    fn a_short_word_is_matched_whole_so_adds_never_finds_address() {
+        assert_eq!(close("adds").as_deref(), Some(r#""adds""#));
+    }
+
+    #[test]
+    fn forms_of_one_word_count_once() {
+        assert_eq!(close("deploy deploys DEPLOYED").as_deref(), Some(r#""deploy"*"#));
+    }
+
+    #[test]
+    fn common_words_alone_have_no_close_match() {
+        for text in ["what has been learned about this", "* !!", "a b c"] {
+            assert_eq!(close(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_long_question_is_searched_by_its_first_telling_words() {
+        let words: Vec<String> = (0..MAX_CLOSE_WORDS + 2).map(|n| format!("word{n}x")).collect();
+        let m = close(&words.join(" ")).unwrap_or_default();
+        let has = |n: usize| m.contains(&format!("\"word{n}x\""));
+        assert!((0..MAX_CLOSE_WORDS).all(has), "{m}");
+        assert!(!has(MAX_CLOSE_WORDS) && !has(MAX_CLOSE_WORDS + 1), "{m}");
     }
 
     proptest! {
         #[test]
         fn any_accepted_text_gives_only_quoted_words(text in "\\PC{0,120}") {
             if let Ok(m) = search_words(&text) {
-                for word in split_quoted(m.as_str()) {
+                for word in split_quoted(m.every.as_str()) {
                     prop_assert!(word.starts_with('"') && word.ends_with('"') && word.len() >= 3);
                     let inner = &word[1..word.len() - 1];
                     prop_assert!(!inner.replace("\"\"", "").contains('"'));
+                }
+            }
+        }
+
+        /// Only letters and digits are ever inside the quotes, and only the
+        /// core's own syntax is outside them.
+        #[test]
+        fn a_close_match_is_letters_and_digits_in_the_cores_own_syntax(
+            text in "(\\PC{0,30}|[a-zA-Z\"*():^ ]{0,60}|(NEAR|AND|OR|gate|deploys| ){0,12})"
+        ) {
+            let m = search_words(&text).ok().and_then(|m| m.close);
+            for (i, part) in m.iter().flat_map(|m| m.as_str().split('"').enumerate()) {
+                if i % 2 == 1 {
+                    prop_assert!(!part.is_empty() && part.chars().all(char::is_alphanumeric));
+                } else {
+                    prop_assert!(["", "*", "(", " AND ", "* AND ", ") OR (", "*) OR (", ")", "*)"].contains(&part), "{part}");
                 }
             }
         }

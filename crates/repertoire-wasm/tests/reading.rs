@@ -655,7 +655,11 @@ mod library {
     fn given_search_words_then_they_come_back_quoted() {
         assert_eq!(
             value(&search_words("gate NEAR(")),
-            json!({"match": "\"gate\" \"NEAR(\""})
+            json!({"match": "\"gate\" \"NEAR(\"", "close": "(\"gate\" AND \"near\")"})
+        );
+        assert_eq!(
+            value(&search_words("what about this")),
+            json!({"match": "\"what\" \"about\" \"this\"", "close": null})
         );
         let e = error(&search_words("  "));
         assert_eq!(e["type"], "Refused");

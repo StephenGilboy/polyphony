@@ -2,8 +2,9 @@
 // D1 full-text search, Themes filtering before the page is cut, and the
 // empty Library. Lessons are made through the binding and stored with
 // storeRecord.
+import { CONTRACT_VERSION } from "@polyphony/counterpoint";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_SEARCH } from "../src/domain/manifest.ts";
+import { TOOL_SEARCH, repertoireManifest } from "../src/domain/manifest.ts";
 import { OWNER, body, call, callLogged, lesson, reset, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
@@ -94,8 +95,49 @@ describe("repertoire.search", () => {
   });
 
   it("refuses empty, over-long or extra arguments as invalid_arguments", async () => {
-    for (const args of [{}, { words: "" }, { words: "   " }, { words: 1 }, { words: "x".repeat(101) }, { words: "one two three four five six seven eight nine" }, { words: "x", themes: [] }, { words: "x", themes: "ci" }, { words: "x", extra: 1 }])
+    for (const args of [{}, { words: "" }, { words: "   " }, { words: 1 }, { words: "x".repeat(101) }, { words: "x", themes: [] }, { words: "x", themes: "ci" }, { words: "x", extra: 1 }])
       expect(await call(TOOL_SEARCH, args), JSON.stringify(args)).toEqual(INVALID);
+  });
+
+  // The question production's chat was asked, and a Lesson that answers it.
+  const QUESTION = "What has Stephen learned about signing in again after a server adds a permission?";
+  const SIGN_IN = { audience: "public", title: "A new permission means signing in again", learned: "When a server adds a permission, tell people first." } as const;
+
+  it.each([QUESTION, "signing in again after server added permission", "login again, permissions", "sign in permission"])("given no Lesson with every word of %s, then the closest Lesson is found (FU-894)", async (words) => {
+    const l = await lesson({ n: 1, ...SIGN_IN });
+    await lesson({ n: 2, audience: "public", title: "Pin what you download" });
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words })))).toEqual([l.id]);
+  });
+
+  it("given a Lesson with every word, then Lessons that are only close are left out (FU-894)", async () => {
+    const every = await lesson({ n: 1, audience: "public", title: "Merge queue speed limits" });
+    const close = await lesson({ n: 2, audience: "public", title: "Merge queue notes" });
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words: "merge queue speed" })))).toEqual([every.id]);
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words: "merge queue colour" }))).sort()).toEqual([every.id, close.id].sort());
+  });
+
+  it("given close Lessons, then the best match comes first, at most 8 of them (FU-894)", async () => {
+    for (let n = 1; n <= 9; n++) await lesson({ n, audience: "public", title: `Merge queue note ${n}` });
+    const best = await lesson({ n: 10, audience: "public", title: "Merge queue speed" });
+    const page = body<Page>(await call(TOOL_SEARCH, { words: "merge queue speed colour" }));
+    expect(page.found).toHaveLength(8);
+    expect(ids(page)[0]).toBe(best.id);
+  });
+
+  it.each(["What is the best recipe for chocolate cake?", "Who won the football match before the gate opened?", "What has Stephen learned about this?"])("given a question about something else (%s), then nothing is found, though a Lesson shares a word (FU-894)", async (words) => {
+    await lesson({ n: 1, audience: "public", title: "What a recipe gate learned about this", learned: "Measure before you cut." });
+    expect(body<Page>(await call(TOOL_SEARCH, { words })).found).toEqual([]);
+  });
+
+  it("given Themes, then close Lessons are filtered by them too (FU-894)", async () => {
+    const l = await lesson({ n: 1, ...SIGN_IN, themes: ["ci"] });
+    expect(ids(body<Page>(await call(TOOL_SEARCH, { words: QUESTION, themes: ["ci"] })))).toEqual([l.id]);
+    expect(body<Page>(await call(TOOL_SEARCH, { words: QUESTION, themes: ["testing"] })).found).toEqual([]);
+  });
+
+  it("tells the caller that a Lesson may be only close (FU-894)", () => {
+    const tool = repertoireManifest(CONTRACT_VERSION).tools.find((t) => t.name === TOOL_SEARCH);
+    expect(JSON.stringify(tool?.input_schema)).toMatch(/when no Lesson has them all, the closest[^"]*may be about something else/);
   });
 
   it("logs the Lessons answered and the Records given to the core, never the words", async () => {

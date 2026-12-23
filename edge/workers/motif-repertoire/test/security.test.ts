@@ -222,6 +222,26 @@ describe("security: search Audiences and oracles (B24, drift 3)", () => {
     expect(await search("alpha beta", VISITOR)).toBe(await search("alpha beta", CHAT));
   });
 
+  it("given hidden Lessons with every word, or closer than the visible ones, when the chat or a Visitor searches, then the close matches are byte for byte what they were without them (FU-894)", async () => {
+    const words = "closeprobe ranking sideways";
+    const empty = await search(words);
+    const hide = async (from: number) => {
+      for (let n = from; n < from + 10; n++) await lesson({ n, audience: n % 2 === 0 ? "owner" : "group:G-0000000007", title: "Closeprobe ranking sideways", learned: "Closeprobe ranking sideways." });
+      for (let n = from + 10; n < from + 20; n++) await lesson({ n, audience: "person:G-0000000008", title: "Closeprobe ranking" });
+    };
+    await hide(1);
+    for (const who of [CHAT, VISITOR]) expect(await search(words, who)).toBe(empty);
+    for (let n = 100; n < 110; n++) await lesson({ n, audience: "public", title: `Closeprobe ranking ${n}`, learned: n % 3 === 0 ? "Ranking ranking." : "Plain words." });
+    const before = { chat: await search(words, CHAT), visitor: await search(words, VISITOR), themed: await search(words, VISITOR, ["ci"]) };
+    expect(foundIds(before.chat)).toHaveLength(8);
+    await hide(30);
+    expect(await search(words, CHAT)).toBe(before.chat);
+    expect(await search(words, VISITOR)).toBe(before.visitor);
+    expect(await search(words, VISITOR, ["ci"])).toBe(before.themed);
+    // The Owner sees every Audience, so finds the ones with every word.
+    expect(foundIds(await search(words, OWNER)).every((id) => !foundIds(before.chat).includes(id))).toBe(true);
+  });
+
   it("given a stale public full-text row for an owner Lesson (a narrowing missed), then it never takes a slot, so the page stays full and the same", async () => {
     for (let n = 100; n < 110; n++) await lesson({ n, audience: "public", title: `Stale probe ${n}` });
     const before = await search("stale", CHAT);
@@ -248,6 +268,17 @@ describe("security: search words are words, never query syntax", () => {
       expect(r.kind, words).toBe("ok");
       expect(foundIds(textOf(r)).every((id) => id === both.id)).toBe(true);
       expect(foundIds(await search("gate"))).toEqual([both.id]);
+    },
+  );
+
+  it.each(['NEAR(gate deploy) zebra', 'title:gate deploy* zebra', '"gate" AND NOT "deploy" zebra', "gate') OR (deploy; -- zebra", '{text id}: gate ^deploy zebra', 'gate" OR "deploy" OR "zebra'])(
+    "given %s, which no Lesson has whole, then the close search reads it as plain words too (FU-894)",
+    async (words) => {
+      const both = await lesson({ n: 1, audience: "public", title: "Gate deploy" });
+      await lesson({ n: 2, audience: "public", title: "Only the gate" });
+      const r = await call(TOOL_SEARCH, { words });
+      expect(r.kind, words).toBe("ok");
+      expect(foundIds(textOf(r)), words).toEqual([both.id]);
     },
   );
 
