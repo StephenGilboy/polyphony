@@ -91,4 +91,4 @@ The Owner opens one page, reads each proposed Lesson in full, decides, and confi
 - Accessibility automation is paused (D-354, FU-724). The page is plain HTML with labels, headings and focus order from the start.
 
 ## Out of scope
-Making a published Lesson private or withdrawing it (the Tools do). The plug-in Motif page. Opening the Shelf Tools on production (REP-0004).
+Making a published Lesson private or withdrawing it (the Tools do). The plug-in Motif page. Opening the Shelf Tools on production (REP-0019, in #536).
