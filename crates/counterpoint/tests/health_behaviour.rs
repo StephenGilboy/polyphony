@@ -474,17 +474,17 @@ mod acceptance {
     }
 
     // Given a probe whose manifest is malformed, names another Motif or has
-    // an incompatible Contract version, then it counts as a failed probe
-    // with that reason.
+    // an incompatible Contract version, or one below the floor inside the
+    // class (CTR-0011, D-409), then it counts as a failed probe with that
+    // reason.
     #[test]
     fn given_probe_answers_when_judged_then_each_refusal_has_its_reason_code() {
         let p = policy();
         let echo_id = motif("echo");
-        let incompatible = manifest_at(
-            "echo",
-            ContractVersion::try_from("999.0.0").unwrap(),
-            &[("echo.say", "echo:read")],
-        );
+        let at = |contract: &str| {
+            let contract = ContractVersion::try_from(contract).unwrap();
+            manifest_at("echo", contract, &[("echo.say", "echo:read")])
+        };
         let too_large = format!(
             "{{\"pad\":\"{}\"}}",
             "x".repeat(counterpoint::MAX_MANIFEST_BYTES)
@@ -521,8 +521,19 @@ mod acceptance {
                 ProbeOutcome::Refused(Reason::ManifestWrongMotif),
             ),
             (
-                answered(&incompatible, 10),
+                answered(&at("999.0.0"), 10),
                 ProbeOutcome::Refused(Reason::IncompatibleContract),
+            ),
+            (
+                answered(&at("0.2.1"), 10),
+                ProbeOutcome::Refused(Reason::IncompatibleContract),
+            ),
+            (
+                answered(&at("0.2.2"), 10),
+                ProbeOutcome::Accepted {
+                    digest: digest_of(&at("0.2.2")),
+                    latency_ms: 10,
+                },
             ),
         ];
         for (answer, want) in cases {

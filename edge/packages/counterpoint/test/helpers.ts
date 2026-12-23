@@ -5,12 +5,13 @@ import {
   type CallTexts,
   type ReceivedCall,
   type Result,
+  type ScopeClaims,
   type Signer,
   type VerifyingKeys,
   createVerifyingKeys,
   importSigningKey,
 } from "@polyphony/counterpoint";
-import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, type TestKey, bytesOfHex } from "@polyphony/testkit/claims";
+import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, type TestClaims, type TestKey, bytesOfHex, testClaims } from "@polyphony/testkit/claims";
 
 export function value<T>(r: Result<T>): T {
   if (!r.ok) throw new Error(`expected ok, got ${JSON.stringify(r.error)}`);
@@ -32,6 +33,14 @@ export async function testKeys(): Promise<VerifyingKeys> {
 
 export async function signer(key: TestKey, keys: VerifyingKeys): Promise<Signer> {
   return value(await importSigningKey(key.jwk, key.kid, keys));
+}
+
+/** The digest of NO_TEXTS, worked out outside Counterpoint. */
+const NO_TEXTS_DIGEST = "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85";
+
+/** The testkit's claims, for a call to `tool` (default echo.say) with NO_TEXTS. */
+export function callClaims(overrides: Partial<TestClaims> = {}, tool = "echo.say"): ScopeClaims {
+  return { ...testClaims(overrides), call: { sha256: NO_TEXTS_DIGEST, tool } };
 }
 
 export function manifestJson(motif: string, tools: [name: string, scope: string][], contract = CONTRACT_VERSION): string {

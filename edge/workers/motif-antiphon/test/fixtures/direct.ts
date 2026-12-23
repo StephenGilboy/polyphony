@@ -45,5 +45,6 @@ export function envWith(b: Bindings = {}): Env {
 /** Calls `tool` in-process with fresh antiphon:send claims (or `claims`) under `e`. */
 export async function direct(e: Env, tool: string, args: unknown, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
   const text = typeof args === "string" ? args : JSON.stringify(args);
-  return result(await handleCall(antiphonDomain, e, await sign(antiphonClaims(claims)), received(tool, text)));
+  const sent = received(tool, text);
+  return result(await handleCall(antiphonDomain, e, await sign(antiphonClaims(claims), sent), sent));
 }

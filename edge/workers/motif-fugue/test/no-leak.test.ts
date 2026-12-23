@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { parseArgs } from "../src/domain/args.ts";
 import { MOTIF, fugueManifest } from "../src/domain/manifest.ts";
 import { type Env, handleCall } from "../src/shell/motif.ts";
-import { base, fugueWith, reset, signedClaims } from "./fixtures/world.ts";
-import { received } from "./helpers.ts";
+import { base, fugueClaims, fugueWith, reset, signedClaims } from "./fixtures/world.ts";
+import { callAs, received } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -32,12 +32,13 @@ const leaks = (text: string | undefined): string[] => [EMAIL, TOKEN, "example.te
 
 describe("security: a request carrying an email and a token", () => {
   it("logs neither, whatever argument or Tool name carries them", async () => {
-    const signed = await signedClaims();
     const m = fugueWith();
+    // An address can't be a Tool name, so no claims name it: it is sent with claims for another Tool.
+    const other = await signedClaims("fugue.latest", "{}");
     const lines = await everyLine(async () => {
-      await m.call(signed, "fugue.search", JSON.stringify({ words: `${EMAIL} ${TOKEN}` }));
-      await m.call(signed, "fugue.read", JSON.stringify({ slug: TOKEN }));
-      await m.call(signed, `${EMAIL}.${TOKEN}`, "{}");
+      await callAs(m, fugueClaims(), "fugue.search", JSON.stringify({ words: `${EMAIL} ${TOKEN}` }));
+      await callAs(m, fugueClaims(), "fugue.read", JSON.stringify({ slug: TOKEN }));
+      await m.call(other, `${EMAIL}.${TOKEN}`, "{}");
       await m.call(TOKEN, "fugue.latest", "{}");
     });
     expect(lines).toHaveLength(4);
@@ -47,7 +48,7 @@ describe("security: a request carrying an email and a token", () => {
   it("when a Tool throws with them in its message, logs outcome error and only the error's class", async () => {
     const env = { ...base, POLYPHONY_ENVIRONMENT: "staging" } as unknown as Env;
     const runTool = (): Promise<never> => Promise.reject(new RangeError(`${EMAIL} ${TOKEN}`));
-    const signed = await signedClaims();
+    const signed = await signedClaims("fugue.latest", "{}");
     const lines = await everyLine(() => handleCall({ motif: MOTIF, manifest: fugueManifest, parseArgs, runTool }, env, signed, received("fugue.latest", "{}")));
     expect(lines).toHaveLength(1);
     expect(lines[0]?.stream).toBe("error");

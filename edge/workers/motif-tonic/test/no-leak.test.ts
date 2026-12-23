@@ -2,7 +2,8 @@
 // failure whose message holds them, leave neither in any log line
 // (console.log and console.error captured).
 import { beforeEach, describe, expect, it } from "vitest";
-import { publish, reset, sampleDoc, signedClaims, tonicWith } from "./fixtures/world.ts";
+import { publish, reset, sampleDoc, signedFor, tonicClaims, tonicWith } from "./fixtures/world.ts";
+import { callAs } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -29,12 +30,13 @@ const leaks = (text: string | undefined): string[] => [EMAIL, TOKEN, "example.te
 describe("security: a request carrying an email and a token", () => {
   it("logs neither, whatever argument or Tool name carries them", async () => {
     await publish(sampleDoc());
-    const signed = await signedClaims();
     const m = tonicWith();
+    // An address can't be a Tool name, so no claims name it: it is sent with claims for another Tool.
+    const other = await signedFor(tonicClaims(), "tonic.profile", "{}");
     const lines = await everyLine(async () => {
-      await m.call(signed, "tonic.search", JSON.stringify({ query: `${EMAIL} ${TOKEN}` }));
-      await m.call(signed, "tonic.skills", JSON.stringify({ area: TOKEN }));
-      await m.call(signed, `${EMAIL}.${TOKEN}`, "{}");
+      await callAs(m, tonicClaims(), "tonic.search", JSON.stringify({ query: `${EMAIL} ${TOKEN}` }));
+      await callAs(m, tonicClaims(), "tonic.skills", JSON.stringify({ area: TOKEN }));
+      await m.call(other, `${EMAIL}.${TOKEN}`, "{}");
       await m.call(TOKEN, "tonic.search", "{}");
     });
     expect(lines).toHaveLength(4);
@@ -43,9 +45,8 @@ describe("security: a request carrying an email and a token", () => {
 
   it("when the store throws with them in its message, logs outcome error and only the error's class", async () => {
     await publish(sampleDoc());
-    const signed = await signedClaims();
     const m = tonicWith({}, { index: () => { throw new SyntaxError(`${EMAIL} ${TOKEN}`); } });
-    const lines = await everyLine(() => m.call(signed, "tonic.search", JSON.stringify({ query: "Rust" })));
+    const lines = await everyLine(() => callAs(m, tonicClaims(), "tonic.search", JSON.stringify({ query: "Rust" })));
     expect(lines).toHaveLength(1);
     expect(lines[0]?.stream).toBe("error");
     expect(JSON.parse(lines[0]?.text ?? "")).toMatchObject({ outcome: "error", error: "SyntaxError", reason: "exception", motif: "tonic" });

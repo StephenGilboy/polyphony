@@ -2,7 +2,7 @@
 // template carries this file unchanged). Claims are signed with the
 // testkit's keys through @polyphony/counterpoint, as Cadence signs them.
 import { type ReceivedCall, type Signer, createVerifyingKeys, importSigningKey, signClaims } from "@polyphony/counterpoint";
-import { TEST_ISSUER, TEST_KEY, type TestClaims, type TestKey, bytesOfHex, namedCall, testClaims } from "@polyphony/testkit/claims";
+import { TEST_ISSUER, TEST_KEY, type TestCallTexts, type TestClaims, type TestKey, bytesOfHex, namedCall, testClaims } from "@polyphony/testkit/claims";
 import { exports } from "cloudflare:workers";
 
 /** A Motif as Cadence sees it over a service binding; arguments typed loosely, as RPC lets any caller send them. */
@@ -36,9 +36,15 @@ async function signerFor(key: TestKey, kid: string): Promise<Signer> {
   return signer.value;
 }
 
-/** Signs `claims` with `key`, labelled with `kid` (default the key's own). */
-export async function sign(claims: TestClaims, key: TestKey = TEST_KEY, kid: string = key.kid): Promise<string> {
-  const signed = await signClaims(claims, await signerFor(key, kid));
+/**
+ * Signs `claims` for `call` alone (D-409) with `key`, labelled with `kid`
+ * (default the key's own). Every signature here is for a call, so a test that
+ * expects a refusal must sign for the call it sends: else the Motif refuses it
+ * as another call, and the test passes for the wrong reason.
+ */
+export async function sign(claims: TestClaims, call: ReceivedCall, key: TestKey = TEST_KEY, kid: string = key.kid): Promise<string> {
+  const named = await namedCall(call.tool as string, call as unknown as TestCallTexts);
+  const signed = await signClaims({ ...claims, call: named }, await signerFor(key, kid));
   if (!signed.ok) throw new Error(`signing refused: ${signed.error.type}`);
   return signed.value;
 }
@@ -46,6 +52,11 @@ export async function sign(claims: TestClaims, key: TestKey = TEST_KEY, kid: str
 /** A call as `handleCall` takes it; a text left out is absent. */
 export function received(tool: unknown, argsJson: unknown, metaJson?: unknown, requestState?: unknown, inputResponsesJson?: unknown): ReceivedCall {
   return { tool, argsJson, metaJson, requestState, inputResponsesJson };
+}
+
+/** Calls `tool` with `argsJson` alone through `motif`, with `claims` signed for exactly that call; the Tool result. */
+export async function callAs(motif: { call(signed: string, tool: string, argsJson: string): Promise<string> }, claims: TestClaims, tool: string, argsJson: string): Promise<Result> {
+  return result(await motif.call(await sign(claims, received(tool, argsJson)), tool, argsJson));
 }
 
 /** Each of a call's values, as text (CTR-0011). */
@@ -63,7 +74,7 @@ export async function send(motif: MotifRpc, signed: string, call: ReceivedCall):
  * against one of its own Tools (`one-call.test.ts`).
  */
 export async function oneCall(call: FullCall, otherTool: string, claims: TestClaims): Promise<{ signed: string; others: [string, ReceivedCall][] }> {
-  const signed = await sign({ ...claims, call: await namedCall(call.tool, call) });
+  const signed = await sign(claims, call);
   return {
     signed,
     others: [

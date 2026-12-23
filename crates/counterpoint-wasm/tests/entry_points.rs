@@ -26,6 +26,8 @@ mod entry_points {
     const ISSUER: &str = "https://cadence.example.test/mcp";
     const SUBJECT: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     const NOW: f64 = 1_765_000_000.0;
+    /// The digest of a call's texts when its arguments are `{}` alone.
+    const DIGEST: &str = "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85";
     /// RFC 8032 section 7.1, TEST 1: a published vector, never a real key.
     const SEED: [u8; 32] = [
         0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
@@ -81,8 +83,9 @@ mod entry_points {
 
     fn claims(audience: &str, scopes: &[&str], issued_at: f64, expires_at: f64) -> String {
         json!({
-            "issuer": ISSUER, "audience": audience, "subject": SUBJECT, "grant": "grant-1",
-            "scopes": scopes, "issued_at": issued_at as u64, "expires_at": expires_at as u64,
+            "issuer": ISSUER, "audience": audience,
+            "call": {"sha256": DIGEST, "tool": format!("{audience}.say")},
+            "subject": SUBJECT, "grant": "grant-1", "scopes": scopes, "issued_at": issued_at as u64, "expires_at": expires_at as u64,
             "request": "req-1",
         })
         .to_string()
@@ -299,14 +302,34 @@ mod entry_points {
             "test-1",
             &claims("echo", &["echo:read"], NOW, NOW + 30.0),
         );
+        let received = || Some(DIGEST.to_owned());
         assert_eq!(
-            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", None)),
+            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", received())),
             Value::Null
         );
+        // The claims are for that call alone (D-409).
+        for (tool, texts) in [("echo.say", None), ("echo.write", received())] {
+            assert_eq!(
+                err(&keys.authorize(&read_only, "echo", NOW, &manifest, tool, texts)),
+                json!({"type": "WrongCall"})
+            );
+        }
         // D-196: echo:write is not Public, so the answer is UnknownTool,
         // as for a Tool the manifest doesn't list.
+        let read_for_write = signed_by(
+            &SEED,
+            "test-1",
+            &claims("echo", &["echo:read"], NOW, NOW + 30.0).replace("echo.say", "echo.write"),
+        );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write", None)),
+            err(&keys.authorize(
+                &read_for_write,
+                "echo",
+                NOW,
+                &manifest,
+                "echo.write",
+                received()
+            )),
             json!({"type": "UnknownTool", "detail": "echo.write"})
         );
         let fugue = Manifest::new(&manifest_json(
@@ -319,24 +342,31 @@ mod entry_points {
         let fugue_read = signed_by(
             &SEED,
             "test-1",
-            &claims("fugue", &["fugue:read"], NOW, NOW + 30.0),
+            &claims("fugue", &["fugue:read"], NOW, NOW + 30.0).replace("fugue.say", "fugue.reply"),
         );
         assert_eq!(
-            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", None)),
+            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", received())),
             json!({"type": "ScopeNotGranted", "detail": "fugue:respond"})
         );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", None)),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", received())),
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
         );
         // authorize re-runs every post-signature check with the time it is given.
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say", None)),
+            err_type(&keys.authorize(
+                &read_only,
+                "echo",
+                NOW + 30.0,
+                &manifest,
+                "echo.say",
+                received()
+            )),
             "Expired"
         );
         let bad = Manifest::new("{");
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", None)),
+            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", received())),
             "MalformedManifest"
         );
     }
@@ -717,7 +747,9 @@ mod entry_points {
      {
         let chat_claims = |scopes: &[&str]| {
             json!({
-                "issuer": ISSUER, "audience": "fugue", "subject": "chat", "grant": "grant-1",
+                "issuer": ISSUER, "audience": "fugue",
+                "call": {"sha256": DIGEST, "tool": "fugue.say"},
+                "subject": "chat", "grant": "grant-1",
                 "scopes": scopes, "issued_at": NOW as u64, "expires_at": NOW as u64 + 30,
                 "request": "req-1",
             })

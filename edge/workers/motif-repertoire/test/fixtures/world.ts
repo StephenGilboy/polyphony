@@ -9,7 +9,7 @@ import type { TestClaims } from "@polyphony/testkit/claims";
 import { env } from "cloudflare:workers";
 import { repertoireManifest } from "../../src/domain/manifest.ts";
 import { type D1Database, RepertoireStore } from "../../src/shell/storage.ts";
-import { type MotifRpc, binding, claimsNow, logsOf, result, sign } from "../helpers.ts";
+import { type MotifRpc, binding, callAs, claimsNow, logsOf, received, type result, sign } from "../helpers.ts";
 import { TEST_CONFIG, TEST_OWNER, TEST_VISITOR } from "./config.ts";
 
 export const DB = (env as unknown as { DB: D1Database }).DB;
@@ -38,7 +38,7 @@ export const motif: MotifRpc = binding("RepertoireMotif");
 /** Calls `tool` with fresh repertoire:read claims (a Visitor's, or `claims`) and `args` (a value, or text as given). */
 export async function call(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
   const text = typeof args === "string" ? args : JSON.stringify(args);
-  return result(await motif.call(await sign(repertoireClaims(claims)), tool, text));
+  return await callAs(motif, repertoireClaims(claims), tool, text);
 }
 
 /** The same call, with the log lines it wrote. */
@@ -221,8 +221,9 @@ export type AnyResult = ToolResult | { kind: "input_required"; request_state: st
 /** Calls a curation Tool as the Owner (or `claims`) with the call's extra input, over the real binding. */
 export async function curateWith(tool: string, args: unknown, extra: CallExtra, claims: Partial<TestClaims> = {}): Promise<AnyResult> {
   const rpc = motif as unknown as { call(...a: unknown[]): Promise<string> };
-  const signed = await sign(repertoireClaims(curateClaims(claims)));
-  return JSON.parse(await rpc.call(signed, tool, JSON.stringify(args), extra.meta ?? null, extra.requestState ?? null, extra.inputResponses ?? null)) as AnyResult;
+  const sent = received(tool, JSON.stringify(args), extra.meta ?? null, extra.requestState ?? null, extra.inputResponses ?? null);
+  const signed = await sign(repertoireClaims(curateClaims(claims)), sent);
+  return JSON.parse(await rpc.call(signed, sent.tool, sent.argsJson, sent.metaJson, sent.requestState, sent.inputResponsesJson)) as AnyResult;
 }
 
 /** The Approval requests stored now. */

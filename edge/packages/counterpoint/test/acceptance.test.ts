@@ -14,9 +14,9 @@ import {
   verifyClaims,
   visibleTools,
 } from "@polyphony/counterpoint";
-import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
+import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { NO_TEXTS, ECHO, errorOf, keyEntry, manifestJson, received, signer, testKeys, value } from "./helpers";
+import { NO_TEXTS, ECHO, callClaims, errorOf, keyEntry, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 const TONIC = manifestJson("tonic", [["tonic.ask", "tonic:read"]]);
 
@@ -138,7 +138,7 @@ describe("signing and verifying claims with Web Crypto", () => {
     expect(keys.kids()).toEqual(["test-1"]);
     // The caller's array changing afterwards changes nothing.
     entry.publicKey.fill(0);
-    const signed = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    const signed = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
     expect(value(await verifyClaims(signed, keys, "echo", TEST_NOW)).claims.audience).toBe("echo");
     const identity = new Uint8Array(32);
     identity[0] = 1;

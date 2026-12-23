@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONFIG, CONFIG_TEXT, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { body, callLogged, fugueClaims, fugueWith, motif, postText, reset } from "./fixtures/world.ts";
-import { REFUSED, sign } from "./helpers.ts";
+import { REFUSED, callAs } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -14,18 +14,17 @@ const OWNER_SCOPES = ["fugue:read", "fugue:read_private", "fugue:write"];
 describe("acceptance: the Owner is the OWNER_SUBJECT_ID var", () => {
   it("given the test env, then FUGUE_CONFIG names no owner.subject and the Owner's Tools answer OWNER_SUBJECT_ID's Subject", async () => {
     expect(Object.hasOwn(JSON.parse(CONFIG_TEXT).owner as object, "subject")).toBe(false);
-    const signed = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }));
-    const r = JSON.parse(await motif.call(signed, "fugue.drafts", "{}")) as Parameters<typeof body>[0];
+    const r = await callAs(motif, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }), "fugue.drafts", "{}");
     expect(body(r)).toEqual({ drafts: [] });
   });
 
   it("given another OWNER_SUBJECT_ID, then the old Owner is refused and the new one served", async () => {
     const other = `${"P".repeat(42)}A`;
     const m = fugueWith({ OWNER_SUBJECT_ID: other });
-    const old = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }));
-    expect(JSON.parse(await m.call(old, "fugue.drafts", "{}"))).toEqual(REFUSED);
-    const now = await sign(fugueClaims({ subject: other, scopes: OWNER_SCOPES }));
-    expect((JSON.parse(await m.call(now, "fugue.drafts", "{}")) as { kind: string }).kind).toBe("ok");
+    const old = fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES });
+    expect(await callAs(m, old, "fugue.drafts", "{}")).toEqual(REFUSED);
+    const now = fugueClaims({ subject: other, scopes: OWNER_SCOPES });
+    expect((await callAs(m, now, "fugue.drafts", "{}")).kind).toBe("ok");
   });
 });
 

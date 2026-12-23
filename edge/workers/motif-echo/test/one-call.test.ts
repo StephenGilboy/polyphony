@@ -14,7 +14,7 @@ describe("security: claims signed for one call", () => {
     const { signed } = await oneCall(call, "echo.hello", claimsNow());
     expect((await send(echo, signed, call)).kind).toBe("ok");
     const plain = received(call.tool, call.argsJson);
-    const alone = await sign({ ...claimsNow(), call: await namedCall(call.tool, { argsJson: call.argsJson }) });
+    const alone = await sign(claimsNow(), received(call.tool, call.argsJson));
     expect((await send(echo, alone, plain)).kind).toBe("ok");
     expect(await send(echo, alone, call)).toEqual(REFUSED);
   });
@@ -22,6 +22,13 @@ describe("security: claims signed for one call", () => {
   it("are refused with any one value changed, dropped or moved, with the fixed refusal", async () => {
     const { signed, others } = await oneCall(call, "echo.hello", claimsNow());
     for (const [what, other] of others) expect(await send(echo, signed, other), what).toEqual(REFUSED);
+  });
+
+  it("for a call to another Motif are refused as that, not only as the wrong call", async () => {
+    // Counterpoint signs none that name one Motif as audience and another's Tool, so these name that Motif's own.
+    const signed = await sign(claimsNow({ audience: "other", scopes: ["other:read"] }), { ...call, tool: "other.tool" });
+    const lines = await logsOf(async () => expect(await send(echo, signed, call)).toEqual(REFUSED));
+    expect(JSON.parse(lines[0] ?? "")).toMatchObject({ outcome: "refused", reason: "WrongAudience" });
   });
 
   it("leave neither the arguments nor the digest in the log when refused", async () => {

@@ -260,7 +260,8 @@ mod acceptance {
     }
 
     // accept_manifest refuses a manifest whose contract version is not
-    // compatible with CONTRACT_VERSION.
+    // compatible with CONTRACT_VERSION, or is below the floor inside that
+    // class (CTR-0011, D-409): its Motif can't read claims that name a call.
     #[test]
     fn given_a_manifest_whose_contract_is_not_compatible_when_accepted_then_incompatible_contract()
     {
@@ -268,7 +269,7 @@ mod acceptance {
             CONTRACT_VERSION.is_compatible_with(&version("0.2.0")),
             "the pinned cases assume 0.2.x"
         );
-        for theirs in ["0.1.0", "1.1.0", "0.0.1", "1.0.0"] {
+        for theirs in ["0.1.0", "1.1.0", "0.0.1", "1.0.0", "0.2.0", "0.2.1"] {
             let mut motifs = BoundMotifs::new();
             let m = manifest_at("echo", version(theirs), &[("echo.say", "echo:read")]);
             assert_eq!(
@@ -285,8 +286,9 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_manifest_in_the_same_compatibility_class_when_accepted_then_it_is_bound() {
-        for theirs in ["0.2.0", "0.2.9", "0.2.65535"] {
+    fn given_a_manifest_in_the_same_compatibility_class_from_the_floor_on_when_accepted_then_it_is_bound()
+     {
+        for theirs in ["0.2.2", "0.2.9", "0.2.65535"] {
             let mut motifs = BoundMotifs::new();
             let m = manifest_at("echo", version(theirs), &[("echo.say", "echo:read")]);
             assert_eq!(motifs.accept_manifest(motif("echo"), m), Ok(()), "{theirs}");
@@ -854,12 +856,11 @@ mod security {
             &[(key.id().clone(), key.verifying_key())],
         )
         .unwrap();
-        // A Motif from before 0.2.2, whose claims name no call, so the Scope
-        // alone refuses here (named_call.rs has the claims that do).
         let mut motifs = BoundMotifs::new();
         let tools = [("echo.say", "echo:read"), ("echo.shout", "echo:write")];
-        let old = manifest_at("echo", version("0.2.1"), &tools);
-        motifs.accept_manifest(motif("echo"), old).unwrap();
+        motifs
+            .accept_manifest(motif("echo"), manifest("echo", &tools))
+            .unwrap();
         let context = ctx(&["echo:read", "echo:write"]);
         let received = |name: &str| {
             let claims = motifs
@@ -869,20 +870,27 @@ mod security {
                 .unwrap();
             verify(&sign(&claims, &key), &keys, &motif("echo"), secs(NOW)).unwrap()
         };
+        let texts = NO_TEXTS.digest().unwrap();
+        let authorized = |spec, claims| authorize_call(spec, claims, Some(&texts));
         let (_, say) = motifs.route(&tool("echo.say")).unwrap();
         let (_, shout) = motifs.route(&tool("echo.shout")).unwrap();
 
         let for_the_read = received("echo.say");
-        assert_eq!(authorize_call(say, &for_the_read, None), Ok(()));
+        assert_eq!(authorized(say, &for_the_read), Ok(()));
+        // The Scope is the read's alone, and the call is another one.
         assert_eq!(
-            authorize_call(shout, &for_the_read, None),
-            Err(CounterpointError::UnknownTool(tool("echo.shout")))
+            for_the_read.claims().scopes().to_oauth_string(),
+            "echo:read"
+        );
+        assert_eq!(
+            authorized(shout, &for_the_read),
+            Err(CounterpointError::WrongCall)
         );
         // The same token's own call to the write Tool still works, and its
         // claims are no good for the read.
         let for_the_write = received("echo.shout");
-        assert_eq!(authorize_call(shout, &for_the_write, None), Ok(()));
-        assert!(authorize_call(say, &for_the_write, None).is_err());
+        assert_eq!(authorized(shout, &for_the_write), Ok(()));
+        assert!(authorized(say, &for_the_write).is_err());
     }
 
     /// Given a caller naming a Tool of an unbound Motif and one of a bound
@@ -1012,7 +1020,7 @@ mod properties {
                 prop::sample::select(&VERBS[..]),
                 0..4,
             ),
-            prop::sample::select(&["0.2.0", "0.2.7", "0.3.0", "1.0.0"][..]),
+            prop::sample::select(&["0.2.1", "0.2.2", "0.2.7", "0.3.0", "1.0.0"][..]),
         )
             .prop_map(|(m, tools, contract)| {
                 let specs = tools
@@ -1024,11 +1032,11 @@ mod properties {
     }
 
     /// A manifest its own Motif's binding always accepts, with a Tool at
-    /// least, from before and after claims could name their call.
+    /// least.
     fn any_bindable_manifest() -> impl Strategy<Value = ToolManifest> {
         (
             any_manifest().prop_filter("a Tool", |m| !m.tools().is_empty()),
-            prop::sample::select(&["0.2.0", "0.2.1", "0.2.2", "0.2.7"][..]),
+            prop::sample::select(&["0.2.2", "0.2.3", "0.2.7"][..]),
         )
             .prop_map(|(m, contract)| {
                 ToolManifest::new(m.motif().clone(), version(contract), m.tools().to_vec()).unwrap()
@@ -1081,7 +1089,7 @@ mod properties {
 
     proptest! {
         #[test]
-        fn an_allowed_call_always_gives_claims_with_the_one_scope_the_tool_requires_and_names_it_to_a_motif_that_reads_that(
+        fn an_allowed_call_always_gives_claims_that_name_it_with_the_one_scope_the_tool_requires(
             manifest in any_bindable_manifest(),
             attempts in any_attempts(),
             token in any_token(),
@@ -1089,7 +1097,6 @@ mod properties {
             now in 0..UnixSeconds::MAX.get() - 30,
         ) {
             let spec = pick.get(manifest.tools()).clone();
-            let reads_named = *manifest.contract() >= version("0.2.2");
             let own = (manifest.motif().clone(), manifest);
             let motifs = bind_all([vec![own], attempts].concat());
             let required: ScopeSet = [spec.required_scope().clone()].into_iter().collect();
@@ -1103,7 +1110,8 @@ mod properties {
             prop_assert_eq!(allowed.motif(), claims.audience());
             prop_assert_eq!(allowed.tool(), spec.name());
             prop_assert_eq!(allowed.expires_at(), claims.expires_at());
-            prop_assert_eq!(claims.call().map(|c| &c.tool), reads_named.then_some(spec.name()));
+            prop_assert_eq!(&claims.call().tool, spec.name());
+            prop_assert_eq!(&claims.call().sha256, &NO_TEXTS.digest().unwrap());
         }
 
         #[test]
@@ -1166,6 +1174,7 @@ mod properties {
                     Ok(()) => {
                         prop_assert_eq!(m.motif(), &binding);
                         prop_assert!(m.contract().is_compatible_with(&CONTRACT_VERSION));
+                        prop_assert!(*m.contract() >= version("0.2.2"));
                         prop_assert!(before.manifests().all(|b| b.motif() != &binding));
                         prop_assert_eq!(motifs.manifests().count(), before.manifests().count() + 1);
                         prop_assert!(motifs.manifests().any(|b| b == &m));

@@ -24,7 +24,7 @@ import searchFixture from "../../../../packages/tonic/test/fixtures/search-profi
 import fixture from "../../../../packages/tonic/test/fixtures/synthetic-profile.json" with { type: "json" };
 import { type Env, handleCall } from "../../src/shell/motif.ts";
 import type { StoreHooks } from "../../src/shell/profile-store.ts";
-import { type MotifRpc, binding, claimsNow, logsOf, received, sign } from "../helpers.ts";
+import { type MotifRpc, binding, callAs, claimsNow, logsOf, received, sign } from "../helpers.ts";
 import { PUBLISH_KEY, jwks } from "./config.ts";
 
 /** The test KV, as tests may use it (the Worker itself only reads). */
@@ -57,18 +57,19 @@ export function tonicClaims(over: Partial<TestClaims> = {}): TestClaims {
   return claimsNow({ audience: "tonic", scopes: ["tonic:read"], ...over });
 }
 
-export async function signedClaims(over: Partial<TestClaims> = {}): Promise<string> {
-  return sign(tonicClaims(over));
+/** Claims signed for `tool` with `args` alone; a string is what a caller sends in place of signed claims, as it is. */
+export async function signedFor(claims: TestClaims | string, tool: unknown, args: unknown): Promise<string> {
+  return typeof claims === "string" ? claims : sign(claims, received(tool, args));
 }
 
 /** Claims for Tonic on an Owner Grant: tonic:read and tonic:write (TON-0007). */
-export async function ownerClaims(over: Partial<TestClaims> = {}): Promise<string> {
-  return sign(tonicClaims({ scopes: ["tonic:read", "tonic:write"], ...over }));
+export function ownerClaims(over: Partial<TestClaims> = {}): TestClaims {
+  return tonicClaims({ scopes: ["tonic:read", "tonic:write"], ...over });
 }
 
 /** Calls `tool` with `args` through `m` on an Owner Grant; the ToolResult. */
-export async function ownerCall(m: Caller, tool: string, args: unknown = {}, signed?: string): Promise<ToolResult> {
-  return JSON.parse(await m.call(signed ?? (await ownerClaims()), tool, JSON.stringify(args))) as ToolResult;
+export async function ownerCall(m: Caller, tool: string, args: unknown = {}): Promise<ToolResult> {
+  return callAs(m, ownerClaims(), tool, JSON.stringify(args));
 }
 
 /** Tonic over a real service binding (one env object for the whole file: one store, one cache). */
@@ -100,7 +101,7 @@ type Caller = { call(s: unknown, t: unknown, a: unknown): Promise<string> };
 
 /** Calls `tool` with `args` through `m`, with valid claims; the ToolResult. */
 export async function call(m: Caller, tool: string, args: unknown = argsFor(tool)): Promise<ToolResult> {
-  return JSON.parse(await m.call(await signedClaims(), tool, JSON.stringify(args))) as ToolResult;
+  return callAs(m, tonicClaims(), tool, JSON.stringify(args));
 }
 
 /** The JSON answer inside an ok ToolResult. */
@@ -109,15 +110,15 @@ export function body<T = Record<string, unknown>>(r: ToolResult): T {
   return JSON.parse(r.content[0]?.text ?? "") as T;
 }
 
-/** Calls and gives the call's one log line, parsed. */
-export async function callLogged(m: Caller, tool: string, args: unknown = argsFor(tool), signed?: string) {
+/** Calls with `claims` signed for the call (or a string as it is) and gives the call's one log line, parsed. */
+export async function callLogged(m: Caller, tool: string, args: unknown = argsFor(tool), claims: TestClaims | string = tonicClaims()) {
   let r: ToolResult | undefined;
-  const claims = signed ?? (await signedClaims());
+  const signed = await signedFor(claims, tool, JSON.stringify(args));
   const lines = await logsOf(async () => {
-    r = JSON.parse(await m.call(claims, tool, JSON.stringify(args))) as ToolResult;
+    r = JSON.parse(await m.call(signed, tool, JSON.stringify(args))) as ToolResult;
   });
   if (lines.length !== 1) throw new Error(`expected one log line, got ${lines.length}`);
-  return { result: r as ToolResult, line: JSON.parse(lines[0] ?? "") as Record<string, unknown>, raw: lines[0] ?? "", signed: claims };
+  return { result: r as ToolResult, line: JSON.parse(lines[0] ?? "") as Record<string, unknown>, raw: lines[0] ?? "", signed };
 }
 
 // ------------------------------------------------------------- documents

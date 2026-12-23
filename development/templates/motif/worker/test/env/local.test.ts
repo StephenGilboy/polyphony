@@ -5,7 +5,7 @@
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { __motif__Manifest } from "../../src/domain/manifest.ts";
-import { binding, claimsNow, result, sign } from "../helpers.ts";
+import { binding, callAs, claimsNow } from "../helpers.ts";
 
 const motif = binding("__Motif__Motif");
 const manifest = __motif__Manifest(CONTRACT_VERSION);
@@ -14,7 +14,7 @@ const claims = () => claimsNow({ audience: manifest.motif, scopes: [first?.requi
 
 describe("given the Worker in local", () => {
   it("serves a call with valid claims", async () => {
-    const r = result(await motif.call(await sign(claims()), first?.name ?? "", "{}"));
+    const r = await callAs(motif, claims(), first?.name ?? "", "{}");
     expect(r.kind).toBe("ok");
   });
 });

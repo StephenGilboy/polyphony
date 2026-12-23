@@ -6,10 +6,10 @@
 // correctly. A wasm-bindgen change that breaks reset fails here, where the
 // FakeRaw test in runtime.test.ts can't see it.
 import { BoundMotifs, type HealthPolicy, type Result, authorizeCall, judgeProbe, parseManifest, registryApply, signClaims, verifyClaims } from "@polyphony/counterpoint";
-import { TEST_KEY, TEST_NOW, testClaims } from "@polyphony/testkit/claims";
+import { TEST_KEY, TEST_NOW } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import * as raw from "../wasm/counterpoint_wasm.js";
-import { ECHO, received, signer, testKeys, value } from "./helpers";
+import { ECHO, callClaims, received, signer, testKeys, value } from "./helpers";
 
 let internals = 0;
 
@@ -34,7 +34,7 @@ function answersOrInternal<T>(r: Result<T>, want: Result<T>): void {
 async function setUp() {
   const keys = await testKeys();
   const manifest = value(parseManifest(ECHO));
-  const signed = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+  const signed = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
   const verified = value(await verifyClaims(signed, keys, "echo", TEST_NOW));
   const bound = new BoundMotifs();
   value(bound.acceptManifest("MOTIF_ECHO", ECHO));
@@ -62,7 +62,7 @@ describe("security: a reset of the real WASM module", () => {
 
       // Later calls answer correctly through every object made before the reset.
       expect(value(authorizeCall(s.manifest, received("echo.say"), s.verified))).toBeNull();
-      expect(authorizeCall(s.manifest, received("echo.write"), s.verified)).toEqual({ ok: false, error: { type: "UnknownTool", detail: "echo.write" } });
+      expect(authorizeCall(s.manifest, received("echo.write"), s.verified)).toEqual({ ok: false, error: { type: "WrongCall" } });
       expect(value(await verifyClaims(s.signed, s.keys, "echo", TEST_NOW)).claims).toEqual(s.verified.claims);
       expect(value(s.bound.route("echo.say"))).toEqual(s.route);
       expect(value(s.bound.visibleTools("echo:read")).map((t) => t.name)).toEqual(["echo.say"]);
@@ -86,7 +86,7 @@ describe("security: a reset of the real WASM module", () => {
 
   it("never grants through a stale handle, even after repeated resets", async () => {
     const s = await setUp();
-    const refused = { ok: false, error: { type: "UnknownTool", detail: "echo.write" } } as const;
+    const refused = { ok: false, error: { type: "WrongCall" } } as const;
     for (let i = 0; i < 5; i++) {
       raw.__wbg_reset_state();
       answersOrInternal(authorizeCall(s.manifest, received("echo.write"), s.verified), refused);

@@ -21,9 +21,9 @@ import {
   subjectIdFromDigest,
   verifyClaims,
 } from "@polyphony/counterpoint";
-import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
+import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { NO_TEXTS, errorOf, manifestJson, received, signer, testKeys, value } from "./helpers";
+import { NO_TEXTS, callClaims, errorOf, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
@@ -128,7 +128,7 @@ describe("security: identity confusion", () => {
 describe("security: chat claims (code review round 1)", () => {
   it("refuses to sign claims whose Subject is chat and that hold a Scope beyond the Public scope set", async () => {
     const s = await signer(TEST_KEY, await testKeys());
-    const chat = (scopes: string[]) => ({ ...testClaims(), audience: "fugue", subject: "chat", scopes });
+    const chat = (scopes: string[]) => callClaims({ audience: "fugue", subject: "chat", scopes }, "fugue.ask");
     for (const extra of ["fugue:read_private", "fugue:write"]) {
       const r = await signClaims(chat(["fugue:read", extra].sort()), s);
       expect(r.ok).toBe(false);
@@ -143,8 +143,7 @@ describe("security: chat claims (code review round 1)", () => {
 describe("security: enumeration (D-196)", () => {
   it("answers a Tool behind a non-Public Scope as unknown, at Cadence and at the Motif", async () => {
     const bound = new BoundMotifs();
-    // From before Contract 0.2.2, so its claims name no call and the Scope alone answers at the Motif.
-    value(bound.acceptManifest("MOTIF_FUGUE", manifestJson("fugue", FUGUE_TOOLS, "0.2.1")));
+    value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
     const ctx = (token_scopes: string) => ({ issuer: TEST_ISSUER, subject: TEST_SUBJECT, grant: "grant-1", token_scopes, request: "req-1" });
     // The same answer as a Tool the manifest doesn't list, naming only the Tool asked for.
     expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.gone", TEST_NOW))).toEqual({ type: "UnknownTool", detail: "fugue.gone" });
@@ -153,11 +152,14 @@ describe("security: enumeration (D-196)", () => {
 
     const keys = await testKeys();
     const claims = value(claimsFor(value(bound.claimsForCall(ctx("fugue:read"), "fugue.ask", TEST_NOW)), NO_TEXTS));
-    const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
-    const verified = value(await verifyClaims(signed, keys, "fugue", TEST_NOW));
     const manifest = value(parseManifest(FUGUE));
-    expect(errorOf(authorizeCall(manifest, received("fugue.edit"), verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
-    expect(errorOf(authorizeCall(manifest, received("fugue.reply"), verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
+    // Claims for that very Tool, with a Scope that doesn't allow it: the Motif answers as Cadence did.
+    const asked = async (tool: string) => {
+      const signed = value(await signClaims({ ...claims, call: { ...claims.call, tool } }, await signer(TEST_KEY, keys)));
+      return errorOf(authorizeCall(manifest, received(tool), value(await verifyClaims(signed, keys, "fugue", TEST_NOW))));
+    };
+    expect(await asked("fugue.edit")).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
+    expect(await asked("fugue.reply")).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
   });
 });
 
