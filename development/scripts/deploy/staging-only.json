@@ -1,3 +1,3 @@
 {
-  "workers": ["backup", "mail-capture", "motif-echo"]
+  "workers": ["mail-capture", "motif-echo"]
 }

@@ -8,7 +8,7 @@ import type { Lifetimes, SiteConfig } from "../config.ts";
 import { siteFooter } from "../compose/spine.ts";
 import { STATUS_PAGE, grantsHref, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
 import { ACCENTS } from "../accents.ts";
-import { COMPONENTS, FACTS, REQUEST_LOG_DAYS, type Component, type CountsFrom, type RetentionRow } from "./facts.ts";
+import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, REQUEST_LOG_DAYS, type Component, type CountsFrom, type RetentionRow } from "./facts.ts";
 
 export interface PrivacyPage {
   readonly title: string;
@@ -128,6 +128,16 @@ export function privacySections(model: PrivacyPage): Section[] {
         // Forget me (FER-0010, FU-642): on the Grants page, once signed in there.
         ...(model.live.includes("fermata") && model.grantsHref !== null
           ? [para(t("To remove your data now, sign in to the "), { kind: "link", label: "Grants page", href: model.grantsHref }, t(" and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out."))]
+          : []),
+        // What Forget me can't reach at once (OPS-0005, D-398), wherever copies are made.
+        ...(model.live.includes("fermata") && model.live.includes("backup")
+          ? [
+              para(
+                t(
+                  `Sealed copies made before you pressed it still hold your address until they are deleted, up to ${COPY_DAYS} days later (${COPY_DAYS_MOST} at the most). If a copy is ever put back, everyone who has used Forget me since it was made is removed again. If this site ever lost everything at once, the record of those requests included, a request made since the last good copy may need making again.`,
+                ),
+              ),
+            ]
           : []),
       ],
     },

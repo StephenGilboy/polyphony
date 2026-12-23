@@ -21,7 +21,7 @@ export interface RetentionRow {
 export const NEVER_LISTED = ["mail-capture"] as const;
 
 /** The components the page can list: every Worker under edge/workers/ but NEVER_LISTED (a test keeps this true). */
-export const COMPONENTS = ["fermata", "cadence", "overture", "motif-echo", "motif-tonic", "motif-fugue", "motif-antiphon", "motif-repertoire"] as const;
+export const COMPONENTS = ["fermata", "cadence", "overture", "motif-echo", "motif-tonic", "motif-fugue", "motif-antiphon", "motif-repertoire", "backup"] as const;
 export type Component = (typeof COMPONENTS)[number];
 
 export interface ComponentFacts {
@@ -36,6 +36,12 @@ export interface ComponentFacts {
   readonly kept: readonly string[];
   readonly processors: string;
 }
+
+/** How long a sealed copy lasts (OPS-0005, D-396): the nightly run deletes it after the first, and the bucket's own rule by the second at the latest (infra/roots; a test holds them equal). */
+export const COPY_DAYS = 30;
+export const COPY_DAYS_MOST = 90;
+/** How long the safety log keeps an entry (D-398): as long as the oldest copy. */
+export const SAFETY_LOG_DAYS = COPY_DAYS_MOST;
 
 const CLOUDFLARE = "Cloudflare, which hosts and stores everything this site runs on.";
 const NOTHING = "Nothing about you is stored.";
@@ -57,6 +63,7 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     kept: [
       "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots.",
       "Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.",
+      `If you use Forget me, your SubjectId and the time are kept for ${SAFETY_LOG_DAYS} days, so that putting back an older copy of the site removes you again.`,
       "A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.",
     ],
     processors: `${CLOUDFLARE} Sign-in emails are sent through Cloudflare's email service.`,
@@ -131,6 +138,15 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     why: "To let you search and read the lessons the Owner has published.",
     retention: [],
     kept: [NOTHING],
+    processors: CLOUDFLARE,
+  },
+  // The nightly copies (OPS-0005, D-396, D-398): what Fermata's declaration copies is what these words name.
+  backup: {
+    name: "Nightly copies (Backup)",
+    collects: ["a sealed copy, made each night, of what this site keeps: your email address and SubjectId and the Audit log are in it. Your Grants, tokens, sign-in links and sessions are not"],
+    why: "To put this site back if what it keeps is ever lost.",
+    retention: [],
+    kept: [`A sealed copy lasts up to ${COPY_DAYS} days, and ${COPY_DAYS_MOST} at the most. It can't be changed in that time, so nothing is taken out of it early.`, "A copy is encrypted before it is stored, and only the Owner's recovery keys open it."],
     processors: CLOUDFLARE,
   },
 };
