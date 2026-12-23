@@ -13,7 +13,7 @@
       "$ref": "#/$defs/InEffect"
     },
     "sender_words": {
-      "description": "Everything the sender typed or picked.",
+      "description": "Everything the sender typed or answered.",
       "$ref": "#/$defs/SenderWords"
     },
     "triage": {
@@ -704,7 +704,7 @@
       ]
     },
     "SenderWords": {
-      "description": "Everything the sender typed or picked.",
+      "description": "Everything the sender typed or answered.",
       "type": "object",
       "properties": {
         "answers": {
@@ -843,14 +843,12 @@
           "description": "What the met Fit hints added.",
           "$ref": "#/$defs/HintResult"
         },
-        "summary": {
-          "description": "The one line. Written by a model from a stranger's text.",
+        "machine_summary": {
+          "description": "The one line, defanged. A model wrote it from a stranger's text and\nmay repeat their words.",
           "type": [
             "string",
             "null"
-          ],
-          "maxLength": 280,
-          "minLength": 1
+          ]
         }
       },
       "required": [

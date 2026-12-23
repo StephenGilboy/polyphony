@@ -12,18 +12,16 @@
       "description": "The Priority, Category and Tags now, and who set each.",
       "$ref": "#/$defs/InEffect"
     },
-    "stated": {
-      "description": "Who the sender says they are.",
-      "$ref": "#/$defs/StatedSender"
-    },
-    "summary": {
-      "description": "Triage's one line. Written by a model from a stranger's text.",
+    "machine_summary": {
+      "description": "Triage's one line, defanged. A model wrote it from a stranger's text\nand may repeat their words.",
       "type": [
         "string",
         "null"
-      ],
-      "maxLength": 280,
-      "minLength": 1
+      ]
+    },
+    "stated": {
+      "description": "Who the sender says they are.",
+      "$ref": "#/$defs/StatedSender"
     },
     "verified": {
       "description": "Whether the sender signed in; a chat visitor didn't.",

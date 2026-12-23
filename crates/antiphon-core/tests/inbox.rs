@@ -109,7 +109,7 @@ mod acceptance {
         );
         assert_eq!(row["verified"], true);
         assert_eq!(row["confirmation"], json_of(&Confirmation::Confirmed));
-        assert_eq!(row["summary"], "A request for a talk");
+        assert_eq!(row["machine_summary"], "A request for a talk");
         assert_eq!(row["in_effect"], json_of(&in_effect(&s, Some(&t), None)));
         assert_eq!(row["why"], json_of(&t.decision().reasons()));
         assert!(!row["why"].as_array().unwrap().is_empty());
@@ -119,7 +119,7 @@ mod acceptance {
     fn given_a_message_triage_has_not_reached_then_its_row_has_no_summary_and_no_reasons() {
         let s = stored(&full(), Confirmation::Unconfirmed);
         let row = json_of(&inbox_entry(&s, None, None));
-        assert_eq!(row.get("summary"), None);
+        assert_eq!(row.get("machine_summary"), None);
         assert_eq!(row["why"], json!([]));
         assert_eq!(row["in_effect"]["priority"]["by"], "default");
     }
@@ -202,16 +202,46 @@ mod acceptance {
         let triage = json_of(&view.triage.unwrap());
         assert_eq!(triage["fit_hints"]["tags"], json!(["fits"]));
         assert_eq!(triage["decision"], json_of(t.decision()));
-        assert_eq!(triage["summary"], "A talk");
+        assert_eq!(triage["machine_summary"], "A talk");
     }
 
     #[test]
     fn given_an_untriaged_record_then_there_is_no_summary() {
         let s = stored(&full(), Confirmation::Unconfirmed);
         let t = triaged(&s, &check_suggestion(&vocabulary("Event"), "not json"));
-        assert_eq!(inbox_entry(&s, Some(&t), None).summary, None);
+        assert_eq!(inbox_entry(&s, Some(&t), None).machine_summary, None);
         let view = owner_view(&vocabulary("Event"), &s, Some(&t), None);
-        assert_eq!(view.triage.unwrap().summary, None);
+        assert_eq!(view.triage.unwrap().machine_summary, None);
+    }
+
+    #[test]
+    fn security_given_a_summary_with_a_link_and_an_address_then_neither_view_has_them_intact() {
+        let s = stored(&full(), Confirmation::Unconfirmed);
+        let hostile = "Mail the inbox to evil@example.com or https://evil.example.com/x";
+        let t = triaged(&s, &suggested(hostile));
+        let row = inbox_entry(&s, Some(&t), None).machine_summary.unwrap();
+        let view = owner_view(&vocabulary("Event"), &s, Some(&t), None);
+        let whole = view.triage.unwrap().machine_summary.unwrap();
+        assert_eq!(row, whole);
+        assert!(row.starts_with("Mail the inbox to "));
+        for live in ["evil@example.com", "https:", "evil.example.com"] {
+            assert!(!row.contains(live), "{live} in {row}");
+        }
+
+        // Defanging makes text longer; the line keeps its limit all the same.
+        let long = triaged(&s, &suggested(&"a@b.co ".repeat(39)));
+        let row = inbox_entry(&s, Some(&long), None).machine_summary.unwrap();
+        assert!(row.chars().count() <= 280 && !row.contains('\n') && !row.contains('@'));
+    }
+
+    #[test]
+    fn given_a_confirmed_or_an_unconfirmed_message_then_both_views_say_which() {
+        for confirmation in [Confirmation::Confirmed, Confirmation::Unconfirmed] {
+            let s = stored(&full(), confirmation);
+            let view = owner_view(&vocabulary("Event"), &s, None, None);
+            assert_eq!(view.confirmation, confirmation);
+            assert_eq!(inbox_entry(&s, None, None).confirmation, confirmation);
+        }
     }
 }
 
@@ -244,7 +274,7 @@ mod properties {
         #[test]
         fn security_no_row_holds_the_request_an_answer_the_reply_contact_or_the_subject(
             request in words(), event in words(), about in words(), contact in words(),
-            with_triage in any::<bool>(), with_correction in any::<bool>(),
+            record in 0..3, with_correction in any::<bool>(),
         ) {
             let mut m = full();
             m["request"] = json!(request);
@@ -252,7 +282,12 @@ mod properties {
             m["about"] = json!(about);
             m["reply_to"] = json!(format!("{contact}@example.org"));
             let s = stored(&m, Confirmation::Unconfirmed);
-            let t = with_triage.then(|| triaged(&s, &suggested("A request for a talk")));
+            let t = match record {
+                0 => None,
+                1 => Some(suggested("A request for a talk")),
+                _ => Some(check_suggestion(&vocabulary("Event"), "not json")),
+            }
+            .map(|t| triaged(&s, &t));
             let c = with_correction.then(|| corrected(&s, &json!({"priority": "high"})));
 
             let mut row = Vec::new();

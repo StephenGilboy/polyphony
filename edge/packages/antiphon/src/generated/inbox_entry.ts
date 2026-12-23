@@ -36,11 +36,12 @@ export interface InboxEntry {
    */
   confirmation: "confirmed" | "unconfirmed";
   in_effect: InEffect;
-  stated: StatedSender;
   /**
-   * Triage's one line. Written by a model from a stranger's text.
+   * Triage's one line, defanged. A model wrote it from a stranger's text
+   * and may repeat their words.
    */
-  summary?: string | null;
+  machine_summary?: string | null;
+  stated: StatedSender;
   /**
    * Whether the sender signed in; a chat visitor didn't.
    */
