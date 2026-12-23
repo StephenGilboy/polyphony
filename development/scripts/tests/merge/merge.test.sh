@@ -1751,7 +1751,7 @@ security_given_a_landed_review_with_no_pr_label_when_the_plan_has_no_pr_left_the
     late_verdict "### Round 2 (PR 1): APPROVE (mid tier, 2026-12-08)" ""
     given "two landed PRs, one of them reviewed without a label, and a third that takes the free name"
     dry
-    then_ "the review with no label counts as the first PR that has none"
+    then_ "the review with no label counts as the first PR of the list"
     expect_refused 'PR 1 of the plan already landed'
 }
 

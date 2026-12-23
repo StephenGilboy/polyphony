@@ -525,7 +525,8 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
     next PR's own APPROVE must be labelled with a PR (`Round 1 (PR 3)`) that
     main's approved plan lists in its front matter (`prs: [PR1, PR2, PR3]`) and that
     main's notes hold no APPROVE for. A landed APPROVE that names no PR counts
-    as the first listed one without its own. A new Plan review APPROVE on the
+    as the first listed one: a chain's first PR is the one reviewed before
+    anybody labelled a round. A new Plan review APPROVE on the
     branch covers anything else; without one the branch may not change the
     list. A PR that changes only paperwork (`code` false) needs no label.
     `base` as in check_order; `main_plan` is the plan at main's tip."""
@@ -549,7 +550,7 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
         ]
     named = set().union(*(_label_prs(x) for x in landed))
     if not all(_label_prs(x) for x in landed):
-        named |= set([n for n in planned if n not in named][:1])
+        named.add(planned[0])
     left = [n for n in planned if n not in named]
     ask = f"it needs a new Plan review round in {plan_rel}" + (f", or, if it is PR {' or '.join(left)}, a new Code review round labelled so" if left else "")
     label = verdict_key(v)[1]
