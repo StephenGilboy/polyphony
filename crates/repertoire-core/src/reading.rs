@@ -139,32 +139,70 @@ const QUESTION_WORDS: &[&str] = &[
     "something",
 ];
 
+/// One telling word of a search, as a close match looks for it.
+struct CloseWord {
+    stem: String,
+    /// What is searched: the stem, or the whole word when that is too short.
+    text: String,
+    /// Whether `text` also finds the words it begins.
+    widened: bool,
+}
+
+impl CloseWord {
+    fn new(word: &str) -> Self {
+        let stem = stem(word);
+        let widened = stem.chars().count() >= 4;
+        let text = if widened { &stem } else { word }.to_owned();
+        Self {
+            stem,
+            text,
+            widened,
+        }
+    }
+
+    /// Whether `other` is a form of this word or begins with it, so that one
+    /// word in a Lesson could be taken for both.
+    fn covers(&self, other: &Self) -> bool {
+        self.stem == other.stem || other.text.starts_with(&self.text)
+    }
+
+    fn term(&self) -> String {
+        format!("\"{}\"{}", self.text, if self.widened { "*" } else { "" })
+    }
+}
+
 /// The MATCH string for Lessons close to `text`: those with at least two of
 /// its first [`MAX_CLOSE_WORDS`] telling words, or its only one. Two, because
 /// a question about something else often shares one word with some Lesson. A
 /// telling word has three or more letters or digits and is in neither word
-/// list; forms of one word ([`stem`]) count once. A word whose stem has four
-/// or more letters also finds its other forms, by prefix; a shorter stem
-/// would find too many other words. `None` when no telling word is left.
+/// list. Words of which one covers the other ("work" and "worker") count
+/// once, as the shorter, so no one word in a Lesson is ever two. A word whose
+/// stem has four or more letters also finds its other forms, by prefix; a
+/// shorter stem would find too many other words. `None` when no telling word
+/// is left.
 fn close_words(text: &str) -> Option<SearchMatch> {
-    let mut stems: Vec<String> = Vec::new();
-    let mut terms: Vec<String> = Vec::new();
-    for w in text
+    let mut words: Vec<(usize, CloseWord)> = text
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.chars().count() >= 3)
         .filter(|w| !COMMON_WORDS.contains(w) && !QUESTION_WORDS.contains(w))
-    {
-        let stem = stem(w);
-        if terms.len() < MAX_CLOSE_WORDS && !stems.contains(&stem) {
-            terms.push(if stem.chars().count() >= 4 {
-                format!("\"{stem}\"*")
-            } else {
-                format!("\"{w}\"")
-            });
-            stems.push(stem);
+        .map(CloseWord::new)
+        .enumerate()
+        .collect();
+    // Shortest first, so a word is only ever dropped for one that is kept.
+    words.sort_by_key(|(place, w)| (w.text.len(), *place));
+    let mut kept: Vec<(usize, CloseWord)> = Vec::new();
+    for (place, word) in words {
+        if !kept.iter().any(|(_, k)| k.covers(&word)) {
+            kept.push((place, word));
         }
     }
+    kept.sort_by_key(|(place, _)| *place);
+    let terms: Vec<String> = kept
+        .iter()
+        .take(MAX_CLOSE_WORDS)
+        .map(|(_, w)| w.term())
+        .collect();
     if let [only] = terms.as_slice() {
         return Some(SearchMatch(only.clone()));
     }

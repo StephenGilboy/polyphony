@@ -242,6 +242,22 @@ describe("security: search Audiences and oracles (B24, drift 3)", () => {
     expect(foundIds(await search(words, OWNER)).every((id) => !foundIds(before.chat).includes(id))).toBe(true);
   });
 
+  it("given hidden Lessons that change the whole table's word statistics, when no Lesson has every word, then close matches are ranked from public rows only (FU-894)", async () => {
+    const words = "aardvark bobcat cheetah zebra";
+    const front = await lesson({ n: 1, audience: "public", title: "Aardvark bobcat" });
+    const back = await lesson({ n: 2, audience: "public", title: "Bobcat cheetah" });
+    await lesson({ n: 3, audience: "public", title: "Aardvark" });
+    for (let n = 4; n < 10; n++) await lesson({ n, audience: "public", title: "Something else" });
+    const before = { chat: await search(words, CHAT), visitor: await search(words, VISITOR) };
+    expect(foundIds(before.chat).sort()).toEqual([front.id, back.id].sort());
+    // Each step makes one end word common in the whole table, so ranking there would move one Lesson, then the other.
+    for (const [from, count, title] of [[100, 30, "Cheetah"], [200, 60, "Aardvark"]] as const) {
+      for (let n = from; n < from + count; n++) await lesson({ n, audience: "owner", title });
+      expect(await search(words, CHAT), title).toBe(before.chat);
+      expect(await search(words, VISITOR), title).toBe(before.visitor);
+    }
+  });
+
   it("given a stale public full-text row for an owner Lesson (a narrowing missed), then it never takes a slot, so the page stays full and the same", async () => {
     for (let n = 100; n < 110; n++) await lesson({ n, audience: "public", title: `Stale probe ${n}` });
     const before = await search("stale", CHAT);

@@ -195,6 +195,35 @@ mod words {
     }
 
     #[test]
+    fn a_word_that_begins_another_counts_as_the_same_word_in_either_order() {
+        for (text, one) in [
+            ("work worker", r#""work"*"#),
+            ("worker work", r#""work"*"#),
+            ("workers workshop work", r#""work"*"#),
+            ("policy policies", r#""polic"*"#),
+            ("policies policy", r#""polic"*"#),
+            ("deploys deployment", r#""deploy"*"#),
+            ("running run", r#""run""#),
+            ("adds add", r#""add""#),
+            ("added adds adde", r#""adds""#),
+        ] {
+            assert_eq!(close(text).as_deref(), Some(one), "{text}");
+        }
+        assert_eq!(
+            close("What work does a worker do in winter?").as_deref(),
+            Some(r#"("work"* AND "winter"*)"#)
+        );
+    }
+
+    #[test]
+    fn short_words_that_only_look_alike_stay_two_words() {
+        assert_eq!(
+            close("file filter").as_deref(),
+            Some(r#"("file" AND "filter"*)"#)
+        );
+    }
+
+    #[test]
     fn common_words_alone_have_no_close_match() {
         for text in ["what has been learned about this", "* !!", "a b c"] {
             assert_eq!(close(text), None, "{text}");
@@ -220,6 +249,21 @@ mod words {
                     prop_assert!(word.starts_with('"') && word.ends_with('"') && word.len() >= 3);
                     let inner = &word[1..word.len() - 1];
                     prop_assert!(!inner.replace("\"\"", "").contains('"'));
+                }
+            }
+        }
+
+        /// So no one word in a Lesson can be both words of a pair.
+        #[test]
+        fn no_word_of_a_close_match_begins_another(
+            text in "((run|work|deploy|polic|add|gate)(s|es|ed|er|ers|ing|ies|y|e|ment)? ){1,12}"
+        ) {
+            let m = close(&text).unwrap_or_default();
+            let words: BTreeSet<&str> = m.split('"').skip(1).step_by(2).collect();
+            prop_assert!(!words.is_empty());
+            for a in &words {
+                for b in &words {
+                    prop_assert!(a == b || !b.starts_with(a), "{a} {b}");
                 }
             }
         }

@@ -129,6 +129,16 @@ describe("repertoire.search", () => {
     expect(body<Page>(await call(TOOL_SEARCH, { words })).found).toEqual([]);
   });
 
+  it.each([
+    ["What work does a worker do in winter?", "Worker"],
+    ["Who deploys a deployment of troops?", "Deployment"],
+    ["Which policy beats other policies?", "Policies"],
+    ["Is a policy better than policies?", "Policy"],
+  ])("given %s, when a Lesson shares only the word %s, then that one word never counts as two (FU-894)", async (words, title) => {
+    await lesson({ n: 1, audience: "public", title });
+    expect(body<Page>(await call(TOOL_SEARCH, { words })).found).toEqual([]);
+  });
+
   it("given Themes, then close Lessons are filtered by them too (FU-894)", async () => {
     const l = await lesson({ n: 1, ...SIGN_IN, themes: ["ci"] });
     expect(ids(body<Page>(await call(TOOL_SEARCH, { words: QUESTION, themes: ["ci"] })))).toEqual([l.id]);
