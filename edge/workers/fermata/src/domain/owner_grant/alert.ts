@@ -294,10 +294,13 @@ const RIGHT_CODE_KINDS: readonly AlertKind[] = Object.freeze(["backup_used", "ba
  * How a digest ends (FU-979). When every entry is a waiting sign-in it can
  * say exactly what was done and that it gave no access. With other kinds,
  * or entries it can't show (`hidden`), it says only what holds for the
- * ones listed.
+ * ones listed: a used backup code needs a new set even when it was the
+ * Owner, because it is listed only when its own mail couldn't be sent.
  */
 function digestEnding(entries: readonly DigestLine[], hidden: boolean, environment: Served): string[] {
-  const check = `Then check your connections page on ${environment} (/oauth/grants) for apps you don't recognise.`;
+  const page = `your connections page on ${environment} (/oauth/grants) for apps you don't recognise.`;
+  const check = `Then check ${page}`;
+  if (entries.length === 0) return [`This summary can't show what happened. Check ${page}`];
   if (!hidden && entries.every((l) => l.kind === "held" && l.place !== "grants")) {
     const one = entries.length === 1;
     return [
@@ -309,17 +312,19 @@ function digestEnding(entries: readonly DigestLine[], hidden: boolean, environme
     ];
   }
   const kinds = entries.map((l) => l.kind);
-  const more = [...new Set(kinds.map((k) => NOT_YOU[k]).filter((t) => t !== null))];
+  // The authenticator reset comes first: until it is done, the Owner may have no working code to make a backup set with.
+  const ordered = [...kinds.filter((k) => k === "totp_enrolled"), ...kinds.filter((k) => k !== "totp_enrolled")];
+  const more = [...new Set(ordered.map((k) => NOT_YOU[k]).filter((t) => t !== null))];
   const access = kinds.some((k) => RIGHT_CODE_KINDS.includes(k))
-    ? ["", "A right code was used, so access may have been given."]
-    : kinds.length > 0
-      ? ["", "None of the steps listed here gives access on its own. That needs a right code from your authenticator or an unused backup code."]
-      : [];
+    ? "A right code was used, so access may have been given."
+    : "None of the steps listed here gives access on its own. That needs a right code from your authenticator or an unused backup code.";
+  const wasYou = kinds.includes("backup_used") ? "keep your unused backup codes offline and make a new set to replace the one you used, unless you already have." : "there is nothing to do.";
   return [
-    "If all of this was you, there is nothing to do.",
+    `If ${hidden ? "everything listed here" : "all of this"} was you, ${wasYou}`,
     "",
-    `If any of it wasn't you: typing your email address is not enough to get this far. Someone opened a link we emailed you and used it, ${INBOX_ADVICE} ${[...more, check].join(" ")}`,
-    ...access,
+    `If any of ${hidden ? "what is listed" : "it"} wasn't you: typing your email address is not enough to get this far. Someone opened a link we emailed you and used it, ${INBOX_ADVICE} ${[...more, check].join(" ")}`,
+    "",
+    access,
   ];
 }
 
