@@ -276,7 +276,7 @@ describe("security: Client labels", () => {
     expect((await auditFor(grantOf(tokens.access_token)))[0]?.["client_name"]).toBe("<script>alert(1)</script>");
   });
 
-  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined], ["only spaces", "\u00a0 \u3000"], ["only characters drawn as nothing", "\u2800\u{1d159}"]])(
+  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined], ["only spaces", "\u00a0 \u3000"], ["only characters drawn as nothing", "\u2800\u{1d159}"], ["only an object replacement character and spaces", " \ufffc\u3000"]])(
     "given a client name that is %s, then it is refused before sign-in, locally, echoing nothing",
     async (_why, name) => {
       const f = fermataFor();
@@ -318,9 +318,9 @@ describe("security: apps that already have a blank name", () => {
     expect(calls(f)).toHaveLength(before);
   });
 
-  it("given a Client ID Metadata Document whose name is blank, then it is refused before sign-in", async () => {
+  it.each(["\u2800", "\ufffc"])("given a Client ID Metadata Document whose name is blank (%j), then it is refused before sign-in", async (name) => {
     const id = "https://client.example.test/blank.json";
-    stubCimd({ [id]: () => cimdDoc(id, { client_name: "\u2800" }) });
+    stubCimd({ [id]: () => cimdDoc(id, { client_name: name }) });
     const f = fermataFor();
     const r = await f.client.authorize({ clientId: id, redirectUri: TEST_REDIRECT_URI, challenge: (await pkce()).challenge });
     expect(r.status).toBe(400);
@@ -330,6 +330,7 @@ describe("security: apps that already have a blank name", () => {
   it("given a Grant recorded under a blank name, then the Audit log still takes the entry that ends it", () => {
     const entry = { event: "revoked", subjectId: identityOf("staging").ownerSubjectId, grantId: "grant-1", client: { id: "client-1", name: " " }, scopes: "echo:read" };
     expect(makeAuditEntry(entry).ok).toBe(true);
+    expect(makeAuditEntry({ ...entry, client: { id: "client-1", name: "\ufffc" } }).ok).toBe(true);
   });
 });
 

@@ -21,7 +21,7 @@ import {
   retiredByRefresh,
   tokenAnswer,
 } from "../../src/domain/oauth/index.ts";
-import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { MAX_CHARS, visibleName } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
 
 /** Every Motif with a Scope, for the rules D-379 leaves alone: nothing is narrowed. */
@@ -275,9 +275,14 @@ describe("clients", () => {
     ["the blank hieroglyphs", "\u{13441}\u{13442}"],
     ["a combining mark with no letter", "\u034f\u0301"],
     ["a private-use character", "\ue000"],
+    ["the object replacement character", "\ufffc"],
+    ["an object replacement character between spaces", " \ufffc\u3000"],
     ["a mix of them", " \u2800\u3000 "],
   ])("security: refuses a name that would look blank on the page: %s", (_, n) => {
     expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it("security: a Hangul filler is nothing to see by this rule alone, not only because the Audit log refuses it", () => {
+    for (const filler of ["\u115f", "\u1160", "\u3164", "\uffa0"]) expect(visibleName(filler)).toBe(false);
   });
   it.each(["C", "7", "?", "→", "🎹", "名", "ا", "हि", " Padded Client ", "Fixture\u00a0Client", "𓂀"])("keeps a name a person can see, exactly as given: %j", (n) => {
     expect(clientLabel(n)).toEqual({ ok: true, value: n });
