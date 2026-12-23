@@ -38,7 +38,7 @@ async function setUp() {
   const verified = value(await verifyClaims(signed, keys, "echo", TEST_NOW));
   const bound = new BoundMotifs();
   value(bound.acceptManifest("MOTIF_ECHO", ECHO));
-  const route = { motif: "echo", tool: value(parseManifest(ECHO)).manifest.tools[0] };
+  const route = { motif: "echo", tool: value(parseManifest(ECHO)).manifest.tools[0], may_write: false };
   return { keys, manifest, signed, verified, bound, route };
 }
 

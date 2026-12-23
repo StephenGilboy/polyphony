@@ -15,9 +15,10 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES,
-    MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES, MAX_STORED_PROPOSAL_BYTES,
-    MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_USED_THEMES,
+    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_LIKELY_DUPLICATES,
+    MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES,
+    MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_THEMES,
+    MAX_USED_THEMES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -106,6 +107,15 @@ const DUPLICATES_BYTES: usize = 2 + MAX_LIKELY_DUPLICATES * (2 * MAX_RECORD_BYTE
 /// The Themes in use: each quoted, with a comma and a space.
 const USED_THEMES_BYTES: usize = 2 + MAX_USED_THEMES * (MAX_THEME_CHARS + 4);
 
+/// The most Proposals one is compared with: the largest import batch, which
+/// is more than a list page holds.
+pub(crate) const MAX_BESIDE: usize = MAX_IMPORT_BATCH as usize;
+
+/// The Proposals beside one: each its quoted reference (as long as a Lesson
+/// id) and its quoted Themes, two pairs of brackets, commas and spaces.
+const BESIDE_BYTES: usize =
+    2 + MAX_BESIDE * (ID_CHARS + 4 + MAX_THEMES * (MAX_THEME_CHARS + 4) + 6);
+
 /// A list of stored Proposals for one form, as [`RECORDS_BYTES`] for
 /// Records, at most [`MAX_FORM_PROPOSALS`].
 const FORM_PROPOSALS_BYTES: usize = 2 + MAX_FORM_PROPOSALS * (2 * MAX_STORED_PROPOSAL_BYTES + 4);
@@ -135,7 +145,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 90] = [
+const CAPS: [Cap; 97] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -219,6 +229,8 @@ const CAPS: [Cap; 90] = [
         DUPLICATES_BYTES,
         Over::List,
     ),
+    ("proposal_summary", "used", USED_THEMES_BYTES, Over::List),
+    ("proposal_summary", "beside", BESIDE_BYTES, Over::List),
     (
         "proposal_summary",
         "environment",
@@ -319,6 +331,7 @@ const CAPS: [Cap; 90] = [
         Over::Stored,
     ),
     ("framed_proposal", "records", RECORDS_BYTES, Over::List),
+    ("framed_proposal", "used", USED_THEMES_BYTES, Over::List),
     (
         "framed_proposal",
         "environment",
@@ -341,12 +354,15 @@ const CAPS: [Cap; 90] = [
         Over::List,
     ),
     ("approval_form", "records", RECORDS_BYTES, Over::List),
+    ("approval_form", "used", USED_THEMES_BYTES, Over::List),
+    ("approval_form", "public", USED_THEMES_BYTES, Over::List),
     (
         "approval_form",
         "environment",
         ENVIRONMENT_BYTES,
         Over::Environment,
     ),
+    ("audience_change", "config", MAX_CONFIG_BYTES, Over::Core),
     ("audience_change", "record", MAX_RECORD_BYTES, Over::Stored),
     (
         "audience_change",
@@ -354,6 +370,7 @@ const CAPS: [Cap; 90] = [
         AUDIENCE_BYTES,
         Over::Audience,
     ),
+    ("audience_change", "public", USED_THEMES_BYTES, Over::List),
     (
         "audience_change",
         "environment",

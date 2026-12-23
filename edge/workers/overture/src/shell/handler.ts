@@ -7,8 +7,9 @@ import type { PageBlocks } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
 import { linkPlaces } from "../domain/chat/places.ts";
 import { type PagesConfig, parsePages } from "../domain/compose/config.ts";
+import { parseNumbers } from "../domain/compose/numbers.ts";
 import { panelKinds } from "../domain/compose/panels/index.ts";
-import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
+import { parseSiteConfig, type ConfigResult, type ShowcaseFact } from "../domain/config.ts";
 import { chatPage, chatView } from "../domain/chat-page.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homeInput, homePage } from "../domain/home.ts";
@@ -34,6 +35,8 @@ interface Configured {
   readonly site: ConfigResult;
   /** Null while composed pages are off. */
   readonly pages: PagesConfig | null;
+  /** What `site.numbers` shows; none if the deploy filled nothing usable. */
+  readonly numbers: readonly ShowcaseFact[];
 }
 
 const configs = new WeakMap<object, Configured>();
@@ -52,7 +55,10 @@ function configOf(env: Env): Configured {
   // PAGES switches composed pages on (OVT-0010); a bad one leaves them off, and says so once.
   const pages = parsePages(env["PAGES"]);
   if (parsed.ok && pages.kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:PAGES" });
-  const configured = { site: parsed, pages: pages.kind === "ok" ? pages.pages : null };
+  // Only a composed page shows the numbers (OVT-0011); without them their Panel is absent.
+  const numbers = parseNumbers(env["SITE_NUMBERS"]);
+  if (parsed.ok && numbers.kind === "malformed") logFor(env).problem("unconfigured", { reason: "config:SITE_NUMBERS" });
+  const configured = { site: parsed, pages: pages.kind === "ok" ? pages.pages : null, numbers: numbers.kind === "ok" ? numbers.numbers : [] };
   configs.set(env, configured);
   return configured;
 }
@@ -80,7 +86,7 @@ async function asset(env: Env, name: AssetName, request: Request, hsts: boolean,
 export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LIVE_CHAT_DEPS): Promise<Response> {
   const head = request.method === "HEAD";
   const startedMs = Date.now();
-  const { site: config, pages } = configOf(env);
+  const { site: config, pages, numbers } = configOf(env);
   if (!config.ok) {
     // FU-740: the page shell's assets need no site config, and Fermata's
     // pages load them from here (D-261), so they are served before it is
@@ -113,7 +119,7 @@ export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LI
       const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
       const model = homePage(config.config, PAGE_ASSETS);
       if (pages !== null) {
-        const input = { ...homeInput(model), kinds: panelKinds(linkPlaces(config.config)) };
+        const input = { ...homeInput(model), numbers, kinds: panelKinds(linkPlaces(config.config)) };
         const blocksText = JSON.stringify({ place: "home", blocks: input.own.map(() => ({ type: "own" })) } satisfies PageBlocks);
         const page = await servePage(env["PUBLIC_CHAT"], { input, blocksText, pages, environment: String(env["POLYPHONY_ENVIRONMENT"]), origin: config.config.origin, format, hsts, startedMs }, (outcome, line) => logFor(env).event(outcome, line), { waitUntil: chatDeps.waitUntil });
         return page === null ? answer(404, "Not found.\n", errorHeaders(hsts), head) : answer(page.status, page.body, page.headers, head);

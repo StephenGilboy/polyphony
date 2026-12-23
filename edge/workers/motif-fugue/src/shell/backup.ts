@@ -1,7 +1,7 @@
 // What Fugue copies (OPS-0005, D-396): its D1 and R2 hold the only copy of
 // what it publishes (D-376). D1 goes first, so the floor it holds is never
 // above the index copied after it.
-import { type Declaration, type Pointer, fromBase64Url } from "@polyphony/backup";
+import { BackupError, type Declaration, type Pointer, fromBase64Url } from "@polyphony/backup";
 import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "./storage.ts";
 
 /** A signed index names every version it serves; each must be in the same copy. Nothing here trusts it: a restore verifies it as every read does. */
@@ -14,7 +14,7 @@ function names(key: string, list: "posts" | "pages", keyOf: (version: string) =>
         return (payload[list] as { version: string }[]).map((e) => keyOf(e.version));
       } catch {
         // The parser's own error would quote the stored text.
-        throw new Error("a signed index can't be read");
+        throw new BackupError("a signed index can't be read");
       }
     },
   };

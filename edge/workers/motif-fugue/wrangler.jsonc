@@ -47,6 +47,7 @@
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "vars": {
         "POLYPHONY_ENVIRONMENT": "staging",
+        "BACKUP_SETTINGS": "{{backup-settings}}",
         "FUGUE_RESPONSES": "open",
         "CADENCE_ISSUER": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
@@ -70,6 +71,7 @@
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "vars": {
         "POLYPHONY_ENVIRONMENT": "production",
+        "BACKUP_SETTINGS": "{{backup-settings}}",
         "FUGUE_RESPONSES": "closed",
         "CADENCE_ISSUER": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",

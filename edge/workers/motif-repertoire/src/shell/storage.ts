@@ -171,6 +171,11 @@ export class RepertoireStore {
     return results.flatMap((r) => (typeof r.theme === "string" ? [r.theme] : []));
   }
 
+  /** The Themes on public Lessons, as usedThemes gives them: what a form names a Theme as "not on any public Lesson yet" by. */
+  async publicThemes(): Promise<string[]> {
+    return this.usedThemes(["public"]);
+  }
+
   /**
    * Stores one Record and replaces every row it had: recordStatements'
    * statements run as one batch of their own. For tests only (staging's seed

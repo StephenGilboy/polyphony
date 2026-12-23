@@ -325,17 +325,26 @@ export function myProposal(stored: string, environment: EnvironmentWire): Result
   );
 }
 
+/** Another Proposal in the same import batch or list page: its reference and its Themes, as `proposalView` gave them. */
+export type ProposalBeside = readonly [reference: string, themes: readonly string[]];
+
 /**
  * A stored Proposal as the Owner's list shows it: no title, text or review
  * note. `duplicates` are the stored Records of up to three Lessons the
  * Worker found with `duplicateWords`, each once, in the order found; the
- * core splits them into likely duplicates and closest Lessons.
+ * core splits them into likely duplicates and closest Lessons. `used` is what
+ * `themes` takes: a Theme neither it nor the config holds is new, and only
+ * its place is answered, with the known ones close to it and the Proposals of
+ * `beside` (the others in the same import batch or list page) it is new on too
+ * (D-401).
  */
 export function proposalSummary(
   config: string,
   stored: string,
   records: readonly string[],
   duplicates: readonly string[],
+  used: readonly string[],
+  beside: readonly ProposalBeside[],
   environment: EnvironmentWire,
 ): Result<ProposalSummary> {
   return run(
@@ -345,9 +354,11 @@ export function proposalSummary(
       ["stored", { text: stored }],
       ["records", { wire: records }],
       ["duplicates", { wire: duplicates }],
+      ["used", { wire: used }],
+      ["beside", { wire: beside }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.proposal_summary(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
+    (v) => raw.proposal_summary(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5]), s(v[6])),
   );
 }
 
@@ -385,19 +396,27 @@ export function proposalView(stored: string, environment: EnvironmentWire): Resu
 /**
  * A stored Proposal framed for a model: the Proposal framing line first,
  * then the security-change flag over `records`, the proposer's review note
- * labelled as theirs, then the proposed text as labelled data. Give a model
+ * labelled as theirs, then the proposed text as labelled data, its new Themes
+ * marked (`used` as `themes` takes it). Give a model
  * this `text`, never `proposalView`.
  */
-export function framedProposal(config: string, stored: string, records: readonly string[], environment: EnvironmentWire): Result<FramedProposal> {
+export function framedProposal(
+  config: string,
+  stored: string,
+  records: readonly string[],
+  used: readonly string[],
+  environment: EnvironmentWire,
+): Result<FramedProposal> {
   return run(
     "framed_proposal",
     [
       ["config", { text: config }],
       ["stored", { text: stored }],
       ["records", { wire: records }],
+      ["used", { wire: used }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.framed_proposal(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.framed_proposal(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
   );
 }
 
@@ -418,18 +437,29 @@ export function decline(stored: string, reason: DeclineReason, environment: Envi
  * The Approval form for one to ten stored Proposals: each one's exact text
  * in `message`, only choices in `requested_schema` (publish and security
  * boxes default to false), and per item the SHA-256 of the stored bytes the
- * form was made from, for the Worker's approval row.
+ * form was made from, for the Worker's approval row. The message marks each
+ * Theme that is new (`used` as `themes` takes it) and each that is on no
+ * public Lesson yet (`publicThemes`, the same for public Lessons alone).
  */
-export function approvalForm(config: string, proposals: readonly string[], records: readonly string[], environment: EnvironmentWire): Result<ApprovalForm> {
+export function approvalForm(
+  config: string,
+  proposals: readonly string[],
+  records: readonly string[],
+  used: readonly string[],
+  publicThemes: readonly string[],
+  environment: EnvironmentWire,
+): Result<ApprovalForm> {
   return run(
     "approval_form",
     [
       ["config", { text: config }],
       ["proposals", { wire: proposals }],
       ["records", { wire: records }],
+      ["used", { wire: used }],
+      ["public", { wire: publicThemes }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.approval_form(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.approval_form(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
   );
 }
 
@@ -437,17 +467,26 @@ export function approvalForm(config: string, proposals: readonly string[], recor
  * What setting a published Lesson's Audience to `public` or `owner` needs:
  * `narrows` (store `stored_record` at once; `changed` is false when nothing
  * changes) or `widens` (ask the Owner with `form`; only `rewiden` with its
- * hash writes). A tombstone is `AlreadyWithdrawn`.
+ * hash writes). A tombstone is `AlreadyWithdrawn`. The form names the
+ * Lesson's Themes that neither `publicThemes` nor the config hold.
  */
-export function audienceChange(storedRecord: string, audience: string, environment: EnvironmentWire): Result<AudienceChangeAnswer> {
+export function audienceChange(
+  config: string,
+  storedRecord: string,
+  audience: string,
+  publicThemes: readonly string[],
+  environment: EnvironmentWire,
+): Result<AudienceChangeAnswer> {
   return run(
     "audience_change",
     [
+      ["config", { text: config }],
       ["record", { text: storedRecord }],
       ["audience", { text: audience }],
+      ["public", { wire: publicThemes }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.audience_change(s(v[0]), s(v[1]), s(v[2])),
+    (v) => raw.audience_change(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
   );
 }
 
