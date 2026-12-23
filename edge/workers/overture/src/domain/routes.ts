@@ -2,12 +2,15 @@
 // matches on its own paths; everything else is 404, so a route that reaches
 // Overture by mistake serves nothing. Plain HTTP is redirected for GET and
 // HEAD on an owned path, to the configured origin, never the request's host.
+import { isPageSlug } from "./compose/slug.ts";
 
 /** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
-export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js"] as const;
+export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js", "chat.js", "favicon.svg"] as const;
 export type AssetName = (typeof ASSET_NAMES)[number];
 
 export const ASSETS_PREFIX = "/connect/assets/";
+
+export const PAGES_PREFIX = "/pages/";
 
 export type Route =
   | { readonly kind: "home" }
@@ -16,6 +19,7 @@ export type Route =
   | { readonly kind: "privacy-twin" }
   | { readonly kind: "terms" }
   | { readonly kind: "terms-twin" }
+  | PageRoute
   | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName }
   | { readonly kind: "chat-page" }
@@ -28,6 +32,12 @@ export type Route =
 export const CHAT_PATHS = { "/chat/session": "session", "/chat/turn": "turn" } as const;
 export type ChatRouteName = (typeof CHAT_PATHS)[keyof typeof CHAT_PATHS];
 
+/** A Fugue Page by its slug, or its Markdown twin (OVT-0011, D-383). Whether there is such a Page is Fugue's to say. */
+export interface PageRoute {
+  readonly kind: "page" | "page-twin";
+  readonly slug: string;
+}
+
 type Owned =
   | { readonly kind: "home" }
   | { readonly kind: "home-twin" }
@@ -36,6 +46,7 @@ type Owned =
   | { readonly kind: "terms" }
   | { readonly kind: "terms-twin" }
   | { readonly kind: "chat-page" }
+  | PageRoute
   | { readonly kind: "robots" }
   | { readonly kind: "asset"; readonly name: AssetName };
 
@@ -54,7 +65,14 @@ function owned(path: string): Owned | null {
     const name = ASSET_NAMES.find((n) => ASSETS_PREFIX + n === path);
     if (name !== undefined) return { kind: "asset", name };
   }
-  return null;
+  return path.startsWith(PAGES_PREFIX) ? fuguePage(path.slice(PAGES_PREFIX.length)) : null;
+}
+
+/** Nothing is decoded: a slug has none of the characters an address would encode, nor the twin's dot. */
+function fuguePage(name: string): PageRoute | null {
+  const twin = name.endsWith(".md");
+  const slug = twin ? name.slice(0, -3) : name;
+  return isPageSlug(slug) ? { kind: twin ? "page-twin" : "page", slug } : null;
 }
 
 /**

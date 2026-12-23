@@ -31,6 +31,8 @@ export function resolveSettings(raw, { owner, agent }) {
   }
   s.collaborators = collaborators;
   if (!agent) {
+    // It holds the account's login, and GitHub stores no empty variable (FU-912).
+    s.variables = s.variables.filter((n) => n !== "POLYPHONY_AGENT_LOGIN");
     s.environments["production-gate"].prevent_self_review = false;
     s.notes.push("no agent identity yet (POLYPHONY_AGENT_LOGIN is empty): prevent self-review stays off on production-gate (the production approval, D-363), and D-172's fallback (an accepted risk) holds until the agent account exists");
   }

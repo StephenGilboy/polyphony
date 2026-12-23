@@ -2,7 +2,7 @@
 // signing key and settings, and the public halves whoever judges a copy
 // holds. A refusal names what is wrong and never repeats the text.
 import { BackupError } from "../domain/error.ts";
-import type { IndexSigner, IndexVerifier, RecoveryRecipient } from "./seal.ts";
+import { type IndexSigner, type IndexVerifier, type RecoveryRecipient, isHybrid } from "./seal.ts";
 
 /** What a data Worker needs to know to copy itself (the deploy's `{{backup-settings}}`). */
 export interface BackupSettings {
@@ -31,7 +31,7 @@ function json(text: unknown, what: string): Json {
 export function parseSettings(text: unknown): BackupSettings {
   const s = json(text, "the backup settings");
   const { commit, recipients, resources } = s;
-  if (typeof commit !== "string" || !Array.isArray(recipients) || recipients.length === 0 || !recipients.every((r) => hasTexts(r, ["id", "recipient"])) || !isObject(resources) || !hasTexts(resources, Object.keys(resources))) {
+  if (typeof commit !== "string" || !Array.isArray(recipients) || recipients.length === 0 || !recipients.every((r) => hasTexts(r, ["id", "recipient"]) && isHybrid(r as unknown as RecoveryRecipient)) || !isObject(resources) || !hasTexts(resources, Object.keys(resources))) {
     throw new BackupError("the backup settings can't be read");
   }
   return { commit, recipients: recipients as unknown as RecoveryRecipient[], resources: resources as Record<string, string> };

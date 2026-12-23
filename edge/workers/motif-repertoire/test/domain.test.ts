@@ -57,6 +57,11 @@ describe("manifest", () => {
     expect(text).toContain("already_open");
   });
 
+  it("tells an agent to use a listed Theme that fits, and otherwise to suggest one of at most three words (D-401)", () => {
+    const tools = repertoireManifest(CONTRACT_VERSION).tools;
+    for (const name of [TOOL_THEMES, TOOL_IMPORT]) expect(tools.find((t) => t.name === name)?.description, name).toMatch(/that fits?[^.]*otherwise suggest one of at most three words/);
+  });
+
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
     const [themes, search, read] = repertoireManifest(CONTRACT_VERSION).tools;
     expect(themes?.description).toBe(THEMES_DESCRIPTION);

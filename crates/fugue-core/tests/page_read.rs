@@ -148,7 +148,14 @@ mod support {
     }
 
     pub fn answer(index: &PageIndex, at: &PageAddress, b: &[u8]) -> Value {
-        serde_json::to_value(public_page(index, at, b, &frame()).unwrap()).unwrap()
+        serde_json::to_value(public_page(index, at, b, &frame()).unwrap().answer()).unwrap()
+    }
+
+    /// Whether the read says a Panel was left out.
+    pub fn left_out(index: &PageIndex, at: &PageAddress, b: &[u8]) -> bool {
+        public_page(index, at, b, &frame())
+            .unwrap()
+            .panel_left_out()
     }
 
     /// `v` as a stored version this Fugue would not make, listed in Slot
@@ -292,6 +299,28 @@ mod unknown_panel_kinds {
         let a = answer(&index, &home(), &b);
         assert_eq!(a["body"]["blocks"], json!([]));
         assert_eq!(a["body"]["panels"], json!({"place": "home", "blocks": []}));
+    }
+
+    // FU-877: the caller is told, beside the answer, so its log can say so.
+    #[test]
+    fn given_a_page_when_read_then_whether_a_panel_was_left_out_is_told_beside_the_answer() {
+        let own = json!({"kind": "text", "text": "Words."});
+        let known = json!({"kind": "panel", "panel": "fugue.latest", "args": {}});
+        let gone = unknown_panel();
+        for (blocks, lost) in [
+            (json!([gone]), true),
+            (json!([gone, own, known]), true),
+            (json!([own, known, gone]), true),
+            (json!([own, gone, gone, known]), true),
+            (json!([own, known]), false),
+            (json!([known]), false),
+            (json!([own]), false),
+        ] {
+            let (b, index) = stored_by_another_fugue(&with_blocks(&blocks));
+            for at in [home(), by_slug("welcome")] {
+                assert_eq!(left_out(&index, &at, &b), lost, "{blocks}");
+            }
+        }
     }
 
     // security: only the unknown kind is let by. The bytes must still be the
@@ -458,21 +487,18 @@ mod acceptance {
         let wide = "\u{1F3B5}".repeat(MAX_BLOCK_CHARS);
         let mut v = page_json("biggest", 1);
         v["title"] = json!("\u{1F3B5}".repeat(MAX_TITLE_CHARS));
-        let mut blocks = vec![];
-        while blocks.len() < MAX_BLOCKS
-            && bytes(&{
-                let mut t = v.clone();
-                let mut b = blocks.clone();
-                b.push(json!({"kind": "text", "text": wide}));
-                t["blocks"] = json!(b);
-                t
-            })
-            .len()
-                <= MAX_PAGE_BYTES
-        {
-            blocks.push(json!({"kind": "text", "text": wide}));
-        }
-        v["blocks"] = json!(blocks);
+        // Every Block is the same, so each adds the same bytes: measure one
+        // and count, rather than write the whole Page again per Block.
+        let block = json!({"kind": "text", "text": wide});
+        let mut size = |n: usize| {
+            v["blocks"] = json!(vec![&block; n]);
+            bytes(&v).len()
+        };
+        let (one, two) = (size(1), size(2));
+        let fit = MAX_BLOCKS.min(1 + (MAX_PAGE_BYTES - one) / (two - one));
+        assert!(size(fit) <= MAX_PAGE_BYTES);
+        assert!(fit == MAX_BLOCKS || size(fit + 1) > MAX_PAGE_BYTES);
+        size(fit);
         let d = draft_of(&v);
         assert!(
             d.bytes().len() > MAX_PAGE_BYTES * 9 / 10,
@@ -480,9 +506,12 @@ mod acceptance {
             d.bytes().len()
         );
         let index = next(None, publish(&d, SlotChoice::Take(Slot::Home)));
-        let text =
-            serde_json::to_string(&public_page(&index, &home(), d.bytes(), &frame()).unwrap())
-                .unwrap();
+        let text = serde_json::to_string(
+            &public_page(&index, &home(), d.bytes(), &frame())
+                .unwrap()
+                .answer(),
+        )
+        .unwrap();
         assert!(
             u64::try_from(text.len()).unwrap() <= max,
             "{} > {max}",

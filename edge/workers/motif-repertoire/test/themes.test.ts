@@ -5,19 +5,41 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_AUDIENCE_SET, TOOL_SEARCH, TOOL_THEMES, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
 import { type D1Database, RepertoireStore, USED_THEMES_CAP } from "../src/shell/storage.ts";
-import { CHAT, DB, OWNER, VISITOR, body, call, curate, lesson, reset, store, textOf } from "./fixtures/world.ts";
+import { NO_INPUT } from "../src/domain/input.ts";
+import { type ToolContext, themesTool } from "../src/shell/reading.ts";
+import { TEST_CONFIG, TEST_OWNER } from "./fixtures/config.ts";
+import { CHAT, DB, ENVIRONMENT, OWNER, VISITOR, body, call, curate, lesson, reset, store, textOf } from "./fixtures/world.ts";
+import { nowSeconds } from "./helpers.ts";
 
 beforeEach(reset);
 
 const CONFIGURED = ["ci", "merging", "security-checks", "testing"];
 const listed = async (who = {}) => body<string[]>(await call(TOOL_THEMES, {}, who));
 
-/** Gives a stored Lesson one more Theme row, for a Theme the config doesn't name (agents can't suggest one until PR 3). */
+/** Gives a stored Lesson one more Theme row, for a Theme the config doesn't name. */
 const tag = (id: string, theme: string) => DB.prepare("INSERT INTO lesson_themes (id, theme) VALUES (?, ?)").bind(id, theme).run();
 
 describe("repertoire.themes", () => {
   it("given no Lessons, then it lists the config's Themes, to the chat and the Owner alike", async () => {
     for (const who of [VISITOR, CHAT, OWNER]) expect(await listed(who)).toEqual(CONFIGURED);
+  });
+
+  it("given no Lessons and a config with no Themes, then it answers an empty list, and a Theme only security_themes names is listed like any other", async () => {
+    const bare = async (security: string[]) => {
+      const { themes: _, ...rest } = JSON.parse(TEST_CONFIG) as Record<string, unknown>;
+      const ctx: ToolContext = {
+        now: nowSeconds(),
+        environment: ENVIRONMENT,
+        config: JSON.stringify({ ...rest, security_themes: security }),
+        caller: { subject: TEST_OWNER, owner: TEST_OWNER, groups: [] },
+        who: { subject: TEST_OWNER, grant: "g-reader", request: "req-bare" },
+        store,
+        input: NO_INPUT,
+      };
+      return textOf((await themesTool(ctx)).result as never);
+    };
+    expect(await bare([])).toBe("[]");
+    expect(JSON.parse(await bare(["payments"]))).toEqual(["payments"]);
   });
 
   it("given published Lessons, then their Themes come first, most used first and then by name, and the config's follow, each once", async () => {

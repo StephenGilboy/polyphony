@@ -3,7 +3,7 @@
 // and which rest. Pure but for the Resting table it is given. It looks only
 // at keys of the Page's own Panels, and only at what Cadence's plan kept,
 // so a Panel the Viewer can't see leaves nothing behind.
-import type { PageAnswer, Copy, PanelKind, PanelResult } from "./page.ts";
+import type { PanelKind, PanelResult } from "./page.ts";
 import type { Holder, RestingKeys } from "./resting.ts";
 
 /** How one Panel's read ended, for its Copy and its rest. */
@@ -27,17 +27,15 @@ export function readEnd(result: PanelResult, kind: PanelKind): ReadEnd {
 }
 
 export interface PageRead {
-  readonly answer: PageAnswer;
+  /** What was read, or found not to need it, for what the plan kept: none without a plan. */
+  readonly results: readonly PanelResult[];
   /** The Page's Panels that can have a Copy: each key with its kind. */
   readonly keys: ReadonlyMap<string, PanelKind>;
-  /** The usable Copies this page had. */
-  readonly copies: ReadonlyMap<string, Copy>;
   /** The keys this request took before it read. */
   readonly held: ReadonlySet<string>;
   readonly holder: Holder;
   /** Now, in milliseconds. */
   readonly now: number;
-  readonly copyFreshSecs: number;
 }
 
 export interface AfterRead {
@@ -48,9 +46,9 @@ export interface AfterRead {
 }
 
 export function afterRead(page: PageRead, resting: RestingKeys): AfterRead {
-  const { answer, held, holder, now } = page;
+  const { held, holder, now } = page;
   const [store, remove, refresh] = [new Map<string, unknown>(), [] as string[], [] as string[]];
-  const results = resultsByKey(answer, page.keys);
+  const results = resultsByKey(page.results, page.keys);
   // No plan, or a plan without this Panel, says nothing of the Motif.
   for (const key of held) if (!results.has(key)) resting.giveBack(key, holder, now);
   for (const [key, { result, kind }] of results) {
@@ -70,20 +68,18 @@ export function afterRead(page: PageRead, resting: RestingKeys): AfterRead {
         else if (held.has(key)) resting.end(key, holder, true, now);
         else resting.rest(key, now);
         break;
-      case "not_read": {
-        const copy = page.copies.get(key);
-        if (copy !== undefined && Math.floor(now / 1000) - copy.madeAt > page.copyFreshSecs && resting.take(key, holder, now)) refresh.push(key);
+      case "not_read":
+        // Its Copy is fresh, or its key rests: either way there is nothing to do yet.
         break;
-      }
     }
   }
   return { store, remove, refresh };
 }
 
 /** What a refresh leaves: its answer passes the same rules, and every key it held ends. */
-export function afterRefresh(answer: PageAnswer, keys: ReadonlyMap<string, PanelKind>): { readonly store: ReadonlyMap<string, unknown>; readonly remove: readonly string[]; readonly failed: ReadonlySet<string> } {
+export function afterRefresh(results: readonly PanelResult[], keys: ReadonlyMap<string, PanelKind>): { readonly store: ReadonlyMap<string, unknown>; readonly remove: readonly string[]; readonly failed: ReadonlySet<string> } {
   const [store, remove, failed] = [new Map<string, unknown>(), [] as string[], new Set(keys.keys())];
-  for (const [key, { result, kind }] of resultsByKey(answer, keys)) {
+  for (const [key, { result, kind }] of resultsByKey(results, keys)) {
     const end = readEnd(result, kind);
     if (end === "good") store.set(key, result.value);
     else if (end === "no") remove.push(key);
@@ -94,9 +90,9 @@ export function afterRefresh(answer: PageAnswer, keys: ReadonlyMap<string, Panel
 }
 
 /** The kept Panels' results, once per key: Panels that share a key shared a read. */
-function resultsByKey(answer: PageAnswer, keys: ReadonlyMap<string, PanelKind>): Map<string, { result: PanelResult; kind: PanelKind }> {
+function resultsByKey(results: readonly PanelResult[], keys: ReadonlyMap<string, PanelKind>): Map<string, { result: PanelResult; kind: PanelKind }> {
   const out = new Map<string, { result: PanelResult; kind: PanelKind }>();
-  for (const result of answer.type === "planned" ? answer.panels : []) {
+  for (const result of results) {
     const kind = keys.get(result.key);
     if (kind !== undefined && !out.has(result.key)) out.set(result.key, { result, kind });
   }

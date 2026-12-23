@@ -10,8 +10,10 @@ export const MAX_REFRESH_DEADLINE_MS = 25_000;
 export interface PagesConfig {
   /** How long a page waits before it goes out with what it has. */
   readonly pageDeadlineMs: number;
-  /** How long Cadence is given: shorter than the page's own, so its answer, with the fast Panels in it, is back in time. */
+  /** When every read is over, counted from the request's arrival: before the page's own end, so an answer with the fast Panels in it is back in time. */
   readonly readDeadlineMs: number;
+  /** The longest Cadence is given for the Page itself (OVT-0011): at most half of the reads' time, so its Panels have the rest. */
+  readonly sourceDeadlineMs: number;
   /** How long a refresh after the response may take: longer than a page's read, so a slow Motif can still fill a Copy. */
   readonly refreshDeadlineMs: number;
   readonly copyFreshSecs: number;
@@ -22,17 +24,18 @@ export interface PagesConfig {
 
 export type PagesResult = { readonly kind: "absent" } | { readonly kind: "malformed" } | { readonly kind: "ok"; readonly pages: PagesConfig };
 
-const MEMBERS = ["copy_fresh_secs", "copy_stale_secs", "page_deadline_ms", "read_deadline_ms", "refresh_deadline_ms", "retry_secs"] as const;
+const MEMBERS = ["copy_fresh_secs", "copy_stale_secs", "page_deadline_ms", "read_deadline_ms", "refresh_deadline_ms", "retry_secs", "source_deadline_ms"] as const;
 
 export function parsePages(v: unknown): PagesResult {
   if (v === undefined || v === "") return { kind: "absent" };
   const m = numbers(v);
-  if (m === null || m.read_deadline_ms >= m.page_deadline_ms || m.copy_stale_secs <= m.copy_fresh_secs || m.refresh_deadline_ms <= m.read_deadline_ms || m.refresh_deadline_ms > MAX_REFRESH_DEADLINE_MS) return { kind: "malformed" };
+  if (m === null || m.read_deadline_ms >= m.page_deadline_ms || 2 * m.source_deadline_ms > m.read_deadline_ms || m.copy_stale_secs <= m.copy_fresh_secs || m.refresh_deadline_ms <= m.read_deadline_ms || m.refresh_deadline_ms > MAX_REFRESH_DEADLINE_MS) return { kind: "malformed" };
   return {
     kind: "ok",
     pages: {
       pageDeadlineMs: m.page_deadline_ms,
       readDeadlineMs: m.read_deadline_ms,
+      sourceDeadlineMs: m.source_deadline_ms,
       refreshDeadlineMs: m.refresh_deadline_ms,
       copyFreshSecs: m.copy_fresh_secs,
       copyStaleSecs: m.copy_stale_secs,

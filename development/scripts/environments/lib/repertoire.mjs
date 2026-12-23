@@ -34,13 +34,13 @@ export const REPERTOIRE_SOURCES = Object.freeze({ contentLicence: "POLYPHONY_CON
 /** The environments whose Library config is wired: staging's (REP-0007) and production's (REP-0010, D-400). */
 export const REPERTOIRE_CONFIG_ENVIRONMENTS = Object.freeze(["staging", "production"]);
 
-/** Staging's seed Library config (synthetic, committed): its Themes and Source labels must be in staging's own config. */
+/** Staging's seed Library config (synthetic, committed): its Source labels must be in staging's own config. */
 export const STAGING_SEED_CONFIG = new URL("../../../live/repertoire/staging-seed/config.json", import.meta.url);
 
-/** The Themes and Source labels staging's seed uses, for readRepertoireConfig's `required`. */
+/** The Source labels staging's seed uses, for readRepertoireConfig's `required`. Its Themes need no config: they come from its Lessons (D-401). */
 export function stagingSeedVocabulary(file = STAGING_SEED_CONFIG) {
   const v = JSON.parse(readFileSync(file, "utf8"));
-  return { themes: [...v.themes], source_labels: [...v.source_labels] };
+  return { source_labels: [...v.source_labels] };
 }
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -98,7 +98,7 @@ const member = (path) => String(path ?? "").replace(/^\$\.?/, "") || "the config
  * POLYPHONY_REPERTOIRE_CONFIG composed with its sources and judged by
  * Repertoire's loader for `environment`: { ok: true, value } (REPERTOIRE_CONFIG's
  * text) or { ok: false, reason, reasons } with every gap. Never echoes a value.
- * required: Themes and Source labels the config must hold (staging's seed
+ * required: the Source labels the config must hold (staging's seed
  * vocabulary), named when missing. Production refuses an empty private_terms
  * list, which the loader accepts: it would go live with no private-term check
  * (D-400).
@@ -134,11 +134,10 @@ export function readRepertoireConfig(raw, sources = {}, environment = "staging",
     return fail([`${REPERTOIRE_CONFIG_VAR}: Repertoire refuses it in ${environment} (${rule})`, ...noTerms]);
   }
   if (noTerms.length) return fail(noTerms);
-  const missing = [];
-  for (const [key, what] of [["themes", "Theme"], ["source_labels", "Source label"]]) {
-    const have = new Set(v[key]);
-    for (const want of required?.[key] ?? []) if (!have.has(want)) missing.push(`${REPERTOIRE_CONFIG_VAR} lacks the ${what} ${JSON.stringify(want)}, which staging's seed uses (development/live/repertoire/staging-seed/config.json); add it`);
-  }
+  const have = new Set(v.source_labels);
+  const missing = (required?.source_labels ?? [])
+    .filter((want) => !have.has(want))
+    .map((want) => `${REPERTOIRE_CONFIG_VAR} lacks the Source label ${JSON.stringify(want)}, which staging's seed uses (development/live/repertoire/staging-seed/config.json); add it`);
   if (missing.length) return fail(missing);
   return { ok: true, value: composed };
 }

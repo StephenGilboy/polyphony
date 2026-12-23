@@ -83,6 +83,10 @@ glob = "development/scripts/merge-lane.sh"
 reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier.rule]]
+glob = "development/scripts/merged-lockfile.sh"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier.rule]]
 glob = "development/scripts/lib/merge_*.py"
 reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
