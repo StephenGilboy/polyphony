@@ -251,7 +251,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Known sender** | `Standing::Known` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent without a Correction. |
 | **Recognised sender** | `Standing::Recognised` | A verified Subject one of whose earlier Messages the Owner marked handled, unless that Message's Priority in effect is Spam (D-445). Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
-| **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. They get the same answers as anyone, and nothing they write is stored (D-444). |
 | **Inbox** | `InboxEntry`, `inbox_entry` | The Owner's list of Messages, one row each. A row shows the name, organisation and role the sender stated and Triage's machine summary, never the request, the Answers or the Reply contact (D-96). |
 | **Mark** | `Mark`, `marked_sender`, `antiphon.senders`, `antiphon.sender_set` | The Owner's word on a sender: Known, Blocked or none. Set through a Message and kept under its verified SubjectId; a chat sender can't be marked, because every chat visitor shares one Subject. |
 | **Change record** | `changes`, `mark_changes` | One change the Owner made to a Message or a Mark: what it was, what it is, when, and through which Grant. A Message's are deleted with it; a Mark's after a year (D-448). |
