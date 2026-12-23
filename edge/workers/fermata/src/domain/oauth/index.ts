@@ -224,13 +224,16 @@ export function grantNamed(text: unknown): Named | null {
 export type TokenAnswer =
   | { readonly ok: true; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
   | { readonly ok: false }
-  | { readonly ok: false; readonly locked: true };
+  | { readonly ok: false; readonly locked: true }
+  | { readonly ok: false; readonly unavailable: true };
 
 export type Validated = { readonly userId: string; readonly props: unknown; readonly scope: readonly string[]; readonly expiresAt: number };
 
 const REFUSED: TokenAnswer = Object.freeze({ ok: false as const });
 /** Lockdown is on (FER-0009, D-360): Cadence answers 503 and reaches no Motif. Cadence's contract test reads this value. */
 export const LOCKED_ANSWER: TokenAnswer = Object.freeze({ ok: false as const, locked: true as const });
+/** Fermata couldn't check the token (FU-880, D-291): no pass, and no word on the token, so Cadence answers 503 and never 401. Cadence's contract test reads this value. */
+export const UNAVAILABLE_ANSWER: TokenAnswer = Object.freeze({ ok: false as const, unavailable: true as const });
 
 /**
  * The answer for a token the library validated: one refusal for anything
