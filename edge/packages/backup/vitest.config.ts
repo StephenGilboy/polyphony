@@ -34,7 +34,10 @@ const workers = {
       },
     }),
   ],
-  test: { name: "workers", include: ["test/*.test.ts"] },
+  // CI runs every package's tests at once, and a project's first test also pays
+  // workerd's cold start, which can pass Vitest's 5 s default (FU-500). 20 s
+  // still shows a real hang.
+  test: { name: "workers", include: ["test/*.test.ts"], testTimeout: 20_000 },
 };
 
 export default defineConfig({

@@ -67,6 +67,7 @@ OWNER_PATHS = (
     "development/scripts/check.sh",
     "development/scripts/review-and-merge.sh",
     "development/scripts/merge-lane.sh",
+    "development/scripts/merged-lockfile.sh",
     "development/scripts/lib/merge_*.py",
     "development/scripts/lib/stack_check.py",
     "development/scripts/changed-scope.py",

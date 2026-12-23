@@ -30,6 +30,7 @@ export const PROBLEMS = [
   "grants_session_failed",
   "grants_session_read_failed",
   "grants_sign_out_failed",
+  "last_used_record_failed",
   "link_consume_failed",
   "link_read_failed",
   "link_state_failed",

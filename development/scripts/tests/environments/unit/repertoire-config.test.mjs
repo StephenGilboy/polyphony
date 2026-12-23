@@ -108,13 +108,14 @@ test("given a synthetic config, staging takes it and production refuses it (the 
   assert.equal(readRepertoireConfig(library(), SOURCES, "production").ok, true, "a real config is deployable in production");
 });
 
-test("given staging's seed vocabulary, a staging config lacking a seeded Theme or Source label is refused, naming it", () => {
+test("given staging's seed vocabulary, a staging config lacking a seeded Source label is refused, naming it, and the seed's Themes are not asked for (D-401)", () => {
   const seed = stagingSeedVocabulary();
-  assert.ok(seed.themes.length > 0 && seed.source_labels.length > 0);
+  assert.deepEqual(Object.keys(seed), ["source_labels"]);
+  assert.ok(seed.source_labels.length > 0);
   assert.equal(readRepertoireConfig(library(), SOURCES, "staging", { required: seed }).ok, true, "the fixture holds the seed's vocabulary");
-  const noTheme = readRepertoireConfig(library({ themes: LIBRARY.themes.filter((t) => t !== seed.themes[0]), security_themes: [] }), SOURCES, "staging", { required: seed });
-  assert.equal(noTheme.ok, false);
-  assert.match(noTheme.reason, new RegExp(`lacks the Theme "${seed.themes[0]}", which staging's seed uses`));
+  for (const themes of [["other-topic"], [], undefined]) {
+    assert.equal(readRepertoireConfig(library({ themes }), SOURCES, "staging", { required: seed }).ok, true, `themes: ${JSON.stringify(themes)}`);
+  }
   const noLabel = readRepertoireConfig(library({ source_labels: ["Other project"] }), SOURCES, "staging", { required: seed });
   assert.equal(noLabel.ok, false);
   assert.match(noLabel.reason, /lacks the Source label "Sample project"/);
@@ -138,7 +139,7 @@ test("security: given a planted private term, no refusal of any kind prints it",
     readRepertoireConfig(library({ private_terms: [PLANTED], [PLANTED]: 1 }), SOURCES, "staging"),
     readRepertoireConfig(library(), {}, "staging"),
     readRepertoireConfig(library({ synthetic: true }), SOURCES, "production"),
-    readRepertoireConfig(library({ themes: ["testing"] }), SOURCES, "staging", { required: stagingSeedVocabulary() }),
+    readRepertoireConfig(library({ source_labels: ["Other project"] }), SOURCES, "staging", { required: stagingSeedVocabulary() }),
   ];
   for (const r of cases) {
     assert.equal(r.ok, false);

@@ -12,9 +12,10 @@ import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_gr
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
 const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");

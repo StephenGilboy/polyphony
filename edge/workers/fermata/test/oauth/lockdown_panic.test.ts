@@ -12,9 +12,10 @@ import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 // A synthetic secret for these tests only, never anyone's.
 const FIXTURE_TOTP = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");

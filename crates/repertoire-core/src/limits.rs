@@ -42,10 +42,13 @@ pub const MAX_SHELF_NAME_CHARS: usize = 40;
 /// An Evidence link, in bytes.
 pub const MAX_URL_BYTES: usize = 2_048;
 
-/// Themes in the Owner's vocabulary (config).
+/// Starting Themes, and security Themes, in config.
 pub const MAX_VOCABULARY: usize = 64;
 /// One Theme's name.
 pub const MAX_THEME_CHARS: usize = 40;
+/// The most words in a Theme the config doesn't name (D-401), so a Theme
+/// can't be a list of search words.
+pub const MAX_NEW_THEME_WORDS: usize = 3;
 /// The most Themes in use one call takes (D-401): the Worker's query stops
 /// there, most used first. Past it a rarely used Theme is left off the list.
 pub const MAX_USED_THEMES: usize = 512;
