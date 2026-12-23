@@ -19,7 +19,7 @@ paths:
   - development/threat-model.md
   - GLOSSARY.md
 depends_on: [INFRA-0004, FER-0002, OPS-0006]
-decisions: [D-47, D-396, D-397, D-399]
+decisions: [D-47, D-396, D-397, D-399, D-437]
 blocked_by_oq: []
 acceptance:
   - "Given an environment with no recovery keys, when the bootstrap runs, then both keys it makes are post-quantum hybrid keys, and a part sealed to them opens with either one, here and with the standard age tool"
@@ -33,7 +33,8 @@ security:
   - "Given a recipient of the older kind, alone or beside a new one, when a deploy or a Worker reads it, then it is refused and nothing is sealed"
   - "Given a new recovery key, when the older key is known, then nothing about the new key, its public half or the signing root can be worked out from it"
   - "Given any refusal or log line of the bootstrap's step, when it is read, then it holds no recovery key, old or new"
-  - "Given the bootstrap can still replace older keys, when the backup Worker is allowed in production, then the gate fails"
+  - "Given a bootstrap step that still changes anything when it meets older keys, when the backup Worker is allowed in production, then the gate fails"
+  - "Given a replacement cut off at any write and finished later from the saved key, when that run is cut off too, then GitHub's new key is still the last thing written, and no key of the replaced root is accepted"
   - "Given a copy signed under the replaced signing root, when it is judged, then it is refused"
 tasks:
   - "One PR: the key format, the bootstrap's replacement, the two refusals, the size check, runbooks"
