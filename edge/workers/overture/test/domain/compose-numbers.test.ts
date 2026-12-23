@@ -29,7 +29,7 @@ describe("given SITE_NUMBERS", () => {
     expect(parsed).toEqual({
       kind: "ok",
       numbers: [
-        { value: "12", label: "pull requests merged, each planned and reviewed" },
+        { value: "12", label: "pull requests merged" },
         { value: "1,234", label: "Rust tests on the rules" },
         { value: "56", label: "decisions, each with its reason" },
       ],
@@ -63,7 +63,7 @@ describe("given a Page with site.numbers", () => {
     expect(s.view.sections.map((x) => `${x.id} ${x.place}`)).toEqual(["intro main", "connect panel", "page-1 showcase", "page-2 main", "about-site footer"]);
     expect(s.html).toContain('<section class="showcase" aria-labelledby="page-1">\n<h2 id="page-1">Built here</h2>\n<p>Words.</p>\n<ul class="facts">\n<li><span class="fact-value">12</span>');
     expect(s.html).toContain("</ul>\n<p>More.</p>\n</section>");
-    expect(s.md).toContain("Words.\n\n- **12** pull requests merged, each planned and reviewed\n- **1,234** Rust tests on the rules\n- **56** decisions, each with its reason\n\nMore.");
+    expect(s.md).toContain("Words.\n\n- **12** pull requests merged\n- **1,234** Rust tests on the rules\n- **56** decisions, each with its reason\n\nMore.");
     expect(await checkMarkup(s.html)).toEqual([]);
   });
 
