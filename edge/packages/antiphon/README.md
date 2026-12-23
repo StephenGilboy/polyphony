@@ -29,6 +29,8 @@ Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error
 
 **Read back** (`my_message`, ANT-0003): `myMessage(stored, caller)` answers `NotYours` unless the caller is the stored sender.
 
+**The Owner's Corrections and Marks** (ANT-0006): `correct(vocabulary, stored, previous, change)` answers the Stored correction to keep as given; `inEffect(stored, triage, correction)` says what a Message has now, with null for a record that isn't there. `standing(mark, handled)` gives `triage`'s facts. `markedSender(stored)` gives the SubjectId to keep a Mark under, for the store only, or `ChatSender`.
+
 **Retention** (ANT-0007): `retention(stored, triage, arrived, handled, today)`.
 
 ## Rules for the Worker
