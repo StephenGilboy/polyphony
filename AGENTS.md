@@ -78,13 +78,13 @@ Runs waves from `development/backlog/readiness.md`: at most two stories in fligh
 
 ## The planning shelf
 
-Plans are often ready before a builder is. A reviewed plan that isn't next waits on the planning shelf, a lasting branch that is never merged as a whole. `development/orchestrator.md` State names the branch, and `development/backlog/shelf.md` on it lists each story, what it waits for and the order.
+Plans are often ready before a builder is. A reviewed plan that isn't next waits on the planning shelf, a lasting branch that is never merged as a whole. `development/orchestrator.md` State names the branch, and `development/backlog/shelf.md` on it lists each story, what it waits for and the order, with the steps and notes for taking one off. Before you plan a story, check whether its plan is already there.
 
 - **On:** after the plan review's APPROVE and the story update, the shelf's keeper (one session) adds the plan's PR to the shelf as one commit, checks its numbers and paths against the stories already there, and closes the PR with a link.
-- **Off:** when a builder is free, the plan is read against `main` as it is that day. If something it relies on changed, it is fixed and gets a fresh plan review. Then its commits go to `main` in a small PR that says what Stephen accepts by merging, and the build starts from `main`.
+- **Off:** when a builder is free, the plan is read against `main` as it is that day. If something it relies on changed, it is fixed and gets a fresh plan review. Then the builder's session puts all its commits in a small PR to `main` that says what Stephen accepts by merging. Stephen merges it, and the build starts from `main`.
 - **Sweep:** once a week, and after a big change, the keeper merges `main` into the shelf and marks each story current, to fix, to review again or to drop. Dropping one is Stephen's call.
 
-Nothing on the shelf is agreed: its decisions are PROPOSED until their PR is on `main`. Never build from the shelf, and never cite a plan there as a rule.
+No decision on the shelf counts until its PR is on `main`, whatever its label. Choices Stephen has already made there stay made: don't ask him again. Never build from the shelf, and never cite a plan there as a rule.
 
 ## Decision and follow-up numbers (PLAT-0011)
 
