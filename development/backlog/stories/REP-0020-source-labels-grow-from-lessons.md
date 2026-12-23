@@ -37,6 +37,7 @@ acceptance:
   - "Given a new label that differs from a known one only by capitals, spaces or marks, when imported, or when approved after the other spelling was published, then it is refused and the answer gives the known spelling"
   - "Given no published Lessons and a config with no Source labels, when a Proposal with a new label is imported and approved, then it is published and the form names no close label"
   - "Given a Library config written before this story, when read, then it is accepted unchanged and its source_labels are starting labels; source_labels may now be empty or left out"
+  - "Given the largest import the config allows, with new labels and the most private terms, when imported, then it answers well within the time Cadence waits"
   - "Given staging's config without the seed's Source label, when staging deploys, then the deploy's config check passes"
 security:
   - "Given a new Source label that carries an instruction, a private term or a credential shape, when imported, then it is refused by the same nets as the Lesson's text, also when an instruction is split between the label and the title or a Theme, or a private term is split between the label and a Theme or written as one word (B23)"
