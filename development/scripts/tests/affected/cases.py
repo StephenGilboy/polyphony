@@ -488,6 +488,48 @@ def security_given_a_member_file_a_script_reads_then_a_suites_leg_plans_the_same
     say("Then", f"the two agree on the mode and the suites for all {n}")
 
 
+def security_given_a_change_that_deletes_or_renames_a_file_a_script_reads_then_both_plans_run_what_a_change_to_it_would(s: Path):
+    env = "edge/packages/q/src/env.ts"
+    limits = "edge/workers/k/src/limits.ts"
+    moves = {"deletes": lambda to: {}, "renames": lambda to: {to: "export const moved = 1;\n"}}
+    for how, new in moves.items():
+        say("Given", f"a change that only {how} an edge file a gate script imports")
+        root, base = repo(s, f"script-{how}")
+        change(root, {env: None, **new("edge/packages/q/src/env2.ts")})
+        for mode_only in (False, True):
+            expect_full(plan(root, base, mode_only=mode_only), f"{env}: a file the gate's scripts read")
+        say("Given", f"one that only {how} an edge file a deploy script imports")
+        root, base = targeted_repo(s, f"release-{how}", {
+            limits: "export const l = 1;\n",
+            "development/scripts/deploy/l.mjs": 'import { l } from "../../../edge/workers/k/src/limits.ts";\n',
+        })
+        change(root, {limits: None, **new("edge/workers/k/src/limits2.ts")})
+        p, leg = plan(root, base), plan(root, base, mode_only=True)
+        expect_targeted(p, ("release",), [], ["workers/k"])
+        if (leg.get("suites"), leg.get("release")) != (p["suites"], p["release"]):
+            fail(f"a CI leg plans other suites: {leg}")
+    say("Given", "one that deletes a document a suite opens")
+    root, base = targeted_repo(s, "doc", {"development/scripts/tests/z/z.test.sh": 'cat "$ROOT/requirements/decisions.md"\n'})
+    change(root, {"requirements/decisions.md": None})
+    for mode_only in (False, True):
+        expect_full(plan(root, base, mode_only=mode_only), "requirements/decisions.md: a file the gate's scripts read")
+    say("Then", "both plans run everything, or the release suites for the deploy script's file")
+    say("Given", "this repository, with every member file its scripts read gone")
+    a = load()
+    ws = a.load_workspace(ROOT, None, with_reads=True)
+    reads = {f for f in ws.script_reads if a.member_of(f, ws)}
+    left = [f for f in a.git(ROOT, "ls-files", "-z").decode().split("\0") if f and f not in reads]
+    gone = a.Workspace(crates=ws.crates, edge=ws.edge)
+    a.add_discovered(gone, left, ws.reach.read_text, sorted(reads))
+    for kind in ("script_reads", "beyond_release"):
+        lost = getattr(ws, kind) - getattr(gone, kind)
+        if lost:
+            fail(f"{kind} no longer holds {sorted(lost)[:5]}")
+    if not reads:
+        fail("no member file is read by a script")
+    say("Then", f"all {len(reads)} still count as read")
+
+
 def given_a_plan_that_names_suites_when_check_sh_reads_it_then_it_runs_them_and_a_release_plan_adds_infra_shellcheck_and_the_wasm(s: Path):
     steps = ("clippy", "edge-wasm", "edge-test", "shellcheck", "infra", "suites")
     say("Given", "a plan that names one suite, with no crate or edge package, and isn't a release plan")
