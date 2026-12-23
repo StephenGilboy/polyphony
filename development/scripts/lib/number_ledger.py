@@ -286,6 +286,11 @@ def body(text: str) -> str:
     return "\n".join(_trim(lines[lines.index("---", 1) + 1 :])) if lines[0] == "---" else text.strip()
 
 
+def is_open(fields: dict[str, str]) -> bool:
+    """Whether a follow-up still waits for someone: done, closed and waived don't."""
+    return fields.get("status", "").startswith("open")
+
+
 def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool = False, release: str | None = None) -> str:
     """Markdown listing every entry in number order; files maps name to text."""
     rows = sorted(((int(FILE_NAME.match(n).group(2)), t) for n, t in files.items() if FILE_NAME.match(n)), key=lambda r: r[0])
@@ -304,7 +309,7 @@ def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool 
     picked = []
     for _, t in rows:
         f = front(t)
-        if open_only and not f.get("status", "").startswith("open"):
+        if open_only and not is_open(f):
             continue
         if tied and (not f.get("release") or (release and f.get("release") != release)):
             continue

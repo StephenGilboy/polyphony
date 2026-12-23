@@ -3,7 +3,6 @@ id: FUG-0011
 context: Publishing
 epic: FUG
 title: Fugue on staging and production, Owner publishing first, readers' Responses closed in production
-status: done
 type: infra
 wave: null   # after FUG-0004, FUG-0005, CAD-0003, OPS-0003 and FER-0007
 branch: story/FUG-0011-on-staging

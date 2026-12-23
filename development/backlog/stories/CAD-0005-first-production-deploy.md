@@ -3,7 +3,6 @@ id: CAD-0005
 context: Gateway
 epic: CAD
 title: First production deploy of the MCP endpoint, approved by the Owner after staging's live checks
-status: done
 type: infra
 wave: null   # after CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005 and OPS-0003
 branch: story/CAD-0005-production

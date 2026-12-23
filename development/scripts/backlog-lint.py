@@ -28,6 +28,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import number_ledger
+
 STORIES = "development/backlog/stories"
 PLANS = "development/backlog/plans"
 EPICS = "development/backlog/epics"
@@ -234,9 +237,9 @@ OPTIONAL = ("security", "human_gate", "status")
 TEMPLATE_KEYS = frozenset(REQUIRED) | {"security"}
 TYPES = ("domain", "platform", "edge", "infra", "spike", "security")
 MODEL_TIERS = ("mid", "top")
-# What a story's `status:` may say (FU-780). The PR that finishes a story sets
-# done; a story with no status isn't finished, so forgetting it shows too
-# little, never too much.
+# What a story's `status:` may say (FU-780). done: its last PR is
+# merged and every check it asks for after the deploy is recorded. A story with
+# no status isn't finished, so forgetting it shows too little, never too much.
 STATUSES = ("done", "withdrawn")
 # D-31's contexts, Contact (D-90), Publishing (D-110), Library (D-343), Platform, and Motif (D-35). A constant, not read from
 # D-31's table: check_contexts_table makes a decision edit fail loudly.
@@ -466,6 +469,24 @@ def check_release_followups(followups: list[tuple[str, str]] | None, story_ids: 
                 out.append(Finding(rel, "release-followup", f"{line!r}: write release: <one story id>, the story this follow-up must land before"))
             elif m.group(2) not in story_ids:
                 out.append(Finding(rel, "release-followup", f"release: {m.group(2)} has no story file"))
+    return out
+
+
+def check_done_releases(stories: list[Story], followups: list[tuple[str, str]] | None) -> list[Finding]:
+    """A done story has no open follow-up that had to close before its release
+    (D-371). number_ledger reads both, so this and `numbers.sh index followups
+    --open --release` name the same ones."""
+    done = {s.id: s.rel for s in stories if s.status == "done"}
+    out = []
+    for _, text in followups or []:
+        if not text.startswith("---\n") or "---" not in text.split("\n")[1:]:
+            continue
+        f = number_ledger.front(text)
+        rel = done.get(f.get("release", ""))
+        if rel and number_ledger.is_open(f):
+            out.append(Finding(rel, "done-too-early", (
+                f"{f['release']} says status: done, but {f.get('id', '')} is open and must close before its release; close it, or take the status away"
+            )))
     return out
 
 
@@ -932,6 +953,7 @@ def main(argv: list[str]) -> int:
     findings.extend(check_plan_template(headings))
     story_ids = frozenset(written(stories))
     findings.extend(check_release_followups(entries[FOLLOWUPS_DIR], story_ids))
+    findings.extend(check_done_releases(stories, entries[FOLLOWUPS_DIR]))
     for rel, fm in parse_files(plan_files, findings):
         findings.extend(check_plan(rel, fm, headings, story_ids))
 

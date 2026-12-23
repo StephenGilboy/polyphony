@@ -3,7 +3,6 @@ id: PLAT-0005
 context: Platform
 epic: PLAT
 title: Open-source hygiene - disclosure policy and dependency updates
-status: done
 type: platform
 wave: 2
 branch: story/PLAT-0005-hygiene
