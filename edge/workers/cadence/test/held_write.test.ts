@@ -380,7 +380,7 @@ describe("every live Tool's class (D-404), so a new Tool's is seen in review", (
         "tonic.draft_profile", "tonic.publish_profile", "tonic.rollback_profile", "tonic.withdraw_version",
       ],
       reads: [
-        "antiphon.intake", "antiphon.my_messages", "antiphon.vocabulary",
+        "antiphon.inbox", "antiphon.intake", "antiphon.message", "antiphon.my_messages", "antiphon.senders", "antiphon.vocabulary",
         "echo.hello", "echo.say",
         "fugue.drafts", "fugue.latest", "fugue.my_responses", "fugue.page", "fugue.pages", "fugue.post_versions", "fugue.read", "fugue.search", "fugue.show_draft", "fugue.show_page_draft",
         "repertoire.proposal", "repertoire.proposals", "repertoire.read", "repertoire.search", "repertoire.themes",
