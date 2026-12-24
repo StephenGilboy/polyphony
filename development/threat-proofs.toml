@@ -1,0 +1,426 @@
+# What proves the guards in threat-model.md, by trust boundary (PLAT-0024).
+# The backlog lint checks it on every run of the gate, and the top of
+# development/scripts/threat-proofs.py says how each kind of entry is written.
+#
+# A test must be in a file that skips nothing. A setting names its environment
+# and never a limit's number. `unproven` names an open follow-up; when that
+# closes, its proof goes here. A story lists this file in its `paths:`; a
+# fix(FU-n) PR that edits it is the Owner's to merge.
+
+# Boundaries with no entries yet. PLAT-0024's PR 2 adds them and takes this
+# list away.
+still_to_come = [
+  "B3", "B6", "B7", "B8", "B10", "B11", "B12", "B13", "B14", "B15",
+  "B16", "B19", "B21", "B22", "B23", "B24", "B25", "B26",
+]
+
+# ---- B1 Internet → Fermata
+
+[[B1]]
+guard = "a failed Turnstile check stores and sends nothing"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then nothing is stored, siteverify is never asked for a malformed one, and the form answers as a failed check with the email kept"
+
+[[B1]]
+guard = "sign-in is limited per address, and the limit gives nothing away"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then past the per-email limit, even at once, no more links are made and the page, status and cookie answer the same"
+
+[[B1]]
+guard = "sign-in is limited per network"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "production"
+setting = "ratelimits[name=SIGN_IN_IP_LIMIT]"
+
+[[B1]]
+guard = "a Sign-in link grants once"
+test = "edge/workers/fermata/test/oauth/link.test.ts"
+name = "when two approvals race, then exactly one gets a code"
+
+[[B1]]
+guard = "PKCE S256 only, and exact redirect URIs"
+test = "edge/workers/fermata/test/oauth/acceptance.test.ts"
+name = "then it is refused and no Sign-in step starts"
+
+[[B1]]
+guard = "errors before validation are shown here, never redirected"
+test = "edge/workers/fermata/test/oauth/security.test.ts"
+name = "given an authorization error before the client and redirect URI are validated, then it is rendered locally, never redirected, echoing no client-supplied text"
+
+[[B1]]
+guard = "a replayed code revokes its Grant"
+test = "edge/workers/fermata/test/oauth/security.test.ts"
+name = "given a code redeemed twice in a row, then the second fails, the Grant is revoked and revoked is logged"
+
+[[B1]]
+guard = "a stolen code revokes its Grant"
+test = "edge/workers/fermata/test/oauth/security.test.ts"
+name = "given a redeemed code presented again by another client, then it fails, the Grant is revoked and revoked is logged"
+
+[[B1]]
+guard = "a retired refresh token that comes back revokes its Grant"
+test = "edge/workers/fermata/test/oauth/refresh_reuse.test.ts"
+name = "given a refresh token two rotations old, when the Grant's client presents it again, then it fails and the Grant is revoked: the live tokens stop working"
+
+[[B1]]
+guard = "a client's metadata document is never followed through a redirect"
+test = "edge/workers/fermata/test/node/library.test.ts"
+name = "caps a Client ID Metadata Document at 5 KB and 10 s, follows no redirect, and keeps the 60 s KV floor and the 90-day registration life"
+
+[[B1]]
+guard = "a client's metadata document can't be fetched from a private address"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "production"
+setting = "compatibility_flags[global_fetch_strictly_public]"
+
+[[B1]]
+guard = "Client labels are plain text"
+test = "edge/workers/fermata/test/pages/pages.test.ts"
+name = "then a Client label, a host, a Scope or a typed email can't add markup"
+
+[[B1]]
+guard = "forged codes write no end entry"
+test = "edge/workers/fermata/test/oauth/security.test.ts"
+name = "given forged codes and tokens naming a live Grant, when the library refuses them, then nothing is written or revoked"
+
+[[B1]]
+guard = "guessing an Owner code is locked after a few tries"
+test = "edge/workers/fermata/test/oauth/owner_code.test.ts"
+name = "security: given 20 wrong codes at once, then at most 5 are evaluated and the rest are locked"
+
+[[B1]]
+guard = "client registrations and metadata fetches are measured and bounded"
+unproven = "FU-475"
+
+# ---- B2 Internet → Cadence
+
+[[B2]]
+guard = "every refused token gets the same 401"
+test = "edge/workers/cadence/test/auth/surface.test.ts"
+name = "a garbage token and a token the authority doesn't know get byte-identical 401s"
+
+[[B2]]
+guard = "forged tokens are refused on staging"
+live = "development/live/cadence/index.mjs"
+id = "cadence.bad-bearers"
+
+[[B2]]
+guard = "a real token works end to end, and an altered one doesn't"
+live = "development/live/cadence/index.mjs"
+id = "cadence.echo-end-to-end"
+
+[[B2]]
+guard = "no token answer is cached"
+test = "edge/workers/cadence/test/routing.test.ts"
+name = "security: nothing is cached: given a token granted and then revoked, the second call is the one 401 and Fermata is asked both times (D-291, D-34)"
+
+[[B2]]
+guard = "a Private Scope can't be reached by naming its Tool"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "gets the unknown-Tool error for a Private Scope, and that Motif is never contacted"
+
+[[B2]]
+guard = "an oversized body is refused before it is parsed"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "is refused with 413 when it streams past the bound without a Content-Length"
+
+[[B2]]
+guard = "no client header reaches a Motif"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "forwards no client header: the Motif is called with (signed claims, Tool, arguments), the client's capabilities and two empty retry slots (CAD-0012), and nothing else"
+
+# ---- B4 Fermata ↔ Cadence
+
+[[B4]]
+guard = "only Cadence binds the TokenAuthority"
+test = "edge/workers/fermata/test/node/repo.test.ts"
+name = "given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or its TokenAuthority entrypoint, except the backup Worker's, which binds only Backup (OPS-0005)"
+
+[[B4]]
+guard = "the TokenAuthority has no route"
+test = "edge/workers/fermata/test/oauth/security.test.ts"
+name = "given any HTTP request naming validateToken, recordLastUsed or lockdownState, then it is 404 or an OAuth error, never an answer"
+
+[[B4]]
+guard = "another audience's token is refused"
+test = "edge/workers/fermata/test/oauth/acceptance.test.ts"
+name = "or one refusal, the same for a token that is unknown, expired, revoked, malformed or for another audience"
+
+[[B4]]
+guard = "an ended Grant's token is refused"
+test = "edge/workers/fermata/test/oauth/grants.test.ts"
+name = "then the answer is still revoked, the line is logged, and the TokenAuthority refuses its token while the library holds it"
+
+[[B4]]
+guard = "a token for another audience is refused on staging"
+live = "development/live/attack/scenarios.mjs"
+id = "attack.audience"
+
+[[B4]]
+guard = "a Lockdown that can't be read never lets a token through"
+test = "edge/workers/fermata/test/oauth/lockdown_authority.test.ts"
+name = "security: given Fermata can't read Lockdown, when a token is checked, then it answers unavailable, never a pass (fail closed)"
+
+[[B4]]
+guard = "Lockdown reads as off only when it is off"
+test = "edge/workers/fermata/test/oauth/lockdown_state.test.ts"
+name = "given each Lockdown read, then lockdownStateAnswer maps Allow to off, Locked to on and anything unreadable to unknown"
+
+[[B4]]
+guard = "a broken binding is a 503, never a pass"
+test = "edge/workers/cadence/test/routing.test.ts"
+name = "security: a Fermata that throws or answers ill-shaped gets 503 with no challenge, never a 401 or a pass"
+
+[[B4]]
+guard = "Cadence reads Fermata's own refusals as refusals"
+test = "edge/workers/cadence/test/auth/fermata-contract.test.ts"
+name = "each of Fermata's refusals reads as refused, never ill-shaped (which Cadence would answer 503)"
+
+# ---- B5 Chat model ↔ Tools
+
+[[B5]]
+guard = "the chat holds the Public Scopes minus every write"
+rust = "crates/counterpoint/tests/policy_behaviour.rs"
+name = "the_chat_model_set_is_the_public_set_minus_every_write"
+
+[[B5]]
+guard = "a Tool outside the chat's Scopes is unknown to it, and no Motif is contacted"
+test = "edge/workers/cadence/test/public_chat.test.ts"
+name = "given a Tool that needs a Private Scope, then it is refused exactly as an unknown Tool and the Motif is never contacted"
+
+[[B5]]
+guard = "arguments can't carry claims, Scopes or a Subject"
+test = "edge/workers/cadence/test/public_chat.test.ts"
+name = "given arguments named like claims, Scopes or a Subject, then the Motif gets them only as arguments and the claims are unchanged"
+
+[[B5]]
+guard = "only Lockdown's off opens the chat"
+test = "edge/workers/cadence/test/public_chat.test.ts"
+name = "given Lockdown answers %s, then status() is closed, every call is refused and no Motif is contacted (D-37)"
+
+[[B5]]
+guard = "only Overture binds PublicChat"
+test = "edge/workers/cadence/test/node/public_chat_binding.test.ts"
+name = "given every Worker's wrangler.jsonc, then no Worker but Overture binds the PublicChat entrypoint"
+
+[[B5]]
+guard = "a Tool the model invents is never called or named"
+test = "edge/workers/overture/test/chat/turn-loop.test.ts"
+name = "security: then a Tool the model invents never reaches PublicChat, isn't named to the page, and is logged as unknown (B5)"
+
+[[B5]]
+guard = "a Tool result is cut before the model sees it"
+test = "edge/workers/overture/test/chat/turn-loop.test.ts"
+name = "security: then a Tool result over its limit is cut before the model sees it"
+
+[[B5]]
+guard = "a turn calls a bounded number of Tools"
+test = "edge/workers/overture/test/chat/turn-loop.test.ts"
+name = "then past the per-turn Tool limit the model is asked once more offering no Tools"
+
+[[B5]]
+guard = "nothing the model says adds a line or an event to the stream"
+test = "edge/workers/overture/test/domain/chat-sse.test.ts"
+name = "security: property: no text, however hostile, adds a line, an event or a field"
+
+# ---- B9 Operator and CI → Cloudflare
+
+[[B9]]
+guard = "production's state is encrypted, and plain state is refused"
+config = "infra/roots/production/backend.tf"
+block = "terraform > encryption > state"
+line = "enforced = true"
+
+[[B9]]
+guard = "no root can turn state encryption off"
+test = "development/scripts/tests/infra/unit/static-checks.test.mjs"
+name = "security: given an encryption block without enforced, the gate fails"
+
+[[B9]]
+guard = "a staging credential can't read production's state"
+test = "development/scripts/tests/infra/unit/state-bootstrap.test.mjs"
+name = "security: given a staging credential that can read production's bucket, the bootstrap fails"
+
+[[B9]]
+guard = "production waits for the Owner's approval"
+test = "development/scripts/tests/repo-settings/unit/diff.test.mjs"
+name = "security: given the production approval (D-363), production-gate has Stephen as its only reviewer, main only, no admin bypass, prevent self-review on, and no secrets or variables"
+
+[[B9]]
+guard = "no account id is written into a root"
+test = "development/scripts/tests/infra/unit/static-checks.test.mjs"
+name = "security: given an account id written into a root, the gate fails naming it private"
+
+[[B9]]
+guard = "Managed OAuth stays off"
+test = "development/scripts/tests/infra/unit/static-checks.test.mjs"
+name = "security: given Managed OAuth or a preflight bypass on the Access application, the gate fails"
+
+[[B9]]
+guard = "no other Access application admits our tokens"
+test = "development/scripts/tests/infra/unit/access.test.mjs"
+name = "security: given another application that admits any valid service token, the drift check fails naming it"
+
+[[B9]]
+guard = "an Access token's expiry is seen a month ahead"
+test = "development/scripts/tests/infra/unit/access.test.mjs"
+name = "security: given a token expiring 29 days out with a 30-day window, the drift check fails; 31 days out passes"
+
+[[B9]]
+guard = "the state tokens' expiry is seen ahead"
+unproven = "FU-607"
+
+# ---- B17 Internet → Overture's public chat
+
+[[B17]]
+guard = "a Turnstile token opens one session"
+test = "edge/workers/overture/test/chat/session.test.ts"
+name = "then many replays at once let exactly one through"
+
+[[B17]]
+guard = "a forged session is no session"
+test = "edge/workers/overture/test/chat/session.test.ts"
+name = "then one signed with another key, or with the ip key, is no session"
+
+[[B17]]
+guard = "turns are limited per session"
+config = "edge/workers/overture/wrangler.jsonc"
+environment = "production"
+setting = "ratelimits[name=CHAT_SESSION_LIMIT]"
+
+[[B17]]
+guard = "the chat is limited per network"
+config = "edge/workers/overture/wrangler.jsonc"
+environment = "production"
+setting = "ratelimits[name=CHAT_IP_LIMIT]"
+
+[[B17]]
+guard = "an unreachable limit closes the chat"
+test = "edge/workers/overture/test/chat/turn.test.ts"
+name = "then an unreachable limit makes the turn unavailable, not open"
+
+[[B17]]
+guard = "a long history is trimmed before it costs anything"
+test = "edge/workers/overture/test/chat/turn.test.ts"
+name = "then history past its limits is trimmed oldest first, so the reservation counts only what is kept"
+
+[[B17]]
+guard = "the daily cap holds under many turns at once"
+test = "edge/workers/overture/test/chat/guard.test.ts"
+name = "security: then many concurrent reservations never pass the cap (security 22)"
+
+[[B17]]
+guard = "a model call with no usage keeps its whole reservation"
+test = "edge/workers/overture/test/chat/turn-loop.test.ts"
+name = "then a model answer with no usage keeps the full reservation, and the turn's model line counts it"
+
+[[B17]]
+guard = "nothing more is spent after a visitor leaves"
+test = "edge/workers/overture/test/chat/turn-loop.test.ts"
+name = "then once the stream is cancelled during a model call, its reservation is kept at once and no further call starts"
+
+[[B17]]
+guard = "one spend ceiling covers every model caller"
+unproven = "FU-757"
+
+[[B17]]
+guard = "a flood of requests raises an alert"
+unproven = "FU-591"
+
+# ---- B18 Fermata → third parties' inboxes
+
+[[B18]]
+guard = "no mail without a Turnstile check"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then siteverify that fails or times out is a failed check (fail closed)"
+
+[[B18]]
+guard = "mail to one address is limited"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then past the per-email limit, even at once, no more links are made and the page, status and cookie answer the same"
+
+[[B18]]
+guard = "mail from one network is limited"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then past the grouped-IP limit, across many emails, nothing more is stored and the answer is the same; the IP is never the key"
+
+[[B18]]
+guard = "a link signs in once"
+test = "edge/workers/fermata/test/oauth/link.test.ts"
+name = "when two approvals race, then exactly one gets a code"
+
+[[B18]]
+guard = "the mail holds none of the requester's text"
+test = "edge/workers/fermata/test/oauth/mail.test.ts"
+name = "then the mail is plain text with no HTML, and names no client, Scope or IP"
+
+[[B18]]
+guard = "staging mails only its allowlist"
+test = "edge/workers/fermata/test/oauth/mail.test.ts"
+name = "then nothing is made or sent, and the answer is the same as for an allowed address; the capture address and the Owner's are allowed"
+
+[[B18]]
+guard = "a jump in an hour's sign-in mail is mailed to the Owner"
+test = "edge/workers/fermata/test/oauth/sign_in_volume.test.ts"
+name = "when it is a jump, then the Owner alone is mailed, once, with the counts"
+
+[[B18]]
+guard = "that alert goes out at most once a day"
+test = "edge/workers/fermata/test/oauth/sign_in_volume.test.ts"
+name = "when the cron runs every hour, then the Owner gets one mail a day"
+
+[[B18]]
+guard = "the hourly run that looks for the jump is scheduled"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "production"
+setting = "triggers.crons[17 * * * *]"
+
+# ---- B20 Public paths → billing
+
+[[B20]]
+guard = "production's zone limits /mcp per address"
+config = "infra/roots/production/main.tf"
+block = 'module "rate_limit"'
+line = 'source = "../../modules/rate-limit"'
+
+[[B20]]
+guard = "the zone's limit counts Cadence's path"
+config = "infra/roots/production/main.tf"
+block = 'module "rate_limit"'
+line = 'path = "/mcp"'
+
+[[B20]]
+guard = "Fermata's OAuth endpoints are limited per network"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "production"
+setting = "ratelimits[name=OAUTH_NETWORK_LIMIT]"
+
+[[B20]]
+guard = "a network over the limit costs no library call"
+test = "edge/workers/fermata/test/oauth/network_limit.test.ts"
+name = "given a network over the limit, when it asks for a token or starts an authorization, then 429 and the library never runs"
+
+[[B20]]
+guard = "Cadence is limited per Grant"
+config = "edge/workers/cadence/wrangler.jsonc"
+environment = "production"
+setting = "ratelimits[name=GRANT_LIMIT]"
+
+[[B20]]
+guard = "a Grant over its limit reaches no Motif"
+test = "edge/workers/cadence/test/grant_limit.test.ts"
+name = "gets 429 with Retry-After: 60, its Motif is never contacted and the registry is never read"
+
+[[B20]]
+guard = "paths Cadence doesn't own are refused early"
+test = "edge/workers/cadence/test/routing.test.ts"
+name = "answers 404 to /mcpx, /mcp%2Fx, /MCP, /mcp/ and the metadata path's variants"
+
+[[B20]]
+guard = "a flood of chat sessions costs no siteverify call or write"
+test = "edge/workers/overture/test/chat/session.test.ts"
+name = "then past the IP limit they are refused before siteverify, and nothing is recorded"
+
+[[B20]]
+guard = "a flood of requests raises an alert"
+unproven = "FU-591"

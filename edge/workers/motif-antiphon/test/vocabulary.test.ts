@@ -35,6 +35,9 @@ describe("security: who may call an Owner Tool", () => {
     "antiphon.inbox": {},
     "antiphon.message": { reference: "AN-0000000000001" },
     "antiphon.senders": {},
+    "antiphon.triage_set": { reference: "AN-0000000000001", priority: "low" },
+    "antiphon.state_set": { reference: "AN-0000000000001", state: "read" },
+    "antiphon.sender_set": { reference: "AN-0000000000001", mark: "known" },
     "antiphon.vocabulary": {}, "antiphon.vocabulary_set": { vocabulary: { categories: [], tags: [] }, replaces: 1 },
   };
 
@@ -48,7 +51,7 @@ describe("security: who may call an Owner Tool", () => {
     for (const claims of [{ subject: "chat" }, { ...OWNER, scopes: ["antiphon:send"] }]) expect(await call(tool, good[tool], claims)).toEqual(NOT_FOUND);
     expect(await versions()).toEqual([1]);
     // The Owner gets past the check: an answer, or that there is no such Message.
-    expect(await call(tool, good[tool], OWNER)).toMatchObject(tool === "antiphon.message" ? NOT_FOUND : { kind: "ok" });
+    expect(await call(tool, good[tool], OWNER)).toMatchObject("reference" in (good[tool] as object) ? NOT_FOUND : { kind: "ok" });
   });
 
   it.each(OWNER_TOOLS)("refuses %s to everyone when no Owner is configured, or one that isn't a SubjectId, and says why only in the log", async (tool) => {
@@ -83,7 +86,7 @@ describe("security: who may call an Owner Tool", () => {
       },
     };
     const sent = received("antiphon.new_tool", "{}");
-    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims(), sent), sent))).toEqual(REFUSED);
+    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims(), sent), sent, () => undefined))).toEqual(REFUSED);
     expect(ran).toBe(0);
   });
 });

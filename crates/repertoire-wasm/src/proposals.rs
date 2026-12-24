@@ -8,9 +8,10 @@
 //! (REP-0002 plan, PR 3b and 3c).
 
 use repertoire_core::{
-    Basis, ClientLabel, Date, Environment, LessonId, ProposalRef, Record, SourceLabel,
-    StoredProposal, Theme, Title, check_proposal, deployable, known_themes, new_themes,
-    read_stored_proposal, security_change, split_closest,
+    Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef, Record,
+    SourceLabel, StoredProposal, Theme, Title, check_proposal, deployable, known_labels,
+    known_themes, new_label, new_label_fits, new_themes, read_stored_proposal, security_change,
+    split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -18,10 +19,10 @@ use serde::Serialize;
 use repertoire_core::limits::{MAX_LIKELY_DUPLICATES, MAX_THEMES};
 
 use crate::caps::{MAX_BESIDE, fit};
-use crate::config::{read as read_config, themes_in_use};
+use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::reading::{records, records_as};
-use crate::wire::{context, environment};
+use crate::wire::{context, environment, in_use, used_labels};
 
 /// A new Proposal: the exact bytes to store, its reference and whether it
 /// touches a security control today.
@@ -63,6 +64,18 @@ pub struct NewThemeSummary {
     pub also_new_on_more: usize,
 }
 
+/// A new Source label on a Proposal, without its words (D-450).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct NewLabelSummary {
+    /// Up to three known labels close to it, best first.
+    pub close_to: Vec<SourceLabel>,
+    /// Up to three of the Proposals beside it with the same new label or a
+    /// close new one, best first, by reference only.
+    pub also_new_on: Vec<ProposalRef>,
+    /// How many more of them do.
+    pub also_new_on_more: usize,
+}
+
 /// A Stored Proposal as the Owner's list shows it. No title, text or
 /// review note: nothing an agent wrote, so nothing in the list can carry
 /// instructions to the Owner's model (B23).
@@ -77,8 +90,13 @@ pub struct ProposalSummary {
     pub new_themes: Vec<NewThemeSummary>,
     /// Its Basis.
     pub basis: Basis,
-    /// Its Source label, as checked when proposed.
-    pub source_label: SourceLabel,
+    /// Its Source label, when known: on a published Lesson, or in the
+    /// config. A new one's words are the proposer's, so they are never here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_label: Option<SourceLabel>,
+    /// What its Source label is close to, when it is new.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_source_label: Option<NewLabelSummary>,
     /// The client that proposed it.
     pub client: ClientLabel,
     /// The day it was proposed.
@@ -111,10 +129,20 @@ pub(crate) fn stored_proposal(
     Ok(stored)
 }
 
+/// A label's refusal: at its place in the Proposal, or with the known
+/// spelling.
+fn label_refusal(refusal: LabelRefusal) -> BindingError {
+    match refusal {
+        LabelRefusal::Shape(problem) => BindingError::refused("proposal", vec![problem]),
+        LabelRefusal::SameAs(known) => BindingError::UseKnownLabel { known },
+    }
+}
+
 pub(crate) fn propose(
     config: &str,
     proposal: &str,
     stored_records: &str,
+    in_use: &str,
     context_text: &str,
 ) -> Result<Proposed, BindingError> {
     fit(
@@ -123,6 +151,7 @@ pub(crate) fn propose(
             ("config", config),
             ("proposal", proposal),
             ("records", stored_records),
+            ("labels", in_use),
             ("context", context_text),
         ],
     )?;
@@ -132,6 +161,8 @@ pub(crate) fn propose(
     let proposal = check_proposal(proposal.as_bytes(), &config, &nets)
         .map_err(|problems| BindingError::refused("proposal", problems))?;
     deployable(&proposal, ctx.environment).map_err(|rule| BindingError::rule("proposal", rule))?;
+    let in_use = used_labels(in_use, "labels")?;
+    new_label_fits(&config, &proposal.text().source_label, &in_use).map_err(label_refusal)?;
     let records = records(stored_records, ctx.environment)?;
     let refs: Vec<&Record> = records.iter().collect();
     let flag = security_change(proposal.text(), &config, &refs);
@@ -161,17 +192,17 @@ pub(crate) fn my_proposal(stored: &str, env: &str) -> Result<MyProposal, Binding
 }
 
 /// The other Proposals in the import batch or on the list page: a JSON array
-/// of `[reference, [theme, ...]]`, at most [`MAX_BESIDE`]. One the core
+/// of `[reference, [theme, ...], source label]`, at most [`MAX_BESIDE`]. One the core
 /// couldn't have written is `StoredInvalid` with its place.
-fn beside(text: &str) -> Result<Vec<(ProposalRef, Vec<Theme>)>, BindingError> {
-    let list: Vec<(String, Vec<String>)> =
+fn beside(text: &str) -> Result<Vec<(ProposalRef, Vec<Theme>, SourceLabel)>, BindingError> {
+    let list: Vec<(String, Vec<String>, String)> =
         serde_json::from_str(text).map_err(|_| invalid_wire("beside"))?;
     if list.len() > MAX_BESIDE {
         return Err(too_large("beside"));
     }
     list.iter()
         .enumerate()
-        .map(|(i, (reference, themes))| {
+        .map(|(i, (reference, themes, label))| {
             let invalid = || stored_invalid("beside", i);
             if themes.len() > MAX_THEMES {
                 return Err(invalid());
@@ -180,6 +211,7 @@ fn beside(text: &str) -> Result<Vec<(ProposalRef, Vec<Theme>)>, BindingError> {
             Ok((
                 ProposalRef::parse(reference).map_err(|_| invalid())?,
                 themes.map_err(|_| invalid())?,
+                SourceLabel::check(label).map_err(|_| invalid())?,
             ))
         })
         .collect()
@@ -214,13 +246,17 @@ pub(crate) fn proposal_summary(
     if found.len() > MAX_LIKELY_DUPLICATES {
         return Err(too_large("duplicates"));
     }
-    let known = known_themes(&config, &themes_in_use(used, "used")?);
+    let (themes, labels) = in_use(used, "used")?;
+    let known = known_themes(&config, &themes);
+    let known_labels = known_labels(&config, &labels);
     let others = beside(others)?;
+    let labels: Vec<(ProposalRef, &SourceLabel)> = others.iter().map(|(r, _, l)| (*r, l)).collect();
     let others: Vec<(ProposalRef, &[Theme])> =
-        others.iter().map(|(r, t)| (*r, t.as_slice())).collect();
+        others.iter().map(|(r, t, _)| (*r, t.as_slice())).collect();
     let refs: Vec<&Record> = records.iter().collect();
     let text = stored.proposal().text();
     let new = new_themes(&text.themes, &known, &others);
+    let new_source = new_label(&text.source_label, &known_labels, &labels);
     let closest = split_closest(text, &found.iter().collect::<Vec<_>>());
     Ok(ProposalSummary {
         reference: stored.reference(),
@@ -240,7 +276,12 @@ pub(crate) fn proposal_summary(
             })
             .collect(),
         basis: text.basis,
-        source_label: text.source_label.clone(),
+        source_label: new_source.is_none().then(|| text.source_label.clone()),
+        new_source_label: new_source.map(|l| NewLabelSummary {
+            close_to: l.close_to,
+            also_new_on: l.also_new_on,
+            also_new_on_more: l.also_new_on_more,
+        }),
         client: stored.client().clone(),
         proposed: stored.proposed(),
         security_change: security_change(text, &config, &refs),

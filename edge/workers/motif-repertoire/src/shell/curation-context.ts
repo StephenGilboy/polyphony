@@ -2,7 +2,7 @@
 // propose and publish need, built from the verified claims and the
 // Worker's own values only, and the Lessons a stored Proposal links to.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
-import { type ContextWire, proposalView } from "@polyphony/repertoire";
+import { type ContextWire, type LabelsWire, proposalView } from "@polyphony/repertoire";
 import { repertoireManifest } from "../domain/manifest.ts";
 import { type ToolOutcome, failure } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
@@ -30,15 +30,21 @@ export function contextFor(ctx: ToolContext): ContextWire {
   return { client_id: ctx.who.grant, client_name: null, environment: ctx.environment, random: randomBits(), today: dayOf(ctx.now), tool_names: [...NET_TOOL_NAMES] };
 }
 
-/** What a stored Proposal needs beside it: the linked Lessons' Records, and its own Themes, to compare the others with. */
-export type Linked = { readonly ok: true; readonly records: string[]; readonly themes: readonly string[] };
+/** What a stored Proposal needs beside it: the linked Lessons' Records, and its own Themes and Source label, to compare the others with. */
+export type Linked = { readonly ok: true; readonly records: string[]; readonly themes: readonly string[]; readonly label: string };
 
-/** The stored Records of the Lessons a stored Proposal links to (the Owner sees every Audience), for the core's flag, and its Themes. */
+/** The stored Records of the Lessons a stored Proposal links to (the Owner sees every Audience), for the core's flag, its Themes and its Source label. */
 export async function linkedRecords(ctx: ToolContext, stored: string, audiences: Audiences): Promise<Linked | { ok: false; out: ToolOutcome }> {
   const view = proposalView(stored, ctx.environment);
   if (!view.ok) return { ok: false, out: failure(view.error) };
-  const ids = view.value.proposal.text.supersedes.map((s) => s.id);
-  return { ok: true, records: await ctx.store.records(ids, audiences), themes: view.value.proposal.text.themes };
+  const { supersedes, themes, source_label: label } = view.value.proposal.text;
+  const ids = supersedes.map((s) => s.id);
+  return { ok: true, records: await ctx.store.records(ids, audiences), themes, label };
+}
+
+/** The Source labels in use, as approval and publish take them: on the Lessons the caller may see, and on public ones. */
+export async function labelsInUse(ctx: ToolContext, audiences: Audiences): Promise<LabelsWire> {
+  return { used: await ctx.store.usedLabels(audiences), public: await ctx.store.usedLabels(["public"]) };
 }
 
 /** An Approval request's handle: 128 random bits from crypto.getRandomValues as 32 lower-case hex digits, the form's requestState. */

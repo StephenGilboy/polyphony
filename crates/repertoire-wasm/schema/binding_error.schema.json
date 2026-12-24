@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "BindingError",
-  "description": "Why the binding refused a call. Adjacently tagged, like the other\nMotifs' bindings: `{\"type\": \"Refused\", \"detail\": {...}}`, or\n`{\"type\": \"InvalidEnvironment\"}` for a variant that holds nothing.\nNothing from the input is in any variant: `Refused` carries the core's\npaths and rules, which never hold a sample.",
+  "description": "Why the binding refused a call. Adjacently tagged, like the other\nMotifs' bindings: `{\"type\": \"Refused\", \"detail\": {...}}`, or\n`{\"type\": \"InvalidEnvironment\"}` for a variant that holds nothing.\nNothing refused is in any variant: `Refused` carries the core's paths\nand rules, which never hold a sample, and `UseKnownLabel` only a label\nthat is known already.",
   "oneOf": [
     {
       "description": "repertoire-core refused one argument: its own problems, with paths\nfrom that argument's `$` and rules.",
@@ -229,6 +229,32 @@
       ]
     },
     {
+      "description": "`propose` was given a new Source label that is a known one spelled\nanother way. The known spelling is the one thing an answer names,\nfrom the labels and the config the Worker passed: nothing of the\nProposal.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "known": {
+              "description": "The spelling to use.",
+              "$ref": "#/$defs/Line60"
+            }
+          },
+          "required": [
+            "known"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "UseKnownLabel"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
       "description": "The core wrote bytes that aren't text, or nothing. Can't happen for\na checked value; never an empty value in its place.",
       "type": "object",
       "properties": {
@@ -243,6 +269,11 @@
     }
   ],
   "$defs": {
+    "Line60": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1
+    },
     "RepertoireError": {
       "description": "One problem with an input: where it is and which rule it breaks.",
       "type": "object",
@@ -395,9 +426,9 @@
           "const": "not_a_host"
         },
         {
-          "description": "A Source label the config doesn't name.",
+          "description": "Not a new Source label's shape: plain letters, digits, single spaces\nand `. - & '`, with a letter or digit at both ends, and no `www.`.",
           "type": "string",
-          "const": "not_in_vocabulary"
+          "const": "label_shape"
         },
         {
           "description": "The same entry twice in one list.",
@@ -443,6 +474,16 @@
           "description": "The text touches a security control and the Owner's security tick\nwasn't given (REP-0005).",
           "type": "string",
           "const": "security_unconfirmed"
+        },
+        {
+          "description": "No public Lesson shows the Source label yet, or it is new, and the\nOwner's box for it wasn't ticked (D-450).",
+          "type": "string",
+          "const": "source_unconfirmed"
+        },
+        {
+          "description": "The Source label is a known one, spelled another way (D-450).",
+          "type": "string",
+          "const": "use_known_label"
         },
         {
           "description": "A link (`://` or `www.`) anywhere but an Evidence link.",

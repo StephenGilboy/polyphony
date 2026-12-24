@@ -28,6 +28,7 @@ export type OwnerIndexRead<I = PostIndex> =
   | { readonly kind: "ok"; readonly index: I; readonly etag: string; readonly floor: number }
   | { readonly kind: "none"; readonly floor: number }
   | { readonly kind: "unavailable"; readonly reason: string };
+import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../domain/storage-keys.ts";
 import { reasonOf } from "../domain/tools.ts";
 
 /** The most rows each of fugue.read's answer reads may hold (the package's `limits().items.public_post`). */
@@ -57,10 +58,6 @@ export interface Queue {
   send(body: unknown): Promise<unknown>;
 }
 
-export const INDEX_KEY = "index/current";
-/** The signed Page index (FUG-0014): its own key and floor, beside the Post index. */
-export const PAGE_INDEX_KEY = "pages/index/current";
-
 /** What the Owner writes: a Post or a Page (FUG-0014). */
 export type Writing = "post" | "page";
 
@@ -69,16 +66,6 @@ const STORES = {
   post: { index: INDEX_KEY, floor: "index_state", drafts: "post_drafts", history: "post_history" },
   page: { index: PAGE_INDEX_KEY, floor: "page_index_state", drafts: "page_drafts", history: "page_history" },
 } as const;
-
-/** The R2 key of a Page version's text (64 hex characters, so never `index/current`). */
-export function pageKey(version: string): string {
-  return `pages/${version}`;
-}
-
-/** The R2 key of a Post version's text. */
-export function postKey(version: string): string {
-  return `posts/${version}`;
-}
 
 /** The index as this call may serve it: the Post index, or with `I` the Page index (FUG-0014). */
 export type IndexRead<I = PostIndex> =

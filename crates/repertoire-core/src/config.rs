@@ -149,7 +149,8 @@ impl RepertoireConfig {
     pub(crate) fn names(&self, theme: &Theme) -> bool {
         self.themes.contains(theme) || self.security_themes.contains(theme)
     }
-    /// The Source labels.
+    /// The starting Source labels (D-450): known before any Lesson uses them.
+    /// May be empty.
     pub fn source_labels(&self) -> &[SourceLabel] {
         &self.source_labels
     }
@@ -214,7 +215,6 @@ impl Synthetic for RepertoireConfig {
 
 const REQUIRED: &[&str] = &[
     "security_themes",
-    "source_labels",
     "evidence_hosts",
     "private_terms",
     "content_licence",
@@ -223,7 +223,7 @@ const REQUIRED: &[&str] = &[
     "max_import_batch",
     "approval_expiry_minutes",
 ];
-const OPTIONAL: &[&str] = &["themes", "synthetic"];
+const OPTIONAL: &[&str] = &["themes", "source_labels", "synthetic"];
 const KNOWN: &[&str] = &[
     "themes",
     "security_themes",
@@ -260,16 +260,17 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
     let security_themes = obj
         .get("security_themes")
         .and_then(|v| list(p, v, "$.security_themes", MAX_VOCABULARY, 0, Theme::check));
-    let source_labels = obj.get("source_labels").and_then(|v| {
-        list(
+    let source_labels = match obj.get("source_labels") {
+        None => Some(Vec::new()),
+        Some(v) => list(
             p,
             v,
             "$.source_labels",
             MAX_SOURCE_LABELS,
-            1,
+            0,
             SourceLabel::check,
-        )
-    });
+        ),
+    };
     let evidence_hosts = obj
         .get("evidence_hosts")
         .and_then(|v| list(p, v, "$.evidence_hosts", MAX_EVIDENCE_HOSTS, 0, Host::check));

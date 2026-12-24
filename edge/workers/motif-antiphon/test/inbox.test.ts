@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { D1Database } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
-import { type Seed, everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
+import { RECENT, type Seed, everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
 import { DB, OWNER, SAMPLE_VOCABULARY, TABLES, body, call, reset } from "./fixtures/world.ts";
 import { logsOf, nowSeconds } from "./helpers.ts";
 
@@ -37,12 +37,12 @@ beforeEach(() => reset());
 
 describe("antiphon.inbox", () => {
   it("lists a Message with who it says it is from, verified, confirmed, the machine summary, the Priority and why", async () => {
-    const reference = await seed({ minute: 1000, message: { name: "Sam Example", organisation: "Example Org", role: "Editor" }, suggestion: { priority: "high", summary: "Asks for a talk" } });
+    const reference = await seed({ minute: RECENT + 1000, message: { name: "Sam Example", organisation: "Example Org", role: "Editor" }, suggestion: { priority: "high", summary: "Asks for a talk" } });
     expect(await inbox()).toEqual({
       messages: [
         {
           reference,
-          arrived: new Date(1000 * 60_000).toISOString(),
+          arrived: new Date((RECENT + 1000) * 60_000).toISOString(),
           state: "received",
           stated: { name: "Sam Example", organisation: "Example Org", role: "Editor" },
           verified: true,
@@ -82,23 +82,23 @@ describe("antiphon.inbox", () => {
   });
 
   it("puts the highest Priority first, the newest first within it, and Spam last", async () => {
-    const spam = await seed({ minute: 9, correction: { priority: "spam" } });
-    const low = await seed({ minute: 8, suggestion: { priority: "low" } });
-    const oldNormal = await seed({ minute: 1 });
-    const newNormal = await seed({ minute: 5 });
-    const sameMinute = await seed({ minute: 5 });
-    const high = await seed({ minute: 2, suggestion: { priority: "high" } });
-    const urgent = await seed({ minute: 1, suggestion: { priority: "urgent" } });
+    const spam = await seed({ minute: RECENT + 9, correction: { priority: "spam" } });
+    const low = await seed({ minute: RECENT + 8, suggestion: { priority: "low" } });
+    const oldNormal = await seed({ minute: RECENT + 1 });
+    const newNormal = await seed({ minute: RECENT + 5 });
+    const sameMinute = await seed({ minute: RECENT + 5 });
+    const high = await seed({ minute: RECENT + 2, suggestion: { priority: "high" } });
+    const urgent = await seed({ minute: RECENT + 1, suggestion: { priority: "urgent" } });
     expect(await refs()).toEqual([urgent, high, sameMinute, newNormal, oldNormal, low, spam]);
   });
 
   it("with no state lists what waits, and filters by state, Priority, Category and Tag, alone and together", async () => {
     const { tags } = JSON.parse(SAMPLE_VOCABULARY) as { tags: { id: string }[] };
     const [tag] = tags.map((t) => t.id) as [string];
-    const received = await seed({ minute: 4, suggestion: { priority: "high", tags: [tag] } });
-    const read = await seed({ minute: 3, state: "read" });
-    const tagged = await seed({ minute: 3, state: "handled", correction: { tags: [tag] } });
-    const handled = await seed({ minute: 2, state: "handled", correction: { category: "question" } });
+    const received = await seed({ minute: RECENT + 4, suggestion: { priority: "high", tags: [tag] } });
+    const read = await seed({ minute: RECENT + 3, state: "read" });
+    const tagged = await seed({ minute: RECENT + 3, state: "handled", correction: { tags: [tag] } });
+    const handled = await seed({ minute: RECENT + 2, state: "handled", correction: { category: "question" } });
     expect(await refs()).toEqual([received, read]);
     expect(await refs({ state: "received" })).toEqual([received]);
     expect(await refs({ state: "read" })).toEqual([read]);
@@ -116,7 +116,7 @@ describe("antiphon.inbox", () => {
 
   it("pages by 20, and while Priorities change shows every Message that didn't move exactly once", async () => {
     const all: string[] = [];
-    for (let i = 0; i < 45; i++) all.push(await seed({ minute: 100 + Math.floor(i / 3), ...(i % 4 === 0 ? { suggestion: { priority: "high" } } : {}) }));
+    for (let i = 0; i < 45; i++) all.push(await seed({ minute: RECENT + 100 + Math.floor(i / 3), ...(i % 4 === 0 ? { suggestion: { priority: "high" } } : {}) }));
     const first = await inbox();
     expect(first.messages).toHaveLength(20);
     // One already shown drops to Low; one not shown yet becomes Urgent.
@@ -153,9 +153,9 @@ describe("antiphon.inbox", () => {
   });
 
   it("given a row that can't be read, lists its reference as unreadable beside the others, and logs it", async () => {
-    const good = await seed({ minute: 5 });
+    const good = await seed({ minute: RECENT + 5 });
     for (const [table, column] of [["messages", "stored"], ["triage", "record"], ["corrections", "record"]] as const) {
-      const bad = await seed({ minute: 4, suggestion: { priority: "normal" }, correction: { priority: "normal" } });
+      const bad = await seed({ minute: RECENT + 4, suggestion: { priority: "normal" }, correction: { priority: "normal" } });
       await run(`UPDATE ${table} SET ${column} = '{"zq":"zq-secret"}' WHERE reference = ?`, bad);
       const { r, line, text } = await logged("antiphon.inbox", {});
       expect(body<Inbox>(r).messages.map((m) => (m.unreadable ? m : m.reference))).toEqual([good, { reference: bad, unreadable: true }]);
@@ -211,11 +211,11 @@ describe("antiphon.inbox", () => {
 
 describe("antiphon.message", () => {
   it("answers one Message in full, everything typed under sender_words, each Answer with its label, and what Triage recorded", async () => {
-    const reference = await seed({ minute: 1000, state: "read", message: { name: "Sam Example", request: "Come and speak.", reply_to: "sam@example.org" }, suggestion: { priority: "high", summary: "Asks for a talk" } });
+    const reference = await seed({ minute: RECENT + 1000, state: "read", message: { name: "Sam Example", request: "Come and speak.", reply_to: "sam@example.org" }, suggestion: { priority: "high", summary: "Asks for a talk" } });
     const m = await message(reference);
     expect(m).toMatchObject({
       reference,
-      arrived: new Date(1000 * 60_000).toISOString(),
+      arrived: new Date((RECENT + 1000) * 60_000).toISOString(),
       state: "read",
       notification: null,
       verified: true,
@@ -323,7 +323,7 @@ describe("antiphon.senders", () => {
     await mark(other, await seed({ subject: other }), "known", 50);
     const now = Math.floor(nowSeconds() / 60);
     const month = 30 * 24 * 60;
-    const rows = [[blocked, now], [blocked, now - month + 5], [blocked, now - month - 5], [other, now]] as const;
+    const rows = [[blocked, now], [blocked, now - month + 5], [blocked, now - month - 24 * 60], [other, now]] as const;
     for (const [i, [who, minute]] of rows.entries()) await run("INSERT INTO blocked_sends (reference, sender_key, duplicate_key, arrived_minute) VALUES (?, ?, 'k', ?)", `AN-${i}`, who, minute);
     const list = (await senders()).senders;
     expect(list[0]).toMatchObject({ mark: "blocked", dropped_in_30_days: 2 });

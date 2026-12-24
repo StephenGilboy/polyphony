@@ -26,5 +26,6 @@ CHANGES if any of these fail:
 20. **Empty states.** A story that adds or changes something a visitor or the Owner reads (a Tool answer, a page, a list) has an acceptance line for its first-run, empty state (nothing published, no Grants yet) with the exact answer, and a live check where it is served.
 21. **Release gate.** A story that first puts a part in production has a `## Release gate` section naming `development/scripts/numbers.sh index followups --open --release <ID>` as its gate (D-371). Skim the open follow-ups touching the released parts and ask for `release: <ID>` on any the release needs; the plan PR adds those tags itself.
 22. Your verdict ends with a `#### Not checked` list: what you took on trust from the plan or couldn't verify yourself, or `nothing` (D-324).
+23. A plan that changes a trust boundary's guard says which entries of `development/threat-proofs.toml` change, and lists the file in the story's `paths:` (PLAT-0024).
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.

@@ -3,7 +3,7 @@
 // A change to the list is a reviewed change.
 import * as repertoire from "@polyphony/repertoire";
 import { describe, expect, it } from "vitest";
-import { CALLER, CHAT, CONFIG, CONTEXT, DRAFT, HASH, IDS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY } from "./helpers";
+import { CALLER, CHAT, CONFIG, CONTEXT, DRAFT, HASH, IDS, IN_USE, LABELS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY } from "./helpers";
 
 /** The package's public runtime names (types aside). */
 const PUBLIC_NAMES = [
@@ -90,17 +90,17 @@ describe("the package's public surface", () => {
       repertoire.addSketch(CONFIG, DRAFT, CONTEXT),
       repertoire.sketches(SKETCHES, LOCAL),
       repertoire.sketchExpired(TODAY, TODAY, CONFIG, LOCAL),
-      repertoire.propose(CONFIG, PROPOSAL, [], CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL, [], [], CONTEXT),
       repertoire.myProposal(STORED_PROPOSAL, LOCAL),
-      repertoire.proposalSummary(CONFIG, STORED_PROPOSAL, [], [], [], [], LOCAL),
+      repertoire.proposalSummary(CONFIG, STORED_PROPOSAL, [], [], IN_USE, [], LOCAL),
       repertoire.duplicateWords(STORED_PROPOSAL, LOCAL),
-      repertoire.framedProposal(CONFIG, STORED_PROPOSAL, [], [], LOCAL),
+      repertoire.framedProposal(CONFIG, STORED_PROPOSAL, [], IN_USE, LOCAL),
       repertoire.decline(STORED_PROPOSAL, "not_now", LOCAL),
-      repertoire.approvalForm(CONFIG, [STORED_PROPOSAL], [], [], [], LOCAL),
-      repertoire.audienceChange(CONFIG, STORED_RECORD, "owner", [], LOCAL),
+      repertoire.approvalForm(CONFIG, [STORED_PROPOSAL], [], IN_USE, IN_USE, LOCAL),
+      repertoire.audienceChange(CONFIG, STORED_RECORD, "owner", IN_USE, LOCAL),
       repertoire.proposalView(STORED_PROPOSAL, LOCAL),
-      repertoire.approval(CONFIG, STORED_PROPOSAL, "public", [], LOCAL),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", HASH, [], false, CONTEXT),
+      repertoire.approval(CONFIG, STORED_PROPOSAL, "public", [], LABELS, LOCAL),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH, security: false, source: false }, [], LABELS, CONTEXT),
       repertoire.withdraw(STORED_RECORD, "privacy", TODAY, LOCAL),
       repertoire.checkConfig(1 as unknown as string, LOCAL),
     ];

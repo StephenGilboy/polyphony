@@ -5,7 +5,7 @@
 // which checks it again. Audience filters are the core's search_scope,
 // bound as one JSON parameter (json_each), never compared here.
 
-import type { IndexRow, SearchScope } from "@polyphony/repertoire";
+import type { InUseWire, IndexRow, SearchScope } from "@polyphony/repertoire";
 import { MAX_DUPLICATES } from "../domain/curation.ts";
 import { recordSql } from "../domain/record-sql.ts";
 
@@ -44,6 +44,9 @@ export const SEARCH_INCOMING_CAP = 2;
 
 /** The most Themes in use one call lists: the core's MAX_USED_THEMES, which refuses more. */
 export const USED_THEMES_CAP = 512;
+
+/** The most Source labels in use one call takes: the core's MAX_USED_LABELS, which refuses more. */
+export const USED_LABELS_CAP = 512;
 
 /**
  * The two full-text tables, by the name the core's search_scope gives.
@@ -171,9 +174,31 @@ export class RepertoireStore {
     return results.flatMap((r) => (typeof r.theme === "string" ? [r.theme] : []));
   }
 
-  /** The Themes on public Lessons, as usedThemes gives them: what a form names a Theme as "not on any public Lesson yet" by. */
-  async publicThemes(): Promise<string[]> {
-    return this.usedThemes(["public"]);
+  /**
+   * The Source labels on published Lessons whose Audience `audiences` names
+   * (a superseded one included), most used first, then by name, at most
+   * USED_LABELS_CAP. The Audience filter is usedThemes': a hidden Lesson's
+   * row is never read for a caller who isn't the Owner. The label is read
+   * from each Lesson's stored Record, which is fine for hundreds of Lessons;
+   * for thousands it needs a column of its own.
+   */
+  async usedLabels(audiences: Audiences): Promise<string[]> {
+    const from = audiences === "all" ? "lessons l" : "(SELECT DISTINCT value FROM json_each(?2)) a CROSS JOIN lessons l ON l.audience = a.value";
+    const { results } = await this.db
+      .prepare(`SELECT json_extract(l.record, '$.text.source_label') AS label FROM ${from} WHERE l.state = 'published' GROUP BY label ORDER BY COUNT(*) DESC, label LIMIT ?1`)
+      .bind(USED_LABELS_CAP, ...(audiences === "all" ? [] : [JSON.stringify(audiences)]))
+      .all<{ label: unknown }>();
+    return results.flatMap((r) => (typeof r.label === "string" ? [r.label] : []));
+  }
+
+  /** The Themes and Source labels on published Lessons whose Audience `audiences` names. */
+  async inUse(audiences: Audiences): Promise<InUseWire> {
+    return { themes: await this.usedThemes(audiences), labels: await this.usedLabels(audiences) };
+  }
+
+  /** The same on public Lessons: what a form names a Theme or a Source label as "on no public Lesson yet" by. */
+  async inPublic(): Promise<InUseWire> {
+    return this.inUse(["public"]);
   }
 
   /**

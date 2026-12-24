@@ -3,12 +3,15 @@
 
 use std::collections::BTreeSet;
 
-use counterpoint::{OwnerSubject, Subject, ToolName};
-use repertoire_core::{Date, Environment, GroupId, LessonId, NetInput, Viewer, viewer_for};
+use counterpoint::{OwnerSubject, Sha256Digest, Subject, ToolName};
+use repertoire_core::limits::{MAX_USED_LABELS, MAX_USED_THEMES};
+use repertoire_core::{
+    Date, Environment, GroupId, LessonId, NetInput, SourceLabel, Theme, Viewer, viewer_for,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::envelope::{BindingError, invalid_wire, too_large};
+use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::reading::MAX_RECORDS_PER_CALL;
 
 /// Where the call runs, as the Worker passes it: the word itself (not JSON
@@ -174,6 +177,116 @@ pub struct ContextWire {
     pub today: String,
     /// The Worker's own environment word (D-349).
     pub environment: String,
+}
+
+/// What published Lessons use, as the Worker read it from D1 (D-401, D-450):
+/// their Themes and their Source labels, most used first.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InUseWire {
+    /// The Themes, at most `MAX_USED_THEMES`.
+    pub themes: Vec<String>,
+    /// The Source labels, at most `MAX_USED_LABELS`.
+    pub labels: Vec<String>,
+}
+
+/// The Source labels on published Lessons, for the rule on a label's own
+/// box (D-450).
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LabelsWire {
+    /// Those on any Lesson the caller may see.
+    pub used: Vec<String>,
+    /// Those on public Lessons.
+    pub public: Vec<String>,
+}
+
+/// What the Owner confirmed in the form: the hash of the text they saw, and
+/// their own answers to its two extra boxes, `false` for one it didn't have.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmedWire {
+    /// The hash `approval` answered.
+    pub hash: String,
+    /// Whether the security box was ticked.
+    pub security: bool,
+    /// Whether the Source label's box was ticked.
+    pub source: bool,
+}
+
+/// `text` as a wire object of type `T`; any other shape is `InvalidWire`
+/// naming `argument`.
+fn wire_object<T: serde::de::DeserializeOwned>(
+    text: &str,
+    argument: &str,
+) -> Result<T, BindingError> {
+    if !text.trim_start().starts_with('{') {
+        return Err(invalid_wire(argument));
+    }
+    serde_json::from_str(text).map_err(|_| invalid_wire(argument))
+}
+
+/// Themes the Worker read from D1, at most [`MAX_USED_THEMES`]. One the core
+/// couldn't have written is a tampered row: `StoredInvalid` with its place,
+/// nothing from it.
+pub(crate) fn stored_themes(list: &[String], argument: &str) -> Result<Vec<Theme>, BindingError> {
+    stored_words(list, argument, MAX_USED_THEMES, |t| Theme::check(t).ok())
+}
+
+/// Source labels, as [`stored_themes`], at most [`MAX_USED_LABELS`].
+fn stored_labels(list: &[String], argument: &str) -> Result<Vec<SourceLabel>, BindingError> {
+    stored_words(list, argument, MAX_USED_LABELS, |l| {
+        SourceLabel::check(l).ok()
+    })
+}
+
+fn stored_words<T>(
+    list: &[String],
+    argument: &str,
+    most: usize,
+    check: impl Fn(&str) -> Option<T>,
+) -> Result<Vec<T>, BindingError> {
+    if list.len() > most {
+        return Err(too_large(argument));
+    }
+    list.iter()
+        .enumerate()
+        .map(|(i, w)| check(w).ok_or_else(|| stored_invalid(argument, i)))
+        .collect()
+}
+
+/// An [`InUseWire`] read and checked: the Themes and the Source labels.
+pub(crate) fn in_use(
+    text: &str,
+    argument: &str,
+) -> Result<(Vec<Theme>, Vec<SourceLabel>), BindingError> {
+    let wire: InUseWire = wire_object(text, argument)?;
+    Ok((
+        stored_themes(&wire.themes, argument)?,
+        stored_labels(&wire.labels, argument)?,
+    ))
+}
+
+/// A [`LabelsWire`] read and checked: those in use, then the public ones.
+pub(crate) fn labels(text: &str) -> Result<(Vec<SourceLabel>, Vec<SourceLabel>), BindingError> {
+    let wire: LabelsWire = wire_object(text, "labels")?;
+    Ok((
+        stored_labels(&wire.used, "labels")?,
+        stored_labels(&wire.public, "labels")?,
+    ))
+}
+
+/// A JSON array of the Source labels in use, read and checked.
+pub(crate) fn used_labels(text: &str, argument: &str) -> Result<Vec<SourceLabel>, BindingError> {
+    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
+    stored_labels(&list, argument)
+}
+
+/// A [`ConfirmedWire`] read, its hash checked: `(hash, security, source)`.
+pub(crate) fn confirmed(text: &str) -> Result<(Sha256Digest, bool, bool), BindingError> {
+    let wire: ConfirmedWire = wire_object(text, "confirmed")?;
+    let hash = Sha256Digest::try_from(wire.hash.as_str()).map_err(|_| invalid_wire("confirmed"))?;
+    Ok((hash, wire.security, wire.source))
 }
 
 /// A context read and checked.

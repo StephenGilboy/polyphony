@@ -12,22 +12,22 @@ use counterpoint::Sha256Digest;
 use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
     ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
-    FormRefusal, LessonId, ProposalRef, Record, RepertoireError, Rule, StoredProposal, ThemesInUse,
-    WidenForm, WithdrawalReason, approval_form as core_approval_form,
-    audience_change as core_audience_change, deployable, duplicate_words as core_duplicate_words,
-    framed_proposal as core_framed_proposal, publish as core_publish, read_record,
-    read_stored_proposal, rewiden as core_rewiden, security_change, widen_form,
-    withdraw as core_withdraw,
+    FormRefusal, LabelCheck, LabelsInUse, LessonId, ProposalRef, Record, RepertoireError, Rule,
+    SourceLabel, StoredProposal, ThemesInUse, WidenForm, WithdrawalReason,
+    approval_form as core_approval_form, audience_change as core_audience_change, deployable,
+    duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal, label_check,
+    publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
+    security_change, widen_form, withdraw as core_withdraw,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::caps::fit;
-use crate::config::{read as read_config, themes_in_use};
+use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire};
 use crate::proposals::stored_proposal;
 use crate::reading::{SearchWordsAnswer, records, stored_list};
-use crate::wire::{context, day, environment};
+use crate::wire::{confirmed, context, day, environment, in_use, labels};
 
 /// What the Owner confirms at Approval: the exact text under the chosen
 /// Audience, its hash, and whether the form must ask for the security
@@ -41,6 +41,34 @@ pub struct Approval {
     /// The core's `security_change` over this call's config and Records.
     /// `publish` recomputes it and refuses a set flag without the tick.
     pub security_change: bool,
+    /// What the Source label needs under the chosen Audience. `publish`
+    /// works it out again from the labels given then.
+    pub source: SourceCheck,
+}
+
+/// What publishing a Lesson with this Source label needs (D-450).
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(tag = "check", rename_all = "snake_case")]
+pub enum SourceCheck {
+    /// Nothing.
+    Known,
+    /// The label's own box, ticked.
+    Confirm,
+    /// Never published so: it is a known label, spelled another way.
+    SameAs {
+        /// The label to use, one the caller may already see.
+        known: SourceLabel,
+    },
+}
+
+impl From<LabelCheck> for SourceCheck {
+    fn from(check: LabelCheck) -> Self {
+        match check {
+            LabelCheck::Known => Self::Known,
+            LabelCheck::Confirm => Self::Confirm,
+            LabelCheck::SameAs(known) => Self::SameAs { known },
+        }
+    }
 }
 
 /// A published Lesson: the exact bytes to store and its id.
@@ -64,15 +92,6 @@ pub struct WithdrawnRecord {
 /// refuses is its own rule under `audience`.
 fn audience(text: &str) -> Result<Audience, BindingError> {
     Audience::parse(text).map_err(|rule| BindingError::rule("audience", rule))
-}
-
-/// The security tick as the word itself, `true` or `false`.
-fn tick(text: &str) -> Result<bool, BindingError> {
-    match text {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        _ => Err(invalid_wire("security_confirmed")),
-    }
 }
 
 /// A Withdrawal reason as the core writes it (D-344's closed set).
@@ -101,6 +120,7 @@ pub(crate) fn approval(
     stored: &str,
     chosen: &str,
     stored_records: &str,
+    in_use: &str,
     env: &str,
 ) -> Result<Approval, BindingError> {
     fit(
@@ -110,6 +130,7 @@ pub(crate) fn approval(
             ("stored", stored),
             ("audience", chosen),
             ("records", stored_records),
+            ("labels", in_use),
             ("environment", env),
         ],
     )?;
@@ -119,12 +140,19 @@ pub(crate) fn approval(
     let chosen = audience(chosen)?;
     let records = records(stored_records, env)?;
     let refs: Vec<&Record> = records.iter().collect();
+    let (used, public) = labels(in_use)?;
+    let in_use = LabelsInUse {
+        all: &used,
+        public: &public,
+    };
     let (text, hash) = stored.proposal().approval(chosen);
     let flag = security_change(&text, &config, &refs);
+    let source = label_check(&config, &text.source_label, chosen, in_use).into();
     Ok(Approval {
         text,
         hash,
         security_change: flag,
+        source,
     })
 }
 
@@ -132,9 +160,9 @@ pub(crate) fn publish(
     config: &str,
     stored: &str,
     chosen: &str,
-    confirmed: &str,
+    owner_confirmed: &str,
     stored_records: &str,
-    security_confirmed: &str,
+    in_use: &str,
     context_text: &str,
 ) -> Result<Published, BindingError> {
     fit(
@@ -143,9 +171,9 @@ pub(crate) fn publish(
             ("config", config),
             ("stored", stored),
             ("audience", chosen),
-            ("confirmed", confirmed),
+            ("confirmed", owner_confirmed),
             ("records", stored_records),
-            ("security_confirmed", security_confirmed),
+            ("labels", in_use),
             ("context", context_text),
         ],
     )?;
@@ -153,30 +181,29 @@ pub(crate) fn publish(
     let config = read_config(config, ctx.environment)?;
     let stored = stored_proposal(stored, ctx.environment)?;
     let chosen = audience(chosen)?;
-    let confirmed = Sha256Digest::try_from(confirmed).map_err(|_| invalid_wire("confirmed"))?;
+    let (hash, security_confirmed, source_confirmed) = confirmed(owner_confirmed)?;
     let records = records(stored_records, ctx.environment)?;
     let refs: Vec<&Record> = records.iter().collect();
+    let (used, public) = labels(in_use)?;
     let flags = FlagInput {
         config: &config,
         published: &refs,
-        security_confirmed: tick(security_confirmed)?,
+        security_confirmed,
+        labels: LabelsInUse {
+            all: &used,
+            public: &public,
+        },
+        source_confirmed,
     };
     let lesson = core_publish(
         stored.proposal(),
         chosen,
-        &confirmed,
+        &hash,
         LessonId::from_random(ctx.random),
         ctx.today,
         flags,
     )
-    .map_err(|rule| {
-        // The hash names what the Owner saw; the tick is the Owner's own.
-        let argument = match rule {
-            repertoire_core::Rule::SecurityUnconfirmed => "security_confirmed",
-            _ => "confirmed",
-        };
-        BindingError::rule(argument, rule)
-    })?;
+    .map_err(|rule| BindingError::rule("confirmed", rule))?;
     let record = Record::Published(lesson);
     deployable(&record, ctx.environment).map_err(|rule| BindingError::rule("stored", rule))?;
     Ok(Published {
@@ -323,10 +350,10 @@ pub(crate) fn framed_proposal(
     let config = read_config(config, env)?;
     let stored = stored_proposal(stored, env)?;
     let records = records(stored_records, env)?;
-    let used = themes_in_use(used, "used")?;
+    let (themes, labels) = in_use(used, "used")?;
     let refs: Vec<&Record> = records.iter().collect();
     Ok(FramedProposal {
-        text: core_framed_proposal(&config, &stored, &refs, &used),
+        text: core_framed_proposal(&config, &stored, &refs, &themes, &labels),
     })
 }
 
@@ -370,13 +397,19 @@ pub(crate) fn approval_form(
         |b| read_stored_proposal(b).ok().map(|p| (p.reference(), p)),
     )?;
     let records = records(stored_records, env)?;
-    let in_use = ThemesInUse {
-        all: &themes_in_use(used, "used")?,
-        public: &themes_in_use(public, "public")?,
+    let (used_themes, used_labels) = in_use(used, "used")?;
+    let (public_themes, public_labels) = in_use(public, "public")?;
+    let themes = ThemesInUse {
+        all: &used_themes,
+        public: &public_themes,
+    };
+    let labels = LabelsInUse {
+        all: &used_labels,
+        public: &public_labels,
     };
     let refs: Vec<&Record> = records.iter().collect();
     let list: Vec<&StoredProposal> = proposals.iter().collect();
-    core_approval_form(&config, &list, &refs, in_use).map_err(form_refusal)
+    core_approval_form(&config, &list, &refs, themes, labels).map_err(form_refusal)
 }
 
 /// The core's form refusal under `proposals`: at `$[i]` when one Proposal
@@ -415,8 +448,10 @@ pub(crate) fn audience_change(
     let config = read_config(config, env)?;
     let record = stored_record(record, "record", env)?;
     let chosen = audience(chosen)?;
-    let public = themes_in_use(public, "public")?;
-    if let Some(form) = widen_form(&config, &record, chosen, &public).map_err(audience_refusal)? {
+    let (themes, labels) = in_use(public, "public")?;
+    if let Some(form) =
+        widen_form(&config, &record, chosen, &themes, &labels).map_err(audience_refusal)?
+    {
         return Ok(AudienceChangeAnswer::Widens { form });
     }
     match core_audience_change(&record, chosen).map_err(audience_refusal)? {

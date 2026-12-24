@@ -1,6 +1,7 @@
 // What Fermata copies (OPS-0005, D-396, D-398). Grants and tokens never are:
 // a restore must not bring back access that was ended.
 import type { Declaration } from "@polyphony/backup";
+import { SAFETY_LOG_PREFIX } from "../domain/safety_log/entry.ts";
 
 const LINK = "short-lived: a sign-in link";
 const OWNER_CODE = "short-lived: the Owner's sign-in in progress";
@@ -22,6 +23,7 @@ export const backup: Declaration = {
         pending_owner_grant_marks: OWNER_CODE,
         owner_code_failures: OWNER_CODE,
         owner_alerts: "short-lived: an alert's window",
+        sign_in_volume_alert: "short-lived: the last alert about a jump in Sign-in mail",
         last_used: "about a Grant, and no Grant is restored",
         retired_refresh_tokens: "about a Grant, and no Grant is restored",
       },
@@ -43,6 +45,17 @@ export const backup: Declaration = {
         "client-assertion-jti:": "short-lived: a client's signed assertion already used",
         "enterprise-jti:": "short-lived: an enterprise assertion already used (Fermata takes none)",
       },
+    },
+    {
+      store: "safety",
+      kind: "r2",
+      binding: "SAFETY_LOG",
+      prefixes: [SAFETY_LOG_PREFIX],
+      // Nothing it records may ever have happened, and entries go after SAFETY_LOG_DAYS.
+      mayBeEmpty: true,
+      // A restore never replays a log that came from a copy, so a flood of entries must not cost the rest of the copy.
+      spareWhenTooLarge: true,
+      leftOut: {},
     },
   ],
   secrets: ["OWNER_TOTP_KEY", "OWNER_BACKUP_PEPPER", "SUBJECT_PEPPER"],

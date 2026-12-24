@@ -11,6 +11,10 @@ export type FormField =
        */
       default: boolean;
       /**
+       * More about it, which a client may not show.
+       */
+      description?: string | null;
+      /**
        * What the box says.
        */
       title: string;
@@ -74,6 +78,11 @@ export interface FormItem {
    * The core's `security_change` when the form was made.
    */
   security_change: boolean;
+  /**
+   * The Source label's box, `source_<n>`, only when the label is new or
+   * on no public Lesson (D-450).
+   */
+  source?: string | null;
   /**
    * The SHA-256 of the Stored Proposal's exact bytes as read for the
    * form; the retry publishes only bytes with this hash.

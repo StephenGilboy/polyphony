@@ -7,6 +7,20 @@
 
 #[cfg(test)]
 mod support {
+
+    /// Nothing in use, as an `InUseWire`.
+    #[allow(dead_code)]
+    pub const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+
+    /// Nothing in use, as a `LabelsWire`.
+    #[allow(dead_code)]
+    pub const LABELS: &str = r#"{"used":[],"public":[]}"#;
+
+    /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
+    #[allow(dead_code)]
+    pub fn confirmed(hash: &str, security: bool) -> String {
+        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+    }
     pub use repertoire_core::{RepertoireError, Rule};
     pub use serde_json::{Value, json};
 
@@ -81,7 +95,7 @@ mod acceptance {
     fn given_an_invalid_config_when_checked_then_the_cores_problems_come_back_naming_the_argument()
     {
         let mut v = parse(CONFIG);
-        v["source_labels"] = json!([]);
+        v["source_labels"] = json!(["# not a label"]);
         v["shelf_expiry_days"] = json!(-1);
         let bad = v.to_string();
         let problems = core_problems(&bad);
@@ -465,58 +479,59 @@ mod security {
                 add_sketch(CONFIG, SKETCH, &s),
                 sketches(&s, "local"),
                 sketches("[]", &s),
-                propose(&s, "{}", "[]", CONTEXT),
-                propose(CONFIG, &s, "[]", CONTEXT),
-                propose(CONFIG, "{}", &s, CONTEXT),
-                propose(CONFIG, "{}", "[]", &s),
+                propose(&s, "{}", "[]", "[]", CONTEXT),
+                propose(CONFIG, &s, "[]", "[]", CONTEXT),
+                propose(CONFIG, "{}", &s, "[]", CONTEXT),
+                propose(CONFIG, "{}", "[]", &s, CONTEXT),
+                propose(CONFIG, "{}", "[]", "[]", &s),
                 my_proposal(&s, "local"),
                 my_proposal("{}", &s),
-                proposal_summary(&s, "{}", "[]", "[]", "[]", "[]", "local"),
-                proposal_summary(CONFIG, &s, "[]", "[]", "[]", "[]", "local"),
-                proposal_summary(CONFIG, "{}", &s, "[]", "[]", "[]", "local"),
-                proposal_summary(CONFIG, "{}", "[]", &s, "[]", "[]", "local"),
-                proposal_summary(CONFIG, "{}", "[]", "[]", "[]", "[]", &s),
+                proposal_summary(&s, "{}", "[]", "[]", IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, &s, "[]", "[]", IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, "{}", &s, "[]", IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, "{}", "[]", &s, IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, "{}", "[]", "[]", IN_USE, "[]", &s),
                 duplicate_words(&s, "local"),
                 duplicate_words("{}", &s),
-                framed_proposal(&s, "{}", "[]", "[]", "local"),
-                framed_proposal(CONFIG, &s, "[]", "[]", "local"),
-                framed_proposal(CONFIG, "{}", &s, "[]", "local"),
-                framed_proposal(CONFIG, "{}", "[]", "[]", &s),
+                framed_proposal(&s, "{}", "[]", IN_USE, "local"),
+                framed_proposal(CONFIG, &s, "[]", IN_USE, "local"),
+                framed_proposal(CONFIG, "{}", &s, IN_USE, "local"),
+                framed_proposal(CONFIG, "{}", "[]", IN_USE, &s),
                 decline(&s, "wrong", "local"),
                 decline("{}", &s, "local"),
                 decline("{}", "wrong", &s),
-                approval_form(&s, "[]", "[]", "[]", "[]", "local"),
-                approval_form(CONFIG, &s, "[]", "[]", "[]", "local"),
-                approval_form(CONFIG, "[]", &s, "[]", "[]", "local"),
-                approval_form(CONFIG, "[]", "[]", "[]", "[]", &s),
-                audience_change(CONFIG, &s, "public", "[]", "local"),
-                audience_change(CONFIG, "{}", &s, "[]", "local"),
-                audience_change(CONFIG, "{}", "public", "[]", &s),
+                approval_form(&s, "[]", "[]", IN_USE, IN_USE, "local"),
+                approval_form(CONFIG, &s, "[]", IN_USE, IN_USE, "local"),
+                approval_form(CONFIG, "[]", &s, IN_USE, IN_USE, "local"),
+                approval_form(CONFIG, "[]", "[]", IN_USE, IN_USE, &s),
+                audience_change(CONFIG, &s, "public", IN_USE, "local"),
+                audience_change(CONFIG, "{}", &s, IN_USE, "local"),
+                audience_change(CONFIG, "{}", "public", IN_USE, &s),
                 rewiden(&s, "public", HASH, "local"),
                 rewiden("{}", &s, HASH, "local"),
                 rewiden("{}", "public", &s, "local"),
                 rewiden("{}", "public", HASH, &s),
                 proposal_summary(CONFIG, "{}", "[]", "[]", &s, "[]", "local"),
-                proposal_summary(CONFIG, "{}", "[]", "[]", "[]", &s, "local"),
+                proposal_summary(CONFIG, "{}", "[]", "[]", IN_USE, &s, "local"),
                 framed_proposal(CONFIG, "{}", "[]", &s, "local"),
-                approval_form(CONFIG, "[]", "[]", &s, "[]", "local"),
-                approval_form(CONFIG, "[]", "[]", "[]", &s, "local"),
-                audience_change(&s, "{}", "public", "[]", "local"),
+                approval_form(CONFIG, "[]", "[]", &s, IN_USE, "local"),
+                approval_form(CONFIG, "[]", "[]", IN_USE, &s, "local"),
+                audience_change(&s, "{}", "public", IN_USE, "local"),
                 audience_change(CONFIG, "{}", "public", &s, "local"),
                 proposal_view(&s, "local"),
                 proposal_view("{}", &s),
-                approval(&s, "{}", "public", "[]", "local"),
-                approval(CONFIG, &s, "public", "[]", "local"),
-                approval(CONFIG, "{}", &s, "[]", "local"),
-                approval(CONFIG, "{}", "public", &s, "local"),
-                approval(CONFIG, "{}", "public", "[]", &s),
-                publish(&s, "{}", "public", HASH, "[]", "true", CONTEXT),
-                publish(CONFIG, &s, "public", HASH, "[]", "true", CONTEXT),
-                publish(CONFIG, "{}", &s, HASH, "[]", "true", CONTEXT),
-                publish(CONFIG, "{}", "public", &s, "[]", "true", CONTEXT),
-                publish(CONFIG, "{}", "public", HASH, &s, "true", CONTEXT),
-                publish(CONFIG, "{}", "public", HASH, "[]", &s, CONTEXT),
-                publish(CONFIG, "{}", "public", HASH, "[]", "true", &s),
+                approval(&s, "{}", "public", "[]", LABELS, "local"),
+                approval(CONFIG, &s, "public", "[]", LABELS, "local"),
+                approval(CONFIG, "{}", &s, "[]", LABELS, "local"),
+                approval(CONFIG, "{}", "public", &s, LABELS, "local"),
+                approval(CONFIG, "{}", "public", "[]", LABELS, &s),
+                publish(&s, "{}", "public", &confirmed(HASH, true), "[]", LABELS, CONTEXT),
+                publish(CONFIG, &s, "public", &confirmed(HASH, true), "[]", LABELS, CONTEXT),
+                publish(CONFIG, "{}", &s, &confirmed(HASH, true), "[]", LABELS, CONTEXT),
+                publish(CONFIG, "{}", "public", &s, "[]", LABELS, CONTEXT),
+                publish(CONFIG, "{}", "public", &confirmed(HASH, true), &s, LABELS, CONTEXT),
+                publish(CONFIG, "{}", "public", &confirmed(HASH, true), "[]", &s, CONTEXT),
+                publish(CONFIG, "{}", "public", &confirmed(HASH, true), "[]", LABELS, &s),
                 withdraw(&s, "privacy", "2026-12-21", "local"),
                 withdraw("{}", &s, "2026-12-21", "local"),
                 withdraw("{}", "privacy", &s, "local"),

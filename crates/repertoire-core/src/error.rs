@@ -87,8 +87,9 @@ pub enum Rule {
     NotASlug,
     /// Not a lowercase host name.
     NotAHost,
-    /// A Source label the config doesn't name.
-    NotInVocabulary,
+    /// Not a new Source label's shape: plain letters, digits, single spaces
+    /// and `. - & '`, with a letter or digit at both ends, and no `www.`.
+    LabelShape,
     /// The same entry twice in one list.
     DuplicateEntry,
     /// A synthetic fixture where it would be deployed.
@@ -108,6 +109,11 @@ pub enum Rule {
     /// The text touches a security control and the Owner's security tick
     /// wasn't given (REP-0005).
     SecurityUnconfirmed,
+    /// No public Lesson shows the Source label yet, or it is new, and the
+    /// Owner's box for it wasn't ticked (D-450).
+    SourceUnconfirmed,
+    /// The Source label is a known one, spelled another way (D-450).
+    UseKnownLabel,
     /// A link (`://` or `www.`) anywhere but an Evidence link.
     LinkOutsideEvidence,
     /// A long base64 or hex run.
@@ -180,7 +186,7 @@ impl Rule {
             Self::InvalidId => "invalid_id",
             Self::NotASlug => "not_a_slug",
             Self::NotAHost => "not_a_host",
-            Self::NotInVocabulary => "not_in_vocabulary",
+            Self::LabelShape => "label_shape",
             Self::DuplicateEntry => "duplicate_entry",
             Self::SyntheticInDeployed => "synthetic_in_deployed",
             Self::InvalidAudience => "invalid_audience",
@@ -190,6 +196,8 @@ impl Rule {
             Self::OneOf => "one_of",
             Self::HashMismatch => "hash_mismatch",
             Self::SecurityUnconfirmed => "security_unconfirmed",
+            Self::SourceUnconfirmed => "source_unconfirmed",
+            Self::UseKnownLabel => "use_known_label",
             Self::LinkOutsideEvidence => "link_outside_evidence",
             Self::EncodedRun => "encoded_run",
             Self::RoleMarker => "role_marker",

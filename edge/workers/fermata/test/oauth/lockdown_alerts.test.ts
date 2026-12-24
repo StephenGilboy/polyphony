@@ -115,6 +115,7 @@ describe("given a Lockdown row from the terminal (lockdown.sh)", () => {
     const subjects = lockdownMails(f).map((m) => m.subject);
     expect(subjects).toEqual(["Lockdown was turned on for Example Site (staging)", "Lockdown was turned off for Example Site (staging)"]);
     for (const s of subjects) expect(s).not.toMatch(/\bis\b|\bnow\b/);
+    expect(lockdownMails(f)[1]?.text).toContain("People could sign in again from then.");
   });
 
   it("given the send fails, then the row stays un-alerted and the next run sends it", async () => {

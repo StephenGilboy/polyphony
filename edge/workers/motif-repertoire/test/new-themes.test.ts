@@ -85,7 +85,9 @@ describe("security: what a suggested Theme is checked for (B23, D-401)", () => {
     ["a credential shape", ["a1b2c3d4e5f6-g7h8i9j0k1l2-m3n4o5p6q7r8"], "$.themes[0]: long_opaque_run"],
     ["a list of search words", ["gate-speed-cache-tests"], "$.themes[0]: too_many"],
   ])("given %s, then the import is refused by place and rule alone, and nothing is stored", async (_, themes, line) => {
-    expect(await importThemes(["hosting"], themes)).toEqual({ kind: "err", code: "invalid_arguments", message: `Proposal 2 was not accepted. Nothing was stored.\n${line}` });
+    const answer = body<{ imported: unknown[]; refused: { proposal: number; problems: { path: string; rule: string }[] }[] }>(await importThemes(["hosting"], themes));
+    expect(answer.imported).toEqual([]);
+    expect(answer.refused.map((r) => [r.proposal, r.problems.map((p) => `${p.path}: ${p.rule}`)])).toEqual([[2, [line]]]);
     expect(await proposalRows()).toEqual([]);
   });
 

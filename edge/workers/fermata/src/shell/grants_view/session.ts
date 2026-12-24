@@ -38,3 +38,8 @@ export async function startSession(p: Pages, db: D1Database, m: { readonly subje
   }
   return new Response(null, { status: 303, headers: { location: GRANTS_PATH, "set-cookie": grantsSessionCookie(m.id, m.linkLifetime), "cache-control": "no-store" } });
 }
+
+/** 16 random bytes as 32 lower-case hex characters: the id of a guess, an enrolment, a backup set or a safety log entry. */
+export function hexId(): string {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}

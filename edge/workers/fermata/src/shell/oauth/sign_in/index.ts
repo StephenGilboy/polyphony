@@ -7,6 +7,7 @@
 // Production's seam is the email sign-in (./email.ts, FER-0003 PR 4), which
 // src/index.ts passes to the app. Tests bring their own sign-in through the
 // test entry (test/oauth/harness.ts), never through config.
+import type { OwnerTotp } from "../../owner_grant/totp.ts";
 import type { Fermata } from "../../startup.ts";
 import type { D1Database } from "../../storage/index.ts";
 
@@ -16,9 +17,14 @@ export type Preview =
   | { readonly kind: "Held"; readonly scopes: readonly string[] }
   | { readonly kind: "Refused"; readonly error: "invalid_scope" | "address_refused" };
 
-/** What the seam answers: a signed-in address, a refusal by the person, or a response to send as it is. */
+/**
+ * What the seam answers: a signed-in address, a refusal by the person, or a
+ * response to send as it is. A seam that had to know whether the Owner's
+ * authenticator is set up before it signed anyone in passes its answer on
+ * as `totp`, so it is read once (FER-0017).
+ */
 export type SignInResult =
-  | { readonly kind: "Signed"; readonly email: string }
+  | { readonly kind: "Signed"; readonly email: string; readonly totp?: OwnerTotp }
   | { readonly kind: "Denied" }
   | { readonly kind: "Response"; readonly response: Response };
 

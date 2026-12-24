@@ -20,6 +20,7 @@ import {
   refresh,
   retiredByRefresh,
   tokenAnswer,
+  tokenScopes,
 } from "../../src/domain/oauth/index.ts";
 import { MAX_CHARS, visibleName } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
@@ -83,25 +84,70 @@ describe("the record grace", () => {
 
 describe("decideAuthorization", () => {
   it("gives a Visitor asking for nothing the Public scope set", () => {
-    expect(decideAuthorization(visitor, undefined, owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: PUBLIC });
+    expect(decideAuthorization(visitor, undefined, owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: PUBLIC });
   });
 
   it("gives a Visitor asking for a Private scope only what grant_scopes allows", () => {
-    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 
   it("accepts offline_access without granting it as a Scope", () => {
-    expect(decideAuthorization(visitor, "echo:read offline_access", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["echo:read"] });
+    expect(decideAuthorization(visitor, "echo:read offline_access", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["echo:read"] });
   });
 
   it("holds an Owner request that would grant a Private scope (FER-0007), and completes a Public one", () => {
-    expect(decideAuthorization(ownerSubject, "fugue:write", owner, ALL_LIVE)).toEqual({ kind: "Held", scopes: ["fugue:write"] });
-    expect(decideAuthorization(ownerSubject, "fugue:read", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner, ALL_LIVE, "asked")).toEqual({ kind: "Held", scopes: ["fugue:write"] });
+    expect(decideAuthorization(ownerSubject, "fugue:read", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 
   it("refuses a malformed scope request, and one that would grant nothing, with invalid_scope", () => {
-    expect(decideAuthorization(visitor, "fugue:*", owner, ALL_LIVE)).toEqual({ kind: "Refused", error: "invalid_scope" });
-    expect(decideAuthorization(visitor, "nosuch:thing", owner, ALL_LIVE)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "fugue:*", owner, ALL_LIVE, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "nosuch:thing", owner, ALL_LIVE, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+});
+
+describe("security: the Owner gives an app the agents' Scopes in place of what it asked for (FER-0017)", () => {
+  const AGENTS = ["repertoire:propose", "repertoire:read", "repertoire:shelf"];
+  const REFUSED = { kind: "Refused", error: "invalid_scope" };
+  const WITHOUT_REPERTOIRE = ALL_LIVE.filter((m) => m !== "repertoire");
+  const requests = [undefined, "", "repertoire:read", AGENTS.join(" "), "repertoire:curate fugue:write tonic:read", "tonic:read offline_access"];
+
+  it("holds exactly the three for the Owner's code, whatever the app asked for", () => {
+    for (const asked of requests) expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "agents"), asked).toEqual({ kind: "Held", scopes: AGENTS });
+  });
+
+  it("refuses a Visitor's, also one whose Subject says it is the Owner", () => {
+    for (const asked of requests) {
+      expect(decideAuthorization(visitor, asked, owner, ALL_LIVE, "agents"), asked).toEqual(REFUSED);
+      expect(decideAuthorization({ ...visitor, kind: "Owner" }, asked, owner, ALL_LIVE, "agents"), asked).toEqual(REFUSED);
+    }
+  });
+
+  it("refuses it while Repertoire isn't live, and never gives part of it", () => {
+    for (const asked of requests) expect(decideAuthorization(ownerSubject, asked, owner, WITHOUT_REPERTOIRE, "agents"), asked).toEqual(REFUSED);
+    expect(decideAuthorization(ownerSubject, undefined, owner, [], "agents")).toEqual(REFUSED);
+  });
+
+  it("refuses it for a request that is Refused by itself: malformed, or granting nothing", () => {
+    for (const asked of ["fugue:*", "nosuch:thing", "cadence:admin"]) {
+      expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "agents"), asked).toEqual(REFUSED);
+      expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "asked"), asked).toEqual(REFUSED);
+    }
+  });
+
+  it("refuses a choice it doesn't know, and one left out", () => {
+    for (const choice of [undefined, "", "Agents", "both"]) expect(decideAuthorization(ownerSubject, undefined, owner, ALL_LIVE, choice as "asked"), choice).toEqual(REFUSED);
+  });
+
+  it("changes nothing for what the app asked for", () => {
+    expect(decideAuthorization(ownerSubject, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Held", scopes: AGENTS });
+    expect(decideAuthorization(ownerSubject, "repertoire:read", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["repertoire:read"] });
+    expect(decideAuthorization(visitor, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["repertoire:read"] });
+  });
+
+  it("answers a token the Grant's Scopes only when the Grant is exactly the three", () => {
+    expect(tokenScopes(AGENTS.join(" "))).toEqual(AGENTS);
+    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", `${AGENTS.join(" ")} repertoire:curate`, "fugue:read", "repertoire:*"]) expect(tokenScopes(other), other).toBeNull();
   });
 });
 
@@ -123,18 +169,18 @@ describe("only live Motifs' Scopes (D-379, FU-746)", () => {
   });
 
   it("Given a Visitor asking for no Scope on production, when authorized, then the Grant holds tonic:read only, never antiphon:send or fugue:respond", () => {
-    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY)).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
   });
 
   it("Given a Visitor naming a Scope of a Motif that isn't live, when authorized, then it is left out, and a request naming only such Scopes is refused invalid_scope", () => {
-    expect(decideAuthorization(visitor, "tonic:read antiphon:send", owner, TONIC_ONLY)).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
-    expect(decideAuthorization(visitor, "fugue:read fugue:respond", owner, TONIC_ONLY)).toEqual({ kind: "Refused", error: "invalid_scope" });
-    expect(decideAuthorization(visitor, undefined, owner, [])).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "tonic:read antiphon:send", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+    expect(decideAuthorization(visitor, "fugue:read fugue:respond", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, undefined, owner, [], "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
   });
 
   it("Given the Owner asking for Private Scopes, when authorized, then only the live Motif's are held for the TOTP step", () => {
-    expect(decideAuthorization(ownerSubject, "tonic:write fugue:write antiphon:write", owner, TONIC_ONLY)).toEqual({ kind: "Held", scopes: ["tonic:write"] });
-    expect(decideAuthorization(ownerSubject, "fugue:write", owner, TONIC_ONLY)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(ownerSubject, "tonic:write fugue:write antiphon:write", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Held", scopes: ["tonic:write"] });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
   });
 
   it("Given a Grant made when every Public Scope was granted, when its token is checked, then it is refused, and one holding only live Scopes is answered", () => {

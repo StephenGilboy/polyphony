@@ -1,6 +1,6 @@
 // Messages in the inbox as the tests need them (ANT-0006 PR 3): sent through
-// the real pipeline, then given the records ANT-0004's Triage and PR 4's
-// Corrections will write, made by antiphon-core itself.
+// the real pipeline, then given the records ANT-0004's Triage will write
+// and antiphon.triage_set writes, made by antiphon-core itself.
 import { type ModelWire, correct, inEffect, triage } from "@polyphony/antiphon";
 import { copiesOf } from "../../src/domain/inbox.ts";
 import { AntiphonStore, type D1Database } from "../../src/shell/storage.ts";
@@ -9,6 +9,9 @@ import { DB, SAMPLE_VOCABULARY, body } from "./world.ts";
 
 export const store = () => new AntiphonStore(DB as unknown as D1Database);
 const LIMITS = JSON.stringify({ burst_per_minute: 1000, per_hour: 1000, per_day: 1000, global_per_day: 1000, duplicate_window_minutes: 60 });
+
+/** A minute five days ago: Messages the tests give a time of their own count from it, so none is past its date (ANT-0007). */
+export const RECENT = Math.floor(Date.now() / 60_000) - 5 * 1440;
 
 let n = 0;
 /** A made-up SubjectId, a new one each time. */
@@ -63,7 +66,7 @@ export async function seed(s: Seed = {}): Promise<string> {
   return reference;
 }
 
-/** Marks `subject` through `reference`, as PR 4's sender_set will. */
+/** Marks `subject` through `reference`, as antiphon.sender_set does, at a chosen minute. */
 export async function mark(subject: string, reference: string, value: "known" | "blocked", minute = 100): Promise<void> {
   await DB.prepare("INSERT INTO senders (subject, mark, reference, marked_minute) VALUES (?, ?, ?, ?)").bind(subject, value, reference, minute).run();
 }

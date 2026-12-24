@@ -14,11 +14,11 @@ mod entry_points {
         MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, call_digest, chat_model_scopes, check_held_scopes,
-        check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner, last_used_due,
-        last_used_interval_secs, limits, motif_for_binding, normalise_email, public_scopes,
-        resolve_view, signing_input, split, split_scope_request, subject_id_from_digest,
-        view_digest, visible_tools,
+        Bound, Keys, Manifest, assemble, call_digest, can_publish, chat_model_scopes,
+        check_held_scopes, check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner,
+        is_owner_agents, last_used_due, last_used_interval_secs, limits, motif_for_binding,
+        normalise_email, owner_agent_scopes, public_scopes, resolve_view, signing_input, split,
+        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -769,6 +769,30 @@ mod entry_points {
             ))
             .is_string()
         );
+    }
+
+    // FER-0017: the agents' set, exact membership of it, and what can publish.
+    #[test]
+    fn given_the_agents_set_entry_points_then_they_answer_counterpoints_set() {
+        let set = "repertoire:propose repertoire:read repertoire:shelf";
+        assert_eq!(
+            ok(&owner_agent_scopes()),
+            json!(["repertoire:propose", "repertoire:read", "repertoire:shelf"])
+        );
+        assert_eq!(ok(&is_owner_agents(set)), json!(true));
+        assert_eq!(ok(&can_publish(set)), json!(false));
+        for other in [
+            "",
+            "repertoire:read",
+            "repertoire:curate repertoire:propose repertoire:read repertoire:shelf",
+        ] {
+            assert_eq!(ok(&is_owner_agents(other)), json!(false), "{other}");
+        }
+        assert_eq!(ok(&can_publish("antiphon:write fugue:read")), json!(true));
+        for bad in ["repertoire:*", "offline_access"] {
+            assert!(err(&is_owner_agents(bad)).is_object(), "{bad}");
+            assert!(err(&can_publish(bad)).is_object(), "{bad}");
+        }
     }
 
     #[test]

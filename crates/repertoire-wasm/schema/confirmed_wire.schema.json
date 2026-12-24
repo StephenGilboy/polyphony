@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfirmedWire",
+  "description": "What the Owner confirmed in the form: the hash of the text they saw, and\ntheir own answers to its two extra boxes, `false` for one it didn't have.",
+  "type": "object",
+  "properties": {
+    "hash": {
+      "description": "The hash `approval` answered.",
+      "type": "string"
+    },
+    "security": {
+      "description": "Whether the security box was ticked.",
+      "type": "boolean"
+    },
+    "source": {
+      "description": "Whether the Source label's box was ticked.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "hash",
+    "security",
+    "source"
+  ]
+}

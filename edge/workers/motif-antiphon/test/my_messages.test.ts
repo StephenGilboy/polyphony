@@ -1,6 +1,7 @@
 // ANT-0003 PR 4: antiphon.my_messages, the failure paths and the remaining
 // security lines, through the Worker's pipeline over local D1
 // (test/fixtures/direct.ts for chosen bindings).
+import { RECENT } from "./fixtures/inbox.ts";
 import { OTHER_TEST_KEY, TEST_KEY, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { REFUSED, logsOf, nowSeconds, received, result, sign } from "./helpers.ts";
@@ -54,7 +55,7 @@ describe("antiphon.my_messages", () => {
     const e = envWith();
     const sent: string[] = [];
     for (let i = 0; i < TEST_SEND_LIMITS.per_hour; i++) sent.push(body<Ack>(await direct(e, "antiphon.send", message(i))).reference);
-    await DB.prepare("UPDATE messages SET arrived_minute = 1000").bind().run();
+    await DB.prepare("UPDATE messages SET arrived_minute = ?").bind(RECENT).run();
     expect(body<Mine>(await direct(e, "antiphon.my_messages", {})).messages.map((m) => m.reference)).toEqual(sent.reverse());
   });
 
@@ -135,7 +136,7 @@ describe("security: claims (B3)", () => {
         await sign(antiphonClaims(), sent, OTHER_TEST_KEY, "unknown-kid"),
         await sign(antiphonClaims(), sent, TEST_KEY, OTHER_TEST_KEY.kid),
       ];
-      for (const signed of cases) expect(result(await handleCall(antiphonDomain, e, signed, sent))).toEqual(REFUSED);
+      for (const signed of cases) expect(result(await handleCall(antiphonDomain, e, signed, sent, () => undefined))).toEqual(REFUSED);
     }
     expect(spy.calls).toEqual([]);
     expect(await written()).toBe(0);

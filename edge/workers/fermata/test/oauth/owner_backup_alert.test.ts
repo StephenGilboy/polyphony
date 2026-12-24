@@ -102,6 +102,7 @@ describe("given a held Owner grant, when a backup code releases it", () => {
     expect(m?.subject).toBe("A backup code was used on Example Site (staging)");
     expect(m?.text).toContain('calls itself "Totally Your Laptop"');
     expect(m?.text).toContain("2 backup codes are left");
+    expect(m?.text).toContain("\nIt gets: fugue:write\n");
     expect(await events()).toEqual(expect.arrayContaining(["owner_grant_released", "owner_backup_code_used"]));
     expect((await lines()).map((l) => l.kind)).not.toContain("backup_used");
   });
@@ -150,6 +151,7 @@ describe("given a spent backup code, when it is entered again", () => {
     const m = reuseMail(f);
     expect(m?.subject).toBe("A used backup code was entered on Example Site (staging)");
     expect(m?.text).toContain("It was refused");
+    expect(m?.text).toContain("\nIt was waiting to get: fugue:write\n");
     expect((await events()).filter((e) => e === "owner_backup_code_used")).toHaveLength(1);
   });
 
@@ -162,7 +164,9 @@ describe("given a spent backup code, when it is entered again", () => {
     for (let i = 0; i < 4; i++) await post(f, "/oauth/owner-grant", cookie, ["ZZZZ", "ZZZZ", "ZZZZ", `ZZZ${i + 2}`].join(""));
     await post(f, "/oauth/owner-grant", cookie, FIRST);
     expect(subjects(f).some((s) => s.includes("was denied after wrong codes"))).toBe(true);
-    expect(reuseMail(f)).toBeDefined();
+    // The request has ended, so nothing in the mail may promise what a right code would do.
+    expect(reuseMail(f)?.text).toContain("\nIt was waiting to get: fugue:write\n");
+    expect(f.mail.sent.find((m) => m.subject.includes("was denied after wrong codes"))?.text).toContain("\nIt would have got: fugue:write\n");
   });
 
   it("then a code that is merely wrong sends no reuse email", async () => {

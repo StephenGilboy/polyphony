@@ -149,6 +149,8 @@ export type LessonSpec = {
   readonly title?: string;
   readonly learned?: string;
   readonly themes?: readonly string[];
+  /** Its Source label; one TEST_CONFIG doesn't name is made with a config that does. */
+  readonly label?: string;
   /** Stored Records of the Lessons it supersedes. */
   readonly supersedes?: readonly { id: string; record: string }[];
 };
@@ -168,8 +170,29 @@ export function proposal(n: number, title: string): string {
     supersedes: [],
     review_note: "Worth a look.",
   });
-  return ok(propose(TEST_CONFIG, text, [], context(n))).stored;
+  return ok(propose(TEST_CONFIG, text, [], [], context(n))).stored;
 }
+
+/** TEST_CONFIG with `label` among its Source labels: how a stored text gets a label the Worker's config doesn't name. */
+export function configNaming(label: string): string {
+  const config = JSON.parse(TEST_CONFIG) as { source_labels: string[] };
+  return JSON.stringify({ ...config, source_labels: [...new Set([...config.source_labels, label])] });
+}
+
+/** Puts open Proposals with these Source labels in the store, from when the config named each: their references, in order. */
+export async function openWithLabels(...labels: readonly string[]): Promise<string[]> {
+  const rows = labels.map((label, i) => {
+    const text = JSON.stringify({ ...(JSON.parse(importText({ title: `Lesson number ${i}` })) as object), source_label: label });
+    const made = ok(propose(configNaming(label), text, [], [], context(0xabc0 + i)));
+    return { reference: made.reference, stored: made.stored, securityChange: false, duplicates: [], day: TODAY };
+  });
+  const written = await store.importProposals(rows, 200, { subject: TEST_OWNER, grant: "g-owner", request: "req-open" });
+  if (written === "changed") throw new Error("not stored");
+  return rows.map((r) => r.reference);
+}
+
+/** No Source label in use: what the config names is known without. */
+const NO_LABELS = { used: [], public: [] };
 
 /** A Lesson made through the binding (propose, approval, publish), stored with storeRecord: its id and stored Record. */
 export async function lesson(spec: LessonSpec): Promise<{ id: string; record: string }> {
@@ -182,14 +205,15 @@ export async function lesson(spec: LessonSpec): Promise<{ id: string; record: st
     themes: spec.themes ?? ["ci"],
     basis: "measured",
     evidence: [],
-    source_label: "Example project",
+    source_label: spec.label ?? "Example project",
     happened: "2026-12",
     supersedes: (spec.supersedes ?? []).map((s) => ({ id: s.id, kind: "replaces" })),
     review_note: "Worth a look.",
   });
-  const proposed = ok(propose(TEST_CONFIG, proposal, linked, context(spec.n)));
-  const approved = ok(approval(TEST_CONFIG, proposed.stored, spec.audience, linked, ENVIRONMENT));
-  const published = ok(publish(TEST_CONFIG, proposed.stored, spec.audience, approved.hash, linked, approved.security_change, context(spec.n)));
+  const config = configNaming(spec.label ?? "Example project");
+  const proposed = ok(propose(config, proposal, linked, [], context(spec.n)));
+  const approved = ok(approval(config, proposed.stored, spec.audience, linked, NO_LABELS, ENVIRONMENT));
+  const published = ok(publish(config, proposed.stored, spec.audience, { hash: approved.hash, security: approved.security_change, source: false }, linked, NO_LABELS, context(spec.n)));
   await put(published.stored_record);
   return { id: published.id, record: published.stored_record };
 }

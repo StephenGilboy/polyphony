@@ -31,6 +31,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0011 | The home page and /pages/ from Fugue Pages; the site copy leaves the deploy config | Site | top | OVT-0010, FUG-0014, FUG-0011 |
 | OVT-0012 | The status page, from cadence.motifs | Site | top | OVT-0010, CAD-0011, CAD-0008 |
 | OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0007, FER-0009 |
+| OVT-0014 | The chat's attack and fair-question evals, scored by the worst of several tries (FU-839) | Site | top | OVT-0005, OVT-0006 |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 

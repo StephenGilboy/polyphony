@@ -18,7 +18,7 @@ const base = env as unknown as { DB: Db; TEST_SAMPLE_VOCABULARY: string };
 export const DB = base.DB;
 export const SAMPLE_VOCABULARY = base.TEST_SAMPLE_VOCABULARY;
 export const TOOLS = antiphonManifest(CONTRACT_VERSION).tools.map((t) => t.name);
-export const TABLES = ["vocabulary_forms", "vocabulary_versions", "messages", "message_tags", "triage", "corrections", "notifications", "senders", "blocked_sends", "counts", "limit_guard", "write_guard"] as const;
+export const TABLES = ["vocabulary_forms", "vocabulary_versions", "messages", "message_tags", "triage", "corrections", "notifications", "senders", "blocked_sends", "counts", "limit_guard", "write_guard", "changes", "mark_changes"] as const;
 
 export type ToolResult = ReturnType<typeof result>;
 

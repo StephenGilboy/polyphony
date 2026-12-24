@@ -23,7 +23,7 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   it passed. **`authorizeCall`** accepts only what `verifyClaims` returned.
 - **Access policy** (CTR-0005): `publicScopes`, `chatModelScopes`,
   `grantableScopes`, `grantScopes`, `checkHeldScopes`, `isOwner`,
-  `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
+  `ownerAgentScopes`, `isOwnerAgents`, `canPublish`, `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
   Subject is a SubjectId or `chat`; `owner` is the configured Owner's
   SubjectId, or `undefined` when none is configured (an empty or malformed
   value is refused, never read as "no Owner"). The Subject pepper stays in
@@ -56,6 +56,10 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
 - **May write** (D-404): `may_write` in `BoundMotifs.route`'s answer says whether calling a Tool
   may change something: its `readOnlyHint`, then its `destructiveHint`, then
   its required Scope. Never an access rule.
+- **Cadence's own Tools** (CAD-0008, D-61, D-433): `parseOwnTools`,
+  `ownToolsVisible` and `checkOwnCall`, for the reserved Motif `cadence`.
+  `checkOwnCall` refuses in `checkCall`'s order and answers `null` for any
+  other Motif's Tool, which `checkCall` must then judge.
 - **Motif health** (CTR-0007): `fold`, `judgeProbe`, `registryApply`,
   `breakerStep`, `breakerAllows`, `visibleToolsAvailable`, `motifStatusFor`,
   and `BoundMotifs.checkCall` / `chatCheckCall`, the one ordered call check

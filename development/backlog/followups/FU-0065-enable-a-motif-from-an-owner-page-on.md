@@ -1,7 +1,7 @@
 ---
 id: FU-065
-picked_up_by: "After CAD-0008 and FER-0007"
+picked_up_by: "CAD-0015"
 status: "open"
 ---
 
-Enable a Motif from an Owner page on Fermata, where TOTP codes are already entered, instead of only the command line (D-61).
+Disable or Enable a Motif from an Owner page with a fresh Owner code, instead of only the command line (D-61). Widened from Enable alone by CAD-0008's plan, which ships no Disable Tool.

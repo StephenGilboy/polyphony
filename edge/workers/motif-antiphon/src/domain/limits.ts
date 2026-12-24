@@ -17,8 +17,14 @@ export type SendLimits = {
 const KEYS = ["burst_per_minute", "per_hour", "per_day", "global_per_day", "duplicate_window_minutes"] as const;
 const MAX = 1_000_000;
 
-/** The send limits from their config text, or null: exactly these keys, each a whole number from 1 to a million. */
-export function parseSendLimits(text: unknown): SendLimits | null {
+/**
+ * The send limits from their config text, or null: exactly these keys, each
+ * a whole number from 1 to a million. The duplicate window may not be longer
+ * than `spamMinutes`, how long Spam is kept: a repeat of a text would get a
+ * new reference only once the first was deleted as Spam, which its sender
+ * must not learn (D-447).
+ */
+export function parseSendLimits(text: unknown, spamMinutes: number): SendLimits | null {
   if (typeof text !== "string") return null;
   let value: unknown;
   try {
@@ -30,6 +36,7 @@ export function parseSendLimits(text: unknown): SendLimits | null {
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== KEYS.length || !KEYS.every((k) => Object.hasOwn(v, k))) return null;
   if (!KEYS.every((k) => Number.isSafeInteger(v[k]) && (v[k] as number) >= 1 && (v[k] as number) <= MAX)) return null;
+  if ((v.duplicate_window_minutes as number) > spamMinutes) return null;
   return v as SendLimits;
 }
 
