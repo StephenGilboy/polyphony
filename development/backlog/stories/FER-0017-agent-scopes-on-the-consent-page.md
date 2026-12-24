@@ -14,12 +14,14 @@ paths:
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
   - development/live/attack/**
+  - development/live/fermata/**
+  - development/scripts/tests/live/**
   - development/runbooks/owner-sign-in.md
   - development/threat-model.md
   - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [FER-0004, FER-0007, FER-0014]
-decisions: [D-10, D-34, D-195, D-345, D-357, D-379, D-449]
+decisions: [D-10, D-34, D-195, D-345, D-357, D-379, D-446, D-449]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then the page asks whether any of his agents will use the app. \"Yes, even if I use it too\" comes first and \"No, only me\" second, each answer lists the Scopes it gives, and neither answer is selected when the page opens"
