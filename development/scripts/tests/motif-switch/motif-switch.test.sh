@@ -39,7 +39,7 @@ PRIVATE='account-with|account-without|account-that|Zqx Holdings|someone@example.
 #   STUB_HAS     the accounts that have the Worker; STUB_ERR the ones that fail
 #   STUB_CONNECT ok, throw or hang; STUB_CALL a JSON answer,
 #                throw, hang, interrupt (Ctrl-C) or crash (a fault nobody caught)
-#   STUB_CLOSE   ok or hang
+#   STUB_CLOSE   ok, hang, interrupt or crash
 new_stub() {
     STUB="$(mktemp -d "$SCRATCH/stub.XXXXXX")"
     mkdir -p "$STUB/edge/node_modules/.bin" "$STUB/edge/node_modules/wrangler" "$STUB/tmp"
@@ -47,7 +47,11 @@ new_stub() {
     printf '{"name":"wrangler","version":"9.9.9","main":"index.js"}\n' >"$STUB/edge/node_modules/wrangler/package.json"
     cat >"$STUB/edge/node_modules/.bin/wrangler" <<'EOF'
 #!/usr/bin/env bash
-echo "wrangler $* account=${CLOUDFLARE_ACCOUNT_ID:-} log=${WRANGLER_LOG:-} files=$(ls -A) pwd=$PWD env=${CLOUDFLARE_ENV:-}" >>"$STUB_DIR/log"
+config=none
+for ((i = 1; i < $#; i++)); do
+    if [[ "${!i}" == --config ]]; then next=$((i + 1)); config="$(cat "${!next}")"; fi
+done
+echo "wrangler $* config=$config account=${CLOUDFLARE_ACCOUNT_ID:-} log=${WRANGLER_LOG:-} files=$(ls -A) pwd=$PWD env=${CLOUDFLARE_ENV:-}" >>"$STUB_DIR/log"
 echo "Zqx Holdings someone@example.test ${CLOUDFLARE_ACCOUNT_ID:-}" >&2
 if [[ "$1" == whoami ]]; then
     if [[ "$STUB_WHO" == out ]]; then echo '{"loggedIn":false}'; exit 1; fi
@@ -69,7 +73,7 @@ const log = (l) => fs.appendFileSync(`${process.env.STUB_DIR}/log`, `${l}\n`);
 const never = () => new Promise(() => setInterval(() => {}, 1000));
 const fault = () => Promise.reject(new Error("zqxmarker account-with-cadence-0001 https://example.test/?token=zqxmarker"));
 exports.getPlatformProxy = async (options) => {
-  log(`connect ${JSON.stringify({ ...options, configPath: undefined })}`);
+  log(`connect ${JSON.stringify({ ...options, configPath: undefined })} log=${process.env.WRANGLER_LOG} logfile=${process.env.WRANGLER_WRITE_LOGS}`);
   fs.copyFileSync(options.configPath, `${process.env.STUB_DIR}/config.json`);
   if (process.env.STUB_CONNECT === "throw") return fault();
   if (process.env.STUB_CONNECT === "hang") return never();
@@ -82,7 +86,13 @@ exports.getPlatformProxy = async (options) => {
   };
   return {
     env: { CADENCE: { status: call("status"), disable: call("disable"), enable: call("enable") } },
-    dispose: async () => (log("close"), process.env.STUB_CLOSE === "hang" ? never() : undefined),
+    dispose: async () => {
+      log("close");
+      const c = process.env.STUB_CLOSE ?? "ok";
+      if (c === "interrupt") process.kill(process.pid, "SIGINT");
+      if (c === "crash") setTimeout(() => fault(), 1);
+      return c === "ok" ? undefined : never();
+    },
   };
 };
 EOF
@@ -185,6 +195,7 @@ security_given_the_account_isnt_clearly_the_one_then_it_stops_before_anything_is
     run_tty STUB_WHO=out -- status staging
     exits 1
     prints "no working Cloudflare login"
+    prints "Check your connection first"
     then_ "it never connected"
     nothing_uploaded
 }
@@ -207,32 +218,38 @@ security_given_an_account_set_by_hand_then_only_that_one_is_asked_and_a_wrong_on
 }
 
 security_given_a_disable_then_the_config_names_one_binding_under_a_random_name_and_wrangler_reads_nothing_else() {
-    local first
+    local first where lookups=0
     new_stub
     printf 'CLOUDFLARE_API_TOKEN=zqxmarker\n' >"$STUB/.env"
-    given "an account without Cadence beside the one with it, and a Wrangler environment set in the shell"
     cd "$STUB"
-    run_tty CLOUDFLARE_ENV=other STUB_WHO="$ACC_B $ACC_A" STUB_CALL="$(done_ echo Disabled true)" -- disable production echo
-    exits 0
-    then_ "each lookup is read-only, asks for production's Cadence, and runs in an empty directory outside the repo"
-    [[ "$(logged '^wrangler')" == 3 ]] || { show "$(cat "$STUB/log")"; fail "expected 3 lookups"; }
-    grep -q "^wrangler whoami --json account= " "$STUB/log" || fail "whoami"
-    [[ "$(logged '^wrangler deployments list --name polyphony-cadence-production --json account=')" == 2 ]] || { show "$(cat "$STUB/log")"; fail "lookups"; }
-    [[ "$(logged "files= pwd=$STUB/tmp/.* env=\$")" == 3 ]] || { show "$(cat "$STUB/log")"; fail "a lookup saw a file, another directory or CLOUDFLARE_ENV"; }
-    then_ "the config is exactly this, and nothing is kept on disk"
-    grep -qx 'connect {"persist":false}' "$STUB/log" || { show "$(cat "$STUB/log")"; fail "options"; }
-    python3 -I - "$STUB/config.json" "$ACC_A" <<'PY' || fail "config: $(cat "$STUB/config.json")"
+    for where in production staging; do
+        rm -f "$STUB/log"
+        given "$where, an account without its Cadence beside the one with it, and a Wrangler environment set in the shell"
+        run_tty CLOUDFLARE_ENV=other WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true STUB_WHO="$ACC_B $ACC_A" STUB_CALL="$(done_ echo Disabled true)" -- disable "$where" echo
+        exits 0
+        then_ "each lookup is read-only, asks for $where's Cadence, and runs in a directory of its own outside the repo"
+        lookups="$(logged '^wrangler')"
+        [[ "$lookups" == 3 ]] || { show "$(cat "$STUB/log")"; fail "expected 3 lookups, not $lookups"; }
+        [[ "$(logged '^wrangler whoami --json --config ')" == 1 ]] || { show "$(cat "$STUB/log")"; fail "whoami"; }
+        [[ "$(logged "^wrangler deployments list --name polyphony-cadence-$where --json --config ")" == 2 ]] || { show "$(cat "$STUB/log")"; fail "lookups"; }
+        then_ "each is given the command's own config, with no account in it: without one, Wrangler takes a config from any folder above, and its account wins"
+        [[ "$(logged " --config $STUB/tmp/[^ ]*/lookup.json config={} account=")" == 3 ]] || { show "$(cat "$STUB/log")"; fail "a lookup's config"; }
+        [[ "$(logged "files=lookup.json pwd=$STUB/tmp/.* env=\$")" == 3 ]] || { show "$(cat "$STUB/log")"; fail "a lookup saw another file, another directory or CLOUDFLARE_ENV"; }
+        then_ "the binding's config is exactly this, nothing is kept on disk, and Wrangler prints and logs nothing"
+        grep -qx 'connect {"persist":false} log=none logfile=false' "$STUB/log" || { show "$(cat "$STUB/log")"; fail "options"; }
+        python3 -I - "$STUB/config.json" "$ACC_A" "polyphony-cadence-$where" <<'PY' || fail "config: $(cat "$STUB/config.json")"
 import json, re, sys
 c = json.load(open(sys.argv[1]))
 assert re.fullmatch(r"motif-switch-[0-9a-f]{16}", c.pop("name"))
 assert c == {"account_id": sys.argv[2], "compatibility_date": "2026-12-01", "workers_dev": False, "preview_urls": False,
-             "services": [{"binding": "CADENCE", "service": "polyphony-cadence-production", "entrypoint": "OwnerSwitch", "remote": True}]}
+             "services": [{"binding": "CADENCE", "service": sys.argv[3], "entrypoint": "OwnerSwitch", "remote": True}]}
 PY
-    first="$(cat "$STUB/config.json")"
-    run_tty STUB_CALL="$(done_ echo Disabled false)" -- disable production echo
-    [[ "$first" != "$(cat "$STUB/config.json")" ]] || fail "the same name twice"
-    then_ "each run makes its one call and closes"
-    [[ "$(logged '^call')" == 2 && "$(logged '^call disable \["echo"\]$')" == 2 && "$(logged '^close')" == 2 ]] || { show "$(cat "$STUB/log")"; fail "calls"; }
+        first="$(cat "$STUB/config.json")"
+        run_tty STUB_CALL="$(done_ echo Disabled false)" -- disable "$where" echo
+        [[ "$first" != "$(cat "$STUB/config.json")" ]] || fail "the same name twice"
+        then_ "each run makes its one call and closes"
+        [[ "$(logged '^call')" == 2 && "$(logged '^call disable \["echo"\]$')" == 2 && "$(logged '^close')" == 2 ]] || { show "$(cat "$STUB/log")"; fail "calls"; }
+    done
 }
 
 security_given_no_answer_a_lost_one_or_one_it_cant_use_then_it_never_says_done_and_says_the_state_is_not_known() {
@@ -355,11 +372,21 @@ given_a_status_then_it_prints_each_motif_with_its_state_time_and_reason() {
 }
 
 given_a_connection_that_wont_close_then_the_answer_still_counts() {
+    local c
     new_stub
-    run_tty MOTIF_SWITCH_LIMIT_MS=400 STUB_CLOSE=hang STUB_CALL="$(done_ echo Disabled true)" -- disable staging echo
-    exits 0
-    prints "didn't close cleanly"
-    prints "Done: echo on staging now reads Disabled."
+    for c in hang interrupt crash; do
+        given "a confirmed Disable, and a close that ends in: $c"
+        run_tty MOTIF_SWITCH_LIMIT_MS=400 STUB_CLOSE="$c" STUB_CALL="$(done_ echo Disabled true)" -- disable staging echo
+        exits 0
+        prints "Done: echo on staging now reads Disabled."
+        silent_on "not known|before an answer|nothing was changed"
+        if [[ "$c" == hang ]]; then prints "didn't close cleanly"; fi
+    done
+    given "a refusal, and Ctrl-C while it closes"
+    run_tty STUB_CLOSE=interrupt STUB_CALL="$(no unknown_motif)" -- disable staging echo
+    exits 1
+    prints "has no Motif called echo"
+    silent_on "not known|before an answer"
 }
 
 given_wrangler_isnt_installed_or_isnt_the_pinned_one_then_it_says_what_to_run_first() {

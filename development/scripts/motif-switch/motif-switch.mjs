@@ -6,10 +6,10 @@
 // 1. Finds the one Cloudflare account of this login that has <env>'s Cadence,
 //    read-only. Nothing is uploaded until exactly one is found.
 // 2. Opens a remote service binding to Cadence's OwnerSwitch with the repo's
-//    pinned Wrangler, calls one method, once, and closes.
-// 3. Prints what Cadence read back. Each run ends in one of four ways: done
-//    (0), already so (0), refused with nothing changed (1), or the state is
-//    not known (1). It never retries.
+//    pinned Wrangler and calls one method, once.
+// 3. Prints what Cadence read back, then closes. Each run ends in one of four
+//    ways: done (0), already so (0), refused with nothing changed (1), or the
+//    state is not known (1). It never retries.
 //
 // Wrangler's own output is captured and never printed: it holds account ids,
 // account names and the login's email address.
@@ -27,12 +27,16 @@ const CLOSE_MS = Math.min(LIMIT_MS, 10_000);
 const RUN_STATUS = `run: motif-switch.sh status ${env}`;
 
 const say = (line) => console.log(`motif-switch: ${line}`);
-const end = (code, ...lines) => {
-  for (const l of lines) say(l);
-  process.exit(code);
+// An ending is what a run says last, and its exit code.
+const ending = (code, ...lines) => ({ code, lines });
+const refusal = (...lines) => ending(1, ...lines, "Nothing was changed.");
+const notKnown = (why) => ending(1, `${why}, so the state is not known.`, `Don't assume it worked or that it didn't; ${RUN_STATUS}`);
+const tell = ({ lines }) => lines.forEach(say);
+const end = (e) => {
+  tell(e);
+  process.exit(e.code);
 };
-const refuse = (...lines) => end(1, ...lines, "Nothing was changed.");
-const notKnown = (why) => end(1, `${why}, so the state is not known.`, `Don't assume it worked or that it didn't; ${RUN_STATUS}`);
+const refuse = (...lines) => end(refusal(...lines));
 
 // ---------------------------------------------------------------- the account
 
@@ -52,10 +56,16 @@ if (installed !== pinned) {
   refuse(`${installed === undefined ? "Wrangler isn't installed" : `Wrangler ${installed} is installed, not the pinned ${pinned}`}: run pnpm install in edge/.`, "The Cloudflare login and account can't be checked before that.");
 }
 
+// A config of the command's own, with no account in it. Without one, Wrangler
+// takes a config from any folder above this one, and an account named there
+// wins over CLOUDFLARE_ACCOUNT_ID: every lookup would ask about that account.
+const lookupConfig = join(process.cwd(), "lookup.json");
+writeFileSync(lookupConfig, "{}");
+
 /** Runs one read-only Wrangler command. Its output is captured, never printed. */
 const wrangler = (args, extra) =>
   new Promise((done) => {
-    execFile(join(edge, "node_modules/.bin/wrangler"), args, { env: { ...process.env, ...extra }, timeout: LIMIT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => done({ ok: error === null, stdout, stderr }));
+    execFile(join(edge, "node_modules/.bin/wrangler"), [...args, "--config", lookupConfig], { env: { ...process.env, ...extra }, timeout: LIMIT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => done({ ok: error === null, stdout, stderr }));
   });
 
 /** The accounts to ask: the one given by hand, or every one the login lists. */
@@ -66,9 +76,9 @@ async function accountIds() {
     const ids = JSON.parse(who.stdout).accounts.map((a) => a.id);
     if (who.ok && ids.every((id) => typeof id === "string" && id !== "")) return ids;
   } catch {
-    // Not logged in, or Wrangler couldn't ask.
+    // Not logged in, or Wrangler couldn't ask. It doesn't say which.
   }
-  return refuse("Wrangler has no working Cloudflare login here. Sign in with: edge/node_modules/.bin/wrangler login");
+  return refuse("Wrangler found no working Cloudflare login here.", "Check your connection first: without one it looks the same. Then sign in with: edge/node_modules/.bin/wrangler login");
 }
 
 /**
@@ -100,20 +110,22 @@ async function theAccount() {
 
 // ----------------------------------------------------------------- the ending
 
-function report(got, fault) {
-  if (got?.ok === false) refused(got.reason);
-  if (got?.ok === true && action === "status") status(got.status);
-  if (got?.ok === true && action !== "status") switched(got);
-  if (action === "status") end(1, `Cadence gave no answer this command can use${fault === undefined ? "" : ` (${fault})`}. Which Motifs are up is not known.`);
-  notKnown(fault === undefined ? "Cadence gave no answer this command can use" : fault[0].toUpperCase() + fault.slice(1));
+/** The ending for Cadence's answer. One it can't use is never read as success. */
+function endingOf(got, fault) {
+  let usable;
+  if (got?.ok === false) usable = refused(got.reason);
+  if (got?.ok === true) usable = action === "status" ? status(got.status) : switched(got);
+  if (usable) return usable;
+  if (action === "status") return ending(1, `Cadence gave no answer this command can use${fault === undefined ? "" : ` (${fault})`}. Which Motifs are up is not known.`);
+  return notKnown(fault === undefined ? "Cadence gave no answer this command can use" : fault[0].toUpperCase() + fault.slice(1));
 }
 
 /** Cadence's refusals. Any reason not listed here falls through to "not known". */
 function refused(reason) {
-  if (reason === "unknown_motif") refuse(`${env}'s Cadence has no Motif called ${motif}. To see the names, ${RUN_STATUS}`);
-  if (reason === "refused") refuse("Cadence refused the change: it couldn't be applied to the registry it holds.");
-  if (reason === "policy_unusable") refuse("Cadence refused: its Health policy setting can't be used. Every call is refused while that lasts.");
-  if (reason === "registry_unavailable") refuse("Cadence couldn't read its Motif registry.");
+  if (reason === "unknown_motif") return refusal(`${env}'s Cadence has no Motif called ${motif}. To see the names, ${RUN_STATUS}`);
+  if (reason === "refused") return refusal("Cadence refused the change: it couldn't be applied to the registry it holds.");
+  if (reason === "policy_unusable") return refusal("Cadence refused: its Health policy setting can't be used. Every call is refused while that lasts.");
+  if (reason === "registry_unavailable") return refusal("Cadence couldn't read its Motif registry.");
 }
 
 const isWord = (v) => typeof v === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(v);
@@ -122,23 +134,23 @@ const isSeconds = (v) => Number.isSafeInteger(v) && v > 0;
 
 function status(s) {
   if (!Array.isArray(s?.motifs) || !s.motifs.every((m) => isWord(m?.motif) && isWord(m.state) && isTime(m.last_change_at) && isWord(m.detail?.reason))) return;
-  if (s.motifs.length === 0) end(0, `No Motif has reported on ${env} yet. Each one appears after its first probe.`);
-  end(0, `${env}'s Motifs:`, ...s.motifs.map((m) => `  ${m.motif}: ${m.state} since ${m.last_change_at} (${m.detail.reason})`));
+  if (s.motifs.length === 0) return ending(0, `No Motif has reported on ${env} yet. Each one appears after its first probe.`);
+  return ending(0, `${env}'s Motifs:`, ...s.motifs.map((m) => `  ${m.motif}: ${m.state} since ${m.last_change_at} (${m.detail.reason})`));
 }
 
 function switched(got) {
   if (got.motif !== motif || !isWord(got.state) || typeof got.changed !== "boolean" || !isSeconds(got.fresh_secs) || !isSeconds(got.max_age_secs)) return;
   const off = got.state === "Disabled";
-  if (off !== (action === "disable")) notKnown(`Cadence took it, but then read ${motif} back as ${got.state}: something else changed it at the same time`);
+  if (off !== (action === "disable")) return notKnown(`Cadence took it, but then read ${motif} back as ${got.state}: something else changed it at the same time`);
   if (action === "disable") {
-    end(
+    return ending(
       0,
       got.changed ? `Done: ${motif} on ${env} now reads Disabled.` : `Already so: ${motif} on ${env} was Disabled, and still is.`,
       `Calls to it normally stop within ${got.fresh_secs} seconds of the change, and at worst within ${got.max_age_secs} seconds, where a part of Cadence can't read the registry again.`,
       "A write that was already running may still finish, for about 30 seconds more.",
     );
   }
-  end(
+  return ending(
     0,
     got.changed ? `Done: ${motif} on ${env} is no longer Disabled. It now reads ${got.state}.` : `Already so: ${motif} on ${env} wasn't Disabled. It reads ${got.state}.`,
     ...(got.changed ? [`It takes calls again after the next probe that Cadence accepts. Probes run once a minute; to check, ${RUN_STATUS}`] : []),
@@ -167,6 +179,7 @@ function parsed(text) {
   }
 }
 
+say(`looking for the account that has ${env}'s Cadence`);
 const account = await theAccount();
 // Wrangler uploads its proxy Worker as a preview under this config's name, so
 // the name is random and never a real Worker's.
@@ -184,7 +197,9 @@ writeFileSync(
 );
 
 let sent = false;
-const cutShort = (what) => (sent && action !== "status" ? notKnown(`${what} before an answer came back`) : refuse(`${what}.`));
+let told;
+/** Ctrl-C or a fault. Once the ending is on screen, it stands. */
+const cutShort = (what) => (told ? process.exit(told.code) : end(sent && action !== "status" ? notKnown(`${what} before an answer came back`) : refusal(`${what}.`)));
 process.on("SIGINT", () => cutShort("Stopped"));
 // A fault nobody caught, Wrangler's own included: its text can hold an account id, so it is dropped.
 process.on("uncaughtException", () => cutShort("Something failed"));
@@ -194,7 +209,7 @@ let proxy;
 try {
   proxy = await within(require("wrangler").getPlatformProxy({ configPath, persist: false }), LIMIT_MS);
 } catch (e) {
-  end(1, `Couldn't connect to Cadence: ${why(e)}.`, `Nothing was sent, so this run changed nothing. The state is not known${action === "status" ? "; try again in a minute." : `; ${RUN_STATUS}`}`);
+  end(ending(1, `Couldn't connect to Cadence: ${why(e)}.`, `Nothing was sent, so this run changed nothing. The state is not known${action === "status" ? "; try again in a minute." : `; ${RUN_STATUS}`}`));
 }
 let answer;
 let fault;
@@ -204,6 +219,8 @@ try {
 } catch (e) {
   fault = why(e);
 }
-// The answer is what counts: a connection that won't close changes nothing about it.
+told = endingOf(fault === undefined ? parsed(answer) : undefined, fault);
+tell(told);
+// Closing can take a while, and changes nothing about the answer.
 await within(proxy.dispose(), CLOSE_MS).catch(() => say("The connection didn't close cleanly. It ends with this command."));
-report(fault === undefined ? parsed(answer) : undefined, fault);
+process.exit(told.code);

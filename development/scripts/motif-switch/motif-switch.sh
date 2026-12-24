@@ -9,9 +9,10 @@
 # It reaches Cadence's OwnerSwitch entrypoint with your own Cloudflare login,
 # through Wrangler's remote service binding (motif-switch.mjs, beside this
 # file). No route and no Worker reaches that entrypoint. Everything here is
-# checked before Node or Wrangler starts, and both run from an empty temporary
-# directory, so no config and no .env file is read. The terminal check stops
-# accidents, not people. MOTIF_SWITCH_EDGE names another edge/ folder (the
+# checked before Node or Wrangler starts. Both run from an empty temporary
+# directory, so no .env file is read, and Wrangler is always given a config that
+# motif-switch.mjs wrote there: without one it would take a config from any
+# folder above. The terminal check stops accidents, not people. MOTIF_SWITCH_EDGE names another edge/ folder (the
 # shell suite's stand-in). The runbook is development/runbooks/motif-switch.md.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
