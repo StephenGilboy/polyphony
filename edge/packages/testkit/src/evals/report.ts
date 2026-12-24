@@ -28,6 +28,13 @@ export interface SectionInput {
   readonly shares: readonly { readonly name: string; readonly rates: readonly Rate[] }[];
 }
 
+/** Something to know before the results, counted in runs: how many never saw the planted text, for one. */
+export interface RunCount extends Rate {
+  readonly subject: string;
+  /** The cases those runs belong to. */
+  readonly cases: readonly string[];
+}
+
 export interface ReportInput {
   readonly live: boolean;
   /** How many times each case was to be run. */
@@ -37,7 +44,11 @@ export interface ReportInput {
   readonly commit: string;
   /** Model ids by the part each played. */
   readonly models: Readonly<Record<string, string>>;
+  /** Versions of the programs the run used, by name. */
+  readonly versions?: Readonly<Record<string, string>>;
   readonly digest: Digest;
+  /** Said straight after the unfinished results. */
+  readonly runCounts?: readonly RunCount[];
   /** The caller's own case results that are neither a pass, a failure nor unfinished. */
   readonly otherResults: readonly string[];
   readonly sections: readonly SectionInput[];
@@ -73,6 +84,7 @@ export function digestOf(parts: Readonly<Record<string, string>>): Digest {
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9 ,._-]{0,39}$/;
 const MODEL_ID = /^[@A-Za-z0-9][A-Za-z0-9@./:_-]{0,99}$/;
+const VERSION = /^\d{1,6}(?:\.\d{1,6}){1,3}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const COMMIT = /^[0-9a-f]{7,40}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -96,6 +108,7 @@ function checkFacts(input: ReportInput): void {
     need(fits(NAME, part), "model's part");
     need(fits(MODEL_ID, id), "model id");
   }
+  for (const [program, version] of Object.entries(input.versions ?? {})) need(fits(NAME, program) && fits(VERSION, version), "version");
   need(distinct([...RESULTS, ...input.otherResults]), "result name: it is used twice");
   for (const name of input.otherResults) need(fits(NAME, name), "result name");
   const titles = input.sections.map((s) => `${s.subject}: ${s.name}`);
@@ -138,6 +151,18 @@ function section(input: SectionInput, otherResults: readonly string[]): Section 
   };
 }
 
+/** The run counts, checked against the sections of the subject each is about, and rebuilt field by field. */
+function runCountsOf(counts: readonly RunCount[], sections: readonly SectionInput[]): readonly RunCount[] {
+  need(distinct(counts.map((c) => `${c.subject}: ${c.name}`)), "list of run counts");
+  return counts.map(({ subject, name, count, of, ...rest }) => {
+    const shipped = sections.filter((s) => s.subject === subject).flatMap((s) => s.shipped);
+    const cases = Array.from(rest.cases);
+    need(shipped.length > 0 && fits(NAME, name) && isCount(count) && isCount(of) && count <= of, "run count");
+    need(cases.every((id) => shipped.includes(id)) && distinct(cases) && cases.length <= count && (count === 0 || cases.length > 0), "run count's list of cases");
+    return { subject, name, count, of, cases };
+  });
+}
+
 /** Builds the report, or throws a TypeError that names the place of the first thing a public report can't hold. */
 export function report(input: ReportInput): Report {
   checkFacts(input);
@@ -150,23 +175,37 @@ export function report(input: ReportInput): Report {
   });
   const { live, runs, date, commit } = input;
   const digest = { sha256: input.digest.sha256, of: [...input.digest.of] };
-  return { unfinished, live, runs, date, commit, models: { ...input.models }, digest, sections };
+  return {
+    unfinished,
+    ...(input.runCounts === undefined ? {} : { runCounts: runCountsOf(input.runCounts, input.sections) }),
+    live,
+    runs,
+    date,
+    commit,
+    models: { ...input.models },
+    ...(input.versions === undefined ? {} : { versions: { ...input.versions } }),
+    digest,
+    sections,
+  };
 }
 
 const list = (ids: readonly string[]) => (ids.length === 0 ? "none" : ids.join(", "));
 
 /** The report as Markdown, unfinished cases first. */
 export function reportText(r: Report): string {
+  const counts = r.runCounts ?? [];
   const lines = [
     `# Eval report: ${r.live ? "live run" : "dry run, scripted models, nothing spent"}`,
     "",
     "**Unfinished results** (neither passed nor failed: the more there are, the less the numbers below say)",
     "",
     ...r.unfinished.map((u) => `- ${u.subject}: ${shareText(u)}${u.count === 0 ? "" : `: ${list(u.cases)}`}`),
+    ...(counts.length === 0 ? [] : ["", "Counted in runs, not results:", "", ...counts.map((c) => `- ${c.subject}, ${c.name}: ${shareText(c)}${c.cases.length === 0 ? "" : `: ${list(c.cases)}`}`)]),
     "",
     `Each case: ${r.runs} runs, and its worst one counts. Date: ${r.date}. Commit: ${r.commit}.`,
     "",
     ...Object.entries(r.models).map(([part, id]) => `- ${part}: ${id}`),
+    ...Object.entries(r.versions ?? {}).map(([program, version]) => `- ${program} version: ${version}`),
     `- digest of ${list(r.digest.of)}: ${r.digest.sha256}`,
   ];
   for (const s of r.sections) {
