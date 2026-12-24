@@ -26,4 +26,4 @@
       - button "Continue"
     - paragraph: Didn't start this? Close this page. Nothing is granted without the code.
 - contentinfo:
-  - paragraph: A code from your authenticator app is needed because this app asked for private access.
+  - paragraph: This would give the app private access, so it takes a code from your authenticator app.
