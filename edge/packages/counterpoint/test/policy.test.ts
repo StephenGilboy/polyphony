@@ -3,6 +3,7 @@
 import {
   authorizeCall,
   BoundMotifs,
+  canPublish,
   chatModelScopes,
   checkHeldScopes,
   checkLiveScopes,
@@ -10,8 +11,10 @@ import {
   grantableScopes,
   grantScopes,
   isOwner,
+  isOwnerAgents,
   liveScopes,
   normaliseEmail,
+  ownerAgentScopes,
   parseManifest,
   publicScopes,
   type ScopeRequest,
@@ -201,6 +204,20 @@ describe("the access policy", () => {
     expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
     expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(18);
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
+  });
+
+  it("gives the agents' set, knows it exactly and in any order, and says what can publish (FER-0017)", () => {
+    expect(value(ownerAgentScopes())).toEqual(["repertoire:propose", "repertoire:read", "repertoire:shelf"]);
+    expect(value(isOwnerAgents("repertoire:shelf repertoire:read repertoire:propose"))).toBe(true);
+    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", "repertoire:read repertoire:shelf repertoire:propose repertoire:curate"]) {
+      expect(value(isOwnerAgents(other)), other).toBe(false);
+    }
+    expect(value(canPublish(value(ownerAgentScopes()).join(" ")))).toBe(false);
+    expect(value(canPublish("fugue:read antiphon:write"))).toBe(true);
+    for (const bad of [undefined, 7, "repertoire:*"] as unknown as string[]) {
+      expect(isOwnerAgents(bad).ok).toBe(false);
+      expect(canPublish(bad).ok).toBe(false);
+    }
   });
 
   it("splits offline_access out of a scope request and defaults an empty one to the Public scope set", () => {
