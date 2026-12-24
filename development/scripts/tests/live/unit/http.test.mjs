@@ -100,3 +100,76 @@ test("given a request's own timeout, the maximum is accepted and anything above 
   }
   assert.equal(fetched, 1);
 });
+
+// FU-989: right after a deploy a new route isn't on every Cloudflare server yet, and the origin's 522 or 523 answers.
+const SETTLE_HOST = "example.test";
+function settling(statuses, { ms = 10_000, everyMs = 1_000 } = {}) {
+  let clock = 0;
+  let asked = 0;
+  const http = createHttp({
+    fetch: async () => {
+      const status = statuses[Math.min(asked, statuses.length - 1)];
+      asked += 1;
+      if (status === "timeout") {
+        clock += 4_000;
+        throw new DOMException("timed out", "TimeoutError");
+      }
+      return new Response(status >= 500 ? `error code: ${status}` : "ok", { status });
+    },
+    stagingHost: "staging.example.test",
+    settle: { host: SETTLE_HOST, ms, everyMs, now: () => clock, sleep: async (t) => { clock += t; } },
+  });
+  return { http, asked: () => asked, clock: () => clock };
+}
+
+test("given a route still spreading (522, then 523), the request is asked again until a Worker answers, and the wait is counted", async () => {
+  const s = settling([522, 523, 200]);
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/x`)).status, 200);
+  assert.equal(s.asked(), 3);
+  assert.deepEqual(s.http.waited(), { requests: 1, ms: 2_000 });
+});
+
+test("security: given a path no Worker ever answers, the 522 is returned once the time is up, and later requests don't wait again", async () => {
+  const s = settling([522]);
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/x`)).status, 522);
+  assert.equal(s.clock(), 10_000);
+  const before = s.asked();
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/y`)).status, 522);
+  assert.equal(s.asked(), before + 1);
+  assert.equal(s.clock(), 10_000);
+});
+
+test("given any other answer, another host, or a request that isn't a GET, nothing is asked twice", async () => {
+  for (const status of [200, 404, 500, 502, 503, 521, 524]) {
+    const s = settling([status, 200]);
+    assert.equal((await s.http.request(`https://${SETTLE_HOST}/x`)).status, status);
+    assert.equal(s.asked(), 1, String(status));
+  }
+  const other = settling([522, 200]);
+  assert.equal((await other.http.request("https://x.other.test/")).status, 522);
+  const post = settling([522, 200]);
+  assert.equal((await post.http.request(`https://${SETTLE_HOST}/x`, { method: "POST", body: "{}" })).status, 522);
+  const off = createHttp({ fetch: async () => new Response("", { status: 522 }), stagingHost: "staging.example.test" });
+  assert.equal((await off.request(`https://${SETTLE_HOST}/x`)).status, 522);
+  assert.deepEqual(off.waited(), { requests: 0, ms: 0 });
+});
+
+test("security: given requests that each wait a little, their waits add up to the one allowance, and the last gets only what is left", async () => {
+  // The first is answered after 4 s of the 10; the second never is.
+  const s = settling([522, 522, 522, 522, 200, 522]);
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/x`)).status, 200);
+  assert.deepEqual(s.http.waited(), { requests: 1, ms: 4_000 });
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/y`)).status, 522);
+  assert.equal(s.clock(), 10_000);
+  assert.deepEqual(s.http.waited(), { requests: 2, ms: 10_000 });
+});
+
+test("security: given a repeat that times out, the error reaches the caller and its time counts, so later requests have only what is left", async () => {
+  // 1 s of waiting and a repeat that takes 4 s to time out: 5 of the 10 are gone.
+  const s = settling([522, "timeout", 522]);
+  await assert.rejects(s.http.request(`https://${SETTLE_HOST}/x`), { name: "TimeoutError" });
+  assert.deepEqual(s.http.waited(), { requests: 1, ms: 5_000 });
+  assert.equal((await s.http.request(`https://${SETTLE_HOST}/y`)).status, 522);
+  assert.equal(s.clock(), 10_000);
+  assert.deepEqual(s.http.waited(), { requests: 2, ms: 10_000 });
+});
