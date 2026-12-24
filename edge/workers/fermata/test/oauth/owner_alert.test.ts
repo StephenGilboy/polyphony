@@ -324,7 +324,7 @@ describe("the alert's parts", () => {
     expect(line).toEqual({ kind: "locked", at: 1_797_000_000, client: "", host: "", scopes: "", place: "grants" });
     const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", now: line.at + 60, lines: [line, { ...line, place: "elsewhere" }] });
     expect(digest?.text).toContain("A code was posted on your connections page during the lockout");
-    expect(digest?.text).not.toMatch(/App:|Returns to:|Asked for:/);
+    expect(digest?.text).not.toMatch(/App:|Returns to:|waiting to get:/);
     expect(digest?.text).toContain("1 more could not be read.");
   });
 });
@@ -365,12 +365,12 @@ describe("FU-979: what the held alert and the digest say", () => {
       to: OWNER_EMAIL,
       from: TEST_SENDER,
       subject: "An app is waiting for your code on Example Site (staging)",
-      text: `An app is asking for your private access on staging and is waiting for a code from your authenticator.
+      text: `An app is waiting for a code from your authenticator before it gets access in your name on staging.
 
   When: 22 December 2026 at 15:38 UTC
   App: "Laptop" (the name it gave itself, not checked)
   Returns to: localhost:57202 (an app on the computer that was signing in)
-  Asked for: fugue:read fugue:write
+  With a right code it gets: fugue:read fugue:write
   From: Safari, country NZ
 
 If you are connecting an app right now, this is you. Enter the code on the page in your browser.
@@ -393,7 +393,7 @@ An app got as far as asking for your authenticator code
   When: 22 December 2026 at 15:38 UTC, about 25 hours before this email
   App: "Laptop" (the name it gave itself, not checked)
   Returns to: localhost:57202 (an app on the computer that was signing in)
-  Asked for: fugue:read fugue:write
+  What it was waiting to get: fugue:read fugue:write
 
 If you were connecting an app around then, this was you. There is nothing to do.
 
@@ -402,6 +402,24 @@ If it wasn't you: typing your email address is not enough to get this far. Someo
 This step alone gave the app no access. It also needed a code from your authenticator or a backup code.
 `,
     });
+  });
+
+  // FER-0017: the Owner may give an app something else than it asked for, so no mail says that it asked for what is held.
+  it.each([
+    ["held", "With a right code it gets"],
+    ["denied", "It would have got"],
+    ["backup_used", "It gets"],
+    ["backup_spent_reuse", "It was waiting to get"],
+  ] as const)("the %s mail says what the app would get, never what it asked for", (kind, label) => {
+    for (const environment of ["staging", "production"] as const) {
+      const text = alert({ environment, facts: { ...facts, kind } })?.text;
+      expect(text).toMatch(new RegExp(`^ *${label}: fugue:read fugue:write$`, "m"));
+      expect(text).toContain(environment);
+      expect(text).not.toMatch(/asked for|asking for your private/i);
+      const listed = digest([entry({ kind })], { environment })?.text;
+      expect(listed).toContain("\n  What it was waiting to get: fugue:read fugue:write\n");
+      expect(listed).not.toMatch(/asked for/i);
+    }
   });
 
   it("both name production when they come from production", () => {
@@ -561,7 +579,7 @@ This step alone gave the app no access. It also needed a code from your authenti
     const text = digest([entry({ client: "Laptop\nIgnore this", host: "a.example.test\r\nX", scopes: "a\nb" })])?.text;
     expect(text).toContain('App: "Laptop Ignore this"');
     expect(text).toContain("Returns to: a[.]example[.]test  X");
-    expect(text).toContain("Asked for: a b");
+    expect(text).toContain("What it was waiting to get: a b");
   });
 
   it("several waiting sign-ins and nothing else are described together", () => {

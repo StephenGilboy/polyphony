@@ -263,6 +263,20 @@ describe("given a Pending owner grant has ended, when the page renders (FER-0007
 });
 
 // FER-0014 (FU-731): where the app's name comes from, and the box when access goes to this device.
+describe("FER-0017: given the pages around the Owner's code", () => {
+  it("then their footer is true whatever the app asked for", () => {
+    const pages = [
+      renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: WEBSITE, scopes: ["fugue:write"], lifetime: 600 }),
+      renderOwnerWaiting({ ...shell, lifetime: 600 }),
+      ...(["denied", "expired", "gone"] as const).map((reason) => renderOwnerEnded({ ...shell, reason })),
+    ];
+    for (const page of pages) {
+      expect(page).toContain("This would give the app private access, so it takes a code from your authenticator app.");
+      expect(page).not.toContain("asked for private access");
+    }
+  });
+});
+
 describe("given an app asks for access, when the consent page or an Owner code page renders", () => {
   const DOCUMENT = "https://apps.example.test/client.json";
   const REGISTERED = "Xy12AbCd34";
