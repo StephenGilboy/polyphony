@@ -135,7 +135,7 @@ describe("security: claims (B3)", () => {
     ];
     for (const signed of cases) {
       for (const tool of ["antiphon.intake", "antiphon.send", "antiphon.my_messages"]) {
-        expect(result(await handleCall(antiphonDomain, e, signed, received(tool, JSON.stringify(tool === "antiphon.my_messages" ? {} : message()))))).toEqual(REFUSED);
+        expect(result(await handleCall(antiphonDomain, e, signed, received(tool, JSON.stringify(tool === "antiphon.my_messages" ? {} : message())), () => undefined))).toEqual(REFUSED);
       }
     }
     expect(spy.calls).toEqual([]);
