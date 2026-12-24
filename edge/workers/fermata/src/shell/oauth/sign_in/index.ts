@@ -28,10 +28,10 @@ export type Preview =
  * response to send as it is. A seam that had to know whether the Owner's
  * authenticator is set up before it signed anyone in passes its answer on
  * as `totp`, so it is read once (FER-0017). `choice` is the Owner's answer
- * about agents; without one the app gets what it asked for.
+ * about agents, "asked" where the page didn't ask; a seam has to say which.
  */
 export type SignInResult =
-  | { readonly kind: "Signed"; readonly email: string; readonly totp?: OwnerTotp; readonly choice?: Choice }
+  | { readonly kind: "Signed"; readonly email: string; readonly totp?: OwnerTotp; readonly choice: Choice }
   | { readonly kind: "Denied" }
   | { readonly kind: "Response"; readonly response: Response };
 

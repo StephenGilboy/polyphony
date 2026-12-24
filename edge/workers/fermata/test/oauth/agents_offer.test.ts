@@ -1,7 +1,7 @@
 // FER-0017 PR 3: when the consent page has something to ask the Owner about
 // agents, and what the words beside each answer depend on.
 import { ownerAgentScopes } from "@polyphony/counterpoint";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type AgentsOffer, agentsOffer } from "../../src/domain/oauth/agents_offer.ts";
 import { identityOf } from "../fixtures/config.ts";
 
@@ -34,6 +34,15 @@ describe("when the page asks the Owner about agents", () => {
     for (const s of ["antiphon:write", "arpeggio:write", "fugue:write", "repertoire:curate", "tonic:write"]) expect(offerFor(s), s).toMatchObject({ publishes: true, beyond: true });
     expect(offerFor("tonic:read")).toMatchObject({ publishes: false, beyond: true });
     expect(offerFor("repertoire:read repertoire:shelf")).toMatchObject({ publishes: false, beyond: false });
+  });
+
+  it("then a set Counterpoint can't judge counts as one that publishes, so the warning shows", async () => {
+    vi.resetModules();
+    vi.doMock("@polyphony/counterpoint", async (original) => ({ ...(await original<typeof import("@polyphony/counterpoint")>()), canPublish: () => ({ ok: false, error: { kind: "Refused" } }) }));
+    const { agentsOffer: unsure } = await import("../../src/domain/oauth/agents_offer.ts");
+    vi.doUnmock("@polyphony/counterpoint");
+    expect(offerFor("tonic:read")).toMatchObject({ publishes: false });
+    expect(unsure(ownerSubject, "tonic:read", owner, ALL_LIVE)).toMatchObject({ publishes: true });
   });
 
   it("then the set is three, which the page's words say", () => {
