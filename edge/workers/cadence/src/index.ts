@@ -16,6 +16,8 @@ import { cadenceLog, logCadence } from "./shell/log.ts";
 export { MotifRegistry } from "./shell/registry/durable_object.ts";
 // Overture's chat door (OVT-0003, D-82): the chat model Scope set, the chat Subject and Grant, Lockdown on every call.
 export { PublicChat } from "./shell/public_chat.ts";
+// The Owner's way to Disable or Enable a Motif (CAD-0008, D-433): no route, and no Worker binds it.
+export { OwnerSwitch } from "./shell/owner_switch.ts";
 
 const instances = new WeakMap<object, Cadence>();
 

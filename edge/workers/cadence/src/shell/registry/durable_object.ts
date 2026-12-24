@@ -104,7 +104,7 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
     return { ok: true, transitions };
   }
 
-  /** The Owner's Disable or Enable (D-61; reached by no code yet, FU-572), for a Motif that is bound or already in the registry. */
+  /** The Owner's Disable or Enable (D-61, D-433; reached through OwnerSwitch only), for a Motif that is bound or already in the registry. */
   ownerAction(motif: unknown, action: unknown, via: unknown): OwnerResult {
     if (typeof motif !== "string" || typeof action !== "string" || typeof via !== "string" || !ACTIONS.has(action) || !VIAS.has(via)) return REFUSED;
     const policy = this.#policy();
