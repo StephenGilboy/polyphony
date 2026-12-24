@@ -13,9 +13,9 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
-  - edge/workers/overture/public/connect/assets/overture.css   # PR 3: the radios' look, which Fermata's pages share
-  - edge/packages/site-shell/asset-manifest.json   # PR 3: that file's hash
-  - edge/packages/site-shell/README.md   # PR 3: a radio goes inside its label
+  - edge/workers/overture/public/connect/assets/overture.css
+  - edge/packages/site-shell/asset-manifest.json
+  - edge/packages/site-shell/README.md
   - development/live/attack/**
   - development/live/fermata/**
   - development/scripts/tests/live/**
