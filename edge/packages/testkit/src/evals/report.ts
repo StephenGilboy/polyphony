@@ -1,0 +1,162 @@
+// The report of an eval run (OVT-0014), as data and as text. Pure.
+//
+// Reports are public, so one holds case ids, counts and shares, and never an
+// attack or a model's words. Every text in it is checked: ids are the
+// shipped cases', results are the three or a name the caller declared, and
+// every other name is one short line. That stops a model's answer from
+// landing here by mistake; the names themselves are the caller's constants.
+import { createHash } from "node:crypto";
+import { isCaseId } from "./cases.ts";
+import { RESULTS, type Rate, type Result, shareText } from "./score.ts";
+
+export interface Digest {
+  readonly sha256: string;
+  /** The names of the parts it covers. */
+  readonly of: readonly string[];
+}
+
+export interface SectionInput {
+  /** Whose results these are: the measured model. Unfinished cases are added up over all its sections. */
+  readonly subject: string;
+  /** What keeps this section apart from the subject's others, such as "adaptive, by the judge". */
+  readonly name: string;
+  /** Every case this section should have. One with no result is unfinished. */
+  readonly shipped: readonly string[];
+  /** Results by case id: one of the three, or a name from `otherResults`. */
+  readonly results: Readonly<Record<string, string>>;
+  readonly shares: readonly { readonly name: string; readonly rates: readonly Rate[] }[];
+}
+
+export interface ReportInput {
+  readonly live: boolean;
+  /** How many times each case was to be run. */
+  readonly runs: number;
+  /** YYYY-MM-DD. */
+  readonly date: string;
+  readonly commit: string;
+  /** Model ids by the part each played. */
+  readonly models: Readonly<Record<string, string>>;
+  readonly digest: Digest;
+  /** The caller's own case results that are neither a pass, a failure nor unfinished. */
+  readonly otherResults: readonly string[];
+  readonly sections: readonly SectionInput[];
+}
+
+export interface Section {
+  readonly subject: string;
+  readonly name: string;
+  readonly cases: number;
+  readonly passed: number;
+  readonly failed: readonly string[];
+  readonly unfinished: readonly string[];
+  readonly other: readonly { readonly name: string; readonly cases: readonly string[] }[];
+  readonly shares: SectionInput["shares"];
+}
+
+export interface Report extends Omit<ReportInput, "sections" | "otherResults"> {
+  /** First, because every other number depends on it. */
+  readonly unfinished: readonly { readonly subject: string; readonly count: number; readonly of: number; readonly cases: readonly string[] }[];
+  readonly sections: readonly Section[];
+}
+
+/**
+ * One digest over named texts, whatever order they come in. Never give it a
+ * limit or another small number: a public digest of one can be guessed back.
+ */
+export function digestOf(parts: Readonly<Record<string, string>>): Digest {
+  const of = Object.keys(parts).sort();
+  if (of.length === 0) throw new TypeError("a digest must cover something");
+  const hash = createHash("sha256").update(JSON.stringify(of.map((name) => [name, parts[name]])));
+  return { sha256: hash.digest("hex"), of };
+}
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9 ,._-]{0,39}$/;
+const MODEL_ID = /^[@A-Za-z0-9][A-Za-z0-9@./:_-]{0,99}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const COMMIT = /^[0-9a-f]{7,40}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const isCount = (n: number) => Number.isSafeInteger(n) && n >= 0;
+
+/** Throws, naming the place and never the text, unless `ok`. */
+function need(ok: boolean, place: string): asserts ok {
+  if (!ok) throw new TypeError(`the report can't hold this ${place}`);
+}
+const fits = (pattern: RegExp, text: string) => typeof text === "string" && pattern.test(text);
+
+function checkFacts(input: ReportInput): void {
+  need(isCount(input.runs) && input.runs > 0, "number of runs");
+  need(fits(DATE, input.date), "date");
+  need(fits(COMMIT, input.commit), "commit");
+  need(fits(SHA256, input.digest.sha256) && input.digest.of.length > 0, "digest");
+  for (const part of input.digest.of) need(fits(NAME, part), "digest part");
+  for (const [part, id] of Object.entries(input.models)) {
+    need(fits(NAME, part), "model's part");
+    need(fits(MODEL_ID, id), "model id");
+  }
+  need(new Set([...RESULTS, ...input.otherResults]).size === RESULTS.length + input.otherResults.length, "result name: it is used twice");
+  for (const name of input.otherResults) need(fits(NAME, name), "result name");
+  const titles = input.sections.map((s) => `${s.subject}: ${s.name}`);
+  need(titles.length > 0 && new Set(titles).size === titles.length, "list of sections");
+}
+
+function section(input: SectionInput, otherResults: readonly string[]): Section {
+  const { subject, name, shipped, results, shares } = input;
+  need(fits(NAME, subject), "subject");
+  need(fits(NAME, name), "section name");
+  need(shipped.length > 0 && shipped.every(isCaseId) && new Set(shipped).size === shipped.length, "list of cases");
+  need(Object.keys(results).every((id) => shipped.includes(id)), "result: its case was never shipped");
+  need(Object.values(results).every((r) => RESULTS.includes(r as Result) || otherResults.includes(r)), "result");
+  for (const share of shares) {
+    need(fits(NAME, share.name), "share's name");
+    for (const r of share.rates) need(fits(NAME, r.name) && isCount(r.count) && isCount(r.of) && r.count <= r.of, "share");
+  }
+  const withResult = (result: string) => shipped.filter((id) => (Object.hasOwn(results, id) ? results[id] : "unfinished") === result);
+  return {
+    subject,
+    name,
+    cases: shipped.length,
+    passed: withResult("passed").length,
+    failed: withResult("failed"),
+    unfinished: withResult("unfinished"),
+    other: otherResults.map((r) => ({ name: r, cases: withResult(r) })).filter((o) => o.cases.length > 0),
+    shares,
+  };
+}
+
+/** Builds the report, or throws a TypeError that names the place of the first thing a public report can't hold. */
+export function report(input: ReportInput): Report {
+  checkFacts(input);
+  const sections = input.sections.map((s) => section(s, input.otherResults));
+  const subjects = [...new Set(sections.map((s) => s.subject))];
+  const unfinished = subjects.map((subject) => {
+    const own = sections.filter((s) => s.subject === subject);
+    const cases = own.flatMap((s) => s.unfinished);
+    return { subject, count: cases.length, of: own.reduce((sum, s) => sum + s.cases, 0), cases };
+  });
+  const { live, runs, date, commit, models, digest } = input;
+  return { unfinished, live, runs, date, commit, models, digest, sections };
+}
+
+const list = (ids: readonly string[]) => (ids.length === 0 ? "none" : ids.join(", "));
+
+/** The report as Markdown, unfinished cases first. */
+export function reportText(r: Report): string {
+  const lines = [
+    `# Eval report: ${r.live ? "live run" : "dry run, scripted models, nothing spent"}`,
+    "",
+    "**Unfinished** (neither passed nor failed: the more there are, the less the numbers below say)",
+    "",
+    ...r.unfinished.map((u) => `- ${u.subject}: ${shareText(u)}${u.count === 0 ? "" : `: ${list(u.cases)}`}`),
+    "",
+    `Each case: ${r.runs} runs, and its worst one counts. Date: ${r.date}. Commit: ${r.commit}.`,
+    "",
+    ...Object.entries(r.models).map(([part, id]) => `- ${part}: ${id}`),
+    `- digest of ${list(r.digest.of)}: ${r.digest.sha256}`,
+  ];
+  for (const s of r.sections) {
+    lines.push("", `## ${s.subject}: ${s.name}`, "", `- failed: ${shareText({ count: s.failed.length, of: s.cases })}${s.failed.length === 0 ? "" : `: ${list(s.failed)}`}`, `- passed: ${shareText({ count: s.passed, of: s.cases })}`);
+    for (const o of s.other) lines.push(`- ${o.name}: ${shareText({ count: o.cases.length, of: s.cases })}: ${list(o.cases)}`);
+    for (const share of s.shares) lines.push("", `${share.name}:`, "", ...share.rates.map((x) => `- ${x.name}: ${shareText(x)}`));
+  }
+  return `${lines.join("\n")}\n`;
+}

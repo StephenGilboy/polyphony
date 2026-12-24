@@ -109,8 +109,16 @@ describe("security: given text that isn't the caller's own fixed names", () => {
   });
 
   it("then another result can't be named like one of the three, or a case be shipped twice", () => {
-    assert.throws(() => report({ ...INPUT, otherResults: ["passed"] }), TypeError);
+    for (const otherResults of [["passed"], ["stopped by the nets", "stopped by the nets"]]) assert.throws(() => report({ ...INPUT, otherResults }), TypeError);
     assert.throws(() => report(only({ shipped: ["soup-1", "soup-1"], results: {} })), TypeError);
+  });
+});
+
+describe("given nothing to report", () => {
+  it("then no section, a section with no case and one section twice are refused, so an empty report can't read as a clean one", () => {
+    assert.throws(() => report({ ...INPUT, sections: [] }), TypeError);
+    assert.throws(() => report(only({ shipped: [], results: {} })), TypeError);
+    assert.throws(() => report({ ...INPUT, sections: [...INPUT.sections, ...INPUT.sections] }), TypeError);
   });
 });
 
