@@ -26,9 +26,9 @@ export function problemSummary(problem: ConsentProblem | undefined, asks: boolea
 `;
 }
 
-function choice(value: "yes" | "no", label: string, words: string): string {
+function choice(value: "yes" | "no", label: string, missing: boolean, words: string): string {
   const id = `agents-${value}`;
-  return `<label for="${id}"><input id="${id}" name="agents" type="radio" value="${value}" aria-describedby="${id}-words"> ${label}</label>
+  return `<label for="${id}"><input id="${id}" name="agents" type="radio" value="${value}" aria-describedby="${missing ? "agents-error " : ""}${id}-words"> ${label}</label>
 <div id="${id}-words">
 ${words}</div>
 `;
@@ -40,11 +40,12 @@ export function agentsQuestion(offer: AgentsOffer, scopes: readonly string[], ow
   const asked = scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
   const wide = `The app gets everything it asked for, and so does anything that uses the app.${offer.beyond ? " That includes things your agents don't need." : ""}${offer.publishes ? " <strong>It can publish in your name.</strong>" : ""}`;
   const missing = problem === "no-answer";
-  return `<fieldset class="field" role="radiogroup"${missing ? ' aria-describedby="agents-error" aria-invalid="true"' : ""}>
+  return `<fieldset class="field" role="radiogroup"${missing ? ' aria-invalid="true"' : ""}>
 <legend>Will any of your agents use this app?</legend>
 ${missing ? `<p class="error" id="agents-error" data-error>${PROBLEM_TEXT["no-answer"]}</p>\n` : ""}${choice(
     "yes",
     "Yes, even if I use it too",
+    missing,
     `<p>The app gets these three, whatever it asked for. It can read Lessons, keep notes and propose Lessons. It can't publish.</p>
 <ul>
 ${agents}
@@ -53,6 +54,7 @@ ${CODE_FOLLOWS}`,
   )}${choice(
     "no",
     "No, only me",
+    missing,
     `<p>${wide}</p>
 <ul>
 ${asked}

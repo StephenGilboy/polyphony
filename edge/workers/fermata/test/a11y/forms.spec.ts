@@ -204,7 +204,7 @@ test("given the consent page's question, when the Owner presses Approve without 
 
     await expect(page.locator(".error-summary")).toBeFocused();
     await expect(group).toHaveAttribute("aria-invalid", "true");
-    await expect(group).toHaveAccessibleDescription("Say if any of your agents will use this app");
+    for (const answer of [yes, onlyMe]) await expect(answer).toHaveAccessibleDescription(/^Say if any of your agents will use this app /);
     await expect(yes).not.toBeChecked();
     await page.getByRole("link", { name: "Say if any of your agents will use this app" }).press("Enter");
     await expect(yes).toBeFocused();

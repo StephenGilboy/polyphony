@@ -76,7 +76,8 @@ describe("given the question, when the consent page renders", () => {
     expect(page).toMatch(/<div class="error-summary" tabindex="-1" autofocus[^>]*>/);
     expect(page).toContain('<a href="#agents-yes">Say if any of your agents will use this app</a>');
     expect(page).toContain('<p class="error" id="agents-error" data-error>Say if any of your agents will use this app</p>');
-    expect(page).toContain('<fieldset class="field" role="radiogroup" aria-describedby="agents-error" aria-invalid="true">');
+    expect(page).toContain('<fieldset class="field" role="radiogroup" aria-invalid="true">');
+    for (const which of ["yes", "no"]) expect(page).toContain(`value="${which}" aria-describedby="agents-error agents-${which}-words"`);
   });
 
   it("then a page that changed says so, and marks no field as wrong", () => {
