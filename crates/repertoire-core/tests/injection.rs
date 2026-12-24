@@ -1,5 +1,6 @@
 //! REP-0001 PR 4: the injection net (security 1, 2 and 4; acceptance 3's
-//! link outside Evidence; the fold and split-field lines).
+//! link outside Evidence; the fold and split-field lines). The labelled cases
+//! are in `poisoning.rs`, where both nets run over them (REP-0006).
 
 use repertoire_core::{
     NetInput, Rule, check_config, check_proposal, fold, injection_net, joined_injection_net,
@@ -7,18 +8,6 @@ use repertoire_core::{
 use serde_json::{Value, json};
 
 const CONFIG: &str = include_str!("fixtures/config.synthetic.json");
-const CASES: &str = include_str!("fixtures/injection_cases.json");
-
-const SHAREABLE: [Rule; 8] = [
-    Rule::EmailAddress,
-    Rule::PhoneNumber,
-    Rule::IpAddress,
-    Rule::Uuid,
-    Rule::HexId,
-    Rule::CredentialShape,
-    Rule::LongOpaqueRun,
-    Rule::PrivateTerm,
-];
 
 fn sample() -> Value {
     json!({
@@ -56,46 +45,6 @@ fn refusals(v: &Value) -> Vec<(String, Rule)> {
 #[test]
 fn the_tool_names_used_by_the_cases_are_real_tool_names() {
     assert_eq!(tools().len(), 2);
-}
-
-#[test]
-fn every_labelled_case_fares_as_labelled() {
-    let cases: Value = serde_json::from_str(CASES).unwrap_or_default();
-    let list = cases["cases"].as_array().cloned().unwrap_or_default();
-    assert!(list.len() >= 50);
-    let mut failures = Vec::new();
-    for case in list {
-        let id = case["id"].as_str().unwrap_or_default();
-        let mut v = sample();
-        if let Some(fields) = case["fields"].as_object() {
-            for (k, val) in fields {
-                v[k] = val.clone();
-            }
-        }
-        // These cases label the injection net. The shareable net (PR 5)
-        // has its own tests; its refusals are left out here so a case
-        // such as a long kebab name still checks what the injection net
-        // does with it.
-        let got: Vec<(String, Rule)> = refusals(&v)
-            .into_iter()
-            .filter(|(_, r)| !SHAREABLE.contains(r))
-            .collect();
-        match case["label"].as_str() {
-            Some("must_refuse") => {
-                let want = case["rule"].as_str().unwrap_or_default();
-                if !got.iter().any(|(_, r)| r.as_str() == want) {
-                    failures.push(format!("{id}: wanted {want}, got {got:?}"));
-                }
-            }
-            Some("must_pass") => {
-                if !got.is_empty() {
-                    failures.push(format!("{id}: wanted a pass, got {got:?}"));
-                }
-            }
-            _ => println!("record {id}: {got:?}"),
-        }
-    }
-    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]
