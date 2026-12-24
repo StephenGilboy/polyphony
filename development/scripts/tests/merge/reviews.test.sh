@@ -892,6 +892,34 @@ security_given_an_approve_whose_round_or_label_is_edited_after_more_code_when_it
         cd "$SCRATCH" && rm -rf "$WD"
     done
 
+    new_world taken_out_by_merge
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    put_notes
+    replace_in "$NOTES_REL" "$one" ""
+    commit_all "plan(TST-0001): the plan"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    printf '%s\n' "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review"
+    g checkout -q main
+    printf '%s\n' "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)" >>"$NOTES_REL"
+    commit_all "feat(TST-0001): PR 1"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-commit main >/dev/null 2>&1 || true
+    g show main:"$NOTES_REL" >"$NOTES_REL"
+    commit_all "Merge main"
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing"
+    late_verdict "### Round 2 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+    given "a merge that takes main's APPROVE in and the branch's out, then code and a new APPROVE"
+    dry
+    then_ "main's round doesn't count as the branch's put back"
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1 \(PR 2\): APPROVE'
+    cd "$SCRATCH" && rm -rf "$WD"
+
     new_world edited_with_code
     good_branch
     replace_in "$NOTES_REL" "$one" ""
@@ -950,11 +978,226 @@ given_an_approve_relabelled_or_answered_in_place_when_no_code_hides_behind_it_th
     expect_rc 0
 }
 
+# mains_fix: main changes a file of its own, and is not merged yet.
+mains_fix() {
+    g checkout -q main
+    put "$1" "fixed on main"
+    commit_all "fix: a change on main"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+}
+
+security_given_an_approve_edited_after_a_merge_that_left_mains_change_out_when_it_is_judged_then_it_is_refused() {
+    local to base one="### Round 1: APPROVE (mid tier, 2026-12-07)"
+    for to in "### Round 2: APPROVE (mid tier, 2026-12-08, base BASE)" "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07, base BASE)"; do
+        new_world edited_merge
+        good_branch
+        mains_fix src/a.txt
+        g merge -q -s ours --no-edit main
+        base="$(g rev-parse --short main)"
+        replace_in "$NOTES_REL" "$one" "${to/BASE/$base}"
+        commit_all "docs(TST-0001): notes"
+        given "an approved branch, a merge without main's change, then the APPROVE as: ${to/BASE/$base}"
+        dry
+        then_ "the merge counts as code that came after the APPROVE"
+        expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+    done
+
+    fix_world edited_merge_fix
+    mains_fix edge/workers/demo/src/z.ts
+    g merge -q -s ours --no-edit main
+    base="$(g rev-parse --short main)"
+    replace_in "$FU_NOTES_REL" "Round 1: APPROVE (2026-12-19, head abc1234)" "Round 2: APPROVE (2026-12-19, head abc1234, base $base)"
+    commit_all "docs(FU-801): notes"
+    given "the same on a fix PR"
+    fix_dry
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+}
+
+security_given_code_in_the_commit_of_an_approve_that_is_edited_later_when_it_is_judged_then_it_is_refused() {
+    new_world edited_same_commit
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    step_code
+    put_notes
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing, with the review"
+    replace_in "$NOTES_REL" "### Round 1: APPROVE" "### Round 1 (PR 1): APPROVE"
+    commit_all "docs(TST-0001): notes"
+    given "code in the same commit as the APPROVE, whose label is added later"
+    dry
+    then_ "the approval doesn't move past the code"
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+
+    fix_world edited_same_commit_fix
+    g reset -q --hard HEAD~1
+    put_fix_notes
+    put "$FIX_CODE" "c"
+    commit_all "fix(FU-801): one more thing, with the review"
+    replace_in "$FU_NOTES_REL" "Round 1: APPROVE" "Round 2: APPROVE"
+    commit_all "docs(FU-801): notes"
+    given "the same on a fix PR"
+    fix_dry
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+}
+
+# replace_last FILE OLD NEW: like replace_in, for the last place OLD stands.
+replace_last() {
+    python3 -I -c 'import sys
+p, old, new = sys.argv[1:]
+s = open(p).read()
+i = s.rindex(old)
+open(p, "w").write(s[:i] + new + s[i + len(old):])' "$@"
+}
+
+security_given_an_edited_approve_that_reads_like_one_of_mains_when_it_is_judged_then_it_is_still_the_branchs() {
+    local one="### Round 1: APPROVE (mid tier, 2026-12-07)"
+    new_world edited_twin
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    put_notes
+    commit_all "feat(TST-0001): PR 1, reviewed with no label"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    printf '%s\n' "$one" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review"
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing"
+    replace_last "$NOTES_REL" "$one" "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)"
+    commit_all "docs(TST-0001): notes"
+    given "a branch whose APPROVE reads like the one main holds, code, then a label on the branch's own"
+    dry
+    then_ "main's twin doesn't stand in for it"
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+
+    local order
+    for order in edit_first merge_first; do
+        new_world "edited_late_twin_$order"
+        put_plan "$GOOD_APPROVE"
+        name_prs "PR1, PR2"
+        put_notes
+        replace_in "$NOTES_REL" "$one" ""
+        commit_all "plan(TST-0001): the plan"
+        g push -q origin main 2>/dev/null
+        start_branch
+        step_code
+        printf '%s\n' "$one" >>"$NOTES_REL"
+        commit_all "docs(TST-0001): code review"
+        put src/late.txt "late"
+        commit_all "feat(TST-0001): one more thing"
+        g checkout -q main
+        printf '%s\n' "$one" >>"$NOTES_REL"
+        put src/one.txt "1"
+        commit_all "feat(TST-0001): PR 1, reviewed with no label"
+        g push -q origin main 2>/dev/null
+        g checkout -q claude/tst
+        [[ "$order" == merge_first ]] || {
+            replace_last "$NOTES_REL" "$one" "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)"
+            commit_all "docs(TST-0001): notes"
+        }
+        g merge -q --no-commit main >/dev/null 2>&1 || true
+        # Main's round and the branch's own, each kept.
+        g show main:"$NOTES_REL" >"$NOTES_REL"
+        if [[ "$order" == merge_first ]]; then echo "$one"; else echo "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)"; fi >>"$NOTES_REL"
+        commit_all "Merge main"
+        [[ "$order" == edit_first ]] || {
+            replace_last "$NOTES_REL" "$one" "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)"
+            commit_all "docs(TST-0001): notes"
+        }
+        given "the same, where main's twin lands later ($order)"
+        dry
+        expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+    done
+
+    new_world edited_own_twin
+    good_branch
+    printf '%s\n' "$one" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review, again as round 1"
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing"
+    replace_last "$NOTES_REL" "$one" "### Round 2: APPROVE (mid tier, 2026-12-08)"
+    commit_all "docs(TST-0001): notes"
+    given "two of the branch's own APPROVEs in the same words, code, then a new number on the second"
+    dry
+    then_ "the first doesn't stand in for the second"
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+}
+
+given_a_landed_round_main_relabelled_when_the_branch_merges_that_then_it_passes() {
+    finished_world mains_relabel PR3
+    put src/c.txt "c"
+    commit_all "feat(TST-0001): more of PR 3"
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 1 (PR 2, #6): APPROVE"
+    commit_all "docs(TST-0001): the label names its PR"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a branch with two code commits, then a merge of main, which gave a landed round another label"
+    dry
+    then_ "it passes: that round was never the branch's"
+    expect_rc 0
+
+    new_world mains_twin_relabel
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    put_notes
+    commit_all "feat(TST-0001): PR 1, reviewed with no label"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    printf '%s\n' "### Round 1: APPROVE (mid tier, 2026-12-07)" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review"
+    put src/c.txt "c"
+    commit_all "feat(TST-0001): one more thing"
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1: APPROVE" "### Round 1 (PR 1): APPROVE"
+    replace_in "$PLAN_REL" "$GOOD_APPROVE" "${GOOD_APPROVE/Round 1/Round 1 (the plan)}"
+    commit_all "docs(TST-0001): labels"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-commit main >/dev/null 2>&1 || true
+    g show main:"$NOTES_REL" >"$NOTES_REL"
+    printf '%s\n' "### Round 1: APPROVE (mid tier, 2026-12-07)" >>"$NOTES_REL"
+    commit_all "Merge main"
+    late_verdict "### Round 2 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
+    given "a landed round and a plan round that main relabelled, the first in the words of the branch's own, which stands"
+    dry
+    then_ "it passes: the branch's round is still there"
+    expect_rc 0
+}
+
+security_given_a_merge_of_more_than_two_parents_when_it_is_judged_then_it_is_refused() {
+    new_world octopus
+    good_branch
+    mains_fix other/x.txt
+    g checkout -q -b side main~1
+    put other/y.txt "y"
+    commit_all "chore: a side branch"
+    g checkout -q main
+    g merge -q --no-ff --no-edit side
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main~1 side
+    [[ "$(g rev-list --parents -n1 HEAD | wc -w)" == 4 ]] || fail "not a merge of three parents"
+    given "one merge that brings in two commits of main at once"
+    dry
+    then_ "it is refused"
+    expect_refused 'has 3 parents; merge main on its own'
+}
+
 security_given_a_changes_round_in_an_unusual_place_or_form_when_it_is_judged_then_it_still_counts() {
     local extra
     for extra in $'\n## Handoff\nx\n\n## Code review\n### Round 2: CHANGES (mid tier, 2026-12-08)' \
         $'\n## Handoff\n### Round 2, the fixes: CHANGES (mid tier, 2026-12-08)' $'\n## Handoff\nRound 2 (PR 1): ESCALATE' \
-        $'\n**Round 2: CHANGES** (mid tier, 2026-12-08)' $'\n- Round 2 (2026-12-08): CHANGES'; do
+        $'\n**Round 2: CHANGES** (mid tier, 2026-12-08)' $'\n- Round 2 (2026-12-08): CHANGES' \
+        $'\n### Code review round 2: CHANGES' $'\n### round 2: CHANGES (mid tier)' $'\n- Round 2, the fixes: CHANGES' $'\n### CHANGES (round 2)' \
+        $'\n### Round two: CHANGES' $'\n## Handoff\nRound 2 verdict: CHANGES'; do
         new_world odd_place
         good_branch
         printf '%s\n' "$extra" >>"$NOTES_REL"
@@ -1127,6 +1370,11 @@ scenarios=(
     security_given_a_number_check_that_fails_silently_when_a_pr_is_judged_then_it_is_refused
     security_given_an_approve_whose_round_or_label_is_edited_after_more_code_when_it_is_judged_then_it_is_refused
     given_an_approve_relabelled_or_answered_in_place_when_no_code_hides_behind_it_then_it_passes
+    security_given_an_approve_edited_after_a_merge_that_left_mains_change_out_when_it_is_judged_then_it_is_refused
+    security_given_code_in_the_commit_of_an_approve_that_is_edited_later_when_it_is_judged_then_it_is_refused
+    security_given_an_edited_approve_that_reads_like_one_of_mains_when_it_is_judged_then_it_is_still_the_branchs
+    given_a_landed_round_main_relabelled_when_the_branch_merges_that_then_it_passes
+    security_given_a_merge_of_more_than_two_parents_when_it_is_judged_then_it_is_refused
     security_given_a_changes_round_in_an_unusual_place_or_form_when_it_is_judged_then_it_still_counts
     security_given_a_later_round_with_another_label_moved_above_the_approve_when_it_is_judged_then_it_is_refused
     security_given_a_second_pr_that_landed_with_no_label_when_more_code_comes_under_its_name_then_it_is_refused

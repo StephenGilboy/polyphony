@@ -402,7 +402,9 @@ fi
 # edits to one file, and any other content does: a hand edit, a conflict
 # resolved either way, a change of main's left out. A caught-up stacked PR
 # keeps the `--cc` list (paths that differ from every parent): its catch-up
-# merges differ by design, and its whole content was compared above.
+# merges differ by design, and its whole content was compared above. What such
+# a merge adds beside git's own is still listed apart (differs), for the rule
+# that an APPROVE keeps its round and label.
 n=0
 walk "$work/walk" --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}"
 while read -r sha parents; do
@@ -415,14 +417,18 @@ while read -r sha parents; do
     n=$((n + 1))
     mkdir -p "$d"
     printf '%s\n' "$sha" >"$d/sha"
+    : >"$d/differs"
     if ((${#ps[@]} > 1)); then
         : >"$d/merge"
         for p in "${ps[@]:1}"; do
             git merge-base --is-ancestor "$p" "$base_tip" || ((stacked_ok)) || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
         done
+        list=files
         if ((stacked_ok)); then
             git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
-        elif ((${#ps[@]} > 2)); then
+            list=differs
+        fi
+        if ((${#ps[@]} > 2 && !stacked_ok)); then
             problem "merge commit ${sha:0:7} has ${#ps[@]} parents; merge main on its own"
             : >"$d/files"
         else
@@ -430,12 +436,15 @@ while read -r sha parents; do
             # each such file differs from what was committed.
             made="$(git merge-tree --write-tree "${ps[0]}" "${ps[1]}" 2>"$work/err")" && rc=0 || rc=$?
             ((rc <= 1)) || refuse "git can't redo merge commit ${sha:0:7}: $(cat "$work/err")"
-            git diff --no-renames --name-only -z "$(head -n1 <<<"$made")" "$sha^{tree}" >"$d/files"
+            git diff --no-renames --name-only -z "$(head -n1 <<<"$made")" "$sha^{tree}" >"$d/$list"
         fi
     else
         git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"
     fi
+    on_main="$(git merge-base "$base_tip" "$sha")" || refuse "commit ${sha:0:7} shares no history with main"
+    read_file "$on_main" "$notes_rel" "$d/main-notes" || true
     if ((!fix)); then
+        read_file "$on_main" "$plan_rel" "$d/main-plan" || true
         read_file "$sha" "$plan_rel" "$d/plan" || true
         read_file "$sha" "$story_rel" "$d/story" || true
     fi

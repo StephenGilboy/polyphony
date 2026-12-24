@@ -151,6 +151,12 @@ class Commit:
     story: str | None
     notes: str | None = None
     merge: bool = False
+    # A stacked PR's merge: every path that differs from git's own merge,
+    # where `files` holds only those that differ from every parent.
+    differs: tuple[str, ...] = ()
+    # The same files on main, at the newest commit of main this one holds.
+    main_notes: str | None = None
+    main_plan: str | None = None
 
 
 # ------------------------------------------------------------------ sections
@@ -479,9 +485,15 @@ def _missing(before: str | None, now: str | None, section_of: Callable[[str], st
     return [v for v in _verdicts(before, section_of) if (verdict_key(v), v.word) not in held]
 
 
-# A CHANGES or ESCALATE round as a reader sees it: a heading, or a line that opens
-# with the round and its verdict whatever marks stand before it.
-ROUND_AS_READ = re.compile(r"^\s*#+\s*Round\s+\d+\b.*\b(?:CHANGES|ESCALATE)\b|^\W*Round\s+\d+\s*(?:\([^)]*\))?\W*(?:CHANGES|ESCALATE)\b")
+# A CHANGES or ESCALATE round as a reader sees it: a heading that names a round
+# and the verdict in either order, or a line that opens with the round, up to
+# three words before it ("Code review round 2"), and gives the verdict right
+# after it or after a colon, whatever marks stand before.
+ROUND_AS_READ = re.compile(
+    r"^\s*#+\s(?=.*\b(?i:round)\b).*\b(?:CHANGES|ESCALATE)\b"
+    r"|^\W*Round\s+\d+\s*(?:\([^)]*\))?\W*(?:CHANGES|ESCALATE)\b"
+    r"|^\W*(?:[\w']+\s+){0,3}(?i:round)\b[^.;]*:[\s*_`]*(?:CHANGES|ESCALATE)\b"
+)
 
 
 def _stray_rounds(text: str | None, section_of: Callable[[str], str]) -> list[str]:
@@ -491,25 +503,52 @@ def _stray_rounds(text: str | None, section_of: Callable[[str], str]) -> list[st
     return [line.strip() for line in (text or "").split("\n") if ROUND_AS_READ.match(line) and line.strip() not in seen]
 
 
-def _edited_approves(commits: list[Commit], text_of: Callable[[Commit], str | None], section_of: Callable[[str], str], paperwork: set[str]) -> list[Verdict]:
-    """APPROVE rounds the branch held whose round or label is gone at the head,
+def _arrived(main: list[Counter], text: list[Counter], j: int, k: tuple) -> int:
+    """How many rounds named `k` commit j took from main (or lost with it): the
+    change both main's notes and the branch's show. A round of the branch that
+    landed is on main and in the text already, so it doesn't count."""
+    m, t = main[j][k] - main[j - 1][k], text[j][k] - text[j - 1][k]
+    return min(m, t) if m > 0 and t > 0 else max(m, t) if m < 0 and t < 0 else 0
+
+
+def _edited_approves(
+    commits: list[Commit], text_of: Callable[[Commit], str | None], main_of: Callable[[Commit], str | None], section_of: Callable[[str], str], paperwork: set[str]
+) -> list[Verdict]:
+    """The branch's APPROVE rounds whose round or label is gone at the head,
     where the change hides code from the next approval: code came while the
-    round stood, or came after it was taken out with nothing in its place.
-    Written under a new round or label, an old APPROVE would date from the
-    edit (FU-946). One turned into a CHANGES in place keeps its key."""
-    held = [[v for v in _verdicts(text_of(c), section_of) if v.word == "APPROVE"] for c in commits]
-    keys = [{verdict_key(v) for v in _verdicts(text_of(c), section_of)} for c in commits]
-    code = [not all(f in paperwork for f in c.files) for c in commits]
+    round stood or in the commit that added it, or came after it was taken out
+    with nothing in its place. Written under a new round or label, an old
+    APPROVE would date from the edit (FU-946). One turned into a CHANGES in
+    place keeps its key. A merge counts as code when it isn't the one git
+    makes, also in a stacked PR. Rounds main holds aren't the branch's to
+    keep, and one that reads like the branch's doesn't stand in for it: the
+    branch's is there while the text holds more of that name than came from
+    main."""
+
+    def counts(of: Callable[[Commit], str | None], approves: bool = False) -> list[Counter]:
+        return [Counter(verdict_key(v) for v in _verdicts(of(c), section_of) if not approves or v.word == "APPROVE") for c in commits]
+
+    text, main = counts(text_of), counts(main_of)
+    held, main_held = counts(text_of, True), counts(main_of, True)
+    code = [not all(f in paperwork for f in c.files + c.differs) for c in commits]
     out: dict[tuple, Verdict] = {}
-    for i, vs in enumerate(held):
-        for v in vs:
+    for i, c in enumerate(commits):
+        for v in _verdicts(text_of(c), section_of):
             k = verdict_key(v)
-            if k in keys[-1] or k in out:
+            if v.word != "APPROVE" or k in out:
                 continue
-            gone = max(j for j in range(len(commits)) if k in keys[j]) + 1
-            replaced = len(held[gone]) >= len(held[gone - 1])
-            if any(code[i + 1 : gone + 1]) or (not replaced and any(code[gone + 1 :])):
-                out[k] = v
+            for need in range(main[i][k] + 1, main[i][k] + held[i][k] - main_held[i][k] + 1):
+                gone = i + 1
+                for j in range(i + 1, len(commits)):
+                    need += _arrived(main, text, j, k)
+                    if text[j][k] >= need:
+                        gone = j + 1
+                if gone == len(commits):
+                    continue
+                came = sum(max(0, _arrived(main_held, held, gone, x)) for x in held[gone])
+                replaced = held[gone].total() - came >= held[gone - 1].total()
+                if any(code[i : gone + 1]) or (not replaced and any(code[gone + 1 :])):
+                    out[k] = v
     return list(out.values())
 
 
@@ -547,11 +586,11 @@ def check_rounds_kept(
         problems[f"the last Plan review on main is not an APPROVE; {plan_rel} needs a new Plan review APPROVE"] = None
     for v in _missing(base_notes, head.notes, code_review_section):
         problems[f"main's PR notes hold a review round the branch's {notes_rel} lacks ({_shown(v)}); put it back"] = None
-    kinds = [(notes_rel, code_review_section, lambda c: c.notes, main_notes)]
+    kinds = [(notes_rel, code_review_section, lambda c: c.notes, lambda c: c.main_notes, main_notes)]
     if plan_rel:
-        kinds.append((plan_rel, plan_review_section, lambda c: c.plan, main_plans))
-    for rel, section_of, text_of, on_main in kinds:
-        for v in _edited_approves(commits, text_of, section_of, paperwork):
+        kinds.append((plan_rel, plan_review_section, lambda c: c.plan, lambda c: c.main_plan, main_plans))
+    for rel, section_of, text_of, main_of, on_main in kinds:
+        for v in _edited_approves(commits, text_of, main_of, section_of, paperwork):
             problems[f"{rel} no longer holds an APPROVE it had before more code came ({_shown(v)}); put it back as it was, and ask for a new round"] = None
         known = {line for p in on_main for line in _stray_rounds(p, section_of)}
         for line in _stray_rounds(text_of(head), section_of):
@@ -995,7 +1034,10 @@ def _commits(d: Path) -> list[Commit]:
     out = []
     for cd in sorted((d / "commits").iterdir()):
         out.append(
-            Commit((cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"), (cd / "merge").exists())
+            Commit(
+                (cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"),
+                (cd / "merge").exists(), tuple(_paths(cd / "differs")), _read(cd / "main-notes"), _read(cd / "main-plan"),
+            )
         )
     return out
 
