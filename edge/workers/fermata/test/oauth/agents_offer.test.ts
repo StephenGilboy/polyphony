@@ -1,0 +1,43 @@
+// FER-0017 PR 3: when the consent page has something to ask the Owner about
+// agents, and what the words beside each answer depend on.
+import { ownerAgentScopes } from "@polyphony/counterpoint";
+import { describe, expect, it } from "vitest";
+import { type AgentsOffer, agentsOffer } from "../../src/domain/oauth/agents_offer.ts";
+import { identityOf } from "../fixtures/config.ts";
+
+const ALL_LIVE = ["antiphon", "arpeggio", "echo", "fugue", "repertoire", "tonic"];
+const AGENTS = ["repertoire:propose", "repertoire:read", "repertoire:shelf"];
+const owner = identityOf("staging").ownerSubjectId;
+const ownerSubject = { subjectId: owner, kind: "Owner" as const };
+const visitor = { subjectId: "FixtureVisitor".padEnd(43, "A"), kind: "Visitor" as const };
+const offerFor = (asked: string | undefined, live: readonly string[] = ALL_LIVE) => agentsOffer(ownerSubject, asked, owner, live);
+
+describe("when the page asks the Owner about agents", () => {
+  it("then it marks which of the three the app didn't name; no Scope named counts as the Public ones", () => {
+    const marks = (o: AgentsOffer | null) => o?.agents.map((a) => a.asked);
+    expect(offerFor("repertoire:read")?.agents.map((a) => a.scope)).toEqual(AGENTS);
+    expect(marks(offerFor("repertoire:read"))).toEqual([false, true, false]);
+    expect(marks(offerFor(undefined))).toEqual([false, true, false]);
+    expect(marks(offerFor("tonic:read"))).toEqual([false, false, false]);
+    expect(marks(offerFor(`${AGENTS.join(" ")} repertoire:curate`))).toEqual([true, true, true]);
+  });
+
+  it("then not for exactly the three, a Visitor, Repertoire not live, or a request that is refused", () => {
+    expect(offerFor(AGENTS.join(" "))).toBeNull();
+    expect(offerFor(`offline_access ${[...AGENTS].reverse().join(" ")}`)).toBeNull();
+    expect(agentsOffer(visitor, "tonic:read", owner, ALL_LIVE)).toBeNull();
+    expect(offerFor("tonic:read", ["tonic"])).toBeNull();
+    for (const bad of ["fugue:*", "nosuch:thing"]) expect(offerFor(bad), bad).toBeNull();
+  });
+
+  it("then it knows whether the wide answer publishes, and whether it goes past the three", () => {
+    for (const s of ["antiphon:write", "arpeggio:write", "fugue:write", "repertoire:curate", "tonic:write"]) expect(offerFor(s), s).toMatchObject({ publishes: true, beyond: true });
+    expect(offerFor("tonic:read")).toMatchObject({ publishes: false, beyond: true });
+    expect(offerFor("repertoire:read repertoire:shelf")).toMatchObject({ publishes: false, beyond: false });
+  });
+
+  it("then the set is three, which the page's words say", () => {
+    const set = ownerAgentScopes();
+    expect(set.ok && set.value).toEqual(AGENTS);
+  });
+});

@@ -6,11 +6,12 @@
 import { publicScopes } from "@polyphony/counterpoint";
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
+import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
-import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
+import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
@@ -38,7 +39,7 @@ type Pair = { readonly access_token: string; readonly refresh_token: string; rea
 /** Fermata with an authenticator and Repertoire live, unless `over` says otherwise. */
 const fermata = (over: Record<string, unknown> = {}) => fermataFor({ over: { OWNER_TOTP_SECRET: SECRET, ...over } });
 const NO_AUTHENTICATOR = { OWNER_TOTP_SECRET: undefined };
-const NO_REPERTOIRE = { LIVE_COMPONENTS: JSON.stringify(["overture", "fermata", "cadence", "echo", "fugue", "tonic"]) };
+const NO_REPERTOIRE = { LIVE_COMPONENTS: JSON.stringify(["overture", "fermata", "cadence", "motif-echo", "motif-fugue", "motif-tonic"]) };
 
 /** D1 that counts the reads of the Owner's authenticator, and fails them when `down`. */
 function counting(down = false) {
@@ -146,6 +147,25 @@ describe("given the Owner answers yes", () => {
     for (const s of AGENTS.split(" ")) expect(text).toContain(s);
     expect(text).not.toContain("tonic:read");
     expect(text).not.toMatch(/asked for|asking for/i);
+  });
+});
+
+describe("given the Owner's Grants page", () => {
+  it.each([
+    ["an answer of yes", YES, AGENTS, true],
+    ["only me, for one Scope of the three", ONLY_ME, "repertoire:read", false],
+  ])("after %s, then it says whether the Grant is for agents, from what it holds", async (_name, body, scopes, forAgents) => {
+    const f = fermata();
+    const l = await linkFor(f, "repertoire:read");
+    const r = await answer(f, l, body);
+    await tokensFrom(f, l, forAgents ? await release(f, heldCookie(r)) : r);
+    const pages = await pagesFor(f.env);
+    if (pages === null) throw new Error("pages unconfigured");
+    const id = random32();
+    await insertGrantsSession(db, { sessionHash: await keyedHash(pages.key, grantsSessionHashInput(id)), subjectId: identityOf("staging").ownerSubjectId, createdAt: Math.floor(Date.now() / 1000) });
+    const page = await (await f.send(new Request(`${f.origin}/oauth/grants`, { headers: { cookie: `${GRANTS_COOKIE}=${id}` } }))).text();
+    for (const s of scopes.split(" ")) expect(page).toContain(`<code>${s}</code>`);
+    expect(page.includes("For your agents: can't publish")).toBe(forAgents);
   });
 });
 
