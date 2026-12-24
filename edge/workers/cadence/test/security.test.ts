@@ -7,6 +7,7 @@ import { OTHER_TEST_KEY, TEST_KEY } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import { MAX_REQUEST_BYTES } from "../src/domain/limits.ts";
 import { cadenceLog, newRequestLog, writeRequestLog } from "../src/shell/log.ts";
+import { formMotif } from "./elicitation/form_motif.ts";
 import { assertion, connect, freshEnv, harness, logsOf, modernCall, post, teamKey, URL_MCP } from "./helpers.ts";
 
 type Counting = { callCount(): Promise<number> };
@@ -92,6 +93,23 @@ describe("security: a Motif's internal detail", () => {
     // The Motif's error message is the client's and the Motif's business: no line holds it (OPS-0004 PR 4b).
     expect(line).not.toHaveProperty("detail");
     expect(lines.join("\n")).not.toContain("10.0.0.7");
+  });
+});
+
+describe("security: what a Motif answers", () => {
+  it.each([
+    ["an error in its own words", { kind: "err", code: "internal", message: "answer-marker-5d20" }, "The tool failed."],
+    ["refused arguments in its own words", { kind: "err", code: "invalid_arguments", message: "answer-marker-5d20" }, "Invalid arguments."],
+    ["an image", { kind: "ok", content: [{ type: "image", data: "answer-marker-5d20", mimeType: "image/png" }] }, "The tool failed."],
+    ["text beside a link to a resource", { kind: "ok", content: [{ type: "text", text: "hi" }, { type: "resource_link", uri: "https://answer-marker-5d20.example" }] }, "The tool failed."],
+    ["no Contract answer at all", { note: "answer-marker-5d20" }, "The tool failed."],
+  ])("given %s, then the client gets Cadence's fixed error and none of it", async (_, answer, text) => {
+    const h = await harness(freshEnv({}, { MOTIF_ECHO: formMotif(JSON.stringify(answer)) }));
+    const client = await connect(h, "2026-07-28", "all");
+    const r = await client.callTool({ name: "echo.say", arguments: {} });
+    await client.close();
+    expect(r).toMatchObject({ isError: true, content: [{ type: "text", text }] });
+    expect(JSON.stringify(r)).not.toContain("answer-marker-5d20");
   });
 });
 

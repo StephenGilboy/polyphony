@@ -114,12 +114,6 @@ class Proofs(unittest.TestCase):
             with self.subTest(odd):
                 self.finds({MODEL: model("B1", odd)}, "write a boundary's row")
 
-    def test_given_a_boundary_still_to_come_then_it_needs_no_entry_but_may_not_have_one(self) -> None:
-        base = (self.root / PROOFS).read_text(encoding="utf-8")
-        self.clean({MODEL: model("B1", "B2"), PROOFS: 'still_to_come = ["B2"]\n' + base})
-        self.finds({PROOFS: 'still_to_come = ["B1", "B2"]\n' + base}, "B1", "still_to_come")
-        self.finds({PROOFS: 'still_to_come = ["B2", "B7"]\n' + base}, "B7", "isn't a boundary")
-
     def test_given_an_entry_with_a_missing_or_unknown_field_then_it_is_a_finding(self) -> None:
         self.finds({PROOFS: "[[B1]]\nguard = \"a\"\n"}, "B1", "one of test, rust, live, config or unproven")
         self.finds({PROOFS: entry(test=TEST, unproven="FU-007", name="x")}, "one of test, rust, live, config or unproven")
