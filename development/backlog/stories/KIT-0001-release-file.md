@@ -18,6 +18,7 @@ paths:
   - crates/counterpoint-wasm/**
   - edge/packages/counterpoint/**
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [CTR-0005, CTR-0008]
 decisions: [D-10, D-24, D-61, D-405, D-406, D-408]
