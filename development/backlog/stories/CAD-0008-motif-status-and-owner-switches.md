@@ -35,6 +35,7 @@ paths:
   - development/scripts/environments/**
   - development/scripts/tests/environments/**
   - development/scripts/tests/live/**
+  - development/scripts/tests/deploy/deploy.test.sh
   - development/live/**
   - development/threat-model.md
   - GLOSSARY.md
