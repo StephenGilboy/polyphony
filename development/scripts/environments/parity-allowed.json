@@ -50,6 +50,18 @@
       "ref": "D-46"
     },
     {
+      "kind": "var",
+      "subject": "fermata ACCESS_AUD: staging only",
+      "why": "Staging sits behind Cloudflare Access, so Fermata checks the Access assertion there; production has no Access.",
+      "ref": "D-46"
+    },
+    {
+      "kind": "var",
+      "subject": "fermata ACCESS_TEAM_DOMAIN: staging only",
+      "why": "Staging sits behind Cloudflare Access; production has no Access.",
+      "ref": "D-46"
+    },
+    {
       "kind": "binding",
       "subject": "cadence services MOTIF_ECHO: staging only",
       "why": "Echo is not deployed to production, so Cadence has no binding to it there.",

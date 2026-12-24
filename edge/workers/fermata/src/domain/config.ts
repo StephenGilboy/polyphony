@@ -6,7 +6,9 @@
 // and the Owner check need Web Crypto, so the shell does them
 // (src/shell/startup.ts). Nothing has a default. FER-0004 adds the OAuth
 // issuer and the one resource, both from the deploy (D-104, D-255).
-import { type Lifetimes, liveScopes, parseLifetimes, parseOwnerSubject } from "@polyphony/counterpoint";
+// FER-0014 adds staging's Access team and application, read by the one rule
+// Cadence uses too.
+import { type AccessFacts, type Lifetimes, liveScopes, parseLifetimes, parseOwnerSubject, readAccessFacts } from "@polyphony/counterpoint";
 import { isTestKey } from "./sign_in/turnstile.ts";
 
 /** The environments Fermata serves: exactly these. */
@@ -27,6 +29,8 @@ export type FermataConfig = {
   readonly resource: string;
   /** The Motifs live in this environment, as Motif ids (D-379): only their Scopes are offered, granted and accepted. */
   readonly liveMotifs: readonly string[];
+  /** The Access team and application in front of staging (FER-0014, D-46); null elsewhere, where there is no Access. */
+  readonly access: AccessFacts | null;
 };
 
 /** A live component that is a Motif is named `motif-<id>` (the Worker's folder name, D-379). */
@@ -104,14 +108,18 @@ export function readConfig(env: Readonly<Record<string, unknown>>): ConfigRead {
   const liveMotifs = readLiveMotifs(env["LIVE_COMPONENTS"]);
   if (liveMotifs === undefined) problems.push("LIVE_COMPONENTS");
 
+  // Only staging has Access in front, so elsewhere the two settings are ignored, whatever they hold.
+  const facts = environment === "staging" ? readAccessFacts(env["ACCESS_TEAM_DOMAIN"], env["ACCESS_AUD"]) : null;
+  if (facts !== null && !facts.ok) problems.push(facts.problem === "missing-access-team" ? "ACCESS_TEAM_DOMAIN" : "ACCESS_AUD");
+
   // D-267: Cloudflare's public test keys pass anyone's Turnstile, so a production Fermata holding one doesn't start.
   if (environment === "production") for (const k of ["TURNSTILE_SITEKEY", "TURNSTILE_SECRET"]) if (typeof env[k] === "string" && isTestKey(env[k])) problems.push(k);
 
-  if (problems.length > 0 || !served || !present(pepper) || !present(ownerEmail) || owner === undefined || !owner.ok || lifetimes === undefined || !lifetimes.ok || issuerUrl === undefined || resourceUrl === undefined || liveMotifs === undefined) {
+  if (problems.length > 0 || !served || !present(pepper) || !present(ownerEmail) || owner === undefined || !owner.ok || lifetimes === undefined || !lifetimes.ok || issuerUrl === undefined || resourceUrl === undefined || liveMotifs === undefined || facts?.ok === false) {
     return { ok: false, problems };
   }
   return {
     ok: true,
-    value: { environment, pepper, ownerEmail, ownerSubjectId: owner.value, lifetimes: lifetimes.value, issuer: issuerUrl.href, resource: resourceUrl.href, liveMotifs },
+    value: { environment, pepper, ownerEmail, ownerSubjectId: owner.value, lifetimes: lifetimes.value, issuer: issuerUrl.href, resource: resourceUrl.href, liveMotifs, access: facts === null ? null : facts.value },
   };
 }

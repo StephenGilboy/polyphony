@@ -3,7 +3,7 @@
 // answer that call and no other.
 import { namedCall } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { antiphonClaims, motif, reset } from "./fixtures/world.ts";
+import { OWNER, antiphonClaims, motif, reset } from "./fixtures/world.ts";
 import { REFUSED, logsOf, oneCall, received, send, sign } from "./helpers.ts";
 
 beforeEach(() => reset());
@@ -34,6 +34,19 @@ describe("security: claims signed for one call", () => {
       expect(JSON.parse(lines[0] ?? ""), what).toMatchObject({ outcome: "refused", reason: "WrongCall" });
       expect(lines[0], what).not.toContain(digest);
       expect(lines[0], what).not.toContain(call.requestState + "x");
+    }
+  });
+
+  it("are refused as the wrong call for an Owner Tool too, before anyone asks who the caller is", async () => {
+    const read = { ...call, tool: "antiphon.vocabulary" };
+    const owner = await oneCall(read, "antiphon.vocabulary_set", antiphonClaims(OWNER));
+    expect((await send(motif, owner.signed, read)).kind).toBe("ok");
+    const visitor = await oneCall(read, "antiphon.vocabulary_set", antiphonClaims({ ...OWNER, subject: `${"P".repeat(42)}w` }));
+    for (const { signed, others } of [owner, visitor]) {
+      for (const [what, other] of others) {
+        const lines = await logsOf(async () => expect(await send(motif, signed, other), what).toEqual(REFUSED));
+        expect(JSON.parse(lines[0] ?? ""), what).toMatchObject({ outcome: "refused", reason: "WrongCall" });
+      }
     }
   });
 });

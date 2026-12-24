@@ -20,7 +20,7 @@ const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const LIFETIMES = JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 });
 const STORAGE = { d1: { fermata: "11111111-2222-4333-8444-555555555555" }, kv: { fermata: "0123456789abcdef0123456789abcdef" } };
 // Staging's Access facts, for the capture address Fermata's staging vars hold (FER-0003 PR 4b).
-const ACCESS = { teamDomain: "team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
+const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
 const facts = (over = {}) => ({ ...BACKUP_FACTS, ownerSubjectId: OWNER, liveComponents: JSON.stringify(["cadence", "fermata", "motif-tonic"]), lifetimes: LIFETIMES, storage: STORAGE, signInLimits: LIMITS, oauthLimit: JSON.stringify({ limit: 43, period: 60 }), access: ACCESS, siteName: "Fixture Site", turnstileSitekey: ["0x4AAAAAAA", "FixtureSite", "key01"].join(""), ...over });
 
 function fermata() {

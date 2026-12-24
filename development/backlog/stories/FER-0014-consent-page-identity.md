@@ -13,6 +13,7 @@ paths:
   - development/backlog/pr-notes/FER-0014.md
   - development/backlog/followups/**
   - development/backlog/readiness.md
+  - GLOSSARY.md
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
   - edge/workers/fermata/package.json

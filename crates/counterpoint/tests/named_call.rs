@@ -4,10 +4,11 @@
 //! scenarios in `security`, property tests in `properties`.
 
 use counterpoint::{
-    CallDigest, CallTexts, ClaimsFields, CounterpointError, GrantId, Issuer, KeyId,
-    MAX_CALL_TEXT_BYTES, MotifId, NamedCall, RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims,
-    SigningKey, Subject, SubjectId, ToolName, ToolSpec, UnixSeconds, VerifiedClaims,
-    VerifyingKeySet, authorize_call, edge, sign, split, verify,
+    AllowedCall, BoundMotifs, CallContext, CallDigest, CallTexts, ClaimsFields, ContractVersion,
+    CounterpointError, GrantId, Issuer, KeyId, MAX_CALL_TEXT_BYTES, MotifId, NAMED_CALL_SINCE,
+    NamedCall, RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, Subject,
+    SubjectId, ToolManifest, ToolName, ToolSpec, UnixSeconds, VerifiedClaims, VerifyingKeySet,
+    authorize_call, edge, sign, split, verify,
 };
 
 #[cfg(test)]
@@ -191,6 +192,115 @@ mod acceptance {
             .unwrap()
         );
         assert!(verify(&signed, &keys(), &motif("echo"), secs(NOW)).is_ok());
+    }
+}
+
+/// Cadence's side (PR 3): a call the checks allowed, and the claims made for
+/// it once its texts are known.
+#[cfg(test)]
+mod allowed_call {
+    use super::*;
+
+    /// `echo.say` allowed for a Motif whose manifest declares `contract`.
+    fn allowed(contract: &str) -> AllowedCall {
+        let contract = ContractVersion::try_from(contract).unwrap();
+        let tools = vec![
+            spec("echo.say", "echo:read"),
+            spec("echo.shout", "echo:write"),
+        ];
+        let manifest = ToolManifest::new(motif("echo"), contract, tools).unwrap();
+        let mut motifs = BoundMotifs::new();
+        motifs.accept_manifest(motif("echo"), manifest).unwrap();
+        let ctx = CallContext::verified(
+            Issuer::try_from("https://example.test/mcp").unwrap(),
+            SubjectId::try_from("A".repeat(43).as_str()).unwrap(),
+            GrantId::try_from("grant-1").unwrap(),
+            ScopeSet::parse_oauth_string("echo:read echo:write").unwrap(),
+            RequestId::try_from("req-1").unwrap(),
+        );
+        motifs
+            .claims_for_call(&ctx, &tool("echo.say"), secs(NOW))
+            .unwrap()
+    }
+
+    #[test]
+    fn given_a_motif_from_0_2_2_on_when_its_texts_are_known_then_the_claims_name_the_call() {
+        assert_eq!(NAMED_CALL_SINCE.to_string(), "0.2.2");
+        for contract in ["0.2.2", "0.2.3", "0.2.10"] {
+            for texts in [PLAIN, FULL] {
+                assert_eq!(
+                    allowed(contract).claims_for(&texts),
+                    claims(Some(named("echo.say", &texts))),
+                    "{contract}"
+                );
+            }
+        }
+    }
+
+    // The bytes Cadence signs from PR 3 on, pinned: they are what the real
+    // 0.2.1 decoder refused, and what every later Motif must read.
+    #[test]
+    fn given_an_allowed_call_when_signed_then_the_bytes_are_the_fixtures() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/named_call_at_0_2_1.json")).unwrap();
+        let claims = allowed("0.2.2").claims_for(&FULL).unwrap();
+        assert_eq!(fixture["signed"], sign(&claims, &key()).as_str());
+    }
+
+    #[test]
+    fn given_a_motif_from_before_0_2_2_when_its_texts_are_known_then_the_claims_have_the_form_it_reads()
+     {
+        for contract in ["0.2.0", "0.2.1"] {
+            let old = allowed(contract).claims_for(&FULL).unwrap();
+            assert_eq!(Ok(&old), claims(None).as_ref(), "{contract}");
+            assert!(!serde_json::to_string(&old).unwrap().contains("call"));
+        }
+    }
+
+    #[test]
+    fn given_texts_over_the_limit_when_finished_then_refused_in_either_form() {
+        let long = "x".repeat(MAX_CALL_TEXT_BYTES + 1);
+        let texts = CallTexts {
+            arguments: &long,
+            ..PLAIN
+        };
+        for contract in ["0.2.1", "0.2.2"] {
+            assert_eq!(
+                allowed(contract).claims_for(&texts),
+                Err(CounterpointError::CallTextsTooLarge { len: long.len() }),
+                "{contract}"
+            );
+        }
+    }
+
+    // The attacker's options stay closed at the Motif: what Cadence made for
+    // one call is refused beside another.
+    #[test]
+    fn given_claims_cadence_made_when_sent_beside_another_tool_or_text_then_wrong_call() {
+        let made = allowed("0.2.2").claims_for(&PLAIN).unwrap();
+        let verified = verify(&sign(&made, &key()), &keys(), &motif("echo"), secs(NOW)).unwrap();
+        let say = spec("echo.say", "echo:read");
+        assert_eq!(sent_with(&verified, &say, &PLAIN), Ok(()));
+        for (spec, texts) in [(&say, FULL), (&spec("echo.hello", "echo:read"), PLAIN)] {
+            assert_eq!(
+                sent_with(&verified, spec, &texts),
+                Err(CounterpointError::WrongCall)
+            );
+        }
+    }
+
+    #[test]
+    fn given_an_allowed_call_when_read_as_claims_then_refused_so_it_cant_be_signed() {
+        let json = serde_json::to_string(&allowed("0.2.2")).unwrap();
+        assert!(serde_json::from_str::<ScopeClaims>(&json).is_err());
+        assert_eq!(
+            serde_json::from_str::<AllowedCall>(&json).unwrap(),
+            allowed("0.2.2")
+        );
+        // Nor does one for another Motif's Tool give claims.
+        let other = json.replace("echo.say", "tonic.ask");
+        let other: AllowedCall = serde_json::from_str(&other).unwrap();
+        assert!(other.claims_for(&PLAIN).is_err());
     }
 }
 

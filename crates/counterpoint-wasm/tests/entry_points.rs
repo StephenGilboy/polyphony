@@ -15,7 +15,7 @@ mod entry_points {
     };
     use counterpoint_wasm::{
         Bound, Keys, Manifest, assemble, call_digest, chat_model_scopes, check_held_scopes,
-        check_ui_resource, grant_scopes, grantable_scopes, is_owner, last_used_due,
+        check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner, last_used_due,
         last_used_interval_secs, limits, motif_for_binding, normalise_email, public_scopes,
         resolve_view, signing_input, split, split_scope_request, subject_id_from_digest,
         view_digest, visible_tools,
@@ -134,6 +134,7 @@ mod entry_points {
                 bound.route(&s),
                 bound.claims_for_call(&s, &s, n),
                 call_digest(&s, Some(s.clone()), None, Some(s.clone())),
+                claims_for(&s, &s, Some(s.clone()), Some(s.clone()), Some(s.clone())),
                 signing_input(&s, &s),
                 assemble(&s, &s, s.as_bytes()),
                 split(&s),
@@ -536,8 +537,29 @@ mod entry_points {
             json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"})
                 .to_string()
         };
-        let c =
+        let allowed =
             ok(&bound.claims_for_call(&ctx("echo:read echo:write tonic:read"), "echo.say", NOW));
+        // The texts and digest named_call.rs pins, through this door (D-409).
+        let c = ok(&claims_for(
+            &allowed.to_string(),
+            r#"{"text":"hé"}"#,
+            Some(r#"{"a":1}"#.to_owned()),
+            Some(String::new()),
+            Some("[]".to_owned()),
+        ));
+        assert_eq!(
+            c["call"],
+            json!({"sha256": "5b8088f53c878faedf2739dbcd2c824dc7b4adf1c9103a9a9717476ac2fd3cac", "tool": "echo.say"})
+        );
+        // An allowed call isn't claims: it can't be signed as it is.
+        assert_eq!(
+            err_type(&signing_input(&allowed.to_string(), "k1")),
+            "MalformedClaims"
+        );
+        assert_eq!(
+            err_type(&claims_for(&c.to_string(), "{}", None, None, None)),
+            "MalformedClaims"
+        );
         assert_eq!(c["audience"], json!("echo"));
         assert_eq!(
             c["scopes"],
@@ -671,7 +693,9 @@ mod entry_points {
                 "{extra}"
             );
         }
-        let c = ok(&bound.chat_claims_for_call(&ctx("antiphon:send fugue:read"), "fugue.ask", NOW));
+        let allowed =
+            ok(&bound.chat_claims_for_call(&ctx("antiphon:send fugue:read"), "fugue.ask", NOW));
+        let c = ok(&claims_for(&allowed.to_string(), "{}", None, None, None));
         assert_eq!(c["subject"], json!("chat"));
         assert_eq!(c["scopes"], json!(["fugue:read"]));
         // A chat context can't carry a subject at all.

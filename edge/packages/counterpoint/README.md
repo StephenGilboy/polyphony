@@ -36,6 +36,11 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `subjectKind` read the configured Owner. `parseLifetimes` checks the four
   configured lifetimes; `signInLinkState`, `grantLifetime`,
   `grantExpiresAt`, `accessTokenLifetime` and `mayRefresh` are the rules.
+- **One call** (CTR-0011, D-409): `checkCall`, `claimsForCall` and their
+  chat siblings answer an `AllowedCall`, which can't be signed.
+  `claimsFor(allowed, texts)` makes its claims from the texts about to be
+  sent; send exactly those. A Motif hands `authorizeCall` everything it
+  received.
 - **Access's key list** (FER-0014): `isAccessKeyList(answer)` says whether an
   answer is a key list `verifyAccessAssertion` can use. Rust reads it.
 - **Access's settings** (FER-0014): `readAccessFacts(team, aud)` reads the two

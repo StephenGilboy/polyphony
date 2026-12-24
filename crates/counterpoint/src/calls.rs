@@ -1,14 +1,16 @@
 //! Gateway call rules: everything Cadence decides about one Tool call, as
 //! pure functions (D-24). Which Motif a binding is, which bound Motif a Tool
 //! belongs to, whether a Motif's Tool manifest may be bound, what Scope
-//! claims to issue for the call, and whether last-used is due. No IO, no
+//! claims to issue for the call (an [`AllowedCall`], finished from its texts), and whether last-used is due. No IO, no
 //! clock, no randomness, no keys: `now` is an argument, and signing is
 //! `signing.rs`'s.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use crate::claims::{ClaimsFields, Issuer, ScopeClaims, UnixSeconds};
+use serde::{Deserialize, Serialize};
+
+use crate::claims::{CallTexts, ClaimsFields, Issuer, NamedCall, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
 use crate::health::{
     HealthPolicy, IsolateBreakers, ManifestDigest, Registry, SnapshotFreshness, routable,
@@ -18,7 +20,7 @@ use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
 use crate::policy::check_held_scopes;
 use crate::scope::ScopeSet;
-use crate::version::CONTRACT_VERSION;
+use crate::version::{CONTRACT_VERSION, NAMED_CALL_SINCE};
 use crate::visibility::visible_in;
 
 /// How long claims for a call live, in seconds: well inside
@@ -198,6 +200,60 @@ impl CallContext {
     }
 }
 
+/// Allowed call: a Tool call that passed Cadence's checks, before its texts
+/// are known (D-409). It is not claims and can't be signed:
+/// [`AllowedCall::claims_for`] makes the claims from the texts Cadence is
+/// about to send, so none are signed that don't name their call to a Motif
+/// that can read it.
+///
+/// Only [`BoundMotifs::claims_for_call`] and [`BoundMotifs::check_call`]
+/// decide one. It is serialised only to cross into JavaScript and back
+/// between the two steps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllowedCall {
+    /// Everything but the call, which they don't name.
+    claims: ScopeClaims,
+    /// Whether the Motif reads claims that name their call.
+    named: bool,
+    /// The Tool the call was allowed for.
+    tool: ToolName,
+}
+
+impl AllowedCall {
+    /// The Motif to call: the claims' audience.
+    pub fn motif(&self) -> &MotifId {
+        self.claims.audience()
+    }
+
+    /// The Tool to call, and no other.
+    pub fn tool(&self) -> &ToolName {
+        &self.tool
+    }
+
+    /// When the claims for the call expire.
+    pub fn expires_at(&self) -> UnixSeconds {
+        self.claims.expires_at()
+    }
+
+    /// The claims to sign for this call with exactly `texts` beside them.
+    ///
+    /// They name the call when the Motif's manifest declares
+    /// [`NAMED_CALL_SINCE`] or later. An older Motif refuses the field, so
+    /// it gets the form without it. Texts over the limit are
+    /// `CallTextsTooLarge` either way.
+    pub fn claims_for(&self, texts: &CallTexts<'_>) -> Result<ScopeClaims, CounterpointError> {
+        let sha256 = texts.digest()?;
+        if !self.named {
+            return Ok(self.claims.clone());
+        }
+        self.claims.naming(NamedCall {
+            sha256,
+            tool: self.tool.clone(),
+        })
+    }
+}
+
 impl BoundMotifs {
     /// No Motif bound.
     pub fn new() -> Self {
@@ -326,6 +382,15 @@ impl BoundMotifs {
     /// assert_eq!(motifs.route(&unknown), Err(CounterpointError::UnknownTool(unknown.clone())));
     /// ```
     pub fn route(&self, tool: &ToolName) -> Result<(&MotifId, &ToolSpec), CounterpointError> {
+        let (motif, _, spec) = self.routed(tool)?;
+        Ok((motif, spec))
+    }
+
+    /// [`BoundMotifs::route`], with the manifest the Tool was found in.
+    fn routed(
+        &self,
+        tool: &ToolName,
+    ) -> Result<(&MotifId, &ToolManifest, &ToolSpec), CounterpointError> {
         let unknown = || CounterpointError::UnknownTool(tool.clone());
         let (motif, manifest) = self
             .motifs
@@ -336,11 +401,12 @@ impl BoundMotifs {
             .iter()
             .find(|spec| spec.name() == tool)
             .ok_or_else(unknown)?;
-        Ok((motif, spec))
+        Ok((motif, manifest, spec))
     }
 
     /// Claims for a call: routes `tool` and checks Scope in D-60's order,
-    /// then builds the Scope claims Cadence signs for the call.
+    /// then gives the [`AllowedCall`] whose claims Cadence signs once it has
+    /// the call's texts.
     ///
     /// 1. A Tool [`BoundMotifs::route`] doesn't find is `UnknownTool`,
     ///    whatever the token holds.
@@ -363,7 +429,7 @@ impl BoundMotifs {
     ///
     /// ```
     /// use counterpoint::{
-    ///     BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId,
+    ///     BoundMotifs, CallContext, CallTexts, CounterpointError, GrantId, Issuer, MotifId, RequestId,
     ///     Scope, ScopeSet, SubjectId, ToolManifest, ToolName, UnixSeconds,
     /// };
     ///
@@ -386,7 +452,15 @@ impl BoundMotifs {
     /// let say = ToolName::try_from("echo.say").unwrap();
     /// let now = UnixSeconds::try_from(1_765_000_000).unwrap();
     ///
-    /// let claims = motifs.claims_for_call(&ctx("echo:read echo:write"), &say, now).unwrap();
+    /// let allowed = motifs.claims_for_call(&ctx("echo:read echo:write"), &say, now).unwrap();
+    /// let texts = CallTexts {
+    ///     arguments: "{}",
+    ///     capabilities: None,
+    ///     request_state: None,
+    ///     input_responses: None,
+    /// };
+    /// let claims = allowed.claims_for(&texts).unwrap();
+    /// assert_eq!(claims.call().unwrap().tool, say);
     /// assert_eq!(claims.audience().as_str(), "echo");
     /// assert_eq!(claims.scopes().to_oauth_string(), "echo:read");
     /// assert_eq!(claims.expires_at().get() - claims.issued_at().get(), 30);
@@ -402,9 +476,9 @@ impl BoundMotifs {
         ctx: &CallContext,
         tool: &ToolName,
         now: UnixSeconds,
-    ) -> Result<ScopeClaims, CounterpointError> {
-        let (_, spec) = self.route(tool)?;
-        claims_for_routed(ctx, spec, now)
+    ) -> Result<AllowedCall, CounterpointError> {
+        let (_, manifest, spec) = self.routed(tool)?;
+        allow_routed(ctx, manifest, spec, now)
     }
 
     /// The one call check (D-60), in this order, each refusal winning over
@@ -423,8 +497,8 @@ impl BoundMotifs {
     ///    isolate doesn't let the call through, is `MotifUnavailable`, with
     ///    no state or reason.
     ///
-    /// Then the claims, exactly as [`BoundMotifs::claims_for_call`] gives
-    /// them: health only ever removes.
+    /// Then the allowed call, exactly as [`BoundMotifs::claims_for_call`] gives
+    /// it: health only ever removes.
     pub fn check_call(
         &self,
         gate: &CallGate<'_>,
@@ -432,7 +506,7 @@ impl BoundMotifs {
         tool: &ToolName,
         now: UnixSeconds,
         p: &HealthPolicy,
-    ) -> Result<ScopeClaims, CounterpointError> {
+    ) -> Result<AllowedCall, CounterpointError> {
         if gate.lockdown == LockdownGate::LockedDown {
             return Err(CounterpointError::LockedDown);
         }
@@ -441,7 +515,7 @@ impl BoundMotifs {
         let (registry, read_at) = gate
             .snapshot
             .ok_or(CounterpointError::RegistryUnavailable)?;
-        let (motif, spec) = self.route(tool)?;
+        let (motif, manifest, spec) = self.routed(tool)?;
         if !ctx.token_scopes.allows(spec.required_scope()) {
             return Err(missing_scope(spec));
         }
@@ -453,18 +527,20 @@ impl BoundMotifs {
         if !up || !gate.breakers.allows(motif, now, registry.version(), p) {
             return Err(CounterpointError::MotifUnavailable);
         }
-        claims_for_routed(ctx, spec, now)
+        allow_routed(ctx, manifest, spec, now)
     }
 }
 
-/// The Scope check and claims for a Tool [`BoundMotifs::route`] returned.
-/// The claims carry the Tool's required Scope alone (D-409). Crate-private,
-/// so no caller can pass a spec routing didn't return.
-fn claims_for_routed(
+/// The Scope check and the allowed call for a Tool [`BoundMotifs::routed`]
+/// returned, with the manifest it is in. The claims carry the Tool's
+/// required Scope alone (D-409). Crate-private, so no caller can pass a spec
+/// routing didn't return.
+fn allow_routed(
     ctx: &CallContext,
+    manifest: &ToolManifest,
     spec: &ToolSpec,
     now: UnixSeconds,
-) -> Result<ScopeClaims, CounterpointError> {
+) -> Result<AllowedCall, CounterpointError> {
     let required = spec.required_scope();
     if !ctx.token_scopes.allows(required) {
         return Err(missing_scope(spec));
@@ -475,10 +551,9 @@ fn claims_for_routed(
         .checked_add(CLAIM_LIFETIME_SECS)
         .ok_or(CounterpointError::TimeOutOfRange)
         .and_then(UnixSeconds::try_from)?;
-    ScopeClaims::new(ClaimsFields {
+    let claims = ScopeClaims::new(ClaimsFields {
         issuer: ctx.issuer.clone(),
         audience: audience.clone(),
-        // Named by Cadence once every Motif can read it (CTR-0011 PR 3).
         call: None,
         subject: ctx.subject.clone(),
         grant: ctx.grant.clone(),
@@ -486,6 +561,11 @@ fn claims_for_routed(
         issued_at: now,
         expires_at,
         request: ctx.request.clone(),
+    })?;
+    Ok(AllowedCall {
+        claims,
+        named: *manifest.contract() >= NAMED_CALL_SINCE,
+        tool: spec.name().clone(),
     })
 }
 

@@ -29,6 +29,8 @@ const assets: PageAssets = {
 
 const shell = { siteName: "Example Site", assets };
 const longShell = { siteName: "An Example Site With A Rather Long Name For Phone Widths", assets };
+/** For a page's third sample: the testkit wants every sample's title to be its own, and the title names the site. */
+const otherShell = { siteName: "Another Example Site", assets };
 const form: SignInForm = { action: "/oauth/authorize", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy" };
 
 /** The sign-in form's own check for the a11y run: empty or not shaped like an address. */
@@ -93,7 +95,7 @@ export const fermataSite = {
       { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(REGISTERED, "client.example.test"), scopes: ["echo:read"], action: "/oauth/link/sample" },
       { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["echo:read", "tonic:read", "fugue:read"], action: "/oauth/link/sample" },
       // Going back to this device, with a code to follow (FER-0014): the private line, then the box.
-      { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: ["fugue:write"], action: "/oauth/link/sample", ownerCode: true },
+      { ...otherShell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: ["fugue:write"], action: "/oauth/link/sample", ownerCode: true },
     ],
     "/oauth/link/used": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],

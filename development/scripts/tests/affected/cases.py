@@ -58,6 +58,7 @@ FILES = {
     "development/backlog/followups.md": "# followups\n",
     "development/backlog/stories/X.md": "# story\n",
     "development/threat-model.md": "# threats\n",
+    "development/threat-proofs.toml": "# proofs\n",
     "development/runbooks/r.md": "# runbook\n",
     "development/scripts/affected.py": "# stands in for the rules\n",
     "development/scripts/lib/e.mjs": 'import { x } from "../../../edge/packages/q/src/env.ts";\n',
@@ -320,8 +321,8 @@ def given_only_crate_or_edge_source_changes_then_infra_shellcheck_and_the_suites
 
 def given_a_docs_only_change_then_no_rust_edge_infra_or_suites_work_runs(s: Path):
     root, base = repo(s)
-    say("Given", "a change to the requirements, a story and the threat model")
-    change(root, {"requirements/decisions.md": "# d2\n", "development/backlog/stories/X.md": "# s2\n", "development/threat-model.md": "# t2\n"})
+    say("Given", "a change to the requirements, a story, the threat model and its proofs")
+    change(root, {"requirements/decisions.md": "# d2\n", "development/backlog/stories/X.md": "# s2\n", "development/threat-model.md": "# t2\n", "development/threat-proofs.toml": "# p2\n"})
     p = plan(root, base)
     expect_affected(p, [], [])
     out = explain(p | {"crates": [], "edge": []})
@@ -1041,6 +1042,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/runbook-check.py", "(root / STORIES).glob(\"*.md\")"): "the backlog step, which always runs",
     ("development/scripts/runbook-check.py", "(root / PR_NOTES).glob(\"*.md\")"): "the backlog step, which always runs",
     ("development/scripts/runbook-check.py", "(root / INCIDENTS).glob(\"*.md\")"): "the backlog step, which always runs",
+    ("development/scripts/tests/backlog-lint/proof_cases.py", "copytree(HERE / \"fixtures/base\""): "the suite's own fixtures; a change there runs everything",
     ("development/scripts/tests/deploy/unit/fermata.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/deploy/unit/fugue.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/deploy/unit/repertoire-storage.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
