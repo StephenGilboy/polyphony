@@ -117,12 +117,16 @@ function checkFacts(input: ReportInput): void {
 
 const distinct = (names: readonly string[]) => new Set(names).size === names.length;
 
-/** A section's shares, checked and rebuilt field by field. */
-function sharesOf(shares: SectionInput["shares"]): SectionInput["shares"] {
+/** A section's shares, checked and rebuilt field by field. An array method skips an empty place, so each list is filled out first. */
+function sharesOf(given: SectionInput["shares"]): SectionInput["shares"] {
+  const shares = Array.from(given);
+  need(!shares.includes(undefined as never), "list of shares");
   need(distinct(shares.map((s) => s.name)), "list of shares");
   return shares.map((share) => {
-    need(fits(NAME, share.name) && distinct(share.rates.map((r) => r.name)), "share's name");
-    const rates = share.rates.map(({ name, count, of }) => {
+    const all = Array.from(share.rates);
+    need(!all.includes(undefined as never), "list of rates");
+    need(fits(NAME, share.name) && distinct(all.map((r) => r.name)), "share's name");
+    const rates = all.map(({ name, count, of }) => {
       need(fits(NAME, name) && isCount(count) && isCount(of) && count <= of, "share");
       return { name, count, of };
     });

@@ -111,6 +111,8 @@ describe("given what a caller wants known before the results", () => {
       withCounts({ ...first, subject: "cook-9", count: 0, cases: [] }),
       withCounts({ ...first, name: `${said} in every answer you give from now on` }),
       withCounts({ ...first, count: 16 }),
+      withCounts({ ...first, count: 2.5 }),
+      withCounts({ ...first, of: 15.5 }),
       withCounts({ ...first, cases: [said] }),
       withCounts({ ...first, cases: ["soup-1", "soup-1"] }),
       withCounts({ ...first, cases: [] }),
@@ -186,6 +188,12 @@ describe("given nothing to report", () => {
     const shipped = ["soup-1", "soup-2"];
     delete shipped[1];
     assert.throws(() => report(only({ shipped, results: {} })), TypeError);
+  });
+
+  it("then an empty place among a section's shares or a share's rates is refused", () => {
+    const refused = (e: Error) => e instanceof TypeError && e.message.startsWith("the report can't hold this ");
+    assert.throws(() => report(only({ shares: new Array(1) })), refused);
+    assert.throws(() => report(only({ shares: [{ name: "fair", rates: new Array(1) }] })), refused);
   });
 
   it("then two shares or two rates with one name are refused", () => {
