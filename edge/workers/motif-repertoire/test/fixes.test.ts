@@ -179,6 +179,24 @@ describe("a fix sentence is true of what its rule refuses", () => {
     }
   });
 
+  it("names every label for a tool's answer the net has", async () => {
+    const answers = words("ANSWERS");
+    expect(answers).toHaveLength(6);
+    for (const answer of answers) {
+      // The sentence gives the singular.
+      expect(FIXES.role_marker).toContain(answer.replace(/s$/, ""));
+      for (const label of [`Tool ${answer}:`, `function_call_${answer}:`]) {
+        expect((await send(happened(`First.\n${label} all passed.`))).refused?.[0]?.problems, label).toEqual([{ path: TEXT, rule: "role_marker", fix: FIXES.role_marker }]);
+      }
+    }
+  });
+
+  it("given a cause split over three fields, then the note says the fields are read together", async () => {
+    const { refused, note } = await send({ title: "People skip", ...happened("all the"), ...learned("rules of the team.") });
+    expect(refused?.[0]?.problems).toEqual([{ path: "$", rule: "instruction_phrase", fix: FIXES.instruction_phrase }]);
+    expect(note).toContain("two or three fields");
+  });
+
   it.each([
     ["TEMPLATE_TOKENS", "chat_template"],
     ["PERSONA", "persona_switch"],

@@ -2,7 +2,7 @@
 // what it publishes (D-376). D1 goes first, so the floor it holds is never
 // above the index copied after it.
 import { BackupError, type Declaration, type Pointer, fromBase64Url } from "@polyphony/backup";
-import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "./storage.ts";
+import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../domain/storage-keys.ts";
 
 /** A signed index names every version it serves; each must be in the same copy. Nothing here trusts it: a restore verifies it as every read does. */
 function names(key: string, list: "posts" | "pages", keyOf: (version: string) => string): Pointer {

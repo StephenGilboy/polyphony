@@ -175,6 +175,21 @@ scenario_an_owner_path_is_never_merged_whatever_its_labels() {
     log_has 'POST repos/octo/demo/issues/9/labels'
 }
 
+scenario_a_story_that_changes_the_agents_rules_or_the_gates_planner_is_never_merged() {
+    local f n=10
+    new_world
+    for f in AGENTS.md development/implementer-brief.md development/review/checklist.md development/review/risk-paths.toml \
+        development/scripts/affected.py development/scripts/numbers.sh development/scripts/lib/number_ledger.py \
+        development/scripts/lockdown/lockdown.sh; do
+        add_pr "$n" "2026-12-10T$n:00:00Z" main false merge-ready "$f"
+        n=$((n + 1))
+    done
+    lane
+    expect_rc 0
+    [[ -z "$(merged_list)" ]] || fail "merged without the Owner: $(merged_list)"
+    grep -q 'needs owner #10 #11 #12 #13 #14 #15 #16 #17' <<<"$OUT" || { show "$OUT"; fail "every one should need the owner"; }
+}
+
 scenario_a_file_main_moved_to_an_owner_path_goes_to_the_owner() {
     new_world
     seq 30 >src/moved.txt

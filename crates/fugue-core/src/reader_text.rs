@@ -20,6 +20,7 @@ use serde::Serialize;
 use crate::config::ReadersConfig;
 use crate::error::Rule;
 use crate::fold::fold;
+use crate::name_letters::plain_letter;
 use crate::text::{no_markup, shape};
 
 /// The checks every reader string passes after its shape, in order: markup
@@ -80,12 +81,8 @@ impl DisplayName {
         if contains_link_like(s) {
             return Err(Rule::LinkInName);
         }
-        let skeleton = name_skeleton(s);
-        if readers
-            .skeletons
-            .iter()
-            .any(|protected| skeleton.contains(protected.as_str()))
-        {
+        let forms = NameForms::of(s);
+        if readers.protected.iter().any(|p| forms.hold(p)) {
             return Err(Rule::ImpersonatesProtectedName);
         }
         Ok(Self(s.to_owned()))
@@ -282,11 +279,44 @@ pub(crate) fn replace_links(s: &str, marker: &str) -> String {
     out
 }
 
-/// The comparison form of a display name for impersonation: [`fold`], then
-/// `0`→`o` and `1`, `i`, `|`→`l`, then only letters and digits kept, then
-/// `rn`→`m` and `vv`→`w`.
+/// The short form of a display name: [`fold`], then `0`→`o` and `1`, `i`,
+/// `|`→`l`, then only letters and digits kept, then `rn`→`m` and `vv`→`w`.
+/// It measures a protected name; a display name is compared in other forms.
 pub fn name_skeleton(s: &str) -> String {
-    let mapped: String = fold(s)
+    name_letters(s).replace("rn", "m").replace("vv", "w")
+}
+
+/// The two forms in which a display name and a protected name are compared.
+/// Both write `m` as `rn` and `w` as `vv`, so a letter after a name can't
+/// join the name's last one and hide it. The second also reads the letters
+/// the fold leaves alone (`name_letters`). Each is compared with its own
+/// kind, so whatever the first finds stays found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NameForms {
+    folded: String,
+    plain: String,
+}
+
+impl NameForms {
+    pub(crate) fn of(s: &str) -> Self {
+        let form = |s: &str| name_letters(s).replace('m', "rn").replace('w', "vv");
+        let plain: String = s.chars().map(plain_letter).collect();
+        Self {
+            folded: form(s),
+            plain: form(&plain),
+        }
+    }
+
+    /// Whether the name holds the `protected` one.
+    pub(crate) fn hold(&self, protected: &Self) -> bool {
+        self.folded.contains(&protected.folded) || self.plain.contains(&protected.plain)
+    }
+}
+
+/// `s` folded, with digits and marks that look like letters as those letters,
+/// and nothing but letters and digits.
+fn name_letters(s: &str) -> String {
+    fold(s)
         .chars()
         .map(|c| match c {
             '0' => 'o',
@@ -294,6 +324,46 @@ pub fn name_skeleton(s: &str) -> String {
             other => other,
         })
         .filter(|c| c.is_alphanumeric())
-        .collect();
-    mapped.replace("rn", "m").replace("vv", "w")
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NameForms, name_skeleton};
+    use proptest::prelude::*;
+
+    #[test]
+    fn a_name_is_found_in_either_form_and_however_its_pairs_are_written() {
+        for (name, protected) in [
+            ("Marvvin", "Marwin"),
+            ("Marwin", "Marvvin"),
+            ("Exarnple", "Example"),
+            ("Example", "Exarnple"),
+            ("Orn", "Or"),
+            ("Or\u{3b7}", "Or"),
+            // The two cases of eta look like different letters.
+            ("\u{389}ra", "\u{3ae}ra"),
+            ("\u{442}om", "Tom"),
+        ] {
+            let found = NameForms::of(name).hold(&NameForms::of(protected));
+            assert!(found, "{protected} in {name}");
+        }
+        assert!(!NameForms::of("Mark").hold(&NameForms::of("Marwin")));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4_000))]
+
+        /// Whatever the short forms alone would find is found, whichever
+        /// look-alikes and letter pairs are in either name.
+        #[test]
+        fn a_name_whose_short_form_holds_a_protected_ones_holds_it(
+            name in "[rnmvw \u{397}\u{3b7}\u{389}\u{3ae}\u{39d}\u{3bd}\u{41c}\u{43c}\u{442}]{1,8}",
+            protected in "[rnmvw\u{397}\u{3b7}\u{389}\u{3ae}\u{39d}\u{3bd}\u{41c}\u{43c}\u{442}]{1,3}",
+        ) {
+            if name_skeleton(&name).contains(&name_skeleton(&protected)) {
+                prop_assert!(NameForms::of(&name).hold(&NameForms::of(&protected)));
+            }
+        }
+    }
 }

@@ -925,9 +925,12 @@ def security_given_this_repository_when_a_folder_or_copy_its_suites_read_changes
 MEMBER_MESSAGES = {
     ("edge/packages/a11y-testkit/src/browser/preflight.ts", "run development/scripts/check.sh --only tools"),
     ("edge/packages/a11y-testkit/src/snapshot.ts", "SNAPSHOT_HELP = `development/backlog/stories/"),
+    ("edge/workers/fermata/src/domain/sign_in/volume.ts", 'follow "Sign-in emails" in development/runbooks/alerts.md'),
+    ("edge/workers/fermata/test/oauth/sign_in_volume_mail.test.ts", 'follow "Sign-in emails" in development/runbooks/alerts.md'),
 }
 # The same for lines a suite reaches that name an area.
 SUITE_MESSAGES = {
+    ("development/scripts/backup/copies.mjs", 'WAY_OUT = "See development/runbooks/restore.md'),
     ("development/scripts/backup/lib/recovery-keys.mjs", 'WAY_OUT = "see development/runbooks/bootstrap.md'),
     ("development/scripts/lib/workflow-policy.mjs", "wrangler is named in a workflow; it runs only through the guard"),
     ("development/scripts/lib/workflow-policy.mjs", "run: may only call development/scripts/deploy/*.sh"),

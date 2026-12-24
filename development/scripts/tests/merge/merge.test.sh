@@ -874,7 +874,8 @@ fix_changes() {
 
 security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused() {
     local path n=0
-    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
+    for path in AGENTS.md development/review/checklist.md development/scripts/affected.py development/scripts/numbers.sh \
+        development/scripts/lockdown/lockdown.sh requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
         edge/workers/demo/wrangler.jsonc edge/packages/testkit/src/environments.ts; do
         n=$((n + 1))
         fix_changes "fix-owner-$n" "$path"
@@ -887,11 +888,10 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
     # review rules, the gate's helpers and settings, manifests and toolchains,
     # the merge tests, docs, another PR's notes, the testkits.
     for path in "$PLAN_REL" "$STORY_REL" development/backlog/readiness.md development/backlog/epics/TST.md \
-        AGENTS.md development/review/checklist.md development/scripts/review-map.py development/scripts/lib/review_map/x.py \
+        development/scripts/review-map.py development/scripts/lib/review_map/x.py \
         development/scripts/lib/lanes.sh development/scripts/lib/gitleaks-rules.py development/scripts/advisories/ignores.toml \
-        development/scripts/owner-name-allowlist.txt development/scripts/affected.py development/scripts/edge/x.sh \
+        development/scripts/owner-name-allowlist.txt development/scripts/edge/x.sh \
         development/scripts/local-gate.sh development/scripts/runbook-check.py development/scripts/backlog-lint.py \
-        development/scripts/numbers.sh development/scripts/lockdown/lockdown.sh \
         development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh \
         Cargo.toml Cargo.lock clippy.toml rustfmt.toml rust-toolchain.toml .node-version crates/demo/Cargo.toml crates/demo/build.rs \
         edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \

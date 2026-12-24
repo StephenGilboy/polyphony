@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
-import { SIGNERS, backupVariableProblems, componentSigningJwk, hasOlderKeys, hybridKeyProblem, isIdentity, newIdentity, parseRecipients, publicHalves, recipientEntry, recipientOf, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
+import { SIGNERS, backupVariableProblems, componentSigningJwk, hybridKeyProblem, isIdentity, newIdentity, parseRecipients, publicHalves, recipientEntry, recipientOf, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 
 const owner = newIdentity();
 const root = signingRootOf("staging", owner);
@@ -64,12 +64,6 @@ test("security: given recipients of the older kind, alone or beside a new one, o
     assert.match(p, /^POLYPHONY_BACKUP_RECIPIENTS doesn't read/);
     assert.ok(!p.includes("age1"));
   }
-});
-
-test("given recipients, only two well-formed ones of the older kind are older keys to replace", () => {
-  assert.equal(hasOlderKeys(JSON.stringify(OLDER)), true);
-  const [newOwner, newGithub] = JSON.parse(recipients);
-  for (const not of [recipients, JSON.stringify([OLDER[0]]), JSON.stringify([newOwner, OLDER[1]]), JSON.stringify([OLDER[0], newGithub]), JSON.stringify([OLDER[0], { ...OLDER[1], recipient: OLDER[1].recipient.slice(0, -1) }]), "[]", "null", "not json", undefined]) assert.equal(hasOlderKeys(not), false);
 });
 
 test("security: given a new key, it and what follows from it are fresh randomness: it asks for 32 bytes and takes nothing else", () => {
