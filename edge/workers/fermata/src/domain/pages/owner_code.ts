@@ -31,7 +31,7 @@ const ERROR_TEXT: Record<OwnerCodeError, string> = {
   locked: "Too many codes were wrong in the last hour. Nothing was released. Try again later.",
 };
 
-const FOOTER = "A code from your authenticator app is needed because this app asked for private access.";
+const FOOTER = "This would give the app private access, so it takes a code from your authenticator app.";
 
 export function renderOwnerCode(m: OwnerCodePage): string {
   const scopes = m.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");

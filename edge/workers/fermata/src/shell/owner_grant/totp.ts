@@ -113,24 +113,41 @@ export async function authenticatorSource(env: Readonly<Record<string, unknown>>
 }
 
 /**
- * The key that checks the Owner's codes now (FER-0012, D-374), or null for
- * none, so nothing is held and a Private scope is refused as before. With
- * no Live Authenticator enrolment it is the deploy's OWNER_TOTP_SECRET; a
+ * What checks the Owner's codes now (FER-0017): the key; none set up; or
+ * not known for now, which a caller answers with "try again" and never as
+ * none set up.
+ */
+export type OwnerTotp = { readonly kind: "Ready"; readonly key: CryptoKey } | { readonly kind: "None" } | { readonly kind: "Unavailable" };
+
+const NONE: OwnerTotp = Object.freeze({ kind: "None" as const });
+const UNAVAILABLE: OwnerTotp = Object.freeze({ kind: "Unavailable" as const });
+const ready = (key: CryptoKey): OwnerTotp => Object.freeze({ kind: "Ready" as const, key });
+
+/**
+ * What checks the Owner's codes now (FER-0012, D-374). With no Live Authenticator enrolment it is the deploy's OWNER_TOTP_SECRET; a
  * Live one made over the deploy secret in force takes over; any other
  * deploy secret (the bootstrap reset) outranks it. Which one is
- * Counterpoint's decision. A stored secret that doesn't open, or a failed
- * read, is null: it never falls back to the deploy secret. `owner` is the
+ * Counterpoint's decision, and so is that there is none (its Absent), after
+ * a read that worked. A stored secret that doesn't open, or a failed read,
+ * is Unavailable: it never falls back to the deploy secret. `owner` is the
  * configured Owner's SubjectId.
  */
-export async function ownerTotpKeyFor(env: Readonly<Record<string, unknown>>, db: D1Database, owner: string): Promise<CryptoKey | null> {
+export async function ownerTotpFor(env: Readonly<Record<string, unknown>>, db: D1Database, owner: string): Promise<OwnerTotp> {
   const [deploy, live] = await Promise.all([deploySecretFrom(env), readLiveEnrolment(db, owner)]);
-  if (!live.ok) return null;
+  if (!live.ok) return UNAVAILABLE;
   const source = totpSource(deploy?.fingerprint, live.value?.replacesFp);
-  if (source === "Deploy") return deploy?.key ?? null;
-  if (source !== "Stored" || live.value === null) return null;
+  if (source === "Absent") return NONE;
+  if (source === "Deploy" && deploy !== null) return ready(deploy.key);
+  if (source !== "Stored" || live.value === null) return UNAVAILABLE;
   const seal = await ownerTotpSealKeyFrom(env);
-  if (seal === null) return null;
+  if (seal === null) return UNAVAILABLE;
   const bytes = await unsealOwnerTotp(seal, live.value, { owner, enrolmentId: live.value.enrolmentId });
-  if (bytes === null || bytes.length < MIN_SECRET_BYTES) return null;
-  return totpKey(bytes).catch((): null => null);
+  if (bytes === null || bytes.length < MIN_SECRET_BYTES) return UNAVAILABLE;
+  return totpKey(bytes).then(ready, () => UNAVAILABLE);
+}
+
+/** The key that checks the Owner's codes now, or null for none or not known: for the connections page, which offers no code step either way. */
+export async function ownerTotpKeyFor(env: Readonly<Record<string, unknown>>, db: D1Database, owner: string): Promise<CryptoKey | null> {
+  const totp = await ownerTotpFor(env, db, owner);
+  return totp.kind === "Ready" ? totp.key : null;
 }

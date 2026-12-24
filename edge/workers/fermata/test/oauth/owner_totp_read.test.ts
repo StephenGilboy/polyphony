@@ -137,7 +137,7 @@ describe("security: given the Owner's link for a Private Scope and an authentica
     const { f } = await fermataIn(state);
     await expectTryAgain(await answer(f, await linkFor(f), "approve"));
     expect(await spent()).toBe(0);
-    for (const t of ["pending_owner_grants", "audit_log", "subjects"]) expect(await rows(t), t).toEqual([]);
+    for (const t of ["pending_owner_grants", "audit_log", "subjects"] as const) expect(await rows(t), t).toEqual([]);
   });
 
   it("when the read works again, then the same link still does", async () => {
