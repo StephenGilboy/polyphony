@@ -11,3 +11,4 @@ group: "2026-12-19 Composed views (OVT-0010)"
 - The page is in Overture's page registry and passes the a11y testkit; a state is never told by colour alone.
 *Why:* "is it me or is it down" (D-61) should be answerable from a browser without an agent, and the page reuses the Tool and its access rule rather than a second source of truth.
 *Alternatives:* status only inside agents (MUI-0002 as written; no answer for someone whose agent can't connect); a third-party status service (another place that has to know which Motifs exist, and can't apply Scopes).
+*Amended 2026-12-23 by D-433:* `cadence:admin` is now `cadence:read_private`.
