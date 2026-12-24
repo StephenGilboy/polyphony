@@ -198,7 +198,7 @@ test("given one secret is gone, or --rotate, then new keys replace the old ones 
   for (const v of keysIn(first)) await assert.rejects(backblaze(v, b2.fetchImpl));
 });
 
-test("security: given a --rotate that stops anywhere, then it says older keys may work and how to finish, and the next run, with --rotate or without, leaves none of them alive", async () => {
+test("security: given a --rotate that stops once the marks are gone, then it says older keys may work and how to finish, and the next run, with --rotate or without, leaves none of them alive", async () => {
   const stops = {
     "GitHub refuses a secret": [(env, name) => env === "staging" && name === READ_KEY, null],
     "GitHub refuses production's": [(env, name) => env === "production" && name === ADD_KEY, null],
@@ -222,6 +222,26 @@ test("security: given a --rotate that stops anywhere, then it says older keys ma
       for (const v of keysIn(gh.stored)) await backblaze(v, b2.fetchImpl);
       assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);
     }
+  }
+});
+
+test("security: given GitHub refuses to take one of the marks away, then the run says how to finish, a plain run doesn't claim to have replaced the keys, and --rotate leaves none of the old ones alive", async () => {
+  for (const [refused, says] of [
+    [`PRODUCTION_${LIST_KEY}`, "production: already set up; its keys are kept, and only --rotate replaces them"],
+    [`STAGING_${LIST_KEY}`, "nothing to do: every key is already in GitHub, by name. To replace them, after a leak say, use --rotate"],
+  ]) {
+    let stopped = false;
+    const b2 = fakeB2();
+    const gh = fakeGh({ failOn: (env, name, how) => stopped && name === refused && how === "delete" });
+    await go(b2, gh);
+    const old = keysIn(gh.stored);
+    stopped = true;
+    assert.match((await go(b2, gh, { rotate: true })).error, /STOPPED PART-WAY: older keys may still work\. Finish with: .* --rotate$/);
+    stopped = false;
+    assert.ok((await go(b2, gh)).said.includes(says), refused);
+    assert.equal((await go(b2, gh, { rotate: true })).error, null);
+    for (const v of old) await assert.rejects(backblaze(v, b2.fetchImpl), /401/, refused);
+    assert.deepEqual(b2.made(), [...names("production"), ...names("staging")]);
   }
 });
 

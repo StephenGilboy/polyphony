@@ -12,8 +12,9 @@
 // master key is asked for without echo, used here and stored nowhere.
 // Safe to run again: what is there is kept, and only what is missing is made.
 // An environment's list key is stored last, once its older keys are deleted,
-// and taken away first by --rotate. So a run that stopped anywhere is one that
-// the next run finds unfinished.
+// and both are taken away first by --rotate. So the next run finds a stopped one
+// unfinished, unless GitHub refused to take one of the two away: then only
+// --rotate finishes it, which is what a stopped --rotate always asks for.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -130,9 +131,9 @@ export async function setUp({ gh, open, ask, log, now = () => Math.floor(Date.no
   const lacks = NEEDED.filter((c) => !b2.capabilities.includes(c));
   if (lacks.length > 0) throw new Error(`that key can't ${lacks.join(", ")}: it isn't the master key; nothing was changed`);
 
-  for (const env of environments) if (!todo.includes(env)) log(`${env}: already set up; its keys are kept`);
+  for (const env of environments) if (!todo.includes(env)) log(`${env}: already set up; its keys are kept, and only ${ROTATE} replaces them`);
   try {
-    // Before anything else, for both: a stop from here on can't look finished.
+    // Before anything else, for both: a stop after this loop can't look finished.
     if (rotate) for (const env of todo) for (const k of keysOf(env).slice(-1)) if (have[k.home].includes(k.secret)) await gh.deleteSecret(k.home, k.secret);
     for (const env of todo) await setUpOne({ gh, b2, open, log, now, env });
   } catch (e) {
@@ -158,7 +159,7 @@ async function setUpOne({ gh, b2, open, log, now, env }) {
     await tryKeys(made, bucketId, env, open);
   } catch (e) {
     // Keys nobody stored are no use to anyone but a finder.
-    for (const applicationKeyId of ids) await b2.call("b2_delete_key", { applicationKeyId }).catch(() => log(`${env}: a key that wasn't stored couldn't be deleted; delete it on Backblaze's App Keys page`));
+    for (const applicationKeyId of ids) await b2.call("b2_delete_key", { applicationKeyId }).catch(() => log(`${env}: a key that wasn't stored couldn't be deleted; delete it on Backblaze's Application Keys page`));
     throw e;
   }
   const last = specs.at(-1);

@@ -100,14 +100,14 @@ The bucket in Cloudflare is out of reach of every Worker's mistakes, but not of 
 **Setting it up**, once, by the Owner, on their own machine with `gh` signed in as admin:
 
 1. On Backblaze, open Caps & Alerts under B2 Cloud Storage, choose Edit Caps, clear "No Cap" for storage, enter a daily amount in dollars with room above what the copies need, and choose Update Caps. Then edit the storage alert on the same page and keep the box beside your email address ticked: Backblaze emails at 75% and 100% of the cap. A change can take ten minutes. Leave the other caps as they are: a cap on downloads or transactions could stop a restore or the daily check.
-2. Open App Keys and generate a new master application key. Leave the page open: it shows the key once.
+2. Open Application Keys and choose Generate New Master Application Key. Leave the page open: it shows the key once.
 3. Run `development/scripts/backup/outside-store.sh`. It asks for the keyID, then the applicationKey, and shows neither. It makes both buckets and all six keys, tries each key, stores them in GitHub and ends with `done`.
 4. On the same page, generate a new master key again and close the page without saving it. That stops the one you used from working.
 5. Deploy each environment. The deploy gives the Worker its key.
 
 Running it again changes nothing that is in place. If it stops part-way, it says so and gives the command to finish. A plain run looks only at whether GitHub has a secret of each name, not whether the keys work.
 
-**New keys**, after a leak or when the Worker's key is refused: do steps 2 to 5 with `outside-store.sh --rotate`, which replaces all six and deletes the old ones. If it says `STOPPED PART-WAY`, older keys may still work: run it again with `--rotate` until it ends with `done`. Meanwhile the daily check is red, because the first thing it takes away is that check's key. Until each environment's next deploy, its nightly copies stay in Cloudflare only and `all:outside-key-was-refused` is logged. A leaked key opens no copy, because the files are sealed. The Worker's could hide copies, which stay there until their lock ends, and add junk, which is locked too (see the cap above). Neither can be undone at Backblaze, but new keys stop it.
+**New keys**, after a leak or when the Worker's key is refused: do steps 2 to 5 with `outside-store.sh --rotate`, which replaces all six and deletes the old ones. If it says `STOPPED PART-WAY`, older keys may still work: run it again with `--rotate`, not without, until it ends with `done`. Meanwhile the daily check is red, because the first thing it takes away is that check's key. Until each environment's next deploy, its nightly copies stay in Cloudflare only and `all:outside-key-was-refused` is logged. A leaked key opens no copy, because the files are sealed. The Worker's could hide copies, which stay there until their lock ends, and add junk, which is locked too (see the cap above). Neither can be undone at Backblaze, but new keys stop it.
 
 ## Opening a copy by hand
 
