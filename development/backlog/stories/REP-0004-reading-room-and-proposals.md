@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-repertoire/**
   - development/live/repertoire/**
 depends_on: [REP-0007, FER-0007, REP-0014]
-decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348, D-401, D-420, D-432]
+decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348, D-401, D-420, D-432, D-450]
 blocked_by_oq: []
 acceptance:
   - "Given a Grant with repertoire:shelf, when it adds, lists, reads and deletes Sketches on a named Shelf, then each works and a new Shelf name is created on first use"
@@ -30,6 +30,7 @@ acceptance:
   - "Given REP-0006's reader harness, when this story's Sketch Tool and the harness have both landed, then the harness reads Sketches through the real definition: the later of the two replaces the stand-in, or never adds one"
   - "Given a cap reached (Proposals made with repertoire.propose per day, counted over all the Owner's Grants so a new sign-in doesn't start the count again (D-420), open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
   - "Given a Proposal with a new Theme, when an agent proposes it, then the answer says which Themes the agent's caller may see are close to it, and names no others (D-401)"
+  - "Given a Proposal with a Source label, when an agent proposes it, then the answer names only Source labels the agent's caller may already see, worked out from the caller's own Audiences; the refusal that gives a known spelling (use_known_label) does the same (D-450)"
 security:
   - "Given claims for a Subject that is not the Owner, when any Private Tool is called, then the Worker refuses it even if the Scopes match"
   - "Given a Grant without repertoire:propose, when it calls repertoire.propose, then it is refused (B23)"
@@ -51,6 +52,8 @@ Owner-only first version (2026-12-20): REP-0005 and REP-0007 come first, so Repe
 REP-0008's plan (2026-12-23): all the Owner's projects share one Grant, new every week, so what was kept per Grant is kept per Owner (D-420). Client names need FU-824's story, before this one or with it. The cap on open Proposals in total still counts imports and agents' Proposals together, so either can fill it: the plan says whether that stays.
 
 REP-0006's plan (2026-12-23): a Sketch is text nobody approves, and one project's agents read what another's wrote, so the Shelf Tools wait in production for a measured reader as `repertoire.propose` does (D-432). They have separate settings so that a small story can open Shelves alone.
+
+REP-0020's plan (2026-12-23) leaves two points to this story's plan. What a refusal tells an agent: the Owner's import names the rule, and an agent could test guesses against the private terms that way. And whether `repertoire.my_proposals` shows a Source label that is still new: `repertoire.proposals` says only that it is new (D-450).
 
 ## Out of scope
 The Owner's curation Tools (REP-0005). How an agent session holds its Grant (REP-0008).
