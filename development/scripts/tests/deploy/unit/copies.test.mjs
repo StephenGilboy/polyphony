@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { cfApi } from "../../../deploy/lib/cf-api.mjs";
 import { readYaml } from "../../../lib/workflow-policy.mjs";
 import { componentSigningJwk, newIdentity, publicHalves, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
-import { COMPONENTS, HELD_BACK, STARTED, STARTED_OUTSIDE, checkCopies, checkOutside } from "../../../backup/lib/copies.mjs";
+import { COMPONENTS, STARTED, STARTED_OUTSIDE, checkCopies, checkOutside } from "../../../backup/lib/copies.mjs";
 import { run } from "../../../backup/copies.mjs";
 import { indexPath, parseSigner, partPath, setIdAt, sha256, signIndex } from "../../../../../edge/packages/backup/src/index.ts";
 
@@ -224,7 +224,7 @@ test("given both environments over Cloudflare's API, a page at a time, then it r
   const said = [];
   const shelves = await both();
   const { cf, seen } = api(shelves, { page: 3 });
-  assert.equal(await run({ heldBack: [], env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 0);
+  assert.equal(await run({ env: ENV, open: b2(shelves, { page: 3 }), api: cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 0);
   assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
   assert.deepEqual([...new Set(seen.map((s) => s.method))], ["GET"]);
 });
@@ -237,7 +237,7 @@ test("given one environment that can't be read, or whose keys are missing, then 
     [{}, { ...ENV, STAGING_POLYPHONY_BACKUP_VERIFYING_KEYS: "a mistake" }, /^::error::staging: .*the backup verifying keys can't be read/],
   ]) {
     const said = [];
-    assert.equal(await run({ heldBack: [], env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 1);
+    assert.equal(await run({ env, open: b2(shelves), api: api(shelves, opts).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 1);
     assert.match(said[0], why);
     assert.ok(!said[0].includes("sentinel-token") && !said[0].includes("a mistake"));
     assert.deepEqual(said.slice(1), ["production: ok, 4 components checked", "production: ok, 4 at Backblaze"]);
@@ -357,7 +357,7 @@ test("security: given a Backblaze key that is missing, refused or for more than 
     [ENV, b2(shelves, { change: unlocked }), /^::error::staging: motif-tonic's copy from .* isn't locked at Backblaze\. See/],
   ]) {
     const said = [];
-    assert.equal(await run({ heldBack: [], env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 1);
+    assert.equal(await run({ env, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging", "production"] }), 1);
     assert.equal(said.length, 4, said.join("\n"));
     assert.equal(said[0], "staging: ok, 4 components checked");
     assert.match(said[1], why);
@@ -365,16 +365,12 @@ test("security: given a Backblaze key that is missing, refused or for more than 
   }
 });
 
-test("given production is held back from Backblaze (FU-904), then only staging's copies there are checked, and the job says so", async () => {
+test("given an environment that has started in Cloudflare and not yet at Backblaze, then the job knows the two apart", async () => {
   const shelves = await both();
   const said = [];
-  const open = async (key) => (assert.equal(key, "aa:made-up"), b2(shelves)(key));
-  assert.equal(await run({ env: ENV, open, api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging"] }), 0);
-  assert.deepEqual(said, ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked", "production: nothing goes to Backblaze yet (FU-904)"]);
-  // Having started in Cloudflare says nothing about Backblaze.
-  const asked = [];
-  assert.equal(await run({ env: ENV, open, api: api(shelves).cf, now: NOW, say: (l) => asked.push(l), started: ["staging", "production"], startedOutside: [] }), 1);
-  assert.match(asked[1], /^::error::staging: its copies at Backblaze have started: add it to /);
+  assert.equal(await run({ env: ENV, open: b2(shelves), api: api(shelves).cf, now: NOW, say: (l) => said.push(l), started: ["staging", "production"], startedOutside: ["staging"] }), 1);
+  assert.deepEqual(said.slice(0, 3), ["staging: ok, 4 components checked", "staging: ok, 4 at Backblaze", "production: ok, 4 components checked"]);
+  assert.match(said[3], /^::error::production: its copies at Backblaze have started: add it to /);
 });
 
 test("given an environment whose first copies at Backblaze went well, then it is asked onto the list of those that have started", async () => {
@@ -390,6 +386,6 @@ test("security: given an environment that has started at Backblaze, when its cop
   assert.deepEqual((await outside(s, (f) => f.clear(), { setUpAt: NOW - HOUR })).problems, COMPONENTS.map((c) => none(c.component)));
 });
 
-test("given the list of what has started, then nothing that is held back from Backblaze is on it", () => {
-  assert.deepEqual(STARTED_OUTSIDE.filter((e) => HELD_BACK.includes(e) || !STARTED.includes(e)), []);
+test("given the lists of what has started, then none is on Backblaze's without being on Cloudflare's", () => {
+  assert.deepEqual(STARTED_OUTSIDE.filter((e) => !STARTED.includes(e)), []);
 });

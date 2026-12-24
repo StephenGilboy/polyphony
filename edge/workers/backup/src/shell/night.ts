@@ -30,13 +30,6 @@ export interface Night {
 /** Told of each problem as soon as it is found, so nothing that breaks later can hide it. */
 export type Tell = (problem: Alert) => void;
 
-/**
- * Environments whose copies stay in Cloudflare for now. A copy at Backblaze is
- * locked for its 30 days and can't be sealed again, so production's wait for
- * the post-quantum recovery keys (FU-904). The daily check reads this too.
- */
-export const HELD_BACK: readonly Environment[] = ["production"];
-
 /** KV can take a minute to show a write everywhere, which is the one failure that clears by itself. */
 export const RETRY_AFTER_MS = 75_000;
 /** The lock counts from each file's own arrival, minutes after its set's id. */
@@ -104,7 +97,7 @@ async function sendOutside(env: BackupEnv, outside: Outside, shelf: Shelf, tonig
   return sent;
 }
 
-export async function runNight(env: BackupEnv, clock: Clock, tell: Tell, heldBack = HELD_BACK): Promise<Night> {
+export async function runNight(env: BackupEnv, clock: Clock, tell: Tell): Promise<Night> {
   const copied = new Map<Component, Copied>();
   const attempt = async (components: readonly Component[], last: boolean): Promise<Component[]> => {
     const failed: Component[] = [];
@@ -135,21 +128,21 @@ export async function runNight(env: BackupEnv, clock: Clock, tell: Tell, heldBac
   }
   const { shelf, usable } = judged;
   const result = { copied: copied.size, removed: 0 };
-  let outside: Outside | null = null;
+  let outside: Outside;
   try {
-    if (!heldBack.includes(env.POLYPHONY_ENVIRONMENT)) outside = await openOutside(env.OUTSIDE_KEY, clock);
+    outside = await openOutside(env.OUTSIDE_KEY, clock);
   } catch (e) {
     tell(`all:${why(e, "outside store could not be opened")}`);
     return result;
   }
   const tonight = new Map([...copied].filter(([c, { set }]) => usable.get(c) === set).map(([c, { set }]) => [c as string, set]));
-  const sent = outside === null ? new Set(tonight.keys()) : await sendOutside(env, outside, shelf, tonight, tell);
+  const sent = await sendOutside(env, outside, shelf, tonight, tell);
 
-  // A set goes only once each of its components has tonight's copy in both places (in one, while held back).
+  // A set goes only once each of its components has tonight's copy in both places.
   const old = setsToPrune(keptSets(shelf.sets, usable), clock.now() - LOCK_MARGIN_SECONDS).filter((set) => [...(shelf.sets.get(set) ?? [])].every((c) => sent.has(c)));
   try {
     // Outside first: what is still listed here is tried again the next night.
-    if (outside !== null) for (const set of old) for (const component of shelf.sets.get(set) ?? []) for (const path of filesOf(shelf, set, component).toReversed()) await outside.hide(path);
+    for (const set of old) for (const component of shelf.sets.get(set) ?? []) for (const path of filesOf(shelf, set, component).toReversed()) await outside.hide(path);
   } catch (e) {
     tell(`all:${why(e, "outside sets could not be let go")}`);
     return result;
