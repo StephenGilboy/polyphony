@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: Repertoire keeps the Owner's review, and publishes exactly the list a code confirmed
 type: edge
-wave: null   # after REP-0014 and CAD-0014
+wave: null   # after REP-0014, REP-0020 and CAD-0014
 branch: story/REP-0015-review-on-a-page
 model_tier: top
 paths:
@@ -21,8 +21,8 @@ paths:
   - development/scripts/deploy/checks/repertoire-d1.mjs
   - development/scripts/tests/deploy/unit/repertoire-storage.test.mjs
   - GLOSSARY.md
-depends_on: [REP-0014, CAD-0014]
-decisions: [D-24, D-344, D-345, D-346, D-347, D-352, D-401, D-426, D-429, D-435]
+depends_on: [REP-0014, REP-0020, CAD-0014]
+decisions: [D-24, D-344, D-345, D-346, D-347, D-352, D-401, D-426, D-429, D-435, D-450]
 blocked_by_oq: []
 acceptance:
   - "Given open Proposals, when the Owner's page asks for the pile, then each is listed with its title as the proposer's words, its Themes, the client's name, and whether it touches security, may repeat a Lesson or brings a new Theme, those needing care first, at most 200 and saying how many more"
@@ -38,6 +38,7 @@ acceptance:
   - "Given no open Proposals, when the page asks for the pile, then it is empty and says how many Lessons are published"
 security:
   - "Given a flagged Proposal, when a choice to publish it comes without the security tick, then it is refused"
+  - "Given a Source label that is new, or on no public Lesson yet, when a choice to publish it comes without the label's own box where D-450 needs it, then it is refused; the box is part of the choice, of the list's digest and of what the code confirms"
   - "Given a digest that is not the fixed list's, when it is carried out, then nothing is published"
   - "Given a list already carried out, when it is asked for again, then nothing is published twice and the answer is the first result"
   - "Given a choice kept in another tab after the last screen was shown, when the list is fixed, then it is refused and nothing unseen is confirmed"
