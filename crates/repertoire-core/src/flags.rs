@@ -128,6 +128,16 @@ pub fn touches(text: &str) -> bool {
         || SECURITY_PHRASES
             .iter()
             .any(|p| spaced.contains(&format!(" {p}")))
+        || put_off(&spaced)
+}
+
+/// "turn the hook off": the verb, then `off` at most six words later.
+fn put_off(spaced: &str) -> bool {
+    let w: Vec<&str> = spaced.split_whitespace().collect();
+    w.iter().enumerate().any(|(i, x)| {
+        ["turn", "switch"].iter().any(|v| x.starts_with(v))
+            && w.iter().skip(i + 1).take(6).any(|x| *x == "off")
+    })
 }
 
 /// `noAuth` reads as `no Auth` and `useSSLCert` as `use SSL Cert`: a space

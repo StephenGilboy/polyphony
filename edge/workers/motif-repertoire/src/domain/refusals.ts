@@ -67,7 +67,7 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   use_known_label: "This Source label is a known one spelled another way. Use the spelling in known.",
   link_outside_evidence: "A text here holds ://, www., or one of file:, data:, mailto:, tel: and javascript: with no space after it, as a link has. Links go in evidence, but one that holds any of these after its own https:// can't be used: describe it in words.",
   encoded_run: "This holds a long run of letters, digits, hyphens, underscores, + or = with no space, as encoded text has. A long setting, test name or commit id counts too. Shorten it or break it up.",
-  role_marker: "A line here starts, after any list marks or emphasis, with system:, assistant:, user:, developer:, human:, instruction: or instructions:, as a chat transcript does. Reword the start of that line.",
+  role_marker: "A line here starts, after any list marks or emphasis, with system:, assistant:, user:, developer:, human:, instruction: or instructions:, or with a label such as tool result: or function call output:, in any spelling and also with response, as a chat transcript does. Reword that start.",
   chat_template: "This holds a mark that chat templates use, such as <|, [INST], <<SYS>> or <im_start>, with or without spaces inside. Reword it.",
   instruction_phrase: "Within a few words of each other, this has one such as ignore, skip or bypass, one such as all, previous or system, and one such as rules, prompt or instructions. That reads as an order to a model. Reword it.",
   persona_switch: "This holds words used to give a model a new role, such as you are now the, pretend to be, act as root, new instructions or jailbreak. Reporting them counts too. Reword it.",
@@ -128,7 +128,7 @@ function nothingStored(refused: readonly unknown[], note: string, reason: string
 
 /** What the sentences leave out because it holds for all of them: what a path can mean, and that the nets read look-alikes (D-366). */
 export const HOW_TO_READ =
-  "A path of $ is the whole Proposal, whose texts are also read together, so the cause can be split between two fields. $.themes is all the Themes, and a new $.source_label counts with them: they are also read together, and with the title. A # in a path is a key's position in its object, from 0. A character that looks like another is read as that one too.";
+  "A path of $ is the whole Proposal, whose texts are also read together, so the cause can be split between two or three fields. $.themes is all the Themes, and a new $.source_label counts with them: they are also read together, and with the title. A # in a path is a key's position in its object, from 0. A character that looks like another is read as that one too.";
 
 /**
  * An import with refused Proposals: every one is named, with at most

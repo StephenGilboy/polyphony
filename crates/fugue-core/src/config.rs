@@ -19,7 +19,7 @@ use crate::limits::{
 };
 use crate::moderation::{DropSet, SafetyCode};
 use crate::post::plain;
-use crate::reader_text::name_skeleton;
+use crate::reader_text::{NameForms, name_skeleton};
 use crate::text::{FrameText, LicenceName, PlainText, net, no_markup};
 use crate::url::HttpsUrl;
 
@@ -134,10 +134,10 @@ pub struct ReadersConfig {
     /// The chat Subject: the one Subject Cadence's `PublicChat` acts as
     /// (until Counterpoint reserves one, FU-084).
     pub(crate) chat_subject: SubjectId,
-    /// The skeletons of the protected names and of "a reader".
+    /// The comparison forms of the protected names and of "a reader".
     #[serde(skip)]
     #[schemars(skip)]
-    pub(crate) skeletons: Vec<String>,
+    pub(crate) protected: Vec<NameForms>,
 }
 
 impl ReadersConfig {
@@ -540,18 +540,18 @@ fn readers(p: &mut Problems, v: &J) -> Option<ReadersConfig> {
         (p.seen() == before).then_some(names)
     });
     let protected_names = names?;
-    let mut skeletons: Vec<String> = protected_names
+    let mut protected: Vec<NameForms> = protected_names
         .iter()
-        .map(|n| name_skeleton(n.as_str()))
+        .map(|n| NameForms::of(n.as_str()))
         .collect();
-    skeletons.push(name_skeleton(crate::featured::A_READER));
+    protected.push(NameForms::of(crate::featured::A_READER));
     Some(ReadersConfig {
         response_max_chars: usize_of(response?)?,
         display_name_max_chars: usize_of(name?)?,
         featured_max_chars: usize_of(featured?)?,
         protected_names,
         chat_subject: chat_subject?,
-        skeletons,
+        protected,
     })
 }
 

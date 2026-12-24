@@ -117,6 +117,41 @@ gate
 expect_rc 0
 expect_out "passed at test"
 
+# Short commands that each end before the watchdog looks: the way the merge and
+# reviews suites work, with thousands of git and python3 calls (FU-955). One of
+# them alone never uses enough CPU to count in a one-second poll.
+short_commands() { printf '%s' "end=\$((SECONDS + $1)); while ((SECONDS < end)); do python3 -I -S -c pass; done"; }
+
+scenario "a silent step whose work is short commands that have ended is not a stall"
+world short "echo '▶ suites'; $(short_commands 8); echo '✓ suites'"
+export LOCAL_GATE_POLL_S=1 LOCAL_GATE_STALL_MIN=0.05 LOCAL_GATE_BUSY=0.15
+gate
+expect_rc 0
+expect_out "passed at suites"
+
+scenario "short commands whose parent has gone count too"
+world short-orphans "echo '▶ suites'; end=\$((SECONDS + 8)); while ((SECONDS < end)); do (python3 -I -S -c pass &); sleep 0.03; done; echo '✓ suites'"
+export LOCAL_GATE_POLL_S=1 LOCAL_GATE_STALL_MIN=0.05 LOCAL_GATE_BUSY=0.15
+gate
+expect_rc 0
+expect_out "passed at suites"
+
+scenario "a run that hangs after that work is still stopped: CPU already spent is not progress"
+world short-stuck "echo '▶ suites'; $(short_commands 3); sleep 307.$TOKEN"
+export LOCAL_GATE_POLL_S=1 LOCAL_GATE_STALL_MIN=0.05
+start=$SECONDS
+gate
+expect_rc 124
+expect_out "STALLED at suites"
+((SECONDS - start < 20)) || fail "took $((SECONDS - start)) s to stop a 3 s stall after 3 s of work"
+
+scenario "a run stuck in a loop that only waits is still stopped"
+world waiting "echo '▶ suites'; while :; do sleep 0.5; done"
+export LOCAL_GATE_POLL_S=1 LOCAL_GATE_STALL_MIN=0.05
+gate
+expect_rc 124
+expect_out "STALLED at suites"
+
 scenario "a run past its time limit is stopped as timed out"
 world limit "echo '▶ suites'; while :; do echo tick; sleep 0.1; done"
 export LOCAL_GATE_LIMIT_MIN=0.05
