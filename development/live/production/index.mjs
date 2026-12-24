@@ -4,7 +4,8 @@
 //   metadata        Cadence's protected resource metadata and Fermata's
 //                   authorization-server metadata are served, name each other
 //                   on this host, every URL in them is https, and both offer
-//                   exactly the deployed Motifs' Public scopes (D-379): with
+//                   exactly the deployed Motifs' Public scopes (D-379) and
+//                   Cadence's own cadence:read (D-433): with
 //                   Fugue released (FUG-0011), fugue:read and fugue:respond
 //                   beside tonic:read, and with
 //                   Repertoire (REP-0010), repertoire:read and
@@ -62,7 +63,7 @@ export const scenarios = [
       if (p.resource !== ctx.url("/mcp")) bad.push("resource is not this host's /mcp");
       if (!Array.isArray(p.authorization_servers) || p.authorization_servers.length !== 1 || p.authorization_servers[0] !== ctx.url("/oauth")) bad.push("authorization_servers is not exactly this host's /oauth");
       // D-379 (FU-746): only the live Motifs' Public scopes, so a Grant never holds one that would wake later.
-      if (!sameScopes(p.scopes_supported, livePublicScopes(ctx.components.deployed))) bad.push("Cadence's scopes_supported is not exactly the deployed Motifs' Public scopes");
+      if (!sameScopes(p.scopes_supported, livePublicScopes(ctx.components.deployed))) bad.push("Cadence's scopes_supported is not exactly the deployed Motifs' and Cadence's own Public scopes");
     }
     const as = await ctx.http.request(ctx.url(FERMATA_METADATA));
     const a = parse(as.body);
@@ -71,7 +72,7 @@ export const scenarios = [
       if (a.issuer !== ctx.url("/oauth")) bad.push("issuer is not this host's /oauth");
       const urls = Object.values(a).filter((v) => typeof v === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(v));
       if (urls.some((u) => !u.startsWith("https://"))) bad.push("a URL in Fermata's metadata is not https");
-      if (!sameScopes(a.scopes_supported, [...livePublicScopes(ctx.components.deployed), "offline_access"])) bad.push("Fermata's scopes_supported is not exactly the deployed Motifs' Public scopes and offline_access");
+      if (!sameScopes(a.scopes_supported, [...livePublicScopes(ctx.components.deployed), "offline_access"])) bad.push("Fermata's scopes_supported is not exactly the deployed Motifs' and Cadence's own Public scopes and offline_access");
     }
     return report(bad, ["200 for both; resource, authorization server and issuer on this host; https only; the deployed Motifs' Public scopes only"]);
   }),
