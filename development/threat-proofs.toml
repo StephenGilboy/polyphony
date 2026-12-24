@@ -376,3 +376,17 @@ name = "then past the IP limit they are refused before siteverify, and nothing i
 [[B20]]
 guard = "a flood of requests raises an alert"
 unproven = "FU-591"
+
+# ---- B27 A Motif's repository → Polyphony
+
+[[B27]]
+guard = "a Release file with an unknown field, a built-in name or another Motif's Scope is refused"
+unproven = "FU-993"
+
+[[B27]]
+guard = "a kit release can't be changed once it is published, and comes only from the merged commit the Owner approved"
+unproven = "FU-993"
+
+[[B27]]
+guard = "no web page reaches motif dev on the author's machine"
+unproven = "FU-993"
