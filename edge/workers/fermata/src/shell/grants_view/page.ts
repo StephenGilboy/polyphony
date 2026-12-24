@@ -30,6 +30,7 @@ import {
   ownerStepCodeOf,
   revokeFormOf,
 } from "../../domain/grants_view/grants_view.ts";
+import { tokenScopes } from "../../domain/oauth/index.ts";
 import { grantsSessionIsOwner } from "../../domain/owner_grant/code.ts";
 import { type AuthenticatorPanel, type BackupPanel, type LockdownPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
@@ -490,7 +491,7 @@ async function viewOf(c: GrantsContext, subjectId: string, now: number) {
   const view = grantsView({ subjectId, records: records.items, more: records.cursor !== undefined, entries: history.value, lastUsed: lastUsed.value, now });
   // The record in hand proves expiry (D-255); a write that fails leaves the row shown as Expired and is tried again on the next read.
   for (const id of view.expiredProofs) await writeEnd(c.fermata.log, c.db, id, "expired");
-  return view;
+  return { ...view, rows: view.rows.map((r) => ({ ...r, forAgents: tokenScopes(r.scopes.join(" ")) !== null })) };
 }
 
 /**
