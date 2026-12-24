@@ -56,7 +56,7 @@ Commit only the verdict, `plan(<ID>): plan review round <n> (<VERDICT>)` or `doc
 
 ## Then
 
-- **APPROVE of a code review:** add the label `merge-ready`. The merge lane never merges what needs the Owner (`OWNER_PATHS` in `development/scripts/lib/merge_lane.py`: `requirements/`, workflows, deploy paths): it labels that `needs-owner` for his daily list (D-313). You don't decide that.
+- **APPROVE of a code review:** add the label `merge-ready`. The merge lane never merges what needs the Owner (`OWNER_PATHS` in `development/scripts/lib/merge_lane.py`: `requirements/`, workflows, deploy paths, the agents' own rules): it labels that `needs-owner` for his daily list (D-313). You don't decide that.
 - **APPROVE of a plan, CHANGES, ESCALATE:** no label. Tell whoever started you that the verdict is pushed.
 
 Then end the session. Don't fix the code, don't take the next review, don't wait for CI, don't stay on as the PR's watcher. A new review round is a new session.
