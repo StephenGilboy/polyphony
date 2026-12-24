@@ -22,7 +22,7 @@ describe("the sentence for each rule", () => {
     const rules = schema.$defs.Rule.oneOf.map((r) => r.const);
     expect(rules.length).toBeGreaterThan(50);
     expect(Object.keys(FIXES).sort()).toEqual(rules.sort());
-    for (const [rule, fix] of Object.entries(FIXES)) expect(fix, rule).toMatch(/^[A-Z#][^\n]{10,190}\.$/);
+    for (const [rule, fix] of Object.entries(FIXES)) expect(fix, rule).toMatch(/^[A-Z#][^\n]{10,290}\.$/);
   });
 
   it("is a general one for a rule this build doesn't know", () => {

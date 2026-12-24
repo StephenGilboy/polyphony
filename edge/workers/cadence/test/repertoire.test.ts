@@ -77,8 +77,8 @@ describe("given the Owner's Grant with repertoire:curate, and an import Repertoi
     expect(result.isError ?? false).toBe(false);
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       imported: [],
-      refused: [{ proposal: 1, problems: [{ path: "$", rule: "malformed_json", fix: "Send the Proposal as valid JSON." }] }],
-      note: "Nothing was stored. Fix the refused Proposals, then import all of them again.",
+      refused: [{ proposal: 1, problems: [{ path: "$", rule: "malformed_json", fix: "This isn't valid JSON. Send each Proposal as the JSON text of one object." }] }],
+      note: expect.stringMatching(/^Nothing was stored\. Fix the refused Proposals, then import all of them again\. /) as string,
     });
     expect(records.find((x) => x["worker"] === "cadence")).toMatchObject({ motif: "repertoire", tool: "repertoire.import", outcome: "ok" });
   });
