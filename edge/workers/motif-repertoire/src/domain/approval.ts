@@ -23,7 +23,7 @@ export const EXPIRED_SWEEP = 20;
 
 /** The two kinds of field the core's forms hold: a boolean, or a titled single choice. */
 type CoreField =
-  | { readonly type: "boolean"; readonly title: string; readonly default: boolean }
+  | { readonly type: "boolean"; readonly title: string; readonly description?: string | null; readonly default: boolean }
   | { readonly type: "string"; readonly title: string; readonly default: string; readonly oneOf: readonly { readonly const: string; readonly title: string }[] };
 
 /** A form as the core builds it: the message, and a flat object of fields, all required. */
@@ -34,8 +34,8 @@ export type CoreForm = {
 
 /**
  * The core's form in the Contract's form shape (CTR-0010): each boolean a
- * boolean, each titled single choice a `choice` with the same values,
- * titles and default. Nothing is added, dropped or reworded; Counterpoint's
+ * boolean with its description if it has one, each titled single choice a
+ * `choice` with the same values, titles and default. Nothing is added, dropped or reworded; Counterpoint's
  * checkInputRequired checks the result.
  */
 export function formRequest(form: CoreForm): FormRequest {
@@ -43,7 +43,7 @@ export function formRequest(form: CoreForm): FormRequest {
   for (const [name, f] of Object.entries(form.requested_schema.properties)) {
     fields[name] =
       f.type === "boolean"
-        ? { type: "boolean", title: f.title, default: f.default }
+        ? { type: "boolean", title: f.title, ...(typeof f.description === "string" ? { description: f.description } : {}), default: f.default }
         : { type: "choice", title: f.title, options: f.oneOf.map((o) => ({ value: o.const, title: o.title })), default: f.default };
   }
   return { message: form.message, fields, required: [...form.requested_schema.required] };
@@ -61,6 +61,8 @@ export type FormItem = {
   readonly publish: string;
   readonly audience: string;
   readonly security?: string | null;
+  /** The Source label's own box, if the form had one. A row stored before D-450 names none, which counts as not ticked. */
+  readonly source?: string | null;
   readonly security_change: boolean;
 };
 
@@ -71,10 +73,14 @@ export type FormItem = {
  */
 export type RequestRefs =
   | { readonly kind: "approve"; readonly items: readonly FormItem[]; readonly form: FormRequest }
-  | { readonly kind: "widen"; readonly lesson: string; readonly audience: string; readonly record_sha256: string; readonly hash: string; readonly form: FormRequest };
+  | { readonly kind: "widen"; readonly lesson: string; readonly audience: string; readonly record_sha256: string; readonly hash: string; readonly names_source?: boolean; readonly form: FormRequest };
 
 function isString(v: unknown): v is string {
   return typeof v === "string";
+}
+
+function isOptionalString(v: unknown): boolean {
+  return v === undefined || v === null || isString(v);
 }
 
 function isItem(v: unknown): v is FormItem {
@@ -85,7 +91,8 @@ function isItem(v: unknown): v is FormItem {
     isString(i.stored_sha256) &&
     isString(i.publish) &&
     isString(i.audience) &&
-    (i.security === undefined || i.security === null || isString(i.security)) &&
+    isOptionalString(i.security) &&
+    isOptionalString(i.source) &&
     typeof i.security_change === "boolean"
   );
 }
@@ -108,7 +115,7 @@ export function storedRefs(text: string): RequestRefs | undefined {
   const r = v as Record<string, unknown>;
   if (!isForm(r.form)) return undefined;
   if (r.kind === "approve") return Array.isArray(r.items) && r.items.length > 0 && r.items.every(isItem) ? (v as RequestRefs) : undefined;
-  if (r.kind === "widen") return isString(r.lesson) && isString(r.audience) && isString(r.record_sha256) && isString(r.hash) ? (v as RequestRefs) : undefined;
+  if (r.kind === "widen") return isString(r.lesson) && isString(r.audience) && isString(r.record_sha256) && isString(r.hash) && (r.names_source === undefined || typeof r.names_source === "boolean") ? (v as RequestRefs) : undefined;
   return undefined;
 }
 
@@ -155,12 +162,15 @@ export const ANSWERS_INVALID: ToolOutcome = Object.freeze(
 );
 
 /** Why an approved form's Proposal was not published: the reason words the answer uses. */
-export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "refused";
+export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "source_unconfirmed" | "refused";
 
 export type PublishedItem = { readonly reference: string; readonly id: string; readonly audience: string };
-export type SkippedItem = { readonly reference: string; readonly reason: SkipReason };
+/** A Proposal not published. `use_known_label` gives the known label that its Source label is another spelling of. */
+export type SkippedItem =
+  | { readonly reference: string; readonly reason: SkipReason }
+  | { readonly reference: string; readonly reason: "use_known_label"; readonly known: string };
 
-/** repertoire.approve after the Owner's answer: the Lessons published and the Proposals skipped, each with its reason. */
+/** repertoire.approve after the Owner's answer, or with no form when a Source label needs the known spelling first: the Lessons published and the Proposals skipped, each with its reason. */
 export function approvedAnswer(published: readonly PublishedItem[], skipped: readonly SkippedItem[]): ToolOutcome {
   const n = published.length;
   return outcome(okAnswer({ published, skipped }), null, { items: n, hits: 0, appended: n, synced: 0 });
@@ -171,7 +181,15 @@ export function formClosedAnswer(how: "declined" | "cancelled"): ToolOutcome {
   return outcome(okAnswer({ published: [], skipped: [], note: `The form was ${how}. Nothing was written.` }), how);
 }
 
-/** audience_set's widening, answered without the box ticked (or declined): the Lesson is unchanged. */
-export function notWidenedAnswer(id: string, how: "not_ticked" | "declined" | "cancelled"): ToolOutcome {
-  return outcome(okAnswer({ id, changed: false, note: "Not widened. Nothing was written." }), how);
+/**
+ * audience_set's widening, answered without the box ticked (or declined), or
+ * with a form that didn't name a Source label no public Lesson shows any more
+ * (D-450): the Lesson is unchanged.
+ */
+export function notWidenedAnswer(id: string, how: "not_ticked" | "declined" | "cancelled" | "source_unconfirmed"): ToolOutcome {
+  const note =
+    how === "source_unconfirmed"
+      ? "Not widened: no public Lesson shows its Source label any more, and the form didn't name it. Nothing was written; ask again for a form that does."
+      : "Not widened. Nothing was written.";
+  return outcome(okAnswer({ id, changed: false, note }), how);
 }

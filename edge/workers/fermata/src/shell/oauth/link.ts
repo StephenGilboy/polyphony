@@ -122,7 +122,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   const now = nowSeconds();
   if (found !== null && found.purpose === "grants") return grantsLink(request, env, f, db, p, { found, tokenHash, browserHash, now });
   // Any other link signs in to an OAuth client: refused while Lockdown is on, before anything is consumed (FER-0009, D-360).
-  const refused = await lockdownGate("OAuthSignInLink", env, db, f.log);
+  const refused = await lockdownGate(request, "OAuthSignInLink", env, db, f.log);
   if (refused !== null) return refused;
   let view: LinkView = "start-again";
   if (found !== null) {

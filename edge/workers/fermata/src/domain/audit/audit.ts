@@ -109,7 +109,8 @@ function refuse<T>(code: AuditRefusal["code"], field: AuditField): Made<T> {
 // Code points an entry never holds: C0 and C1 controls and DEL; the soft
 // hyphen; bidi marks, embeddings, overrides and isolates; zero-width and
 // other invisible format characters; Hangul fillers; variation selectors;
-// the BOM; interlinear annotation and object replacement controls.
+// the BOM; interlinear annotation controls. The object replacement character
+// (U+FFFC) is not here: visibleName, below, counts it as nothing to see.
 const REFUSED_RANGES: readonly (readonly [number, number])[] = Object.freeze([
   [0x0000, 0x001f],
   [0x007f, 0x009f],
@@ -138,6 +139,25 @@ export function clean(value: string, max: number): boolean {
     if (refused(ch.codePointAt(0) ?? 0)) return false;
   }
   return true;
+}
+
+// A character that leaves a mark on the page: a letter, number, punctuation
+// or symbol, except the few that Unicode files there but draws as nothing
+// (default-ignorable letters such as the Hangul fillers, the empty Braille
+// cell, the null notehead, the two blank hieroglyphs and the object
+// replacement character, which only marks where an object was). Spaces, controls,
+// format characters, lone combining marks and private-use or unassigned
+// code points don't count.
+const VISIBLE = /[[\p{L}\p{N}\p{P}\p{S}]--[\p{Default_Ignorable_Code_Point}\u{2800}\u{1D159}\u{13441}\u{13442}\u{FFFC}]]/v;
+
+/** Whether a person can see anything of this name on a page. */
+export function visibleName(name: string): boolean {
+  return VISIBLE.test(name);
+}
+
+/** Whether a name stays on one line wherever it is shown: no line or paragraph separator (U+2028, U+2029). `clean` refuses the other line breaks. */
+export function oneLine(name: string): boolean {
+  return !/[\p{Zl}\p{Zp}]/u.test(name);
 }
 
 function isEvent(e: string): e is AuditEvent {

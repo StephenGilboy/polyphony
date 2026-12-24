@@ -1,0 +1,131 @@
+// FER-0017: a Grant that holds exactly the agents' Scopes keeps all three at
+// every refresh, whatever the client names, and any other Grant is narrowed as
+// before. Through the real library, on real local D1 and KV, from the Owner's
+// code to the token Cadence asks about.
+import { publicScopes } from "@polyphony/counterpoint";
+import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
+import { describe, expect, it } from "vitest";
+import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
+import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
+import { identityOf } from "../fixtures/config.ts";
+import { freshStorePerTest } from "../storage/fixtures.ts";
+import { fermataFor, holdClockPerTest, registered } from "./harness.ts";
+
+freshStorePerTest();
+holdClockPerTest();
+
+// A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
+const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+const AGENTS = "repertoire:propose repertoire:read repertoire:shelf";
+const CURATE = "repertoire:curate";
+/** What a standard client repeats: the Public Scopes this environment offers. */
+const NAMES_PUBLIC = (() => {
+  const p = publicScopes();
+  if (!p.ok) throw new Error("no public scopes");
+  return p.value.join(" ");
+})();
+
+type F = ReturnType<typeof fermataFor>;
+type Pair = { readonly access_token: string; readonly refresh_token: string; readonly scope: string };
+
+const sorted = (scope: string) => scope.split(" ").sort().join(" ");
+
+async function codeNow(): Promise<string> {
+  const bytes = decodeOwnerTotpSecret(FIXTURE_SECRET);
+  if (bytes === null) throw new Error("fixture secret");
+  return codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000));
+}
+
+/** The Owner's Grant with `scope`, released by a code from the authenticator and exchanged (naming `atExchange`, if any). */
+async function ownerGrant(scope: string, atExchange?: string): Promise<{ f: F; clientId: string; tokens: Pair }> {
+  const f = fermataFor({ email: identityOf("staging").ownerEmail, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET } });
+  const clientId = await registered(f);
+  const { verifier, challenge } = await pkce();
+  const waiting = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope });
+  const cookie = waiting.headers.getSetCookie().find((c) => c.startsWith(`${OWNER_GRANT_COOKIE}=`))?.split(";")[0];
+  if (cookie === undefined) throw new Error(`not held: ${waiting.status}`);
+  const headers = { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie };
+  const released = await f.send(new Request(`${f.origin}/oauth/owner-grant`, { method: "POST", redirect: "manual", headers, body: new URLSearchParams({ code: await codeNow() }).toString() }));
+  const got = f.client.codeFrom(released);
+  if (got === null) throw new Error(`not released: ${released.status}`);
+  const r = await f.client.exchange(clientId, got.code, verifier, atExchange === undefined ? {} : { scope: atExchange });
+  expect(r.status).toBe(200);
+  return { f, clientId, tokens: (await r.json()) as Pair };
+}
+
+/** One refresh naming `scope` (none when undefined): the new tokens, whose Scopes are also what Cadence is told. */
+async function refreshed(f: F, clientId: string, before: Pair, scope?: string): Promise<Pair> {
+  const r = await f.client.refresh(clientId, before.refresh_token, scope === undefined ? {} : { scope });
+  expect(r.status).toBe(200);
+  const tokens = (await r.json()) as Pair;
+  const answer = await f.authority().validateToken(tokens.access_token);
+  expect(answer.ok && sorted(answer.scopes)).toBe(sorted(tokens.scope));
+  return tokens;
+}
+
+describe("given a Grant that holds exactly the agents' Scopes, when the client refreshes", () => {
+  it.each([
+    ["the Public Scopes", NAMES_PUBLIC],
+    ["the three", AGENTS],
+    ["none", undefined],
+    ["the three and curate", `${AGENTS} ${CURATE}`],
+    ["repertoire:read alone", "repertoire:read"],
+  ])("naming %s, then the new token holds all three and nothing more", async (_name, scope) => {
+    const { f, clientId, tokens } = await ownerGrant(AGENTS);
+    expect(sorted(tokens.scope)).toBe(AGENTS);
+    expect(sorted((await refreshed(f, clientId, tokens, scope)).scope)).toBe(AGENTS);
+  });
+
+  it("twice, the second time naming the Public Scopes, then it still holds all three", async () => {
+    const { f, clientId, tokens } = await ownerGrant(AGENTS);
+    const second = await refreshed(f, clientId, await refreshed(f, clientId, tokens), NAMES_PUBLIC);
+    expect(sorted(second.scope)).toBe(AGENTS);
+    expect(sorted((await refreshed(f, clientId, second, NAMES_PUBLIC)).scope)).toBe(AGENTS);
+  });
+
+  it("naming none of the three, then the library refuses it before Fermata is asked", async () => {
+    const { f, clientId, tokens } = await ownerGrant(AGENTS);
+    const r = await f.client.refresh(clientId, tokens.refresh_token, { scope: "tonic:read" });
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as { error: string }).error).toBe("invalid_scope");
+  });
+});
+
+describe("given the Owner's code was exchanged naming fewer Scopes", () => {
+  it("for the agents' three, then the first token holds all three", async () => {
+    const { tokens } = await ownerGrant(AGENTS, "repertoire:read");
+    expect(sorted(tokens.scope)).toBe(AGENTS);
+  });
+
+  it("for any other Grant, then the first token holds only what was named", async () => {
+    const { tokens } = await ownerGrant(`${AGENTS} ${CURATE}`, "repertoire:read");
+    expect(tokens.scope).toBe("repertoire:read");
+  });
+});
+
+describe("security: given a Grant that isn't exactly the agents' set, when the client refreshes", () => {
+  const MORE = `${CURATE} ${AGENTS}`;
+  const FEWER = "repertoire:read repertoire:shelf";
+
+  it.each([
+    ["one Scope more", MORE, NAMES_PUBLIC, "repertoire:read"],
+    ["one Scope more", MORE, AGENTS, AGENTS],
+    ["one Scope more", MORE, undefined, MORE],
+    ["one Scope fewer", FEWER, NAMES_PUBLIC, "repertoire:read"],
+    ["one Scope fewer", FEWER, AGENTS, FEWER],
+    ["one Scope fewer", FEWER, undefined, FEWER],
+    ["another Motif's", "fugue:read fugue:write", "fugue:read", "fugue:read"],
+  ])("with %s (%s) naming %s, then it is narrowed as before and never holds more than the Grant", async (_name, holds, named, want) => {
+    const { f, clientId, tokens } = await ownerGrant(holds);
+    expect(sorted(tokens.scope)).toBe(sorted(holds));
+    expect(sorted((await refreshed(f, clientId, tokens, named)).scope)).toBe(sorted(want));
+  });
+
+  it("a Visitor's keeps narrowing too", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId, "repertoire:read fugue:read");
+    const r = await f.client.refresh(clientId, tokens.refresh_token ?? "", { scope: "repertoire:read" });
+    expect(((await r.json()) as Pair).scope).toBe("repertoire:read");
+  });
+});

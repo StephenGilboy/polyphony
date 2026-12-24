@@ -1,6 +1,7 @@
 // FER-0001: Fermata's configuration, read by the pure domain
 // (src/domain/config.ts). Every problem is named by its setting, never by
 // its value; the rules themselves are Counterpoint's.
+import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
 import { describe, expect, it } from "vitest";
 import { readConfig } from "../src/domain/config.ts";
 import { LIFETIMES, TEST_SECRET, TEST_SITEKEY, fermataBindings } from "./fixtures/config.ts";
@@ -22,6 +23,23 @@ describe("Fermata's config, read in the domain", () => {
       expect(r.value.issuer).toBe("https://staging.example.com/oauth");
       expect(r.value.resource).toBe("https://staging.example.com/mcp");
       expect(r.value.liveMotifs).toEqual(["antiphon", "arpeggio", "echo", "fugue", "repertoire", "tonic"]);
+    }
+  });
+
+  it("reads staging's Access settings, names a bad one, and ignores them everywhere else (FER-0014)", () => {
+    const facts = (over: Record<string, unknown>) => {
+      const r = readConfig({ ...good, ...over });
+      return r.ok ? r.value.access : r.problems;
+    };
+    expect(facts({})).toEqual({ teamDomain: TEST_ACCESS_TEAM, aud: TEST_ACCESS_AUD });
+    for (const team of [undefined, "", "{{access-team-domain}}", "team.example.test"]) expect(facts({ ACCESS_TEAM_DOMAIN: team })).toEqual(["ACCESS_TEAM_DOMAIN"]);
+    for (const aud of [undefined, "", "{{access-aud}}"]) expect(facts({ ACCESS_AUD: aud })).toEqual(["ACCESS_AUD"]);
+    for (const env of ["local", "production"] as const) {
+      const base = { ...good, ...fermataBindings(env), POLYPHONY_ENVIRONMENT: env };
+      for (const over of [{}, { ACCESS_TEAM_DOMAIN: undefined, ACCESS_AUD: undefined }]) {
+        const r = readConfig({ ...base, ...over });
+        expect(r.ok && r.value.access).toBeNull();
+      }
     }
   });
 

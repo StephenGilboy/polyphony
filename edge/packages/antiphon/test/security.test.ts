@@ -58,11 +58,12 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => antiphon.acceptConfirmed(t(a[0]), t(a[1]), t(a[2]), t(a[3]), w(a[4]), n(a[5]), a[6] as boolean),
   },
   my_message: { names: ["stored", "caller"], kinds: ["text", "wire"], good: "my_message own", call: (a) => antiphon.myMessage(t(a[0]), w(a[1])) },
-  retention: {
-    names: ["stored", "triage", "arrived", "handled", "today"],
-    kinds: ["text", "text", "number", "maybeNumber", "number"],
-    good: "retention handled",
-    call: (a) => antiphon.retention(t(a[0]), t(a[1]), n(a[2]), a[3] as number | null, n(a[4])),
+  retention_cutoffs: { names: ["today"], kinds: ["number"], good: "retention_cutoffs", call: (a) => antiphon.retentionCutoffs(n(a[0])) },
+  deletion_day: {
+    names: ["arrived", "handled", "is_handled", "spam"],
+    kinds: ["number", "maybeNumber", "flag", "maybeNumber"],
+    good: "deletion_day handled spam",
+    call: (a) => antiphon.deletionDay(n(a[0]), a[1] as number | null, a[2] as boolean, a[3] as number | null),
   },
   triage_schema: { names: ["vocabulary"], kinds: ["text"], good: "triage_schema sample", call: (a) => antiphon.triageSchema(t(a[0])) },
   triage: {
@@ -107,6 +108,12 @@ const ENTRIES: Record<string, Entry> = {
     kinds: ["text", "text", "maybeText", "maybeText"],
     good: "owner_view triaged and corrected",
     call: (a) => antiphon.ownerView(t(a[0]), t(a[1]), a[2] as string | null, a[3] as string | null),
+  },
+  public_changes: {
+    names: ["previous", "vocabulary"],
+    kinds: ["maybeText", "text"],
+    good: "public_changes reworded",
+    call: (a) => antiphon.publicChanges(a[0] as string | null, t(a[1])),
   },
   standing: { names: ["mark", "handled"], kinds: ["text", "flag"], good: "standing recognised", call: (a) => antiphon.standing(w(a[0]), a[1] as boolean) },
   marked_sender: { names: ["stored"], kinds: ["text"], good: "marked_sender verified", call: (a) => antiphon.markedSender(t(a[0])) },
@@ -292,7 +299,6 @@ describe("security: errors never echo what they were given (D-99)", () => {
       antiphon.triage(VOCABULARY, STORED, { output: `{"priority":"${marker}"}` }, { standing: "known", today: TODAY }, POLICY),
       antiphon.triage(VOCABULARY, STORED, { not_run: true }, { standing: marker, today: TODAY } as never, POLICY),
       antiphon.confirmRequest(VOCABULARY, MESSAGE, VERIFIED, marker, NOW, 30),
-      antiphon.retention(stored, STORED_TRIAGE, TODAY - 40, null, TODAY),
       antiphon.checkVocabulary(`é${marker}`.repeat(L.bytes.check_vocabulary?.vocabulary ?? 0)),
     ];
     for (const r of answers) expect(JSON.stringify(r)).not.toContain(marker);

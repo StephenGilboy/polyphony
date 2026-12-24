@@ -24,10 +24,14 @@ export const TRY_AGAIN_SECONDS = 5;
 /**
  * A token request Fermata can't answer for now (FU-944): OAuth's own
  * `temporarily_unavailable`, so a client keeps its refresh token and tries
- * again. An error a client doesn't know can start a new sign-in.
+ * again. An error a client doesn't know can start a new sign-in, and so can
+ * one it isn't allowed to read: a client in a web page gets the origin
+ * headers the library's own answers carry (FU-978).
  */
-export function tryAgain(): Response {
-  return new Response('{"error":"temporarily_unavailable","error_description":"Try again later"}', { status: 503, headers: { ...JSON_HEADERS, "retry-after": String(TRY_AGAIN_SECONDS) } });
+export function tryAgain(request: Request): Response {
+  const origin = request.headers.get("origin");
+  const cors: Record<string, string> = origin ? { "access-control-allow-origin": origin, "access-control-expose-headers": "Retry-After", vary: "Origin" } : {};
+  return new Response('{"error":"temporarily_unavailable","error_description":"Try again later"}', { status: 503, headers: { ...JSON_HEADERS, "retry-after": String(TRY_AGAIN_SECONDS), ...cors } });
 }
 
 export function jsonError(error: string, status: number): Response {

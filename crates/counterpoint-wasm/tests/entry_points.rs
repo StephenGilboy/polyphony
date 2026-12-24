@@ -14,9 +14,10 @@ mod entry_points {
         MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
-        grant_scopes, grantable_scopes, is_owner, last_used_due, last_used_interval_secs, limits,
-        motif_for_binding, normalise_email, public_scopes, resolve_view, signing_input, split,
+        Bound, Keys, Manifest, assemble, call_digest, can_publish, chat_model_scopes,
+        check_held_scopes, check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner,
+        is_owner_agents, last_used_due, last_used_interval_secs, limits, motif_for_binding,
+        normalise_email, owner_agent_scopes, public_scopes, resolve_view, signing_input, split,
         split_scope_request, subject_id_from_digest, view_digest, visible_tools,
     };
     use proptest::prelude::*;
@@ -132,12 +133,14 @@ mod entry_points {
                 bound.visible_tools(&s),
                 bound.route(&s),
                 bound.claims_for_call(&s, &s, n),
+                call_digest(&s, Some(s.clone()), None, Some(s.clone())),
+                claims_for(&s, &s, Some(s.clone()), Some(s.clone()), Some(s.clone())),
                 signing_input(&s, &s),
                 assemble(&s, &s, s.as_bytes()),
                 split(&s),
                 Keys::new(&s, &s).status(),
                 keys.check_signed_payload(&s, &s, n),
-                keys.authorize(&s, &s, n, &manifest, &s),
+                keys.authorize(&s, &s, n, &manifest, &s, None),
                 bound.chat_claims_for_call(&s, &s, n),
                 grantable_scopes(&s, Some(s.clone())),
                 grant_scopes(&s, &s, Some(s.clone())),
@@ -297,13 +300,13 @@ mod entry_points {
             &claims("echo", &["echo:read"], NOW, NOW + 30.0),
         );
         assert_eq!(
-            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say")),
+            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", None)),
             Value::Null
         );
         // D-196: echo:write is not Public, so the answer is UnknownTool,
         // as for a Tool the manifest doesn't list.
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write")),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write", None)),
             json!({"type": "UnknownTool", "detail": "echo.write"})
         );
         let fugue = Manifest::new(&manifest_json(
@@ -319,21 +322,21 @@ mod entry_points {
             &claims("fugue", &["fugue:read"], NOW, NOW + 30.0),
         );
         assert_eq!(
-            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply")),
+            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", None)),
             json!({"type": "ScopeNotGranted", "detail": "fugue:respond"})
         );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask")),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", None)),
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
         );
         // authorize re-runs every post-signature check with the time it is given.
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say")),
+            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say", None)),
             "Expired"
         );
         let bad = Manifest::new("{");
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say")),
+            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", None)),
             "MalformedManifest"
         );
     }
@@ -432,6 +435,7 @@ mod entry_points {
                 "max_ui_resource_bytes": MAX_UI_RESOURCE_BYTES,
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
+                "max_call_text_bytes": counterpoint::MAX_CALL_TEXT_BYTES,
                 "max_page_blocks_bytes": counterpoint::MAX_PAGE_BLOCKS_BYTES,
                 "max_panel_answer_bytes": counterpoint::PanelVocabulary::shipped().unwrap().max_answer_bytes(),
                 "contract_version": CONTRACT_VERSION.to_string(),
@@ -533,8 +537,29 @@ mod entry_points {
             json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"})
                 .to_string()
         };
-        let c =
+        let allowed =
             ok(&bound.claims_for_call(&ctx("echo:read echo:write tonic:read"), "echo.say", NOW));
+        // The texts and digest named_call.rs pins, through this door (D-409).
+        let c = ok(&claims_for(
+            &allowed.to_string(),
+            r#"{"text":"hé"}"#,
+            Some(r#"{"a":1}"#.to_owned()),
+            Some(String::new()),
+            Some("[]".to_owned()),
+        ));
+        assert_eq!(
+            c["call"],
+            json!({"sha256": "5b8088f53c878faedf2739dbcd2c824dc7b4adf1c9103a9a9717476ac2fd3cac", "tool": "echo.say"})
+        );
+        // An allowed call isn't claims: it can't be signed as it is.
+        assert_eq!(
+            err_type(&signing_input(&allowed.to_string(), "k1")),
+            "MalformedClaims"
+        );
+        assert_eq!(
+            err_type(&claims_for(&c.to_string(), "{}", None, None, None)),
+            "MalformedClaims"
+        );
         assert_eq!(c["audience"], json!("echo"));
         assert_eq!(
             c["scopes"],
@@ -668,7 +693,9 @@ mod entry_points {
                 "{extra}"
             );
         }
-        let c = ok(&bound.chat_claims_for_call(&ctx("antiphon:send fugue:read"), "fugue.ask", NOW));
+        let allowed =
+            ok(&bound.chat_claims_for_call(&ctx("antiphon:send fugue:read"), "fugue.ask", NOW));
+        let c = ok(&claims_for(&allowed.to_string(), "{}", None, None, None));
         assert_eq!(c["subject"], json!("chat"));
         assert_eq!(c["scopes"], json!(["fugue:read"]));
         // A chat context can't carry a subject at all.
@@ -710,6 +737,30 @@ mod entry_points {
             ))
             .is_string()
         );
+    }
+
+    // FER-0017: the agents' set, exact membership of it, and what can publish.
+    #[test]
+    fn given_the_agents_set_entry_points_then_they_answer_counterpoints_set() {
+        let set = "repertoire:propose repertoire:read repertoire:shelf";
+        assert_eq!(
+            ok(&owner_agent_scopes()),
+            json!(["repertoire:propose", "repertoire:read", "repertoire:shelf"])
+        );
+        assert_eq!(ok(&is_owner_agents(set)), json!(true));
+        assert_eq!(ok(&can_publish(set)), json!(false));
+        for other in [
+            "",
+            "repertoire:read",
+            "repertoire:curate repertoire:propose repertoire:read repertoire:shelf",
+        ] {
+            assert_eq!(ok(&is_owner_agents(other)), json!(false), "{other}");
+        }
+        assert_eq!(ok(&can_publish("antiphon:write fugue:read")), json!(true));
+        for bad in ["repertoire:*", "offline_access"] {
+            assert!(err(&is_owner_agents(bad)).is_object(), "{bad}");
+            assert!(err(&can_publish(bad)).is_object(), "{bad}");
+        }
     }
 
     #[test]

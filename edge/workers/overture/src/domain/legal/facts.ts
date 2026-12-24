@@ -127,8 +127,15 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     why: "To pass your Message to the Owner, who reads every one, and to keep the service from being flooded.",
     retention: [],
     kept: [
-      "A Message is kept only as long as its retention schedule allows, then deleted.",
-      "Counters used to slow down too many Messages, keyed by your SubjectId, are kept only for a short window.",
+      // The periods are antiphon-core's schedule (crates/antiphon-core/data/retention.json); a test holds these words to it.
+      "A Message is deleted 180 days after the Owner has dealt with it, or a year after it arrived if not. One the Owner dealt with and then reopened may stay until 180 days after it was last dealt with, if that is later. One judged to be spam is deleted 30 days after it was judged, or sooner if it was already due. The labels, priority and short machine summary made for it go with it.",
+      "Each time you send, a record of your SubjectId, the time and a fingerprint of the text is kept for 30 days, or for as long as the Message is kept if that is longer, to list what you sent and to spot repeats.",
+      "The Owner can mark a sender as known or blocked. The mark is kept with your SubjectId until the Owner removes it, and a record of the change for a year. What a blocked sender writes is not stored.",
+      // Until Fermata sends Forget requests (FU-093), whose PR replaces this and FORGET_ME_MISSES_MESSAGES.
+      "Forget me doesn't yet reach anything kept here: not your Messages, the records of what you sent, or a mark. Messages and records go on the dates above. A mark stays until the Owner removes it.",
+      "Counters used to slow down too many Messages are deleted within two days.",
+      "Deleted rows can still be brought back for up to 30 days, only by restoring the whole database after a fault.",
+      "Emails already sent to the Owner about your Message are outside this service.",
     ],
     processors: CLOUDFLARE,
   },
@@ -150,6 +157,9 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     processors: CLOUDFLARE,
   },
 };
+
+/** Said beside Forget me while Antiphon is live and no Forget request reaches it (FU-093). */
+export const FORGET_ME_MISSES_MESSAGES = "It doesn't yet reach anything kept about Messages to the Owner.";
 
 /** Cloudflare's Workers Logs keep request logs for up to 7 days (developers.cloudflare.com/workers/observability/logs/workers-logs/, read 2026-12-12). */
 export const REQUEST_LOG_DAYS = 7;

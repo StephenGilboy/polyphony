@@ -21,11 +21,12 @@ mod health_parity {
     use std::path::{Path, PathBuf};
 
     use counterpoint::{
-        BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CounterpointError,
-        GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers, Issuer,
-        LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnerAction, OwnerVia, ProbeAnswer,
-        ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId, ToolManifest, ToolName,
-        UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use, visible_tools_available,
+        BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CallTexts,
+        CounterpointError, GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers,
+        Issuer, LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnTools, OwnerAction,
+        OwnerVia, ProbeAnswer, ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId,
+        ToolManifest, ToolName, UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use,
+        visible_tools_available,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -365,6 +366,14 @@ mod health_parity {
                     secs(now),
                     &p,
                 );
+                // The claims a call with these texts is signed with (D-409).
+                let texts = CallTexts {
+                    arguments: r#"{"text":"hé"}"#,
+                    capabilities: Some(r#"{"a":1}"#),
+                    request_state: Some(""),
+                    input_responses: None,
+                };
+                let out = out.and_then(|allowed| allowed.claims_for(&texts));
                 let mut ctx = ctx(scopes);
                 if chat {
                     ctx.as_object_mut().unwrap().remove("subject");
@@ -373,7 +382,10 @@ mod health_parity {
                     "gate": {"locked_down": locked,
                         "snapshot": if snapshot { json!({"registry": r, "read_at": NOW}) } else { Value::Null },
                         "breakers": breakers},
-                    "policy": fields(), "out": envelope(out)})
+                    "policy": fields(),
+                    "texts": {"argsJson": texts.arguments, "metaJson": texts.capabilities,
+                        "requestState": texts.request_state, "inputResponsesJson": texts.input_responses},
+                    "out": envelope(out)})
             })
             .collect()
     }
@@ -392,7 +404,7 @@ mod health_parity {
             "arpeggio:read echo:read fugue:read",
             "echo:read",
             "fugue:write",
-            "cadence:admin",
+            "cadence:read_private",
             "",
             "Echo:read",
         ] {
@@ -408,6 +420,62 @@ mod health_parity {
             status.push(json!({"manifests": manifests, "registry": r, "scopes": scopes, "out": envelope(s)}));
         }
         (visible, status)
+    }
+
+    /// OwnTools (CAD-0008): what a caller sees, and the call check on it,
+    /// with a listed Tool, an unlisted one and a Motif's (`null`: not an own
+    /// Tool), in every state of the gate that changes the answer.
+    fn own_cases() -> (Vec<Value>, Vec<Value>) {
+        let text = manifest_json("cadence", &[("cadence.motifs", "cadence:read")]);
+        let own = OwnTools::from_json(&text).unwrap();
+        let visible = ["cadence:read echo:read", "echo:read", "", "Cadence:read"]
+            .into_iter()
+            .map(|scopes| {
+                let out = ScopeSet::parse_oauth_string(scopes)
+                    .map(|s| own.visible(&s).into_iter().cloned().collect::<Vec<_>>());
+                json!({"manifest": text, "scopes": scopes, "out": envelope(out)})
+            })
+            .collect();
+        let r = Registry::new();
+        let breakers = IsolateBreakers::default();
+        let calls = [
+            ("cadence:read", "cadence.motifs", false, Some(NOW)),
+            ("cadence:read", "cadence.motifs", false, Some(NOW - 61)),
+            ("cadence:read", "cadence.motifs", false, None),
+            ("cadence:read", "cadence.motifs", true, Some(NOW)),
+            ("echo:read", "cadence.motifs", false, Some(NOW)),
+            ("echo:read", "cadence.motifs", false, Some(NOW - 61)),
+            ("cadence:read", "cadence.disable_motif", false, Some(NOW)),
+            ("echo:read", "echo.say", true, None),
+        ]
+        .into_iter()
+        .map(|(scopes, tool, locked, read_at)| {
+            let gate = CallGate {
+                lockdown: if locked {
+                    LockdownGate::LockedDown
+                } else {
+                    LockdownGate::Open
+                },
+                snapshot: read_at.map(|at| (&r, secs(at))),
+                breakers: &breakers,
+            };
+            let parsed_ctx = CallContext::verified(
+                Issuer::try_from(ISSUER).unwrap(),
+                SubjectId::try_from(SUBJECT).unwrap(),
+                GrantId::try_from("grant-1").unwrap(),
+                ScopeSet::parse_oauth_string(scopes).unwrap(),
+                RequestId::try_from("req-1").unwrap(),
+            );
+            let name = ToolName::try_from(tool).unwrap();
+            let out = own.check_call(&gate, &parsed_ctx, &name, secs(NOW), &policy());
+            json!({"manifest": text, "ctx": ctx(scopes), "tool": tool, "now": NOW,
+                "gate": {"locked_down": locked,
+                    "snapshot": read_at.map(|at| json!({"registry": r, "read_at": at})),
+                    "breakers": breakers},
+                "policy": fields(), "out": envelope(out)})
+        })
+        .collect();
+        (visible, calls)
     }
 
     /// snapshotUse (CAD-0007): each age band, a recent failed read, a read
@@ -492,6 +560,7 @@ mod health_parity {
     fn fixtures() -> String {
         let (steps, allows) = breaker_cases();
         let (visible, status) = list_cases();
+        let (own_visible, own_calls) = own_cases();
         let v = json!({
             "fold": fold_cases(),
             "judge_probe": judge_cases(),
@@ -503,6 +572,8 @@ mod health_parity {
             "motif_status_for": status,
             "snapshot_use": snapshot_use_cases(),
             "from_snapshot": from_snapshot_cases(),
+            "own_visible": own_visible,
+            "own_check_call": own_calls,
         });
         let mut text = serde_json::to_string_pretty(&v).unwrap();
         text.push('\n');

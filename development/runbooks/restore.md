@@ -8,6 +8,7 @@ Every step that changes data is the Owner's (D-20, D-47). An agent helping finds
 | --- | --- | --- |
 | Fermata's, Fugue's and Repertoire's D1 | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion |
 | Fugue's R2 and Tonic's KV | No history: publish the text again | Nothing yet |
+| Antiphon's D1 (Messages, Marks, Vocabulary) | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion. After that, Messages and Marks can't be recovered |
 | Fermata's KV (client registrations) | No history: people reconnect, which registers their client again | The same |
 | Fermata's R2 (the safety log) | Its entries are only added, and go after 90 days | Nothing to put back: the hourly run writes again what the database still holds. Old Forget me entries are lost |
 
@@ -15,10 +16,16 @@ Every step that changes data is the Owner's (D-20, D-47). An agent helping finds
 
 The steps, and how to undo them, are in [restoring Repertoire's library](repertoire-restore.md). They are the same for the other databases: use `polyphony-fermata-production` or `polyphony-fugue-production` in place of Repertoire's name.
 
-Two things differ:
+Three things differ:
 
 - **Fermata.** Going back also undoes any Lockdown, Forget me, new authenticator and spent backup code since that time. Straight afterwards, turn Lockdown on [from the terminal](lockdown.md#from-the-terminal), which needs no code, forget again anyone who asked in between, and make new backup codes. Fermata's safety log says what happened in between, by time and SubjectId: the objects under `log/` in the bucket `polyphony-fermata-<environment>`. If the authenticator changed in between, reset it with [the bootstrap](bootstrap.md).
 - **Fugue.** Its R2 bucket stays as it is, so the search and the drafts go back while the published Posts don't.
+- **Antiphon.** Its database is `polyphony-antiphon-production`. Going back brings back Messages deleted since that time, people erased since, and Marks as they were then, so someone blocked since is no longer blocked. In this order:
+  1. End the Owner's own Grants on the Grants page. That closes the inbox to every agent.
+  2. Repeat every Forget me since that time, together with Fermata's. Until FU-093 is built no Forget me reaches Antiphon, so today there is nothing to repeat here.
+  3. Connect again, and check the Marks with `antiphon.senders`.
+
+  Messages past their date need no step: no Tool shows them, and the next daily run deletes them ([the retention run](retention.md#antiphons-daily-purge)).
 
 ## A deleted database
 

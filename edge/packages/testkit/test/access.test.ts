@@ -2,7 +2,7 @@
 // test TokenAuthority. Run by Node's own test runner.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TEST_ACCESS_AUD, accessAssertion, accessTestKey, serviceTokenClaims } from "../src/access.ts";
+import { ACCESS_CERTS_BODY, REDIRECTING_ACCESS_TEAM, TEST_ACCESS_AUD, TEST_ACCESS_TEAM, accessAssertion, accessCertsOutbound, accessCertsOutboundFor, accessTestKey, accessTestKeyText, importAccessTestKey, serviceTokenClaims } from "../src/access.ts";
 import { testAuthority, testToken } from "../src/authority.ts";
 import { TESTKIT_MARKER, assertNoTestMaterial } from "../src/claims.ts";
 
@@ -31,6 +31,25 @@ describe("the testkit's Access team key", () => {
     const a = await accessTestKey();
     const b = await accessTestKey();
     assert.notEqual(JSON.parse(a.jwksJson).keys[0].n, JSON.parse(b.jwksJson).keys[0].n);
+  });
+});
+
+describe("the testkit's key for a whole run", () => {
+  it("is the same key wherever its text is imported, and its public set holds no private member", async () => {
+    const text = await accessTestKeyText("run-key");
+    const [a, b] = [await importAccessTestKey(text), await importAccessTestKey(text)];
+    assert.equal(a.jwksJson, b.jwksJson);
+    assert.deepEqual(Object.keys(JSON.parse(a.jwksJson).keys[0]).sort(), ["alg", "e", "kid", "kty", "n", "use"]);
+    assert.equal(await accessAssertion(a, serviceTokenClaims(1_765_000_000)), await accessAssertion(b, serviceTokenClaims(1_765_000_000)));
+  });
+
+  it("is what the certs stand-in serves for the synthetic team alone; a redirecting or unknown team gets what it always got", async () => {
+    const at = (team: string) => new Request(`${team}/cdn-cgi/access/certs`);
+    const outbound = accessCertsOutboundFor("the run's certs");
+    assert.equal(await outbound(at(TEST_ACCESS_TEAM)).text(), "the run's certs");
+    assert.equal(await accessCertsOutbound(at(TEST_ACCESS_TEAM)).text(), ACCESS_CERTS_BODY);
+    assert.equal(outbound(at(REDIRECTING_ACCESS_TEAM)).status, 302);
+    assert.equal(outbound(at("https://unknown.example.test")).status, 503);
   });
 });
 

@@ -4,10 +4,12 @@ by the gate like code.
 
 Usage: python3 -I development/scripts/backlog-lint.py [--root DIR] [--write]
 
-Reads development/backlog/{stories,plans,epics}/, the two templates,
+Reads development/backlog/{stories,plans,epics}/, the names in pr-notes/,
+the two templates,
 requirements/decisions.md and decisions/, development/backlog/followups.md
 and followups/, requirements/open-questions.md and
-development/backlog/readiness.md under --root (default: this repo). Prints
+development/backlog/readiness.md under --root (default: this repo), and the
+threat model with its proofs (threat-proofs.py, PLAT-0024). Prints
 one finding per line, `path: rule: detail`, sorted. --write rewrites only
 the generated table in readiness.md, and only when there is no other
 finding. Exit 0 clean, 1 findings, 2 usage (bad argument, missing or
@@ -22,17 +24,20 @@ text and dataclasses), imperative shell (`main`).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import number_ledger
 
 STORIES = "development/backlog/stories"
 PLANS = "development/backlog/plans"
+PR_NOTES = "development/backlog/pr-notes"
 EPICS = "development/backlog/epics"
 STORY_TEMPLATE = "development/backlog/STORY-TEMPLATE.md"
 PLAN_TEMPLATE = "development/backlog/plans/TEMPLATE.md"
@@ -43,6 +48,8 @@ FOLLOWUPS = "development/backlog/followups.md"
 FOLLOWUPS_DIR = "development/backlog/followups"
 ENTRY_NAME = re.compile(r"^(D|FU)-([0-9]{4,})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 OPEN_QUESTIONS = "requirements/open-questions.md"
+THREAT_MODEL = "development/threat-model.md"
+THREAT_PROOFS = "development/threat-proofs.toml"
 
 
 @dataclass(frozen=True, order=True)
@@ -209,7 +216,11 @@ def read_frontmatter(text: str) -> Frontmatter:
         if key in fields:
             raise ReadError(n, f"duplicate key {key}")
         if raw.strip(" "):
-            fields[key] = _key_value(raw.strip(" "), n)
+            try:
+                fields[key] = _key_value(raw.strip(" "), n)
+            except ReadError as e:
+                # Only a plan has prs, and the general advice (item lines) is wrong for it.
+                raise ReadError(n, PRS_FORM) if key == "prs" else e from None
             i += 1
             continue
         items = []
@@ -755,6 +766,23 @@ def check_overlap(stories: list[Story]) -> list[Finding]:
 # -------------------------------------------------------------------- plans
 
 
+PRS_FORM = "prs must be one line with each PR once and nothing after it, such as [PR1, PR2a, PR2b] (no ranges, bare numbers or comment)"
+
+
+def _merge_rules():
+    spec = importlib.util.spec_from_file_location("merge_rules", Path(__file__).resolve().parent / "lib/merge_rules.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # importing by path must not leave __pycache__ in the repo
+    sys.modules.setdefault("merge_rules", mod)  # dataclasses look their module up by name
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# The merge script's own reader of the list: what it can't read, the lint refuses.
+plan_prs = _merge_rules().plan_prs
+
+
 def template_headings(plan_template_text: str) -> tuple[str, ...]:
     return tuple(line.rstrip() for line in plan_template_text.split("\n") if line.startswith("## "))
 
@@ -766,7 +794,9 @@ def check_plan_template(headings: tuple[str, ...]) -> list[Finding]:
     return [Finding(PLAN_TEMPLATE, "template", "no ## heading; every plan would pass the heading check")]
 
 
-def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str]) -> list[Finding]:
+def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str], started: frozenset[str], prs: list[str] | None) -> list[Finding]:
+    """`prs`: the plan's list as the merge script reads it, None when it can't. `started`: the ids that have PR notes, so their build began. Their plan
+    may predate the `prs` list (FU-793); every other plan needs one."""
     out = []
 
     def bad(detail: str) -> None:
@@ -778,8 +808,8 @@ def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: 
         out.append(Finding(rel, "file-name", "a plan is named <ID>.md"))
     f = fm.fields
     for key in f:
-        if key not in ("story", "plan_round"):
-            bad(f"{key} is not a plan field (story, plan_round)")
+        if key not in ("story", "plan_round", "prs"):
+            bad(f"{key} is not a plan field (story, plan_round, prs)")
     story = f.get("story")
     if not isinstance(story, str) or not STORY_ID.match(story):
         bad("story: must name a story id")
@@ -791,6 +821,11 @@ def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: 
     rnd = f.get("plan_round")
     if not isinstance(rnd, int) or isinstance(rnd, bool) or rnd < 1:
         bad("plan_round must be a whole number from 1")
+    if "prs" not in f:
+        if story not in started:
+            bad("prs: must list the plan's PRs in order, such as [PR1, PR2a, PR2b]; [PR1] for one PR")
+    elif prs is None:
+        bad(PRS_FORM)
     lines = {line.rstrip() for line in fm.body.split("\n")}
     for h in headings:
         if h not in lines:
@@ -903,6 +938,51 @@ def parse_files(files: list[tuple[str, bytes]], findings: list[Finding]) -> list
     return out
 
 
+def threat_proofs() -> ModuleType:
+    """threat-proofs.py, by path: `python3 -I` leaves this folder off
+    sys.path. Loaded when the lint runs, so the merge scripts, which import
+    this file for its readers, don't need it beside them."""
+    spec = importlib.util.spec_from_file_location("threat_proofs", Path(__file__).resolve().parent / "threat-proofs.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["threat_proofs"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def followup_statuses(followups: list[tuple[str, str]] | None) -> dict[str, str]:
+    """Each follow-up's status by FU-n; one that can't be read has its own
+    finding (check_entries) and no status here."""
+    out = {}
+    for _, text in followups or []:
+        try:
+            fields = read_frontmatter(text).fields
+        except ReadError:
+            continue
+        out[_str(fields.get("id"))] = _str(fields.get("status"))
+    return out
+
+
+def check_proofs(root: Path, model: str, proofs: str, followups: list[tuple[str, str]] | None) -> list[Finding]:
+    tool = threat_proofs()
+
+    def read(rel: str) -> str:
+        """A proof's file, never one reached through a link."""
+        at = root
+        for part in rel.split("/"):
+            at = at / part
+            if at.is_symlink():
+                raise tool.Problem("the path goes through a link")
+        if not at.is_file():
+            raise tool.Problem(f"the file isn't there; {tool.HOW_TO_CHANGE}")
+        try:
+            return at.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            raise tool.Problem("not UTF-8") from None
+
+    return [Finding(THREAT_PROOFS, "threat-proofs", p) for p in tool.check(model, proofs, followup_statuses(followups), read)]
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="backlog-lint.py", description="Lint the backlog and its wave table.")
     parser.add_argument("--root", help="repo root (default: this script's repo)")
@@ -914,7 +994,7 @@ def main(argv: list[str]) -> int:
         return 2
     findings: list[Finding] = []
     try:
-        texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS)}
+        texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS, THREAT_MODEL, THREAT_PROOFS)}
         story_files = markdown_files(root, STORIES, findings)
         epics = {}
         for rel, data in markdown_files(root, EPICS, findings):
@@ -947,6 +1027,8 @@ def main(argv: list[str]) -> int:
     all_decisions = joined_decisions(texts[DECISIONS], entries[DECISIONS_DIR])
     findings.extend(check_contexts_table(all_decisions))
 
+    findings.extend(check_proofs(root, texts[THREAT_MODEL], texts[THREAT_PROOFS], entries[FOLLOWUPS_DIR]))
+
     stories = []
     for rel, fm in parse_files(story_files, findings):
         findings.extend(check_story(rel, fm))
@@ -956,8 +1038,10 @@ def main(argv: list[str]) -> int:
     story_ids = frozenset(written(stories))
     findings.extend(check_release_followups(entries[FOLLOWUPS_DIR], story_ids))
     findings.extend(check_done_releases(stories, entries[FOLLOWUPS_DIR]))
+    notes = root / PR_NOTES
+    started = frozenset(p.stem for p in notes.iterdir()) if notes.is_dir() else frozenset()
     for rel, fm in parse_files(plan_files, findings):
-        findings.extend(check_plan(rel, fm, headings, story_ids))
+        findings.extend(check_plan(rel, fm, headings, story_ids, started, plan_prs(dict(plan_files)[rel].decode("utf-8"))))
 
     questions = open_question_rows(texts[OPEN_QUESTIONS])
     planned = planned_ids(epics)

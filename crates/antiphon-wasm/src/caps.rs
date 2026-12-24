@@ -93,6 +93,18 @@ const CAPS: [Cap; 61] = [
         MAX_VOCABULARY_BYTES,
         Over::Core,
     ),
+    (
+        "public_changes",
+        "previous",
+        MAX_VOCABULARY_BYTES,
+        Over::Stored,
+    ),
+    (
+        "public_changes",
+        "vocabulary",
+        MAX_VOCABULARY_BYTES,
+        Over::Core,
+    ),
     ("intake", "vocabulary", MAX_VOCABULARY_BYTES, Over::Core),
     ("intake", "partial", MAX_MESSAGE_BYTES, Over::Core),
     (
@@ -147,13 +159,6 @@ const CAPS: [Cap; 61] = [
         Over::Stored,
     ),
     ("my_message", "caller", SENDER_BYTES, Over::Sender),
-    (
-        "retention",
-        "stored",
-        MAX_STORED_MESSAGE_BYTES,
-        Over::Stored,
-    ),
-    ("retention", "triage", MAX_STORED_TRIAGE_BYTES, Over::Stored),
     (
         "triage_schema",
         "vocabulary",

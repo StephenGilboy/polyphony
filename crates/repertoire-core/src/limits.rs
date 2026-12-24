@@ -55,6 +55,16 @@ pub const MAX_USED_THEMES: usize = 512;
 /// The most close Themes, and the most other Proposals, named beside one new
 /// Theme (D-401).
 pub const MAX_CLOSE_THEMES: usize = 3;
+/// The most Source labels in use one call takes (D-450), as
+/// [`MAX_USED_THEMES`]. Past it a rarely used label reads as new.
+pub const MAX_USED_LABELS: usize = 512;
+/// The most close labels, and the most other Proposals, named beside a new
+/// Source label (D-450).
+pub const MAX_CLOSE_LABELS: usize = 3;
+/// The longest title of a form's field, Counterpoint's own cap (CTR-0010).
+pub const MAX_FORM_TITLE_CHARS: usize = 80;
+/// The longest description of a form's field, Counterpoint's own cap.
+pub const MAX_FORM_DESCRIPTION_CHARS: usize = 300;
 /// Source labels in config.
 pub const MAX_SOURCE_LABELS: usize = 32;
 /// One Source label.

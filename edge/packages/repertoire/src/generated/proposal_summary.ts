@@ -43,6 +43,10 @@ export interface ProposalSummary {
    */
   likely_duplicates: LessonId[];
   /**
+   * What its Source label is close to, when it is new.
+   */
+  new_source_label?: NewLabelSummary | null;
+  /**
    * Its Themes that are not known, each by its place only.
    */
   new_themes: NewThemeSummary[];
@@ -59,14 +63,33 @@ export interface ProposalSummary {
    */
   security_change: boolean;
   /**
-   * Its Source label, as checked when proposed.
+   * Its Source label, when known: on a published Lesson, or in the
+   * config. A new one's words are the proposer's, so they are never here.
    */
-  source_label: string;
+  source_label?: Line60 | null;
   /**
    * Its known Themes: on a published Lesson, or in the config. A new
    * one's own words are the proposer's, so they are never here (D-401).
    */
   themes: Theme[];
+}
+/**
+ * A new Source label on a Proposal, without its words (D-450).
+ */
+export interface NewLabelSummary {
+  /**
+   * Up to three of the Proposals beside it with the same new label or a
+   * close new one, best first, by reference only.
+   */
+  also_new_on: ProposalRef[];
+  /**
+   * How many more of them do.
+   */
+  also_new_on_more: number;
+  /**
+   * Up to three known labels close to it, best first.
+   */
+  close_to: Line60[];
 }
 /**
  * A new Theme on a Proposal, without its words: where it is, and what it is

@@ -27,6 +27,7 @@ mod health;
 mod lifetime;
 mod lockdown;
 mod manifest;
+mod own_tools;
 mod owner_backup;
 mod owner_totp;
 mod panels;
@@ -39,7 +40,7 @@ pub use calls::{
     Bound, CallContextWire, ChatCallContextWire, last_used_due, last_used_interval_secs,
     motif_for_binding,
 };
-pub use claims::{Keys, assemble, signing_input, split};
+pub use claims::{Keys, assemble, call_digest, claims_for, signing_input, split};
 pub use elicitation::{
     check_answers, check_input_required, form_elicitation_declared, mcp_input_required, read_retry,
 };
@@ -55,6 +56,7 @@ pub use lockdown::{
     grant_alive, lockdown_allows, lockdown_mark, lockdown_state, may_grant, switch_lockdown,
 };
 pub use manifest::{Manifest, visible_tools};
+pub use own_tools::{own_tools, own_tools_check_call, own_tools_visible};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
@@ -64,9 +66,9 @@ pub use panels::{
     check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page, plan_page_source,
 };
 pub use policy::{
-    chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
-    is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,
-    subject_id_from_digest, subject_kind,
+    can_publish, chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes,
+    grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email, owner_agent_scopes,
+    owner_subject, public_scopes, split_scope_request, subject_id_from_digest, subject_kind,
 };
 pub use retention::{
     forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,
@@ -104,11 +106,12 @@ struct Limits {
     max_probe_timeout_ms: u32,
     max_input_required_bytes: usize,
     max_retry_bytes: usize,
+    max_call_text_bytes: usize,
 }
 
 /// Counterpoint's byte limits, Contract version, the Owner code limit, a
 /// Pending owner grant's lifetime, a backup set's shape, the Health
-/// policy's longest probe timeout and an input-required result's and a retry's byte caps, so TypeScript refuses
+/// policy's longest probe timeout and the byte caps of an input-required result, a retry and a call's texts, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -131,5 +134,6 @@ pub fn limits() -> String {
         max_probe_timeout_ms: counterpoint::MAX_PROBE_TIMEOUT_MS,
         max_input_required_bytes: counterpoint::MAX_INPUT_REQUIRED_BYTES,
         max_retry_bytes: counterpoint::MAX_RETRY_BYTES,
+        max_call_text_bytes: counterpoint::MAX_CALL_TEXT_BYTES,
     })
 }

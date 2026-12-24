@@ -3,7 +3,8 @@
 //! read Tools show of it.
 
 use antiphon_core::{
-    InEffect, InboxEntry, Mark, OwnerView, Standing, StoredCorrection, StoredMessage, StoredTriage,
+    CategoryForm, InEffect, InboxEntry, Mark, OwnerView, PublicChange, Standing, StoredCorrection,
+    StoredMessage, StoredTriage,
 };
 use counterpoint::SubjectId;
 use schemars::JsonSchema;
@@ -133,4 +134,34 @@ pub(crate) fn marked_sender(stored_text: &str) -> Result<SubjectId, BindingError
     antiphon_core::marked_sender(&stored(stored_text)?)
         .cloned()
         .ok_or(BindingError::ChatSender)
+}
+
+/// What `public_changes` answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct PublicChanges {
+    /// Every Category's form revision, to find an old Message's labels by.
+    pub forms: Vec<CategoryForm>,
+    /// Everything a visitor sees that changed, old and new (D-446).
+    pub published: Vec<PublicChange>,
+}
+
+pub(crate) fn public_changes(
+    previous: Option<&str>,
+    v: &str,
+) -> Result<PublicChanges, BindingError> {
+    fit(
+        "public_changes",
+        &[
+            ("previous", previous.unwrap_or_default()),
+            ("vocabulary", v),
+        ],
+    )?;
+    let next = vocabulary(v)?;
+    let previous = previous
+        .map(|p| antiphon_core::check_vocabulary(p).map_err(|_| stored_invalid("previous")))
+        .transpose()?;
+    Ok(PublicChanges {
+        forms: antiphon_core::category_forms(&next),
+        published: antiphon_core::public_changes(previous.as_ref(), &next),
+    })
 }

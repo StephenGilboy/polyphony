@@ -223,13 +223,13 @@ function referenceBytes(reference: string): Uint8Array {
 }
 
 describe("security: senders", () => {
-  it("given a Blocked sender, answers the same acknowledgement shape as anyone else's, and stores the Message", async () => {
-    await DB.prepare("INSERT INTO senders (subject, standing) VALUES (?, 'blocked')").bind(OTHER).run();
+  it("given a Blocked sender, answers the same acknowledgement shape as anyone else's, and stores no Message (D-444)", async () => {
+    await DB.prepare("INSERT INTO senders (subject, mark, reference, marked_minute) VALUES (?, 'blocked', 'AN-0', 0)").bind(OTHER).run();
     const e = envWith();
     const blocked = body<Ack>(await direct(e, "antiphon.send", message(), { subject: OTHER }));
     const anyone = body<Ack>(await direct(e, "antiphon.send", message(), { subject: THIRD }));
     expect({ ...blocked, reference: "" }).toEqual({ ...anyone, reference: "" });
-    expect(await rows()).toHaveLength(2);
+    expect((await rows()).map((r) => r.sender_key)).toEqual([THIRD]);
   });
 
   it("given the chat Subject, refuses the send before any limit is counted", async () => {

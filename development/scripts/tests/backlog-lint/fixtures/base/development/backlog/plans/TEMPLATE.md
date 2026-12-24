@@ -1,6 +1,7 @@
 ---
 story: <ID>
 plan_round: 1
+prs: [PR1, PR2]
 ---
 
 # Plan for <ID>: <title>

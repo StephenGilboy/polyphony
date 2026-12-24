@@ -71,6 +71,7 @@ mod helpers {
         ScopeClaims::new(ClaimsFields {
             issuer: issuer(issuer_url),
             audience: motif(audience),
+            call: None,
             subject: Subject::Verified(SubjectId::try_from(SUBJECT).unwrap()),
             grant: GrantId::try_from(GRANT).unwrap(),
             scopes: scopes(scope_items),
@@ -596,7 +597,7 @@ mod acceptance {
     fn given_verified_claims_allowing_the_tools_scope_when_authorized_then_ok() {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
         assert_eq!(
-            authorize_call(&tool("echo.say", "echo:read"), &verified),
+            authorize_call(&tool("echo.say", "echo:read"), &verified, None),
             Ok(())
         );
     }
@@ -614,7 +615,7 @@ mod acceptance {
         )
         .unwrap();
         assert_eq!(
-            authorize_call(&tool("fugue.reply", "fugue:respond"), &verified),
+            authorize_call(&tool("fugue.reply", "fugue:respond"), &verified, None),
             Err(CounterpointError::ScopeNotGranted(scope("fugue:respond")))
         );
     }
@@ -628,7 +629,7 @@ mod acceptance {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
         for required in ["echo:write", "echo:read_all", "echo:rea"] {
             assert_eq!(
-                authorize_call(&tool("echo.say", required), &verified),
+                authorize_call(&tool("echo.say", required), &verified, None),
                 Err(CounterpointError::UnknownTool(
                     counterpoint::ToolName::try_from("echo.say").unwrap()
                 )),
@@ -648,7 +649,7 @@ mod acceptance {
             ("fugue.inbox", "fugue:read_private"),
         ] {
             assert_eq!(
-                authorize_call(&tool(name, required), &verified),
+                authorize_call(&tool(name, required), &verified, None),
                 Err(CounterpointError::UnknownTool(
                     counterpoint::ToolName::try_from(name).unwrap()
                 )),
@@ -664,6 +665,7 @@ mod acceptance {
         let chat = ScopeClaims::new(ClaimsFields {
             issuer: issuer(ISSUER),
             audience: motif("echo"),
+            call: None,
             subject: Subject::chat(),
             grant: GrantId::try_from(GRANT).unwrap(),
             scopes: scopes(&["echo:read"]),
@@ -721,7 +723,7 @@ mod acceptance {
      {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
         assert_eq!(
-            authorize_call(&tool("tonic.read", "tonic:read"), &verified),
+            authorize_call(&tool("tonic.read", "tonic:read"), &verified, None),
             Err(CounterpointError::WrongAudience {
                 expected: motif("tonic"),
                 got: motif("echo"),
@@ -1597,6 +1599,7 @@ mod properties {
                 ScopeClaims::new(ClaimsFields {
                     issuer: Issuer::try_from(iss.as_str()).unwrap(),
                     audience,
+                    call: None,
                     subject: Subject::Verified(SubjectId::try_from(sub.as_str()).unwrap()),
                     grant: GrantId::try_from(grant.as_str()).unwrap(),
                     scopes: set,

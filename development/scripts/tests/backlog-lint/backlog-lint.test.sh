@@ -592,6 +592,27 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
     b="$(backlog planround)"
     replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: one"
     expect_finding "$b" "^$PLANS/TST-0001\.md: plan: .*plan_round"
+    given "a plan whose build hasn't started and that doesn't list its PRs, or lists them in a way the merge script can't read"
+    b="$(backlog planprs)"
+    local list
+    for list in "" "prs: PR2" "prs: [PR1to3]" "prs: []" "prs: [PR1, PR1]" "prs: [PR-1]" "prs: [PR1, PR2,]" \
+        "prs: [PR1] # one PR" "prs:"$'\n'"  - PR1"$'\n'"  - PR2" "prs: 1"; do
+        sed -i '/^prs:/d; /^  - PR/d' "$b/$PLANS/TST-0001.md"
+        [[ -z "$list" ]] || replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
+$list"
+        expect_finding "$b" "^$PLANS/TST-0001\.md: (plan|frontmatter): (line [0-9]+: )?prs"
+    done
+    given "bare numbers"
+    then_ "it fails, and the finding shows the form the merge script reads"
+    sed -i '/^prs:/d; /^  - PR/d' "$b/$PLANS/TST-0001.md"
+    replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
+prs: [1, 2]"
+    expect_finding "$b" "^$PLANS/TST-0001\.md: frontmatter: .*such as \[PR1, PR2a, PR2b\]"
+    given "a plan with no list whose story has PR notes: it was approved before the list existed"
+    sed -i '/^prs:/d' "$b/$PLANS/TST-0001.md"
+    mkdir -p "$b/development/backlog/pr-notes"
+    printf '# PR notes\n' >"$b/development/backlog/pr-notes/TST-0001.md"
+    expect_clean "$b"
     given "a plan template with no ## heading"
     then_ "it fails naming the template: plans would be checked against nothing"
     b="$(backlog plantemplate)"
@@ -904,6 +925,13 @@ given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage() {
     grep -q 'requirements/decisions.md' <<<"$out" || { show "$out"; fail "the usage error doesn't name the file"; }
 }
 
+given_the_threat_models_proofs_when_the_lint_runs_then_every_boundary_names_proofs_that_are_there() {
+    given "a threat model and its proofs, one thing changed at a time (proof_cases.py prints each)"
+    when "the lint runs"
+    then_ "a missing boundary, a proof that is gone, skipped or the wrong kind of file, and a closed follow-up each fail it"
+    python3 -I "$(dirname "$FIX")/proof_cases.py" || fail "see the cases above"
+}
+
 given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale() {
     local ws out
     given "the repo's own backlog, decisions and readiness.md"
@@ -952,6 +980,7 @@ scenarios=(
     given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared
     given_pairs_of_globs_when_the_overlap_check_compares_them_then_it_finds_every_shared_path
     given_the_backlog_when_writing_the_table_then_readiness_shows_each_story_and_what_must_merge_first
+    given_the_threat_models_proofs_when_the_lint_runs_then_every_boundary_names_proofs_that_are_there
     given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_parked_or_withdrawn
     given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinished_stories_are_named
     given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage

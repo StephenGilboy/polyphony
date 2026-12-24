@@ -7,7 +7,7 @@
 import { GrantType, OAuthError, type TokenExchangeCallbackOptions, type TokenExchangeCallbackResult } from "@cloudflare/workers-oauth-provider";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { checkLiveScopes } from "@polyphony/counterpoint";
-import { codeExchange, readTokenProps, refresh } from "../../domain/oauth/index.ts";
+import { codeExchange, readTokenProps, refresh, tokenScopes } from "../../domain/oauth/index.ts";
 import { grantStandingAnswer } from "../../domain/oauth/standing.ts";
 import { type D1Database, appendAudit, grantStanding, grantedEntry, recordGranted } from "../storage/index.ts";
 import type { Fermata } from "../startup.ts";
@@ -33,6 +33,12 @@ export function callbackFor(f: Fermata, beforeRotation: BeforeRotation): (o: Opt
   };
 }
 
+/** The callback's accessTokenScope for an Agent Grant, which always answers with all of its Scopes (D-449); nothing for any other Grant. */
+function wholeGrant(grantScopes: string): { accessTokenScope?: string[] } {
+  const scopes = tokenScopes(grantScopes);
+  return scopes === null ? {} : { accessTokenScope: [...scopes] };
+}
+
 async function exchange(f: Fermata, db: D1Database, o: Options): Promise<TokenExchangeCallbackResult> {
   const now = nowSeconds();
   const made = codeExchange(o.props, o.grantId, now, f.lifetimes);
@@ -54,7 +60,7 @@ async function exchange(f: Fermata, db: D1Database, o: Options): Promise<TokenEx
     logFermata(f.log, "grant_record_failed");
     throw unavailable("grant_record_failed");
   }
-  return { accessTokenTTL: made.value.accessTokenTTL, refreshTokenTTL: made.value.refreshTokenTTL, newProps: p, accessTokenProps: p };
+  return { accessTokenTTL: made.value.accessTokenTTL, refreshTokenTTL: made.value.refreshTokenTTL, newProps: p, accessTokenProps: p, ...wholeGrant(p.scopes) };
 }
 
 async function refreshed(f: Fermata, db: D1Database, o: Options, beforeRotation: BeforeRotation): Promise<TokenExchangeCallbackResult> {
@@ -89,5 +95,5 @@ async function refreshed(f: Fermata, db: D1Database, o: Options, beforeRotation:
     logFermata(f.log, "refresh_record_failed");
     throw unavailable("refresh_record_failed");
   }
-  return { accessTokenTTL: rule.accessTokenTTL };
+  return { accessTokenTTL: rule.accessTokenTTL, ...wholeGrant(p.scopes) };
 }

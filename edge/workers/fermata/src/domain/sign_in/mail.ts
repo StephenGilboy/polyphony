@@ -4,6 +4,7 @@
 // answer, so nothing here touches the network. A problem names the setting,
 // never its value.
 import { normaliseEmail } from "@polyphony/counterpoint";
+import type { Served } from "../config.ts";
 import { lifetimeInWords } from "../pages/pages.ts";
 
 export type MailConfig = {
@@ -16,6 +17,9 @@ export type MailConfigRead = { readonly ok: true; readonly value: MailConfig } |
 
 /** The message the binding sends (developers.cloudflare.com/email-service/api/send-emails/workers-api/). */
 export type SignInMail = { readonly to: string; readonly from: string; readonly subject: string; readonly text: string };
+
+/** The site and which copy of it wrote: a mail from staging must not read as one from production (FU-979). */
+export const siteIn = (siteName: string, environment: Served): string => `${siteName} (${environment})`;
 
 const ADDRESS = /^[^\s@]{1,64}@[^\s@]{1,253}$/;
 

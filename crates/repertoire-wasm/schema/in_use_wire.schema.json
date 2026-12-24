@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InUseWire",
+  "description": "What published Lessons use, as the Worker read it from D1 (D-401, D-450):\ntheir Themes and their Source labels, most used first.",
+  "type": "object",
+  "properties": {
+    "labels": {
+      "description": "The Source labels, at most `MAX_USED_LABELS`.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "themes": {
+      "description": "The Themes, at most `MAX_USED_THEMES`.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "themes",
+    "labels"
+  ]
+}

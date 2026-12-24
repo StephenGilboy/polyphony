@@ -71,6 +71,10 @@
 // The safety log (OPS-0005, D-398): R2 `SAFETY_LOG` holds what a restore of
 // an older copy must not undo, outside D1. The bucket deletes an entry after
 // 90 days (infra/roots).
+//
+// Access (FER-0014, D-46): staging sits behind Cloudflare Access, so Fermata
+// checks the assertion Access adds to every request, with the team and
+// audience the deploy fills from staging's state. Production has no Access.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -122,7 +126,9 @@
         "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}",
         "SITE_NAME": "{{site-name}}",
         "PRIVACY_HREF": "{{privacy-href}}",
-        "LIVE_COMPONENTS": "{{live-components}}"
+        "LIVE_COMPONENTS": "{{live-components}}",
+        "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
+        "ACCESS_AUD": "{{access-aud}}"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],

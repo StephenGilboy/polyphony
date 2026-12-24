@@ -24,7 +24,7 @@ import searchFixture from "../../../../packages/tonic/test/fixtures/search-profi
 import fixture from "../../../../packages/tonic/test/fixtures/synthetic-profile.json" with { type: "json" };
 import { type Env, handleCall } from "../../src/shell/motif.ts";
 import type { StoreHooks } from "../../src/shell/profile-store.ts";
-import { type MotifRpc, binding, claimsNow, logsOf, sign } from "../helpers.ts";
+import { type MotifRpc, binding, claimsNow, logsOf, received, sign } from "../helpers.ts";
 import { PUBLISH_KEY, jwks } from "./config.ts";
 
 /** The test KV, as tests may use it (the Worker itself only reads). */
@@ -89,7 +89,7 @@ export function envWith(over: Over = {}): Env {
 /** Tonic with a chosen env and store hooks, called as the binding calls it. */
 export function tonicWith(over: Over = {}, hooks: StoreHooks = {}): { call(s: unknown, t: unknown, a: unknown): Promise<string> } {
   const e = envWith(over);
-  return { call: (s, t, a) => handleCall(e, s, t, a, hooks) };
+  return { call: (s, t, a) => handleCall(e, s, received(t, a), hooks) };
 }
 
 export type ToolResult = { kind: "ok"; content: { type: string; text: string }[] } | { kind: "err"; code: string; message: string };

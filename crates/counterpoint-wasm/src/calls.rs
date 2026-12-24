@@ -3,7 +3,7 @@
 //! spec, so the shell can't hand in a spec routing didn't return (FU-140).
 
 use counterpoint::{
-    BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId, ScopeClaims,
+    AllowedCall, BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId,
     ScopeSet, SubjectId, ToolManifest, ToolName, ToolSpec,
 };
 use schemars::JsonSchema;
@@ -166,13 +166,13 @@ impl Bound {
         }))
     }
 
-    /// The Scope claims to sign for calling `tool` with the call context
-    /// `ctx_json` at `now`.
+    /// The allowed call for calling `tool` with the call context `ctx_json`
+    /// at `now`; [`claims_for`](crate::claims::claims_for) finishes it.
     pub fn claims_for_call(&self, ctx_json: &str, tool: &str, now: f64) -> String {
         answer(self.claims(ctx_json, tool, now))
     }
 
-    /// The Scope claims to sign for calling `tool` from the public chat,
+    /// The allowed call for calling `tool` from the public chat,
     /// with the chat call context `ctx_json` at `now`: the Subject is the
     /// chat Subject, and Scopes it may not hold are refused first.
     pub fn chat_claims_for_call(&self, ctx_json: &str, tool: &str, now: f64) -> String {
@@ -198,7 +198,7 @@ impl Bound {
         ctx_json: &str,
         tool: &str,
         now: f64,
-    ) -> Result<ScopeClaims, CounterpointError> {
+    ) -> Result<AllowedCall, CounterpointError> {
         let tool = ToolName::try_from(tool)?;
         let now = unix_seconds(now)?;
         let ctx = CallContextWire::parse(ctx_json)?;
@@ -210,7 +210,7 @@ impl Bound {
         ctx_json: &str,
         tool: &str,
         now: f64,
-    ) -> Result<ScopeClaims, CounterpointError> {
+    ) -> Result<AllowedCall, CounterpointError> {
         let tool = ToolName::try_from(tool)?;
         let now = unix_seconds(now)?;
         let ctx = ChatCallContextWire::parse(ctx_json)?;

@@ -10,7 +10,7 @@ import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { fermataApp } from "../../src/shell/oauth/app.ts";
 import { TokenAuthority } from "../../src/shell/oauth/authority.ts";
 import { type Env, oauthOf } from "../fixtures/config.ts";
-import { envWith } from "../helpers.ts";
+import { accessRunKey, arriving, envWith } from "../helpers.ts";
 import { db, rows } from "../storage/fixtures.ts";
 import { afterEach, beforeEach, vi } from "vitest";
 
@@ -85,15 +85,16 @@ export function recordingMail(failWith?: { code?: string; message?: string }) {
 }
 
 /** A Fermata to talk to: its env, the app with a test sign-in for `email`, a client, and the TokenAuthority. */
-export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0]; grants?: Parameters<typeof fermataApp>[1] } = {}) {
+export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0]; grants?: Parameters<typeof fermataApp>[2]; fetchCerts?: Parameters<typeof fermataApp>[1] } = {}) {
   const which = opts.env ?? "staging";
   const mail = recordingMail();
   const env = envWith({ SIGN_IN_MAIL: mail, ...opts.over });
   const signIn: Parameters<typeof fermataApp>[0] & { readonly calls?: { readonly label: string }[] } = opts.signIn ?? testSignIn(opts.email ?? VISITOR_EMAIL);
-  const app = fermataApp(signIn, opts.grants);
+  // The run's own certs, not the real fetch: some tests replace the global fetch. Tests of the default Worker cover the real one.
+  const app = fermataApp(signIn, opts.fetchCerts ?? (async () => (await accessRunKey()).jwksJson), opts.grants);
   const send = async (request: Request): Promise<Response> => {
     const ctx = createExecutionContext();
-    const r = await app.fetch(request, env, ctx);
+    const r = await app.fetch(await arriving(request), env, ctx);
     await waitOnExecutionContext(ctx);
     return r;
   };

@@ -5,7 +5,7 @@
 // kept out of the Subject. No code, secret or SubjectId is ever an input.
 import type { Served } from "../config.ts";
 import { dateInWords, isoUtc } from "../pages/grants.ts";
-import { type SignInMail, address, hasControl } from "../sign_in/mail.ts";
+import { type SignInMail, address, hasControl, siteIn } from "../sign_in/mail.ts";
 
 /**
  * held: a Pending owner grant waits; denied: the code that entered the
@@ -79,9 +79,6 @@ export function countryOf(cf: unknown): string | null {
   return typeof c === "string" && /^[A-Z][A-Z0-9]$/.test(c) ? c : null;
 }
 
-/** The site and which copy of it wrote: a mail from staging must not read as one from production (FU-979). */
-const siteIn = (siteName: string, environment: Served): string => `${siteName} (${environment})`;
-
 const THIS_COMPUTER = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
 
 /** What the app is and asked for, as the held alert and a digest entry show it: one indented line each. */
@@ -124,14 +121,16 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   const kind = m.facts.kind;
   if (kind === "locked") return null;
   if (!address(m.to) || !address(m.from) || [m.siteName, m.facts.client, m.facts.host, m.facts.scopes, m.facts.browser].some(hasControl)) return null;
-  if (kind === "backup_used" || kind === "backup_spent_reuse") return backupMail(m.to, m.from, m.siteName, m.facts, kind);
-  if (kind === "backup_set_made") return setMadeMail(m.to, m.from, m.siteName, m.facts);
-  if (kind === "totp_enrolled") return enrolledMail(m.to, m.from, m.siteName, m.facts);
+  if (kind === "held" && m.facts.place !== "grants") return heldMail(m.to, m.from, m.siteName, m.environment, m.facts);
+  const site = siteIn(m.siteName, m.environment);
+  if (kind === "backup_used" || kind === "backup_spent_reuse") return backupMail(m.to, m.from, m.siteName, m.environment, m.facts, kind);
+  if (kind === "backup_set_made") return setMadeMail(m.to, m.from, site, m.facts);
+  if (kind === "totp_enrolled") return enrolledMail(m.to, m.from, site, m.facts);
   if (m.facts.place === "grants") {
     // Only a lockout entry comes from the Grants page: it holds nothing for an app.
     if (kind !== "denied") return null;
     const text = [
-      `Too many wrong codes were entered on your connections page on ${m.siteName}, to see everyone's connections, so every Owner code is locked for the next hour.`,
+      `Too many wrong codes were entered on your connections page on ${site}, to see everyone's connections, so every Owner code is locked for the next hour.`,
       "",
       `When: ${isoUtc(m.facts.at)}`,
       `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
@@ -139,11 +138,10 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
       GRANTS_CLOSING,
       "",
     ].join("\n");
-    return Object.freeze({ to: m.to, from: m.from, subject: `Wrong codes on your connections page on ${m.siteName}`, text });
+    return Object.freeze({ to: m.to, from: m.from, subject: `Wrong codes on your connections page on ${site}`, text });
   }
-  if (kind === "held") return heldMail(m.to, m.from, m.siteName, m.environment, m.facts);
   const text = [
-    `Too many wrong codes were entered for an Owner sign-in on ${m.siteName}, so it was denied and every Owner release is locked for the next hour.`,
+    `Too many wrong codes were entered for an Owner sign-in on ${site}, so it was denied and every Owner release is locked for the next hour.`,
     "",
     `The app calls itself "${m.facts.client}" (its own words, not checked).`,
     `It returns to: ${m.facts.host}`,
@@ -154,7 +152,7 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
     "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
     "",
   ].join("\n");
-  return Object.freeze({ to: m.to, from: m.from, subject: `An Owner sign-in on ${m.siteName} was denied after wrong codes`, text });
+  return Object.freeze({ to: m.to, from: m.from, subject: `An Owner sign-in on ${site} was denied after wrong codes`, text });
 }
 
 /** How many codes the live set has left, in words. */
@@ -172,13 +170,14 @@ const BACKUP_CLOSINGS: Record<"backup_used" | "backup_spent_reuse", string> = {
 };
 
 /** Where a new backup set is made (FER-0012 PR 3), in words and a path: Owner alerts carry no link. */
-function newSetWhere(siteName: string): string {
-  return `To make a new set, sign in to your connections page on ${siteName} (/oauth/grants), then use "Make new backup codes" under Backup codes. A new set replaces every old code, used or not.`;
+function newSetWhere(siteName: string, environment: Served): string {
+  return `To make a new set, sign in to your connections page on ${siteName} (${environment}, /oauth/grants), then use "Make new backup codes" under Backup codes. A new set replaces every old code, used or not.`;
 }
 
 /** A backup code used or reused (FER-0008, D-36): always mailed at once, never naming the code. */
-function backupMail(to: string, from: string, siteName: string, f: AlertFacts, kind: "backup_used" | "backup_spent_reuse"): SignInMail {
-  const where = f.place === "grants" ? `on your connections page on ${siteName}` : `for an Owner sign-in on ${siteName}`;
+function backupMail(to: string, from: string, siteName: string, environment: Served, f: AlertFacts, kind: "backup_used" | "backup_spent_reuse"): SignInMail {
+  const site = siteIn(siteName, environment);
+  const where = f.place === "grants" ? `on your connections page on ${site}` : `for an Owner sign-in on ${site}`;
   const opening = kind === "backup_used" ? `One of your backup codes was just used ${where}.` : `A backup code that was already used was entered again ${where}.`;
   const app =
     f.place === "grants" ? [] : [`The app calls itself "${f.client}" (its own words, not checked).`, `It returns to: ${f.host}`, `It asked for: ${f.scopes}`];
@@ -191,17 +190,17 @@ function backupMail(to: string, from: string, siteName: string, f: AlertFacts, k
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
     BACKUP_CLOSINGS[kind],
-    ...(kind === "backup_used" ? ["", newSetWhere(siteName)] : []),
+    ...(kind === "backup_used" ? ["", newSetWhere(siteName, environment)] : []),
     "",
   ].join("\n");
-  const subject = kind === "backup_used" ? `A backup code was used on ${siteName}` : `A used backup code was entered on ${siteName}`;
+  const subject = kind === "backup_used" ? `A backup code was used on ${site}` : `A used backup code was entered on ${site}`;
   return Object.freeze({ to, from, subject, text });
 }
 
 /** A new backup set was made (FER-0008 PR 4): always mailed at once, with no code. */
-function setMadeMail(to: string, from: string, siteName: string, f: AlertFacts): SignInMail {
+function setMadeMail(to: string, from: string, site: string, f: AlertFacts): SignInMail {
   const text = [
-    `A new set of backup codes was just made on your connections page on ${siteName}. The old ones no longer work.`,
+    `A new set of backup codes was just made on your connections page on ${site}. The old ones no longer work.`,
     "",
     `When: ${isoUtc(f.at)}`,
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
@@ -209,22 +208,25 @@ function setMadeMail(to: string, from: string, siteName: string, f: AlertFacts):
     "If this was you, keep the new codes offline. If it wasn't, someone can read your email and had one of your codes: make a new set yourself at once, which stops theirs working.",
     "",
   ].join("\n");
-  return Object.freeze({ to, from, subject: `New backup codes were made on ${siteName}`, text });
+  return Object.freeze({ to, from, subject: `New backup codes were made on ${site}`, text });
 }
 
+/** When a new authenticator replaced the backup codes too: whoever set it up saw the new ones, and the reset leaves them working (FU-980). */
+const REPLACED_ADVICE = "Then make a new set of backup codes there at once, because they have seen the new ones.";
+
 /** A new authenticator was set up (FER-0012, D-374): always mailed at once, with no secret or code. */
-function enrolledMail(to: string, from: string, siteName: string, f: AlertFacts): SignInMail {
+function enrolledMail(to: string, from: string, site: string, f: AlertFacts): SignInMail {
   const text = [
-    `A new authenticator was just set up on your connections page on ${siteName}. Codes from the old one no longer work. Every other browser signed in to your connections page was signed out.`,
+    `A new authenticator was just set up on your connections page on ${site}. Codes from the old one no longer work. Every other browser signed in to your connections page was signed out.`,
     ...(f.backupReplaced === true ? ["It was started with a backup code, so a new set of backup codes was made too. The old backup codes no longer work."] : []),
     "",
     `When: ${isoUtc(f.at)}`,
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
-    "If this was you, nothing else is needed. If it wasn't, someone can read your email and had one of your codes: run the setup script's authenticator reset, which outranks this one, then press Lockdown on your connections page.",
+    `If this was you, nothing else is needed. If it wasn't, someone can read your email and had one of your codes: run the setup script's authenticator reset, which outranks this one, then press Lockdown on your connections page.${f.backupReplaced === true ? ` ${REPLACED_ADVICE}` : ""}`,
     "",
   ].join("\n");
-  return Object.freeze({ to, from, subject: `A new authenticator was set up on ${siteName}`, text });
+  return Object.freeze({ to, from, subject: `A new authenticator was set up on ${site}`, text });
 }
 
 const GRANTS_CLOSING = "If this wasn't you, someone can read your email and is guessing codes. Nothing was shown and existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.";
@@ -313,8 +315,13 @@ function digestEnding(entries: readonly DigestLine[], hidden: boolean, environme
   }
   const kinds = entries.map((l) => l.kind);
   // The authenticator reset comes first: until it is done, the Owner may have no working code to make a backup set with.
-  const ordered = [...kinds.filter((k) => k === "totp_enrolled"), ...kinds.filter((k) => k !== "totp_enrolled")];
-  const more = [...new Set(ordered.map((k) => NOT_YOU[k]).filter((t) => t !== null))];
+  const enrolled = entries.filter((l) => l.kind === "totp_enrolled");
+  const advice = [
+    ...enrolled.map((l) => NOT_YOU[l.kind]),
+    ...(enrolled.some((l) => l.backupReplaced === true) ? [REPLACED_ADVICE] : []),
+    ...kinds.filter((k) => k !== "totp_enrolled").map((k) => NOT_YOU[k]),
+  ];
+  const more = [...new Set(advice.filter((t) => t !== null))];
   const access = kinds.some((k) => RIGHT_CODE_KINDS.includes(k))
     ? "A right code was used, so access may have been given."
     : "None of the steps listed here gives access on its own. That needs a right code from your authenticator or an unused backup code.";

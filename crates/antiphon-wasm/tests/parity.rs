@@ -29,9 +29,10 @@ mod parity {
 
     use antiphon_wasm::{
         accept_confirmed, accept_message, acknowledgement, check_notify_config,
-        check_policy_config, check_vocabulary, confirm_request, correct, flood_step, in_effect,
-        inbox_entry, intake, limits, marked_sender, my_message, notify, oversized, owner_email,
-        owner_view, public_categories, retention, standing, triage, triage_schema,
+        check_policy_config, check_vocabulary, confirm_request, correct, deletion_day, flood_step,
+        in_effect, inbox_entry, intake, limits, marked_sender, my_message, notify, oversized,
+        owner_email, owner_view, public_categories, public_changes, retention_cutoffs, standing,
+        triage, triage_schema,
     };
     use serde_json::{Value, json};
 
@@ -141,7 +142,6 @@ mod parity {
         let triaged =
             |o: &str, f: &str| field(&triage(VOCABULARY, &stored, o, f, POLICY), "stored_triage");
         let high = triaged(&output("high", false), &facts(Some("known")));
-        let spam = triaged(&output("low", true), &facts(Some("known")));
         let not_run = triaged(r#"{"not_run":true}"#, &facts(Some("known")));
         let mut edited: Value = serde_json::from_str(&high).unwrap();
         edited["decision"]["priority"] = json!("urgent");
@@ -508,43 +508,21 @@ mod parity {
                 "owner_email",
                 vec![vocab(), t(&other_stored), t(high.clone()), t(REFERENCE)],
             ),
+            ("retention_cutoffs", "retention_cutoffs", vec![n(TODAY)]),
             (
-                "retention spam",
-                "retention",
-                vec![
-                    t(stored.clone()),
-                    t(spam),
-                    n(TODAY - 40),
-                    n(Value::Null),
-                    n(TODAY),
-                ],
+                "retention_cutoffs not a day",
+                "retention_cutoffs",
+                vec![n(1.5)],
             ),
             (
-                "retention handled",
-                "retention",
-                vec![
-                    t(stored.clone()),
-                    t(&high),
-                    n(TODAY - 40),
-                    n(TODAY - 35),
-                    n(TODAY),
-                ],
+                "deletion_day ordinary",
+                "deletion_day",
+                vec![n(NOW), n(Value::Null), n(false), n(Value::Null)],
             ),
             (
-                "retention untriaged",
-                "retention",
-                vec![
-                    t(stored.clone()),
-                    t(not_run),
-                    n(TODAY - 1),
-                    n(Value::Null),
-                    n(TODAY),
-                ],
-            ),
-            (
-                "retention triage record invalid",
-                "retention",
-                vec![t(&stored), t("{}"), n(TODAY - 1), n(Value::Null), n(TODAY)],
+                "deletion_day handled spam",
+                "deletion_day",
+                vec![n(NOW), n(NOW), n(true), n(NOW)],
             ),
             (
                 "check_policy_config",
@@ -673,6 +651,26 @@ mod parity {
                 "owner_view",
                 vec![vocab(), t(&stored), t(&edited), none()],
             ),
+            (
+                "public_changes first",
+                "public_changes",
+                vec![none(), vocab()],
+            ),
+            (
+                "public_changes reworded",
+                "public_changes",
+                vec![vocab(), t(&reworded)],
+            ),
+            (
+                "public_changes unreadable before",
+                "public_changes",
+                vec![t("{}"), vocab()],
+            ),
+            (
+                "public_changes refused",
+                "public_changes",
+                vec![vocab(), t(r#"{"categories":[],"tags":[],"route":"x"}"#)],
+            ),
             ("standing recognised", "standing", vec![t("none"), n(true)]),
             ("standing first time", "standing", vec![t("none"), n(false)]),
             ("standing unknown mark", "standing", vec![t("vip"), n(true)]),
@@ -745,7 +743,10 @@ mod parity {
                 used.as_bool().unwrap(),
             ),
             ("my_message", [st, c]) => my_message(s(st), s(c)),
-            ("retention", [st, tr, ar, h, to]) => retention(s(st), s(tr), f(ar), h.as_f64(), f(to)),
+            ("retention_cutoffs", [d]) => retention_cutoffs(f(d)),
+            ("deletion_day", [a, h, is, sp]) => {
+                deletion_day(f(a), h.as_f64(), is.as_bool().unwrap(), sp.as_f64())
+            }
             ("triage_schema", [v]) => triage_schema(s(v)),
             ("triage", [v, st, m, fa, p]) => triage(s(v), s(st), s(m), s(fa), s(p)),
             ("flood_step", [st, ar, no]) => flood_step(s(st), f(ar), s(no)),
@@ -759,6 +760,7 @@ mod parity {
             ("in_effect", [st, tr, co]) => in_effect(s(st), o(tr), o(co)),
             ("inbox_entry", [st, tr, co]) => inbox_entry(s(st), o(tr), o(co)),
             ("owner_view", [v, st, tr, co]) => owner_view(s(v), s(st), o(tr), o(co)),
+            ("public_changes", [pr, v]) => public_changes(o(pr), s(v)),
             ("standing", [m, h]) => standing(s(m), h.as_bool().unwrap()),
             ("marked_sender", [st]) => marked_sender(s(st)),
             ("limits", []) => limits(),

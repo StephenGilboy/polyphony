@@ -314,8 +314,8 @@ describe("the alert's parts", () => {
   it("given the Grants page's Owner step (FER-0005 PR 4a), then only the lockout entry is mailed at once, it names the connections page and no app, and its digest line says where", () => {
     const grants = { client: "", host: "", scopes: "", place: "grants" as const };
     const denied = mail({ ...grants, kind: "denied" });
-    expect(denied?.subject).toBe("Wrong codes on your connections page on Example Site");
-    expect(denied?.text).toContain("on your connections page on Example Site");
+    expect(denied?.subject).toBe("Wrong codes on your connections page on Example Site (staging)");
+    expect(denied?.text).toContain("on your connections page on Example Site (staging)");
     expect(denied?.text).not.toContain("The app calls itself");
     expect(denied?.text).toContain("country NZ");
     expect(mail({ ...grants, kind: "held" })).toBeNull();
@@ -392,6 +392,24 @@ This step alone gave the app no access. It also needed a code from your authenti
       expect(m?.text).toContain("production");
       expect(m?.text).not.toContain("staging");
     }
+  });
+
+  it("FU-980: every mail sent at once names the environment it came from, in the subject and the text, and never the other", () => {
+    const at = [
+      { ...facts, kind: "denied" as const },
+      { ...facts, ...grants, kind: "denied" as const },
+      { ...facts, kind: "backup_used" as const, left: 3 },
+      { ...facts, ...grants, kind: "backup_spent_reuse" as const },
+      { ...facts, ...grants, kind: "backup_set_made" as const },
+      { ...facts, ...grants, kind: "totp_enrolled" as const },
+    ];
+    for (const f of at)
+      for (const [environment, other] of [["staging", "production"], ["production", "staging"]] as const) {
+        const m = alert({ environment, facts: f });
+        expect(m?.subject).toContain(`Example Site (${environment})`);
+        expect(m?.text).toContain(`Example Site (${environment}`);
+        expect(`${m?.subject}${m?.text}`).not.toContain(other);
+      }
   });
 
   it("only a host on the same computer is called one, and never a look-alike", () => {

@@ -54,8 +54,10 @@ function packageCall(entry: string, a: unknown[]): unknown {
       return antiphon.acceptConfirmed(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), num(a[5]), a[6] as boolean);
     case "my_message":
       return antiphon.myMessage(str(a[0]), obj(a[1]));
-    case "retention":
-      return antiphon.retention(str(a[0]), str(a[1]), num(a[2]), a[3] as number | null, num(a[4]));
+    case "retention_cutoffs":
+      return antiphon.retentionCutoffs(num(a[0]));
+    case "deletion_day":
+      return antiphon.deletionDay(num(a[0]), a[1] as number | null, a[2] as boolean, a[3] as number | null);
     case "triage_schema":
       return antiphon.triageSchema(str(a[0]));
     case "triage":
@@ -70,6 +72,8 @@ function packageCall(entry: string, a: unknown[]): unknown {
       return antiphon.correct(str(a[0]), str(a[1]), a[2] as string | null, str(a[3]));
     case "inbox_entry":
       return antiphon.inboxEntry(str(a[0]), a[1] as string | null, a[2] as string | null);
+    case "public_changes":
+      return antiphon.publicChanges(a[0] as string | null, str(a[1]));
     case "owner_view":
       return antiphon.ownerView(str(a[0]), str(a[1]), a[2] as string | null, a[3] as string | null);
     case "in_effect":

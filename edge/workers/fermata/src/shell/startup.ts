@@ -6,7 +6,7 @@
 // (the configured Owner email must derive to the configured Owner SubjectId,
 // D-206), and a Subject's kind through subjectKind. Any failure refuses to
 // serve, naming settings only; there are no defaults.
-import { type CounterpointError, type Lifetimes, type Result, type SubjectKind, deriveSubjectId, importSubjectPepper, isOwner, subjectKind } from "@polyphony/counterpoint";
+import { type AccessFacts, type CounterpointError, type Lifetimes, type Result, type SubjectKind, deriveSubjectId, importSubjectPepper, isOwner, subjectKind } from "@polyphony/counterpoint";
 import { type Served, readConfig } from "../domain/config.ts";
 import { type FermataLog, fermataLog, fermataLogFor, logFermataSettings } from "./oauth/log.ts";
 
@@ -23,6 +23,8 @@ export type Fermata = {
   readonly ownerSubjectId: string;
   /** The Motifs live in this environment (D-379): only their Scopes are offered, granted and accepted. */
   readonly liveMotifs: readonly string[];
+  /** Staging's Access team and application, or null where there is no Access in front (FER-0014). */
+  readonly access: AccessFacts | null;
   /** Fermata's logger, for this environment (OPS-0004). */
   readonly log: FermataLog;
   /** The Subject an email address derives to under this environment's pepper, and its kind. */
@@ -60,6 +62,7 @@ async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
     resource: config.resource,
     ownerSubjectId: config.ownerSubjectId,
     liveMotifs: config.liveMotifs,
+    access: config.access,
     log: fermataLog(config.environment),
     async subjectFor(address: string): Promise<Result<Subject>> {
       const derived = await deriveSubjectId(address, pepper);

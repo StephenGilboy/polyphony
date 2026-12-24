@@ -243,6 +243,21 @@ Production's `POLYPHONY_REPERTOIRE_CONFIG` can stay set: the production job stil
 
 To undo one bad write instead, see `development/runbooks/repertoire-restore.md`.
 
+## Claims for one call (CTR-0011)
+
+CTR-0011 PR 3 has Cadence sign claims that name their call. Cadence chooses the form for each Motif from the Contract version in its manifest, so PRs 1 to 3 may reach production in any grouping, and a run that stops halfway leaves calls working. A deploy's own live checks never sign in, so they can't show that Cadence and the Motifs agree on what is signed.
+
+**Before you approve the first production run that contains PR 3** (FU-899). Once `staging-live` has passed, and at least five minutes later so Cadence has read the new manifests, the agent starts `live-nightly` by hand: Actions, `live-nightly`, "Run workflow" on `main`. Approve only when that run is green on the commit you are approving, with these lines in its log:
+
+- `ok cadence.echo-end-to-end`
+- `ok tonic.profile-version`, ending in "staging Profile version" and a number. This check also passes on "The tool failed.", which is what a refused call looks like, so `ok` alone isn't enough.
+- `ok fugue.latest` and `ok fugue.responses`
+- `ok repertoire.read-public` and `ok repertoire.search-lessons`
+
+The agent puts the run's link and those lines in a comment on PR 3. They go in the PR notes only after the production run, since a merge would move `main` under it. Antiphon is deployed nowhere yet, so only its own tests cover it.
+
+**Going back** is one step at a time, the last step first, each deployed before the next: PR 3, then PR 2. Reverting PR 2 while PR 3 is live leaves the Motifs refusing Cadence's calls until a probe has seen their older manifests.
+
 ## Fugue's release (FUG-0011)
 
 FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`) at every level, so its merge deploys Fugue to staging, and its production run to production. Fugue has no route (D-02): it is reached only through Cadence.

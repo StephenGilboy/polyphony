@@ -12,11 +12,13 @@ import {
   grantExpiresAt,
   grantScopes,
   isOwner,
+  isOwnerAgents,
   liveScopes,
+  ownerAgentScopes,
   publicScopes,
   splitScopeRequest,
 } from "@polyphony/counterpoint";
-import { type EndEvent, MAX_CHARS, clean } from "../audit/audit.ts";
+import { type EndEvent, MAX_CHARS, clean, oneLine, visibleName } from "../audit/audit.ts";
 import { isSubjectId } from "../subject/subject.ts";
 import { RECORD_GRACE_SECONDS, isGrantId } from "./grant.ts";
 
@@ -101,22 +103,43 @@ export type Decision =
   | { readonly kind: "Held"; readonly scopes: readonly string[] }
   | { readonly kind: "Refused"; readonly error: "invalid_scope" };
 
+/** What the Owner answers for an app: give it what it asked for, or the agents' Scopes in its place (D-449). A Visitor's is always `asked`. */
+export type Choice = "asked" | "agents";
+
+const REFUSED_SCOPE: Decision = Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
+
 /**
- * What an authorization grants: Counterpoint's grant_scopes of the request,
- * narrowed to the live Motifs' Scopes (D-379). A Grant that would hold a
- * Private scope is Held for D-34's TOTP step (FER-0007, FU-474); a
- * malformed request, or one granting nothing, is Refused.
+ * What an authorization grants. For `asked`: Counterpoint's grant_scopes of
+ * the request, narrowed to the live Motifs' Scopes (D-379). A Grant that
+ * would hold a Private scope is Held for D-34's TOTP step (FER-0007,
+ * FU-474); a malformed request, or one granting nothing, is Refused. For
+ * `agents`: exactly the agents' set, Held, when the Subject is the Owner,
+ * the request isn't Refused by itself and every Scope of the set is of a
+ * live Motif; otherwise Refused, never a part of the set.
  */
-export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
+export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[], choice: Choice): Decision {
+  const asked = decideAsked(subject, requestedScope, ownerSubjectId, liveMotifs);
+  if (choice === "asked" || asked.kind === "Refused") return asked;
+  return choice === "agents" ? decideAgents(subject, ownerSubjectId, liveMotifs) : REFUSED_SCOPE;
+}
+
+/** The agents' set, whole, for the Owner alone: the checks a release makes (releasableScopes), made before the hold. */
+function decideAgents(subject: Subject, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
+  const set = ownerAgentScopes();
+  const scopes = set.ok ? releasableScopes(subject.subjectId, set.value.join(" "), ownerSubjectId, liveMotifs) : null;
+  return scopes === null ? REFUSED_SCOPE : Object.freeze({ kind: "Held" as const, scopes });
+}
+
+function decideAsked(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string, liveMotifs: readonly string[]): Decision {
   const split = splitScopeRequest(requestedScope);
-  if (!split.ok) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
+  if (!split.ok) return REFUSED_SCOPE;
   // offline_access is an OAuth-level token (D-195), never a Scope: grant_scopes gets the split's Scopes
   // alone (the Public scope set when the request named none).
   const asked = grantScopes(split.value.scopes.join(" "), subject.subjectId, ownerSubjectId);
   // A Scope of a Motif that isn't live is never granted: the Grant would gain it, unasked, the day that Motif goes live (D-379).
   const granted = asked.ok ? liveScopes(asked.value.join(" "), liveMotifs) : asked;
   const pub = publicScopes();
-  if (!granted.ok || !pub.ok || granted.value.length === 0) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
+  if (!granted.ok || !pub.ok || granted.value.length === 0) return REFUSED_SCOPE;
   if (granted.value.some((s) => !pub.value.includes(s))) return Object.freeze({ kind: "Held" as const, scopes: Object.freeze([...granted.value]) });
   return Object.freeze({ kind: "Complete" as const, scopes: Object.freeze([...granted.value]) });
 }
@@ -133,6 +156,18 @@ export function releasableScopes(storedOwner: string, storedScopes: string, owne
   const held = checkHeldScopes(storedScopes, storedOwner, ownerSubjectId);
   if (!held.ok || !checkLiveScopes(storedScopes, liveMotifs).ok) return null;
   return Object.freeze(storedScopes.split(" "));
+}
+
+/**
+ * The Scopes every token of a Grant carries whatever the client names, or
+ * null when the client's own request narrows it. Only an Agent Grant has
+ * them (D-449): a standard client repeats the Public Scopes at a refresh,
+ * which would leave it `repertoire:read` alone. The library also bounds the
+ * answer by the Grant.
+ */
+export function tokenScopes(grantScopes: string): readonly string[] | null {
+  const agents = isOwnerAgents(grantScopes);
+  return agents.ok && agents.value ? Object.freeze(grantScopes.split(" ")) : null;
 }
 
 export type Client = { readonly id: string; readonly label: string };
@@ -268,9 +303,16 @@ export function endEntry(proof: Proof | null, state: { readonly granted: boolean
   return proof === "owner_revoked" ? "revoked_by_owner" : "revoked";
 }
 
-/** A client's name as its Client label: plain text the Audit log can hold, never missing (a client without one is refused before sign-in). */
+/**
+ * A client's name as its Client label: plain text the Audit log can hold,
+ * never missing or blank, and on one line (a client without one is refused
+ * before sign-in). Those two rules are beside the Audit log's `clean` and not
+ * in it, so a Grant or hold already recorded under such a name can still be
+ * ended and logged. A name may look like a web address, since real apps are
+ * named that way: whatever shows it must show it as text, never as a link.
+ */
 export function clientLabel(name: unknown): Made<string> {
-  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name)) return NO;
+  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name) || !visibleName(name) || !oneLine(name)) return NO;
   return ok(name);
 }
 
