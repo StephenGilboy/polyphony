@@ -6,6 +6,7 @@ import { type CallAnswer, NOT_FOUND, type ParsedArgs, argsObject, refusedFor } f
 import { type ReadArgs, parseReadArgs } from "./inbox.ts";
 import { TOOL_VOCABULARY, TOOL_VOCABULARY_SET } from "./names.ts";
 import { type ToolOutcome, okAnswer } from "./tools.ts";
+import { type WriteArgs, parseWriteArgs } from "./writing.ts";
 
 const PUBLIC_TOOLS: ReadonlySet<string> = new Set(["antiphon.intake", "antiphon.send", "antiphon.my_messages"]);
 
@@ -22,6 +23,7 @@ export function ownerRefusal(isOwner: Result<boolean>): CallAnswer | null {
 
 export type OwnerArgs =
   | ReadArgs
+  | WriteArgs
   /** `revision`: undefined asks for the current one. */
   | { readonly tool: typeof TOOL_VOCABULARY; readonly revision: number | undefined }
   /** `text`: the Vocabulary document, serialised once for the core, which checks everything in it. */
@@ -33,8 +35,8 @@ const wholeFrom = (min: number, v: unknown): v is number => Number.isSafeInteger
 export function parseOwnerArgs(tool: string, argsJson: string): ParsedArgs<OwnerArgs> {
   const args = argsObject(argsJson);
   if (args === undefined) return { ok: false };
-  const read = parseReadArgs(tool, args);
-  if (read !== undefined) return read;
+  const parsed = parseReadArgs(tool, args) ?? parseWriteArgs(tool, args);
+  if (parsed !== undefined) return parsed;
   const keys = Object.keys(args);
   if (tool === TOOL_VOCABULARY) {
     if (keys.length === 0) return { ok: true, value: { tool, revision: undefined } };
