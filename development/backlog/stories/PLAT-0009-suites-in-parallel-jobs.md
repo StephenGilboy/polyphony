@@ -3,6 +3,7 @@ id: PLAT-0009
 context: Platform
 epic: PLAT
 title: The gate's suites split over parallel CI jobs, exactly as strict
+status: done
 type: platform
 wave: 7
 branch: story/PLAT-0009-suites-in-parallel-jobs

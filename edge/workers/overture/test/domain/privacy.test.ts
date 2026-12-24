@@ -7,7 +7,7 @@ import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
 import { COMPONENT_RE, NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
-import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
+import { COMPONENTS, COPY_DAYS, COPY_DAYS_MOST, FACTS, FORGET_ME_MISSES_MESSAGES, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
 import { duration, privacyPage, privacyView } from "../../src/domain/legal/privacy.ts";
 import { renderPrivacyHtml } from "../../src/domain/pages.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
@@ -28,6 +28,8 @@ const sectionOf = (h: string, heading: string) => {
   return textOf(h.slice(start, next < 0 ? undefined : next));
 };
 const EVERY: Component[] = [...COMPONENTS];
+/** antiphon-core's schedule (D-99, D-448), which its own test holds to the code. */
+const MESSAGES = JSON.parse(readFileSync(new URL("../../../../../crates/antiphon-core/data/retention.json", import.meta.url), "utf8")) as { spam_days: number; handled_days: number; unhandled_days: number };
 
 describe("given a site named after its Owner", () => {
   it("then the opening sentence says what this site collects, not what the Owner's name collects (FU-745)", () => {
@@ -158,6 +160,31 @@ describe("given a visitor opens /privacy", () => {
   });
 });
 
+describe("given Antiphon is live (ANT-0007)", () => {
+  const antiphon = () => sectionOf(html({ live: EVERY }), FACTS["motif-antiphon"].name);
+
+  it("then how long a Message is kept is antiphon-core's schedule, so the page can't drift from it (FU-768)", () => {
+    expect(MESSAGES.unhandled_days).toBe(365);
+    expect(antiphon()).toContain(`A Message is deleted ${MESSAGES.handled_days} days after the Owner has dealt with it, or a year after it arrived if not.`);
+    expect(antiphon()).toContain(`may stay until ${MESSAGES.handled_days} days after it was last dealt with, if that is later`);
+    expect(antiphon()).toContain(`One judged to be spam is deleted ${MESSAGES.spam_days} days after it was judged, or sooner if it was already due.`);
+    expect(antiphon()).toContain(`a fingerprint of the text is kept for ${MESSAGES.spam_days} days, or for as long as the Message is kept if that is longer`);
+  });
+
+  it("then it says twice that Forget me doesn't reach Messages: in Antiphon's section and beside Forget me itself (until FU-093)", () => {
+    const deleting = "Deleting your data";
+    expect(antiphon()).toContain("Forget me doesn't yet reach anything kept here: not your Messages, the records of what you sent, or a mark.");
+    expect(sectionOf(html({ live: EVERY }), deleting)).toContain(`until they age out. ${FORGET_ME_MISSES_MESSAGES}`);
+    expect(markdown({ live: EVERY })).toContain(FORGET_ME_MISSES_MESSAGES);
+    expect(sectionOf(html({ live: EVERY.filter((c) => c !== "motif-antiphon") }), deleting)).not.toContain(FORGET_ME_MISSES_MESSAGES);
+  });
+
+  it("then it says that a blocked sender's words aren't stored, and tells nobody that they are blocked", () => {
+    expect(antiphon()).toContain("The Owner can mark a sender as known or blocked.");
+    expect(antiphon()).not.toMatch(/you (are|were|have been) (marked|blocked)/i);
+  });
+});
+
 describe("given /privacy with Accept text/markdown", () => {
   it("then the twin has the same headings, in the same order, and the same facts", () => {
     const h = html({ live: EVERY });
@@ -174,6 +201,7 @@ describe("security: given the privacy page", () => {
   it("then the only numbers on it are retention periods, lifetimes, and how long the logs and the copies last: no limit number (D-06)", () => {
     const allowed = new Set<string>([REQUEST_LOG_DAYS, COPY_DAYS, COPY_DAYS_MOST].map(String));
     for (const r of RETENTION) allowed.add(duration(r.keep_hours * 3600).split(" ")[0] ?? "");
+    for (const days of Object.values(MESSAGES)) allowed.add(String(days));
     for (const s of Object.values(SAMPLE_LIFETIMES)) allowed.add(duration(s).split(" ")[0] ?? "");
     for (const body of [textOf(html({ live: EVERY })), markdown({ live: EVERY })]) {
       const numbers = [...body.matchAll(/\d+/g)].map((m) => m[0]);

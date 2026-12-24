@@ -205,7 +205,7 @@ describe("Security: given a recovery key that is mistyped or cut short", () => {
       expect(e).toBeInstanceOf(BackupError);
       const said = `${(e as Error).message} ${(e as Error).stack} ${String((e as Error).cause)}`;
       expect((e as Error).cause).toBeUndefined();
-      expect(said).not.toMatch(/AGE-SECRET-KEY-1/i);
+      expect(said).not.toMatch(/AGE-SECRET-KEY-(PQ-)?1/i);
       if (typed.length > 20) expect(said).not.toContain(typed.trim().slice(20, 36));
     }
   });

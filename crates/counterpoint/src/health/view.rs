@@ -13,8 +13,8 @@ use crate::manifest::{ToolManifest, ToolSpec};
 use crate::scope::ScopeSet;
 use crate::visibility::visible_in;
 
-/// The Scope that sees every Motif's status, with detail (D-160).
-const ADMIN_SCOPE: &str = "cadence:admin";
+/// The Owner's Scope: every Motif's status, with detail (D-160, D-433).
+const DETAIL_SCOPE: &str = "cadence:read_private";
 
 /// Whether a Motif in `state` takes calls: Online and Degraded only.
 pub fn routable(state: MotifState) -> bool {
@@ -65,7 +65,7 @@ impl MotifStatus {
     }
 
     /// Reason, digest and history: only for a caller holding
-    /// `cadence:admin`.
+    /// `cadence:read_private`.
     pub fn detail(&self) -> Option<&StatusDetail> {
         self.detail.as_ref()
     }
@@ -98,7 +98,7 @@ impl StatusDetail {
 
 /// The status answer for `scopes`, sorted by Motif id:
 ///
-/// - without `cadence:admin` (exactly that Scope): only the Motifs in the
+/// - without `cadence:read_private` (exactly that Scope): only the Motifs in the
 ///   registry with at least one Tool in `manifests` that `scopes` may see,
 ///   with state and last change only. A Motif the caller can't see is
 ///   absent whatever its state.
@@ -109,19 +109,19 @@ pub fn motif_status_for(
     manifests: &[ToolManifest],
     scopes: &ScopeSet,
 ) -> Vec<MotifStatus> {
-    let admin = scopes.iter().any(|s| s.as_str() == ADMIN_SCOPE);
+    let detailed = scopes.iter().any(|s| s.as_str() == DETAIL_SCOPE);
     let visible: BTreeSet<&MotifId> = visible_in(manifests, scopes)
         .into_iter()
         .map(|t| t.name().motif())
         .collect();
     registry
         .motifs()
-        .filter(|(m, _)| admin || visible.contains(m))
+        .filter(|(m, _)| detailed || visible.contains(m))
         .map(|(m, h)| MotifStatus {
             motif: m.clone(),
             state: h.state(),
             last_change_at: h.last_change_at(),
-            detail: admin.then(|| StatusDetail {
+            detail: detailed.then(|| StatusDetail {
                 reason: h.reason(),
                 digest: h.digest().cloned(),
                 history: registry

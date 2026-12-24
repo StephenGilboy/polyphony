@@ -8,6 +8,7 @@ Every step that changes data is the Owner's (D-20, D-47). An agent helping finds
 | --- | --- | --- |
 | Fermata's, Fugue's and Repertoire's D1 | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion |
 | Fugue's R2 and Tonic's KV | No history: publish the text again | Nothing yet |
+| Antiphon's D1 (Messages, Marks, Vocabulary) | D1 Time Travel, in place, within 30 days | Cloudflare's undelete, within 7 days of the deletion. After that, Messages and Marks can't be recovered |
 | Fermata's KV (client registrations) | No history: people reconnect, which registers their client again | The same |
 | Fermata's R2 (the safety log) | Its entries are only added, and go after 90 days | Nothing to put back: the hourly run writes again what the database still holds. Old Forget me entries are lost |
 
@@ -15,10 +16,16 @@ Every step that changes data is the Owner's (D-20, D-47). An agent helping finds
 
 The steps, and how to undo them, are in [restoring Repertoire's library](repertoire-restore.md). They are the same for the other databases: use `polyphony-fermata-production` or `polyphony-fugue-production` in place of Repertoire's name.
 
-Two things differ:
+Three things differ:
 
-- **Fermata.** Going back also undoes any Lockdown, Forget me, new authenticator and spent backup code since that time. Straight afterwards, press Lockdown, forget again anyone who asked in between, and make new backup codes. Fermata's safety log says what happened in between, by time and SubjectId: the objects under `log/` in the bucket `polyphony-fermata-<environment>`. If the authenticator changed in between, reset it with [the bootstrap](bootstrap.md).
+- **Fermata.** Going back also undoes any Lockdown, Forget me, new authenticator and spent backup code since that time. Straight afterwards, turn Lockdown on [from the terminal](lockdown.md#from-the-terminal), which needs no code, forget again anyone who asked in between, and make new backup codes. Fermata's safety log says what happened in between, by time and SubjectId: the objects under `log/` in the bucket `polyphony-fermata-<environment>`. If the authenticator changed in between, reset it with [the bootstrap](bootstrap.md).
 - **Fugue.** Its R2 bucket stays as it is, so the search and the drafts go back while the published Posts don't.
+- **Antiphon.** Its database is `polyphony-antiphon-production`. Going back brings back Messages deleted since that time, people erased since, and Marks as they were then, so someone blocked since is no longer blocked. In this order:
+  1. End the Owner's own Grants on the Grants page. That closes the inbox to every agent.
+  2. Repeat every Forget me since that time, together with Fermata's. Until FU-093 is built no Forget me reaches Antiphon, so today there is nothing to repeat here.
+  3. Connect again, and check the Marks with `antiphon.senders`.
+
+  Messages past their date need no step: no Tool shows them, and the next daily run deletes them ([the retention run](retention.md#antiphons-daily-purge)).
 
 ## A deleted database
 
@@ -79,6 +86,8 @@ It names every component with a problem, not only the first. The table above say
 
 A failed night never removes an older copy of that component.
 
+**Staging's copies from before 2026-12-23's key replacement** (OPS-0010, D-437) aren't accepted, because they are signed under the older root. They stay in the bucket, open only with the Owner's older staging key, and go within 90 days by themselves.
+
 ### The copy at Backblaze
 
 **Staging only for now.** Production's bucket and keys are set up, but its copies stay in Cloudflare until they are sealed to post-quantum recovery keys (FU-904): a copy at Backblaze can't be sealed again for 30 days. The daily check says so each day.
@@ -101,3 +110,31 @@ The bucket in Cloudflare is out of reach of every Worker's mistakes, but not of 
 Running it again changes nothing that is in place. If it stops part-way, it says so and gives the command to finish. A plain run looks only at whether GitHub has a secret of each name, not whether the keys work.
 
 **New keys**, after a leak or when the Worker's key is refused: do steps 2 to 5 with `outside-store.sh --rotate`, which replaces all six and deletes the old ones. If it says `STOPPED PART-WAY`, older keys may still work: run it again with `--rotate` until it ends with `done`. Meanwhile the daily check is red, because the first thing it takes away is that check's key. Until each environment's next deploy, its nightly copies stay in Cloudflare only and `all:outside-key-was-refused` is logged. A leaked key opens no copy, because the files are sealed. The Worker's could hide copies, which stay there until their lock ends, and add junk, which is locked too (see the cap above). Neither can be undone at Backblaze, but new keys stop it.
+
+## Opening a copy by hand
+
+A part is sealed in the age format, version 1, to recipients of the kind `mlkem768x25519` (https://c2sp.org/age). Any program that implements it will do; these steps use the standard tool, [age](https://age-encryption.org), 1.3.0 or later. Older versions refuse the key.
+
+1. **Get a part.** In Cloudflare's dashboard, look in the bucket `polyphony-backup-<env>`, under `sets/<time>/<component>/`, for the part's name (`<number>-<store>.age`). Then, from `edge/workers/backup`, signed in with your own wrangler:
+
+   ```sh
+   pnpm exec wrangler r2 object get "polyphony-backup-staging/sets/<time>/<component>/<number>-<store>.age" --remote --file part.age
+   ```
+
+   Without `--remote`, wrangler reads local storage and finds nothing.
+2. **See what it is sealed to.** This needs no key:
+
+   ```sh
+   age-inspect --json part.age
+   ```
+
+   It must show `"postquantum": "yes"` and, under `stanza_types`, exactly two `mlkem768x25519` and nothing else.
+3. **Open it.** The Owner's step. It asks for the saved key without showing it, and the key is never in a file or in the shell's history:
+
+   ```sh
+   printf 'Recovery key: '; read -rs KEY; echo; printf '%s\n' "$KEY" | age -d -i - -o part.json part.age; unset KEY
+   ```
+
+   Keep it on one line: as two, some terminals take the second line for the key, and the key then lands on the command line.
+
+   `part.json` is personal data in the clear, so delete it when you are done. If the copy was made before the keys were replaced, use the older key, and the header shows `X25519` instead.

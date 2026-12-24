@@ -12,6 +12,10 @@
       "description": "The core's `security_change` over this call's config and Records.\n`publish` recomputes it and refuses a set flag without the tick.",
       "type": "boolean"
     },
+    "source": {
+      "description": "What the Source label needs under the chosen Audience. `publish`\nworks it out again from the labels given then.",
+      "$ref": "#/$defs/SourceCheck"
+    },
     "text": {
       "description": "Every field the Owner confirms, the Audience included.",
       "$ref": "#/$defs/ApprovedText"
@@ -20,7 +24,8 @@
   "required": [
     "text",
     "hash",
-    "security_change"
+    "security_change",
+    "source"
   ],
   "$defs": {
     "ApprovedText": {
@@ -62,7 +67,7 @@
           }
         },
         "themes": {
-          "description": "One to three Themes from the vocabulary.",
+          "description": "One to three Themes.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Theme"
@@ -194,6 +199,55 @@
       "maxLength": 64,
       "minLength": 64,
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "SourceCheck": {
+      "description": "What publishing a Lesson with this Source label needs (D-450).",
+      "oneOf": [
+        {
+          "description": "Nothing.",
+          "type": "object",
+          "properties": {
+            "check": {
+              "type": "string",
+              "const": "known"
+            }
+          },
+          "required": [
+            "check"
+          ]
+        },
+        {
+          "description": "The label's own box, ticked.",
+          "type": "object",
+          "properties": {
+            "check": {
+              "type": "string",
+              "const": "confirm"
+            }
+          },
+          "required": [
+            "check"
+          ]
+        },
+        {
+          "description": "Never published so: it is a known label, spelled another way.",
+          "type": "object",
+          "properties": {
+            "check": {
+              "type": "string",
+              "const": "same_as"
+            },
+            "known": {
+              "description": "The label to use, one the caller may already see.",
+              "$ref": "#/$defs/Line60"
+            }
+          },
+          "required": [
+            "check",
+            "known"
+          ]
+        }
+      ]
     },
     "Supersede": {
       "description": "A link from a Lesson to an earlier one it supersedes.",

@@ -11,10 +11,10 @@
   - heading "Contact form without script" [level=1]
   - text: Email (required)
   - paragraph: We reply to this address.
-  - textbox "Email (required)"
+  - textbox "Email (required)" [required]
   - text: Sign-in code (required)
   - paragraph: Six digits from your authenticator app.
-  - textbox "Sign-in code (required)"
+  - textbox "Sign-in code (required)" [required]
   - group "Reply (required)":
     - text: Reply (required)
     - radio "By email" [checked]

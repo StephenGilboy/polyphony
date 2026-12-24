@@ -3,6 +3,7 @@ id: CAD-0004
 context: Gateway
 epic: CAD
 title: Per-Grant rate limits and last-used recording
+status: done
 type: security
 wave: null   # after CAD-0003, FER-0002 and FER-0004
 branch: story/CAD-0004-grant-limits

@@ -94,6 +94,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
             ...(env === "production" ? { SITE_NAME: "{{site-name}}", PRIVACY_HREF: "{{privacy-href}}", TURNSTILE_SITEKEY: "{{fermata-turnstile-sitekey}}" } : {}),
             // The live components, filled by the deploy (D-379, FU-746).
             LIVE_COMPONENTS: "{{live-components}}",
+            // Staging's Access team and application (FER-0014, D-46); production has no Access.
+            ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: "{{access-team-domain}}", ACCESS_AUD: "{{access-aud}}" } : {}),
           },
     );
     // The per-network sign-in limit (FER-0003 PR 3b, D-268) and the OAuth endpoints' (FU-727, D-359): each its own namespace per environment; deployed envs carry the marker the deploy fills.

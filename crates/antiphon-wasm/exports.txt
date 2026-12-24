@@ -9,14 +9,22 @@ check_notify_config: notify
 check_policy_config: policy
 check_vocabulary: vocabulary
 confirm_request: vocabulary message sender nonce
+correct: vocabulary stored previous change
+deletion_day:
 flood_step: state notify
+in_effect: stored triage correction
+inbox_entry: stored triage correction
 intake: vocabulary partial
 limits:
+marked_sender: stored
 my_message: stored caller
 notify: vocabulary stored triage reference state notify
 oversized: entry argument
 owner_email: vocabulary stored triage reference
+owner_view: vocabulary stored triage correction
 public_categories: vocabulary
-retention: stored triage
+public_changes: previous vocabulary
+retention_cutoffs:
+standing: mark
 triage: vocabulary stored model facts policy
 triage_schema: vocabulary

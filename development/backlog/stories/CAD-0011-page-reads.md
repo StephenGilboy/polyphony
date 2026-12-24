@@ -3,6 +3,7 @@ id: CAD-0011
 context: Gateway
 epic: CAD
 title: Cadence's page read - Panel reads for Overture under the Viewer's Scope set, each on its own deadline
+status: done
 type: security
 wave: null   # after CTR-0009 and CAD-0007; not before D-379 (#373) is on main
 branch: story/CAD-0011-page-reads

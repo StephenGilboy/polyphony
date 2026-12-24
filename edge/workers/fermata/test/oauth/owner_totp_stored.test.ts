@@ -13,9 +13,10 @@ import { deployFingerprint, ownerTotpSealKeyFrom, sealOwnerTotp, unsealOwnerTotp
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, registered, rows } from "./harness.ts";
+import { db, fermataFor, holdClockPerTest, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
+holdClockPerTest();
 
 // Synthetic base32 TOTP secrets for these tests only (160 bits each), never anyone's.
 const DEPLOY_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");

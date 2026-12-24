@@ -3,6 +3,7 @@ id: PLAT-0002
 context: Platform
 epic: PLAT
 title: The gate (check.sh) and CI on hosted runners
+status: done
 type: platform
 wave: 1
 branch: story/PLAT-0002-gate

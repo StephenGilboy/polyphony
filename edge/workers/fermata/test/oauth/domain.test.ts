@@ -20,8 +20,9 @@ import {
   refresh,
   retiredByRefresh,
   tokenAnswer,
+  tokenScopes,
 } from "../../src/domain/oauth/index.ts";
-import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { MAX_CHARS, visibleName } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
 
 /** Every Motif with a Scope, for the rules D-379 leaves alone: nothing is narrowed. */
@@ -60,8 +61,17 @@ describe("authorizationServerOptions", () => {
     expect(o.accessTokenTTL).toBe(LIFETIMES.access_token);
     expect(o.refreshTokenIdleTTL).toBeUndefined();
     expect(o.allowTokenExchangeGrant).toBe(false);
-    expect(o.allowPrivateUseRedirectUris).toBe(false);
     expect(OAUTH_PATHS.metadata).toBe("/.well-known/oauth-authorization-server/oauth");
+  });
+});
+
+describe("security: redirects to an app's own scheme (FER-0014)", () => {
+  it("are refused, which the box on the consent and Owner code pages depends on: it sees only a host, and cursor://some.host/ goes to a program on this device", () => {
+    const { issuer, resource } = oauthOf("staging");
+    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES, liveMotifs: ALL_LIVE });
+    if (!r.ok) throw new Error("options refused");
+    // Before turning this on, give clientIdentity (src/domain/oauth/client_identity.ts) the redirect's scheme too.
+    expect(r.value.allowPrivateUseRedirectUris).toBe(false);
   });
 });
 
@@ -74,25 +84,70 @@ describe("the record grace", () => {
 
 describe("decideAuthorization", () => {
   it("gives a Visitor asking for nothing the Public scope set", () => {
-    expect(decideAuthorization(visitor, undefined, owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: PUBLIC });
+    expect(decideAuthorization(visitor, undefined, owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: PUBLIC });
   });
 
   it("gives a Visitor asking for a Private scope only what grant_scopes allows", () => {
-    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 
   it("accepts offline_access without granting it as a Scope", () => {
-    expect(decideAuthorization(visitor, "echo:read offline_access", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["echo:read"] });
+    expect(decideAuthorization(visitor, "echo:read offline_access", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["echo:read"] });
   });
 
   it("holds an Owner request that would grant a Private scope (FER-0007), and completes a Public one", () => {
-    expect(decideAuthorization(ownerSubject, "fugue:write", owner, ALL_LIVE)).toEqual({ kind: "Held", scopes: ["fugue:write"] });
-    expect(decideAuthorization(ownerSubject, "fugue:read", owner, ALL_LIVE)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner, ALL_LIVE, "asked")).toEqual({ kind: "Held", scopes: ["fugue:write"] });
+    expect(decideAuthorization(ownerSubject, "fugue:read", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 
   it("refuses a malformed scope request, and one that would grant nothing, with invalid_scope", () => {
-    expect(decideAuthorization(visitor, "fugue:*", owner, ALL_LIVE)).toEqual({ kind: "Refused", error: "invalid_scope" });
-    expect(decideAuthorization(visitor, "nosuch:thing", owner, ALL_LIVE)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "fugue:*", owner, ALL_LIVE, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "nosuch:thing", owner, ALL_LIVE, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+});
+
+describe("security: the Owner gives an app the agents' Scopes in place of what it asked for (FER-0017)", () => {
+  const AGENTS = ["repertoire:propose", "repertoire:read", "repertoire:shelf"];
+  const REFUSED = { kind: "Refused", error: "invalid_scope" };
+  const WITHOUT_REPERTOIRE = ALL_LIVE.filter((m) => m !== "repertoire");
+  const requests = [undefined, "", "repertoire:read", AGENTS.join(" "), "repertoire:curate fugue:write tonic:read", "tonic:read offline_access"];
+
+  it("holds exactly the three for the Owner's code, whatever the app asked for", () => {
+    for (const asked of requests) expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "agents"), asked).toEqual({ kind: "Held", scopes: AGENTS });
+  });
+
+  it("refuses a Visitor's, also one whose Subject says it is the Owner", () => {
+    for (const asked of requests) {
+      expect(decideAuthorization(visitor, asked, owner, ALL_LIVE, "agents"), asked).toEqual(REFUSED);
+      expect(decideAuthorization({ ...visitor, kind: "Owner" }, asked, owner, ALL_LIVE, "agents"), asked).toEqual(REFUSED);
+    }
+  });
+
+  it("refuses it while Repertoire isn't live, and never gives part of it", () => {
+    for (const asked of requests) expect(decideAuthorization(ownerSubject, asked, owner, WITHOUT_REPERTOIRE, "agents"), asked).toEqual(REFUSED);
+    expect(decideAuthorization(ownerSubject, undefined, owner, [], "agents")).toEqual(REFUSED);
+  });
+
+  it("refuses it for a request that is Refused by itself: malformed, or granting nothing", () => {
+    for (const asked of ["fugue:*", "nosuch:thing", "cadence:admin"]) {
+      expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "agents"), asked).toEqual(REFUSED);
+      expect(decideAuthorization(ownerSubject, asked, owner, ALL_LIVE, "asked"), asked).toEqual(REFUSED);
+    }
+  });
+
+  it("refuses a choice it doesn't know, and one left out", () => {
+    for (const choice of [undefined, "", "Agents", "both"]) expect(decideAuthorization(ownerSubject, undefined, owner, ALL_LIVE, choice as "asked"), choice).toEqual(REFUSED);
+  });
+
+  it("changes nothing for what the app asked for", () => {
+    expect(decideAuthorization(ownerSubject, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Held", scopes: AGENTS });
+    expect(decideAuthorization(ownerSubject, "repertoire:read", owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["repertoire:read"] });
+    expect(decideAuthorization(visitor, AGENTS.join(" "), owner, ALL_LIVE, "asked")).toEqual({ kind: "Complete", scopes: ["repertoire:read"] });
+  });
+
+  it("answers a token the Grant's Scopes only when the Grant is exactly the three", () => {
+    expect(tokenScopes(AGENTS.join(" "))).toEqual(AGENTS);
+    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", `${AGENTS.join(" ")} repertoire:curate`, "fugue:read", "repertoire:*"]) expect(tokenScopes(other), other).toBeNull();
   });
 });
 
@@ -114,18 +169,18 @@ describe("only live Motifs' Scopes (D-379, FU-746)", () => {
   });
 
   it("Given a Visitor asking for no Scope on production, when authorized, then the Grant holds tonic:read only, never antiphon:send or fugue:respond", () => {
-    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY)).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
   });
 
   it("Given a Visitor naming a Scope of a Motif that isn't live, when authorized, then it is left out, and a request naming only such Scopes is refused invalid_scope", () => {
-    expect(decideAuthorization(visitor, "tonic:read antiphon:send", owner, TONIC_ONLY)).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
-    expect(decideAuthorization(visitor, "fugue:read fugue:respond", owner, TONIC_ONLY)).toEqual({ kind: "Refused", error: "invalid_scope" });
-    expect(decideAuthorization(visitor, undefined, owner, [])).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "tonic:read antiphon:send", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+    expect(decideAuthorization(visitor, "fugue:read fugue:respond", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, undefined, owner, [], "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
   });
 
   it("Given the Owner asking for Private Scopes, when authorized, then only the live Motif's are held for the TOTP step", () => {
-    expect(decideAuthorization(ownerSubject, "tonic:write fugue:write antiphon:write", owner, TONIC_ONLY)).toEqual({ kind: "Held", scopes: ["tonic:write"] });
-    expect(decideAuthorization(ownerSubject, "fugue:write", owner, TONIC_ONLY)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(ownerSubject, "tonic:write fugue:write antiphon:write", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Held", scopes: ["tonic:write"] });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
   });
 
   it("Given a Grant made when every Public Scope was granted, when its token is checked, then it is refused, and one holding only live Scopes is answered", () => {
@@ -253,6 +308,34 @@ describe("clients", () => {
   it.each([[undefined], [""], ["a‮b"], ["a​b"], ["a\u0000b"], ["x".repeat(MAX_CHARS.client_name + 1)], [7]])("refuses %j as a Client label", (n) => {
     expect(clientLabel(n)).toEqual({ ok: false });
   });
+  it.each([
+    ["a space", " "],
+    ["no-break spaces", "\u00a0\u00a0"],
+    ["an ideographic space", "\u3000"],
+    ["a line separator", "\u2028"],
+    ["the empty Braille cell", "\u2800"],
+    ["the Khmer inherent vowels", "\u17b4\u17b5"],
+    ["tag characters", "\u{e0020}\u{e0041}"],
+    ["a supplementary variation selector", "\u{e0100}"],
+    ["the null notehead", "\u{1d159}"],
+    ["the blank hieroglyphs", "\u{13441}\u{13442}"],
+    ["a combining mark with no letter", "\u034f\u0301"],
+    ["a private-use character", "\ue000"],
+    ["the object replacement character", "\ufffc"],
+    ["an object replacement character between spaces", " \ufffc\u3000"],
+    ["a mix of them", " \u2800\u3000 "],
+  ])("security: refuses a name that would look blank on the page: %s", (_, n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it("security: a Hangul filler is nothing to see by this rule alone, not only because the Audit log refuses it", () => {
+    for (const filler of ["\u115f", "\u1160", "\u3164", "\uffa0"]) expect(visibleName(filler)).toBe(false);
+  });
+  it.each(["Fixture\u2028Client", "Fixture\u2029Client", "Fixture Client\u2028", "Fixture\nClient", "Fixture\r\nClient", "Fixture\u0085Client"])("security: refuses a name that could be shown on more than one line: %j", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it.each(["C", "7", "?", "→", "🎹", "名", "ا", "हि", " Padded Client ", "Fixture\u00a0Client", "𓂀", "app.example.test"])("keeps a name a person can see, exactly as given: %j", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: true, value: n });
+  });
   it("fits a client id the Audit log can hold, and no longer", () => {
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id))).toBe(true);
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id + 1))).toBe(false);
@@ -260,19 +343,19 @@ describe("clients", () => {
   });
 });
 
-describe("retiredByRefresh: the refresh token ids a rotation retires (FU-725, FU-734, D-357)", () => {
+describe("retiredByRefresh: the refresh token ids a rotation retires, and when (FU-725, FU-734, FU-944, D-357)", () => {
   const [a, b, c] = ["a".repeat(64), "b".repeat(64), "c".repeat(64)];
-  it("presenting the current token retires the previous one", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual([a]);
+  it("presenting the current token retires the previous one, before the rotation", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual({ first: [a], last: [] });
   });
-  it("presenting the previous one (the one-step grace) retires the current one and the presented one too, so the grace is used once", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual([b, a]);
-    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual([a]);
+  it("presenting the previous one (the one-step grace) retires the current one before the rotation and the presented one after it, so the grace is used once", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual({ first: [b], last: [a] });
+    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual({ first: [], last: [a] });
   });
-  it("retires nothing for the first rotation, a token in neither slot, or one in both", () => {
-    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual([]);
-    expect(retiredByRefresh({ current: b, previous: a }, c)).toEqual([]);
-    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual([]);
-    expect(retiredByRefresh({ current: null, previous: null }, a)).toEqual([]);
+  it("retires nothing for the first rotation or a token in both slots, and knows no rotation for a token in neither", () => {
+    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual({ first: [], last: [] });
+    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual({ first: [], last: [] });
+    expect(retiredByRefresh({ current: b, previous: a }, c)).toBeNull();
+    expect(retiredByRefresh({ current: null, previous: null }, a)).toBeNull();
   });
 });

@@ -1,9 +1,10 @@
 // The bootstrap's recovery-key step (OPS-0005; D-397), run by runBootstrap
 // once the environments exist. For staging, then production: makes the
 // Owner's recovery key, shows it once and writes nothing until he has pasted
-// it back; then GitHub's own key and the signing root as environment secrets,
-// and the public halves as variables. The Owner's key is stored nowhere and
-// is never in a log line or an error.
+// it back; then the signing root as an environment secret, the public halves
+// as variables, and GitHub's own key, last. The Owner's key is stored nowhere
+// and is never in a log line or an error. An Owner's key in use is never replaced:
+// that would strand the copies it opens (D-437).
 import { RECIPIENTS, RECOVERY_ENVIRONMENTS, RECOVERY_KEY, SIGNERS, SIGNING_ROOT, VERIFYING_KEYS, isIdentity, newIdentity, parseRecipients, parseVerifyingKeys, publicHalves, recipientEntry, signingRootOf } from "../../backup/lib/recovery-keys.mjs";
 
 const NAMES = [RECOVERY_KEY, SIGNING_ROOT, RECIPIENTS, VERIFYING_KEYS];
@@ -71,7 +72,7 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     let owner;
     let accepted = [];
     if (secrets.length === 0 && !recipients && !verifying) {
-      // drift's copy is written last, so this environment had keys once and its backups may still need them.
+      // drift's copy follows the environment's own public halves, so this environment had keys once and its backups may still need them.
       if (inDrift) throw new Error(`${env}: its four recovery values are gone, but drift still holds ${driftCopy(env)}, so it had keys before; no new key was made (${RUNBOOK})`);
       owner = makeIdentity();
       show(`${env}'s recovery key. Save it now in your password store as "Polyphony recovery key, ${env}". It opens every backup of ${env}, it is shown once, and it is stored nowhere else:\n  ${owner}`);
@@ -80,7 +81,6 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
       // An earlier run stopped part-way, or a new Worker signs copies now. Everything follows from the saved key.
       log(`${env} recovery keys: incomplete; your saved key finishes them`);
       const halvesNow = verifying ?? (await readDrift());
-      accepted = halvesNow?.accepted ?? [];
       // Without a recipient or a known signer's public half, any key would pass, and a wrong one would replace the root.
       const known = halvesNow?.current.filter((k) => SIGNERS.includes(k.component)) ?? [];
       if (!recipients && known.length === 0) throw new Error(`${env} recovery key: ${RECIPIENTS} and ${VERIFYING_KEYS} are gone, so a saved key can't be checked; nothing about it was changed (${RUNBOOK})`);
@@ -91,6 +91,7 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
         return known.every((k) => own.some((o) => o.component === k.component && o.x === k.x));
       };
       owner = await askForKey({ ask, log, env, accepts: isSaved, otherwise: `no key given matches what is stored; nothing about it was changed (${RUNBOOK})` });
+      accepted = halvesNow?.accepted ?? [];
     }
     const root = signingRootOf(env, owner);
     // The variable goes first, so a run that stops after it can still tell the saved key from another.
@@ -98,17 +99,18 @@ export async function runRecoveryKeys({ gh, have, show, ask, log, makeIdentity =
     const kept = have[env].has(RECOVERY_KEY) ? recipients?.find((r) => r.id.startsWith("github-")) : undefined;
     const identity = kept ? undefined : makeIdentity();
     const github = kept ?? recipientEntry("github", identity);
-    // GitHub's old key goes before the recipients that replace it: a run that stops in between must not look complete.
+    // GitHub's key is the first thing to go and the last to come back, so an environment cut off in between
+    // never looks complete.
     if (identity && have[env].has(RECOVERY_KEY)) {
       await gh.deleteSecret(env, RECOVERY_KEY);
       changed++;
     }
     await setVariable(env, RECIPIENTS, JSON.stringify([recipientEntry("owner", owner), github]));
     await setSecret(env, SIGNING_ROOT, root);
-    if (identity) await setSecret(env, RECOVERY_KEY, JSON.stringify({ current: { id: github.id, identity }, accepted: [] }));
     const halves = JSON.stringify({ current: publicHalves(env, root), accepted });
     await setVariable(env, VERIFYING_KEYS, halves);
     await setVariable("drift", driftCopy(env), halves);
+    if (identity) await setSecret(env, RECOVERY_KEY, JSON.stringify({ current: { id: github.id, identity }, accepted: [] }));
     log(`${env} recovery keys: yours checked, GitHub's stored (never shown); the next ${env} deploy gives each Worker its signing key (D-397)`);
   }
   return changed;

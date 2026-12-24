@@ -30,6 +30,10 @@ export type FormField =
        */
       default: boolean;
       /**
+       * More about it, which a client may not show.
+       */
+      description?: string | null;
+      /**
        * What the box says.
        */
       title: string;
@@ -64,10 +68,17 @@ export interface WidenForm {
    */
   lesson: string;
   /**
-   * [`WIDEN_FRAMING`] first, then the Lesson's exact text under the new
-   * Audience.
+   * Who may read it now and after, the title and where to read it all in
+   * the first three lines, then [`WIDEN_FRAMING`] and the Lesson's exact
+   * text under the new Audience.
    */
   message: string;
+  /**
+   * Whether the box names the Source label, because no public Lesson
+   * shows it. The retry asks for the form again: when it says so now and
+   * the form the Owner answered didn't, nothing is widened (D-450).
+   */
+  names_source: boolean;
   /**
    * The SHA-256 of the stored Record's exact bytes as read for the form;
    * the retry writes only over bytes with this hash.

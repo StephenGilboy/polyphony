@@ -87,7 +87,7 @@ pub enum Rule {
     NotASlug,
     /// Not a lowercase host name.
     NotAHost,
-    /// A Theme outside the vocabulary.
+    /// A Source label the config doesn't name.
     NotInVocabulary,
     /// The same entry twice in one list.
     DuplicateEntry,
@@ -108,6 +108,11 @@ pub enum Rule {
     /// The text touches a security control and the Owner's security tick
     /// wasn't given (REP-0005).
     SecurityUnconfirmed,
+    /// No public Lesson shows the Source label yet, or it is new, and the
+    /// Owner's box for it wasn't ticked (D-450).
+    SourceUnconfirmed,
+    /// The Source label is a known one, spelled another way (D-450).
+    UseKnownLabel,
     /// A link (`://` or `www.`) anywhere but an Evidence link.
     LinkOutsideEvidence,
     /// A long base64 or hex run.
@@ -190,6 +195,8 @@ impl Rule {
             Self::OneOf => "one_of",
             Self::HashMismatch => "hash_mismatch",
             Self::SecurityUnconfirmed => "security_unconfirmed",
+            Self::SourceUnconfirmed => "source_unconfirmed",
+            Self::UseKnownLabel => "use_known_label",
             Self::LinkOutsideEvidence => "link_outside_evidence",
             Self::EncodedRun => "encoded_run",
             Self::RoleMarker => "role_marker",

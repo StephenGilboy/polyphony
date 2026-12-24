@@ -4,7 +4,7 @@ context: Site
 epic: OVT
 title: The status page - every Motif the viewer can see, from cadence.motifs
 type: security
-wave: null   # after OVT-0010, CAD-0011 and CAD-0008; not before D-379 (#373) is on main
+wave: null   # after OVT-0010, CAD-0011 and CAD-0008's PR 2 (its PRs 3 and 4, the Owner's switch, aren't needed); not before D-379 (#373) is on main
 branch: story/OVT-0012-status-page
 model_tier: top
 paths:

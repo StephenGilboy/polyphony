@@ -18,7 +18,8 @@
     - paragraph: No questions yet. Ask one below.
     - list
   - text: Your question (required)
-  - textbox "Your question (required)"
+  - textbox "Your question (required)" [required]
+  - paragraph: Answers appear above this box. Go to the previous heading to read them.
   - button "Send"
   - status
   - alert

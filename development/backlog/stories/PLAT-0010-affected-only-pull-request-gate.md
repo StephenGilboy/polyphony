@@ -3,6 +3,7 @@ id: PLAT-0010
 context: Platform
 epic: PLAT
 title: On a pull request the gate checks only what the change affects; main stays full
+status: done
 type: platform
 wave: 7
 branch: story/PLAT-0010-affected-only-pull-request-gate

@@ -44,7 +44,7 @@ test("given the honest world before any publish, every Tonic check passes and to
   const r = await run(fakeWorld());
   assert.equal(r.code, 0, r.text);
   for (const id of IDS) assert.ok(ok(r.text, id), `${id}: ${r.text}`);
-  assert.match(line(r.text, "tonic.profile-version"), /no staging Profile published/);
+  assert.match(line(r.text, "tonic.profile-version"), / - WARNING: no staging Profile published/);
 });
 
 test("security: given a published Profile, the check reports its version and never the answer's text", async () => {

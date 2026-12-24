@@ -10,7 +10,7 @@
 //                 deployed to check, reported "none deployed" before needs
 //   run(ctx)      resolves { ok, detail }: detail is status codes, header
 //                 names and fixed words only, never a body or header value
-export const NEEDS = ["access", "workers-dev"];
+export const NEEDS = ["access", "workers-dev", "production-host"];
 export const ENVIRONMENTS = ["staging", "production"];
 const ID = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 

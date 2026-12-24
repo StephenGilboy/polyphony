@@ -3,6 +3,7 @@ id: CTR-0003
 context: Contract
 epic: CTR
 title: Counterpoint for Workers - WASM wrapper and generated TS types
+status: done
 type: edge
 wave: 5
 branch: story/CTR-0003-wasm

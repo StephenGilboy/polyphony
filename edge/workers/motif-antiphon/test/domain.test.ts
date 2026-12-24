@@ -2,27 +2,55 @@
 // shape and the refusal words (D-32 scenarios, D-123).
 import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
+import schedule from "../../../../crates/antiphon-core/data/retention.json" with { type: "json" };
 import { parseArgs } from "../src/domain/args.ts";
 import { antiphonManifest } from "../src/domain/manifest.ts";
+import { isPublicTool } from "../src/domain/owner.ts";
 import { type Form, explainProblems } from "../src/domain/words.ts";
 
 describe("the Tool manifest is built in the domain from code", () => {
   const m = antiphonManifest(CONTRACT_VERSION);
 
-  it("lists antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, and Counterpoint accepts it", () => {
+  it("lists the public Tools on antiphon:send and the Owner's on the Private Scopes, and Counterpoint accepts it", () => {
     expect(m.motif).toBe("antiphon");
     expect(m.tools.map((t) => [t.name, t.required_scope])).toEqual([
       ["antiphon.intake", "antiphon:send"],
       ["antiphon.send", "antiphon:send"],
       ["antiphon.my_messages", "antiphon:send"],
+      ["antiphon.inbox", "antiphon:read_private"],
+      ["antiphon.message", "antiphon:read_private"],
+      ["antiphon.senders", "antiphon:read_private"],
+      ["antiphon.triage_set", "antiphon:write"],
+      ["antiphon.state_set", "antiphon:write"],
+      ["antiphon.sender_set", "antiphon:write"],
+      ["antiphon.vocabulary", "antiphon:read_private"],
+      ["antiphon.vocabulary_set", "antiphon:write"],
     ]);
     expect(parseManifest(JSON.stringify(m)).ok).toBe(true);
   });
 
-  it("gives no Tool an argument that names a Subject, a sender or a Message reference", () => {
+  it("marks what only reads readOnly, what publishes destructive, and nothing openWorld (FU-882, D-446)", () => {
+    const having = (hint: "readOnlyHint" | "destructiveHint") => m.tools.filter((t) => t.annotations?.[hint] === true).map((t) => t.name);
+    expect(having("readOnlyHint")).toEqual(["antiphon.intake", "antiphon.my_messages", "antiphon.inbox", "antiphon.message", "antiphon.senders", "antiphon.vocabulary"]);
+    expect(having("destructiveHint")).toEqual(["antiphon.sender_set", "antiphon.vocabulary_set"]);
+    expect(m.tools.map((t) => t.annotations?.openWorldHint)).toEqual(m.tools.map(() => false));
+  });
+
+  it("says that antiphon.vocabulary_set publishes, at once, what anyone can read (D-446)", () => {
+    expect(m.tools.find((t) => t.name === "antiphon.vocabulary_set")?.description).toMatch(/Publishes .* at once.*Anyone can read .* nothing private/);
+  });
+
+  it("says that a Blocked sender's Messages aren't kept, and when a Message corrected to Spam or handled is deleted (D-444, D-448)", () => {
+    const says = (name: string) => m.tools.find((t) => t.name === name)?.description;
+    expect(says("antiphon.sender_set")).toMatch(/Blocked sender .* isn't kept/);
+    expect(says("antiphon.triage_set")).toContain(`corrected to Spam is deleted after ${schedule.spam_days} days, or on the date it already had if that is sooner`);
+    expect(says("antiphon.state_set")).toContain(`deleted ${schedule.handled_days} days after it was handled, or sooner if it is Spam`);
+  });
+
+  it("gives no Tool an argument that names a Subject or a sender, and no public Tool one that names a Message reference", () => {
     for (const t of m.tools) {
       const props = Object.keys((t.input_schema as { properties: object }).properties);
-      expect(props.filter((p) => /subject|sender|reference|ref$/.test(p))).toEqual([]);
+      expect(props.filter((p) => /subject|sender/.test(p) || (isPublicTool(t.name) && /reference|ref$/.test(p)))).toEqual([]);
     }
     expect(m.tools[2]?.input_schema).toEqual({ type: "object", properties: {}, additionalProperties: false });
   });

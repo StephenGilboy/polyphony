@@ -21,7 +21,7 @@ afterEach(() => {
 
 const L = antiphon.limits();
 
-type Kind = "text" | "wire" | "number" | "maybeNumber" | "flag";
+type Kind = "text" | "maybeText" | "wire" | "number" | "maybeNumber" | "flag";
 type Entry = { names: string[]; kinds: Kind[]; good: string; call: (a: unknown[]) => Result<unknown> };
 
 const t = (v: unknown) => v as string;
@@ -58,11 +58,12 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => antiphon.acceptConfirmed(t(a[0]), t(a[1]), t(a[2]), t(a[3]), w(a[4]), n(a[5]), a[6] as boolean),
   },
   my_message: { names: ["stored", "caller"], kinds: ["text", "wire"], good: "my_message own", call: (a) => antiphon.myMessage(t(a[0]), w(a[1])) },
-  retention: {
-    names: ["stored", "triage", "arrived", "handled", "today"],
-    kinds: ["text", "text", "number", "maybeNumber", "number"],
-    good: "retention handled",
-    call: (a) => antiphon.retention(t(a[0]), t(a[1]), n(a[2]), a[3] as number | null, n(a[4])),
+  retention_cutoffs: { names: ["today"], kinds: ["number"], good: "retention_cutoffs", call: (a) => antiphon.retentionCutoffs(n(a[0])) },
+  deletion_day: {
+    names: ["arrived", "handled", "is_handled", "spam"],
+    kinds: ["number", "maybeNumber", "flag", "maybeNumber"],
+    good: "deletion_day handled spam",
+    call: (a) => antiphon.deletionDay(n(a[0]), a[1] as number | null, a[2] as boolean, a[3] as number | null),
   },
   triage_schema: { names: ["vocabulary"], kinds: ["text"], good: "triage_schema sample", call: (a) => antiphon.triageSchema(t(a[0])) },
   triage: {
@@ -84,6 +85,38 @@ const ENTRIES: Record<string, Entry> = {
     good: "owner_email",
     call: (a) => antiphon.ownerEmail(t(a[0]), t(a[1]), t(a[2]), t(a[3])),
   },
+  correct: {
+    names: ["vocabulary", "stored", "previous", "change"],
+    kinds: ["text", "text", "maybeText", "text"],
+    good: "correct again",
+    call: (a) => antiphon.correct(t(a[0]), t(a[1]), a[2] as string | null, t(a[3])),
+  },
+  in_effect: {
+    names: ["stored", "triage", "correction"],
+    kinds: ["text", "maybeText", "maybeText"],
+    good: "in_effect corrected",
+    call: (a) => antiphon.inEffect(t(a[0]), a[1] as string | null, a[2] as string | null),
+  },
+  inbox_entry: {
+    names: ["stored", "triage", "correction"],
+    kinds: ["text", "maybeText", "maybeText"],
+    good: "inbox_entry corrected",
+    call: (a) => antiphon.inboxEntry(t(a[0]), a[1] as string | null, a[2] as string | null),
+  },
+  owner_view: {
+    names: ["vocabulary", "stored", "triage", "correction"],
+    kinds: ["text", "text", "maybeText", "maybeText"],
+    good: "owner_view triaged and corrected",
+    call: (a) => antiphon.ownerView(t(a[0]), t(a[1]), a[2] as string | null, a[3] as string | null),
+  },
+  public_changes: {
+    names: ["previous", "vocabulary"],
+    kinds: ["maybeText", "text"],
+    good: "public_changes reworded",
+    call: (a) => antiphon.publicChanges(a[0] as string | null, t(a[1])),
+  },
+  standing: { names: ["mark", "handled"], kinds: ["text", "flag"], good: "standing recognised", call: (a) => antiphon.standing(w(a[0]), a[1] as boolean) },
+  marked_sender: { names: ["stored"], kinds: ["text"], good: "marked_sender verified", call: (a) => antiphon.markedSender(t(a[0])) },
   check_policy_config: { names: ["policy"], kinds: ["text"], good: "check_policy_config", call: (a) => antiphon.checkPolicyConfig(t(a[0])) },
   check_notify_config: { names: ["notify"], kinds: ["text"], good: "check_notify_config", call: (a) => antiphon.checkNotifyConfig(t(a[0])) },
 };
@@ -122,7 +155,7 @@ const probe = (bytes: number): string => `é${"x".repeat(bytes - 2)}`;
 describe("security: every capped argument is checked before it is copied into WASM", () => {
   it("has a cap for every text and wire argument the package copies in, and no other", () => {
     for (const [entry, e] of Object.entries(ENTRIES)) {
-      const capped = e.names.filter((_, i) => e.kinds[i] === "text" || e.kinds[i] === "wire").sort();
+      const capped = e.names.filter((_, i) => e.kinds[i] === "text" || e.kinds[i] === "maybeText" || e.kinds[i] === "wire").sort();
       expect(Object.keys(L.bytes[entry] ?? {}).sort(), entry).toEqual(capped);
     }
   });
@@ -136,12 +169,12 @@ describe("security: every capped argument is checked before it is copied into WA
     let checked = 0;
     for (const [entry, e] of Object.entries(ENTRIES)) {
       e.kinds.forEach((kind, i) => {
-        if (kind !== "text" && kind !== "wire") return;
+        if (kind !== "text" && kind !== "maybeText" && kind !== "wire") return;
         const argument = e.names[i] ?? "";
         const cap = L.bytes[entry]?.[argument] ?? 0;
         const args = goodArgs(e);
         // A wire is measured as the JSON text the package builds from it.
-        const over = kind === "text" ? probe(cap + 1) : { pad: probe(cap) };
+        const over = kind === "wire" ? { pad: probe(cap) } : probe(cap + 1);
         args[i] = over;
         let r: Result<unknown> | undefined;
         const seen = encoded(() => {
@@ -218,6 +251,7 @@ describe("security: input that can't reach Rust unchanged is refused before any 
   it("refuses every wrong JS type in every argument kind, and the isolate keeps serving", () => {
     const wrong: Record<Kind, unknown[]> = {
       text: [undefined, null, 1, {}, ["x"], true],
+      maybeText: [undefined, 1, {}, ["x"], true],
       wire: [undefined, null, "{}", 1, true],
       number: [undefined, null, "1", true, 1n],
       maybeNumber: [undefined, "1", true],
@@ -265,7 +299,6 @@ describe("security: errors never echo what they were given (D-99)", () => {
       antiphon.triage(VOCABULARY, STORED, { output: `{"priority":"${marker}"}` }, { standing: "known", today: TODAY }, POLICY),
       antiphon.triage(VOCABULARY, STORED, { not_run: true }, { standing: marker, today: TODAY } as never, POLICY),
       antiphon.confirmRequest(VOCABULARY, MESSAGE, VERIFIED, marker, NOW, 30),
-      antiphon.retention(stored, STORED_TRIAGE, TODAY - 40, null, TODAY),
       antiphon.checkVocabulary(`é${marker}`.repeat(L.bytes.check_vocabulary?.vocabulary ?? 0)),
     ];
     for (const r of answers) expect(JSON.stringify(r)).not.toContain(marker);

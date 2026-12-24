@@ -3,6 +3,7 @@ id: FER-0003
 context: Access
 epic: FER
 title: Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen
+status: done
 type: security
 wave: null   # after FER-0004, ACC-0002 and OVT-0001
 branch: story/FER-0003-sign-in

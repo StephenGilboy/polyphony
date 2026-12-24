@@ -9,6 +9,7 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { signInLinkState } from "@polyphony/counterpoint";
 import { type LinkView, browserTokenOf, decisionOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
+import { clientIdentity } from "../../domain/oauth/client_identity.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { GRANTS_PATH, openDecisionOf } from "../../domain/grants_view/grants_view.ts";
 import { renderOpenGrants } from "../../domain/pages/grants.ts";
@@ -121,7 +122,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   const now = nowSeconds();
   if (found !== null && found.purpose === "grants") return grantsLink(request, env, f, db, p, { found, tokenHash, browserHash, now });
   // Any other link signs in to an OAuth client: refused while Lockdown is on, before anything is consumed (FER-0009, D-360).
-  const refused = await lockdownGate("OAuthSignInLink", env, db, f.log);
+  const refused = await lockdownGate(request, "OAuthSignInLink", env, db, f.log);
   if (refused !== null) return refused;
   let view: LinkView = "start-again";
   if (found !== null) {
@@ -144,9 +145,11 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
         // FER-0007: a Held preview shows its Scopes and says a code follows, once the TOTP secret is configured.
         const held = pv.kind === "Held" && (await ownerTotpKeyFor(env, db, f.ownerSubjectId)) !== null;
         if (pv.kind !== "Granted" && !held) return { kind: "Denied" };
-        const redirectHost = hostOf((authRequest as { redirectUri?: unknown }).redirectUri);
+        const { clientId, redirectUri } = authRequest as { readonly clientId?: unknown; readonly redirectUri?: unknown };
+        const redirectHost = hostOf(redirectUri);
+        const identity = clientIdentity(typeof clientId === "string" ? clientId : "", redirectHost);
         const scopes = pv.kind === "Granted" || pv.kind === "Held" ? pv.scopes : [];
-        return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, scopes, action: url.pathname, ownerCode: held }), p) };
+        return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, identity, scopes, action: url.pathname, ownerCode: held }), p) };
       },
     };
     return authorize(resumed(url.origin, authQuery), f, api, db, consent, env, waitUntil);

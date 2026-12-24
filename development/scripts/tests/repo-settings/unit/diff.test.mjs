@@ -133,6 +133,22 @@ test("given no agent identity yet (fallback (c)), the file resolves with prevent
   assert.match(d.notes.join("\n"), /no agent identity.*D-172's fallback/);
 });
 
+test("given no agent identity yet, its login variable isn't expected, and with one it is", () => {
+  const none = resolveSettings(RAW, { owner: "owner-login", agent: "" });
+  assert.deepEqual(none.variables, ["POLYPHONY_UPSTREAM_OWNER_NAMES"]);
+  assert.deepEqual(diffSettings(none, clone(none)), []);
+  assert.ok(desired().variables.includes("POLYPHONY_AGENT_LOGIN"));
+});
+
+test("security: given an agent account whose login variable is deleted, drift still fails: the account and prevent self-review no longer match", () => {
+  const d = diffSettings(resolveSettings(RAW, { owner: "owner-login", agent: "" }), clone(desired())).join("\n");
+  assert.match(d, /collaborators\.agent-login/);
+  assert.match(d, /production-gate\.prevent_self_review/);
+  const o = clone(resolveSettings(RAW, { owner: "owner-login", agent: "" }));
+  o.variables.push("SOMETHING_EXTRA");
+  assert.match(diffSettings(resolveSettings(RAW, { owner: "owner-login", agent: "" }), o).join("\n"), /^variables: /);
+});
+
 test("security: given the apply calls, none writes a secret value, and the agent is only ever given push", () => {
   const calls = applyCalls(desired());
   const text = JSON.stringify(calls);

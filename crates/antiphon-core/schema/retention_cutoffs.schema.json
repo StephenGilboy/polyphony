@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RetentionCutoffs",
+  "description": "What is due on one day, as minutes to compare a column with: a time\n*before* the cutoff is due.",
+  "type": "object",
+  "properties": {
+    "handled": {
+      "description": "For the minute a Message was last handled.",
+      "$ref": "#/$defs/Minute"
+    },
+    "spam": {
+      "description": "For the minute a Message became Spam. Also the oldest arrival a\nsender's own list shows (D-447).",
+      "$ref": "#/$defs/Minute"
+    },
+    "unhandled": {
+      "description": "For the minute a Message arrived, or a Mark was changed.",
+      "$ref": "#/$defs/Minute"
+    }
+  },
+  "required": [
+    "spam",
+    "handled",
+    "unhandled"
+  ],
+  "$defs": {
+    "Minute": {
+      "description": "A UTC minute: minutes since 1970-01-01 00:00.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  }
+}

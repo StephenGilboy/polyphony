@@ -57,6 +57,16 @@ describe("manifest", () => {
     expect(text).toContain("already_open");
   });
 
+  it("says that a refused import stores nothing and where to read why, since its answer isn't an error (REP-0020)", () => {
+    const text = repertoireManifest(CONTRACT_VERSION).tools.find((t) => t.name === TOOL_IMPORT)?.description;
+    expect(text).toContain("If any is refused, none is stored: imported is empty and refused names each by its place in the call");
+  });
+
+  it("tells an agent to use a listed Theme that fits, and otherwise to suggest one of at most three words (D-401)", () => {
+    const tools = repertoireManifest(CONTRACT_VERSION).tools;
+    for (const name of [TOOL_THEMES, TOOL_IMPORT]) expect(tools.find((t) => t.name === name)?.description, name).toMatch(/that fits?[^.]*otherwise suggest one of at most three words/);
+  });
+
   it("security: has descriptions byte-equal to fixed text, so no Lesson text can appear in them (security 6)", () => {
     const [themes, search, read] = repertoireManifest(CONTRACT_VERSION).tools;
     expect(themes?.description).toBe(THEMES_DESCRIPTION);
@@ -120,10 +130,11 @@ describe("arguments", () => {
     expect(parseArgs(TOOL_IMPORT, JSON.stringify({ proposals: [one] }), { ...caps, proposal: undefined }).ok).toBe(false);
   });
 
-  it("approve takes one to ten distinct references; withdraw an id and a reason; audience_set an id and an Audience word", () => {
+  it("approve takes exactly one reference (FU-895), as its schema says; withdraw an id and a reason; audience_set an id and an Audience word", () => {
     const refs = (n: number) => Array.from({ length: n }, (_, i) => `P-${String(i).padStart(10, "0")}`);
-    expect(parseArgs(TOOL_APPROVE, JSON.stringify({ references: refs(10) }), caps)).toEqual({ ok: true, value: { tool: TOOL_APPROVE, references: refs(10) } });
-    for (const bad of [{ references: [] }, { references: refs(11) }, { references: ["P-0000000001", "P-0000000001"] }, { references: [1] }, {}]) expect(parseArgs(TOOL_APPROVE, JSON.stringify(bad), caps).ok).toBe(false);
+    expect(parseArgs(TOOL_APPROVE, JSON.stringify({ references: refs(1) }), caps)).toEqual({ ok: true, value: { tool: TOOL_APPROVE, references: refs(1) } });
+    expect(repertoireManifest(CONTRACT_VERSION).tools.find((t) => t.name === TOOL_APPROVE)?.input_schema).toMatchObject({ properties: { references: { minItems: 1, maxItems: 1 } } });
+    for (const bad of [{ references: [] }, { references: refs(2) }, { references: [1] }, {}]) expect(parseArgs(TOOL_APPROVE, JSON.stringify(bad), caps).ok).toBe(false);
     expect(parseArgs(TOOL_WITHDRAW, '{"id":"L-0000000001","reason":"mistaken"}', caps)).toEqual({ ok: true, value: { tool: TOOL_WITHDRAW, id: "L-0000000001", reason: "mistaken" } });
     expect(parseArgs(TOOL_AUDIENCE_SET, '{"id":"L-0000000001","audience":"owner"}', caps)).toEqual({ ok: true, value: { tool: TOOL_AUDIENCE_SET, id: "L-0000000001", audience: "owner" } });
     for (const bad of ['{"id":"L-0000000001"}', '{"reason":"mistaken"}', `{"id":"${"x".repeat(17)}","reason":"mistaken"}`]) expect(parseArgs(TOOL_WITHDRAW, bad, caps).ok, bad).toBe(false);

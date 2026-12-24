@@ -20,21 +20,24 @@ pub enum BindingError {
     /// antiphon-core refused one argument: its own problems, with paths from
     /// that argument's `$`, rules and samples.
     Refused {
-        /// Which argument: `vocabulary`, `partial`, `message`, `reply` or
-        /// `category`.
+        /// Which argument: `vocabulary`, `partial`, `message`, `reply`,
+        /// `category` or `change`.
         argument: String,
         /// The core's problems.
         problems: Vec<ContactError>,
     },
-    /// A stored value (a Stored Message or Stored triage record) failed
-    /// its reader or is over its cap. Nothing from it is shown: stored
-    /// bytes are the sender's words.
+    /// A stored value (a Stored Message, Stored triage record, Stored
+    /// correction or the Vocabulary before) failed its reader or is over its cap. Nothing from it is
+    /// shown: stored bytes are the sender's words.
     StoredInvalid {
-        /// Which argument: `stored` or `triage`.
+        /// Which argument: `stored`, `triage`, `previous` or `correction`.
         argument: String,
     },
     /// The caller is not the Stored Message's sender.
     NotYours,
+    /// The Message came through the chat, whose visitors share one Subject:
+    /// there is no sender to mark.
+    ChatSender,
     /// A confirmation claim the core refused, and why.
     ClaimRefused {
         /// The core's reason.

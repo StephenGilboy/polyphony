@@ -42,16 +42,29 @@ pub const MAX_SHELF_NAME_CHARS: usize = 40;
 /// An Evidence link, in bytes.
 pub const MAX_URL_BYTES: usize = 2_048;
 
-/// Themes in the Owner's vocabulary (config).
+/// Starting Themes, and security Themes, in config.
 pub const MAX_VOCABULARY: usize = 64;
 /// One Theme's name.
 pub const MAX_THEME_CHARS: usize = 40;
+/// The most words in a Theme the config doesn't name (D-401), so a Theme
+/// can't be a list of search words.
+pub const MAX_NEW_THEME_WORDS: usize = 3;
 /// The most Themes in use one call takes (D-401): the Worker's query stops
 /// there, most used first. Past it a rarely used Theme is left off the list.
 pub const MAX_USED_THEMES: usize = 512;
 /// The most close Themes, and the most other Proposals, named beside one new
 /// Theme (D-401).
 pub const MAX_CLOSE_THEMES: usize = 3;
+/// The most Source labels in use one call takes (D-450), as
+/// [`MAX_USED_THEMES`]. Past it a rarely used label reads as new.
+pub const MAX_USED_LABELS: usize = 512;
+/// The most close labels, and the most other Proposals, named beside a new
+/// Source label (D-450).
+pub const MAX_CLOSE_LABELS: usize = 3;
+/// The longest title of a form's field, Counterpoint's own cap (CTR-0010).
+pub const MAX_FORM_TITLE_CHARS: usize = 80;
+/// The longest description of a form's field, Counterpoint's own cap.
+pub const MAX_FORM_DESCRIPTION_CHARS: usize = 300;
 /// Source labels in config.
 pub const MAX_SOURCE_LABELS: usize = 32;
 /// One Source label.
@@ -68,8 +81,9 @@ pub const MAX_PRIVATE_TERM_CHARS: usize = 80;
 pub const MAX_LICENCE_CHARS: usize = 200;
 /// The longest search, in characters: a Lesson's title.
 pub const MAX_SEARCH_CHARS: usize = MAX_TITLE_CHARS;
-/// The most words one search holds.
-pub const MAX_SEARCH_WORDS: usize = 8;
+/// The most words a search for close matches uses (FU-894): the first ones
+/// that tell Lessons apart. Later ones are left out, not refused.
+pub const MAX_CLOSE_WORDS: usize = 8;
 /// The longest Shelf expiry, in days.
 pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
 /// The highest `max_open_proposals` a config may set (D-345: the number
@@ -80,8 +94,9 @@ pub const MAX_IMPORT_BATCH: i64 = 50;
 /// The longest an Approval request (one form's requestState) may stay
 /// open, in minutes (REP-0005 PR 3; MCP's "short expiry").
 pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
-/// The most Proposals one Approval form holds (REP-0005: "up to ten").
-pub const MAX_FORM_PROPOSALS: usize = 10;
+/// The most Proposals one Approval form holds: one, so the few lines a
+/// client may show are about it alone (FU-895; D-345 allows up to ten).
+pub const MAX_FORM_PROPOSALS: usize = 1;
 /// The most likely duplicates shown beside one Proposal (REP-0005).
 pub const MAX_LIKELY_DUPLICATES: usize = 3;
 /// How much of two Lessons' telling words must be shared before one is

@@ -3,6 +3,7 @@ id: OVT-0006
 context: Site
 epic: OVT
 title: Chat page - model picker, streaming and safe rendering
+status: done
 type: edge
 wave: null
 branch: story/OVT-0006-chat-page

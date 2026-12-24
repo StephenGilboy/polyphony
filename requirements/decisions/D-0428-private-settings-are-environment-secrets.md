@@ -1,0 +1,13 @@
+---
+group: "2026-12-23 Private settings (PLAT-0025)"
+---
+
+### D-428 Private settings are environment secrets, and a deploy prints names only [PROPOSED 2026-12-23; written by PLAT-0025; applies D-06; amends D-373]
+- **Which settings are private.** The rate limits, spend caps and other operating numbers D-06 covers: `POLYPHONY_CADENCE_GRANT_LIMIT`, `POLYPHONY_CADENCE_HEALTH_POLICY`, `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, `POLYPHONY_FERMATA_OAUTH_LIMIT`, `POLYPHONY_FERMATA_LIFETIMES`, `POLYPHONY_OVERTURE_CHAT` and `POLYPHONY_FUGUE_CONFIG`. One list in the code names them, and another names the public variables. A setting on neither is private, and the gate refuses it as a variable.
+- **Where they live.** Each is a GitHub environment secret, one JSON object on one line. The Owner keeps the readable copy in one file outside every checkout, and one command stores all of them from it.
+- **Before the approval (amends D-373).** `production-plan` holds production's private settings as its own secrets, written together with production's by that command, since a secret can't be read back and mirrored. The keyed fingerprint covers them beside the mirrored variables and refuses an absent one in both jobs. The bootstrap still mirrors the public variables. No other secret reaches `production-plan`.
+- **What output may show.** Names, kinds, environments and rules. Only a command that uploads a Worker is given the values, and nothing Wrangler writes about an upload is printed, only the deploy's own fixed sentences. The same holds for a command that stores a Worker's secrets.
+- **Accepted risk, unchanged from D-373:** a malicious change merged to `main` could read these from `production-plan` without an approval. None is a credential, so D-171 stands.
+*Why:* D-06 keeps limits and caps private beside signing keys, so they are handled the same way from end to end, and a setting added later is private unless someone lists it as public.
+*Why this differs from D-400,* which keeps Repertoire's config out of `production-plan`: that config's words are masked one by one, and a masked word can drop the job's outputs (FU-638). These are masked only whole, and an output written in the letters `g` to `v` can't contain a JSON object. GitHub advises against structured secrets because only the whole value is redacted; printing no part of one answers that.
+*Alternatives:* keep them as variables and filter the output (a filter has to know every spelling of a value); one secret for each number (many more names, and masking short numbers blanks unrelated text); keep them out of `production-plan` (a gap would show only after the approval, which D-373 set out to end).

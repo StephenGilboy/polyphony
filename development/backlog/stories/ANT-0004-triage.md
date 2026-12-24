@@ -37,5 +37,10 @@ tasks:
 ## Intent
 Give every Message a Category, Tags and a Priority without letting the person who wrote it decide them: a model with nothing to reach reads it, and the core keeps its suggestion within what the facts allow, at a cost that can't run away.
 
+## Notes
+From ANT-0006's and ANT-0007's plans:
+- Triage's result is written through ANT-0006's one storage function, which also keeps the sortable copies, and the sender facts come from `antiphon-core`'s `standing`.
+- A job whose Message is gone (purged or erased) is done, not retried. A result that arrives after an erase writes nothing.
+
 ## Out of scope
 Sending email (ANT-0005); Owner corrections (ANT-0006).

@@ -167,6 +167,18 @@ export type CounterpointError =
       type: "WrongAudience";
     }
   | {
+      type: "WrongCall";
+    }
+  | {
+      detail: {
+        /**
+         * Their length in bytes, together.
+         */
+        len: number;
+      };
+      type: "CallTextsTooLarge";
+    }
+  | {
       type: "Expired";
     }
   | {

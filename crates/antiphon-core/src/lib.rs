@@ -41,16 +41,20 @@
 
 mod calendar;
 mod confirm;
+mod correction;
 mod digest;
 mod error;
 mod form;
 mod hints;
 mod ids;
+mod inbox;
 mod intake;
 mod json;
 pub mod limits;
+mod mark;
 mod message;
 mod notify;
+mod publication;
 mod retention;
 mod stored;
 mod stored_triage;
@@ -60,13 +64,21 @@ mod vocabulary;
 
 pub use calendar::{Day, Days, MINUTES_PER_DAY, Minute, Minutes};
 pub use confirm::{ClaimRefusal, ConfirmClaim, Expected, Nonce, check_claim};
+pub use correction::{
+    Effective, InEffect, SetBy, StoredCorrection, correct, in_effect, read_stored_correction,
+};
 pub use error::{ContactError, Rule};
 pub use form::{AnswerValue, Answers, ChoiceOption, Currency, Field, FieldKind, IntakeForm};
 pub use hints::{Condition, FitHint, HintResult, evaluate_hints};
 pub use ids::{CategoryId, ChatSession, FieldId, FormRevision, MessageRef, OptionId, TagId};
+pub use inbox::{
+    InboxEntry, LabelledAnswer, OwnerView, SenderWords, StatedSender, TriageView, inbox_entry,
+    owner_view,
+};
 pub use intake::{
     Acknowledgement, DELIVERED, Gap, GapKind, Intake, acknowledgement, elicitation_schema, intake,
 };
+pub use mark::{Mark, marked_sender, standing};
 pub use message::{
     Confirmation, DuplicateKey, Message, MessageHash, Sender, Stated, check_elicited_reply,
     check_message, duplicate_key, normalised_text,
@@ -76,7 +88,11 @@ pub use notify::{
     PlanKind, PlanReason, Planned, check_notify_config, flood_step, plan_notification,
     render_owner_email,
 };
-pub use retention::{HANDLED_KEEP_DAYS, Retention, SPAM_KEEP_DAYS, UNHANDLED_KEEP_DAYS, retention};
+pub use publication::{CategoryForm, PublicChange, category_forms, public_changes};
+pub use retention::{
+    HANDLED_KEEP_DAYS, MessageDates, RETENTION_PERIODS, RetentionCutoffs, RetentionPeriods,
+    SPAM_KEEP_DAYS, UNHANDLED_KEEP_DAYS, deletion_day, retention_cutoffs,
+};
 pub use stored::{StoredMessage, read_stored_message, store_message};
 pub use stored_triage::{StoredTriage, read_stored_triage, store_triage};
 pub use text::{

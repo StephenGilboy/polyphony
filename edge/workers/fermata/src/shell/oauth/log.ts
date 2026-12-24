@@ -6,8 +6,10 @@ import { type Logger, logger } from "@polyphony/logging";
 /** Lines for something Fermata can't serve, or failed at: through `problem`, so Workers Issues groups them. */
 export const PROBLEMS = [
   "startup_refused",
+  "access_unavailable",
   "pages_unconfigured",
   "sign_in_unconfigured",
+  "authority_check_failed",
   "authority_end_read_failed",
   "authorize_locked",
   "lockdown_read_failed",
@@ -29,6 +31,7 @@ export const PROBLEMS = [
   "grants_session_failed",
   "grants_session_read_failed",
   "grants_sign_out_failed",
+  "last_used_record_failed",
   "link_consume_failed",
   "link_read_failed",
   "link_state_failed",
@@ -42,6 +45,7 @@ export const PROBLEMS = [
   "owner_grant_read_failed",
   "owner_grant_release_failed",
   "owner_grant_locked",
+  "refresh_grant_read_failed",
   "refresh_record_failed",
   "refresh_retire_failed",
   "refresh_reuse_check_failed",
@@ -51,10 +55,12 @@ export const PROBLEMS = [
   "sign_in_mail_failed",
   "sign_in_store_failed",
   "subject_record_failed",
+  "token_request_failed",
 ] as const;
 
 /** Lines for what Fermata refused or did on purpose. */
 export const EVENTS = [
+  "access_refused",
   "oauth_error",
   "oauth_network_limited",
   "authorize_refused",
@@ -121,6 +127,12 @@ export function logFermata(log: FermataLog, outcome: FermataOutcome): void {
 /** One line naming settings Fermata can't serve without (their names, never their values) as the reason. */
 export function logFermataSettings(log: FermataLog, outcome: FermataProblem, settings: readonly string[]): void {
   log.problem(outcome, { reason: settings.join(":") });
+}
+
+/** One line for a request staging's Access gate refused (FER-0014), with the gate's fixed reason: a problem when the certs can't be had, since then staging's Fermata refuses everyone. */
+export function logAccessRefusal(log: FermataLog, reason: string): void {
+  if (reason === "access:certs") log.problem("access_unavailable", { reason });
+  else log.event("access_refused", { reason });
 }
 
 const MAIL_CODE = /^E_[A-Z_]{1,30}$/;

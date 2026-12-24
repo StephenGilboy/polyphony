@@ -107,10 +107,10 @@ pub fn close_themes<'a>(theme: &Theme, others: &'a [Theme]) -> Vec<&'a Theme> {
     close.into_iter().map(|(_, o)| o).collect()
 }
 
-/// How close two Themes are, best first.
+/// How close two Themes, or two Source labels, are, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Closeness {
-    /// The very same Theme.
+pub(crate) enum Closeness {
+    /// The very same one.
     Same,
     /// The same words in any order, or the same letters without hyphens.
     SameWords,
@@ -124,7 +124,11 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
     if a == b {
         return Some(Closeness::Same);
     }
-    let (x, y) = (words(a), words(b));
+    words_close(&words(a), &words(b))
+}
+
+/// How close two lists of lower-case words are; never [`Closeness::Same`].
+pub(crate) fn words_close(x: &[&str], y: &[&str]) -> Option<Closeness> {
     let holds =
         |all: &[&str], part: &[&str]| part.iter().all(|p| all.iter().any(|w| same_word(w, p)));
     let shares = || {
@@ -133,7 +137,7 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
                 .any(|v| w.len().min(v.len()) >= 3 && same_word(w, v))
         })
     };
-    match (holds(&x, &y), holds(&y, &x)) {
+    match (holds(x, y), holds(y, x)) {
         (true, true) => Some(Closeness::SameWords),
         // Written as one word, only the whole counts: by its first letters
         // `contextlimits` would be the same Theme as `context`.
@@ -141,6 +145,23 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
         (true, false) | (false, true) => Some(Closeness::Holds),
         (false, false) => shares().then_some(Closeness::SharedWord),
     }
+}
+
+/// Whether `theme` names the topic of `other`, respelled or with words
+/// added: it holds every word of it, or a run of its whole words, written as
+/// one, is the other written as one (`datahandling-rules`, `data-handling`).
+/// Joined forms are compared for equality only: by its first letters
+/// `release-notes` would hold `release-integrity`.
+pub(crate) fn holds_theme(theme: &Theme, other: &Theme) -> bool {
+    let (all, part) = (words(theme), words(other));
+    let joined = stem(&part.concat());
+    part.iter().all(|p| all.iter().any(|w| same_word(w, p)))
+        || runs(&all).any(|run| stem(&run.concat()) == joined)
+}
+
+/// Every run of neighbours in `words`.
+pub(crate) fn runs<'a, 'w>(words: &'a [&'w str]) -> impl Iterator<Item = &'a [&'w str]> {
+    (0..words.len()).flat_map(move |i| (i + 1..=words.len()).map(move |j| &words[i..j]))
 }
 
 fn words(theme: &Theme) -> Vec<&str> {
@@ -153,8 +174,13 @@ fn words(theme: &Theme) -> Vec<&str> {
 
 /// Two words are the same when what [`stem`] leaves is equal, or the shorter
 /// has five letters or more and starts the longer (`deploy`, `deployment`),
-/// or both have six or more and are one typing slip apart.
+/// or both have six or more and are one typing slip apart. So are two whose
+/// letters look alike (`h0st`), and two with a slip in their ending, or one
+/// that cutting it off left too short to see ([`misspelt`]).
 fn same_word(a: &str, b: &str) -> bool {
+    if stem(&look_alike(a)) == stem(&look_alike(b)) || misspelt(a, b) {
+        return true;
+    }
     let (a, b) = (stem(a), stem(b));
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     short == long
@@ -194,6 +220,43 @@ fn stem(word: &str) -> String {
         [_, .., before, b'y'] if !b"aeiou".contains(before) => format!("{}i", &w[..w.len() - 1]),
         _ => w.to_owned(),
     }
+}
+
+/// Whether two words of six letters or more, endings and all, are one typing
+/// slip apart. One letter changed for another doesn't count while both keep
+/// an ending, because `hosting` and `posting`, or `batches` and `patches`,
+/// are two topics; a digit for a letter does.
+fn misspelt(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if short.len() < 6 || !one_slip(short.as_bytes(), long.as_bytes()) {
+        return false;
+    }
+    let ending = |w: &str| stem(w).len() < w.len();
+    let changed = |(x, y): &(u8, u8)| x != y;
+    let differ: Vec<(u8, u8)> = short.bytes().zip(long.bytes()).filter(changed).collect();
+    match differ[..] {
+        [(x, y)] if short.len() == long.len() => {
+            !(ending(short) && ending(long)) || x.is_ascii_digit() != y.is_ascii_digit()
+        }
+        _ => true,
+    }
+}
+
+/// `word` with characters that are easily read as another made one: `0` as
+/// `o`, `1` and `l` as `i`, `5` as `s`. A word with fewer than three letters
+/// is left alone: its digits are a number (`v10`, `s3`).
+fn look_alike(word: &str) -> String {
+    if word.bytes().filter(u8::is_ascii_alphabetic).count() < 3 {
+        return word.to_owned();
+    }
+    word.chars()
+        .map(|c| match c {
+            '0' => 'o',
+            '1' | 'l' => 'i',
+            '5' => 's',
+            c => c,
+        })
+        .collect()
 }
 
 /// Whether one letter added, dropped, changed or swapped with its neighbour

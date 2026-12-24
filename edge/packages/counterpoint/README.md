@@ -23,7 +23,7 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   it passed. **`authorizeCall`** accepts only what `verifyClaims` returned.
 - **Access policy** (CTR-0005): `publicScopes`, `chatModelScopes`,
   `grantableScopes`, `grantScopes`, `checkHeldScopes`, `isOwner`,
-  `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
+  `ownerAgentScopes`, `isOwnerAgents`, `canPublish`, `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
   Subject is a SubjectId or `chat`; `owner` is the configured Owner's
   SubjectId, or `undefined` when none is configured (an empty or malformed
   value is refused, never read as "no Owner"). The Subject pepper stays in
@@ -36,6 +36,18 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `subjectKind` read the configured Owner. `parseLifetimes` checks the four
   configured lifetimes; `signInLinkState`, `grantLifetime`,
   `grantExpiresAt`, `accessTokenLifetime` and `mayRefresh` are the rules.
+- **One call** (CTR-0011, D-409): `checkCall`, `claimsForCall` and their
+  chat siblings answer an `AllowedCall`, which can't be signed.
+  `claimsFor(allowed, texts)` makes its claims from the texts about to be
+  sent; send exactly those. A Motif hands `authorizeCall` everything it
+  received.
+- **Access's key list** (FER-0014): `isAccessKeyList(answer)` says whether an
+  answer is a key list `verifyAccessAssertion` can use. Rust reads it.
+- **Access's settings** (FER-0014): `readAccessFacts(team, aud)` reads the two
+  values `verifyAccessAssertion` takes from a Worker's settings. It checks
+  only how they are written and names what is wrong, never the value. It is
+  the one rule here that isn't Rust's, because it decides nothing about
+  access; it lives here so every Worker's domain code can import it.
 - **Call contexts:** `claimsForCall` takes a token's context, whose
   `subject` is always a SubjectId (`chat` is refused). The public chat uses
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes
@@ -44,6 +56,10 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
 - **May write** (D-404): `may_write` in `BoundMotifs.route`'s answer says whether calling a Tool
   may change something: its `readOnlyHint`, then its `destructiveHint`, then
   its required Scope. Never an access rule.
+- **Cadence's own Tools** (CAD-0008, D-61, D-433): `parseOwnTools`,
+  `ownToolsVisible` and `checkOwnCall`, for the reserved Motif `cadence`.
+  `checkOwnCall` refuses in `checkCall`'s order and answers `null` for any
+  other Motif's Tool, which `checkCall` must then judge.
 - **Motif health** (CTR-0007): `fold`, `judgeProbe`, `registryApply`,
   `breakerStep`, `breakerAllows`, `visibleToolsAvailable`, `motifStatusFor`,
   and `BoundMotifs.checkCall` / `chatCheckCall`, the one ordered call check

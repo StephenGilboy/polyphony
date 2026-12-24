@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mark",
+  "description": "What the Owner says about a sender. A sender the Owner never marked, or\nwhose Mark was taken back, has [`Mark::None`].",
+  "oneOf": [
+    {
+      "description": "No Mark.",
+      "type": "string",
+      "const": "none"
+    },
+    {
+      "description": "Someone the Owner knows.",
+      "type": "string",
+      "const": "known"
+    },
+    {
+      "description": "Someone the Owner doesn't want to hear from.",
+      "type": "string",
+      "const": "blocked"
+    }
+  ]
+}

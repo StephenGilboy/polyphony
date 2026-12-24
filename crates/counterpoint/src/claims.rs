@@ -8,9 +8,11 @@ use std::fmt;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
+use crate::digest::Sha256Digest;
 use crate::error::CounterpointError;
-use crate::ids::{GrantId, MotifId, RequestId, Subject};
+use crate::ids::{GrantId, MotifId, RequestId, Subject, ToolName};
 use crate::policy::check_held_scopes;
 use crate::scope::ScopeSet;
 use crate::signing::wire_len_for_payload;
@@ -156,6 +158,107 @@ impl JsonSchema for Issuer {
     }
 }
 
+/// The most bytes the [`CallTexts`] of one call may take together: 2 MiB.
+/// Well above what a request Cadence accepts can grow to when its JSON is
+/// written again, so it only stops an unbounded copy.
+pub const MAX_CALL_TEXT_BYTES: usize = 2 * 1024 * 1024;
+
+/// What a [`CallDigest`]'s hash starts with, so no other digest is ever one.
+const CALL_TEXTS_LABEL: &[u8] = b"polyphony-call-texts-v1";
+
+/// Call texts: the texts Cadence sends a Motif beside the claims and the
+/// Tool's name, exactly as sent. They are hashed, never parsed, and an absent
+/// one is not an empty one. They may hold anything a caller wrote, so Debug
+/// shows none of them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct CallTexts<'a> {
+    /// The Tool's arguments, as JSON text.
+    pub arguments: &'a str,
+    /// The request's `_meta` with the client's capabilities, as JSON text.
+    pub capabilities: Option<&'a str>,
+    /// A retried call's `requestState` (CTR-0010).
+    pub request_state: Option<&'a str>,
+    /// A retried call's `inputResponses`, as JSON text (CTR-0010).
+    pub input_responses: Option<&'a str>,
+}
+
+impl fmt::Debug for CallTexts<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CallTexts").finish_non_exhaustive()
+    }
+}
+
+impl CallTexts<'_> {
+    /// The one SHA-256 over all four texts: a fixed label, then for each
+    /// text a byte saying whether it is there and, when it is, its length (8
+    /// bytes, big-endian) and its UTF-8 bytes. The marker and the length mean
+    /// no two different sets of texts give the same input. Texts over
+    /// [`MAX_CALL_TEXT_BYTES`] together are `CallTextsTooLarge`.
+    pub fn digest(&self) -> Result<CallDigest, CounterpointError> {
+        let texts = [
+            Some(self.arguments),
+            self.capabilities,
+            self.request_state,
+            self.input_responses,
+        ];
+        let len = texts
+            .iter()
+            .flatten()
+            .fold(0_usize, |sum, t| sum.saturating_add(t.len()));
+        if len > MAX_CALL_TEXT_BYTES {
+            return Err(CounterpointError::CallTextsTooLarge { len });
+        }
+        let mut hash = Sha256::new_with_prefix(CALL_TEXTS_LABEL);
+        for text in texts {
+            match text {
+                None => hash.update([0]),
+                Some(text) => {
+                    hash.update([1]);
+                    hash.update((text.len() as u64).to_be_bytes());
+                    hash.update(text.as_bytes());
+                }
+            }
+        }
+        Ok(CallDigest(Sha256Digest::from_hash(hash.finalize().into())))
+    }
+}
+
+/// The digest of a call's [`CallTexts`]. Short arguments can be guessed from
+/// it, so it is never logged, and Debug shows nothing of it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CallDigest(Sha256Digest);
+
+impl CallDigest {
+    /// The digest as 64 lower-case hex characters.
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl TryFrom<String> for CallDigest {
+    type Error = CounterpointError;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Sha256Digest::try_from(s).map(Self)
+    }
+}
+
+impl fmt::Debug for CallDigest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CallDigest(..)")
+    }
+}
+
+/// Named call: the one call Scope claims are for (D-409), its Tool and the
+/// digest of its [`CallTexts`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedCall {
+    /// The digest of the texts sent beside the claims.
+    pub sha256: CallDigest,
+    /// The Tool.
+    pub tool: ToolName,
+}
+
 /// The fields of [`ScopeClaims`], named so two times or two ids can't be
 /// swapped by position. [`ScopeClaims::new`] judges them.
 #[derive(Clone, Debug)]
@@ -164,6 +267,9 @@ pub struct ClaimsFields {
     pub issuer: Issuer,
     /// The Motif the claims are meant for.
     pub audience: MotifId,
+    /// The one call the claims are for, or `None` for claims in the form
+    /// from before Contract 0.2.2, which name no call.
+    pub call: Option<NamedCall>,
     /// Who the call is for: a verified Subject or the chat Subject (D-198).
     pub subject: Subject,
     /// The Grant the call is made under.
@@ -179,7 +285,8 @@ pub struct ClaimsFields {
 }
 
 /// What Cadence vouches for when it calls a Motif's Tool (D-04): who the call
-/// is for (Subject, Grant), which Motif it is meant for (audience), the
+/// is for (Subject, Grant), which Motif it is meant for (audience), the one
+/// call it is for (D-409; claims from before Contract 0.2.2 name none), the
 /// Scopes it carries, when it was issued and expires, and the request it
 /// belongs to.
 ///
@@ -190,6 +297,7 @@ pub struct ClaimsFields {
 pub struct ScopeClaims {
     issuer: Issuer,
     audience: MotifId,
+    call: Option<NamedCall>,
     subject: Subject,
     grant: GrantId,
     scopes: ScopeSet,
@@ -207,6 +315,7 @@ impl ScopeClaims {
     /// - a lifetime over [`ScopeClaims::MAX_LIFETIME_SECS`] (`LifetimeTooLong`);
     /// - an empty Scope set (`NoScopes`);
     /// - a Scope of another Motif than `audience` (`ScopeOutsideAudience`);
+    /// - a named call to a Tool of another Motif (`ToolOutsideMotif`);
     /// - for the chat Subject, a Scope beyond the Public scope set
     ///   (`ScopesNotGrantable`, naming the first, D-198);
     /// - claims whose signed form with the longest key id would be over
@@ -215,6 +324,7 @@ impl ScopeClaims {
         let ClaimsFields {
             issuer,
             audience,
+            call,
             subject,
             grant,
             scopes,
@@ -234,6 +344,12 @@ impl ScopeClaims {
         if let Some(outside) = scopes.iter().find(|s| s.motif() != &audience) {
             return Err(CounterpointError::ScopeOutsideAudience(outside.clone()));
         }
+        if let Some(named) = call.as_ref().filter(|c| c.tool.motif() != &audience) {
+            return Err(CounterpointError::ToolOutsideMotif {
+                tool: named.tool.clone(),
+                motif: audience,
+            });
+        }
         // D-198: the chat Subject holds Public scopes at most, here too, so
         // claims that are signed and verified can't carry more.
         if subject.is_chat() {
@@ -242,6 +358,7 @@ impl ScopeClaims {
         let claims = Self {
             issuer,
             audience,
+            call,
             subject,
             grant,
             scopes,
@@ -256,6 +373,23 @@ impl ScopeClaims {
         Ok(claims)
     }
 
+    /// These claims for one call: every other field the same, and every rule
+    /// of [`ScopeClaims::new`] again.
+    pub(crate) fn naming(&self, call: NamedCall) -> Result<Self, CounterpointError> {
+        let c = self.clone();
+        Self::new(ClaimsFields {
+            issuer: c.issuer,
+            audience: c.audience,
+            call: Some(call),
+            subject: c.subject,
+            grant: c.grant,
+            scopes: c.scopes,
+            issued_at: c.issued_at,
+            expires_at: c.expires_at,
+            request: c.request,
+        })
+    }
+
     /// Who issued the claims.
     pub fn issuer(&self) -> &Issuer {
         &self.issuer
@@ -264,6 +398,11 @@ impl ScopeClaims {
     /// The Motif the claims are meant for.
     pub fn audience(&self) -> &MotifId {
         &self.audience
+    }
+
+    /// The one call the claims are for; `None` when they name none.
+    pub fn call(&self) -> Option<&NamedCall> {
+        self.call.as_ref()
     }
 
     /// Who the call is for: a verified Subject or the chat Subject (D-198).
@@ -305,6 +444,20 @@ impl ScopeClaims {
     }
 }
 
+/// The one call the claims are for (D-409): its Tool, and one SHA-256 over
+/// the texts sent beside the claims.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "NamedCall")]
+struct RawNamedCall {
+    /// The digest of the call's texts: 64 lower-case hex characters.
+    #[schemars(with = "Sha256Digest")]
+    sha256: String,
+    /// The Tool, one of the audience Motif's.
+    #[schemars(with = "ToolName")]
+    tool: String,
+}
+
 // The claims as they travel: fields in alphabetical order, so serde_json
 // writes the keys sorted (D-04). Plain values; every rule runs in
 // `ScopeClaims::try_from`. The doc comment is the exported schema's text.
@@ -318,6 +471,9 @@ pub(crate) struct RawScopeClaims {
     /// The Motif the claims are meant for.
     #[schemars(with = "MotifId")]
     audience: String,
+    /// The one call the claims are for; absent when they name none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    call: Option<RawNamedCall>,
     /// When the claims expire; refused at and after this time.
     #[schemars(with = "UnixSeconds")]
     expires_at: u64,
@@ -345,6 +501,10 @@ impl From<&ScopeClaims> for RawScopeClaims {
     fn from(c: &ScopeClaims) -> Self {
         Self {
             audience: c.audience.as_str().to_owned(),
+            call: c.call.as_ref().map(|call| RawNamedCall {
+                sha256: call.sha256.as_str().to_owned(),
+                tool: call.tool.as_str().to_owned(),
+            }),
             expires_at: c.expires_at.0,
             grant: c.grant.as_str().to_owned(),
             issued_at: c.issued_at.0,
@@ -368,6 +528,15 @@ impl TryFrom<RawScopeClaims> for ScopeClaims {
         Self::new(ClaimsFields {
             issuer: Issuer::try_from(raw.issuer)?,
             audience: MotifId::try_from(raw.audience)?,
+            call: raw
+                .call
+                .map(|call| {
+                    Ok::<_, CounterpointError>(NamedCall {
+                        sha256: CallDigest::try_from(call.sha256)?,
+                        tool: ToolName::try_from(call.tool)?,
+                    })
+                })
+                .transpose()?,
             subject: Subject::try_from(raw.subject)?,
             grant: GrantId::try_from(raw.grant)?,
             scopes: ScopeSet::try_from(raw.scopes)?,

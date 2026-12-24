@@ -247,8 +247,9 @@ run() { "$@" 2>&1; }
 # from edge/): it appends its working directory and argv, one call per line,
 # to $FAKE_PNPM_LOG, and answers `secret list` with $FAKE_PNPM_SECRETS (a
 # JSON list; default none). With $FAKE_PNPM_CONFIGS set, it appends the
-# config the guard generated for each call (worker name, then the JSON) to
-# that file. The deploy scenarios run against the repo's real edge/workers/
+# config the guard generated for each upload to that file, and for every other
+# call (which gets stand-ins for the private settings, PLAT-0025) to the same
+# name with .stand-ins. The deploy scenarios run against the repo's real edge/workers/
 # (MOT-0001's Echo, CAD-0002's Cadence).
 FAKEBIN="$ROOT/target/deploy-test-bin.$RUN_ID"
 mkdir -p "$FAKEBIN"
@@ -265,7 +266,9 @@ if [[ " $* " == *" d1 execute "* ]]; then
 fi
 if [[ -n "${FAKE_PNPM_CONFIGS:-}" ]]; then
     args=("$@")
-    for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$FAKE_PNPM_CONFIGS"; done
+    configs="$FAKE_PNPM_CONFIGS"
+    [[ " $* " == *" wrangler deploy "* && " $* " != *" --dry-run "* ]] || configs+=".stand-ins"
+    for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$configs"; done
 fi
 # `secret bulk <file>`: when asked, keep the file's path, mode and contents
 # (in the scratch dir only, never printed) so a scenario can check them.
@@ -281,6 +284,23 @@ use_fake_pnpm() {
     export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log" FAKE_D1="$SCRATCH/fermata-d1.sqlite" FAKE_D1_STUB="$HERE/stub/d1.mjs" FAKE_REPO_ROOT="$ROOT"
     : >"$FAKE_PNPM_LOG"
     rm -f "$FAKE_D1" "${FAKE_D1%.sqlite}-fugue.sqlite" "${FAKE_D1%.sqlite}-repertoire.sqlite"
+}
+
+# PLAT-0025: every config a call other than an upload got, with none of the
+# private settings' values in it. Needs FAKE_PNPM_CONFIGS set for the run. The
+# lifetimes are left out: their made-up values are also Overture's local ones.
+stand_ins_hold_nothing_private() {
+    then_ "every call that isn't an upload got a config with stand-ins for the private settings (PLAT-0025)"
+    node -e '
+      const text = require("fs").readFileSync(process.argv[1] + ".stand-ins", "utf8");
+      const uploads = require("fs").readFileSync(process.argv[1], "utf8");
+      const holds = (t, n) => new RegExp("(?<![0-9])" + n + "(?![0-9])").test(t);
+      const numbers = [...new Set(process.argv.slice(2).join(" ").match(/[0-9]{4,}/g))];
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      if (!numbers.some((n) => holds(uploads, n))) fail("no upload held a private setting, so this shows nothing");
+      const found = numbers.filter((n) => holds(text, n));
+      if (found.length) fail("made-up numbers in a call that isn'"'"'t an upload: " + found.join(", "));
+    ' "$FAKE_PNPM_CONFIGS" "$FERMATA_SIGN_IN_LIMITS" "$CADENCE_HEALTH_POLICY" "$OVERTURE_CHAT" "$FUGUE_CONFIG" || fail "a stand-in config is wrong"
 }
 
 # The live hook starts the suite with an allowlisted environment (OPS-0003),
@@ -321,7 +341,7 @@ workers_absent() {
     for c in "${STAGING_WORKERS[@]}"; do
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
     done
-    # Fermata's storage, its bound D1 and KV, and Tonic's KV: their real names (FU-450).
+    # Fermata's storage, its bound D1 and KV, and Tonic's and Overture's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # workers_live <tag> [sourced]: each is live on staging with that tag; with
@@ -338,7 +358,7 @@ workers_live() {
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
       {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg")"
     done
-    # Fermata's storage, its bound D1 and KV, and Tonic's KV: their real names (FU-450).
+    # Fermata's storage, its bound D1 and KV, and Tonic's and Overture's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # source_fps: each staging Worker's source fingerprint for this job's values, as JSON.
@@ -377,7 +397,7 @@ hook_routes() {
 }
 # Staging's Access facts as `tofu output -json` gives them (CAD-0002): fixture
 # values, checked for like sentinels where they must be masked. With them,
-# staging's storage ids by component (FER-0004): Fermata's D1 and KV, Tonic's KV.
+# staging's storage ids by component (FER-0004): Fermata's D1 and KV, Tonic's KV, Overture's KV.
 ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
@@ -385,7 +405,8 @@ FUGUE_D1_ID="11111111-2222-4333-8444-66666666f011"
 REPERTOIRE_D1_ID="11111111-2222-4333-8444-77777777e007"
 FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
 TONIC_KV_ID="fedcba9876543210fedcba9876543210"
-STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'","repertoire":"'"$REPERTOIRE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
+OVERTURE_KV_ID="00112233445566778899aabbccddeeff"
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'","fugue":"'"$FUGUE_D1_ID"'","repertoire":"'"$REPERTOIRE_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","overture":"'"$OVERTURE_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{"fugue":"polyphony-fugue"},"queues":{"fugue":"fixture-queue-id"}}}'
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
 # Staging's capture address (INFRA-0007), from the mail_capture_address output.
@@ -415,7 +436,7 @@ TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the
 FUGUE_CONFIG='{"notes":{"note_max_chars":281},"frame":{"about":"Fugue answers with the published Posts of Fixture Owner.","licence":{"url":"https://licence.example.net/fixture-1.0","notice":"Free to read and share; other uses need permission."}},"readers":{"response_max_chars":601,"display_name_max_chars":41,"featured_max_chars":121},"limits":{"post_per_hour":3,"post_per_day":7,"total_per_hour":5,"total_per_day":11,"ip_per_hour":13,"ip_per_day":17,"tally_per_hour":19,"daily_stored_cap":23},"moderation":{"drop_set":["S1","S2","S3","S4","S10"],"spam_drop_at":80,"spam_collect_below":30,"on_topic_min":60,"constructive_min":50,"mute_after_drops":3,"daily_call_cap":29,"sorter_harassment_drops":true},"flood":{"flood_on":31,"flood_off":20},"feed":{"page_size":4,"cursor_lifetime_secs":3601,"cursor_future_skew_secs":61,"push_edits_default":false},"retention":{"held_days":30,"collected_days":60,"handled_days":10,"duplicate_key_hours":24,"drop_count_days":7},"owner":{"date_skew_secs":301}}'
 OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture Owner build?"],"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
 # OVT-0007 PR 3: Overture's chat config, made up (every callable model capped; distinct numbers so a wrong fill shows).
-# REP-0007 PR 3: staging's Library config, made up: the seed's Themes and Source label, and a private term
+# REP-0007 PR 3: staging's Library config, made up: the seed's Source label, and a private term
 # that must never be printed (D-347). content_licence is composed from POLYPHONY_CONTENT_LICENCE.
 LIBRARY_TERM="Brightwater Fixture Term"
 REPERTOIRE_CONFIG='{"themes":["deploys","testing","fixture-theme"],"security_themes":[],"source_labels":["Sample project"],"evidence_hosts":["example.org"],"private_terms":["'"$LIBRARY_TERM"'"],"shelf_expiry_days":181,"max_open_proposals":51,"max_import_batch":11,"approval_expiry_minutes":16}'
@@ -443,28 +464,31 @@ production_routes() {
     done
     out+=",$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
     out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
-    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID")"
+    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID")"
     local h='https://example\\.net'
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"],\"scopes_supported\":[\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\",\"scopes_supported\":[\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\",\"offline_access\"]},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
-    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
-    out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?(\\\\?.*)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/(index\\\\.md)?(\\\\?.*)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
+    # FU-909: robots.txt, the exact text the live check compares.
+    out+=",{\"url\":\"^$h/robots\\\\.txt(\\\\?.*)?$\",\"raw\":true,\"body\":$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { ROBOTS } = await import(pathToFileURL(process.argv[1])); process.stdout.write(JSON.stringify(ROBOTS))' "$ROOT/development/live/overture/robots.mjs"),\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     # OVT-0007 PR 4: production's chat, released: the page with a real (non-test) sitekey and the chat CSP; no session, no turn; the dummy token refused.
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/turn$\",\"status\":401,\"body\":{\"error\":\"session\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/session$\",\"status\":403,\"body\":{\"error\":\"human\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/chat$\",\"raw\":true,\"body\":\"<textarea id=\\u0022chat-question\\u0022></textarea><div data-sitekey=\\u00220x4AAAAAAAstubbed-real\\u0022></div>\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\",\"content-security-policy\":\"default-src 'none'; script-src 'self' https://challenges.cloudflare.com\"}}"
-    out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
+    # D-425: every other path is Overture's 404.
+    out+=",{\"url\":\"^$h/\",\"status\":404,\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     printf '%s' "$out"
 }
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, Fugue's and Repertoire's D1 and
-# Tonic's KV (FU-450), and for the seed's batches on Repertoire's D1 (REP-0007 PR 2).
+# Tonic's and Overture's KV (FU-450), and for the seed's batches on Repertoire's D1 (REP-0007 PR 2).
 fermata_storage() {
-    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"method":"POST","url":"/accounts/[^/]+/d1/database/%s/query$","d1Batch":true},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-staging"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-staging"}}},{"method":"POST","url":"/accounts/[^/]+/d1/database/%s/query$","d1Batch":true},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-staging"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -949,7 +973,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
 
 security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vocabulary_then_the_staging_job_deploys_no_worker() {
     local out case
-    for case in missing refused no-seed-theme; do
+    for case in missing refused no-seed-label; do
         given "the staging job, where POLYPHONY_REPERTOIRE_CONFIG is $case (REP-0007 PR 3: Repertoire deploys to staging)"
         job_env staging
         use_fake_pnpm
@@ -957,7 +981,7 @@ security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vo
         case "$case" in
             missing) unset POLYPHONY_REPERTOIRE_CONFIG ;;
             refused) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/\"max_import_batch\":11/\"max_import_batch\":0}" ;;
-            no-seed-theme) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/\"testing\",/}" ;;
+            no-seed-label) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/Sample project/Other project}" ;;
         esac
         [[ "$case" == missing || "$POLYPHONY_REPERTOIRE_CONFIG" != "$REPERTOIRE_CONFIG" ]] || fail "the fixture wasn't changed"
         when "staging.sh runs"
@@ -966,7 +990,7 @@ security_given_a_staging_library_config_missing_refused_or_without_the_seed_s_vo
         case "$case" in
             missing) grep -q "needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG" <<<"$out" || { show "$out"; fail "not named"; } ;;
             refused) grep -q "POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses max_import_batch" <<<"$out" || { show "$out"; fail "not named"; } ;;
-            no-seed-theme) grep -q 'POLYPHONY_REPERTOIRE_CONFIG lacks the Theme "testing", which staging'"'"'s seed uses' <<<"$out" || { show "$out"; fail "not named"; } ;;
+            no-seed-label) grep -q 'POLYPHONY_REPERTOIRE_CONFIG lacks the Source label "Sample project", which staging'"'"'s seed uses' <<<"$out" || { show "$out"; fail "not named"; } ;;
         esac
         if grep -q "argv=exec wrangler \(deploy\|secret\|d1 migrations\) " < <(grep -v -- '--dry-run' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was migrated, given a secret or deployed"; fi
         if grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "the seed was written"; fi
@@ -1119,6 +1143,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
     grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
     grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
+    grep -q "\"id\": \"$OVERTURE_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Overture's KV id wasn't filled from staging's storage output"
     # FUG-0011 PR 4: Fugue is released: its migrations run as a deployed Worker's, its D1 id is filled, and it gets its six secrets.
     local fugue_line
     fugue_line="$(grep "motif-fugue: deployed ${SHA_NEW:0:12}; generated " <<<"$out" || true)"
@@ -1146,6 +1171,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       if (JSON.stringify(limit("CHAT_SESSION_LIMIT")) !== JSON.stringify(want.per_session)) fail("CHAT_SESSION_LIMIT is not per_session");
       if (JSON.stringify(o).includes("{{")) fail("a placeholder is left");
     ' "$FAKE_PNPM_CONFIGS" "$OVERTURE_CHAT" || fail "Overture's chat wasn't filled"
+    stand_ins_hold_nothing_private
     then_ "Cadence holds the claims pair's private key, and Cadence, Echo, Fugue, Repertoire and Tonic get its key set under the same kid (FU-331, TON-0005, FUG-0011, REP-0007)"
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
@@ -1412,6 +1438,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -qF "$LIBRARY_TERM" "$GITHUB_STEP_SUMMARY" "$FAKE_PNPM_LOG" "$FAKE_PNPM_ENV" "$FAKE_PNPM_CONFIGS" "$STUB_API_LOG" "$STUB_LOG"; then fail "the private term left the job outside Repertoire's secret"; fi
     [[ "$(grep -cF "$LIBRARY_TERM" "$FAKE_PNPM_BULK")" == 1 ]] || fail "the private term is in another Worker's secrets"
     then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
+    stand_ins_hold_nothing_private
     grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
     grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"
     then_ "each Worker gets its own widget's secret: Fermata's TURNSTILE_SECRET and Overture's CHAT_TURNSTILE_SECRET (OVT-0007, D-46)"
@@ -1442,7 +1469,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -q 'polyphony-motif-echo-production' "$FAKE_PNPM_CONFIGS"; then fail "a production config binds Echo"; fi
     then_ "the live checks' unauthenticated subset runs: the smoke checks and production-routes pass, and no access scenario runs"
     grep -q '^live-check: production --select without-need:access: ' <<<"$out" || { show "$out"; fail "the hook didn't run production's selection"; }
-    for id in production.metadata production.mcp-challenge production.unrouted-paths production.legal-pages production.home-page reachability.production-routes reachability.bypass-hosts; do
+    for id in production.metadata production.mcp-challenge production.unrouted-paths production.legal-pages production.home-page production.robots reachability.production-routes reachability.bypass-hosts; do
         grep -q "^live-check: ok $id: " <<<"$out" || { show "$(grep '^live-check' <<<"$out")"; fail "$id didn't pass"; }
     done
     if grep -q "^live-check: ok production\..* - none deployed$" <<<"$out"; then show "$out"; fail "a smoke check found nothing deployed"; fi
@@ -1460,7 +1487,7 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
     plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
-    given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
+    given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's or Overture's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
     job_env production
     use_fake_pnpm
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
@@ -1469,11 +1496,12 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{},"kv":{},"r2":{},"queues":{}}}' production_outputs
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
-    then_ "the dry run refuses after the digest matches, naming every gap in both Workers at once, and the pre-flight still ran"
+    then_ "the dry run refuses after the digest matches, naming every gap in all three Workers at once, and the pre-flight still ran"
     grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
     grep -q '^dry-run: refused: fermata: env.production.d1_databases\[0\].database_id: ' <<<"$out" || { show "$out"; fail "Fermata's D1 gap isn't named"; }
     grep -q '^dry-run: refused: fermata: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Fermata's KV gap isn't named"; }
     grep -q '^dry-run: refused: motif-tonic: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Tonic's gap isn't named"; }
+    grep -q '^dry-run: refused: overture: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Overture's gap isn't named"; }
     grep -q '^dry-run: cadence: config resolved' <<<"$out" || { show "$out"; fail "Cadence, which fills, isn't listed"; }
     grep -q '^dry-run: fermata: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Fermata isn't listed as having gaps"; }
     grep -q '^dry-run: motif-tonic: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Tonic isn't listed as having gaps"; }

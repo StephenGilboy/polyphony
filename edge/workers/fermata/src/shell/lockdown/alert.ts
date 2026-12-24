@@ -18,7 +18,7 @@ export async function alertLockdown(env: Readonly<Record<string, unknown>>, f: P
     return;
   }
   for (const r of rows.value) {
-    const sent = await mailOwner(env, f, (to, from) => lockdownMail({ to, from, siteName: p.shell.siteName, alert: r }));
+    const sent = await mailOwner(env, f, (to, from) => lockdownMail({ to, from, siteName: p.shell.siteName, environment: f.environment, alert: r }));
     if (sent && !(await markLockdownAlerted(db, r.id, now)).ok) logFermata(f.log, "lockdown_alert_failed");
   }
 }

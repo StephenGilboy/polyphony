@@ -31,7 +31,7 @@ async function sendDigests(env: Readonly<Record<string, unknown>>, f: Pick<Ferma
   }
   for (const d of due.value) {
     if (d.lines.length === 0) continue;
-    const sent = await mailOwner(env, f, (to, from) => ownerDigestMail({ to, from, siteName: p.shell.siteName, lines: d.lines }));
+    const sent = await mailOwner(env, f, (to, from) => ownerDigestMail({ to, from, siteName: p.shell.siteName, environment: f.environment, now, lines: d.lines }));
     if (!sent && !(await unclaimOwnerDigest(db, d.windowStart)).ok) logFermata(f.log, "owner_alert_failed");
   }
 }

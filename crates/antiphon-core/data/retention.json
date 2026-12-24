@@ -1,0 +1,5 @@
+{
+  "spam_days": 30,
+  "handled_days": 180,
+  "unhandled_days": 365
+}

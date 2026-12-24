@@ -7,6 +7,7 @@
 // first, once. A new hold alerts the Owner (PR 4a): at once if it is the
 // first in a window, else as a digest line.
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
+import { clientIdentity } from "../../domain/oauth/client_identity.ts";
 import { PENDING_LIFETIME_SECS, ownerGrantCookie, ownerGrantHashInput } from "../../domain/owner_grant/pending.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { renderOwnerCode, renderOwnerWaiting } from "../../domain/pages/owner_code.ts";
@@ -81,5 +82,5 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
   alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.request, siteName: p.shell.siteName, kind: "held", owner: h.owner, now: h.now, pending: { clientName: h.client.label, redirectHost, scopes } });
   const headers = new Headers(pageHeaders(p.config.hsts));
   headers.append("set-cookie", ownerGrantCookie(value));
-  return new Response(renderOwnerCode({ ...p.shell, clientLabel: h.client.label, redirectHost, scopes: h.scopes, lifetime: PENDING_LIFETIME_SECS }), { status: 200, headers });
+  return new Response(renderOwnerCode({ ...p.shell, clientLabel: h.client.label, redirectHost, identity: clientIdentity(h.client.id, redirectHost), scopes: h.scopes, lifetime: PENDING_LIFETIME_SECS }), { status: 200, headers });
 }

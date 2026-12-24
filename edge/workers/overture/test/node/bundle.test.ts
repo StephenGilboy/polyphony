@@ -21,9 +21,9 @@ beforeAll(() => {
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 const ROUTES = {
-  staging: ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md"],
+  staging: ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
   // CAD-0005, D-369: production serves the home page, the legal pages, the page shell's assets and (OVT-0007) the chat.
-  production: ["/connect/assets*", "/chat*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"],
+  production: ["/connect/assets*", "/chat*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
 };
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
@@ -65,6 +65,11 @@ describe("security: the production bundle", () => {
 });
 
 describe("Wrangler's own reading of wrangler.jsonc", () => {
+  it("gives every level the home Page's Copy, in a namespace of its own (OVT-0011)", () => {
+    const ids = ([undefined, "staging", "production"] as const).map((env) => unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true }).kv_namespaces);
+    expect(ids).toEqual([[{ binding: "HOME_COPY", id: expect.stringMatching(/^0{8}/) }], [{ binding: "HOME_COPY", id: "{{overture-kv-id-staging}}" }], [{ binding: "HOME_COPY", id: "{{overture-kv-id-production}}" }]]);
+  });
+
   it.each([
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],

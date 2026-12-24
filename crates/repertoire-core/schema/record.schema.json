@@ -72,7 +72,7 @@
           }
         },
         "themes": {
-          "description": "One to three Themes from the vocabulary.",
+          "description": "One to three Themes.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Theme"

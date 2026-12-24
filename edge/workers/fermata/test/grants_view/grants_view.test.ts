@@ -48,6 +48,14 @@ function record(id: string, grantExpiry: number, createdAt = NOW - DAY, userId =
 const base = { subjectId: VISITOR, records: [], more: false, entries: [], lastUsed: new Map<string, number | null>(), now: NOW };
 
 describe("given a Visitor's Grants, when the view is made (acceptance 1 and 4)", () => {
+  it("then a Grant made under a name nobody can see is called an unnamed app, and any other keeps its name", () => {
+    const v = grantsView({ ...base, records: [record("g1", NOW + DAY), record("g2", NOW + DAY)], entries: [entry("granted", "g1", NOW - 2, VISITOR, " \u2800"), entry("granted", "g2", NOW - 3, VISITOR, "Known App")] });
+    expect(v.rows.map((r) => [r.client, r.state])).toEqual([
+      ["Unnamed app", "active"],
+      ["Known App", "active"],
+    ]);
+  });
+
   // PR 1 review, note 1: these two killed mutants survived before.
   it("security: then a record held for another Subject never shows as this Subject's, and never proves expiry", () => {
     const v = grantsView({ ...base, records: [record("g1", NOW + DAY, NOW - DAY, OTHER), record("g2", NOW - 1, NOW - DAY, OTHER)], entries: [entry("granted", "g1", NOW - DAY), entry("granted", "g2", NOW - DAY)] });

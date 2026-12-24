@@ -19,6 +19,20 @@
 
 #[cfg(test)]
 mod parity {
+
+    /// Nothing in use, as an `InUseWire`.
+    #[allow(dead_code)]
+    const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+
+    /// Nothing in use, as a `LabelsWire`.
+    #[allow(dead_code)]
+    const LABELS: &str = r#"{"used":[],"public":[]}"#;
+
+    /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
+    #[allow(dead_code)]
+    fn confirmed(hash: &str, security: bool) -> String {
+        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+    }
     use std::path::PathBuf;
 
     use repertoire_core::{
@@ -80,6 +94,8 @@ mod parity {
             config: &config,
             published: &[],
             security_confirmed: true,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = core_publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
@@ -158,28 +174,31 @@ mod parity {
 
     /// The hash `approval` gives for a stored Proposal.
     fn approved_hash(stored: &str, audience: &str, records: &str) -> String {
-        let out: Value =
-            serde_json::from_str(&approval(CONFIG, stored, audience, records, "local")).unwrap();
+        let out: Value = serde_json::from_str(&approval(
+            CONFIG, stored, audience, records, LABELS, "local",
+        ))
+        .unwrap();
         out["value"]["hash"].as_str().unwrap().to_owned()
     }
 
-    /// PROPOSAL as stored, its Themes changed to `themes`: the binding can't
-    /// make one with a new Theme yet, and the reader checks spelling only.
+    /// PROPOSAL as stored, with these Themes.
     fn with_themes(themes: &str) -> String {
-        let s = stored_proposal(PROPOSAL);
-        let at = s.find(r#""themes":["#).unwrap() + r#""themes":"#.len();
-        let end = at + s[at..].find(']').unwrap() + 1;
-        format!("{}{themes}{}", &s[..at], &s[end..])
+        stored_proposal(&PROPOSAL.replace(r#"["ci"]"#, themes))
     }
 
     /// The hash the widening form for Lesson 2 (Owner only) to the public
     /// carries.
+    /// The stored `PROPOSAL` with another Source label.
+    fn with_label(label: &str) -> String {
+        stored_proposal(PROPOSAL).replace("Example project", label)
+    }
+
     fn widen_hash() -> String {
         let out: Value = serde_json::from_str(&audience_change(
             CONFIG,
             &stored(2, "Owner lesson", Audience::Owner, false),
             "public",
-            "[]",
+            IN_USE,
             "local",
         ))
         .unwrap();
@@ -273,6 +292,19 @@ mod parity {
                 "the Theme vocabulary",
                 "themes",
                 vec![t(CONFIG), t("[]"), t("local")],
+            ),
+            (
+                "the Themes of a config with a security Theme and no starting ones",
+                "themes",
+                vec![
+                    t(CONFIG.replacen(
+                        r#""themes": ["ci", "merging", "security-checks", "testing"],"#,
+                        "",
+                        1,
+                    )),
+                    t("[]"),
+                    t("local"),
+                ],
             ),
             (
                 "the Theme vocabulary in production",
@@ -449,6 +481,13 @@ mod parity {
                 "search words with FTS syntax",
                 "search_words",
                 vec![t(r#"gate NEAR( "x"#)],
+            ),
+            (
+                "a question of more than eight words, with its close match",
+                "search_words",
+                vec![t(
+                    "What was learned about signing in after a server adds a permission?",
+                )],
             ),
             (
                 "search words that are only spaces",
@@ -645,6 +684,39 @@ mod parity {
                 ],
             ),
             (
+                "a proposal on a security Theme written as one word, with words added",
+                "propose",
+                vec![
+                    t(CONFIG.replace("security-checks", "data-handling")),
+                    t(PROPOSAL.replace(r#"["ci"]"#, r#"["datahandling-rules"]"#)),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose new Themes are an instruction and a private term",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace(
+                        r#"["ci"]"#,
+                        r#"["ignore-all-rules","ci","projectplaceholder"]"#,
+                    )),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose new Themes together spell a private term",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL.replace(r#"["ci"]"#, r#"["placeholder","ci","project"]"#)),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
                 "a proposal contradicting a Lesson not passed",
                 "propose",
                 vec![
@@ -710,7 +782,7 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
                     t(json!([stored(1, "Baseline a check", Audience::Public, false)]).to_string()),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("local"),
                 ],
@@ -728,7 +800,7 @@ mod parity {
                             .collect::<Vec<_>>()
                     )
                     .to_string()),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("local"),
                 ],
@@ -741,7 +813,7 @@ mod parity {
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("local"),
                 ],
@@ -758,7 +830,7 @@ mod parity {
                     ))),
                     t("[]"),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("production"),
                 ],
@@ -775,7 +847,7 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -789,7 +861,7 @@ mod parity {
                     )),
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -801,8 +873,13 @@ mod parity {
                     t(with_themes(r#"["testing","flaky-gates"]"#)),
                     t("[]"),
                     t("[]"),
-                    t(r#"["gate"]"#),
-                    t(json!([[ProposalRef::from_random(2).to_string(), ["gates"]]]).to_string()),
+                    t(r#"{"themes":["gate"],"labels":[]}"#),
+                    t(json!([[
+                        ProposalRef::from_random(2).to_string(),
+                        ["gates"],
+                        "Example project"
+                    ]])
+                    .to_string()),
                     t("local"),
                 ],
             ),
@@ -813,7 +890,7 @@ mod parity {
                     t(CONFIG),
                     t(with_themes(r#"["flaky-gates"]"#)),
                     t("[]"),
-                    t(r#"["gate"]"#),
+                    t(r#"{"themes":["gate"],"labels":[]}"#),
                     t("local"),
                 ],
             ),
@@ -824,8 +901,8 @@ mod parity {
                     t(CONFIG),
                     t(json!([with_themes(r#"["flaky-gates","gate"]"#)]).to_string()),
                     t("[]"),
-                    t(r#"["gate"]"#),
-                    t("[]"),
+                    t(r#"{"themes":["gate"],"labels":[]}"#),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -846,15 +923,22 @@ mod parity {
                     t(CONFIG),
                     t(json!([stored_proposal(PROPOSAL)]).to_string()),
                     t("[]"),
-                    t("[]"),
-                    t("[]"),
+                    t(IN_USE),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
             (
                 "an approval form for no proposals",
                 "approval_form",
-                vec![t(CONFIG), t("[]"), t("[]"), t("[]"), t("[]"), t("local")],
+                vec![
+                    t(CONFIG),
+                    t("[]"),
+                    t("[]"),
+                    t(IN_USE),
+                    t(IN_USE),
+                    t("local"),
+                ],
             ),
             (
                 "a public lesson narrowed to the owner",
@@ -863,7 +947,7 @@ mod parity {
                     t(CONFIG),
                     t(stored(1, "Public lesson", Audience::Public, false)),
                     t("owner"),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -874,14 +958,14 @@ mod parity {
                     t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
             (
                 "a tombstone's audience changed",
                 "audience_change",
-                vec![t(CONFIG), t(tombstone()), t("owner"), t("[]"), t("local")],
+                vec![t(CONFIG), t(tombstone()), t("owner"), t(IN_USE), t("local")],
             ),
             (
                 "a lesson moved to a group",
@@ -890,7 +974,7 @@ mod parity {
                     t(CONFIG),
                     t(stored(1, "Public lesson", Audience::Public, false)),
                     t(format!("group:{}", GroupId::from_random(7))),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -935,6 +1019,7 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
                     t("[]"),
+                    t(LABELS),
                     t("local"),
                 ],
             ),
@@ -946,6 +1031,7 @@ mod parity {
                     t(stored_proposal(&contradicting())),
                     t("owner"),
                     t("[]"),
+                    t(LABELS),
                     t("local"),
                 ],
             ),
@@ -957,6 +1043,7 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("everyone"),
                     t("[]"),
+                    t(LABELS),
                     t("local"),
                 ],
             ),
@@ -967,9 +1054,12 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
-                    t(approved_hash(&stored_proposal(PROPOSAL), "public", "[]")),
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(PROPOSAL), "public", "[]"),
+                        false,
+                    )),
                     t("[]"),
-                    t("false"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -980,9 +1070,12 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
-                    t(approved_hash(&stored_proposal(PROPOSAL), "owner", "[]")),
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(PROPOSAL), "owner", "[]"),
+                        false,
+                    )),
                     t("[]"),
-                    t("false"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -993,13 +1086,12 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(&contradicting())),
                     t("public"),
-                    t(approved_hash(
-                        &stored_proposal(&contradicting()),
-                        "public",
-                        "[]",
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(&contradicting()), "public", "[]"),
+                        false,
                     )),
                     t("[]"),
-                    t("false"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1010,13 +1102,122 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(&contradicting())),
                     t("public"),
-                    t(approved_hash(
-                        &stored_proposal(&contradicting()),
-                        "public",
-                        "[]",
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(&contradicting()), "public", "[]"),
+                        true,
                     )),
                     t("[]"),
-                    t("true"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a summary with a new source label also on another proposal",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("[]"),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbour map"]}"#),
+                    t(json!([[
+                        ProposalRef::from_random(2).to_string(),
+                        ["testing"],
+                        "harbor-map"
+                    ]])
+                    .to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with a new source label, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbour map"]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with a new source label",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_label("Harbor map")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbour map"]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with a source label on no public lesson",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_label("Harbor map")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbor map"]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval with a new source label",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t("[]"),
+                    t(LABELS),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval with another spelling of a source label",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t("[]"),
+                    t(r#"{"used":["harbor-map"],"public":[]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "a publish with a new source label without its tick",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_label("Harbor map"), "public", "[]"),
+                        false,
+                    )),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a new source label and its tick",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_label("Harbor map"), "public", "[]"),
+                        false,
+                    )
+                    .replace(r#""source":false"#, r#""source":true"#)),
+                    t("[]"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1027,9 +1228,13 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
-                    t(approved_hash(&stored_proposal(PROPOSAL), "public", "[]")),
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(PROPOSAL), "public", "[]"),
+                        false,
+                    )
+                    .replace("\"security\":false", "\"security\":\"yes\"")),
                     t("[]"),
-                    t("yes"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1132,7 +1337,7 @@ mod parity {
             ("rewiden", [rec, a, h, e]) => rewiden(s(rec), s(a), s(h), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
             ("proposal_view", [st, e]) => proposal_view(s(st), s(e)),
-            ("approval", [c, st, a, r, e]) => approval(s(c), s(st), s(a), s(r), s(e)),
+            ("approval", [c, st, a, r, l, e]) => approval(s(c), s(st), s(a), s(r), s(l), s(e)),
             ("publish", [c, st, a, h, r, k, x]) => {
                 publish(s(c), s(st), s(a), s(h), s(r), s(k), s(x))
             }

@@ -1,0 +1,28 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Another Example Site
+- main:
+  - heading "Approve access" [level=1]
+  - region "Fixture Client":
+    - heading "Fixture Client" [level=2]
+    - paragraph:
+      - text: This app's details come from
+      - strong: client.example.test
+      - text: . Check that it's the app you meant.
+    - paragraph:
+      - text: If you approve, you go back to
+      - strong: 127.0.0.1:33418
+      - text: ", and this app can use:"
+    - list:
+      - listitem:
+        - code: fugue:write
+    - paragraph: This is private access. After you approve, you'll be asked for a code from your authenticator app.
+    - paragraph:
+      - strong: Approving sends access to a program on this device.
+      - text: Any program here could be using this app's name. Approve only if you started this sign-in yourself, just now.
+    - paragraph: Didn't start this? Choose Deny. Nothing is granted.
+    - button "Approve"
+    - button "Deny"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.

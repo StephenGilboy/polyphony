@@ -3,6 +3,7 @@ id: INFRA-0003
 context: Platform
 epic: INFRA
 title: Environment config and naming for every Worker
+status: done
 type: infra
 wave: 3
 branch: story/INFRA-0003-environments

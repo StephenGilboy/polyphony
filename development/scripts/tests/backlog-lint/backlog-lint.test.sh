@@ -463,7 +463,8 @@ status:"
     expect_clean "$b"
     local n=0
     for line in "release: TST-0099" "release: TST-0001, TST-0002" "release: soon" 'release: ""' \
-        "release:TST-0002" "release: 'TST-0002'" "release: TST-0002 " "release : TST-0002"; do
+        "release:TST-0002" "release: 'TST-0002'" "release: TST-0002 " "release : TST-0002" \
+        "Release: TST-0002" $'release: TST-0002\nrelease: TST-0001'; do
         n=$((n + 1))
         given "the line [$line], which numbers.sh index would not read as exactly one written story"
         then_ "it fails naming the file and release-followup"
@@ -475,6 +476,44 @@ status:"
 status:"
         expect_finding "$b" "^development/backlog/followups/FU-0001-.*\.md: release-followup: "
     done
+}
+
+given_a_done_story_with_a_follow_up_its_release_needs_when_the_lint_runs_then_only_an_open_one_is_refused() {
+    local b f v line
+    given "a done story and a follow-up that must close before its release (release:, D-371)"
+    when "the lint runs"
+    b="$(backlog donerelease)"
+    printf '# Follow-ups\n\n| Id | Follow-up | Picked up by | Status |\n| --- | --- | --- | --- |\n| FU-001 | A thing. | TST-0001 | open |\n' >"$b/development/backlog/followups.md"
+    python3 -I "$ROOT/development/scripts/lib/number_ledger.py" split "$b" >/dev/null
+    f="$(ls "$b"/development/backlog/followups/FU-0001-*.md)"
+    replace_in "$f" 'status: "open"' $'release: TST-0001\nstatus: "open"'
+    then_ "an open one is refused, naming the story and the follow-up, and --write leaves the table alone"
+    expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
+    expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001" -- --write
+    v='status: "open"'
+    for line in 'status: "open: waits for a later PR"' 'status: open'; do
+        replace_in "$f" "$v" "$line"
+        v="$line"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
+    done
+    then_ "one whose status the reader doesn't know, or that has none, counts as open"
+    for line in "status: 'open'" 'status: "Open"' 'status: " open"' 'status:  "open"' 'status : "open"' \
+        'status: "partly done"' 'status: "reopened"' 'status: "undone"' 'status: "doneish"' 'status: ""' 'status:' 'note: "no status"'; do
+        replace_in "$f" "$v" "$line"
+        v="$line"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: done-too-early: .*FU-001"
+    done
+    then_ "a done, closed, moved or waived one passes"
+    for line in 'status: "done (TST-0001)"' 'status: done' 'status: "closed: not needed"' 'status: "moved: FU-002"' \
+        'status: "waived: Stephen 2026-12-14, not needed"'; do
+        replace_in "$f" "$v" "$line"
+        v="$line"
+        expect_clean "$b"
+    done
+    then_ "an open one passes while its story isn't done"
+    replace_in "$f" "$v" 'status: "open"'
+    replace_in "$f" "release: TST-0001" "release: TST-0002"
+    expect_clean "$b"
 }
 
 given_a_boundary_story_without_security_when_the_lint_runs_then_it_fails() {
@@ -553,6 +592,27 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
     b="$(backlog planround)"
     replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: one"
     expect_finding "$b" "^$PLANS/TST-0001\.md: plan: .*plan_round"
+    given "a plan whose build hasn't started and that doesn't list its PRs, or lists them in a way the merge script can't read"
+    b="$(backlog planprs)"
+    local list
+    for list in "" "prs: PR2" "prs: [PR1to3]" "prs: []" "prs: [PR1, PR1]" "prs: [PR-1]" "prs: [PR1, PR2,]" \
+        "prs: [PR1] # one PR" "prs:"$'\n'"  - PR1"$'\n'"  - PR2" "prs: 1"; do
+        sed -i '/^prs:/d; /^  - PR/d' "$b/$PLANS/TST-0001.md"
+        [[ -z "$list" ]] || replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
+$list"
+        expect_finding "$b" "^$PLANS/TST-0001\.md: (plan|frontmatter): (line [0-9]+: )?prs"
+    done
+    given "bare numbers"
+    then_ "it fails, and the finding shows the form the merge script reads"
+    sed -i '/^prs:/d; /^  - PR/d' "$b/$PLANS/TST-0001.md"
+    replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: 1
+prs: [1, 2]"
+    expect_finding "$b" "^$PLANS/TST-0001\.md: frontmatter: .*such as \[PR1, PR2a, PR2b\]"
+    given "a plan with no list whose story has PR notes: it was approved before the list existed"
+    sed -i '/^prs:/d' "$b/$PLANS/TST-0001.md"
+    mkdir -p "$b/development/backlog/pr-notes"
+    printf '# PR notes\n' >"$b/development/backlog/pr-notes/TST-0001.md"
+    expect_clean "$b"
     given "a plan template with no ## heading"
     then_ "it fails naming the template: plans would be checked against nothing"
     b="$(backlog plantemplate)"
@@ -750,7 +810,7 @@ open(p, "w").write(s)
 ' "$b/$READINESS"
     expect_finding "$b" "^$READINESS: table-drift: "
     when "--write runs"
-    then_ "it writes exactly the expected table (wave order, human gate, open questions, planned ids, an unplaced row and a planned row) and keeps the prose"
+    then_ "it writes exactly the expected table (wave order, human gate, open questions, planned ids, what is done, an unplaced row and a planned row) and keeps the prose"
     out="$(lint "$b" --write)" || { show "$out"; fail "--write failed"; }
     cmp -s "$b/$READINESS" "$FIX/base/$READINESS" || { show "$(diff "$FIX/base/$READINESS" "$b/$READINESS" || true)"; fail "the table differs from the golden one"; }
     then_ "a second --write changes nothing and the lint passes"
@@ -777,6 +837,72 @@ open(p, "w").write(s)
     cmp -s "$b/$READINESS" "$FIX/base/$READINESS" || fail "--write wrote despite a finding"
 }
 
+# Prints a story's row in the regenerated table.
+row() {
+    local out
+    out="$(lint "$1" --write)" || { show "$out"; fail "--write failed"; }
+    grep -E "^\\| [a-z0-9]+ \\| $2 " "$1/$READINESS" || fail "no row for $2"
+}
+
+expect_row() {
+    local got
+    got="$(row "$1" "$2")"
+    [[ "$got" == "$3" ]] || { show "$got"; fail "expected: $3"; }
+}
+
+given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_parked_or_withdrawn() {
+    local b v
+    given "a story with status: done, one with status: withdrawn and one with none"
+    when "--write runs"
+    then_ "the Done column says yes, withdrawn and no"
+    b="$(backlog status)"
+    replace_in "$b/$STORIES/TST-0004-fourth.md" $'\ntype: ' $'\nstatus: withdrawn\ntype: '
+    expect_row "$b" TST-0001 "| 0 | TST-0001 First story | now | yes |"
+    expect_row "$b" TST-0003 "| 1 | TST-0003 Third story | TST-0001 and TST-0009 (not yet written) merged | no |"
+    [[ "$(row "$b" TST-0004)" == *"| withdrawn |" ]] || fail "TST-0004 isn't shown as withdrawn"
+    given "a story with status: parked that waits on an open question"
+    then_ "the column says parked, so it doesn't look ready to build, and the question is still named"
+    b="$(backlog parked)"
+    replace_in "$b/$STORIES/TST-0002-second.md" $'\ntype: ' $'\nstatus: parked\ntype: '
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged; OQ-01 open | parked |"
+    given "a status that is neither, misspelt, empty text or a list"
+    then_ "the lint refuses it, so a story is never silently shown as not done"
+    for v in open Done true '""' '[done]'; do
+        b="$(backlog badstatus)"
+        replace_in "$b/$STORIES/TST-0001-first.md" "status: done" "status: $v"
+        expect_finding "$b" "^$STORIES/TST-0001-first\.md: bad-value: status must be one of done, parked, withdrawn"
+    done
+}
+
+given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinished_stories_are_named() {
+    local b
+    given "a story waiting on a question with no answer"
+    when "--write runs"
+    then_ "its row says the question is open"
+    b="$(backlog questions)"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged; OQ-01 open | no |"
+    given "the question's row names the Owner's decision, or says Closed"
+    then_ "the row no longer names it"
+    replace_in "$b/requirements/open-questions.md" "| A default. |" "| **Owner: D-01** (2026-12-14): seven days. |"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | no |"
+    b="$(backlog closed)"
+    replace_in "$b/requirements/open-questions.md" "| A default. |" "| **Closed: D-01.** |"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | no |"
+    given "a row that only mentions the Owner, or an answer the Owner hasn't accepted yet"
+    then_ "the question is still open"
+    b="$(backlog notyet)"
+    replace_in "$b/requirements/open-questions.md" "| A default. |" "| Ask the Owner: D-01 may settle it. **Answered by D-01 (proposed).** Closes when the Owner accepts it. |"
+    [[ "$(row "$b" TST-0002)" == *"; OQ-01 open | no |" ]] || fail "an unaccepted answer counted as the Owner's"
+    given "a done story that named a question nobody closed"
+    then_ "its row doesn't say the question is open: the story was built on its default"
+    b="$(backlog donequestion)"
+    replace_in "$b/$STORIES/TST-0002-second.md" $'\ntype: ' $'\nstatus: done\ntype: '
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | yes |"
+    replace_in "$b/$STORIES/TST-0002-second.md" "status: done" "status: withdrawn"
+    then_ "nor does a withdrawn one's: it won't be built"
+    expect_row "$b" TST-0002 "| 1 | TST-0002 Second story \\| with a pipe (human-gated) | TST-0001 merged | withdrawn |"
+}
+
 given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage() {
     local b out rc
     given "a clean backlog, a backlog with a finding, an unknown flag, a missing root and a missing decisions.md"
@@ -797,6 +923,13 @@ given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage() {
     out="$(lint "$b")" && rc=0 || rc=$?
     ((rc == 2)) || { show "$out"; fail "missing decisions.md: $rc"; }
     grep -q 'requirements/decisions.md' <<<"$out" || { show "$out"; fail "the usage error doesn't name the file"; }
+}
+
+given_the_threat_models_proofs_when_the_lint_runs_then_every_boundary_names_proofs_that_are_there() {
+    given "a threat model and its proofs, one thing changed at a time (proof_cases.py prints each)"
+    when "the lint runs"
+    then_ "a missing boundary, a proof that is gone, skipped or the wrong kind of file, and a closed follow-up each fail it"
+    python3 -I "$(dirname "$FIX")/proof_cases.py" || fail "see the cases above"
 }
 
 given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale() {
@@ -836,6 +969,7 @@ scenarios=(
     given_a_depends_on_cycle_when_the_lint_runs_then_it_fails_and_still_finishes
     given_a_story_listing_an_unknown_decision_or_open_question_when_the_lint_runs_then_it_fails
     given_a_follow_up_naming_its_release_when_the_lint_runs_then_the_release_must_be_one_story
+    given_a_done_story_with_a_follow_up_its_release_needs_when_the_lint_runs_then_only_an_open_one_is_refused
     given_a_boundary_story_without_security_when_the_lint_runs_then_it_fails
     given_a_story_with_a_context_not_named_in_d31_platform_or_motif_when_the_lint_runs_then_it_fails
     given_a_story_with_no_intent_or_an_empty_one_when_the_lint_runs_then_it_fails
@@ -846,6 +980,9 @@ scenarios=(
     given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared
     given_pairs_of_globs_when_the_overlap_check_compares_them_then_it_finds_every_shared_path
     given_the_backlog_when_writing_the_table_then_readiness_shows_each_story_and_what_must_merge_first
+    given_the_threat_models_proofs_when_the_lint_runs_then_every_boundary_names_proofs_that_are_there
+    given_a_story_with_a_status_when_writing_the_table_then_it_says_what_is_done_parked_or_withdrawn
+    given_an_answered_question_when_writing_the_table_then_only_open_ones_on_unfinished_stories_are_named
     given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage
     given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readiness_is_stale
 )

@@ -11,6 +11,10 @@ export type FormField =
        */
       default: boolean;
       /**
+       * More about it, which a client may not show.
+       */
+      description?: string | null;
+      /**
        * What the box says.
        */
       title: string;
@@ -33,16 +37,18 @@ export type FormField =
     };
 
 /**
- * The form the Owner answers to approve Proposals: the exact text in
+ * The form the Owner answers to approve a Proposal: the exact text in
  * `message`, choices only in `requested_schema`.
  */
 export interface ApprovalForm {
   /**
-   * Each Proposal, in the form's order.
+   * The Proposal: always one (FU-895), numbered 1 in its fields' names.
    */
   items: FormItem[];
   /**
-   * [`APPROVAL_FRAMING`] first, then each Proposal's exact text.
+   * Who may read it, the security flag, the title and where to read it all
+   * in the first three lines, then [`APPROVAL_FRAMING`] and the Proposal's
+   * exact text.
    */
   message: string;
   requested_schema: FormSchema;
@@ -72,6 +78,11 @@ export interface FormItem {
    * The core's `security_change` when the form was made.
    */
   security_change: boolean;
+  /**
+   * The Source label's box, `source_<n>`, only when the label is new or
+   * on no public Lesson (D-450).
+   */
+  source?: string | null;
   /**
    * The SHA-256 of the Stored Proposal's exact bytes as read for the
    * form; the retry publishes only bytes with this hash.

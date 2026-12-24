@@ -148,7 +148,7 @@ pub fn read_stored_triage(
 }
 
 /// The problems without their samples.
-fn quiet(problems: Vec<ContactError>) -> Vec<ContactError> {
+pub(crate) fn quiet(problems: Vec<ContactError>) -> Vec<ContactError> {
     problems
         .into_iter()
         .map(|e| ContactError::new(e.path, e.rule))
@@ -264,7 +264,7 @@ fn walk_suggestion(p: &mut Problems, v: &J, path: &str) -> Option<Suggestion> {
 }
 
 /// Tags as the core writes them: valid ids, sorted, each once.
-fn tag_list(p: &mut Problems, v: &J, path: &str, max: usize) -> Option<Vec<TagId>> {
+pub(crate) fn tag_list(p: &mut Problems, v: &J, path: &str, max: usize) -> Option<Vec<TagId>> {
     let items = json::array(p, v, path, max)?;
     let before = p.seen();
     let mut tags: Vec<TagId> = Vec::with_capacity(items.len());

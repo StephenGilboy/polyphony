@@ -29,7 +29,13 @@ Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error
 
 **Read back** (`my_message`, ANT-0003): `myMessage(stored, caller)` answers `NotYours` unless the caller is the stored sender.
 
-**Retention** (ANT-0007): `retention(stored, triage, arrived, handled, today)`.
+**The Owner's Corrections and Marks** (ANT-0006): `correct(vocabulary, stored, previous, change)` answers the Stored correction to keep as given; `inEffect(stored, triage, correction)` says what a Message has now, with null for a record that isn't there. `standing(mark, handled)` gives `triage`'s facts. `markedSender(stored)` gives the SubjectId to keep a Mark under, for the store only, or `ChatSender`.
+
+**What the Owner sees** (ANT-0006): `inboxEntry(stored, triage, correction)` is a row of the inbox, with no field for the request, the Answers or the Reply contact. `ownerView(vocabulary, stored, triage, correction)` is the whole Message for one opened Message: everything the sender typed is under `sender_words`, and `vocabulary` must be the version whose form it was answered on, or its Answers come back without labels.
+
+**What a new Vocabulary publishes** (D-446): `publicChanges(previous, vocabulary)` checks the new one and answers `published`, everything `intake` shows that changed with its old and new text, and `forms`, each Category's form revision.
+
+**Retention** (ANT-0007): `retentionCutoffs(today)` gives the minutes SQL deletes and hides by, and `deletionDay(arrived, handled, isHandled, spam)` the day one Message is due. Both take minutes the Worker stored, never a record, and are one schedule.
 
 ## Rules for the Worker
 

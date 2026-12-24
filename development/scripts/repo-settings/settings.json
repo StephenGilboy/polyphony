@@ -110,6 +110,7 @@
         "TF_STATE_R2_READONLY_SECRET_ACCESS_KEY"
       ],
       "variables": [
+        "POLYPHONY_PRODUCTION_HOST",
         "POLYPHONY_STAGING_HOST"
       ]
     },

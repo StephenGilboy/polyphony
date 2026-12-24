@@ -8,14 +8,14 @@ The Owner asked on 2026-12-16 for the build to start while the first production 
 
 ## Owner-only first version (2026-12-20)
 
-The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006 (eval set; its canaries join staging's seed), REP-0004 (agents' `propose`, closed in production until REP-0013), REP-0011 and REP-0013 (the app-only Proposal view, split from REP-0005, which opens `propose` in production), and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved.
+The Owner chose on 2026-12-20 to put Lessons the Owner writes on production first, and to bring agents, Groups and the app-only view after. The order is now REP-0003, CTR-0010 (Counterpoint's input-required result), REP-0005 (curation and `import`, Proposal text as a labelled data field, approval in Claude Code's own form), CAD-0012 (Cadence passes the form through, FU-090), REP-0007 (staging, no longer waiting for REP-0011 or OPS-0005), REP-0010 (production, empty library). Then REP-0006's first PR (the net set in the gate), REP-0004 (agents' `propose` and Shelves, closed in production), the rest of REP-0006 (the reader harness, whose live report opening either one needs, D-432), OVT-0015 (the Owner's approval page, which opens `propose` in production once it works there), REP-0019 (opens the Shelves in production), REP-0011, and REP-0012 (the seed, split from REP-0010) after REP-0009. Every deferred story keeps its intent; only its place in the order moved, except REP-0013 (the app-only Proposal view), which the approval page replaces (D-434).
 
 ## Shape (D-343 to D-350, D-352)
 
-- **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes (topics that grow from the published Lessons, D-401), a Basis (measured, observed or judgement), Evidence, a Source label and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
+- **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes (topics that grow from the published Lessons, D-401), a Basis (measured, observed or judgement), Evidence, a Source label (these grow from the published Lessons too, D-450) and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
 - **Audiences (D-352).** Every Lesson is `public`, `group`, `person` or `owner`. Members join a Group by a single-use Invite under their own SubjectId; a Lesson outside the caller's Audience answers as missing.
 - **Scopes (D-345).** `repertoire:read` is Public, and so is `repertoire:join` (a write, kept from the chat). `repertoire:shelf`, `repertoire:propose` and `repertoire:curate` are Private. The Owner's agents hold an Owner Grant narrowed to read, shelf and propose; only the Owner's own client, with `repertoire:curate`, publishes, by confirming the exact text.
-- **Data, never instructions (D-346).** Closed plain text, an injection net in Rust, the Owner's Approval of the exact text, a fixed framing line on every answer, readers we control that weigh Lessons as evidence, a poisoning eval set in the gate and canary Lessons on staging.
+- **Data, never instructions (D-346).** Closed plain text, an injection net in Rust, the Owner's Approval of the exact text, a fixed framing line on every answer, readers we control that weigh Lessons as evidence, a poisoning eval set in the gate, and canary Lessons in a harness that measures how often a real reader does what they say (D-432).
 - **Keep it shareable (D-347).** A shareable net in Rust, the proposing agent's checklist, a reviewer's read, then the Owner.
 - **The Reading room (D-348).** Shelves per project, Sketches up to 4 KiB, never public, same nets, expiring when unread.
 - **From the Owner (D-349).** Synthetic samples in the repo; the Owner's Lessons only through propose or import and Approval; no content repository.
@@ -30,7 +30,7 @@ agent (Agent Grant: read, shelf, propose)
    ──propose──▶ injection net + shareable net (repertoire-core) ──▶ open Proposal (capped)
 Owner's client (repertoire:curate, second factor)
    ──import──▶ both nets ──▶ open Proposal (the Owner's own words, first version)
-   ──proposals──▶ references, Themes, Basis, warnings (no agent text) ──proposal──▶ full text (data field; app-only from REP-0013)
+   ──proposals──▶ references, Themes, Basis, warnings (no agent text) ──proposal──▶ full text (data field; on the approval page, no model reads it)
    ──approve──▶ elicitation: the Owner confirms the exact text ──▶ Lesson L-n (text hash kept)
 every Visitor's agent ──repertoire:read──▶ published Lessons + framing line + licence
 ```
@@ -43,16 +43,18 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0002 | `repertoire-wasm` and the TS binding | mid | REP-0001, CTR-0003, MOT-0001 |
 | REP-0003 | Worker: reading Tools, Scope policy rows, full-text search | top | REP-0002, CTR-0005, MOT-0001 |
 | REP-0005 | The Owner's curation: list, view, Approval of exact text, decline, Withdrawal, import | top | REP-0003, CTR-0005, CTR-0010 |
-| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006, FER-0007, REP-0014 |
+| REP-0004 | The Reading room and Proposals, with caps | top | REP-0007, REP-0006 PR 1, FER-0007, REP-0014 |
 | REP-0011 | Audiences: Groups, one-person Audiences, Invites, members, Forget me | top | REP-0004 |
-| REP-0013 | The app-only Proposal view | top | REP-0011, MUI-0001, CTR-0008 |
-| REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007 |
+| REP-0013 | The app-only Proposal view (withdrawn, D-434) | top | nothing: not built |
+| REP-0006 | The poisoning and privacy eval set, and canary Lessons | top | REP-0003, REP-0007, REP-0014, OVT-0014 |
 | REP-0007 | Repertoire on staging, live checks | top | REP-0005, CAD-0012, FUG-0011, CAD-0005, OPS-0003 |
 | REP-0008 | Spike: how an agent session holds the Agent Grant | top | FER-0007 |
-| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, REP-0013 |
+| REP-0009 | The story process consults the library and proposes Lessons | mid | REP-0007, REP-0008, REP-0004, OVT-0015 |
 | REP-0010 | Production with an empty library | top | REP-0007 |
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
+| REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0004, REP-0006 |
+| REP-0020 | Source labels grow from published Lessons | top | REP-0005, REP-0007, REP-0014 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 
@@ -67,7 +69,7 @@ REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or thr
 | `repertoire.shelves`, `repertoire.sketches`, `repertoire.sketch` | `repertoire:shelf` | list Shelves, list a Shelf's Sketches, read one |
 | `repertoire.sketch_add`, `repertoire.sketch_delete` | `repertoire:shelf` | add or delete a Sketch |
 | `repertoire.propose`, `repertoire.my_proposals` | `repertoire:propose` | propose a Lesson (optionally from a Sketch); list this Grant's Proposals |
-| `repertoire.proposals`, `repertoire.proposal` | `repertoire:curate` | open Proposals without text; one in full, app-only |
+| `repertoire.proposals`, `repertoire.proposal` | `repertoire:curate` | open Proposals without text; one in full, which the asking model reads |
 | `repertoire.approve`, `repertoire.decline` | `repertoire:curate` | publish after the Owner confirms the exact text (up to ten); close with a reason |
 | `repertoire.withdraw`, `repertoire.import` | `repertoire:curate` | tombstone a Lesson; load a batch as open Proposals |
 | `repertoire.audience_set`, `repertoire.groups`, `repertoire.group_create`, `repertoire.invite`, `repertoire.members`, `repertoire.member_remove`, `repertoire.group_close` | `repertoire:curate` | Audiences and Groups (D-352) |
@@ -78,9 +80,9 @@ B23 (the Owner's agents to Repertoire) and B24 (Repertoire to every agent that r
 
 ## Research behind the plan (2026-12-13; each story's plan refreshes it, D-42)
 
-- OWASP Top 10 for LLM Applications 2025: LLM01 prompt injection (indirect injection through retrieved content) and LLM04 data and model poisoning; the reason Lessons are closed text, approved by a person and framed as records. https://genai.owasp.org/llm-top-10/
+- OWASP Top 10 for LLM Applications 2026: LLM01 prompt injection (test with adaptive attackers who have read the defence); with 2025's LLM04, data and model poisoning, the reason Lessons are closed text, approved by a person and framed as records. https://genai.owasp.org/llm2026/llm012026-prompt-injection/
 - MCP elicitation, spec 2026-07-28 (as Antiphon's and Fugue's epics): form mode, the person reviews before accepting; the Approval relies on it.
-- MCP Apps and app-only visibility (D-63), for the Proposal view.
+- MCP Apps and app-only visibility (D-63), for the Proposal view (withdrawn, D-434).
 - Cloudflare D1 full-text search with FTS5 (as `fugue.search`).
 
 ## Not in this epic

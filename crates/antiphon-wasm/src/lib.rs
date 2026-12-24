@@ -30,6 +30,7 @@
 mod after_send;
 mod caps;
 mod envelope;
+mod owner;
 mod send;
 mod triage;
 mod wire;
@@ -37,6 +38,7 @@ mod wire;
 pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
+pub use owner::{Corrected, PublicChanges};
 pub use send::Accepted;
 pub use triage::{
     FactsWire, FloodWire, ModelWire, NotifyAnswer, PlannedWire, StandingWire, StateWire,
@@ -57,6 +59,13 @@ pub fn check_vocabulary(vocabulary: &str) -> String {
 #[wasm_bindgen]
 pub fn public_categories(vocabulary: &str) -> String {
     answer(send::public_categories(vocabulary))
+}
+
+/// Checks a new Vocabulary and says what it makes public over the one before
+/// it, if any, and each form's revision ([`PublicChanges`]).
+#[wasm_bindgen]
+pub fn public_changes(previous: Option<String>, vocabulary: &str) -> String {
+    answer(owner::public_changes(previous.as_deref(), vocabulary))
 }
 
 /// Checks a partial Message: the Categories to choose from, or the chosen
@@ -122,18 +131,22 @@ pub fn my_message(stored: &str, caller: &str) -> String {
     answer(after_send::my_message(stored, caller))
 }
 
-/// Keep or delete a Stored Message on `today`, with Spam from its Stored triage record.
+/// The minutes before which a Message is due on `today`, for SQL (`RetentionCutoffs`).
 #[wasm_bindgen]
-pub fn retention(
-    stored: &str,
-    triage: &str,
+pub fn retention_cutoffs(today: f64) -> String {
+    answer(after_send::retention_cutoffs(today))
+}
+
+/// The day a Message is due to be deleted (`Day`), from its minutes: when it
+/// arrived, was last handled, and became Spam.
+#[wasm_bindgen]
+pub fn deletion_day(
     arrived: f64,
     handled: Option<f64>,
-    today: f64,
+    is_handled: bool,
+    spam: Option<f64>,
 ) -> String {
-    answer(after_send::retention(
-        stored, triage, arrived, handled, today,
-    ))
+    answer(after_send::deletion_day(arrived, handled, is_handled, spam))
 }
 
 /// The closed JSON Schema the Triage model is held to, over this Vocabulary.
@@ -174,6 +187,66 @@ pub fn notify(
 #[wasm_bindgen]
 pub fn owner_email(vocabulary: &str, stored: &str, triage: &str, reference: &str) -> String {
     answer(triage::owner_email(vocabulary, stored, triage, reference))
+}
+
+/// Checks the Owner's change to a Stored Message and writes the Stored correction ([`Corrected`]).
+#[wasm_bindgen]
+pub fn correct(vocabulary: &str, stored: &str, previous: Option<String>, change: &str) -> String {
+    answer(owner::correct(
+        vocabulary,
+        stored,
+        previous.as_deref(),
+        change,
+    ))
+}
+
+/// The Priority, Category and Tags a Stored Message has now, and who set each (`InEffect`).
+#[wasm_bindgen]
+pub fn in_effect(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
+    answer(owner::in_effect(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message's row in the Owner's inbox, without the request, the Answers or the Reply contact (`InboxEntry`).
+#[wasm_bindgen]
+pub fn inbox_entry(stored: &str, triage: Option<String>, correction: Option<String>) -> String {
+    answer(owner::inbox_entry(
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A Stored Message in full, for the Owner (`OwnerView`). `vocabulary` is the
+/// version whose form it was answered on.
+#[wasm_bindgen]
+pub fn owner_view(
+    vocabulary: &str,
+    stored: &str,
+    triage: Option<String>,
+    correction: Option<String>,
+) -> String {
+    answer(owner::owner_view(
+        vocabulary,
+        stored,
+        triage.as_deref(),
+        correction.as_deref(),
+    ))
+}
+
+/// A verified sender's `Standing` from the Owner's `Mark` and their handled Messages.
+#[wasm_bindgen]
+pub fn standing(mark: &str, handled: bool) -> String {
+    answer(owner::standing(mark, handled))
+}
+
+/// The SubjectId a Mark set through this Stored Message is kept under, or `ChatSender`.
+#[wasm_bindgen]
+pub fn marked_sender(stored: &str) -> String {
+    answer(owner::marked_sender(stored))
 }
 
 /// Checks the priority policy config (`PolicyConfig`).

@@ -2,8 +2,8 @@
 // production's only source of a request's Subject, Grant and Scopes. It asks
 // Fermata over the FERMATA service binding (Fermata's TokenAuthority
 // entrypoint) and trusts nothing it sends until it has the answer's shape.
-// A thrown, timed-out or ill-shaped answer is 503, never a 401 and never a
-// pass. A refusal is 401. Lockdown (FER-0009) is 503 with the reason locked. A granted answer still goes through Counterpoint's
+// A thrown, timed-out or ill-shaped answer, or Fermata saying it couldn't
+// check the token (FU-880), is 503, never a 401 and never a pass. A refusal is 401. Lockdown (FER-0009) is 503 with the reason locked. A granted answer still goes through Counterpoint's
 // held-Scope check against this environment's Owner. Nothing is cached, and
 // the token is never logged, stored or forwarded.
 import { checkHeldScopes } from "@polyphony/counterpoint";
@@ -33,7 +33,7 @@ export function fermataAuthority(fermata: FermataBinding, ownerSubjectId: string
         return { ok: false, status: 503 };
       }
       const answer = readAnswer(raw);
-      if (answer.kind === "ill-shaped") return { ok: false, status: 503 };
+      if (answer.kind === "ill-shaped" || answer.kind === "unavailable") return { ok: false, status: 503 };
       if (answer.kind === "refused") return { ok: false, status: 401 };
       // Lockdown is on (FER-0009): 503 like any Fermata that can't serve, never a 401 the client would act on.
       if (answer.kind === "locked") return { ok: false, status: 503, reason: "locked" };

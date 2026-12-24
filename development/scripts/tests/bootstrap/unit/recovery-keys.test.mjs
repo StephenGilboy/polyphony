@@ -1,10 +1,10 @@
 // OPS-0005 PR 2: the recovery keys' own rules (D-397). The age encoding itself is held against
-// age-encryption in edge/packages/backup/test/recovery-keys.test.ts.
+// age-encryption in edge/packages/backup/test/node/recovery-keys.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
-import { SIGNERS, backupVariableProblems, componentSigningJwk, isIdentity, newIdentity, publicHalves, recipientEntry, recipientOf, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
+import { SIGNERS, backupVariableProblems, componentSigningJwk, hybridKeyProblem, isIdentity, newIdentity, parseRecipients, publicHalves, recipientEntry, recipientOf, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 
 const owner = newIdentity();
 const root = signingRootOf("staging", owner);
@@ -49,4 +49,38 @@ test("security: given public halves that aren't the root's, one missing, or a va
   const p = check({ root: "short-root" });
   assert.match(p, /SIGNING_ROOT is not set or isn't 32 bytes/);
   assert.ok(!p.includes("short-root"));
+});
+
+// OPS-0010 (D-437). Public halves of throwaway keys the standard age tool made.
+const OLDER = [{ id: "owner-1", recipient: "age199xxekg67a0zmcd9wcgyjkykephk7xvgeqk98hyfqljxwpk7c3sssw09ad" }, { id: "github-1", recipient: "age1h2zmmzkr33y6cej60hn8frd69sqfjvu0ly4mw0j0ttpjert7dgls777gfl" }];
+
+test("security: given recipients of the older kind, alone or beside a new one, or a new one with a character changed, the deploy's check refuses them, naming the variable and never the value", () => {
+  const [newOwner, newGithub] = JSON.parse(recipients);
+  const typo = newGithub.recipient.slice(0, -1) + (newGithub.recipient.at(-1) === "q" ? "p" : "q");
+  assert.notEqual(parseRecipients(recipients), null);
+  for (const bad of [OLDER, [newOwner, OLDER[1]], [OLDER[0], newGithub], [newOwner, { ...newGithub, recipient: typo }]]) {
+    assert.equal(parseRecipients(JSON.stringify(bad)), null);
+    const p = backupVariableProblems({ env: "staging", recipients: JSON.stringify(bad), verifyingKeys: keys(), root }).join("\n");
+    assert.match(p, /^POLYPHONY_BACKUP_RECIPIENTS doesn't read/);
+    assert.ok(!p.includes("age1"));
+  }
+});
+
+test("security: given a new key, it and what follows from it are fresh randomness: it asks for 32 bytes and takes nothing else", () => {
+  const asked = [];
+  const made = newIdentity((n) => (asked.push(n), Buffer.alloc(n, 7)));
+  assert.deepEqual(asked, [32]);
+  assert.equal(made, newIdentity(() => Buffer.alloc(32, 7)));
+  assert.notEqual(newIdentity(), newIdentity());
+  assert.equal(newIdentity.length, 0);
+});
+
+test("given a Node that makes no public half, or a wrong one, the problem names the Node this repo pins; given this one, there is none", () => {
+  const pinned = readFileSync(new URL("../../../../../.node-version", import.meta.url), "utf8").trim();
+  assert.equal(hybridKeyProblem(), null);
+  for (const derive of [() => { throw new Error("Digest method not supported"); }, () => "age1pq1wrong"]) {
+    const p = hybridKeyProblem(derive);
+    assert.ok(p.includes(`Node ${pinned}`) && p.includes(process.version), p);
+    assert.match(p, /nothing was changed/);
+  }
 });

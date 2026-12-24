@@ -32,7 +32,7 @@
     - form "Forget me":
       - group "Forget me":
         - text: Forget me
-        - checkbox "Yes, revoke every connection and delete my email address (required)"
+        - checkbox "Yes, revoke every connection and delete my email address (required)" [required]
         - text: Yes, revoke every connection and delete my email address (required)
       - button "Forget me"
   - form "Sign out":

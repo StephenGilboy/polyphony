@@ -152,7 +152,7 @@
           "const": "not_a_host"
         },
         {
-          "description": "A Theme outside the vocabulary.",
+          "description": "A Source label the config doesn't name.",
           "type": "string",
           "const": "not_in_vocabulary"
         },
@@ -200,6 +200,16 @@
           "description": "The text touches a security control and the Owner's security tick\nwasn't given (REP-0005).",
           "type": "string",
           "const": "security_unconfirmed"
+        },
+        {
+          "description": "No public Lesson shows the Source label yet, or it is new, and the\nOwner's box for it wasn't ticked (D-450).",
+          "type": "string",
+          "const": "source_unconfirmed"
+        },
+        {
+          "description": "The Source label is a known one, spelled another way (D-450).",
+          "type": "string",
+          "const": "use_known_label"
         },
         {
           "description": "A link (`://` or `www.`) anywhere but an Evidence link.",

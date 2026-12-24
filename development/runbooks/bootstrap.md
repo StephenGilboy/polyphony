@@ -1,6 +1,6 @@
 # Runbook: the bootstrap
 
-The bootstrap (`development/scripts/bootstrap/bootstrap.sh`) is the one command Stephen runs on his own machine to give the deploy pipeline everything a machine can make (D-47, INFRA-0004). It never runs on CI, and it refuses without a terminal. It is idempotent: run it again at any time, and it keeps whatever already exists and says what it changed, or that there was nothing to do. `bootstrap.sh --dry-run` lists the steps without touching anything.
+The bootstrap (`development/scripts/bootstrap/bootstrap.sh`) is the one command Stephen runs on his own machine to give the deploy pipeline everything a machine can make (D-47, INFRA-0004). It never runs on CI, and it refuses without a terminal. It is idempotent: run it again at any time, and it keeps whatever already exists and says what it changed, or that there was nothing to do. `bootstrap.sh --dry-run` lists the steps without touching anything, and fails if this machine's Node can't make the recovery keys.
 
 Stephen's human steps are exactly: create the agents' GitHub account and its token (once), run the bootstrap, and approve production deploys. The Profile is edited through Tonic's own Owner Tools (TON-0007, D-351), so there is no content source to create and no publish to approve here.
 
@@ -22,7 +22,7 @@ Stephen's human steps are exactly: create the agents' GitHub account and its tok
      "variables": {
        "staging": { "POLYPHONY_STAGING_HOST": "...", "POLYPHONY_STAGING_ZONE": "...", "POLYPHONY_PRODUCTION_HOST": "...", "POLYPHONY_PRODUCTION_ZONE": "...", "POLYPHONY_OWNER_DISPLAY_NAME": "...", "POLYPHONY_SITE_NAME": "...", "POLYPHONY_LICENCE_HOLDER": "...", "POLYPHONY_CONTENT_LICENCE": "...", "POLYPHONY_LICENCE_REQUEST_POINTER": "..." },
        "production": { "...": "the same nine" },
-       "staging-live": { "POLYPHONY_STAGING_HOST": "..." },
+       "staging-live": { "POLYPHONY_STAGING_HOST": "...", "POLYPHONY_PRODUCTION_HOST": "..." },
        "production-plan": { "the four host and zone variables": "..." },
        "drift": { "the four host and zone variables": "..." },
        "repo": { "POLYPHONY_UPSTREAM_OWNER_NAMES": "...", "POLYPHONY_AGENT_LOGIN": "the agents' login" }
@@ -69,7 +69,7 @@ In order, each step keeping what exists:
 8. **What the retired Tonic step made** (TON-0003, retired by TON-0007; D-351), wherever it finds it: removes the variables `TF_VAR_tonic_publish_keys` (in `staging`, `production-plan` and `production`) and the drift environment's `STAGING_TF_VAR_tonic_publish_keys` and `PRODUCTION_TF_VAR_tonic_publish_keys`, and deletes the API tokens `polyphony-tonic-publish-staging` and `polyphony-tonic-publish-production`, naming each one it removes. A `content_source` left in the config is ignored, and the run says to remove it. Tonic's signing key is now a generated secret the deploy makes (the `tonic-profile` pair), never the bootstrap's.
 9. Deletes `POLYPHONY_OWNER_BACKUP_CODES` from `production` if an older run left it there, and says so. Fermata makes every set of backup codes (FER-0008, D-355), so the bootstrap keeps none.
 10. Generates each environment's Owner TOTP secret, staging's and production's, stores each as that environment's secret (production's behind the approval), and shows each once. Enrol each in your authenticator then and there, named for its environment. Once the next deploy of that environment has put it into Fermata, make your backup codes on that environment's Grants page (`/oauth/grants`, under "Backup codes") and keep them offline. Staging's secret is random like production's and no longer derived from staging's passphrase, so a staging state rotation leaves it alone (FER-0012, D-374).
-11. **The recovery keys** (OPS-0005, D-397), for `staging`, then `production`. If an environment has none, the run makes yours, shows it once and asks you to paste it back; the paste doesn't show. Nothing about it is stored until the paste matches. Then it writes GitHub's own key (`POLYPHONY_RECOVERY_KEY`) and the backup signing root (`POLYPHONY_BACKUP_SIGNING_ROOT`) as that environment's secrets, never shown, and the public halves as the variables `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` (`drift` gets a copy of the second). A re-run keeps them all. See "The recovery keys" below.
+11. **The recovery keys** (OPS-0005, D-397), for `staging`, then `production`. If an environment has none, the run makes yours, shows it once and asks you to paste it back; the paste doesn't show. Nothing about it is stored until the paste matches. Then it writes the backup signing root (`POLYPHONY_BACKUP_SIGNING_ROOT`, a secret, never shown), the public halves as the variables `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` (`drift` gets a copy of the second), and GitHub's own key (`POLYPHONY_RECOVERY_KEY`, a secret, never shown) last. A re-run keeps them all. A key of the older kind stops the run (D-437). See "The recovery keys" below.
 12. **Copies production's variables to `production-plan`** (PLAT-0021, D-373), last, after every production write above. For each of production's variables in `settings.json`, it reads `production`'s live value (never the config file) and makes `production-plan`'s copy match: set when missing, overwritten when it differs, deleted when `production` doesn't have it. It logs each name it changes, never a value, and touches no other environment. This is the one place the bootstrap overwrites an existing variable. `production-plan` runs the release dry run with these before your approval, and `production` refuses a run whose variables don't give the fingerprint `production-plan` showed you. **After changing a production variable, run the bootstrap before the next release**; otherwise that release refuses after your approval, naming the variable. The change itself is a `gh variable set`, since step 6 keeps existing values (see "Changing a variable that already exists").
 
 ## Changing a variable that already exists
@@ -139,7 +139,17 @@ Each environment has two keys that open its backups (D-397): yours, which is sto
 - **A deploy or a run names a backup value that doesn't read, or says two don't belong together.** A run keeps what exists, so delete the named value from that GitHub environment first (`POLYPHONY_BACKUP_SIGNING_ROOT` when two don't belong together), then run the bootstrap and paste your saved key. It works the value out again.
 - **"a saved key can't be checked"**: both public variables and `drift`'s copy are gone. With no backup of that environment yet, delete its remaining values as above and start afresh. With backups, stop: a wrong key here would make them all fail their signature check. Ask an agent to rebuild `POLYPHONY_BACKUP_VERIFYING_KEYS` from an earlier copy first.
 - `--rotate` for a recovery key is refused until that part ships.
+- **"this Node can't make the post-quantum recovery keys"**: nothing was changed. Install the Node version the message names and run it again.
 - The keys for the copies at Backblaze aren't the bootstrap's. `development/scripts/backup/outside-store.sh` makes them, once, after this: [restore.md](restore.md#the-copy-at-backblaze).
+
+### The older recovery keys (OPS-0010)
+
+Recovery keys are post-quantum hybrid keys (D-437). The first ones were of an older kind, and one bootstrap run replaced them on 2026-12-23, before production had copies. **An older key starts `AGE-SECRET-KEY-1`; a new one starts `AGE-SECRET-KEY-PQ-1`.**
+
+- **Keep staging's older key** ("Polyphony recovery key, staging, older") until 90 days after the first staging deploy with the new keys. Until then it is the only thing that opens the copies made before. Then delete it.
+- **Production's older key opens nothing**, so it can go. Look at how a key starts before you delete it: never delete one that starts `AGE-SECRET-KEY-PQ-1`.
+- **No run replaces recovery keys any more**, in either environment, because that would strand every copy they open. If `POLYPHONY_BACKUP_RECIPIENTS` ever holds an older key again, the run stops there, says it doesn't read and changes nothing. That is the case above: "A deploy or a run names a backup value that doesn't read". Find out who set it first.
+- **Only an old checkout still would replace them.** Run the bootstrap from an up-to-date `main`, or from the pull request that asks for it.
 
 ## If it fails
 

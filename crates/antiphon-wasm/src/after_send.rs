@@ -4,17 +4,17 @@
 
 use antiphon_core::limits::MAX_CLAIM_LIFETIME;
 use antiphon_core::{
-    ConfirmClaim, Confirmation, Day, Expected, Message, Minute, Minutes, Nonce, Priority,
-    Retention, StoredMessage, check_claim, check_elicited_reply, check_message, elicitation_schema,
-    read_stored_message, read_stored_triage,
+    ConfirmClaim, Confirmation, Day, Expected, Message, MessageDates, Minute, Minutes, Nonce,
+    RetentionCutoffs, check_claim, check_elicited_reply, check_message, elicitation_schema,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::caps::fit;
-use crate::envelope::{BindingError, stored_invalid, whole, written};
+use crate::envelope::{BindingError, whole, written};
 use crate::send::{Accepted, accepted, vocabulary};
+use crate::triage::stored;
 use crate::wire;
 
 /// The largest day or minute the binding takes: far past any real clock,
@@ -81,10 +81,6 @@ fn nonce(text: &str) -> Result<Nonce, BindingError> {
         *slot = (hi << 4) | lo;
     }
     Ok(Nonce(out))
-}
-
-fn stored(text: &str) -> Result<StoredMessage, BindingError> {
-    read_stored_message(text.as_bytes()).map_err(|_| stored_invalid("stored"))
 }
 
 pub(crate) fn confirm_request(
@@ -193,20 +189,20 @@ pub(crate) fn my_message(text: &str, caller: &str) -> Result<MyMessage, BindingE
     })
 }
 
-pub(crate) fn retention(
-    text: &str,
-    triage: &str,
+pub(crate) fn retention_cutoffs(today: f64) -> Result<RetentionCutoffs, BindingError> {
+    Ok(antiphon_core::retention_cutoffs(day(today, "today")?))
+}
+
+pub(crate) fn deletion_day(
     arrived: f64,
     handled: Option<f64>,
-    today: f64,
-) -> Result<Retention, BindingError> {
-    fit("retention", &[("stored", text), ("triage", triage)])?;
-    let arrived = day(arrived, "arrived")?;
-    let handled = handled.map(|h| day(h, "handled")).transpose()?;
-    let today = day(today, "today")?;
-    let s = stored(text)?;
-    let record = read_stored_triage(triage.as_bytes(), &s).map_err(|_| stored_invalid("triage"))?;
-    // Spam from the record's Decision; an Untriaged Message is not Spam.
-    let spam = record.decision().priority() == Priority::Spam;
-    Ok(antiphon_core::retention(spam, arrived, handled, today))
+    is_handled: bool,
+    spam: Option<f64>,
+) -> Result<Day, BindingError> {
+    Ok(antiphon_core::deletion_day(MessageDates {
+        arrived: minute(arrived, "arrived")?,
+        handled: handled.map(|h| minute(h, "handled")).transpose()?,
+        is_handled,
+        spam: spam.map(|s| minute(s, "spam")).transpose()?,
+    }))
 }

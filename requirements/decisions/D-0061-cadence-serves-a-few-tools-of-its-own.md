@@ -11,3 +11,5 @@ group: "2026-12-06 Motif registry and Motif UIs"
 - Lockdown (D-37) outranks the registry: clearing Lockdown doesn't change any Motif's state.
 *Why:* agents first: the Owner manages Motifs from the same chat client he uses them from. Cadence's own Tools need no service binding and no claims, because they run in Cadence; the reserved id keeps them from colliding with a Motif.
 *Accepted risk (Stephen, 2026-12-06):* a prompt-injected model in the Owner's client, on a host that ignores app-only visibility, could disable a Motif. The damage is one Motif unavailable until the Owner re-enables it from the command line, and the history shows it.
+*Amended 2026-12-23 by D-434 (PROPOSED):* `cadence.disable_motif` isn't built while views are parked, because no Tool can be marked app-only before CAD-0009. Disable is a command, as Enable is.
+*Amended 2026-12-23 by D-433:* there is no Disable Tool for now; Disable is a command, as Enable is. The Owner's Scope is `cadence:read_private`, not `cadence:admin`, and only reads.

@@ -79,6 +79,8 @@ mod support {
             config: &config,
             published: &[],
             security_confirmed: true,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         };
         Record::Published(publish(&p, audience, &hash, id(n), date("2026-12-19"), flags).unwrap())
     }
@@ -655,7 +657,11 @@ mod library {
     fn given_search_words_then_they_come_back_quoted() {
         assert_eq!(
             value(&search_words("gate NEAR(")),
-            json!({"match": "\"gate\" \"NEAR(\""})
+            json!({"match": "\"gate\" \"NEAR(\"", "close": "(\"gate\" AND \"near\"*)"})
+        );
+        assert_eq!(
+            value(&search_words("what about this")),
+            json!({"match": "\"what\" \"about\" \"this\"", "close": null})
         );
         let e = error(&search_words("  "));
         assert_eq!(e["type"], "Refused");

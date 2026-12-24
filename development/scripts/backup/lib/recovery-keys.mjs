@@ -1,21 +1,25 @@
-// The recovery keys and what follows from them (OPS-0005; D-397). Pure apart
-// from randomness, which the caller can pass in. Read by the bootstrap, which
-// makes the keys, and by the deploy, which derives each Worker's signing key.
+// The recovery keys and what follows from them (OPS-0005; D-397, D-437). Pure
+// apart from randomness, which the caller can pass in. Read by the bootstrap,
+// which makes the keys, and by the deploy, which derives each Worker's signing
+// key.
 //
-//   recovery key   an age X25519 key, "AGE-SECRET-KEY-1...": it opens copies.
-//                  The Owner's is shown once and stored nowhere; GitHub's is
-//                  the environment secret POLYPHONY_RECOVERY_KEY.
-//   recipient      its public half, "age1...": Workers seal copies to it.
+//   recovery key   an age post-quantum hybrid key (ML-KEM-768 with X25519),
+//                  "AGE-SECRET-KEY-PQ-1...": it opens copies. The Owner's is
+//                  shown once and stored nowhere; GitHub's is the environment
+//                  secret POLYPHONY_RECOVERY_KEY.
+//   recipient      its public half, "age1pq1...": Workers seal copies to it.
+//                  One of the older kind (X25519 alone, "age1...") is refused.
 //   signing root   32 bytes derived from the Owner's key, so that key alone can
 //                  check copies as well as open them.
 //   component key  the Ed25519 key a component signs its copies' index with,
 //                  derived from the root. Unapproved jobs hold public halves only.
 //
-// The age encoding (Bech32) is written out here because the bootstrap runs on
-// the Owner's machine before anything is installed, and no package's code
-// should see his key. edge/packages/backup's tests hold it against
-// age-encryption itself.
+// The age encoding (Bech32) and key format (https://c2sp.org/age) are written
+// out here because the bootstrap runs on the Owner's machine before anything
+// is installed, and no package's code should see his key.
+// edge/packages/backup's tests hold them against age-encryption itself.
 import { createHash, createPrivateKey, createPublicKey, hkdfSync, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { parsePepper } from "../../deploy/lib/subject.mjs";
 
 export const RECOVERY_KEY = "POLYPHONY_RECOVERY_KEY";
@@ -27,8 +31,11 @@ export const RECOVERY_ENVIRONMENTS = ["staging", "production"];
 export const SIGNERS = Object.freeze(["fermata", "motif-fugue", "motif-repertoire", "motif-tonic", "recovery"]);
 
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-const SECRET_HRP = "age-secret-key-";
-const PUBLIC_HRP = "age";
+const SECRET_HRP = "age-secret-key-pq-";
+const PUBLIC_HRP = "age1pq";
+const SEED_BYTES = 32;
+const ML_KEM_PUBLIC_BYTES = 1184;
+const X25519_BYTES = 32;
 
 function checksum(hrp, words) {
   let c = 1;
@@ -63,23 +70,25 @@ function encode(hrp, bytes) {
   return `${hrp}1${[...words, ...[25, 20, 15, 10, 5, 0].map((s) => (sum >>> s) & 31)].map((w) => CHARSET[w]).join("")}`;
 }
 
-/** The 32 bytes `text` encodes under `hrp`, or null (another kind of key, a typo, a cut-off paste). */
-function decode(hrp, text) {
+/** The `size` bytes `text` encodes under `hrp`, or null (another kind of key, a typo, a cut-off paste). */
+function decode(hrp, text, size) {
   if (!text.startsWith(`${hrp}1`)) return null;
   const words = [...text.slice(hrp.length + 1)].map((ch) => CHARSET.indexOf(ch));
-  if (words.length !== 58 || words.includes(-1) || checksum(hrp, words) !== 1) return null;
-  const bytes = Buffer.from(regroup(words.slice(0, 52), 5, 8).slice(0, 32));
+  if (words.length !== Math.ceil((size * 8) / 5) + 6 || words.includes(-1) || checksum(hrp, words) !== 1) return null;
+  const bytes = Buffer.from(regroup(words.slice(0, -6), 5, 8).slice(0, size));
   return encode(hrp, bytes) === text ? bytes : null;
 }
 
 const pkcs8 = (oid, seed) => createPrivateKey({ key: Buffer.concat([Buffer.from(`302e020100300506032b65${oid}04220420`, "hex"), seed]), format: "der", type: "pkcs8" });
 const ED25519 = "70";
 const X25519 = "6e";
+/** An ML-KEM-768 private key from its 64-byte seed. */
+const mlKem768 = (seed) => createPrivateKey({ key: Buffer.concat([Buffer.from("3054020100300b0609608648016503040402" + "04428040", "hex"), seed]), format: "der", type: "pkcs8" });
 
-export const newIdentity = (random = randomBytes) => encode(SECRET_HRP, random(32)).toUpperCase();
+export const newIdentity = (random = randomBytes) => encode(SECRET_HRP, random(SEED_BYTES)).toUpperCase();
 
 function identityBytes(text) {
-  return typeof text === "string" && text === text.toUpperCase() ? decode(SECRET_HRP, text.toLowerCase()) : null;
+  return typeof text === "string" && text === text.toUpperCase() ? decode(SECRET_HRP, text.toLowerCase(), SEED_BYTES) : null;
 }
 
 export const isIdentity = (text) => identityBytes(text) !== null;
@@ -90,10 +99,29 @@ function bytesOf(identity) {
   return b;
 }
 
-/** A recovery key's public half ("age1..."). */
+/** A recovery key's public half ("age1pq1..."): the ML-KEM-768 public key, then the X25519 one, both from the key's 32 bytes. */
 export function recipientOf(identity) {
-  const { x } = createPublicKey(pkcs8(X25519, bytesOf(identity))).export({ format: "jwk" });
-  return encode(PUBLIC_HRP, Buffer.from(x, "base64url"));
+  const seeds = createHash("shake256", { outputLength: 64 + X25519_BYTES }).update(bytesOf(identity)).digest();
+  const mlKem = createPublicKey(mlKem768(seeds.subarray(0, 64))).export({ format: "der", type: "spki" });
+  const { x } = createPublicKey(pkcs8(X25519, seeds.subarray(64))).export({ format: "jwk" });
+  return encode(PUBLIC_HRP, Buffer.concat([mlKem.subarray(-ML_KEM_PUBLIC_BYTES), Buffer.from(x, "base64url")]));
+}
+
+// A throwaway key whose bytes are 0 to 31, and the SHA-256 of the public half `age-keygen -y` 1.4.0 gives for it.
+const KNOWN_KEY = () => Buffer.from(Array.from({ length: SEED_BYTES }, (_, i) => i));
+const KNOWN_RECIPIENT_SHA256 = "e1704ce7caadaa4e436845c280d1527742f46a8af62d934c41b60c624e7cb185";
+
+/** Why this Node can't make recovery keys, or null: an older one has no ML-KEM or no SHAKE-256 (D-437). */
+export function hybridKeyProblem(derive = recipientOf) {
+  let made;
+  try {
+    made = createHash("sha256").update(derive(newIdentity(KNOWN_KEY))).digest("hex");
+  } catch {
+    // Said below, in our own words.
+  }
+  if (made === KNOWN_RECIPIENT_SHA256) return null;
+  const pinned = readFileSync(new URL("../../../../.node-version", import.meta.url), "utf8").trim();
+  return `this Node (${process.version}) can't make the post-quantum recovery keys, so nothing was changed; use Node ${pinned}, which the repo pins (D-437)`;
 }
 
 const short = (text) => createHash("sha256").update(text).digest("hex").slice(0, 8);
@@ -148,7 +176,10 @@ export function parseVerifyingKeys(text) {
   return isList(v?.current) && isList(v?.accepted) ? { current: v.current, accepted: v.accepted } : null;
 }
 
-/** POLYPHONY_BACKUP_RECIPIENTS: [{ id, recipient }], one for the Owner's key and one for GitHub's; null when it doesn't read. */
+/**
+ * POLYPHONY_BACKUP_RECIPIENTS: [{ id, recipient }], one for the Owner's key and one for GitHub's; null when it
+ * doesn't read, or holds a key of the older kind: a copy sealed to both kinds is only as strong as the older (D-437).
+ */
 export function parseRecipients(text) {
   let v;
   try {
@@ -156,7 +187,7 @@ export function parseRecipients(text) {
   } catch {
     return null;
   }
-  const holds = (holder) => v.filter((r) => typeof r?.id === "string" && r.id.startsWith(`${holder}-`) && typeof r.recipient === "string" && decode(PUBLIC_HRP, r.recipient) !== null).length === 1;
+  const holds = (holder) => v.filter((r) => typeof r?.id === "string" && r.id.startsWith(`${holder}-`) && typeof r.recipient === "string" && decode(PUBLIC_HRP, r.recipient, ML_KEM_PUBLIC_BYTES + X25519_BYTES) !== null).length === 1;
   return Array.isArray(v) && v.length === 2 && holds("owner") && holds("github") ? v : null;
 }
 

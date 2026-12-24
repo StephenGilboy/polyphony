@@ -21,8 +21,8 @@ mod schema_export {
 
     use antiphon_core::FloodStep;
     use antiphon_wasm::{
-        Accepted, BindingError, ConfirmRequest, FactsWire, FloodWire, Limits, ModelWire, MyMessage,
-        NotifyAnswer, SenderWire, StateWire, TriageAnswer,
+        Accepted, BindingError, ConfirmRequest, Corrected, FactsWire, FloodWire, Limits, ModelWire,
+        MyMessage, NotifyAnswer, PublicChanges, SenderWire, StateWire, TriageAnswer,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -39,9 +39,11 @@ mod schema_export {
             ("binding_error.schema.json", render::<BindingError>()),
             ("accepted.schema.json", render::<Accepted>()),
             ("confirm_request.schema.json", render::<ConfirmRequest>()),
+            ("corrected.schema.json", render::<Corrected>()),
             ("limits.schema.json", render::<Limits>()),
             ("my_message.schema.json", render::<MyMessage>()),
             ("notify_answer.schema.json", render::<NotifyAnswer>()),
+            ("public_changes.schema.json", render::<PublicChanges>()),
             ("triage_answer.schema.json", render::<TriageAnswer>()),
             ("flood_step.schema.json", render::<FloodStep>()),
             ("sender_wire.schema.json", render::<SenderWire>()),
