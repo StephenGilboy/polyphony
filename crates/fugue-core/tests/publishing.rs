@@ -954,6 +954,28 @@ mod acceptance {
         }
     }
 
+    /// A stored Post is checked again when it is read, so the look-alikes only
+    /// the display-name check reads mustn't make one that passed fail.
+    #[test]
+    fn given_a_post_with_look_alikes_only_the_name_check_reads_when_checked_then_it_still_passes() {
+        let mut v = post_json();
+        v["blocks"][4]["choices"][0]["label"] = json!("Bet");
+        v["blocks"][4]["choices"][1]["label"] = json!("\u{432}\u{3ad}\u{442}");
+        assert!(check_post(&bytes(&v)).is_ok());
+        for text in [
+            "[\u{43d}ere](https://e.example.com/)",
+            "[h\u{3ad}re](https://e.example.com/)",
+        ] {
+            let mut v = post_json();
+            v["blocks"][0]["text"] = json!(text);
+            assert!(check_post(&bytes(&v)).is_ok(), "{text}");
+            assert!(
+                check_note(&bytes(&note_json(text)), &config()).is_ok(),
+                "{text}"
+            );
+        }
+    }
+
     // -- D-121's content rules.
 
     #[test]

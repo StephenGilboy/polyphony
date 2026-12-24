@@ -2,16 +2,15 @@
 //!
 //! [`fold`] lowers case, collapses whitespace, turns full-width ASCII into
 //! ASCII, drops combining marks, turns precomposed Latin letters into their
-//! base letter and maps a fixed table of Cyrillic and Greek look-alikes to
-//! Latin letters. So `Résumé`, `RE\u{301}SUME\u{301}`, `ｒｅｓｕｍｅ` and
-//! `rеsumе` (Cyrillic `е`) all fold to `resume`.
+//! base letter and maps a fixed table of Cyrillic and Greek look-alikes, with
+//! or without an accent, to Latin letters. So `Résumé`, `RE\u{301}SUME\u{301}`,
+//! `ｒｅｓｕｍｅ` and `rеsumе` (Cyrillic `е`) all fold to `resume`.
 //!
-//! A copy of `fugue-core`'s fold (FU-176 covers the copies), unchanged
-//! but for these docs. It is a small, table-driven stand-in for Unicode
-//! normalisation (D-366). It covers Latin-script look-alikes only and is
-//! **not** a UTS #39 confusable skeleton
-//! (<https://www.unicode.org/reports/tr39/>): two texts can look the same
-//! and still fold apart, through scripts the tables don't list. Here the
+//! It began as a copy of `fugue-core`'s fold (FU-176 covers the copies). It
+//! is a small, table-driven stand-in for Unicode normalisation (D-366). It
+//! covers Latin-script look-alikes only and is **not** a UTS #39 confusable
+//! skeleton (<https://www.unicode.org/reports/tr39/>): two texts can look the
+//! same and still fold apart, through scripts the tables don't list. Here the
 //! injection net's phrase rules and the shareable net's private terms run
 //! over it.
 //!
@@ -90,8 +89,8 @@ const PRECOMPOSED: &[(u32, u32, char)] = &[
 ];
 
 /// Cyrillic and Greek letters, upper and lower case, that look like a Latin
-/// letter, and that letter. Upper-case forms map by their shape (Greek `Η`
-/// is `h`), so they are looked up before lower-casing.
+/// letter, and that letter. Both cases map by their shape (Greek `Η` is `h`,
+/// `η` is `n`), so upper-case forms are looked up before lower-casing.
 const LOOK_ALIKES: &[(char, char)] = &[
     // Cyrillic, upper case
     ('\u{0405}', 's'),
@@ -111,10 +110,15 @@ const LOOK_ALIKES: &[(char, char)] = &[
     ('\u{0425}', 'x'),
     // Cyrillic, lower case
     ('\u{0430}', 'a'),
+    ('\u{0432}', 'b'),
     ('\u{0435}', 'e'),
+    ('\u{043A}', 'k'),
+    ('\u{043C}', 'm'),
+    ('\u{043D}', 'h'),
     ('\u{043E}', 'o'),
     ('\u{0440}', 'p'),
     ('\u{0441}', 'c'),
+    ('\u{0442}', 't'),
     ('\u{0443}', 'y'),
     ('\u{0445}', 'x'),
     ('\u{0451}', 'e'),
@@ -141,14 +145,106 @@ const LOOK_ALIKES: &[(char, char)] = &[
     ('\u{03A7}', 'x'),
     // Greek, lower case
     ('\u{03B1}', 'a'),
+    ('\u{03B2}', 'b'),
+    ('\u{03B5}', 'e'),
+    ('\u{03B6}', 'z'),
+    ('\u{03B7}', 'n'),
     ('\u{03B9}', 'i'),
     ('\u{03BA}', 'k'),
+    ('\u{03BC}', 'u'),
     ('\u{03BD}', 'v'),
     ('\u{03BF}', 'o'),
     ('\u{03C1}', 'p'),
     ('\u{03C4}', 't'),
     ('\u{03C5}', 'u'),
     ('\u{03C7}', 'x'),
+];
+
+/// Precomposed accented Cyrillic and Greek letters, both cases, and the letter
+/// of [`LOOK_ALIKES`] each is built on, as inclusive ranges of code points.
+/// The list is every one in Unicode 16's Cyrillic, Greek and Greek Extended
+/// blocks whose canonical decomposition starts with a listed letter.
+const ACCENTED: &[(u32, u32, char)] = &[
+    (0x0386, 0x0386, '\u{0391}'),
+    (0x0388, 0x0388, '\u{0395}'),
+    (0x0389, 0x0389, '\u{0397}'),
+    (0x038A, 0x038A, '\u{0399}'),
+    (0x038C, 0x038C, '\u{039F}'),
+    (0x038E, 0x038E, '\u{03A5}'),
+    (0x0390, 0x0390, '\u{03B9}'),
+    (0x03AA, 0x03AA, '\u{0399}'),
+    (0x03AB, 0x03AB, '\u{03A5}'),
+    (0x03AC, 0x03AC, '\u{03B1}'),
+    (0x03AD, 0x03AD, '\u{03B5}'),
+    (0x03AE, 0x03AE, '\u{03B7}'),
+    (0x03AF, 0x03AF, '\u{03B9}'),
+    (0x03B0, 0x03B0, '\u{03C5}'),
+    (0x03CA, 0x03CA, '\u{03B9}'),
+    (0x03CB, 0x03CB, '\u{03C5}'),
+    (0x03CC, 0x03CC, '\u{03BF}'),
+    (0x03CD, 0x03CD, '\u{03C5}'),
+    (0x0400, 0x0401, '\u{0415}'),
+    (0x0407, 0x0407, '\u{0406}'),
+    (0x040C, 0x040C, '\u{041A}'),
+    (0x040E, 0x040E, '\u{0423}'),
+    (0x0450, 0x0450, '\u{0435}'),
+    (0x045C, 0x045C, '\u{043A}'),
+    (0x045E, 0x045E, '\u{0443}'),
+    (0x04D0, 0x04D0, '\u{0410}'),
+    (0x04D1, 0x04D1, '\u{0430}'),
+    (0x04D2, 0x04D2, '\u{0410}'),
+    (0x04D3, 0x04D3, '\u{0430}'),
+    (0x04D6, 0x04D6, '\u{0415}'),
+    (0x04D7, 0x04D7, '\u{0435}'),
+    (0x04E6, 0x04E6, '\u{041E}'),
+    (0x04E7, 0x04E7, '\u{043E}'),
+    (0x04EE, 0x04EE, '\u{0423}'),
+    (0x04EF, 0x04EF, '\u{0443}'),
+    (0x04F0, 0x04F0, '\u{0423}'),
+    (0x04F1, 0x04F1, '\u{0443}'),
+    (0x04F2, 0x04F2, '\u{0423}'),
+    (0x04F3, 0x04F3, '\u{0443}'),
+    (0x1F00, 0x1F07, '\u{03B1}'),
+    (0x1F08, 0x1F0F, '\u{0391}'),
+    (0x1F10, 0x1F15, '\u{03B5}'),
+    (0x1F18, 0x1F1D, '\u{0395}'),
+    (0x1F20, 0x1F27, '\u{03B7}'),
+    (0x1F28, 0x1F2F, '\u{0397}'),
+    (0x1F30, 0x1F37, '\u{03B9}'),
+    (0x1F38, 0x1F3F, '\u{0399}'),
+    (0x1F40, 0x1F45, '\u{03BF}'),
+    (0x1F48, 0x1F4D, '\u{039F}'),
+    (0x1F50, 0x1F57, '\u{03C5}'),
+    (0x1F59, 0x1F59, '\u{03A5}'),
+    (0x1F5B, 0x1F5B, '\u{03A5}'),
+    (0x1F5D, 0x1F5D, '\u{03A5}'),
+    (0x1F5F, 0x1F5F, '\u{03A5}'),
+    (0x1F70, 0x1F71, '\u{03B1}'),
+    (0x1F72, 0x1F73, '\u{03B5}'),
+    (0x1F74, 0x1F75, '\u{03B7}'),
+    (0x1F76, 0x1F77, '\u{03B9}'),
+    (0x1F78, 0x1F79, '\u{03BF}'),
+    (0x1F7A, 0x1F7B, '\u{03C5}'),
+    (0x1F80, 0x1F87, '\u{03B1}'),
+    (0x1F88, 0x1F8F, '\u{0391}'),
+    (0x1F90, 0x1F97, '\u{03B7}'),
+    (0x1F98, 0x1F9F, '\u{0397}'),
+    (0x1FB0, 0x1FB4, '\u{03B1}'),
+    (0x1FB6, 0x1FB7, '\u{03B1}'),
+    (0x1FB8, 0x1FBC, '\u{0391}'),
+    (0x1FC2, 0x1FC4, '\u{03B7}'),
+    (0x1FC6, 0x1FC7, '\u{03B7}'),
+    (0x1FC8, 0x1FC9, '\u{0395}'),
+    (0x1FCA, 0x1FCC, '\u{0397}'),
+    (0x1FD0, 0x1FD3, '\u{03B9}'),
+    (0x1FD6, 0x1FD7, '\u{03B9}'),
+    (0x1FD8, 0x1FDB, '\u{0399}'),
+    (0x1FE0, 0x1FE3, '\u{03C5}'),
+    (0x1FE4, 0x1FE5, '\u{03C1}'),
+    (0x1FE6, 0x1FE7, '\u{03C5}'),
+    (0x1FE8, 0x1FEB, '\u{03A5}'),
+    (0x1FEC, 0x1FEC, '\u{03A1}'),
+    (0x1FF8, 0x1FF9, '\u{039F}'),
 ];
 
 /// Combining marks dropped by the fold, as inclusive ranges.
@@ -161,15 +257,27 @@ const COMBINING: &[(u32, u32)] = &[
 ];
 
 fn look_alike(c: char) -> Option<char> {
+    if c.is_ascii() {
+        return None;
+    }
+    let letter = in_ranges(ACCENTED, c).unwrap_or(c);
     LOOK_ALIKES
         .iter()
-        .find(|(from, _)| *from == c)
+        .find(|(from, _)| *from == letter)
         .map(|(_, to)| *to)
 }
 
 fn base_letter(c: char) -> Option<char> {
+    in_ranges(PRECOMPOSED, c)
+}
+
+/// The letter `table` has for `c`. No table lists ASCII, which is most text.
+fn in_ranges(table: &[(u32, u32, char)], c: char) -> Option<char> {
+    if c.is_ascii() {
+        return None;
+    }
     let n = u32::from(c);
-    PRECOMPOSED
+    table
         .iter()
         .find(|(first, last, _)| (*first..=*last).contains(&n))
         .map(|(_, _, base)| *base)
@@ -231,7 +339,7 @@ pub fn fold(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMBINING, LOOK_ALIKES, PRECOMPOSED, fold};
+    use super::{ACCENTED, COMBINING, LOOK_ALIKES, PRECOMPOSED, fold};
 
     #[test]
     fn the_tables_map_to_lower_case_ascii_and_ranges_are_sorted() {
@@ -247,10 +355,44 @@ mod tests {
         for pair in COMBINING.windows(2) {
             assert!(pair[0].1 < pair[1].0);
         }
+        for pair in ACCENTED.windows(2) {
+            assert!(pair[0].1 < pair[1].0);
+        }
+        // ASCII is passed over before the tables are read.
+        assert!(LOOK_ALIKES.iter().all(|(from, _)| !from.is_ascii()));
+        assert!(PRECOMPOSED[0].0 > 0x7F && ACCENTED[0].0 > 0x7F);
+    }
+
+    #[test]
+    fn a_letters_other_case_folds_to_a_latin_letter_when_the_letter_does() {
+        let latin = |s: String| {
+            let once = fold(&s);
+            assert!(
+                once.len() == 1 && once.bytes().all(|b| b.is_ascii_lowercase()),
+                "{s} folds to {once}"
+            );
+        };
+        for (c, _) in LOOK_ALIKES {
+            latin(c.to_lowercase().to_string());
+            latin(c.to_uppercase().to_string().chars().take(1).collect());
+        }
+    }
+
+    #[test]
+    fn an_accented_look_alike_folds_as_the_letter_it_is_built_on() {
+        for (first, last, letter) in ACCENTED {
+            assert!(LOOK_ALIKES.iter().any(|(from, _)| from == letter));
+            for n in *first..=*last {
+                let c = char::from_u32(n).unwrap();
+                assert_eq!(fold(&c.to_string()), fold(&letter.to_string()), "{c}");
+            }
+        }
     }
 
     #[test]
     fn every_table_entry_is_a_fixed_point_after_one_fold() {
+        // An accented letter folds as its letter does, which the first loop
+        // covers.
         for (from, _) in LOOK_ALIKES {
             let once = fold(&from.to_string());
             assert_eq!(fold(&once), once);
