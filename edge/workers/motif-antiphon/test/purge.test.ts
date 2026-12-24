@@ -1,11 +1,12 @@
 // The purge (ANT-0007, D-99, D-448) on local D1 with a clock of its own:
 // what it deletes on which day, that nothing goes a day early, and that what
 // is due is shown by no Tool while it is still stored.
-import { deletionDay } from "@polyphony/antiphon";
+import { type RetentionCutoffs, deletionDay } from "@polyphony/antiphon";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countWindows } from "../src/domain/limits.ts";
 import type { Env } from "../src/shell/motif.ts";
 import { purge } from "../src/shell/purge.ts";
+import { AntiphonStore, type D1Database } from "../src/shell/storage.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
 import { type Seed, everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
@@ -336,25 +337,46 @@ describe("security: the purge deletes nothing early", () => {
   });
 });
 
+/** Whether AntiphonStore.message shows each of `references`: its own statements, sent 250 to a batch. */
+async function shownOf(references: string[], cutoffs: RetentionCutoffs): Promise<boolean[]> {
+  type Statement = ReturnType<ReturnType<typeof DB.prepare>["bind"]>;
+  const db = DB as unknown as { batch(s: Statement[]): Promise<{ results: unknown[] }[]> };
+  const asked: Statement[] = [];
+  const collecting = { prepare: (sql: string) => ({ bind: (...v: unknown[]) => ({ first: async () => void asked.push(DB.prepare(sql).bind(...v)) }) }) };
+  const reader = new AntiphonStore(collecting as unknown as D1Database);
+  for (const r of references) await reader.message(r, cutoffs);
+  const shown: boolean[] = [];
+  for (let i = 0; i < asked.length; i += 250) shown.push(...(await db.batch(asked.slice(i, i + 250))).map((r) => r.results.length === 1));
+  expect(shown).toHaveLength(references.length);
+  return shown;
+}
+
 describe("one schedule: SQL agrees with antiphon-core's deletion_day", () => {
   it("for every mix of dates, a Message is shown until its day and gone from it", async () => {
-    const reference = await seed();
+    const seeded = await seed();
     const days = [0, 1, 29, 30, 31, 32, 179, 180, 181, 182, 364, 365, 366, 367];
     const cutoffs = { spam: ago(30), handled: ago(180), unhandled: ago(365) };
-    for (const arrived of days) {
-      for (const handled of [null, ...days.filter((d) => d <= arrived)]) {
-        for (const spam of [null, ...days.filter((d) => d <= arrived)]) {
-          for (const state of ["received", "handled"]) {
-            const at = (d: number | null, last: boolean) => (d === null ? null : ago(d, last));
-            const [a, h, s] = [ago(arrived), at(handled, true), at(spam, false)];
-            await run("UPDATE messages SET arrived_minute = ?, handled_minute = ?, spam_minute = ?, priority = ?, state = ?", a, h, s, spam === null ? 2 : 0, state);
-            const day = deletionDay(a, h, state === "handled", s);
-            const shown = (await store().message(reference, cutoffs)) !== null;
-            if (!day.ok || shown !== day.value > TODAY) expect.fail(JSON.stringify({ arrived, handled, spam, state, shown, day }));
-          }
-        }
-      }
-    }
+    const at = (d: number | null, last: boolean) => (d === null ? null : ago(d, last));
+    const mixes = days.flatMap((arrived) => {
+      const since = [null, ...days.filter((d) => d <= arrived)];
+      return since.flatMap((handled) => since.flatMap((spam) => ["received", "handled"].map((state) => ({ arrived, handled, spam, state }))));
+    });
+    // Each mix is a row of its own, stored in one statement and read in batches: a D1 call for each took most of the time limit in CI (FU-996).
+    const name = (i: number) => `mix-${i}`;
+    const values = mixes.map((m, i) => [name(i), ago(m.arrived), at(m.handled, true), at(m.spam, false), m.spam === null ? 2 : 0, m.state]);
+    await run(
+      "INSERT INTO messages (reference, sender_key, stored, hash, duplicate_key, category, form_revision, arrived_minute, handled_minute, spam_minute, priority, state) " +
+        "SELECT v.value ->> 0, m.sender_key, m.stored, m.hash, m.duplicate_key, m.category, m.form_revision, v.value ->> 1, v.value ->> 2, v.value ->> 3, v.value ->> 4, v.value ->> 5 FROM json_each(?) v, messages m WHERE m.reference = ?",
+      JSON.stringify(values),
+      seeded,
+    );
+    expect(await rows("SELECT COUNT(*) AS n FROM messages WHERE reference LIKE 'mix-%'")).toEqual([{ n: mixes.length }]);
+    const shown = await shownOf(mixes.map((_, i) => name(i)), cutoffs);
+    const wrong = mixes.flatMap((m, i) => {
+      const day = deletionDay(ago(m.arrived), at(m.handled, true), m.state === "handled", at(m.spam, false));
+      return day.ok && shown[i] === day.value > TODAY ? [] : [{ ...m, shown: shown[i], day }];
+    });
+    expect(wrong.slice(0, 3)).toEqual([]);
   });
 });
 
