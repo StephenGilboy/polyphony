@@ -1,0 +1,4 @@
+[[B1]]
+guard = "a limit"
+rust = "crates/demo/src/lib.rs"
+name = "a_request_past_the_limit_is_refused"

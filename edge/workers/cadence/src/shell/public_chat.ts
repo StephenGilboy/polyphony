@@ -175,19 +175,19 @@ export function createPublicChat(options: PublicChatOptions = {}): PublicChatCor
         const ctx = { issuer: config.value.issuer, grant: CHAT_GRANT, request: log.request_id, token_scopes: scopes };
         // D-60's one ordered check (D-392): Lockdown was answered above (off), so the gate holds it off.
         const callGate = { lockedDown: false, snapshot: view.snapshot ?? undefined, breakers: breakersFor(env) };
-        const claims = view.routing.motifs.chatCheckCall(ctx, tool, Math.floor(started / 1000), callGate, view.policy);
-        if (!claims.ok && (registryUnavailable(claims.error) || claims.error.type === "MotifUnavailable")) {
-          return refuse(log, { outcome: "refused", reason: claims.error.type === "MotifUnavailable" ? "motif_unavailable" : "registry_unavailable" }), UNAVAILABLE;
+        const allowed = view.routing.motifs.chatCheckCall(ctx, tool, Math.floor(started / 1000), callGate, view.policy);
+        if (!allowed.ok && (registryUnavailable(allowed.error) || allowed.error.type === "MotifUnavailable")) {
+          return refuse(log, { outcome: "refused", reason: allowed.error.type === "MotifUnavailable" ? "motif_unavailable" : "registry_unavailable" }), UNAVAILABLE;
         }
-        if (!claims.ok) return refuse(log, { outcome: "refused", reason: `claims:${claims.error.type}` }), UNKNOWN_TOOL;
+        if (!allowed.ok) return refuse(log, { outcome: "refused", reason: `claims:${allowed.error.type}` }), UNKNOWN_TOOL;
         // Counterpoint matched the Tool to a bound Motif, so both may be named now.
-        log.motif = claims.value.audience;
+        log.motif = allowed.value.motif;
         log.tool = tool;
-        const binding = view.routing.bindingOf.get(claims.value.audience);
+        const binding = view.routing.bindingOf.get(allowed.value.motif);
         if (binding === undefined) return refuse(log, { outcome: "internal", reason: "binding" }), GENERIC_FAILURE;
-        const { result, failure } = await callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, NO_FORMS, log, keys.signer, timeoutMs, false, null);
+        const { result, failure } = await callMotif(env, binding, allowed.value, args.args, NO_FORMS, log, keys.signer, timeoutMs, false, null);
         // Shared with /mcp: one isolate's breakers per env object, whichever door the call came through.
-        if (failure !== "not_called" && view.snapshot !== null) recordCall(env, claims.value.audience, failure, Math.floor(Date.now() / 1000), view.snapshot.registry.version, view.policy);
+        if (failure !== "not_called" && view.snapshot !== null) recordCall(env, allowed.value.motif, failure, Math.floor(Date.now() / 1000), view.snapshot.registry.version, view.policy);
         // NO_FORMS means a form is never shown here; the check keeps the chat's answer a text result whatever changes.
         return isFormResult(result) ? GENERIC_FAILURE : result;
       });

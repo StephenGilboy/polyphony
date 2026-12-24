@@ -8,10 +8,10 @@
 use std::collections::BTreeMap;
 
 use counterpoint::{
-    BoundMotifs, CallFailure, CallGate, CounterpointError, HealthEvent, HealthPolicy,
+    AllowedCall, BoundMotifs, CallFailure, CallGate, CounterpointError, HealthEvent, HealthPolicy,
     HealthPolicyFields, IsolateBreakers, LockdownGate, MotifHealth, MotifId, MotifStatus,
-    ProbeAnswer, ProbeOutcome, Registry, ScopeClaims, ScopeSet, SnapshotUse, ToolManifest,
-    ToolName, ToolSpec, Transition, UnixSeconds,
+    ProbeAnswer, ProbeOutcome, Registry, ScopeSet, SnapshotUse, ToolManifest, ToolName, ToolSpec,
+    Transition, UnixSeconds,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -349,7 +349,7 @@ impl Bound {
         now: f64,
         gate_json: &str,
         policy_json: &str,
-    ) -> Result<ScopeClaims, CounterpointError> {
+    ) -> Result<AllowedCall, CounterpointError> {
         let tool = ToolName::try_from(tool)?;
         let now = unix_seconds(now)?;
         let ctx = ctx?;

@@ -232,6 +232,26 @@ export function lastUsedDue(lastWritten: number | undefined, now: number): Resul
   return rt.call(() => raw.last_used_due(lastWritten, now));
 }
 
+/**
+ * A Tool call Counterpoint allowed (its `AllowedCall`, D-409): which Motif,
+ * which Tool, and when its claims will expire, in Unix seconds. It isn't
+ * claims and signClaims refuses it: claimsFor makes them from the texts the
+ * call is sent with. Only checkCall and its siblings give one.
+ */
+export type AllowedCall = { readonly motif: string; readonly tool: string; readonly expiresAt: number };
+
+type AllowedState = { readonly claims: ScopeClaims; readonly named: boolean; readonly tool: string };
+/** Each allowed call as Counterpoint wrote it, for claimsFor. */
+const allowedCalls = new WeakMap<object, string>();
+
+function allowed(r: Result<AllowedState>): Result<AllowedCall> {
+  if (!r.ok) return r;
+  const { claims, tool } = r.value;
+  const o: AllowedCall = Object.freeze({ motif: claims.audience, tool, expiresAt: claims.expires_at });
+  allowedCalls.set(o, JSON.stringify(r.value));
+  return ok(o);
+}
+
 /** Bound Motifs at the Gateway: one accepted manifest per Motif binding. */
 export class BoundMotifs {
   readonly #accepted: [string, string][] = [];
@@ -309,38 +329,38 @@ export class BoundMotifs {
     return problem ? fail(problem) : rt.call(() => live.get().route(toolName));
   }
 
-  /** The Scope claims to sign for calling `toolName` (a name, never a spec) in this call context at `now`. */
-  claimsForCall(ctx: CallContext, toolName: string, now: number): Result<ScopeClaims> {
+  /** The allowed call for calling `toolName` (a name, never a spec) in this call context at `now`; claimsFor makes its claims. */
+  claimsForCall(ctx: CallContext, toolName: string, now: number): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     if (live === undefined || ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = firstProblem(rt.check(toolName), rt.check(ctxJson));
     if (problem) return fail(problem);
-    return rt.call(() => live.get().claims_for_call(ctxJson, toolName, now));
+    return allowed(rt.call<AllowedState>(() => live.get().claims_for_call(ctxJson, toolName, now)));
   }
 
   /**
-   * The Scope claims to sign for calling `toolName` from the public chat
+   * The allowed call for calling `toolName` from the public chat
    * (D-198): the Subject is the chat Subject, and a context holding a Scope
    * the chat Subject may not hold (anything beyond the Public scope set) is
    * refused before routing.
    */
-  chatClaimsForCall(ctx: ChatCallContext, toolName: string, now: number): Result<ScopeClaims> {
+  chatClaimsForCall(ctx: ChatCallContext, toolName: string, now: number): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     if (live === undefined || ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = firstProblem(rt.check(toolName), rt.check(ctxJson));
     if (problem) return fail(problem);
-    return rt.call(() => live.get().chat_claims_for_call(ctxJson, toolName, now));
+    return allowed(rt.call<AllowedState>(() => live.get().chat_claims_for_call(ctxJson, toolName, now)));
   }
 
   /**
    * The one call check (CTR-0007, D-60) for calling `toolName` in this call
    * context at `now`: Lockdown, routing, Scope, then availability (the
    * registry snapshot and when it was read, and this isolate's breakers),
-   * under `policy`. The claims, when it passes, are claimsForCall's.
+   * under `policy`. The allowed call, when it passes, is claimsForCall's.
    */
-  checkCall(ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ScopeClaims> {
+  checkCall(ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     const gateJson = gateText(gate);
@@ -348,11 +368,11 @@ export class BoundMotifs {
     if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = rt.check(toolName);
     if (problem) return fail(problem);
-    return rt.call(() => live.get().check_call(ctxJson, toolName, now, gateJson, policyJson));
+    return allowed(rt.call<AllowedState>(() => live.get().check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
 
   /** checkCall for a call from the public chat (D-198), with the chat call context. */
-  chatCheckCall(ctx: ChatCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ScopeClaims> {
+  chatCheckCall(ctx: ChatCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     const gateJson = gateText(gate);
@@ -360,7 +380,7 @@ export class BoundMotifs {
     if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = rt.check(toolName);
     if (problem) return fail(problem);
-    return rt.call(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson));
+    return allowed(rt.call<AllowedState>(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
 }
 
@@ -926,23 +946,49 @@ export type ReceivedCall = {
   readonly inputResponsesJson: unknown;
 };
 
+/** The four texts sent beside the claims and the Tool's name, each exactly as sent; null or undefined for one that isn't. */
+export type CallTexts = Omit<ReceivedCall, "tool">;
+
+type Texts = [argsJson: string, metaJson: string | undefined, requestState: string | undefined, inputResponsesJson: string | undefined];
+
 /**
- * Counterpoint's digest of the call texts, or undefined when they can't be
- * hashed as they are: arguments that aren't text, a text that isn't
- * well-formed (encoding would change it) or too many bytes together. What
- * that means for the call is authorize_call's to say.
+ * The call texts as Counterpoint takes them, or why they can't be hashed as
+ * they are: arguments that aren't text, a text that isn't well-formed
+ * (encoding would change it), or too many bytes together (refused before
+ * they are copied into WASM).
  */
-function digestOf(call: ReceivedCall): string | undefined {
+function textsOf(call: CallTexts): Result<Texts> {
   const { argsJson } = call;
   const [meta, state, responses] = [call.metaJson, call.requestState, call.inputResponsesJson].map((t) => t ?? undefined);
-  let bytes = 0;
+  let len = 0;
   for (const t of [argsJson, ...[meta, state, responses].filter((t) => t !== undefined)]) {
-    if (rt.check(t) !== undefined) return undefined;
-    bytes += utf8Length(t as string);
+    const problem = rt.check(t);
+    if (problem) return fail(problem);
+    len += utf8Length(t as string);
   }
-  if (!(bytes <= rt.limits.max_call_text_bytes)) return undefined;
-  const r = rt.call<string>(() => raw.call_digest(argsJson as string, meta as string | undefined, state as string | undefined, responses as string | undefined));
+  if (!(len <= rt.limits.max_call_text_bytes)) return fail({ type: "CallTextsTooLarge", detail: { len } });
+  return ok([argsJson, meta, state, responses] as Texts);
+}
+
+/** Counterpoint's digest of the call texts, or undefined when they can't be hashed. What that means for the call is authorize_call's to say. */
+function digestOf(call: CallTexts): string | undefined {
+  const texts = textsOf(call);
+  if (!texts.ok) return undefined;
+  const r = rt.call<string>(() => raw.call_digest(...texts.value));
   return r.ok ? r.value : undefined;
+}
+
+/**
+ * The Scope claims to sign for an allowed call sent with exactly these texts
+ * (Counterpoint's `AllowedCall::claims_for`, D-409). They name the call for
+ * every Motif that can read that; an older Motif gets the form without it.
+ * Texts that can't be hashed are refused, whichever form the Motif reads.
+ */
+export function claimsFor(call: AllowedCall, texts: CallTexts): Result<ScopeClaims> {
+  const state = stateOf(allowedCalls, call);
+  if (state === undefined || texts === null || typeof texts !== "object") return fail(MALFORMED);
+  const t = textsOf(texts);
+  return t.ok ? rt.call(() => raw.claims_for(state, ...t.value)) : t;
 }
 
 /**

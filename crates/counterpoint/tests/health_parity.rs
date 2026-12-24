@@ -21,11 +21,12 @@ mod health_parity {
     use std::path::{Path, PathBuf};
 
     use counterpoint::{
-        BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CounterpointError,
-        GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers, Issuer,
-        LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnerAction, OwnerVia, ProbeAnswer,
-        ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId, ToolManifest, ToolName,
-        UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use, visible_tools_available,
+        BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CallTexts,
+        CounterpointError, GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers,
+        Issuer, LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnerAction, OwnerVia,
+        ProbeAnswer, ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId, ToolManifest,
+        ToolName, UnixSeconds, fold, judge_probe, motif_status_for, snapshot_use,
+        visible_tools_available,
     };
     use serde::Serialize;
     use serde_json::{Value, json};
@@ -365,6 +366,14 @@ mod health_parity {
                     secs(now),
                     &p,
                 );
+                // The claims a call with these texts is signed with (D-409).
+                let texts = CallTexts {
+                    arguments: r#"{"text":"hé"}"#,
+                    capabilities: Some(r#"{"a":1}"#),
+                    request_state: Some(""),
+                    input_responses: None,
+                };
+                let out = out.and_then(|allowed| allowed.claims_for(&texts));
                 let mut ctx = ctx(scopes);
                 if chat {
                     ctx.as_object_mut().unwrap().remove("subject");
@@ -373,7 +382,10 @@ mod health_parity {
                     "gate": {"locked_down": locked,
                         "snapshot": if snapshot { json!({"registry": r, "read_at": NOW}) } else { Value::Null },
                         "breakers": breakers},
-                    "policy": fields(), "out": envelope(out)})
+                    "policy": fields(),
+                    "texts": {"argsJson": texts.arguments, "metaJson": texts.capabilities,
+                        "requestState": texts.request_state, "inputResponsesJson": texts.input_responses},
+                    "out": envelope(out)})
             })
             .collect()
     }

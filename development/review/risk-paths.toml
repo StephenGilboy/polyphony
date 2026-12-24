@@ -140,7 +140,7 @@ reason = "Fermata: sign-in, tokens and revocation"
 
 [[tier.rule]]
 glob = "edge/packages/access-gate/*"
-reason = "staging's Access gate, shared by Cadence and the mail capture"
+reason = "staging's Access gate, shared by Cadence, Fermata and the mail capture"
 
 [[tier.rule]]
 glob = "crates/counterpoint/*"

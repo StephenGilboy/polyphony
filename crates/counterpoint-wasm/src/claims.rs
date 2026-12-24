@@ -3,8 +3,8 @@
 //! signing and the signature check itself; nothing here holds a private key.
 
 use counterpoint::{
-    CallDigest, CallTexts, CounterpointError, Issuer, KeyId, MotifId, ScopeClaims, SignedClaims,
-    VerifiedClaims, VerifyingKeySet, authorize_call, edge,
+    AllowedCall, CallDigest, CallTexts, CounterpointError, Issuer, KeyId, MotifId, ScopeClaims,
+    SignedClaims, VerifiedClaims, VerifyingKeySet, authorize_call, edge,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -114,6 +114,33 @@ pub fn call_digest(
         }
         .digest(),
     )
+}
+
+/// The Scope claims to sign for an allowed call (`allowed_json`, as
+/// `check_call` and its siblings gave it) sent with these texts
+/// (Counterpoint's `AllowedCall::claims_for`).
+#[wasm_bindgen]
+pub fn claims_for(
+    allowed_json: &str,
+    arguments: &str,
+    capabilities: Option<String>,
+    request_state: Option<String>,
+    input_responses: Option<String>,
+) -> String {
+    answer(allowed_call(allowed_json).and_then(|allowed| {
+        allowed.claims_for(&CallTexts {
+            arguments,
+            capabilities: capabilities.as_deref(),
+            request_state: request_state.as_deref(),
+            input_responses: input_responses.as_deref(),
+        })
+    }))
+}
+
+fn allowed_call(allowed_json: &str) -> Result<AllowedCall, CounterpointError> {
+    claims_size(allowed_json)?;
+    serde_json::from_str(allowed_json)
+        .map_err(|_| CounterpointError::MalformedClaims("allowed call is not of the right shape"))
 }
 
 /// A verifying key set for one issuer, built once per isolate from the same

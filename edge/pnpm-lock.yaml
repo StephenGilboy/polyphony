@@ -487,6 +487,9 @@ importers:
       '@cloudflare/workers-oauth-provider':
         specifier: 1.4.2
         version: 1.4.2
+      '@polyphony/access-gate':
+        specifier: workspace:*
+        version: link:../../packages/access-gate
       '@polyphony/backup':
         specifier: workspace:*
         version: link:../../packages/backup

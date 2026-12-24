@@ -1,7 +1,7 @@
 - link "Skip to content":
   - /url: "#main"
 - banner:
-  - paragraph: Example Site
+  - paragraph: Another Example Site
 - main:
   - heading "Approve access" [level=1]
   - region "Fixture Client":
