@@ -134,8 +134,10 @@ impl ContractVersion {
 
     /// Whether Cadence binds a Motif that declares this version: compatible
     /// with [`CONTRACT_VERSION`], and not below [`NAMED_CALL_SINCE`]. The one
-    /// rule `BoundMotifs::accept_manifest` and `judge_probe` share, so a
-    /// Motif never shows as Online whose Tools can't be called.
+    /// rule for every manifest: `BoundMotifs::accept_manifest` and
+    /// `judge_probe` share it, so a Motif never shows as Online whose Tools
+    /// can't be called, and so do `OwnTools::from_json` and the Tool and view
+    /// filters.
     pub(crate) fn is_bindable(&self) -> bool {
         self.is_compatible_with(&CONTRACT_VERSION) && *self >= NAMED_CALL_SINCE
     }
