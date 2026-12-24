@@ -11,7 +11,7 @@
 # list away.
 still_to_come = [
   "B3", "B6", "B7", "B8", "B10", "B11", "B12", "B13", "B14", "B15",
-  "B16", "B18", "B19", "B21", "B22", "B23", "B24", "B25", "B26",
+  "B16", "B19", "B21", "B22", "B23", "B24", "B25", "B26",
 ]
 
 # ---- B1 Internet → Fermata
@@ -326,6 +326,54 @@ unproven = "FU-757"
 [[B17]]
 guard = "a flood of requests raises an alert"
 unproven = "FU-591"
+
+# ---- B18 Fermata → third parties' inboxes
+
+[[B18]]
+guard = "no mail without a Turnstile check"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then siteverify that fails or times out is a failed check (fail closed)"
+
+[[B18]]
+guard = "mail to one address is limited"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then past the per-email limit, even at once, no more links are made and the page, status and cookie answer the same"
+
+[[B18]]
+guard = "mail from one network is limited"
+test = "edge/workers/fermata/test/oauth/sign-in.test.ts"
+name = "then past the grouped-IP limit, across many emails, nothing more is stored and the answer is the same; the IP is never the key"
+
+[[B18]]
+guard = "a link signs in once"
+test = "edge/workers/fermata/test/oauth/link.test.ts"
+name = "when two approvals race, then exactly one gets a code"
+
+[[B18]]
+guard = "the mail holds none of the requester's text"
+test = "edge/workers/fermata/test/oauth/mail.test.ts"
+name = "then the mail is plain text with no HTML, and names no client, Scope or IP"
+
+[[B18]]
+guard = "staging mails only its allowlist"
+test = "edge/workers/fermata/test/oauth/mail.test.ts"
+name = "then nothing is made or sent, and the answer is the same as for an allowed address; the capture address and the Owner's are allowed"
+
+[[B18]]
+guard = "a jump in an hour's sign-in mail is mailed to the Owner"
+test = "edge/workers/fermata/test/oauth/sign_in_volume.test.ts"
+name = "when it is a jump, then the Owner alone is mailed, once, with the counts"
+
+[[B18]]
+guard = "that alert goes out at most once a day"
+test = "edge/workers/fermata/test/oauth/sign_in_volume.test.ts"
+name = "when the cron runs every hour, then the Owner gets one mail a day"
+
+[[B18]]
+guard = "the hourly run that looks for the jump is scheduled"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "production"
+setting = "triggers.crons[17 * * * *]"
 
 # ---- B20 Public paths → billing
 
