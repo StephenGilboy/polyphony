@@ -630,6 +630,23 @@ export function chatModelScopes(): Result<ScopeSet> {
   return rt.call(() => raw.chat_model_scopes());
 }
 
+/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449). */
+export function ownerAgentScopes(): Result<ScopeSet> {
+  return rt.call(() => raw.owner_agent_scopes());
+}
+
+/** Whether `scope` (the OAuth scope string) is exactly the agents' set: one Scope more or one fewer is not. */
+export function isOwnerAgents(scope: string): Result<boolean> {
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.is_owner_agents(scope));
+}
+
+/** Whether `scope` (the OAuth scope string) holds a Scope that can publish in the Owner's name. */
+export function canPublish(scope: string): Result<boolean> {
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.can_publish(scope));
+}
+
 /** The Scopes `subject` may be granted: Public, plus every Private Scope for the Owner. */
 export function grantableScopes(subject: string, owner: string | undefined): Result<ScopeSet> {
   const problem = firstProblem(rt.check(subject), checkOwner(owner));

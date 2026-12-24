@@ -53,7 +53,7 @@ tasks:
 ---
 
 ## Intent
-A connector on claude.ai can't say which Scopes it wants, so the Owner has no way to give his agents only what they need. He should be able to choose that himself, once, on the page where he approves the app.
+A chat app's connector can't say which Scopes it wants, so the Owner has no way to give his agents only what they need. He should be able to choose that himself, once, on the page where he approves the app.
 
 ## Notes
 - From REP-0008's plan, step 3. Picks up FU-326. REP-0008's PR 2 tries it with a real connector.

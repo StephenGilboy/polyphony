@@ -66,9 +66,9 @@ pub use panels::{
     check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page, plan_page_source,
 };
 pub use policy::{
-    chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
-    is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,
-    subject_id_from_digest, subject_kind,
+    can_publish, chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes,
+    grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email, owner_agent_scopes,
+    owner_subject, public_scopes, split_scope_request, subject_id_from_digest, subject_kind,
 };
 pub use retention::{
     forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,

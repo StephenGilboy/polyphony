@@ -16,6 +16,7 @@ mod table;
 pub use email::{MAX_EMAIL_BYTES, NormalisedEmail, normalise_email};
 pub use request::{MAX_SCOPE_REQUEST_BYTES, OAUTH_LEVEL_TOKENS, ScopeRequest, split_scope_request};
 pub use table::SCOPE_POLICY;
+use table::{OWNER_AGENT_SCOPES, PUBLISHING_SCOPES};
 
 use std::fmt;
 
@@ -94,6 +95,22 @@ impl ScopeSet {
     /// Scope (D-91).
     pub fn chat_model() -> ScopeSet {
         policy_scopes(|reach, effect| reach == Reach::Public && effect == Effect::Read)
+    }
+
+    /// The Scopes the Owner's agents hold: exactly `repertoire:read`,
+    /// `repertoire:shelf` and `repertoire:propose` (D-345, D-449). Never
+    /// `repertoire:curate`, so they can propose and not publish.
+    pub fn owner_agents() -> ScopeSet {
+        OWNER_AGENT_SCOPES
+            .iter()
+            .filter_map(|name| Scope::try_from(*name).ok())
+            .collect()
+    }
+
+    /// Whether this set holds a Scope that can publish in the Owner's name.
+    pub fn can_publish(&self) -> bool {
+        self.iter()
+            .any(|scope| PUBLISHING_SCOPES.contains(&scope.as_str()))
     }
 
     /// Whether every Scope of this set is in `of` (exact membership).
@@ -183,6 +200,19 @@ pub fn check_held_scopes(
         Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
         None => Ok(()),
     }
+}
+
+/// Whether `scopes` is exactly the agents' set ([`ScopeSet::owner_agents`]):
+/// one Scope more or one fewer is not.
+///
+/// ```
+/// use counterpoint::{ScopeSet, is_owner_agents};
+///
+/// assert!(is_owner_agents(&ScopeSet::owner_agents()));
+/// assert!(!is_owner_agents(&ScopeSet::public()));
+/// ```
+pub fn is_owner_agents(scopes: &ScopeSet) -> bool {
+    *scopes == ScopeSet::owner_agents()
 }
 
 /// The Scopes of `scopes` whose Motif is live in this environment (D-379,

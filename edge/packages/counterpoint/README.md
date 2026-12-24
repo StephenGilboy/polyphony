@@ -23,7 +23,7 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   it passed. **`authorizeCall`** accepts only what `verifyClaims` returned.
 - **Access policy** (CTR-0005): `publicScopes`, `chatModelScopes`,
   `grantableScopes`, `grantScopes`, `checkHeldScopes`, `isOwner`,
-  `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
+  `ownerAgentScopes`, `isOwnerAgents`, `canPublish`, `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
   Subject is a SubjectId or `chat`; `owner` is the configured Owner's
   SubjectId, or `undefined` when none is configured (an empty or malformed
   value is refused, never read as "no Owner"). The Subject pepper stays in
