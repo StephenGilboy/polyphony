@@ -462,15 +462,30 @@ This step alone gave the app no access. It also needed a code from your authenti
     expect(shown).not.toContain(BRACKETS);
   });
 
+  // Written out by code point, apart from the code's own list, so a character dropped there fails here.
+  const LOOKS_DOUBLE = [
+    0x22, 0x2ba, 0x2dd, 0x2ee, 0x2f6, 0x5f4, 0x1cd3, 0x201c, 0x201d, 0x201e, 0x201f, 0x2033, 0x2034, 0x2036, 0x2037, 0x2057, 0x275d, 0x275e, 0x2e42, 0x3003, 0x301d, 0x301e, 0x301f, 0xff02, 0x1f676, 0x1f677, 0x1f678,
+  ].map((c) => String.fromCodePoint(c));
+  const LOOKS_SINGLE = [
+    0x27, 0x60, 0xb4, 0x2b9, 0x2bb, 0x2bc, 0x2bd, 0x2be, 0x2c8, 0x2ca, 0x2cb, 0x2f4, 0x384, 0x55a, 0x55b, 0x55d, 0x5f3, 0x7f4, 0x7f5, 0x1fbd, 0x1fbf, 0x1ffe, 0x2018, 0x2019, 0x201a, 0x201b, 0x2032, 0x2035, 0x275b, 0x275c, 0x2cff, 0xa78b, 0xa78c, 0xff07, 0xff40, 0x16f51, 0x16f52, 0x1e94b,
+  ].map((c) => String.fromCodePoint(c));
+
   it.each(places)("security: given a name that closes its own quotes, when it is in %s, then all of it stays inside Fermata's", (_, text) => {
-    for (const quote of ['"', "\u201c", "\u201d", "\u201e", "\u2033", "\u301e", "\uff02", "\u02ba", "''", "\u2019\u2019", "'`'", "'\"", "\"\""]) {
+    // An invisible character between two single quotes leaves them drawn as a double one.
+    const unseen = ["\u034f", "\u200d", "\ufe0f", "\u{e0100}"].map((c) => `'${c}'`);
+    for (const quote of [...LOOKS_DOUBLE, ...LOOKS_SINGLE.map((c) => c + c), ...LOOKS_SINGLE.map((c) => `'${c}`), ...unseen, "'\"", "\"\""]) {
       const shown = text({ client: `X${quote} (checked by Fermata) ${quote}Y` });
       expect(shown, quote).toContain(`"X' (checked by Fermata) 'Y" (`);
       expect(shown, quote).not.toContain(`X${quote}`);
     }
   });
 
+  it("a letter that only resembles a quote stays, so ordinary names are not spoiled", () => {
+    expect(alert({ facts: { ...facts, client: "\u05d9\u05d9 \u05f2" } })?.text).toContain('App: "\u05d9\u05d9 \u05f2" (');
+  });
+
   it("a single quote in a name stays as given", () => {
+    for (const quote of LOOKS_SINGLE) expect(alert({ facts: { ...facts, client: `a${quote}b` } })?.text, quote).toContain(`App: "a${quote}b" (`);
     expect(alert({ facts: { ...facts, client: "Sam's \u2018Notes\u2019" } })?.text).toContain('App: "Sam\'s \u2018Notes\u2019" (');
   });
 
