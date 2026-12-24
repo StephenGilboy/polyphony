@@ -52,7 +52,7 @@ export async function purge(env: Env, now: number): Promise<void> {
   try {
     cutoffs = cutoffsAt(now);
   } catch {
-    log.event("retention_failed", { request_id, reason: "cutoffs" });
+    log.problem("retention_failed", { request_id, reason: "cutoffs" });
     return;
   }
 
@@ -68,7 +68,10 @@ export async function purge(env: Env, now: number): Promise<void> {
     } catch {
       failed = true;
     }
-    log.event(failed ? "retention_failed" : "retention_ran", { request_id, reason: tally.drift ? `${name}:inbox_drift` : name, count: tally.deleted });
+    const fields = { request_id, reason: tally.drift ? `${name}:inbox_drift` : name, count: tally.deleted };
+    // At error level, so that the Worker errors alert tells the Owner.
+    if (failed) log.problem("retention_failed", fields);
+    else log.event("retention_ran", fields);
   }
   const full = (deleted: number): Batch => ({ deleted, more: deleted === BATCH });
 

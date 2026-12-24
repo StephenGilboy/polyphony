@@ -261,15 +261,17 @@ export class AntiphonStore {
   /**
    * What writes a Message's copies, and the only thing that does after its
    * send: for the batch that also writes the record they come from. The 30
-   * days Spam is kept start at `minute` unless the copies already say Spam,
-   * and stop when it isn't Spam (D-448); null never starts them.
+   * days Spam is kept start at `minute`, and stop when it isn't Spam (D-448);
+   * null never starts them. A start already there stays only if the records
+   * said Spam before (`wasSpam`) and the copies did too: any other is wrong
+   * and could shorten the 30 days.
    */
-  private copyStatements(reference: string, copies: Copies, minute: number | null): D1PreparedStatement[] {
+  private copyStatements(reference: string, copies: Copies, minute: number | null, wasSpam: boolean): D1PreparedStatement[] {
     const db = this.db;
     return [
       db
-        .prepare("UPDATE messages SET priority = ?1, shown_category = ?2, spam_minute = CASE WHEN ?1 <> 0 THEN NULL WHEN priority = 0 THEN COALESCE(spam_minute, ?3) ELSE ?3 END WHERE reference = ?4")
-        .bind(copies.priority, copies.category, minute, reference),
+        .prepare("UPDATE messages SET priority = ?1, shown_category = ?2, spam_minute = CASE WHEN ?1 <> 0 THEN NULL WHEN priority = 0 AND ?5 THEN COALESCE(spam_minute, ?3) ELSE ?3 END WHERE reference = ?4")
+        .bind(copies.priority, copies.category, minute, reference, wasSpam ? 1 : 0),
       db.prepare("DELETE FROM message_tags WHERE reference = ?").bind(reference),
       ...copies.tags.map((tag) => db.prepare("INSERT INTO message_tags (reference, tag) VALUES (?, ?)").bind(reference, tag)),
     ];
@@ -281,7 +283,7 @@ export class AntiphonStore {
    * Spam's 30 days, so that listing the inbox can't bring a deletion closer.
    */
   async repairCopies(reference: string, read: Records, copies: Copies): Promise<void> {
-    await this.guarded(this.recordsGuard(reference, read), this.copyStatements(reference, copies, null));
+    await this.guarded(this.recordsGuard(reference, read), this.copyStatements(reference, copies, null, true));
   }
 
   /** Runs `writes` in one batch, unless `guard` inserts a 0: then it throws and changes nothing (0002_vocabulary.sql). */
@@ -305,15 +307,13 @@ export class AntiphonStore {
 
   /**
    * Stores the Correction, its copies and what it changed, unless a record
-   * isn't what was `read` any more: then it throws. `wasSpam`: what those
-   * records said. If they didn't say Spam, a start beside a copy that did is
-   * wrong and goes first, so it can't shorten the 30 days.
+   * isn't what was `read` any more: then it throws. `wasSpam`: whether those
+   * records said Spam.
    */
   async setCorrection(reference: string, read: Records, wasSpam: boolean, correction: string, copies: Copies, changes: readonly Change[], by: By): Promise<void> {
     await this.guarded(this.recordsGuard(reference, read), [
       this.db.prepare("INSERT INTO corrections (reference, record) VALUES (?, ?) ON CONFLICT (reference) DO UPDATE SET record = excluded.record").bind(reference, correction),
-      ...(wasSpam ? [] : [this.db.prepare("UPDATE messages SET spam_minute = NULL WHERE reference = ?").bind(reference)]),
-      ...this.copyStatements(reference, copies, by.minute),
+      ...this.copyStatements(reference, copies, by.minute, wasSpam),
       ...changes.map((c) => this.changed(reference, TOOL_TRIAGE_SET, c, by)),
     ]);
   }
