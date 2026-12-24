@@ -63,9 +63,15 @@ fn day() -> Date {
 }
 
 fn message(stored: &StoredProposal, in_use: ThemesInUse) -> String {
-    approval_form(&ours(), &[stored], &[], in_use)
-        .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
-        .message
+    approval_form(
+        &ours(),
+        &[stored],
+        &[],
+        in_use,
+        repertoire_core::LabelsInUse::default(),
+    )
+    .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
+    .message
 }
 
 #[test]
@@ -128,8 +134,14 @@ fn given_a_new_theme_that_looks_like_a_listed_one_then_the_form_names_that_one()
 #[test]
 fn given_a_flagged_proposal_then_its_tick_is_asked_for_and_the_limit_is_not_said() {
     let s = stored(&["guards", "deploys"], "public", 1);
-    let form = approval_form(&ours(), &[&s], &[], ThemesInUse::default())
-        .unwrap_or_else(|e| unreachable!("a form: {e:?}"));
+    let form = approval_form(
+        &ours(),
+        &[&s],
+        &[],
+        ThemesInUse::default(),
+        repertoire_core::LabelsInUse::default(),
+    )
+    .unwrap_or_else(|e| unreachable!("a form: {e:?}"));
     assert!(form.items[0].security_change);
     assert!(
         form.message
@@ -166,18 +178,27 @@ fn given_a_theme_known_since_the_form_was_made_then_the_stored_bytes_and_their_h
         all: &used,
         public: &used,
     };
-    let hash = |t| approval_form(&ours(), &[&s], &[], t).map(|f| f.items[0].stored_sha256.clone());
+    let hash = |t| {
+        approval_form(
+            &ours(),
+            &[&s],
+            &[],
+            t,
+            repertoire_core::LabelsInUse::default(),
+        )
+        .map(|f| f.items[0].stored_sha256.clone())
+    };
     assert_eq!(hash(ThemesInUse::default()), hash(known));
 }
 
 #[test]
 fn given_a_new_theme_then_the_framed_proposal_marks_it_too() {
     let s = stored(&["flaky-tests"], "public", 1);
-    let text = framed_proposal(&ours(), &s, &[], &[]);
+    let text = framed_proposal(&ours(), &s, &[], &[], &[]);
     assert!(text.contains(&format!(
         "\nThemes: flaky-tests\nNew Theme: flaky-tests (close to: testing). Publishing this Lesson adds it to the list.{LIMIT}\nSource: "
     )), "{text}");
-    let known = framed_proposal(&ours(), &s, &[], &themes(&["flaky-tests"]));
+    let known = framed_proposal(&ours(), &s, &[], &themes(&["flaky-tests"]), &[]);
     assert!(!known.contains("New Theme"));
 }
 
@@ -196,11 +217,13 @@ fn given_a_lesson_to_widen_then_the_form_names_its_themes_no_public_lesson_has()
             config: &c,
             published: &[],
             security_confirmed: false,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         },
     )
     .unwrap_or_else(|e| unreachable!("published: {e:?}"));
     let record = Record::Published(lesson);
-    let widen = |public: &[Theme]| match widen_form(&c, &record, Audience::Public, public) {
+    let widen = |public: &[Theme]| match widen_form(&c, &record, Audience::Public, public, &[]) {
         Ok(Some(form)) => form.message,
         other => unreachable!("a form: {other:?}"),
     };
@@ -229,7 +252,7 @@ proptest! {
         for public in [&used[..], &[]] {
             let in_use = ThemesInUse { all: &used, public };
             for s in &list {
-                prop_assert!(approval_form(&ours(), &[s], &[], in_use).is_ok());
+                prop_assert!(approval_form(&ours(), &[s], &[], in_use, repertoire_core::LabelsInUse::default()).is_ok());
             }
         }
     }

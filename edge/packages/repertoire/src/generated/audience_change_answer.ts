@@ -30,6 +30,10 @@ export type FormField =
        */
       default: boolean;
       /**
+       * More about it, which a client may not show.
+       */
+      description?: string | null;
+      /**
        * What the box says.
        */
       title: string;

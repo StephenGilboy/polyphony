@@ -1,14 +1,13 @@
 //! The Owner's Library config: checked by the core, held to the
 //! environment (D-349).
 
-use repertoire_core::limits::MAX_USED_THEMES;
 use repertoire_core::{Environment, RepertoireConfig, Theme, deployable, known_themes};
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::caps::fit;
-use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
-use crate::wire::environment;
+use crate::envelope::{BindingError, invalid_wire};
+use crate::wire::{environment, stored_themes};
 
 /// The known Themes (D-401): those in use on the published Lessons the
 /// caller may see, most used first, then the config's Themes and security
@@ -49,13 +48,7 @@ pub(crate) fn themes(config: &str, used: &str, env: &str) -> Result<ThemesAnswer
 /// of strings named `argument`, at most [`MAX_USED_THEMES`]. One the core
 /// couldn't have written is a tampered row: `StoredInvalid` with its place,
 /// nothing from it.
-pub(crate) fn themes_in_use(text: &str, argument: &str) -> Result<Vec<Theme>, BindingError> {
+fn themes_in_use(text: &str, argument: &str) -> Result<Vec<Theme>, BindingError> {
     let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
-    if list.len() > MAX_USED_THEMES {
-        return Err(too_large(argument));
-    }
-    list.iter()
-        .enumerate()
-        .map(|(i, t)| Theme::check(t).map_err(|_| stored_invalid(argument, i)))
-        .collect()
+    stored_themes(&list, argument)
 }

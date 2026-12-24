@@ -75,6 +75,13 @@
               "description": "`false` for every publish and security box.",
               "type": "boolean"
             },
+            "description": {
+              "description": "More about it, which a client may not show.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "title": {
               "description": "What the box says.",
               "type": "string"

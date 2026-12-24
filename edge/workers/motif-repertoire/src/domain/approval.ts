@@ -23,7 +23,7 @@ export const EXPIRED_SWEEP = 20;
 
 /** The two kinds of field the core's forms hold: a boolean, or a titled single choice. */
 type CoreField =
-  | { readonly type: "boolean"; readonly title: string; readonly default: boolean }
+  | { readonly type: "boolean"; readonly title: string; readonly description?: string | null; readonly default: boolean }
   | { readonly type: "string"; readonly title: string; readonly default: string; readonly oneOf: readonly { readonly const: string; readonly title: string }[] };
 
 /** A form as the core builds it: the message, and a flat object of fields, all required. */
@@ -34,8 +34,8 @@ export type CoreForm = {
 
 /**
  * The core's form in the Contract's form shape (CTR-0010): each boolean a
- * boolean, each titled single choice a `choice` with the same values,
- * titles and default. Nothing is added, dropped or reworded; Counterpoint's
+ * boolean with its description if it has one, each titled single choice a
+ * `choice` with the same values, titles and default. Nothing is added, dropped or reworded; Counterpoint's
  * checkInputRequired checks the result.
  */
 export function formRequest(form: CoreForm): FormRequest {
@@ -43,7 +43,7 @@ export function formRequest(form: CoreForm): FormRequest {
   for (const [name, f] of Object.entries(form.requested_schema.properties)) {
     fields[name] =
       f.type === "boolean"
-        ? { type: "boolean", title: f.title, default: f.default }
+        ? { type: "boolean", title: f.title, ...(typeof f.description === "string" ? { description: f.description } : {}), default: f.default }
         : { type: "choice", title: f.title, options: f.oneOf.map((o) => ({ value: o.const, title: o.title })), default: f.default };
   }
   return { message: form.message, fields, required: [...form.requested_schema.required] };
@@ -61,6 +61,8 @@ export type FormItem = {
   readonly publish: string;
   readonly audience: string;
   readonly security?: string | null;
+  /** The Source label's own box, if the form had one. A row stored before D-450 names none, which counts as not ticked. */
+  readonly source?: string | null;
   readonly security_change: boolean;
 };
 
@@ -77,6 +79,10 @@ function isString(v: unknown): v is string {
   return typeof v === "string";
 }
 
+function isOptionalString(v: unknown): boolean {
+  return v === undefined || v === null || isString(v);
+}
+
 function isItem(v: unknown): v is FormItem {
   if (v === null || typeof v !== "object") return false;
   const i = v as Record<string, unknown>;
@@ -85,7 +91,8 @@ function isItem(v: unknown): v is FormItem {
     isString(i.stored_sha256) &&
     isString(i.publish) &&
     isString(i.audience) &&
-    (i.security === undefined || i.security === null || isString(i.security)) &&
+    isOptionalString(i.security) &&
+    isOptionalString(i.source) &&
     typeof i.security_change === "boolean"
   );
 }
@@ -155,12 +162,15 @@ export const ANSWERS_INVALID: ToolOutcome = Object.freeze(
 );
 
 /** Why an approved form's Proposal was not published: the reason words the answer uses. */
-export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "refused";
+export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "source_unconfirmed" | "refused";
 
 export type PublishedItem = { readonly reference: string; readonly id: string; readonly audience: string };
-export type SkippedItem = { readonly reference: string; readonly reason: SkipReason };
+/** A Proposal not published. `use_known_label` gives the known label that its Source label is another spelling of. */
+export type SkippedItem =
+  | { readonly reference: string; readonly reason: SkipReason }
+  | { readonly reference: string; readonly reason: "use_known_label"; readonly known: string };
 
-/** repertoire.approve after the Owner's answer: the Lessons published and the Proposals skipped, each with its reason. */
+/** repertoire.approve after the Owner's answer, or with no form when a Source label needs the known spelling first: the Lessons published and the Proposals skipped, each with its reason. */
 export function approvedAnswer(published: readonly PublishedItem[], skipped: readonly SkippedItem[]): ToolOutcome {
   const n = published.length;
   return outcome(okAnswer({ published, skipped }), null, { items: n, hits: 0, appended: n, synced: 0 });

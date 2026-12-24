@@ -55,6 +55,7 @@ mod framing;
 mod ids;
 mod injection;
 mod json;
+mod labels;
 mod lesson;
 pub mod limits;
 mod pii;
@@ -76,8 +77,8 @@ pub use config::{
 pub use curation::{
     APPROVAL_FRAMING, ApprovalForm, AudienceChange, DeclineReason, FormChoice, FormField, FormItem,
     FormProperties, FormRefusal, FormSchema, NEW_THEME_LIMIT, ObjectWord, PROPOSAL_FRAMING,
-    WIDEN_FRAMING, WidenForm, approval_form, audience_change, framed_proposal, link_free, rewiden,
-    widen_form,
+    SOURCE_RULE, WIDEN_FRAMING, WidenForm, approval_form, audience_change, framed_proposal,
+    link_free, rewiden, widen_form,
 };
 pub use error::{RepertoireError, Rule};
 pub use flags::{SECURITY_WORDS, security_change, touches};
@@ -85,6 +86,9 @@ pub use fold::fold;
 pub use framing::{LIBRARY_FRAMING, SKETCH_FRAMING, render_lessons, render_sketches};
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use injection::{injection_net, joined_injection_net};
+pub use labels::{
+    LabelCheck, LabelsInUse, NewLabel, close_labels, known_labels, label_check, new_label,
+};
 pub use lesson::{
     ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,
     Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, read_record,
