@@ -31,7 +31,15 @@ beforeEach(() => reset());
 describe("security: who may call an Owner Tool", () => {
   // Good arguments, so only the check on the caller can refuse. Claims for the
   // chat Subject with a Private Scope can't even be signed.
-  const good: Record<string, unknown> = { "antiphon.vocabulary": {}, "antiphon.vocabulary_set": { vocabulary: { categories: [], tags: [] }, replaces: 1 } };
+  const good: Record<string, unknown> = {
+    "antiphon.inbox": {},
+    "antiphon.message": { reference: "AN-0000000000001" },
+    "antiphon.senders": {},
+    "antiphon.triage_set": { reference: "AN-0000000000001", priority: "low" },
+    "antiphon.state_set": { reference: "AN-0000000000001", state: "read" },
+    "antiphon.sender_set": { reference: "AN-0000000000001", mark: "known" },
+    "antiphon.vocabulary": {}, "antiphon.vocabulary_set": { vocabulary: { categories: [], tags: [] }, replaces: 1 },
+  };
 
   it("covers every Tool that isn't public", () => {
     expect(OWNER_TOOLS.sort()).toEqual(Object.keys(good).sort());
@@ -42,7 +50,8 @@ describe("security: who may call an Owner Tool", () => {
     // Without a Private Scope the Tool isn't there at all.
     for (const claims of [{ subject: "chat" }, { ...OWNER, scopes: ["antiphon:send"] }]) expect(await call(tool, good[tool], claims)).toEqual(NOT_FOUND);
     expect(await versions()).toEqual([1]);
-    expect((await call(tool, good[tool], OWNER)).kind).toBe("ok");
+    // The Owner gets past the check: an answer, or that there is no such Message.
+    expect(await call(tool, good[tool], OWNER)).toMatchObject("reference" in (good[tool] as object) ? NOT_FOUND : { kind: "ok" });
   });
 
   it.each(OWNER_TOOLS)("refuses %s to everyone when no Owner is configured, or one that isn't a SubjectId, and says why only in the log", async (tool) => {
@@ -76,7 +85,7 @@ describe("security: who may call an Owner Tool", () => {
         return { result: { kind: "ok" as const, content: [] }, reason: null };
       },
     };
-    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims()), received("antiphon.new_tool", "{}")))).toEqual(REFUSED);
+    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims()), received("antiphon.new_tool", "{}"), () => undefined))).toEqual(REFUSED);
     expect(ran).toBe(0);
   });
 });
@@ -182,7 +191,7 @@ describe("antiphon.vocabulary_set", () => {
     const stale = { revision: 1, body: "{}", minute: 0, grant: "g" };
     await expect(store.addVocabulary(stale, [{ category: "late", revision: "0123456789abcdef" }])).rejects.toThrow("antiphon_changed");
     expect(await versions()).toEqual([1]);
-    for (const t of ["vocabulary_forms", "write_guard"]) expect((await DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())?.n).toBe(0);
+    for (const t of ["vocabulary_forms WHERE category = 'late'", "write_guard"]) expect((await DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())?.n).toBe(0);
   });
 
   it("given what is already set, answers it is set and records nothing", async () => {

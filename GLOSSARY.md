@@ -251,14 +251,16 @@ Overture's words (D-31, D-80 to D-89).
 | **Known sender** | `Standing::Known` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent without a Correction. |
 | **Recognised sender** | `Standing::Recognised` | A verified Subject one of whose earlier Messages the Owner marked handled, unless that Message's Priority in effect is Spam (D-445). Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
-| **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. They get the same answers as anyone, and nothing they write is stored (D-444). |
 | **Inbox** | `InboxEntry`, `inbox_entry` | The Owner's list of Messages, one row each. A row shows the name, organisation and role the sender stated and Triage's machine summary, never the request, the Answers or the Reply contact (D-96). |
-| **Mark** | `Mark`, `marked_sender` | The Owner's word on a sender: Known, Blocked or none. Set through a Message and kept under its verified SubjectId; a chat sender can't be marked, because every chat visitor shares one Subject. |
-| **Correction** | `StoredCorrection`, `correct` | The Owner's own Priority, Category or Tags for a Message, as canonical bytes bound to it. It wins over Triage, also when Triage finishes later, and no Priority cap applies to it. |
+| **Mark** | `Mark`, `marked_sender`, `antiphon.senders`, `antiphon.sender_set` | The Owner's word on a sender: Known, Blocked or none. Set through a Message and kept under its verified SubjectId; a chat sender can't be marked, because every chat visitor shares one Subject. |
+| **Change record** | `changes`, `mark_changes` | One change the Owner made to a Message or a Mark: what it was, what it is, when, and through which Grant. A Message's are deleted with it; a Mark's after a year (D-448). |
+| **Correction** | `StoredCorrection`, `correct`, `antiphon.triage_set` | The Owner's own Priority, Category or Tags for a Message, as canonical bytes bound to it. It wins over Triage, also when Triage finishes later, and no Priority cap applies to it. |
 | **In effect** | `in_effect`, `InEffect` | The Priority, Category and Tags a Message has now, and who set each: the Owner's Correction where there is one, else Triage's Decision, else Normal and no Tags. The Category is the sender's unless the Owner corrected it. |
 | **Notification** | `Plan`, `Planned` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
 | **Digest** | `Digest` | One daily email listing the Normal Messages since the last one, and in flood mode or past the Urgent daily cap the High and Urgent ones too. Never Low or Spam. |
 | **Flood mode** | `FloodState` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
+| **Purge** | `purge`, `retention_cutoffs` | Antiphon's daily deletion of what D-99's schedule says is due, by cutoffs from `antiphon-core`. Fermata's is the **Retention run**. |
 | **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
 
 ## Publishing
@@ -327,7 +329,8 @@ Fugue's words (D-110 to D-119).
 | **New Theme** | `NewTheme`, `new_themes` | A Theme on a Proposal that is on no published Lesson and not in the Owner's config. The Owner's form names it with its **Close Themes** (`close_themes`: up to three known ones spelled alike or sharing a word); the lists give only its place. At most three words, and checked by both nets. It joins the list when the Owner publishes that Lesson (D-401). |
 | **Basis** | `Basis` | How a Lesson knows what it says: `measured`, `observed` or `judgement`. Tells a reader how much to weigh it. |
 | **Evidence** | `Evidence` | Up to five items behind a Lesson: a link to an allowlisted host, or a sentence describing private evidence without identifying it. |
-| **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
+| **Source label** | `SourceLabel`, `known_labels` | The project label a Lesson came from. The known ones are those on published Lessons, then the Owner's in config (D-450). (Not Tonic's Source, which names where a Profile fact comes from.) |
+| **New Source label** | `NewLabel`, `new_source_label` | A Source label on a Proposal that is on no published Lesson and not in the Owner's config. The Owner's form names it in a box of its own, which must be ticked, with up to three **Close Labels** (`close_labels`); the lists never show its words. It becomes known when the Owner publishes that Lesson. Another spelling of a known label is never published (D-450). |
 | **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
 | **Record** | `Record`, `read_record` | A stored Lesson, published or withdrawn (a tombstone), as the core wrote it; read back only through `read_record`, without the config (REP-0002). |
 | **Stored Proposal** | `StoredProposal`, `read_stored_proposal` | A Proposal as Repertoire keeps it: with its random reference, the client that proposed it and the day, in the exact bytes the core wrote. Read back without the config; any other spelling is refused (REP-0002). |

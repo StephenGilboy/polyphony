@@ -75,6 +75,13 @@
               "description": "`false` for every publish and security box.",
               "type": "boolean"
             },
+            "description": {
+              "description": "More about it, which a client may not show.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "title": {
               "description": "What the box says.",
               "type": "string"
@@ -193,6 +200,10 @@
           "description": "Who may read it now and after, the title and where to read it all in\nthe first three lines, then [`WIDEN_FRAMING`] and the Lesson's exact\ntext under the new Audience.",
           "type": "string"
         },
+        "names_source": {
+          "description": "Whether the box names the Source label, because no public Lesson\nshows it. The retry asks for the form again: when it says so now and\nthe form the Owner answered didn't, nothing is widened (D-450).",
+          "type": "boolean"
+        },
         "record_sha256": {
           "description": "The SHA-256 of the stored Record's exact bytes as read for the form;\nthe retry writes only over bytes with this hash.",
           "$ref": "#/$defs/Sha256Digest"
@@ -207,7 +218,8 @@
         "requested_schema",
         "lesson",
         "record_sha256",
-        "hash"
+        "hash",
+        "names_source"
       ]
     }
   }

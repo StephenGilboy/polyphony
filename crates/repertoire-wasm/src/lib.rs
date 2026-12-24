@@ -43,16 +43,17 @@ mod wire;
 pub use caps::{Limits, limits, oversized};
 pub use config::ThemesAnswer;
 pub use curation::{
-    Approval, AudienceChangeAnswer, Declined, FramedProposal, Published, Rewidened, WithdrawnRecord,
+    Approval, AudienceChangeAnswer, Declined, FramedProposal, Published, Rewidened, SourceCheck,
+    WithdrawnRecord,
 };
 pub use envelope::BindingError;
-pub use proposals::{MyProposal, NewThemeSummary, ProposalSummary, Proposed};
+pub use proposals::{MyProposal, NewLabelSummary, NewThemeSummary, ProposalSummary, Proposed};
 pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
-    CallerWire, ContextWire, EnvironmentWire, MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS,
-    MAX_CONTEXT_CLIENT_NAME_CHARS, MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire,
-    VisitorWire,
+    CallerWire, ConfirmedWire, ContextWire, EnvironmentWire, InUseWire, LabelsWire,
+    MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
+    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire,
 };
 
 use envelope::answer;
@@ -210,11 +211,12 @@ pub fn my_proposal(stored: &str, environment: &str) -> String {
 /// from `config` and `records` at this call; `duplicates` is a JSON array
 /// of the stored Records of up to three Lessons the Worker found with
 /// [`duplicate_words`], best first, which the core splits into likely
-/// duplicates and closest Lessons (FU-865). `used` is what [`themes`] takes:
+/// duplicates and closest Lessons (FU-865). `used` is an [`InUseWire`]:
 /// a Theme neither it nor the config holds is new, and only counted, with
 /// the known ones close to it and the Proposals of `beside` it is new on
-/// too. `beside` is a JSON array of `[reference, [theme, ...]]`, the others
-/// in the same import batch or list page (D-401).
+/// too; a new Source label likewise (D-450). `beside` is a JSON array of
+/// `[reference, [theme, ...], source label]`, the others in the same import
+/// batch or list page (D-401).
 #[wasm_bindgen]
 pub fn proposal_summary(
     config: &str,
@@ -248,8 +250,8 @@ pub fn duplicate_words(stored: &str, environment: &str) -> String {
 /// A stored Proposal framed for a model ([`FramedProposal`]): the
 /// Proposal framing line first, then the security-change flag over
 /// `config` and `records`, the proposer's review note labelled as theirs,
-/// then the proposed text as labelled data (REP-0005), its new Themes marked
-/// (`used` as [`themes`] takes it).
+/// then the proposed text as labelled data (REP-0005), its new Themes and
+/// Source label marked (`used` is an [`InUseWire`]).
 #[wasm_bindgen]
 pub fn framed_proposal(
     config: &str,
@@ -283,8 +285,9 @@ pub fn decline(stored: &str, reason: &str, environment: &str) -> String {
 /// stored Proposal as kept (more is `too_many`); `records` the stored
 /// Lessons it links to, for the security flag. The item carries the SHA-256
 /// of its stored bytes. `used`
-/// (as [`themes`] takes it) and `public`, the same for public Lessons alone,
-/// are what the message marks new Themes and not yet public ones by.
+/// (an [`InUseWire`]) and `public`, the same for public Lessons alone, are
+/// what the form marks new Themes and labels and not yet public ones by; such
+/// a label has its own box.
 #[wasm_bindgen]
 pub fn approval_form(
     config: &str,
@@ -309,8 +312,8 @@ pub fn approval_form(
 /// answers the Record to store at once; widening answers the form the
 /// Owner confirms, with the hash [`rewiden`] takes. A tombstone is
 /// `AlreadyWithdrawn`; a Group or person Audience `audience_not_offered`.
-/// `public` is a JSON array of the Themes on public Lessons: the form names
-/// the Lesson's Themes that neither they nor the config hold.
+/// `public` is an [`InUseWire`] for public Lessons: the form names the
+/// Lesson's Themes and Source label that neither it nor the config holds.
 #[wasm_bindgen]
 pub fn audience_change(
     config: &str,
@@ -347,13 +350,15 @@ pub fn proposal_view(stored: &str, environment: &str) -> String {
 /// What the Owner confirms at Approval ([`Approval`]): the stored
 /// Proposal's text under `audience` (`public`, `owner`, `group:G-…`,
 /// `person:G-…`), its hash, and the core's security-change flag over
-/// `config` and `records` at this call.
+/// `config` and `records` at this call. `labels` is a [`LabelsWire`], for
+/// what the Source label needs under that Audience (D-450).
 #[wasm_bindgen]
 pub fn approval(
     config: &str,
     stored: &str,
     audience: &str,
     records: &str,
+    labels: &str,
     environment: &str,
 ) -> String {
     answer(curation::approval(
@@ -361,16 +366,20 @@ pub fn approval(
         stored,
         audience,
         records,
+        labels,
         environment,
     ))
 }
 
-/// Publishes a stored Proposal under `audience` if `confirmed` is the hash
-/// of exactly that text ([`Published`]): the Record's bytes to store and
+/// Publishes a stored Proposal under `audience` if `confirmed` (a
+/// [`ConfirmedWire`]) holds the hash of exactly that text ([`Published`]): the Record's bytes to store and
 /// its id, from `context`'s random bits, dated `context`'s day. The core
 /// recomputes the security-change flag over `config` and `records`; when
-/// it is set and `security_confirmed` isn't `true`, nothing is published
-/// (`security_unconfirmed`). `security_confirmed` is `true` or `false`.
+/// it is set and `confirmed` doesn't say `security`, nothing is published
+/// (`security_unconfirmed`). Nor is it when the Source label needs its box by
+/// `labels` (a [`LabelsWire`]) and `confirmed` doesn't say `source`
+/// (`source_unconfirmed`), or is a known one spelled another way
+/// (`use_known_label`).
 #[wasm_bindgen]
 pub fn publish(
     config: &str,
@@ -378,17 +387,11 @@ pub fn publish(
     audience: &str,
     confirmed: &str,
     records: &str,
-    security_confirmed: &str,
+    labels: &str,
     context: &str,
 ) -> String {
     answer(curation::publish(
-        config,
-        stored,
-        audience,
-        confirmed,
-        records,
-        security_confirmed,
-        context,
+        config, stored, audience, confirmed, records, labels, context,
     ))
 }
 

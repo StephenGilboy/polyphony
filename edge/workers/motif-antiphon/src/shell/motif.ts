@@ -47,13 +47,15 @@ import { parseIssuer, parseKeyConfig, serves } from "../domain/config.ts";
 import { isPublicTool, ownerRefusal } from "../domain/owner.ts";
 import { type ToolOutcome, callerOf } from "../domain/tools.ts";
 import { type SendLimits, parseSendLimits } from "../domain/limits.ts";
+import { SPAM_MINUTES, cutoffsAt } from "./retention.ts";
 import { AntiphonStore, type D1Database, type Queue } from "./storage.ts";
 import type { ToolContext } from "./tools.ts";
 
 // The template's outcomes, plus refused_chat (drift 2): the chat Subject
 // turned away by send or my_messages, logged apart so it shows up.
-type LogOutcome = Outcome | "refused_chat";
-const OUTCOMES: readonly LogOutcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal", "refused_chat"];
+// And send_not_queued: a stored Message whose Queue step failed after the answer.
+type LogOutcome = Outcome | "refused_chat" | "send_not_queued";
+const OUTCOMES: readonly LogOutcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal", "refused_chat", "send_not_queued"];
 
 /** What Antiphon reads from its environment. The issuer and keys are deploy config (D-104), never committed. */
 export interface Env {
@@ -106,7 +108,7 @@ async function buildConfig<A>(domain: MotifDomain<A>, env: Env): Promise<Config>
   if (!entries.ok) return { ok: false, reason: `config:${entries.problem}` };
   const keys = await createVerifyingKeys(issuer.value, entries.value);
   if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}` };
-  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB), limits: parseSendLimits(env.ANTIPHON_SEND_LIMITS) };
+  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB), limits: parseSendLimits(env.ANTIPHON_SEND_LIMITS, SPAM_MINUTES) };
 }
 
 function configFor<A>(domain: MotifDomain<A>, env: Env): Promise<Config> {
@@ -125,7 +127,7 @@ export function manifestJson<A>(domain: MotifDomain<A>): string {
 
 type Who = { claims: VerifiedClaims | null };
 /** A call's answer, with what only the log line carries. */
-type Answered = CallAnswer & { readonly count?: number | undefined; readonly refusedChat?: true | undefined };
+type Answered = CallAnswer & { readonly count?: number | undefined; readonly refusedChat?: true | undefined; readonly later?: (() => Promise<void>) | undefined };
 
 async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call: ReceivedCall, now: number, who: Who): Promise<Answered> {
   if (!callShapeOk(signed, call.tool, call.argsJson)) return INVALID;
@@ -150,11 +152,12 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call
     caller: callerOf(verified.value.claims.subject),
     grant: verified.value.claims.grant,
     store: config.store,
+    cutoffs: cutoffsAt(now),
     limits: config.limits,
     burst: env.SEND_BURST_LIMIT ?? null,
     queue: env.TRIAGE,
   });
-  return { ...toolAnswer(ran.result), reason: ran.reason, count: ran.count, refusedChat: ran.refusedChat };
+  return { ...toolAnswer(ran.result), reason: ran.reason, count: ran.count, refusedChat: ran.refusedChat, later: ran.later };
 }
 
 /**
@@ -163,11 +166,14 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call
  * environment, outcome (refused_chat for the chat Subject turned away),
  * subject, grant_id, motif, tool, reason, kid, duration_ms and count: for
  * intake and send, how many keys the caller sent; for my_messages, how
- * many Messages it answered. Never the claims,
+ * many Messages it answered; for the Owner's reads, how many rows. Never the claims,
  * the arguments, a key, or an antiphon-core sample (FU-098). An exception is
  * a refusal to the caller and an "error" line with only its class.
+ *
+ * What a Tool leaves for later goes to `waitUntil`, so the answer doesn't
+ * wait for it; if it fails, that is one more line, send_not_queued.
  */
-export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call: ReceivedCall): Promise<string> {
+export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call: ReceivedCall, waitUntil: (work: Promise<unknown>) => void): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = domain.manifest(CONTRACT_VERSION);
@@ -192,5 +198,6 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   };
   if (thrown === undefined) log.event(a.refusedChat === true ? "refused_chat" : a.outcome, fields);
   else log.error(thrown.e, fields);
+  if (a.later !== undefined) waitUntil(a.later().catch(() => log.event("send_not_queued", { claims: who.claims, motif: domain.motif, tool: fields.tool })));
   return JSON.stringify(a.result);
 }

@@ -8,6 +8,20 @@
 
 #[cfg(test)]
 mod support {
+
+    /// Nothing in use, as an `InUseWire`.
+    #[allow(dead_code)]
+    pub const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+
+    /// Nothing in use, as a `LabelsWire`.
+    #[allow(dead_code)]
+    pub const LABELS: &str = r#"{"used":[],"public":[]}"#;
+
+    /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
+    #[allow(dead_code)]
+    pub fn confirmed(hash: &str, security: bool) -> String {
+        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+    }
     pub use repertoire_core::{
         Audience, ClientLabel, Date, FlagInput, LessonId, NetInput, ProposalRef, Record,
         RepertoireError, StoredProposal, check_config, check_proposal, publish,
@@ -127,6 +141,8 @@ mod support {
             config: &config,
             published: &[],
             security_confirmed: true,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = publish(
@@ -235,7 +251,7 @@ mod behaviour {
     fn given_a_stored_proposal_then_its_summary_is_exactly_the_listed_fields() {
         let stored = proposed(&proposal(), RANDOM);
         let out = value(&proposal_summary(
-            CONFIG, &stored, "[]", "[]", "[]", "[]", "local",
+            CONFIG, &stored, "[]", "[]", IN_USE, "[]", "local",
         ));
         assert_eq!(
             out,
@@ -281,7 +297,7 @@ mod behaviour {
             assert_eq!(out["security_change"], flag, "case {i}");
             let stored = out["stored"].as_str().unwrap();
             let summary = value(&proposal_summary(
-                CONFIG, stored, &records, "[]", "[]", "[]", "local",
+                CONFIG, stored, &records, "[]", IN_USE, "[]", "local",
             ));
             assert_eq!(summary["security_change"], flag, "case {i}");
         }
@@ -294,7 +310,7 @@ mod behaviour {
         let stored = proposed(&proposal(), RANDOM);
         let flag = |config: &str, records: &str| {
             value(&proposal_summary(
-                config, &stored, records, "[]", "[]", "[]", "local",
+                config, &stored, records, "[]", IN_USE, "[]", "local",
             ))["security_change"]
                 .clone()
         };
@@ -304,7 +320,7 @@ mod behaviour {
         let linked = proposed(&linking(8, "contradicts"), "0000000000000001");
         let linked_flag = |records: &str| {
             value(&proposal_summary(
-                CONFIG, &linked, records, "[]", "[]", "[]", "local",
+                CONFIG, &linked, records, "[]", IN_USE, "[]", "local",
             ))["security_change"]
                 .clone()
         };
@@ -347,7 +363,7 @@ mod security {
     fn given_a_stored_proposal_when_summarised_then_no_title_text_or_review_note_is_in_it() {
         let stored = proposed(&marked(), RANDOM);
         assert!(stored.contains(MARK));
-        let out = proposal_summary(CONFIG, &stored, "[]", "[]", "[]", "[]", "local");
+        let out = proposal_summary(CONFIG, &stored, "[]", "[]", IN_USE, "[]", "local");
         assert_eq!(parse(&out)["ok"], true, "{out}");
         assert!(!out.contains(MARK), "{out}");
         for key in [
@@ -411,7 +427,7 @@ mod security {
                 &stored,
                 "[]",
                 "[]",
-                "[]",
+                IN_USE,
                 "[]",
                 "production",
             ),
@@ -426,7 +442,7 @@ mod security {
                 &stored,
                 "[]",
                 "[]",
-                "[]",
+                IN_USE,
                 "[]",
                 "production"
             )),
@@ -470,7 +486,7 @@ mod security {
         for b in &bad {
             for out in [
                 my_proposal(b, "local"),
-                proposal_summary(CONFIG, b, "[]", "[]", "[]", "[]", "local"),
+                proposal_summary(CONFIG, b, "[]", "[]", IN_USE, "[]", "local"),
             ] {
                 assert_eq!(error(&out), stored_invalid(), "{b}");
                 assert!(!out.contains(MARK), "{out}");
@@ -498,7 +514,7 @@ mod security {
             let stored = proposed(&proposal(), RANDOM);
             assert_eq!(
                 error(&proposal_summary(
-                    CONFIG, &stored, &bad, "[]", "[]", "[]", "local"
+                    CONFIG, &stored, &bad, "[]", IN_USE, "[]", "local"
                 )),
                 json!({"type": "StoredInvalid", "detail": {"argument": "records", "index": at}})
             );
@@ -646,11 +662,11 @@ mod security {
                 propose(CONFIG, &p, "[]", &s),
                 my_proposal(&s, "local"),
                 my_proposal("{}", &s),
-                proposal_summary(&s, "{}", "[]", "[]", "[]", "[]", "local"),
-                proposal_summary(CONFIG, &s, "[]", "[]", "[]", "[]", "local"),
-                proposal_summary(CONFIG, "{}", &s, "[]", "[]", "[]", "local"),
-                proposal_summary(CONFIG, "{}", "[]", &s, "[]", "[]", "local"),
-                proposal_summary(CONFIG, "{}", "[]", "[]", "[]", "[]", &s),
+                proposal_summary(&s, "{}", "[]", "[]", IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, &s, "[]", "[]", IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, "{}", &s, "[]", IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, "{}", "[]", &s, IN_USE, "[]", "local"),
+                proposal_summary(CONFIG, "{}", "[]", "[]", IN_USE, "[]", &s),
             ] {
                 let v: Value = serde_json::from_str(&out).unwrap();
                 prop_assert!(v["ok"].is_boolean(), "{}", out);

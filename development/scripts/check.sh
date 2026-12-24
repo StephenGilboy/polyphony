@@ -505,6 +505,9 @@ step_edge_lint() {
     # OPS-0004 (D-305): Workers log only through @polyphony/logging; no
     # Worker source names console (Cadence and Fermata exempt until PR 4).
     node "$ROOT/development/scripts/edge/console-check.mjs" "$ROOT/edge" || bad=1
+    # FU-940: every test project that runs in workerd has a 20 s limit. Here
+    # and not in a package's tests, so a change to any package runs it.
+    node "$ROOT/development/scripts/edge/test-limit-check.mjs" "$ROOT/edge" || bad=1
     return "$bad"
 }
 

@@ -445,6 +445,16 @@
           "const": "security_unconfirmed"
         },
         {
+          "description": "No public Lesson shows the Source label yet, or it is new, and the\nOwner's box for it wasn't ticked (D-450).",
+          "type": "string",
+          "const": "source_unconfirmed"
+        },
+        {
+          "description": "The Source label is a known one, spelled another way (D-450).",
+          "type": "string",
+          "const": "use_known_label"
+        },
+        {
           "description": "A link (`://` or `www.`) anywhere but an Evidence link.",
           "type": "string",
           "const": "link_outside_evidence"

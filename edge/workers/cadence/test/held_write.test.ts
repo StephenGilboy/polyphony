@@ -374,13 +374,13 @@ describe("every live Tool's class (D-404), so a new Tool's is seen in review", (
     }
     expect({ writes: writes.sort(), reads: reads.sort() }).toEqual({
       writes: [
-        "antiphon.send", "antiphon.vocabulary_set",
+        "antiphon.send", "antiphon.sender_set", "antiphon.state_set", "antiphon.triage_set", "antiphon.vocabulary_set",
         "fugue.discard_draft", "fugue.discard_page_draft", "fugue.draft_page", "fugue.draft_post", "fugue.publish_page", "fugue.publish_post", "fugue.react", "fugue.respond", "fugue.restore_version", "fugue.unpublish_page", "fugue.unpublish_post", "fugue.vote", "fugue.withdraw", "fugue.withdraw_version",
         "repertoire.approve", "repertoire.audience_set", "repertoire.decline", "repertoire.import", "repertoire.withdraw",
         "tonic.draft_profile", "tonic.publish_profile", "tonic.rollback_profile", "tonic.withdraw_version",
       ],
       reads: [
-        "antiphon.intake", "antiphon.my_messages", "antiphon.vocabulary",
+        "antiphon.inbox", "antiphon.intake", "antiphon.message", "antiphon.my_messages", "antiphon.senders", "antiphon.vocabulary",
         "echo.hello", "echo.say",
         "fugue.drafts", "fugue.latest", "fugue.my_responses", "fugue.page", "fugue.pages", "fugue.post_versions", "fugue.read", "fugue.search", "fugue.show_draft", "fugue.show_page_draft",
         "repertoire.proposal", "repertoire.proposals", "repertoire.read", "repertoire.search", "repertoire.themes",
