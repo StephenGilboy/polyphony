@@ -128,6 +128,24 @@ describe("security: given a sender over a limit, or the global cap reached, when
   });
 });
 
+describe("where a limit's window starts", () => {
+  const MIDNIGHT = Date.UTC(2027, 0, 15) / 1000;
+  const AT = MIDNIGHT + 12 * 3600 + 30 * 60;
+
+  // `at` is in Unix seconds. Every send but the one under test is seeded there.
+  it.each([
+    ["the hourly limit", "a send 3,599 seconds ago", AT - 3599, L.post_per_hour, SENDER_KEY, "err"],
+    ["the hourly limit", "none 3,600 seconds ago", AT - 3600, L.post_per_hour, SENDER_KEY, "ok"],
+    ["the cap on everyone's sends", "one at midnight UTC", MIDNIGHT, L.daily_stored_cap, OTHER_KEY, "err"],
+    ["the cap on everyone's sends", "none from the second before midnight UTC", MIDNIGHT - 1, L.daily_stored_cap, OTHER_KEY, "ok"],
+  ])("%s counts %s", async (_limit, _send, at, n, sender, kind) => {
+    vi.setSystemTime(AT * 1000);
+    await publishTwo();
+    await seedSends(n, { sender, at });
+    expect((await asReader(readerFugue(new FakeQueue()), "fugue.respond", text(1))).kind).toBe(kind);
+  });
+});
+
 describe("duplicates", () => {
   it("security: given two identical Responses sent at once, then one Response exists and one moderation job is queued", async () => {
     await publishTwo();
