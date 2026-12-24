@@ -29,19 +29,46 @@ Repertoire is on staging and, since REP-0010, on production. Its Public scopes a
 
 Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation). Claude Code shows only the form's first three lines, so read the whole text first, in the answer of `repertoire.proposal` (or `repertoire.read` before widening). claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.
 
+## "Will any of your agents use this app?"
+
+On the consent page Fermata asks you this, once an authenticator is set up and Repertoire is live there (FER-0017, D-449). No answer is selected, and Approve without one only shows the question again.
+
+- **Answer "Yes, even if I use it too" for every app an agent uses**, also when you use it yourself: a chat app's connector that your cloud agents share, or Claude Code. The app gets `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, whatever it asked for, after a code. It can't publish.
+- **Answer "No, only me" for an app that only you use.** It gets everything it asked for, and so does anything that uses the app.
+- **Claude Code, for a sitting of your own** that needs another Private Scope, such as curating Lessons or editing your Profile: answer "No, only me". Let no agent work on its own with that sign-in, and when you are done, revoke the connection on the Grants page (`/oauth/grants`) and sign in again with "Yes".
+- **A yes when you meant no fails safely:** your own Tools are missing. Sign in again and give the other answer.
+
+You aren't asked when the app asked for exactly those three Scopes: both answers would be the same.
+
+After you sign in, open the Grants page. A connection for your agents says "For your agents: can't publish". Revoke an older, wider connection of the same app, because it works until it ends or you revoke it. If an app that agents use asks you to sign in again, answer yes again: it may be asking because an agent tried a Tool it doesn't have.
+
+### When the agents' Scopes change
+
+Changing the set is a decision, and an agents' connection means exactly today's set. The release that changes it needs you to:
+
+1. Wait until the deploy is done and ten minutes have passed, so that no older request still waits for a code.
+2. On the Grants page, revoke every connection whose Scopes include `repertoire:propose` but not `repertoire:curate`.
+3. Connect the agents again and answer yes.
+
+If a Scope is taken out because it is unsafe, revoke those connections before the deploy as well.
+
+### When the page says to try again later
+
+If that lasts, Fermata may be unable to read your authenticator. Its log then has `owner_totp_unavailable`. A short database fault passes by itself, and your Sign-in link still works. If `OWNER_TOTP_KEY` was lost or replaced, it lasts until the reset in [secret rotation](secret-rotation.md).
+
 ## Reconnecting when a new Scope goes live
 
 Signing in again is not enough by itself. Claude Code asks for exactly the pinned `oauth.scopes`, so a sign-in with the old list gets a Grant without the new Scopes, and no error says so (seen on staging, 2026-12-22: the first sign-in asked for no Repertoire Scope until the list held them). In this order:
 
 1. Add the new Scopes to `oauth.scopes` on that server's entry in `~/.claude.json`, Public and Private. Edit the entry in place. If you remove the server and add it again, the pinned list goes with it, so pin the whole list again before you sign in.
 2. Sign in once, then start a new session (below).
-3. On the consent page, before you approve, check that every new Scope is listed. If one is missing, stop and go back to step 1.
+3. On the consent page, before you approve, check that every new Scope is listed under "No, only me", or on the page itself when there is no question. If one is missing, stop and go back to step 1.
 
 A step anywhere that says "reconnect" means these three.
 
 ## Sign in once, then start a new session
 
-1. In a terminal, run `claude mcp login polyphony-staging` once. Use the Sign-in link from the email in the same browser that asked for it (D-266), approve, and type the authenticator code. The consent page lists every scope, Private ones included.
+1. In a terminal, run `claude mcp login polyphony-staging` once. Use the Sign-in link from the email in the same browser that asked for it (D-266), answer the question about agents (above), approve, and type the authenticator code. The consent page lists every scope, Private ones included.
 2. Start a new Claude Code session. A session that was already open keeps the tool list it had, so the new Tools appear only in a new one.
 
 Prefer the terminal command to "Re-authenticate" in `/mcp`: on the Owner's first try (2026-12-14), "Re-authenticate" dropped the working sign-in before the new one finished.
