@@ -56,6 +56,10 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
 - **May write** (D-404): `may_write` in `BoundMotifs.route`'s answer says whether calling a Tool
   may change something: its `readOnlyHint`, then its `destructiveHint`, then
   its required Scope. Never an access rule.
+- **Cadence's own Tools** (CAD-0008, D-61, D-433): `parseOwnTools`,
+  `ownToolsVisible` and `checkOwnCall`, for the reserved Motif `cadence`.
+  `checkOwnCall` refuses in `checkCall`'s order and answers `null` for any
+  other Motif's Tool, which `checkCall` must then judge.
 - **Motif health** (CTR-0007): `fold`, `judgeProbe`, `registryApply`,
   `breakerStep`, `breakerAllows`, `visibleToolsAvailable`, `motifStatusFor`,
   and `BoundMotifs.checkCall` / `chatCheckCall`, the one ordered call check

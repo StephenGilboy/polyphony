@@ -19,6 +19,7 @@ pub use table::SCOPE_POLICY;
 
 use std::fmt;
 
+use crate::calls::CADENCE;
 use crate::error::CounterpointError;
 use crate::ids::{MotifId, Subject, SubjectId};
 use crate::scope::{Scope, ScopeSet};
@@ -188,6 +189,7 @@ pub fn check_held_scopes(
 /// FU-746): what Fermata offers and grants, and what Cadence offers. A Scope
 /// of a Motif that isn't live reaches nothing today, and a Grant holding one
 /// would gain its power, with no new consent, the day that Motif goes live.
+/// `cadence`, Cadence's own reserved id, always counts as live (D-433).
 ///
 /// ```
 /// use counterpoint::{MotifId, ScopeSet, live_scopes};
@@ -199,16 +201,23 @@ pub fn check_held_scopes(
 pub fn live_scopes(scopes: &ScopeSet, live: &[MotifId]) -> ScopeSet {
     scopes
         .iter()
-        .filter(|scope| live.contains(scope.motif()))
+        .filter(|scope| is_live(scope, live))
         .cloned()
         .collect()
+}
+
+/// Whether `scope` can reach something here: its Motif is in `live`, or it
+/// is one of Cadence's own, since whoever asks is talking to Cadence
+/// (D-433). `site`, the other reserved id, has no Scopes and no exception.
+fn is_live(scope: &Scope, live: &[MotifId]) -> bool {
+    scope.motif().as_str() == CADENCE || live.contains(scope.motif())
 }
 
 /// Refuses held Scopes of a Motif that isn't live (D-379), naming the first
 /// (`ScopesNotGrantable`): a Grant made before its Motif went live, or while
 /// every Public Scope was granted, is never accepted with it.
 pub fn check_live_scopes(held: &ScopeSet, live: &[MotifId]) -> Result<(), CounterpointError> {
-    match held.iter().find(|scope| !live.contains(scope.motif())) {
+    match held.iter().find(|scope| !is_live(scope, live)) {
         Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
         None => Ok(()),
     }

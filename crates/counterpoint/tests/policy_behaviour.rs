@@ -794,4 +794,51 @@ mod live {
             assert_eq!(check_live_scopes(&narrowed, &live), Ok(()));
         }
     }
+
+    // D-433: Cadence itself answers whoever asks, so its Scopes are live
+    // wherever Cadence runs, whatever Motifs are.
+    #[test]
+    fn given_any_live_motifs_when_narrowed_then_cadences_own_scopes_are_kept() {
+        let own = scopes(&["cadence:read", "cadence:read_private"]);
+        for live in [&[][..], &["tonic"], &["cadence", "echo"]] {
+            assert_eq!(live_scopes(&own, &motifs(live)), own);
+            assert_eq!(check_live_scopes(&own, &motifs(live)), Ok(()));
+        }
+    }
+
+    // Only the exact id: the other reserved id, a look-alike and a dormant
+    // Motif get no such exception.
+    #[test]
+    fn given_site_a_look_alike_or_a_dormant_motif_when_checked_then_refused() {
+        for s in ["site:read", "cadence_x:read", "echo:read"] {
+            let held = scopes(&["cadence:read", s]);
+            let live = motifs(&["tonic"]);
+            assert_eq!(live_scopes(&held, &live), scopes(&["cadence:read"]));
+            assert_eq!(
+                check_live_scopes(&held, &live),
+                Err(CounterpointError::ScopesNotGrantable(scope(s)))
+            );
+        }
+    }
+
+    proptest::proptest! {
+        // For any Scopes and live Motifs: a Scope is kept exactly when its
+        // Motif is live or is `cadence`, and the check agrees.
+        #[test]
+        fn a_scope_is_kept_exactly_when_its_motif_is_live_or_cadence(
+            held in proptest::sample::subsequence(
+                vec!["antiphon:send", "cadence:read", "cadence:read_private", "echo:read", "site:read", "tonic:read"],
+                0..=6,
+            ),
+            live in proptest::sample::subsequence(vec!["antiphon", "echo", "tonic"], 0..=3),
+        ) {
+            let set = scopes(&held);
+            let kept = live_scopes(&set, &motifs(&live));
+            for s in &held {
+                let m = s.split(':').next().unwrap();
+                proptest::prop_assert_eq!(kept.allows(&scope(s)), m == "cadence" || live.contains(&m));
+            }
+            proptest::prop_assert_eq!(check_live_scopes(&set, &motifs(&live)).is_ok(), kept == set);
+        }
+    }
 }

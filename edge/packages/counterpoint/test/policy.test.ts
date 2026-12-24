@@ -76,6 +76,9 @@ describe("live Motifs' Scopes (D-379, FU-746)", () => {
     expect(value(liveScopes(PUBLIC.join(" "), ["echo", "tonic"]))).toEqual(["echo:read", "tonic:read"]);
     expect(value(liveScopes(PUBLIC.join(" "), []))).toEqual([]);
     expect(value(liveScopes("", ["tonic"]))).toEqual([]);
+    // Cadence's own Scopes are live wherever Cadence runs (D-433).
+    expect(value(liveScopes("cadence:read echo:read", []))).toEqual(["cadence:read"]);
+    expect(value(checkLiveScopes("cadence:read", []))).toBeNull();
   });
 
   it("refuses held Scopes of a Motif that isn't live, naming the first, and accepts live ones", () => {

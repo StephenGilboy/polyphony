@@ -22,7 +22,7 @@ use super::{Effect, Reach};
 /// - `tonic:read` (D-49, TON-0005)
 /// - `tonic:write` (D-351, TON-0007: the Owner edits the Profile through Tonic)
 ///
-/// `cadence:read` and `cadence:admin` arrive with CAD-0008 (FU-327).
+/// `cadence:read` and `cadence:read_private` arrive with CAD-0008 (FU-327).
 pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("antiphon:send", Reach::Public, Effect::Write),
     ("antiphon:read_private", Reach::Private, Effect::Read),
