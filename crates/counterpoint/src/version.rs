@@ -41,6 +41,15 @@ pub const CONTRACT_VERSION: ContractVersion = ContractVersion {
     patch: or_zero(parse_u16(env!("CARGO_PKG_VERSION_PATCH"))),
 };
 
+/// The first Contract version whose Motifs read claims that name their call
+/// (CTR-0011, D-409). Its own constant, not [`CONTRACT_VERSION`], so a later
+/// patch doesn't move it.
+pub const NAMED_CALL_SINCE: ContractVersion = ContractVersion {
+    major: 0,
+    minor: 2,
+    patch: 2,
+};
+
 // A malformed or pre-release crate version is a compile error, so the
 // fallback in `or_zero` is never used at run time.
 const _: () = assert!(

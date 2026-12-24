@@ -52,8 +52,8 @@ pub use access_assertion::{
     check_access_assertion, split_access_assertion,
 };
 pub use calls::{
-    BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, CallGate, LAST_USED_INTERVAL_SECS, LockdownGate,
-    last_used_due, motif_for_binding,
+    AllowedCall, BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, CallGate, LAST_USED_INTERVAL_SECS,
+    LockdownGate, last_used_due, motif_for_binding,
 };
 pub use claims::{
     CallDigest, CallTexts, ClaimsFields, Issuer, MAX_CALL_TEXT_BYTES, MAX_SIGNED_CLAIMS_BYTES,
@@ -131,7 +131,7 @@ pub use signing::{
     SignatureParts, SignedClaims, SigningInput, SigningKey, VerifiedClaims, VerifyingKeySet,
     assemble, authorize_call, sign, signing_input, split, verify,
 };
-pub use version::{CONTRACT_VERSION, ContractVersion};
+pub use version::{CONTRACT_VERSION, ContractVersion, NAMED_CALL_SINCE};
 pub use view::{
     MAX_UI_RESOURCE_BYTES, ToolAnnotations, ToolUi, UI_RESOURCE_MIME_TYPE, UiResource, ViewSpec,
     ViewUri, Visibility, check_ui_resource, resolve_view, view_digest, view_scopes,

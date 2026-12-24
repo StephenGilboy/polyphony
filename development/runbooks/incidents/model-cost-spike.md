@@ -17,7 +17,7 @@ The chat (Overture), Antiphon's triage and Fugue's moderation call models. Each 
 ## Contain
 
 - Every caller stops at its own cap, and all of them at the shared ceiling, falling back to their documented no-model behaviour.
-- Owner: if one Motif drives it, disable that Motif. Steps: `development/runbooks/motif-switch.md` (planned: CAD-0008).
+- Owner: if one Motif drives it, disable that Motif, as in [spam or a flood](flood-on-antiphon-or-fugue.md#contain).
 - Owner: lower a cap or the ceiling in config, in a PR, if the configured figure proved too high.
 
 ## Recover

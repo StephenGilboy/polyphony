@@ -31,7 +31,7 @@ describe("security: given a fixture marked synthetic, when imported in productio
   it("stores nothing", async () => {
     const real = TEST_CONFIG.replace('"synthetic":true', '"synthetic":false');
     const r = await direct(envWith({ REPERTOIRE_CONFIG: real }), TOOL_IMPORT, { proposals: [importText({ synthetic: true })] }, curateClaims());
-    expect(r).toMatchObject({ kind: "err", code: "invalid_arguments" });
+    expect(body<{ refused: { problems: { rule: string }[] }[] }>(r).refused.map((x) => x.problems.map((p) => p.rule))).toEqual([["synthetic_in_deployed"]]);
     expect((await DB.prepare("SELECT COUNT(*) AS n FROM proposals").first<{ n: number }>())?.n).toBe(0);
   });
 });

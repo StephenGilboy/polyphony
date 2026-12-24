@@ -1,6 +1,6 @@
 # @polyphony/access-gate
 
-Staging's Cloudflare Access gate, shared by the Workers behind it (FER-0014, D-46). Cadence and the mail capture use it.
+Staging's Cloudflare Access gate, shared by the Workers behind it (FER-0014, D-46). Cadence, Fermata and the mail capture use it.
 
 - `accessGate(fetchCerts)` makes one gate per Worker instance. It answers who Access admitted, or a fixed reason that holds nothing from the request (`access:missing`, `access:certs`, or `access:` and Counterpoint's own word).
 - `fetchTeamCerts` fetches the team's certs and refuses a redirect.

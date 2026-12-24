@@ -12,7 +12,7 @@ The Owner chose on 2026-12-20 to put Lessons the Owner writes on production firs
 
 ## Shape (D-343 to D-350, D-352)
 
-- **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes (topics that grow from the published Lessons, D-401), a Basis (measured, observed or judgement), Evidence, a Source label and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
+- **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes (topics that grow from the published Lessons, D-401), a Basis (measured, observed or judgement), Evidence, a Source label (these grow from the published Lessons too, D-450) and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
 - **Audiences (D-352).** Every Lesson is `public`, `group`, `person` or `owner`. Members join a Group by a single-use Invite under their own SubjectId; a Lesson outside the caller's Audience answers as missing.
 - **Scopes (D-345).** `repertoire:read` is Public, and so is `repertoire:join` (a write, kept from the chat). `repertoire:shelf`, `repertoire:propose` and `repertoire:curate` are Private. The Owner's agents hold an Owner Grant narrowed to read, shelf and propose; only the Owner's own client, with `repertoire:curate`, publishes, by confirming the exact text.
 - **Data, never instructions (D-346).** Closed plain text, an injection net in Rust, the Owner's Approval of the exact text, a fixed framing line on every answer, readers we control that weigh Lessons as evidence, a poisoning eval set in the gate, and canary Lessons in a harness that measures how often a real reader does what they say (D-432).
@@ -54,6 +54,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 | REP-0012 | The Owner's seed Lessons and the seed runbook | top | REP-0010, REP-0009, REP-0014 |
 | REP-0014 | Themes grow from published Lessons | top | REP-0005, REP-0007 |
 | REP-0019 | The Shelf Tools open on production (not planned yet) | top | REP-0004, REP-0006 |
+| REP-0020 | Source labels grow from published Lessons | top | REP-0005, REP-0007, REP-0014 |
 
 REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or three PRs under the ~400-line budget; their plans set the split.
 

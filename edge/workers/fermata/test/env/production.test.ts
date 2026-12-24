@@ -43,3 +43,13 @@ describe("security: given production's Grants email form", () => {
     expect(checks).toEqual([{ kind: "strict", hostname: new URL(oauthOf("production").issuer).hostname, action: TURNSTILE_GRANTS_ACTION }]);
   });
 });
+
+describe("given production, which has no Access in front (FER-0014)", () => {
+  it("when a request arrives with no assertion, then Fermata answers it and fetches no certs", async () => {
+    let fetched = 0;
+    const f = fermataFor({ env: "production", fetchCerts: async () => ((fetched += 1), "") });
+    const r = await f.send(new Request(`${f.origin}/.well-known/oauth-authorization-server/oauth`));
+    expect(r.status).toBe(200);
+    expect(fetched).toBe(0);
+  });
+});

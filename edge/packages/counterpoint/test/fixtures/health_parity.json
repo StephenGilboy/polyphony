@@ -578,6 +578,10 @@
         "ok": true,
         "value": {
           "audience": "echo",
+          "call": {
+            "sha256": "0034ebed59e6555826c7badf186467d9ced707d444b76c54d7424f82d8268b3e",
+            "tool": "echo.say"
+          },
           "expires_at": 1765000031,
           "grant": "grant-1",
           "issued_at": 1765000001,
@@ -598,6 +602,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "echo.say"
     },
@@ -695,6 +705,10 @@
         "ok": true,
         "value": {
           "audience": "echo",
+          "call": {
+            "sha256": "0034ebed59e6555826c7badf186467d9ced707d444b76c54d7424f82d8268b3e",
+            "tool": "echo.say"
+          },
           "expires_at": 1765000031,
           "grant": "grant-1",
           "issued_at": 1765000001,
@@ -715,6 +729,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "echo.say"
     },
@@ -824,6 +844,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "echo.say"
     },
@@ -935,6 +961,12 @@
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
       },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
+      },
       "tool": "tonic.ask"
     },
     {
@@ -1044,6 +1076,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "echo.say"
     },
@@ -1155,6 +1193,12 @@
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
       },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
+      },
       "tool": "echo.shout"
     },
     {
@@ -1191,6 +1235,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "echo.say"
     },
@@ -1301,6 +1351,12 @@
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
       },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
+      },
       "tool": "echo.say"
     },
     {
@@ -1409,6 +1465,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "fugue.read"
     },
@@ -1526,6 +1588,12 @@
         "slow_probe_ms": 2000,
         "snapshot_fresh_secs": 10,
         "snapshot_max_age_secs": 60
+      },
+      "texts": {
+        "argsJson": "{\"text\":\"hé\"}",
+        "inputResponsesJson": null,
+        "metaJson": "{\"a\":1}",
+        "requestState": ""
       },
       "tool": "echo.say"
     }

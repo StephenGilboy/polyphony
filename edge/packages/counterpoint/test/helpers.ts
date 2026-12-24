@@ -2,6 +2,7 @@
 // verifying key set and signers, and a Motif manifest.
 import {
   CONTRACT_VERSION,
+  type CallTexts,
   type ReceivedCall,
   type Result,
   type Signer,
@@ -176,3 +177,6 @@ export function constructorsReachable(...roots: unknown[]): Function[] {
 export function received(tool: unknown, argsJson: unknown = "{}", metaJson?: unknown, requestState?: unknown, inputResponsesJson?: unknown): ReceivedCall {
   return { tool, argsJson, metaJson, requestState, inputResponsesJson };
 }
+
+/** The texts of a call with no arguments and nothing else. */
+export const NO_TEXTS: CallTexts = { argsJson: "{}", metaJson: null, requestState: null, inputResponsesJson: null };

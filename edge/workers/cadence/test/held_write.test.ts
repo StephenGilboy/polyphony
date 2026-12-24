@@ -175,16 +175,16 @@ describe("the limit on holding a write", () => {
     const bound = new BoundMotifs();
     bound.acceptManifest("MOTIF_ECHO", MANIFEST);
     const now = Math.floor(Date.now() / 1000);
-    const claims = bound.claimsForCall({ issuer: config.value.issuer, subject: `${"A".repeat(42)}E`, grant: "g", token_scopes: "echo:read", request: "r" }, "echo.change", now);
-    if (!claims.ok) throw new Error(claims.error.type);
+    const allowed = bound.claimsForCall({ issuer: config.value.issuer, subject: `${"A".repeat(42)}E`, grant: "g", token_scopes: "echo:read", request: "r" }, "echo.change", now);
+    if (!allowed.ok) throw new Error(allowed.error.type);
     const waits: Promise<unknown>[] = [];
     const ends: LateEnd[] = [];
     const execution: HoldWith["execution"] = { waitUntil: (p) => void waits.push(p) };
     // Whole seconds, as claims are, so the clock is put where they expire claimsMs from now.
-    const expiresAt = claims.value.expires_at;
+    const expiresAt = allowed.value.expiresAt;
     const real = Date.now();
     advance(expiresAt * 1000 - claimsMs - real);
-    const answer = sendCall(env, "MOTIF_ECHO", { name: "echo.change", motif: "echo", claims: claims.value }, {}, keys.signer as Parameters<typeof signClaims>[1], timeoutMs, null, null, null, { execution, late: (e) => void ends.push(e) });
+    const answer = sendCall(env, "MOTIF_ECHO", allowed.value, {}, keys.signer as Parameters<typeof signClaims>[1], timeoutMs, null, null, null, { execution, late: (e) => void ends.push(e) });
     // Signing comes first, so wait for the call to have started.
     while (motif.calls.length === 0) await sleep(1);
     if (answerAfter !== null) setTimeout(() => motif.calls[0]?.answer(OK), answerAfter);
@@ -374,13 +374,13 @@ describe("every live Tool's class (D-404), so a new Tool's is seen in review", (
     }
     expect({ writes: writes.sort(), reads: reads.sort() }).toEqual({
       writes: [
-        "antiphon.send", "antiphon.vocabulary_set",
+        "antiphon.send", "antiphon.sender_set", "antiphon.state_set", "antiphon.triage_set", "antiphon.vocabulary_set",
         "fugue.discard_draft", "fugue.discard_page_draft", "fugue.draft_page", "fugue.draft_post", "fugue.publish_page", "fugue.publish_post", "fugue.react", "fugue.respond", "fugue.restore_version", "fugue.unpublish_page", "fugue.unpublish_post", "fugue.vote", "fugue.withdraw", "fugue.withdraw_version",
         "repertoire.approve", "repertoire.audience_set", "repertoire.decline", "repertoire.import", "repertoire.withdraw",
         "tonic.draft_profile", "tonic.publish_profile", "tonic.rollback_profile", "tonic.withdraw_version",
       ],
       reads: [
-        "antiphon.intake", "antiphon.my_messages", "antiphon.vocabulary",
+        "antiphon.inbox", "antiphon.intake", "antiphon.message", "antiphon.my_messages", "antiphon.senders", "antiphon.vocabulary",
         "echo.hello", "echo.say",
         "fugue.drafts", "fugue.latest", "fugue.my_responses", "fugue.page", "fugue.pages", "fugue.post_versions", "fugue.read", "fugue.search", "fugue.show_draft", "fugue.show_page_draft",
         "repertoire.proposal", "repertoire.proposals", "repertoire.read", "repertoire.search", "repertoire.themes",

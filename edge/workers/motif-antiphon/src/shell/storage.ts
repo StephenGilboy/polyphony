@@ -2,7 +2,10 @@
 // parameterised and every read has a LIMIT. Nothing here decides anything:
 // every value read goes to antiphon-core (through @polyphony/antiphon),
 // which checks it again.
+import { type Copies, type InboxFilter, type InboxPlace, type MarkPlace, PAGE } from "../domain/inbox.ts";
+import { type MarkName, type State, TOOL_STATE_SET, TOOL_TRIAGE_SET } from "../domain/names.ts";
 import type { VocabularyVersion } from "../domain/owner.ts";
+import type { Change } from "../domain/writing.ts";
 
 // The parts of workerd's D1 binding Antiphon uses, declared here rather
 // than pulling in @cloudflare/workers-types.
@@ -41,17 +44,38 @@ export type NewMessage = {
 /** A Category's form revision, as antiphon-core answers it. */
 export type CategoryForm = { readonly category: string; readonly revision: string };
 
-/** One count the send adds to, and the most it may reach. */
-export type Counted = { readonly key: string; readonly start: number; readonly max: number };
+/** One count the send adds to, and the most it may reach. `shared`: everyone's, which a Blocked sender doesn't raise. */
+export type Counted = { readonly key: string; readonly start: number; readonly max: number; readonly shared: boolean };
 
-/** What a send stored: a new Message, or a raised count on the duplicate it matched. */
-export type Stored = { readonly kind: "new" | "duplicate"; readonly reference: string };
+/** What a send stored: a new Message, a Blocked sender's row without its text, or neither, for the duplicate it matched. */
+export type Stored = { readonly kind: "new" | "blocked" | "duplicate"; readonly reference: string };
 
 /** The most Messages antiphon.my_messages answers: a structural bound on one read, not a send limit. */
 export const MY_MESSAGES_LIMIT = 100;
 
-/** One of a sender's Messages as stored. */
+/** One of a sender's Messages as stored; `stored` is null for a send dropped while they were Blocked. */
 export type MineRow = { readonly reference: unknown; readonly stored: unknown; readonly state: unknown; readonly arrived_minute: unknown };
+
+/** A Message's three records, as stored: null where it has none. */
+type Records = { readonly triage: string | null; readonly correction: string | null };
+/** One Message as the Owner's reads take it. */
+export type StoredRow = Records & { readonly reference: string; readonly stored: string; readonly state: string; readonly minute: number };
+/** An inbox row, with its place in the order and its copies (`tags`: a JSON list). */
+export type InboxStored = StoredRow & InboxPlace & { readonly category: string; readonly tags: string };
+/** A Message with the Vocabulary that has its form, and what the Owner was told about it. */
+export type MessageStored = StoredRow & { readonly form_vocabulary: string | null; readonly plan: string | null; readonly sent_at: number | null };
+/** A Mark, never with its SubjectId. `stored`: a Message of theirs that is still kept. */
+export type MarkStored = MarkPlace & { readonly reference: string; readonly mark: string; readonly stored: string | null; readonly dropped: number | null };
+
+/** When the Owner wrote something, and through which Grant. */
+export type By = { readonly minute: number; readonly grant: string };
+/** Whom a reference names: the Mark set through it, and the Message that has it, null where there is none. */
+export type MarkTarget = { readonly subject: string | null; readonly stored: string | null };
+/** What the store knows of a sender: their Mark, and whether a Message of theirs is handled and isn't Spam (D-445). */
+export type SenderFacts = { readonly mark: MarkName; readonly handled: boolean };
+
+const RECORDS = "m.reference, m.stored, m.state, m.arrived_minute AS minute, t.record AS triage, c.record AS correction";
+const FROM_RECORDS = "FROM messages m LEFT JOIN triage t ON t.reference = m.reference LEFT JOIN corrections c ON c.reference = m.reference";
 
 /** One AntiphonStore per env object, never a module-level variable. */
 export class AntiphonStore {
@@ -95,31 +119,55 @@ export class AntiphonStore {
    * when one arrived within the window, else the new Message; then which
    * reference that was. Throws on any failure; the caller tells the limit
    * from anything else by the constraint's name.
+   *
+   * Every statement asks for itself whether the sender is Blocked now, so a
+   * block set a moment ago counts, and the batch is the same for everyone
+   * (D-444). For a Blocked sender the shared count (`shared`) doesn't rise
+   * but refuses as if it had, no Message changes, and a new text leaves only
+   * a row in blocked_sends.
    */
   async storeSend(m: NewMessage, counts: readonly Counted[], duplicateSince: number): Promise<Stored> {
     const db = this.db;
+    const blocked = "EXISTS (SELECT 1 FROM senders WHERE subject = ? AND mark = 'blocked')";
     const bump = counts.map((c) =>
-      db.prepare("INSERT INTO counts (key, window_start, n) VALUES (?, ?, 1) ON CONFLICT (key, window_start) DO UPDATE SET n = n + 1").bind(c.key, c.start),
+      db
+        .prepare(`INSERT INTO counts (key, window_start, n) SELECT ?, ?, 1 WHERE NOT (? AND ${blocked}) ON CONFLICT (key, window_start) DO UPDATE SET n = n + 1`)
+        .bind(c.key, c.start, c.shared ? 1 : 0, m.senderKey),
     );
-    const over = counts.map(() => "(SELECT n FROM counts WHERE key = ? AND window_start = ?) > ?").join(" OR ");
-    const guard = db.prepare(`INSERT INTO limit_guard (reached) SELECT 1 WHERE ${over}`).bind(...counts.flatMap((c) => [c.key, c.start, c.max]));
+    const over = counts.map(() => `(SELECT n FROM counts WHERE key = ? AND window_start = ?) + (? AND ${blocked}) > ?`).join(" OR ");
+    const guard = db
+      .prepare(`INSERT INTO limit_guard (reached) SELECT 1 WHERE ${over}`)
+      .bind(...counts.flatMap((c) => [c.key, c.start, c.shared ? 1 : 0, m.senderKey, c.max]));
     const duplicate = db
-      .prepare("UPDATE messages SET count = count + 1 WHERE duplicate_key = ? AND arrived_minute >= ?")
-      .bind(m.duplicateKey, duplicateSince);
+      .prepare(`UPDATE messages SET count = count + 1 WHERE duplicate_key = ? AND arrived_minute >= ? AND NOT ${blocked}`)
+      .bind(m.duplicateKey, duplicateSince, m.senderKey);
+    const notRepeated = (table: string) => `NOT EXISTS (SELECT 1 FROM ${table} WHERE duplicate_key = ? AND arrived_minute >= ?)`;
     const insert = db
       .prepare(
-        "INSERT INTO messages (reference, sender_key, stored, hash, duplicate_key, category, form_revision, arrived_minute) " +
-          "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM messages WHERE duplicate_key = ? AND arrived_minute >= ?)",
+        "INSERT INTO messages (reference, sender_key, stored, hash, duplicate_key, category, shown_category, form_revision, arrived_minute) " +
+          `SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${notRepeated("messages")} AND NOT ${blocked}`,
       )
-      .bind(m.reference, m.senderKey, m.stored, m.hash, m.duplicateKey, m.category, m.formRevision, m.minute, m.duplicateKey, duplicateSince);
+      .bind(m.reference, m.senderKey, m.stored, m.hash, m.duplicateKey, m.category, m.category, m.formRevision, m.minute, m.duplicateKey, duplicateSince, m.senderKey);
+    const drop = db
+      .prepare(
+        "INSERT INTO blocked_sends (reference, sender_key, duplicate_key, arrived_minute) " +
+          `SELECT ?, ?, ?, ? WHERE ${notRepeated("messages")} AND ${notRepeated("blocked_sends")} AND ${blocked}`,
+      )
+      .bind(m.reference, m.senderKey, m.duplicateKey, m.minute, m.duplicateKey, duplicateSince, m.duplicateKey, duplicateSince, m.senderKey);
+    // What was dropped while they were blocked is no duplicate once they aren't.
     const which = db
-      .prepare("SELECT reference FROM messages WHERE duplicate_key = ? AND arrived_minute >= ? ORDER BY arrived_minute DESC, reference LIMIT 1")
-      .bind(m.duplicateKey, duplicateSince);
-    const answers = await db.batch([...bump, guard, duplicate, insert, which]);
-    const inserted = answers[bump.length + 2]?.meta?.changes === 1;
-    const reference = (answers[bump.length + 3]?.results?.[0] as { reference?: unknown } | undefined)?.reference;
+      .prepare(
+        "SELECT reference FROM (" +
+          "SELECT reference, arrived_minute, 1 AS kept FROM messages WHERE duplicate_key = ? AND arrived_minute >= ? " +
+          `UNION ALL SELECT reference, arrived_minute, 0 FROM blocked_sends WHERE duplicate_key = ? AND arrived_minute >= ? AND ${blocked}` +
+          ") ORDER BY arrived_minute DESC, kept DESC, reference LIMIT 1",
+      )
+      .bind(m.duplicateKey, duplicateSince, m.duplicateKey, duplicateSince, m.senderKey);
+    const answers = (await db.batch([...bump, guard, duplicate, insert, drop, which])).slice(bump.length + 2);
+    const landed = (n: number) => answers[n]?.meta?.changes === 1;
+    const reference = (answers[2]?.results?.[0] as { reference?: unknown } | undefined)?.reference;
     if (typeof reference !== "string") throw new Error("send: no Message after the batch");
-    return { kind: inserted ? "new" : "duplicate", reference };
+    return { kind: landed(0) ? "new" : landed(1) ? "blocked" : "duplicate", reference };
   }
 
   /** Records that the Message `reference` was put on the Triage Queue at `minute` (ANT-0004's sweep queues the rest). */
@@ -127,10 +175,192 @@ export class AntiphonStore {
     await this.db.prepare("UPDATE messages SET queued_at = ? WHERE reference = ? AND queued_at IS NULL").bind(minute, reference).run();
   }
 
-  /** The most recent Messages whose sender key is `senderKey` (at most MY_MESSAGES_LIMIT), newest first (by minute, then by the order they were stored). Each is checked again by antiphon-core. */
+  /** A page of the inbox and one more: highest Priority first, newest first within it. Every filter is a bound value. */
+  async inbox(f: InboxFilter): Promise<InboxStored[]> {
+    const where: string[] = [];
+    const values: unknown[] = [];
+    const only = (sql: string, ...v: unknown[]) => {
+      where.push(sql);
+      values.push(...v);
+    };
+    if (f.state === undefined) only("m.state IN ('received', 'read')");
+    else only("m.state = ?", f.state);
+    if (f.priority !== undefined) only("m.priority = ?", f.priority);
+    if (f.category !== undefined) only("m.shown_category = ?", f.category);
+    if (f.tag !== undefined) only("EXISTS (SELECT 1 FROM message_tags g WHERE g.reference = m.reference AND g.tag = ?)", f.tag);
+    if (f.after !== undefined) only("(m.priority, m.arrived_minute, m.rowid) < (?, ?, ?)", f.after.priority, f.after.minute, f.after.row);
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${RECORDS}, m.rowid AS "row", m.priority, m.shown_category AS category, ` +
+          "(SELECT json_group_array(g.tag) FROM message_tags g WHERE g.reference = m.reference) AS tags " +
+          `${FROM_RECORDS} WHERE ${where.join(" AND ")} ORDER BY m.priority DESC, m.arrived_minute DESC, m.rowid DESC LIMIT ?`,
+      )
+      .bind(...values, PAGE + 1)
+      .all<InboxStored>();
+    return results;
+  }
+
+  /** The Message `reference`, or null. */
+  async message(reference: string): Promise<MessageStored | null> {
+    return this.db
+      .prepare(
+        `SELECT ${RECORDS}, n.plan, n.sent_at, ` +
+          "(SELECT v.body FROM vocabulary_forms f JOIN vocabulary_versions v ON v.revision = f.revision WHERE f.category = m.category AND f.form_revision = m.form_revision) AS form_vocabulary " +
+          `${FROM_RECORDS} LEFT JOIN notifications n ON n.reference = m.reference WHERE m.reference = ? LIMIT 1`,
+      )
+      .bind(reference)
+      .first<MessageStored>();
+  }
+
+  /**
+   * A page of Marks and one more, newest first. Each has the Message it was
+   * set through, else the sender's latest, else none; and for a Blocked
+   * sender how many sends were dropped since the minute `droppedSince`.
+   */
+  async marks(after: MarkPlace | undefined, droppedSince: number): Promise<MarkStored[]> {
+    const { results } = await this.db
+      .prepare(
+        'SELECT s.rowid AS "row", s.marked_minute AS minute, s.reference, s.mark, ' +
+          "(SELECT m.stored FROM messages m WHERE m.sender_key = s.subject ORDER BY m.reference = s.reference DESC, m.arrived_minute DESC, m.rowid DESC LIMIT 1) AS stored, " +
+          "CASE s.mark WHEN 'blocked' THEN (SELECT COUNT(*) FROM blocked_sends b WHERE b.sender_key = s.subject AND b.arrived_minute >= ?) END AS dropped " +
+          `FROM senders s ${after === undefined ? "" : "WHERE (s.marked_minute, s.rowid) < (?, ?) "}ORDER BY s.marked_minute DESC, s.rowid DESC LIMIT ?`,
+      )
+      .bind(droppedSince, ...(after === undefined ? [] : [after.minute, after.row]), PAGE + 1)
+      .all<MarkStored>();
+    return results;
+  }
+
+  /**
+   * What writes a Message's copies, and the only thing that does after its
+   * send: for the batch that also writes the record they come from. The 30
+   * days Spam is kept start at `minute` unless they have already, and stop when it isn't
+   * Spam (D-448); null never starts them.
+   */
+  private copyStatements(reference: string, copies: Copies, minute: number | null): D1PreparedStatement[] {
+    const db = this.db;
+    return [
+      db
+        .prepare("UPDATE messages SET priority = ?1, shown_category = ?2, spam_minute = CASE ?1 WHEN 0 THEN COALESCE(spam_minute, ?3) END WHERE reference = ?4")
+        .bind(copies.priority, copies.category, minute, reference),
+      db.prepare("DELETE FROM message_tags WHERE reference = ?").bind(reference),
+      ...copies.tags.map((tag) => db.prepare("INSERT INTO message_tags (reference, tag) VALUES (?, ?)").bind(reference, tag)),
+    ];
+  }
+
+  /**
+   * Puts a Message's copies right, unless it is gone or a record isn't what
+   * was `read` any more: then it throws and changes nothing. It never starts
+   * Spam's 30 days, so that listing the inbox can't bring a deletion closer.
+   */
+  async repairCopies(reference: string, read: Records, copies: Copies): Promise<void> {
+    await this.guarded(this.recordsGuard(reference, read), this.copyStatements(reference, copies, null));
+  }
+
+  /** Runs `writes` in one batch, unless `guard` inserts a 0: then it throws and changes nothing (0002_vocabulary.sql). */
+  private async guarded(guard: D1PreparedStatement, writes: readonly D1PreparedStatement[]): Promise<void> {
+    await this.db.batch([guard, ...writes, this.db.prepare("DELETE FROM write_guard")]);
+  }
+
+  /** Holds while the Message is there and both its records are what was `read`. */
+  private recordsGuard(reference: string, read: Records): D1PreparedStatement {
+    return this.db
+      .prepare(`INSERT INTO write_guard (ok) SELECT EXISTS (SELECT 1 ${FROM_RECORDS} WHERE m.reference = ? AND t.record IS ? AND c.record IS ?)`)
+      .bind(reference, read.triage, read.correction);
+  }
+
+  /** A Message's change record. */
+  private changed(reference: string, tool: string, c: Change, by: By): D1PreparedStatement {
+    return this.db
+      .prepare("INSERT INTO changes (reference, tool, field, previous, next, minute, grant_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(reference, tool, c.field, c.previous, c.next, by.minute, by.grant);
+  }
+
+  /** Stores the Correction, its copies and what it changed, unless a record isn't what was `read` any more: then it throws. */
+  async setCorrection(reference: string, read: Records, correction: string, copies: Copies, changes: readonly Change[], by: By): Promise<void> {
+    await this.guarded(this.recordsGuard(reference, read), [
+      this.db.prepare("INSERT INTO corrections (reference, record) VALUES (?, ?) ON CONFLICT (reference) DO UPDATE SET record = excluded.record").bind(reference, correction),
+      ...this.copyStatements(reference, copies, by.minute),
+      ...changes.map((c) => this.changed(reference, TOOL_TRIAGE_SET, c, by)),
+    ]);
+  }
+
+  /**
+   * Sets a Message's state, unless it isn't `from` any more: then it throws.
+   * Leaving handled keeps handled_minute, so the Message is never due sooner
+   * than it was (D-448).
+   */
+  async setState(reference: string, from: string, to: State, by: By): Promise<void> {
+    const db = this.db;
+    await this.guarded(db.prepare("INSERT INTO write_guard (ok) SELECT EXISTS (SELECT 1 FROM messages WHERE reference = ? AND state = ?)").bind(reference, from), [
+      db.prepare("UPDATE messages SET state = ?1, handled_minute = CASE ?1 WHEN 'handled' THEN ?2 ELSE handled_minute END WHERE reference = ?3").bind(to, by.minute, reference),
+      this.changed(reference, TOOL_STATE_SET, { field: "state", previous: from, next: to }, by),
+    ]);
+  }
+
+  /** Whom `reference` names, by the Mark set through it and by its Message. */
+  async markTarget(reference: string): Promise<MarkTarget> {
+    const row = await this.db
+      .prepare("SELECT (SELECT subject FROM senders WHERE reference = ?1) AS subject, (SELECT stored FROM messages WHERE reference = ?1) AS stored")
+      .bind(reference)
+      .first<MarkTarget>();
+    return row ?? { subject: null, stored: null };
+  }
+
+  /** What antiphon-core's `standing` needs to know of a verified sender (ANT-0004's facts). */
+  async senderFacts(subject: string): Promise<SenderFacts> {
+    const row = await this.db
+      .prepare(
+        "SELECT (SELECT mark FROM senders WHERE subject = ?1) AS mark, " +
+          "EXISTS (SELECT 1 FROM messages WHERE sender_key = ?1 AND state = 'handled' AND priority <> 0) AS handled",
+      )
+      .bind(subject)
+      .first<{ mark: MarkName | null; handled: number }>();
+    return { mark: row?.mark ?? "none", handled: row?.handled === 1 };
+  }
+
+  /**
+   * Sets a sender's Mark through `reference`, or takes it back, and records
+   * the change. It throws unless the Mark is still `from` and `reference`
+   * still names this sender.
+   */
+  async setMark(subject: string, reference: string, from: MarkName, to: MarkName, by: By): Promise<void> {
+    const db = this.db;
+    const guard = db
+      .prepare(
+        "INSERT INTO write_guard (ok) SELECT COALESCE((SELECT mark FROM senders WHERE subject = ?1), 'none') = ?2 AND " +
+          "(EXISTS (SELECT 1 FROM messages WHERE reference = ?3 AND sender_key = ?1) OR EXISTS (SELECT 1 FROM senders WHERE reference = ?3 AND subject = ?1))",
+      )
+      .bind(subject, from, reference);
+    const set =
+      to === "none"
+        ? db.prepare("DELETE FROM senders WHERE subject = ?").bind(subject)
+        : db
+            .prepare(
+              "INSERT INTO senders (subject, mark, reference, marked_minute) VALUES (?, ?, ?, ?) " +
+                "ON CONFLICT (subject) DO UPDATE SET mark = excluded.mark, reference = excluded.reference, marked_minute = excluded.marked_minute",
+            )
+            .bind(subject, to, reference, by.minute);
+    await this.guarded(guard, [
+      set,
+      db.prepare("INSERT INTO mark_changes (sender_key, previous, next, minute, grant_id) VALUES (?, ?, ?, ?, ?)").bind(subject, from, to, by.minute, by.grant),
+    ]);
+  }
+
+  /**
+   * The most recent sends whose sender key is `senderKey` (at most
+   * MY_MESSAGES_LIMIT), newest first (by minute, then by the order they were
+   * stored): their Messages, each checked again by antiphon-core, and what
+   * was dropped while they were Blocked, whatever their Mark is now, so that
+   * the list never says there was a block (D-444).
+   */
   async messagesOf(senderKey: string): Promise<MineRow[]> {
     const { results } = await this.db
-      .prepare("SELECT reference, stored, state, arrived_minute FROM messages WHERE sender_key = ? ORDER BY arrived_minute DESC, rowid DESC LIMIT ?")
+      .prepare(
+        "SELECT reference, stored, state, arrived_minute FROM (" +
+          "SELECT reference, stored, state, arrived_minute, 0 AS dropped, rowid AS place FROM messages WHERE sender_key = ?1 " +
+          "UNION ALL SELECT reference, NULL, 'received', arrived_minute, 1, rowid FROM blocked_sends WHERE sender_key = ?1" +
+          ") ORDER BY arrived_minute DESC, dropped DESC, place DESC LIMIT ?2",
+      )
       .bind(senderKey, MY_MESSAGES_LIMIT)
       .all<MineRow>();
     return results;

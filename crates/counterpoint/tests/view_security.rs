@@ -477,7 +477,7 @@ mod view_security {
                 none.is_err() && other.is_err() && held.is_ok(),
                 "{visibility}"
             );
-            answers.push((none, other, held.map(|c| c.scopes().clone())));
+            answers.push((none, other, held));
             let m = with(visibility);
             assert!(visible_tools(std::slice::from_ref(&m), &scopes(&[])).is_empty());
             assert_eq!(
