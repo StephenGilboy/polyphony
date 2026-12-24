@@ -48,7 +48,7 @@ export const PROPOSAL_DESCRIPTION =
 export const IMPORT_DESCRIPTION =
   `Imports the Owner's own Lessons as open Proposals, each given as the JSON text of one Proposal. Each is checked and stored for review, never published. Give Themes from repertoire.themes that fit, otherwise suggest one of at most three words. If any is refused, none is stored: imported is empty and refused names each by its place in the call, with each problem's path, rule and fix. Safe to repeat: one whose exact content is already open is not stored again but listed in already_open, by its place in the call and its reference. For each one stored, answers the ids of up to three published Lessons: likely duplicates, and the closest others. ${WORDS_ONLY} ${NEW_THEMES} ${NEW_SOURCE} Owner only.`;
 export const APPROVE_DESCRIPTION =
-  "Asks the Owner, in the client's own form, to confirm the exact text of one open Proposal; it is published only if the Owner ticks it. Some clients cut the form short, so show the Owner repertoire.proposal's whole answer first. One Proposal at a time. Owner only.";
+  "Asks the Owner, in the client's own form, to confirm the exact text of one open Proposal; it is published only if the Owner ticks it. Some clients cut the form short, so show the Owner repertoire.proposal's whole answer first. One Proposal at a time. One skipped as use_known_label can't be edited: decline it and import it again with the known Source label. Owner only.";
 export const DECLINE_DESCRIPTION =
   "Closes one open Proposal with a reason: not_a_lesson, duplicate, not_shareable, wrong or not_now. Owner only.";
 export const WITHDRAW_DESCRIPTION =

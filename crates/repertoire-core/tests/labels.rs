@@ -433,6 +433,7 @@ fn the_widening_box_names_a_label_no_public_lesson_shows() {
     );
     let id = LessonId::from_random(3);
     let (title, description) = widen_box(&f);
+    assert!(f.names_source);
     assert_eq!(
         title,
         format!("Show {id} to public with Source \"Harbor map\"")
@@ -445,6 +446,7 @@ fn the_widening_box_names_a_label_no_public_lesson_shows() {
         widen_box(&seen),
         (&*format!("Show Lesson {id} to public"), None)
     );
+    assert!(!seen.names_source);
     assert!(!seen.message.contains("Check Source"));
 }
 

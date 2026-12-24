@@ -230,12 +230,15 @@ export async function widenTool(ctx: ToolContext, id: string, audience: string, 
   if (!checked.ok) return checked.ask ? askWiden(ctx, id, audience, await ctx.store.record(id, audiences)) : checked.out;
   if (checked.values[WIDEN_FIELD] !== true) return notWidenedAnswer(id, "not_ticked");
   // Re-read now: the core says again what the change is, and its hash of
-  // the bytes must be the one the form was made from.
+  // the bytes must be the one the form was made from. The public labels are
+  // read again too: one that no public Lesson shows any more must have been
+  // named in the form that was answered.
   const now = await ctx.store.record(id, audiences);
   if (now === undefined) return outcome(NO_LESSON, "not_found");
-  const change = audienceChange(ctx.config, now, audience, { themes: [], labels: [] }, ctx.environment);
+  const change = audienceChange(ctx.config, now, audience, await ctx.store.inPublic(), ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "widens" || change.value.form.record_sha256 !== refs.record_sha256) return LESSON_CHANGED;
+  if (change.value.form.names_source && refs.names_source !== true) return notWidenedAnswer(id, "source_unconfirmed");
   const widened = rewiden(now, audience, refs.hash, ctx.environment);
   if (!widened.ok) return curationFailure(widened.error);
   const row = indexRow(widened.value.stored_record, ctx.environment);
@@ -256,6 +259,6 @@ async function askWiden(ctx: ToolContext, id: string, audience: string, read: st
   if (change.value.change !== "widens") return LESSON_CHANGED;
   const f = change.value.form;
   const request = formRequest(f);
-  const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, form: request };
+  const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, names_source: f.names_source, form: request };
   return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs, config.value.approval_expiry_minutes);
 }

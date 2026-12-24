@@ -73,7 +73,7 @@ export type FormItem = {
  */
 export type RequestRefs =
   | { readonly kind: "approve"; readonly items: readonly FormItem[]; readonly form: FormRequest }
-  | { readonly kind: "widen"; readonly lesson: string; readonly audience: string; readonly record_sha256: string; readonly hash: string; readonly form: FormRequest };
+  | { readonly kind: "widen"; readonly lesson: string; readonly audience: string; readonly record_sha256: string; readonly hash: string; readonly names_source?: boolean; readonly form: FormRequest };
 
 function isString(v: unknown): v is string {
   return typeof v === "string";
@@ -115,7 +115,7 @@ export function storedRefs(text: string): RequestRefs | undefined {
   const r = v as Record<string, unknown>;
   if (!isForm(r.form)) return undefined;
   if (r.kind === "approve") return Array.isArray(r.items) && r.items.length > 0 && r.items.every(isItem) ? (v as RequestRefs) : undefined;
-  if (r.kind === "widen") return isString(r.lesson) && isString(r.audience) && isString(r.record_sha256) && isString(r.hash) ? (v as RequestRefs) : undefined;
+  if (r.kind === "widen") return isString(r.lesson) && isString(r.audience) && isString(r.record_sha256) && isString(r.hash) && (r.names_source === undefined || typeof r.names_source === "boolean") ? (v as RequestRefs) : undefined;
   return undefined;
 }
 
@@ -181,7 +181,15 @@ export function formClosedAnswer(how: "declined" | "cancelled"): ToolOutcome {
   return outcome(okAnswer({ published: [], skipped: [], note: `The form was ${how}. Nothing was written.` }), how);
 }
 
-/** audience_set's widening, answered without the box ticked (or declined): the Lesson is unchanged. */
-export function notWidenedAnswer(id: string, how: "not_ticked" | "declined" | "cancelled"): ToolOutcome {
-  return outcome(okAnswer({ id, changed: false, note: "Not widened. Nothing was written." }), how);
+/**
+ * audience_set's widening, answered without the box ticked (or declined), or
+ * with a form that didn't name a Source label no public Lesson shows any more
+ * (D-450): the Lesson is unchanged.
+ */
+export function notWidenedAnswer(id: string, how: "not_ticked" | "declined" | "cancelled" | "source_unconfirmed"): ToolOutcome {
+  const note =
+    how === "source_unconfirmed"
+      ? "Not widened: no public Lesson shows its Source label any more, and the form didn't name it. Nothing was written; ask again for a form that does."
+      : "Not widened. Nothing was written.";
+  return outcome(okAnswer({ id, changed: false, note }), how);
 }

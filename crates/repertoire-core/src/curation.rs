@@ -754,6 +754,10 @@ pub struct WidenForm {
     pub record_sha256: Sha256Digest,
     /// The hash [`rewiden`] takes back as `confirmed`.
     pub hash: Sha256Digest,
+    /// Whether the box names the Source label, because no public Lesson
+    /// shows it. The retry asks for the form again: when it says so now and
+    /// the form the Owner answered didn't, nothing is widened (D-450).
+    pub names_source: bool,
 }
 
 /// The form for widening `record` to `audience`, when
@@ -827,6 +831,7 @@ pub fn widen_form(
         lesson: record.id(),
         record_sha256: Sha256Digest::of(&record.to_bytes()),
         hash,
+        names_source: hidden_source,
     }))
 }
 

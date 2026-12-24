@@ -126,6 +126,56 @@ describe("a label on no public Lesson yet", () => {
     const later = await widen();
     expect(later.fields.widen).toEqual({ type: "boolean", title: `Show Lesson ${l.id} to public`, default: false });
   });
+
+  /** Asks to widen the Owner's Lesson, does `between`, then ticks the form made before it. */
+  async function widenAfter(between: (shown: string) => Promise<unknown>) {
+    const l = await lesson({ n: 1, audience: "owner", label: "Harbor map" });
+    const shown = await lesson({ n: 2, audience: "public", label: "Harbor map" });
+    const args = { id: l.id, audience: "public" };
+    const ticked = async (handle: string) =>
+      body(await curateWith(TOOL_AUDIENCE_SET, args, { meta: FORM_META, requestState: handle, inputResponses: JSON.stringify({ widen: { action: "accept", content: { widen: true } } }) }));
+    const f = await form(TOOL_AUDIENCE_SET, args, "widen");
+    await between(shown.id);
+    return { id: l.id, form: f, answer: await ticked(f.handle), again: () => form(TOOL_AUDIENCE_SET, args, "widen"), ticked };
+  }
+  const publicLabels = async () => (await store.inPublic()).labels;
+
+  it.each([
+    ["withdrawn", (shown: string) => curate(TOOL_WITHDRAW, { id: shown, reason: "privacy" })],
+    ["narrowed to the Owner", (shown: string) => curate(TOOL_AUDIENCE_SET, { id: shown, audience: "owner" })],
+  ])("security: given the only public Lesson with a label is %s while a widening form is open, then that form no longer widens, and the next one names the label", async (_, between) => {
+    const w = await widenAfter(between);
+    expect(w.form.fields.widen?.title).toBe(`Show Lesson ${w.id} to public`);
+    expect(w.answer).toEqual({
+      id: w.id,
+      changed: false,
+      note: "Not widened: no public Lesson shows its Source label any more, and the form didn't name it. Nothing was written; ask again for a form that does.",
+    });
+    expect(await publicLabels()).toEqual([]);
+    const next = await w.again();
+    expect(next.fields.widen?.title).toBe(`Show ${w.id} to public with Source "Harbor map"`);
+    expect(await w.ticked(next.handle)).toEqual({ id: w.id, audience: "public", changed: true });
+    expect(await publicLabels()).toEqual(["Harbor map"]);
+  });
+
+  it("security: given a widening form stored without saying that it named the label, then it doesn't count as named", async () => {
+    const l = await lesson({ n: 1, audience: "owner", label: "Harbor map" });
+    const args = { id: l.id, audience: "public" };
+    const f = await form(TOOL_AUDIENCE_SET, args, "widen");
+    await DB.prepare("UPDATE approval_requests SET refs = json_remove(refs, '$.names_source') WHERE handle = ?").bind(f.handle).run();
+    const r = await curateWith(TOOL_AUDIENCE_SET, args, { meta: FORM_META, requestState: f.handle, inputResponses: JSON.stringify({ widen: { action: "accept", content: { widen: true } } }) });
+    expect(body(r)).toMatchObject({ changed: false });
+    expect(await publicLabels()).toEqual([]);
+  });
+
+  it("given a label that became public while a form naming it was open, then the form still widens", async () => {
+    const l = await lesson({ n: 1, audience: "owner", label: "Harbor map" });
+    const args = { id: l.id, audience: "public" };
+    const f = await form(TOOL_AUDIENCE_SET, args, "widen");
+    await lesson({ n: 2, audience: "public", label: "Harbor map" });
+    const r = await curateWith(TOOL_AUDIENCE_SET, args, { meta: FORM_META, requestState: f.handle, inputResponses: JSON.stringify({ widen: { action: "accept", content: { widen: true } } }) });
+    expect(body(r)).toEqual({ id: l.id, audience: "public", changed: true });
+  });
 });
 
 describe("another spelling of a known label", () => {
