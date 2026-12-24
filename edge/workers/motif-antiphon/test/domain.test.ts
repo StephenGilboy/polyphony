@@ -4,6 +4,7 @@ import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../src/domain/args.ts";
 import { antiphonManifest } from "../src/domain/manifest.ts";
+import { isPublicTool } from "../src/domain/owner.ts";
 import { type Form, explainProblems } from "../src/domain/words.ts";
 
 describe("the Tool manifest is built in the domain from code", () => {
@@ -15,6 +16,9 @@ describe("the Tool manifest is built in the domain from code", () => {
       ["antiphon.intake", "antiphon:send"],
       ["antiphon.send", "antiphon:send"],
       ["antiphon.my_messages", "antiphon:send"],
+      ["antiphon.inbox", "antiphon:read_private"],
+      ["antiphon.message", "antiphon:read_private"],
+      ["antiphon.senders", "antiphon:read_private"],
       ["antiphon.vocabulary", "antiphon:read_private"],
       ["antiphon.vocabulary_set", "antiphon:write"],
     ]);
@@ -23,7 +27,7 @@ describe("the Tool manifest is built in the domain from code", () => {
 
   it("marks what only reads readOnly, what publishes destructive, and nothing openWorld (FU-882, D-446)", () => {
     const having = (hint: "readOnlyHint" | "destructiveHint") => m.tools.filter((t) => t.annotations?.[hint] === true).map((t) => t.name);
-    expect(having("readOnlyHint")).toEqual(["antiphon.intake", "antiphon.my_messages", "antiphon.vocabulary"]);
+    expect(having("readOnlyHint")).toEqual(["antiphon.intake", "antiphon.my_messages", "antiphon.inbox", "antiphon.message", "antiphon.senders", "antiphon.vocabulary"]);
     expect(having("destructiveHint")).toEqual(["antiphon.vocabulary_set"]);
     expect(m.tools.map((t) => t.annotations?.openWorldHint)).toEqual(m.tools.map(() => false));
   });
@@ -32,10 +36,10 @@ describe("the Tool manifest is built in the domain from code", () => {
     expect(m.tools.find((t) => t.name === "antiphon.vocabulary_set")?.description).toMatch(/Publishes .* at once.*Anyone can read .* nothing private/);
   });
 
-  it("gives no Tool an argument that names a Subject, a sender or a Message reference", () => {
+  it("gives no Tool an argument that names a Subject or a sender, and no public Tool one that names a Message reference", () => {
     for (const t of m.tools) {
       const props = Object.keys((t.input_schema as { properties: object }).properties);
-      expect(props.filter((p) => /subject|sender|reference|ref$/.test(p))).toEqual([]);
+      expect(props.filter((p) => /subject|sender/.test(p) || (isPublicTool(t.name) && /reference|ref$/.test(p)))).toEqual([]);
     }
     expect(m.tools[2]?.input_schema).toEqual({ type: "object", properties: {}, additionalProperties: false });
   });

@@ -1,8 +1,10 @@
 // The Owner's Tools' flows (ANT-0006). Reached only once the pipeline has
 // seen the Owner's Subject. Every rule is antiphon-core's.
 import { publicChanges } from "@polyphony/antiphon";
-import { type OwnerArgs, TOOL_VOCABULARY, TOOL_VOCABULARY_SET, isChanged, notFound, vocabularyAnswer, vocabularyChanged, vocabularyRefused, vocabularySet } from "../domain/owner.ts";
+import { type OwnerArgs, isChanged, notFound, vocabularyAnswer, vocabularyChanged, vocabularyRefused, vocabularySet } from "../domain/owner.ts";
+import { TOOL_VOCABULARY, TOOL_VOCABULARY_SET } from "../domain/names.ts";
 import { type ToolOutcome, internal } from "../domain/tools.ts";
+import { runReadTool } from "./reading.ts";
 import type { ToolContext } from "./tools.ts";
 
 export async function runOwnerTool(args: OwnerArgs, ctx: ToolContext): Promise<ToolOutcome> {
@@ -13,6 +15,8 @@ export async function runOwnerTool(args: OwnerArgs, ctx: ToolContext): Promise<T
     }
     case TOOL_VOCABULARY_SET:
       return setVocabulary(args.text, args.replaces, ctx);
+    default:
+      return runReadTool(args, ctx);
   }
 }
 
