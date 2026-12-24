@@ -32,7 +32,7 @@ paths:
   - development/runbooks/owner-sign-in.md
   - GLOSSARY.md
 depends_on: [FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010]
-decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-432, D-434, D-436]
+decisions: [D-44, D-81, D-86, D-87, D-88, D-120, D-121, D-381, D-384, D-386, D-426, D-429, D-432, D-434, D-436, D-450]
 blocked_by_oq: []
 acceptance:
   - "Given open Proposals and a signed-in Owner, when the page opens, then it says how many wait and which need care, and Start reading opens the first"
@@ -41,6 +41,7 @@ acceptance:
   - "Given a flagged Proposal, then the warning shows above the text and the tick sits beside the buttons"
   - "Given a likely duplicate, then both texts show side by side, one above the other on a phone"
   - "Given a new Theme, then the page says it is new, that it joins the list only on publishing, and which existing Themes are close"
+  - "Given a Source label that is new, or on no public Lesson yet, then the page shows the label's own box beside the publish buttons, off at the start, with the rule that it is never a private repository's real name, and the last list shows that it was ticked (D-450)"
   - "Given kept choices, when the Owner confirms, then the page lists each one with a way to change it, and takes one Owner code"
   - "Given a choice kept in another tab after the last screen opened, when the Owner confirms, then the list is shown again with it, before any code is asked for"
   - "Given the choices were carried out, then the page says how many were published and turned down, and names each that changed and is still open"
