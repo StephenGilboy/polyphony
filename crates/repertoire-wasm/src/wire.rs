@@ -276,6 +276,12 @@ pub(crate) fn labels(text: &str) -> Result<(Vec<SourceLabel>, Vec<SourceLabel>),
     ))
 }
 
+/// A JSON array of the Source labels in use, read and checked.
+pub(crate) fn used_labels(text: &str, argument: &str) -> Result<Vec<SourceLabel>, BindingError> {
+    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
+    stored_labels(&list, argument)
+}
+
 /// A [`ConfirmedWire`] read, its hash checked: `(hash, security, source)`.
 pub(crate) fn confirmed(text: &str) -> Result<(Sha256Digest, bool, bool), BindingError> {
     let wire: ConfirmedWire = wire_object(text, "confirmed")?;

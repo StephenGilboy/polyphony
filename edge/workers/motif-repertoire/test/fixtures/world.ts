@@ -170,7 +170,7 @@ export function proposal(n: number, title: string): string {
     supersedes: [],
     review_note: "Worth a look.",
   });
-  return ok(propose(TEST_CONFIG, text, [], context(n))).stored;
+  return ok(propose(TEST_CONFIG, text, [], [], context(n))).stored;
 }
 
 /** TEST_CONFIG with `label` among its Source labels: how a stored text gets a label the Worker's config doesn't name. */
@@ -183,7 +183,7 @@ export function configNaming(label: string): string {
 export async function openWithLabels(...labels: readonly string[]): Promise<string[]> {
   const rows = labels.map((label, i) => {
     const text = JSON.stringify({ ...(JSON.parse(importText({ title: `Lesson number ${i}` })) as object), source_label: label });
-    const made = ok(propose(configNaming(label), text, [], context(0xabc0 + i)));
+    const made = ok(propose(configNaming(label), text, [], [], context(0xabc0 + i)));
     return { reference: made.reference, stored: made.stored, securityChange: false, duplicates: [], day: TODAY };
   });
   const written = await store.importProposals(rows, 200, { subject: TEST_OWNER, grant: "g-owner", request: "req-open" });
@@ -211,7 +211,7 @@ export async function lesson(spec: LessonSpec): Promise<{ id: string; record: st
     review_note: "Worth a look.",
   });
   const config = configNaming(spec.label ?? "Example project");
-  const proposed = ok(propose(config, proposal, linked, context(spec.n)));
+  const proposed = ok(propose(config, proposal, linked, [], context(spec.n)));
   const approved = ok(approval(config, proposed.stored, spec.audience, linked, NO_LABELS, ENVIRONMENT));
   const published = ok(publish(config, proposed.stored, spec.audience, { hash: approved.hash, security: approved.security_change, source: false }, linked, NO_LABELS, context(spec.n)));
   await put(published.stored_record);

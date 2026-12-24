@@ -341,7 +341,7 @@ fn each_rule_shows_the_same_name_it_serialises_to() {
         Rule::InvalidId,
         Rule::NotASlug,
         Rule::NotAHost,
-        Rule::NotInVocabulary,
+        Rule::LabelShape,
         Rule::DuplicateEntry,
         Rule::SyntheticInDeployed,
         Rule::InvalidAudience,

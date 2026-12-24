@@ -27,7 +27,7 @@ export function seedRecords(repertoire, config, samples) {
     const links = sample.supersedes ?? [];
     const linked = links.map((l) => made[l.lesson].record);
     const text = JSON.stringify({ ...sample.proposal, supersedes: links.map((l) => ({ id: made[l.lesson].id, kind: l.kind })) });
-    const proposed = ok("propose", n, repertoire.propose(config, text, linked, context));
+    const proposed = ok("propose", n, repertoire.propose(config, text, linked, NO_LABELS.used, context));
     const shown = ok("approval", n, repertoire.approval(config, proposed.stored, sample.audience, linked, NO_LABELS, ENVIRONMENT));
     // No sample touches a security control, and each Source label is the config's, so neither tick is ever given.
     const published = ok("publish", n, repertoire.publish(config, proposed.stored, sample.audience, { hash: shown.hash, security: false, source: false }, linked, NO_LABELS, context));
