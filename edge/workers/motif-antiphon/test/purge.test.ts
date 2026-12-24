@@ -219,6 +219,22 @@ describe("security: the purge deletes nothing early", () => {
     expect(await left()).toEqual([wrong]);
   });
 
+  it("a fault inside antiphon-core while a row's records are read fails the step, and the Message is kept", async () => {
+    const wrong = await dated({ arrived: ago(100) }, { suggestion: { priority: "high" } });
+    await run("UPDATE messages SET priority = 0, spam_minute = ? WHERE reference = ?", ago(40), wrong);
+    vi.resetModules();
+    vi.doMock("@polyphony/antiphon", async (original) => ({ ...(await original<object>()), inEffect: () => ({ ok: false, error: { type: "Internal" } }) }));
+    try {
+      const faulty = await import("../src/shell/purge.ts");
+      const [line] = await logsOf(() => faulty.purge(envWith(), later(0)));
+      expect(JSON.parse(line ?? "")).toMatchObject({ outcome: "retention_failed", reason: "spam", count: 0 });
+    } finally {
+      vi.doUnmock("@polyphony/antiphon");
+      vi.resetModules();
+    }
+    expect(await left()).toEqual([wrong]);
+  });
+
   it("one the Owner takes out of Spam while the purge runs is kept", async () => {
     const reference = await dated({ arrived: ago(100), spam: ago(31) });
     const db = DB as unknown as { prepare(sql: string): unknown; batch(s: unknown[]): unknown };
