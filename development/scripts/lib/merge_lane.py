@@ -73,6 +73,15 @@ OWNER_PATHS = (
     "development/scripts/lib/stack_check.py",
     "development/scripts/changed-scope.py",
     "development/scripts/build-merge-message.py",
+    # FU-809: what else decides what is checked, and the rules agents work by.
+    "development/scripts/lockdown/*",  # runs on the Owner's machine with his Cloudflare login
+    "development/scripts/affected.py",  # which checks a change gets
+    "development/scripts/numbers.sh",  # the number claims check the merge script runs
+    "development/scripts/lib/number_ledger.py",  # the number claims check the merge script runs
+    "AGENTS.md",  # the rules every agent works, reviews and merges by
+    "development/implementer-brief.md",  # the rules every agent works, reviews and merges by
+    "development/review/risk-paths.toml",  # the review map's own rules: loosening them hides risk on every later PR
+    "development/review/*",  # the review checklists
 )
 
 MERGE, WAIT, DRAFT, NEEDS_OWNER = "merge", "wait", "draft", "owner"
