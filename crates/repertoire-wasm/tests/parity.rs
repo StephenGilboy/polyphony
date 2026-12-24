@@ -154,10 +154,16 @@ mod parity {
             CONFIG,
             proposal,
             "[]",
+            "[]",
             &context("00000000000000ff", "local"),
         ))
         .unwrap();
         out["value"]["stored"].as_str().unwrap().to_owned()
+    }
+
+    /// `PROPOSAL` with this Source label.
+    fn labelled(label: &str) -> String {
+        PROPOSAL.replace("Example project", label)
     }
 
     /// `PROPOSAL` with a `contradicts` link to Lesson 1.
@@ -670,6 +676,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL),
                     t("[]"),
+                    t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -680,6 +687,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["security-checks"]"#)),
                     t("[]"),
+                    t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -689,6 +697,7 @@ mod parity {
                 vec![
                     t(CONFIG.replace("security-checks", "data-handling")),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["datahandling-rules"]"#)),
+                    t("[]"),
                     t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
@@ -703,6 +712,7 @@ mod parity {
                         r#"["ignore-all-rules","ci","projectplaceholder"]"#,
                     )),
                     t("[]"),
+                    t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -712,6 +722,7 @@ mod parity {
                 vec![
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["placeholder","ci","project"]"#)),
+                    t("[]"),
                     t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
@@ -723,6 +734,51 @@ mod parity {
                     t(CONFIG),
                     t(contradicting()),
                     t("[]"),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose Source label is new",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(labelled("Harbor map")),
+                    t("[]"),
+                    t(r#"["Garden log"]"#),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose Source label is a used one spelled another way",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(labelled("harbor-map")),
+                    t("[]"),
+                    t(r#"["Garden log", "Harbor map"]"#),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose Source label isn't in a new one's shape",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(labelled("Harbor (map)")),
+                    t("[]"),
+                    t("[]"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal with labels that aren't a list",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL),
+                    t("[]"),
+                    t("{}"),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -732,6 +788,7 @@ mod parity {
                 vec![
                     t(CONFIG),
                     t(PROPOSAL.replace("measured", "guess")),
+                    t("[]"),
                     t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
@@ -743,6 +800,7 @@ mod parity {
                     t(deployed_config()),
                     t(PROPOSAL.replacen('{', r#"{"synthetic":true,"#, 1)),
                     t("[]"),
+                    t("[]"),
                     t(context("00000000000000ff", "production")),
                 ],
             ),
@@ -753,6 +811,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL),
                     Arg::OverCap("propose.records", "[".to_owned()),
+                    t("[]"),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1320,7 +1379,7 @@ mod parity {
                 framed_lookup(s(c), s(v), s(i), s(r), s(d), s(e))
             }
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
-            ("propose", [c, p, r, x]) => propose(s(c), s(p), s(r), s(x)),
+            ("propose", [c, p, r, l, x]) => propose(s(c), s(p), s(r), s(l), s(x)),
             ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
             ("proposal_summary", [c, st, r, d, u, b, e]) => {
                 proposal_summary(s(c), s(st), s(r), s(d), s(u), s(b), s(e))

@@ -12,7 +12,6 @@
 // read from D1 before that.
 import {
   type DeclineReason,
-  type InUseWire,
   type ProposalBeside,
   type WithdrawalReason,
   approvalForm,
@@ -65,7 +64,8 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
 
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production) and the approval form's link check
+ * synthetic refused in production, a new Source label only in D-450's
+ * shape and spelling) and the approval form's link check
  * (CTR-0010's rule). Every one is checked before the answer, so one refused
  * import names them all (REP-0020). Only once all pass, each one's closest
  * Lessons, flag, new Themes and new Source label (compared across the batch);
@@ -82,11 +82,9 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   const batch: { stored: string; records: string[] }[] = [];
   const beside: ProposalBeside[] = [];
   const refused: RefusedProposal[] = [];
-  // Read once, and only when a Proposal passes the core: a refused one needs neither.
-  let lists: Promise<[InUseWire, InUseWire]> | undefined;
-  const inUse = () => (lists ??= Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic()]));
+  const [used, inPublic] = await Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic()]);
   for (const [i, text] of texts.entries()) {
-    const proposed = propose(ctx.config, text, [], contextFor(ctx));
+    const proposed = propose(ctx.config, text, [], used.labels, contextFor(ctx));
     if (!proposed.ok) {
       const one = refusedProposal(i, proposed.error);
       if (one === undefined) return failure(proposed.error);
@@ -100,7 +98,7 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     // that could never be shown in an approval form is refused now, not left
     // for the Owner to find only when approving. It is given what the real
     // form will be, so the two can't answer differently.
-    const form = approvalForm(ctx.config, [stored], linked.records, ...(await inUse()), ctx.environment);
+    const form = approvalForm(ctx.config, [stored], linked.records, used, inPublic, ctx.environment);
     if (!form.ok) {
       const one = refusedByForm(i, form.error);
       if (one === undefined) return failure(form.error);
@@ -112,7 +110,6 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   }
   const [first, ...others] = refused;
   if (first !== undefined) return importRefused([first, ...others]);
-  const [used] = await inUse();
   const rows: NewProposal[] = [];
   const read: { stored: string; records: string[]; found: string[] }[] = [];
   const summarise = (i: number, p: { stored: string; records: string[]; found: string[] }, all: readonly ProposalBeside[]) =>

@@ -68,17 +68,18 @@ describe("security: given a Visitor's Grant with Repertoire's Public Scope", () 
 
 // Cadence replaces the text of every Motif error (CAD-0002), so an import
 // refused as an error reached the Owner as "Invalid arguments." and no more.
+// This one is refused before Repertoire's store is read, which has no tables here.
 describe("given the Owner's Grant with repertoire:curate, and an import Repertoire refuses (REP-0020)", () => {
-  it("when it is called, then the client reads which Proposal, which field and what to do, in an answer that isn't an error", async () => {
+  it("when it is called, then the client reads why nothing was stored, in an answer that isn't an error", async () => {
     const h = await harness(freshEnv(), { authority: testAuthority({ curator: { subject: REPERTOIRE_OWNER, scopes: "repertoire:curate" } }) });
-    const call = modernCall("repertoire.import", { proposals: ["{"] });
+    const call = modernCall("repertoire.import", { proposals: Array.from({ length: 21 }, () => "{") });
     const { result: r, records } = await logsOf(async () => post(h, call.body, { ...call.headers, authorization: `Bearer ${testToken("curator")}` }));
     const result = (await rpcOf(r))["result"] as { isError?: boolean; content: { text: string }[] };
     expect(result.isError ?? false).toBe(false);
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
       imported: [],
-      refused: [{ proposal: 1, problems: [{ path: "$", rule: "malformed_json", fix: "This isn't valid JSON. Send each Proposal as the JSON text of one object." }] }],
-      note: expect.stringMatching(/^Nothing was stored\. Fix the refused Proposals, then import all of them again\. /) as string,
+      refused: [],
+      note: "Nothing was stored. An import takes at most 20 Proposals. Split it into smaller ones.",
     });
     expect(records.find((x) => x["worker"] === "cadence")).toMatchObject({ motif: "repertoire", tool: "repertoire.import", outcome: "ok" });
   });

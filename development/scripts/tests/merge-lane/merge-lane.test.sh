@@ -175,6 +175,44 @@ scenario_an_owner_path_is_never_merged_whatever_its_labels() {
     log_has 'POST repos/octo/demo/issues/9/labels'
 }
 
+scenario_a_file_main_moved_to_an_owner_path_goes_to_the_owner() {
+    new_world
+    seq 30 >src/moved.txt
+    g add -A && g commit -q -m "a file" && g push -q origin main 2>/dev/null
+    add_pr 4 2026-12-10T11:00:00Z main false merge-ready src/four.txt
+    add_pr 5 2026-12-10T12:00:00Z main false merge-ready src/five.txt
+    g checkout -q pr4
+    seq 30 | sed 's/^9$/nine/' >src/moved.txt
+    g commit -q -am "feat(TST-0004): edit it"
+    g push -q origin HEAD:refs/pull/4/head 2>/dev/null
+    g checkout -q main
+    mkdir -p requirements
+    g mv src/moved.txt requirements/moved.txt
+    g commit -q -m "main moves it" && g push -q origin main 2>/dev/null
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "5 " ]] || fail "expected only #5 merged, got: $(merged_list)"
+    grep -q 'needs owner #4' <<<"$OUT" || { show "$OUT"; fail "#4 should need the owner: its edit lands in requirements/"; }
+    log_has 'requirements/moved\.txt'
+}
+
+scenario_a_check_for_owner_paths_that_fails_stops_the_lane() {
+    new_world
+    add_pr 4 2026-12-10T11:00:00Z main false merge-ready src/four.txt
+    mv scripts/lib/merge_lane.py scripts/lib/real_lane.py
+    cat >scripts/lib/merge_lane.py <<'BROKEN'
+import os, runpy, sys
+if sys.argv[1] == "owner-paths":
+    sys.exit(3)
+sys.argv[0] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "real_lane.py")
+runpy.run_path(sys.argv[0], run_name="__main__")
+BROKEN
+    lane
+    expect_rc 1
+    [[ -z "$(merged_list)" ]] || fail "merged without knowing whose paths it changes: $(merged_list)"
+    grep -q 'cannot tell whose paths PR #4' <<<"$OUT" || { show "$OUT"; fail "the lane should say why it stopped"; }
+}
+
 scenario_a_pr_stacked_on_an_owner_path_waits_instead_of_going_to_the_owner() {
     new_world
     add_pr 5 2026-12-10T11:00:00Z main false "" requirements/decisions.md

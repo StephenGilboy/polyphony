@@ -101,6 +101,24 @@ scenario_security_a_line_added_while_catching_up_is_refused() {
     expect_refused 'stacked PR: the head is not main plus exactly the reviewed change; files that differ: src/c.txt'
 }
 
+scenario_a_catch_up_that_git_would_not_merge_alone_is_no_new_code() {
+    # Both PRs change src/b.txt, so git can't merge the squash by itself:
+    # `-s ours` keeps the reviewed file, and the whole content is compared.
+    chain samefile
+    g reset -q --hard HEAD~1
+    put src/b.txt "b, and what PR 2 adds"
+    commit_all "feat(TST-0001): more of b (PR 2)"
+    notes_with "### Round 1 (PR 1): APPROVE (mid tier, $REVIEW_DAY, base ${MAIN0:0:7})" \
+        "### Round 1 (PR 2): APPROVE (mid tier, $REVIEW_DAY, base ${BH:0:7})"
+    commit_all "docs(TST-0001): PR 2 review"
+    squash_base
+    catch_up
+    ! g merge-tree --write-tree HEAD^ "$S" >/dev/null 2>&1 || fail "git merges the squash by itself here"
+    publish7
+    run_merge --dry-run 7
+    expect_rc 0
+}
+
 scenario_security_an_unmerged_middle_pr_cannot_ride_in_linearly() {
     # main <- 5 <- 6 (never merged) <- 7: 7 was reviewed against 6's head.
     chain middle
@@ -277,6 +295,7 @@ scenario_a_stacked_pr_not_caught_up_past_the_squash_is_refused() {
 
 scenarios=(
     scenario_security_a_line_added_while_catching_up_is_refused
+    scenario_a_catch_up_that_git_would_not_merge_alone_is_no_new_code
     scenario_security_an_unmerged_middle_pr_cannot_ride_in_linearly
     scenario_security_an_unmerged_middle_pr_cannot_ride_in_by_merges
     scenario_security_a_base_head_github_never_recorded_is_refused

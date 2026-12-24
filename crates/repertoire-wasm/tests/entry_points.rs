@@ -95,7 +95,7 @@ mod acceptance {
     fn given_an_invalid_config_when_checked_then_the_cores_problems_come_back_naming_the_argument()
     {
         let mut v = parse(CONFIG);
-        v["source_labels"] = json!([]);
+        v["source_labels"] = json!(["# not a label"]);
         v["shelf_expiry_days"] = json!(-1);
         let bad = v.to_string();
         let problems = core_problems(&bad);
@@ -479,10 +479,11 @@ mod security {
                 add_sketch(CONFIG, SKETCH, &s),
                 sketches(&s, "local"),
                 sketches("[]", &s),
-                propose(&s, "{}", "[]", CONTEXT),
-                propose(CONFIG, &s, "[]", CONTEXT),
-                propose(CONFIG, "{}", &s, CONTEXT),
-                propose(CONFIG, "{}", "[]", &s),
+                propose(&s, "{}", "[]", "[]", CONTEXT),
+                propose(CONFIG, &s, "[]", "[]", CONTEXT),
+                propose(CONFIG, "{}", &s, "[]", CONTEXT),
+                propose(CONFIG, "{}", "[]", &s, CONTEXT),
+                propose(CONFIG, "{}", "[]", "[]", &s),
                 my_proposal(&s, "local"),
                 my_proposal("{}", &s),
                 proposal_summary(&s, "{}", "[]", "[]", IN_USE, "[]", "local"),

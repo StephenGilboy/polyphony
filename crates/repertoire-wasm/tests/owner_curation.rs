@@ -96,7 +96,13 @@ mod owner_curation {
             "today": "2026-12-21",
             "environment": env,
         });
-        value(&propose(&config, &p.to_string(), "[]", &ctx.to_string()))["stored"]
+        value(&propose(
+            &config,
+            &p.to_string(),
+            "[]",
+            "[]",
+            &ctx.to_string(),
+        ))["stored"]
             .as_str()
             .unwrap()
             .to_owned()

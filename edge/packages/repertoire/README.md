@@ -35,7 +35,7 @@ The Tools are REP-0003, REP-0004 and REP-0005's; their stories own the rows and 
 3. On each read and on the purge, `sketchExpired(lastRead, today, config, environment)` decides whether a Sketch has gone (D-348); delete it when it answers `true`.
 
 **Proposing** (`repertoire.propose`, `repertoire.my_proposals`, REP-0004; `repertoire.import`, REP-0005):
-1. `propose(config, proposal, records, context)` with the agent's Proposal unchanged and the stored Records of the Lessons it links to. Store `stored` exactly as answered under `reference`, with `security_change` as a column for filtering only.
+1. `propose(config, proposal, records, labels, context)` with the agent's Proposal unchanged, the stored Records of the Lessons it links to and `labels`, the Source labels on published Lessons the caller may see. A label that is one of them or the config's, spelled another way, is `UseKnownLabel` with the known spelling (D-450). Store `stored` exactly as answered under `reference`, with `security_change` as a column for filtering only.
 2. `myProposal(stored, environment)` for each row in the caller's own list: only rows made through the calling Grant.
 
 **Curation** (`repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.decline`, `repertoire.audience_set`, `repertoire.withdraw`, REP-0005):

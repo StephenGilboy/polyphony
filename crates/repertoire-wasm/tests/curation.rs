@@ -119,6 +119,7 @@ mod support {
             CONFIG,
             &p.to_string(),
             "[]",
+            "[]",
             &context(random, "local").to_string(),
         );
         value(&out)["stored"].as_str().unwrap().to_owned()
@@ -343,6 +344,7 @@ mod behaviour {
                 CONFIG,
                 &p.to_string(),
                 &records,
+                "[]",
                 &context(RANDOM, "local").to_string(),
             ));
             assert_eq!(proposed_out["security_change"], true, "{p}");
@@ -492,6 +494,7 @@ mod security {
         let out = repertoire_wasm::propose(
             &deployed_config(),
             &proposal().to_string(),
+            "[]",
             "[]",
             &ctx("production"),
         );

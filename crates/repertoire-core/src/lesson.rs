@@ -28,10 +28,10 @@ use crate::limits::{
     MAX_EVIDENCE, MAX_NEW_THEME_WORDS, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SUPERSEDES,
     MAX_THEMES, MIN_THEMES,
 };
-use crate::shareable::{shareable_link, shareable_net};
+use crate::shareable::{Terms, shareable_link, shareable_text};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
-use crate::theme_nets::theme_nets;
+use crate::theme_nets::name_nets;
 use crate::url::HttpsUrl;
 
 /// What the nets need beyond the config: the Tool names Cadence serves
@@ -573,7 +573,9 @@ const KNOWN: &[&str] = &[
 /// The Audience defaults to `owner` (D-352). The injection net runs over
 /// every text field and over them joined; the shareable net runs over every
 /// text field and every Evidence link (D-347). A Theme the config doesn't
-/// name has at most three words and goes through both nets too (D-401).
+/// name has at most three words and goes through both nets too (D-401), as a
+/// Source label it doesn't name does (D-450); [`crate::new_label_fits`] has
+/// that label's other rules.
 /// Every problem comes back with its path and rule.
 pub fn check_proposal(
     bytes: &[u8],
@@ -586,7 +588,14 @@ pub fn check_proposal(
     if let Some(x) = &proposal {
         injection(&mut p, x, nets);
         shareable(&mut p, x, config);
-        theme_nets(&mut p, &x.text.themes, x.text.title.as_str(), config, nets);
+        name_nets(
+            &mut p,
+            &x.text.themes,
+            Some(&x.text.source_label),
+            x.text.title.as_str(),
+            config,
+            nets,
+        );
     }
     match proposal {
         Some(x) if p.is_empty() => Ok(x),
@@ -819,8 +828,9 @@ fn injection(p: &mut Problems, x: &Proposal, nets: &NetInput<'_>) {
 /// Owner's private terms.
 fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
     let terms: Vec<&str> = config.private_terms().iter().map(|t| t.as_str()).collect();
+    let folded = Terms::new(&terms);
     for (path, text) in texts(x) {
-        if let Err(rule) = shareable_net(text, &terms) {
+        if let Err(rule) = shareable_text(text, &folded) {
             p.push(RepertoireError::new(path, rule));
         }
     }
@@ -837,9 +847,10 @@ fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
 }
 
 /// Reads the fields of an [`ApprovedText`] from `o`, an object at `at`.
-/// With a config, the Source label and Evidence hosts must be in it and a
-/// Theme it doesn't name is held to a new one's shape; without one (a stored
-/// value) only their spelling is checked. A
+/// With a config, the Evidence hosts must be in it and a Theme it doesn't name
+/// is held to a new one's shape; without one (a stored value) only their
+/// spelling is checked. A Source label's shape is [`crate::new_label_fits`]'s,
+/// which knows the labels in use. A
 /// missing Supersede list is empty and a missing Audience is `owner`
 /// (D-352); the stored shape requires both, so the defaults only reach a
 /// Proposal.
@@ -882,16 +893,9 @@ pub(crate) fn approved_text(
     let evidence = o
         .get("evidence")
         .and_then(|v| evidence(p, v, &f("evidence"), vocab));
-    let source_label = o.get("source_label").and_then(|v| {
-        let path = f("source_label");
-        let label = parsed(p, v, &path, SourceLabel::check)?;
-        if vocab.is_none_or(|c| c.source_labels().contains(&label)) {
-            Some(label)
-        } else {
-            p.push(RepertoireError::new(path, Rule::NotInVocabulary));
-            None
-        }
-    });
+    let source_label = o
+        .get("source_label")
+        .and_then(|v| parsed(p, v, &f("source_label"), SourceLabel::check));
     let happened = text(p, o.get("happened"), &f("happened"), Month::parse);
     let supersedes = match o.get("supersedes") {
         None => Some(Vec::new()),

@@ -94,7 +94,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged | yes |
 | unplaced | FER-0011 Spike - passkeys (WebAuthn) as an Owner factor, for Touch ID and password managers | CAD-0005, FER-0007 and FER-0008 merged | no |
 | unplaced | FER-0012 The Owner re-enrols the authenticator in Fermata after recovering with a backup code | CAD-0005, FER-0007, FER-0008 and FER-0009 merged | yes |
-| unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | no |
+| unplaced | FER-0014 Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access | FER-0004, FER-0007 and CAD-0002 merged | yes |
 | unplaced | FER-0017 On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for | FER-0004, FER-0007 and FER-0014 merged | no |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged | yes |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged | yes |
@@ -137,6 +137,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0011 The home page and /pages/ from Fugue Pages, and the site copy leaves the deploy config | OVT-0010, FUG-0014 and FUG-0011 merged | no |
 | unplaced | OVT-0012 The status page - every Motif the viewer can see, from cadence.motifs | OVT-0010, CAD-0011 and CAD-0008 merged | no |
 | unplaced | OVT-0013 The Owner's own view on the web - a Fermata browser session that pages render for | OVT-0012, FER-0007 and FER-0009 merged | no |
+| unplaced | OVT-0014 The chat's attack and fair-question evals, scored by the worst of several tries | OVT-0005 and OVT-0006 merged | no |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged | yes |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged | yes |
 | unplaced | PLAT-0024 Each trust boundary names the tests and config that prove its guards | PLAT-0003, PLAT-0022 and PLAT-0023 merged | no |
@@ -145,7 +146,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged | yes |
 | unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0007, FER-0007 and REP-0014 merged | no |
 | unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0003, CTR-0005 and CTR-0010 merged | yes |
-| unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003, REP-0007, REP-0014 and OVT-0014 (not yet written) merged | no |
+| unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003, REP-0007, REP-0014 and OVT-0014 merged | no |
 | unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks | REP-0005, CAD-0012, FUG-0011, CAD-0005 and OPS-0003 merged | yes |
 | unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 merged | no |
 | unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007, REP-0008 and REP-0004 merged | no |
@@ -163,7 +164,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged | yes |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged | no |
 | unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged | yes |
-| planned | CAD-0014, CTR-0006, OVT-0014 | story not yet written | no |
+| planned | CAD-0014, CTR-0006 | story not yet written | no |
 
 <!-- backlog-lint:end -->
 

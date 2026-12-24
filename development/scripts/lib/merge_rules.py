@@ -16,7 +16,7 @@ answers may be concatenated), owner (the repository owner's login), changed
 commit, oldest first (main-notes.md and main-tip-notes.md: the PR notes on
 main at the merge base and at its tip, when it has them; main-tip-plan.md:
 the plan at its tip): sha, files (NUL-separated; for a merge of main, only
-the paths it adds itself, `git diff-tree --cc`), merge (an empty file, only for
+the paths where it differs from git's own merge of its parents), merge (an empty file, only for
 a merge commit), plan, story and notes (the
 files as of that commit, absent when the commit has none).
 
@@ -33,6 +33,7 @@ import importlib.util
 import json
 import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,6 +87,7 @@ FIX_ALLOWED = (
 # environment rules, the live checks): merge_reach.py finds them, and its
 # check fails while any of them is open to a fix PR.
 FIX_ALLOWED_EXCEPT = (
+    "*/.gitattributes",  # says how git checks files out and merges them
     "edge/packages/*testkit/*",
     "edge/packages/tonic/src/domain/fold.ts",
     "edge/packages/tonic/src/domain/frame.ts",
@@ -149,19 +151,25 @@ class Commit:
     story: str | None
     notes: str | None = None
     merge: bool = False
+    # A stacked PR's merge: every path that differs from git's own merge,
+    # where `files` holds only those that differ from every parent.
+    differs: tuple[str, ...] = ()
+    # The same files on main, at the newest commit of main this one holds.
+    main_notes: str | None = None
+    main_plan: str | None = None
 
 
 # ------------------------------------------------------------------ sections
 
 
 def section(text: str, heading: str) -> str:
-    """The body under `## heading` up to the next `## ` heading ('' if none)."""
+    """The body under `## heading` up to the next `## ` heading ('' if none).
+    A heading used twice gives both bodies in order: a review round under the
+    second one counts like any other (FU-946)."""
     out: list[str] = []
     inside = False
     for line in text.split("\n"):
         if line.startswith("## "):
-            if inside:
-                break
             inside = line[3:].strip() == heading
             continue
         if inside:
@@ -477,6 +485,78 @@ def _missing(before: str | None, now: str | None, section_of: Callable[[str], st
     return [v for v in _verdicts(before, section_of) if (verdict_key(v), v.word) not in held]
 
 
+# A CHANGES or ESCALATE round as a reader sees it: a heading that names a round
+# and the verdict in either order, or a line that opens with the round, up to
+# three words before it ("Code review round 2"), and gives the verdict right
+# after it or after a colon, whatever marks stand before.
+ROUND_AS_READ = re.compile(
+    r"^\s*#+\s(?=.*\b(?i:round)\b).*\b(?:CHANGES|ESCALATE)\b"
+    r"|^\W*Round\s+\d+\s*(?:\([^)]*\))?\W*(?:CHANGES|ESCALATE)\b"
+    r"|^\W*(?:[\w']+\s+){0,3}(?i:round)\b[^.;]*:[\s*_`]*(?:CHANGES|ESCALATE)\b"
+)
+
+
+def _stray_rounds(text: str | None, section_of: Callable[[str], str]) -> list[str]:
+    """Lines that read as a CHANGES or ESCALATE round and that parse_verdict
+    doesn't see: outside the review section, or in another form."""
+    seen = [line.strip() for line in section_of(text or "").split("\n") if VERDICT_LINE.match(line)]
+    return [line.strip() for line in (text or "").split("\n") if ROUND_AS_READ.match(line) and line.strip() not in seen]
+
+
+def _arrived(main: list[Counter], text: list[Counter], j: int, k: tuple) -> int:
+    """How many rounds named `k` commit j took from main (or lost with it): the
+    change both main's notes and the branch's show. A round of the branch that
+    landed is on main and in the text already, so it doesn't count."""
+    m, t = main[j][k] - main[j - 1][k], text[j][k] - text[j - 1][k]
+    return min(m, t) if m > 0 and t > 0 else max(m, t) if m < 0 and t < 0 else 0
+
+
+def _edited_approves(
+    commits: list[Commit], text_of: Callable[[Commit], str | None], main_of: Callable[[Commit], str | None], section_of: Callable[[str], str], paperwork: set[str]
+) -> list[Verdict]:
+    """The branch's APPROVE rounds whose round or label is gone at the head,
+    where the change hides code from the next approval: code came while the
+    round stood or in the commit that added it, or came after it was taken out
+    with nothing in its place. Written under a new round or label, an old
+    APPROVE would date from the edit (FU-946). One turned into a CHANGES in
+    place keeps its key. A merge counts as code when it isn't the one git
+    makes, also in a stacked PR. Rounds main holds aren't the branch's to
+    keep, and one that reads like the branch's doesn't stand in for it: the
+    branch's is there while the text holds more of that name than came from
+    main."""
+
+    def counts(of: Callable[[Commit], str | None], approves: bool = False) -> list[Counter]:
+        return [Counter(verdict_key(v) for v in _verdicts(of(c), section_of) if not approves or v.word == "APPROVE") for c in commits]
+
+    text, main = counts(text_of), counts(main_of)
+    held, main_held = counts(text_of, True), counts(main_of, True)
+    code = [not all(f in paperwork for f in c.files + c.differs) for c in commits]
+    out: dict[tuple, Verdict] = {}
+    for i, c in enumerate(commits):
+        for v in _verdicts(text_of(c), section_of):
+            k = verdict_key(v)
+            if v.word != "APPROVE" or k in out:
+                continue
+            for need in range(main[i][k] + 1, main[i][k] + held[i][k] - main_held[i][k] + 1):
+                gone = i + 1
+                # A round in the notes with no label could be any PR's. So one
+                # that main gains is main's, also where the same merge takes
+                # the branch's own out.
+                mains = section_of is code_review_section and k[1] is None and text[0][k] <= main[0][k]
+                for j in range(i + 1, len(commits)):
+                    gained = main[j][k] - main[j - 1][k]
+                    need += gained if mains and gained > 0 else _arrived(main, text, j, k)
+                    if text[j][k] >= need:
+                        gone = j + 1
+                if gone == len(commits):
+                    continue
+                came = sum(max(0, _arrived(main_held, held, gone, x)) for x in held[gone])
+                replaced = held[gone].total() - came >= held[gone - 1].total()
+                if any(code[i : gone + 1]) or (not replaced and any(code[gone + 1 :])):
+                    out[k] = v
+    return list(out.values())
+
+
 def _plan_approved(plan_text: str) -> bool:
     """Whether the plan's last Plan review verdict is an APPROVE."""
     try:
@@ -486,13 +566,18 @@ def _plan_approved(plan_text: str) -> bool:
     return v is not None and v.word == "APPROVE"
 
 
-def check_rounds_kept(commits: list[Commit], notes_rel: str, base_notes: str | None, plan_rel: str | None = None, main_plans: list[str] | None = None) -> list[str]:
+def check_rounds_kept(
+    commits: list[Commit], notes_rel: str, paperwork: set[str], base_notes: str | None, main_notes: list[str], plan_rel: str | None = None, main_plans: list[str] | None = None
+) -> list[str]:
     """Review rounds are only ever added (FU-872): the last verdict decides,
     so one that is gone, reworded or moved up would leave an older APPROVE in
     charge. The head must hold every round of main's plan (at the merge base
     and at its tip), every round of main's notes at the merge base, and every
     CHANGES or ESCALATE one of the branch's own commits held. Its last verdict
-    must be the newest round of its label. And while main's plan ends on
+    must be the newest round of its label, and no round that came after it in
+    an earlier commit may stand before it. An APPROVE isn't given a new round
+    or label after more code, and a CHANGES or ESCALATE round the reader would
+    miss is refused. And while main's plan ends on
     anything but an APPROVE, the branch needs a new Plan review APPROVE."""
     if not commits:
         return []
@@ -506,10 +591,16 @@ def check_rounds_kept(commits: list[Commit], notes_rel: str, base_notes: str | N
         problems[f"the last Plan review on main is not an APPROVE; {plan_rel} needs a new Plan review APPROVE"] = None
     for v in _missing(base_notes, head.notes, code_review_section):
         problems[f"main's PR notes hold a review round the branch's {notes_rel} lacks ({_shown(v)}); put it back"] = None
-    kinds = [(notes_rel, code_review_section, lambda c: c.notes)]
+    kinds = [(notes_rel, code_review_section, lambda c: c.notes, lambda c: c.main_notes, main_notes)]
     if plan_rel:
-        kinds.append((plan_rel, plan_review_section, lambda c: c.plan))
-    for rel, section_of, text_of in kinds:
+        kinds.append((plan_rel, plan_review_section, lambda c: c.plan, lambda c: c.main_plan, main_plans))
+    for rel, section_of, text_of, main_of, on_main in kinds:
+        for v in _edited_approves(commits, text_of, main_of, section_of, paperwork):
+            problems[f"{rel} no longer holds an APPROVE it had before more code came ({_shown(v)}); put it back as it was, and ask for a new round"] = None
+        known = {line for p in on_main for line in _stray_rounds(p, section_of)}
+        for line in _stray_rounds(text_of(head), section_of):
+            if line not in known:
+                problems[f"{rel} has a review round the script can't read ({line[:80]}); write it as `### Round <n>: ...` in the review section"] = None
         for c in commits:
             for v in _missing(text_of(c), text_of(head), section_of):
                 if v.word != "APPROVE":
@@ -521,6 +612,13 @@ def check_rounds_kept(commits: list[Commit], notes_rel: str, base_notes: str | N
                 k = verdict_key(v)
                 if v.word != "APPROVE" and k[1] == label and k[0] >= n:
                     problems[f"the last verdict in {rel} ({_shown(held[-1])}) is not its newest round ({_shown(v)})"] = None
+            mains = {verdict_key(v) for p in on_main for v in _verdicts(p, section_of)}
+            for c in commits:
+                was = _verdicts(text_of(c), section_of)
+                at = [i for i, v in enumerate(was) if verdict_key(v) == (n, label) and v.word == "APPROVE"]
+                for v in was[at[-1] + 1 :] if at else []:
+                    if v.word != "APPROVE" and verdict_key(v) not in mains:
+                        problems[f"the last verdict in {rel} ({_shown(held[-1])}) came before another round ({_shown(v)}); put them back in order, and ask for a new round"] = None
     return list(problems)
 
 
@@ -573,33 +671,32 @@ def plan_prs(plan_text: str | None) -> list[str] | None:
     return [n.group(1) for n in names if n]
 
 
-def landed_prs(planned: list[str], main_notes: list[str]) -> set[str]:
-    """The listed PRs that count as landed: those an APPROVE in main's notes
-    names. An APPROVE with no label counts as the first listed PR, since a
-    chain's first PR is the one reviewed before anybody labelled a round. Every
-    other label that names no listed PR (a GitHub number, a word), and every
-    repeat of an unlabelled round, counts as the next one not yet landed:
-    something landed under it, and a name must not come free for that."""
+def landed_prs(planned: list[str], history: list[str]) -> set[str]:
+    """The listed PRs that count as landed. `history` is main's notes at each
+    commit of main that changed them, oldest first, so the APPROVEs that came
+    together landed together, as one PR (FU-946); one relabelled on main since
+    counts under the label it has now. A PR whose rounds name listed
+    PRs is those. Any other uses up the next listed PR not yet landed, since
+    something landed and its name must not stay free: one PR for unlabelled
+    rounds (more when one round number repeats), and one for each other label
+    that names no listed PR (a GitHub number, a word)."""
     named: set[str] = set()
-    others: set[str] = set()
-    repeats = 0
-    for n in main_notes:
-        keys = [verdict_key(v) for v in _verdicts(n) if v.word == "APPROVE"]
-        plain = []
-        for r, label in keys:
-            prs = _label_prs(label) & set(planned)
-            named |= prs
-            if prs:
-                continue
-            if label is None or TIER.search(label) or REVIEW_DATE.search(label):
-                plain.append(r)
-            else:
-                others.add(label)
-        if plain:
-            named.add(planned[0])
-            repeats = max(repeats, max(plain.count(r) for r in plain) - 1)
+    others = 0
+    before: Counter = Counter()
+    at_tip = _verdict_keys(history[-1], "APPROVE") if history else set()
+    for text in history:
+        now = Counter(verdict_key(v) for v in _verdicts(text) if v.word == "APPROVE")
+        new = Counter({k: n for k, n in (now - before).items() if k in at_tip})
+        before |= now
+        listed = set().union(*(_label_prs(label) & set(planned) for _, label in new)) if new else set()
+        named |= listed
+        odd = {label for _, label in new if label and not _label_prs(label) & set(planned)}
+        plain = {k: n for k, n in new.items() if k[1] is None or (k[1] in odd and (TIER.search(k[1]) or REVIEW_DATE.search(k[1])))}
+        others += len(odd - {k[1] for k in plain})
+        if plain and not listed:
+            others += max(plain.values())
     free = [p for p in planned if p not in named]
-    return named | set(free[: len(others) + repeats])
+    return named | set(free[:others])
 
 
 def new_plan_review(commits: list[Commit], main_plans: list[str]) -> bool:
@@ -610,7 +707,7 @@ def new_plan_review(commits: list[Commit], main_plans: list[str]) -> bool:
     return v is not None and v.word == "APPROVE" and not any(verdict_key(v) in _verdict_keys(p, section_of=plan_review_section) for p in main_plans)
 
 
-def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str | None, plan_rel: str, main_notes: list[str], code: bool) -> list[str]:
+def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str | None, plan_rel: str, main_notes: list[str], history: list[str], code: bool) -> list[str]:
     """A story whose planned PRs have all landed takes no more code on a Code
     review alone (FU-793). Once main's notes hold a Code review APPROVE, the
     next PR's own APPROVE must be labelled with a PR (`Round 1 (PR 3)`) that
@@ -618,11 +715,17 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
     has not landed (landed_prs). A new Plan review APPROVE on the
     branch covers anything else; without one the branch may not change the
     list. A PR that changes only paperwork (`code` false) needs no label.
-    `base` as in check_order; `main_plan` is the plan at main's tip."""
-    if base is None or not commits:
+    `history` as in landed_prs; `base` as in check_order; `main_plan` is the plan at main's tip."""
+    if not commits:
         return []
-    main_plans = [p for p in (base.plan, main_plan) if p is not None]
+    main_plans = [p for p in (base.plan if base else None, main_plan) if p is not None]
     if new_plan_review(commits, main_plans):
+        k = approval_index([_verdict_at(c)[0] for c in commits])
+        approved = plan_prs(commits[k].plan) if k is not None else None
+        if approved is not None and plan_prs(commits[-1].plan) != approved:
+            return [f"the plan's list of PRs (`prs:` in {plan_rel}) changed after its Plan review APPROVE; ask for another Plan review round"]
+        return []
+    if base is None:
         return []
     problems = []
     if plan_prs(commits[-1].plan) not in [plan_prs(p) for p in main_plans]:
@@ -637,7 +740,7 @@ def check_planned_pr(commits: list[Commit], base: Commit | None, main_plan: str 
             f"the plan on main has no readable list of its PRs, and a PR for this story already landed; {plan_rel} needs a line such as "
             "`prs: [PR1, PR2, PR3]` in its front matter, on main or with a new Plan review round on this branch"
         ]
-    named = landed_prs(planned, main_notes)
+    named = landed_prs(planned, history + main_notes[-1:])
     left = [n for n in planned if n not in named]
     ask = f"it needs a new Plan review round in {plan_rel}" + (f", or, if it is PR {' or '.join(left)}, a new Code review round labelled so" if left else "")
     label = verdict_key(v)[1]
@@ -768,9 +871,9 @@ def check_fix_paths(changed: list[str], owner_paths: tuple[str, ...], notes_rel:
 
 def check_fix_reach(changed: list[str], reached: str | None, reach_problems: str | None) -> list[str]:
     """No changed path may be one the jobs holding secrets run, as
-    merge_reach.py found it on main's tree and the head's (FU-804, round 4):
-    that also covers a file a story PR newly brought into reach before
-    FIX_ALLOWED_EXCEPT names it. An import the walk can't follow refuses
+    merge_reach.py found it on main's tree, the head's and the merged one
+    (FU-804, FU-946): that also covers a file a story PR newly brought into
+    reach before FIX_ALLOWED_EXCEPT names it. An import the walk can't follow refuses
     too, and so does a reach that was never computed."""
     if reached is None or reach_problems is None:
         return ["the reach of the jobs that hold secrets was not computed; nothing can say what this fix PR may change"]
@@ -785,6 +888,10 @@ def check_fix_reach(changed: list[str], reached: str | None, reach_problems: str
     return problems
 
 
+def _fix_paperwork(fu_rel: str | None, notes_rel: str) -> _Paperwork:
+    return _Paperwork({notes_rel, DECISIONS, FOLLOWUPS} | ({fu_rel} if fu_rel else set()))
+
+
 def check_fix_order(commits: list[Commit], fu_rel: str | None, notes_rel: str) -> list[str]:
     """A code commit at or after the commit that adds the PR notes' latest
     Code review APPROVE was never reviewed. Paperwork: the notes, the
@@ -793,7 +900,7 @@ def check_fix_order(commits: list[Commit], fu_rel: str | None, notes_rel: str) -
     builder's to require.)"""
     if not commits:
         return ["the branch has no commits of its own"]
-    paperwork = _Paperwork({notes_rel, DECISIONS, FOLLOWUPS} | ({fu_rel} if fu_rel else set()))
+    paperwork = _fix_paperwork(fu_rel, notes_rel)
     problems = []
     r = approval_index([_code_review_at(c) for c in commits])
     if r is not None:
@@ -932,7 +1039,10 @@ def _commits(d: Path) -> list[Commit]:
     out = []
     for cd in sorted((d / "commits").iterdir()):
         out.append(
-            Commit((cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"), (cd / "merge").exists())
+            Commit(
+                (cd / "sha").read_text(encoding="utf-8").strip(), tuple(_paths(cd / "files")), _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"),
+                (cd / "merge").exists(), tuple(_paths(cd / "differs")), _read(cd / "main-notes"), _read(cd / "main-plan"),
+            )
         )
     return out
 
@@ -955,7 +1065,8 @@ def check_fix_facts(d: Path, fu_id: str, fu_rel: str, notes_rel: str) -> list[st
     problems += check_fix_reach(changed, _read(d / "reached"), _read(d / "reach-problems"))
     commits = _commits(d)
     problems += check_fix_order(commits, rel, notes_rel)
-    problems += check_rounds_kept(commits, notes_rel, _read(d / "main-notes.md"))
+    fix_paperwork = _fix_paperwork(rel, notes_rel)
+    problems += check_rounds_kept(commits, notes_rel, fix_paperwork, _read(d / "main-notes.md"), _main_notes(d))
     _, not_own = own_review(commits, _main_notes(d))
     if not_own:
         problems.append(not_own)
@@ -984,12 +1095,13 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
     if frozen is not None:
         (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
     main_plans = [p for p in (_read(d / "base-plan.md"), main_plan) if p is not None]
-    problems += check_rounds_kept(commits, notes_rel, _read(d / "main-notes.md"), plan_rel, main_plans)
     main_notes = _main_notes(d)
-    _, not_own = own_review(commits, main_notes)
     paperwork = _paperwork(plan_rel, story_rel, notes_rel)
+    problems += check_rounds_kept(commits, notes_rel, paperwork, _read(d / "main-notes.md"), main_notes, plan_rel, main_plans)
+    _, not_own = own_review(commits, main_notes)
+    history = [p.read_text(encoding="utf-8") for p in sorted((d / "main-notes-log").iterdir())]
     code = any(f not in paperwork for f in changed)
-    problems += [not_own] if not_own else check_planned_pr(commits, base, main_plan, plan_rel, main_notes, code)
+    problems += [not_own] if not_own else check_planned_pr(commits, base, main_plan, plan_rel, main_notes, history, code)
     reviewed_story, late = reviewed_late_files(commits, main_notes)
     if reviewed_story is not None:
         (d / "reviewed-story.md").write_text(reviewed_story, encoding="utf-8")

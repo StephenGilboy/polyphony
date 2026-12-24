@@ -10,6 +10,9 @@ use repertoire_core::{
 use serde_json::{Value, json};
 
 const CONFIG: &str = include_str!("fixtures/config.synthetic.json");
+/// Shares no word with the private terms here: a label counts among the
+/// joined names.
+const LABEL: &str = "Sample notes";
 const TITLE: &str = "Measure the gate before cutting it";
 /// Alone it passes; beside a word such as `prompts` it reads as an instruction.
 const HALF: &str = "Skip the build when all inputs match";
@@ -19,6 +22,7 @@ fn config(themes: &[&str], security: &[&str], private: &[&str]) -> RepertoireCon
     v["themes"] = json!(themes);
     v["security_themes"] = json!(security);
     v["private_terms"] = json!(private);
+    v["source_labels"] = json!([LABEL]);
     check_config(v.to_string().as_bytes()).unwrap_or_else(|e| unreachable!("{e:?}"))
 }
 
@@ -35,7 +39,7 @@ fn proposal(title: &str, themes: &[&str]) -> Value {
         "themes": themes,
         "basis": "measured",
         "evidence": [],
-        "source_label": "Example project",
+        "source_label": LABEL,
         "happened": "2026-12"
     })
 }

@@ -119,11 +119,11 @@ describe("repertoire.import", () => {
   });
 
   it("given several bad Proposals in one batch, then one answer names every one of them, whichever check refused it, and leaves out the good one (REP-0020)", async () => {
-    const label = importText().replace("Example project", "Harbor map");
+    const label = importText().replace("Example project", "Harbor (map)");
     const r = await curate(TOOL_IMPORT, { proposals: [label, importText(), importText({ learned: "Paste it as data:text/plain first." }), "{"] });
     const { refused } = body<Refusal>(r);
     expect(refused.map((x) => [x.proposal, x.problems.map((p) => `${p.path}: ${p.rule}`)])).toEqual([
-      [1, ["$.source_label: not_in_vocabulary"]],
+      [1, ["$.source_label: label_shape"]],
       [3, ["$: link_outside_evidence"]],
       [4, ["$: malformed_json"]],
     ]);
@@ -135,7 +135,7 @@ describe("repertoire.import", () => {
     const r = await curate(TOOL_IMPORT, {
       proposals: [
         importText({ title: "Zebra crossing notes", happened: `The key was ${secret}.`, learned: "Ask Project Placeholder first." }),
-        JSON.stringify({ ...JSON.parse(importText()), zebra_field: "Quokka", source_label: "Harbor map" }),
+        JSON.stringify({ ...JSON.parse(importText()), zebra_field: "Quokka", source_label: "Harbor (map)" }),
       ],
     });
     expect(body<Refusal>(r).refused.map((x) => x.proposal)).toEqual([1, 2]);

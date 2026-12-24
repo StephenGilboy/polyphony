@@ -26,7 +26,7 @@ describe("1,000 calls each", () => {
       expect(value(lessons(CHAT, IDS, RECORDS, TODAY, LOCAL)).found.length).toBeGreaterThan(0);
       read.push(performance.now() - t);
       t = performance.now();
-      value(propose(CONFIG, PROPOSAL, [], CONTEXT));
+      value(propose(CONFIG, PROPOSAL, [], [], CONTEXT));
       write.push(performance.now() - t);
     }
     console.log(`TIMING lessons ${stats(read)}; propose ${stats(write)}`);

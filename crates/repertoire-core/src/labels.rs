@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 
 use crate::audience::Audience;
 use crate::config::{RepertoireConfig, SourceLabel};
-use crate::limits::MAX_CLOSE_LABELS;
+use crate::error::{RepertoireError, Rule};
+use crate::limits::{MAX_CLOSE_LABELS, MAX_NEW_LABEL_CHARS};
 use crate::themes::{Closeness, words_close};
 
 /// The Source labels on published Lessons, as the Worker counted them.
@@ -123,6 +124,51 @@ pub fn label_check(
         .or_else(|| spelled(in_use.all))
         .or_else(|| spelled(config.source_labels()))
         .map_or(LabelCheck::Confirm, LabelCheck::SameAs)
+}
+
+/// Why a label can't be proposed, beside what both nets say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LabelRefusal {
+    /// It is new and not in a new label's shape.
+    Shape(RepertoireError),
+    /// It is this known label, spelled another way.
+    SameAs(SourceLabel),
+}
+
+/// Whether a Proposal may carry `label` (D-450): a known one may, whatever
+/// its shape. A new one is not another spelling of a known one, and is 1 to
+/// [`MAX_NEW_LABEL_CHARS`] ASCII letters, digits, single spaces and
+/// `. - & '`, with a letter or digit at both ends and no `www.` in it. So it
+/// can't pass for another in a different script, and its box can name it
+/// whole.
+pub fn new_label_fits(
+    config: &RepertoireConfig,
+    label: &SourceLabel,
+    used: &[SourceLabel],
+) -> Result<(), LabelRefusal> {
+    let known = known_labels(config, used);
+    if known.contains(label) {
+        return Ok(());
+    }
+    if let Some(other) = known.iter().find(|l| same_label(l, label)) {
+        return Err(LabelRefusal::SameAs(other.clone()));
+    }
+    shape(label.as_str())
+        .map_err(|rule| LabelRefusal::Shape(RepertoireError::new("$.source_label", rule)))
+}
+
+fn shape(label: &str) -> Result<(), Rule> {
+    if label.chars().count() > MAX_NEW_LABEL_CHARS {
+        return Err(Rule::TooLong);
+    }
+    let plain = |c: char| c.is_ascii_alphanumeric();
+    let ends = label.starts_with(plain) && label.ends_with(plain);
+    let middle = label.chars().all(|c| plain(c) || " .-&'".contains(c)) && !label.contains("  ");
+    if ends && middle && !label.to_ascii_lowercase().contains("www.") {
+        Ok(())
+    } else {
+        Err(Rule::LabelShape)
+    }
 }
 
 /// Whether a public Lesson or the config shows `label` already.

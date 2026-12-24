@@ -152,9 +152,9 @@
           "const": "not_a_host"
         },
         {
-          "description": "A Source label the config doesn't name.",
+          "description": "Not a new Source label's shape: plain letters, digits, single spaces\nand `. - & '`, with a letter or digit at both ends, and no `www.`.",
           "type": "string",
-          "const": "not_in_vocabulary"
+          "const": "label_shape"
         },
         {
           "description": "The same entry twice in one list.",
