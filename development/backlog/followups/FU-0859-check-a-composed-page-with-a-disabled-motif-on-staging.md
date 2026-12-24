@@ -12,4 +12,6 @@ Whoever holds that command's credentials (Stephen, or an agent on his machine wi
 2. Disables that Motif, and finds the Panel's note and the rest of the page on `/` and `/index.md`;
 3. Enables it, and finds the Panel back.
 
-The result goes in CAD-0008's PR notes. CAD-0008's plan may name another way. The check needs OVT-0011 on staging: if CAD-0008 is ready to release first, change the tag to `release: OVT-0011`, and the result goes in OVT-0011's PR notes. (Done in CAD-0008's PR 3: the tag is moved, so the result goes there.)
+The result goes in CAD-0008's PR notes. CAD-0008's plan may name another way. The check needs OVT-0011 on staging: if CAD-0008 is ready to release first, change the tag to `release: OVT-0011`, and the result goes in OVT-0011's PR notes.
+
+**Which run it holds (CAD-0008 PR 3, which moved the tag):** only the first production run that turns `PAGES` on, OVT-0011's PR 5. Runs before that one may go ahead: no environment has a composed page yet, so the check can't be done. It also needs `motif-switch.sh`, CAD-0008's PR 4. The result goes in OVT-0011's PR notes. FU-1001 holds CAD-0008's own run.
