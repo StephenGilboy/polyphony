@@ -192,8 +192,12 @@ describe("given nothing to report", () => {
 
   it("then an empty place among a section's shares or a share's rates is refused", () => {
     const refused = (e: Error) => e instanceof TypeError && e.message.startsWith("the report can't hold this ");
-    assert.throws(() => report(only({ shares: new Array(1) })), refused);
-    assert.throws(() => report(only({ shares: [{ name: "fair", rates: new Array(1) }] })), refused);
+    const rates = [{ name: "answered", count: 1, of: 1 }];
+    const shares = [{ name: "fair", rates }];
+    delete rates[0];
+    assert.throws(() => report(only({ shares })), refused);
+    delete shares[0];
+    assert.throws(() => report(only({ shares })), refused);
   });
 
   it("then two shares or two rates with one name are refused", () => {
