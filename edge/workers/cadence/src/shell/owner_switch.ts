@@ -5,7 +5,7 @@
 // in is Wrangler's remote binding, with a login that can edit Workers here.
 //
 // Each method answers JSON text. A Disable or Enable goes through the
-// registry's ownerAction, always as CommandLine, and is "ok" only with the
+// registry's ownerAction, always as CommandLine, which logs it, and is "ok" only with the
 // state read back after it. When the registry's answer is lost, or the state
 // can't be read back, the reason is state_unknown, never a success and never
 // "nothing changed". It takes no Scopes and no Subject, asks Fermata nothing
@@ -13,7 +13,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { type HealthPolicy, type Registry, motifStatusFor } from "@polyphony/counterpoint";
 import { statusAnswer } from "../domain/own_tools/status.ts";
-import { policyUnusableLine, transitionLine } from "../domain/registry/log.ts";
+import { policyUnusableLine } from "../domain/registry/log.ts";
 import { POLICY_SETTING, readPolicy } from "../domain/registry/policy.ts";
 import { cadenceLog, logCadence } from "./log.ts";
 import { type OwnerResult, REGISTRY_OBJECT, type Refusal } from "./registry/durable_object.ts";
@@ -83,10 +83,6 @@ async function act(env: Record<string, unknown>, motif: unknown, action: "Disabl
   if (result === undefined) return refused("state_unknown");
   if (!result.ok) return refused(result.reason);
   const name = motif as string; // the registry accepts only the name of a Motif it holds or Cadence binds
-  if (result.transition !== null) {
-    const l = transitionLine(name, result.transition);
-    cadenceLog(env, [name]).event(l.outcome, { motif: l.motif, reason: l.reason });
-  }
   const state = (await readNow(stub))?.registry.motifs[name]?.state;
   if (state === undefined) return refused("state_unknown");
   return JSON.stringify({ ok: true, motif: name, state, changed: result.transition !== null, fresh_secs: policy.snapshot_fresh_secs, max_age_secs: policy.snapshot_max_age_secs });

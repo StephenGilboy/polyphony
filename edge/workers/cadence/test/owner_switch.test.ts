@@ -1,11 +1,11 @@
 // CAD-0008 PR 3: OwnerSwitch, the entrypoint the Owner's command reaches the
 // Motif registry through. Over a real registry object, and once through the
 // Worker's own export. Security scenarios first (D-35).
-import { exports } from "cloudflare:workers";
+import { env as workerEnv, exports } from "cloudflare:workers";
 import type { Registry } from "@polyphony/counterpoint";
 import { afterEach, describe, expect, it } from "vitest";
 import { type OwnerSwitchCore, createOwnerSwitch } from "../src/shell/owner_switch.ts";
-import type { RunResult } from "../src/shell/registry/durable_object.ts";
+import { REGISTRY_OBJECT, type RunResult } from "../src/shell/registry/durable_object.ts";
 import * as worker from "../src/index.ts";
 import { harness, logsOf, modernCall, post } from "./helpers.ts";
 import { TEST_HEALTH_POLICY } from "./registry/fixtures.ts";
@@ -85,6 +85,23 @@ describe("security: the Owner's switch", () => {
     const { registry } = await reg.stub.snapshot();
     expect(registry.motifs.echo?.state).toBe("Disabled");
     expect(registry.history.filter((t) => t.transition.to === "Disabled")).toHaveLength(1);
+  });
+
+  it("given the change is made and the registry's answer is then lost, then the state is not known, the change is in the log all the same, and nothing is tried again", async () => {
+    const { env, reg } = await world(...online);
+    const real = reg.stub as unknown as { ownerAction(m: unknown, a: unknown, v: unknown): Promise<unknown> };
+    let calls = 0;
+    env.REGISTRY = withMethod(reg.stub, "ownerAction", async (m, a, v) => {
+      calls += 1;
+      await real.ownerAction(m, a, v);
+      throw new Error("internal detail");
+    });
+    const { result, lines, records } = await logsOf(() => switched(env, "disable", "echo"));
+    expect(result).toEqual({ ok: false, reason: "state_unknown" });
+    expect((await reg.stub.snapshot()).registry.motifs.echo?.state).toBe("Disabled");
+    expect(transitions(records)).toEqual([["echo", "Online:Disabled:OwnerDisabled:CommandLine"]]);
+    expect(lines.join("\n")).not.toContain("internal detail");
+    expect(calls).toBe(1);
   });
 
   it("given an answer from the registry of another shape, then it is not taken for success", async () => {
@@ -216,10 +233,13 @@ describe("given the Owner asks for the status", () => {
 });
 
 describe("given the deployed entrypoint", () => {
-  it("then OwnerSwitch answers over a real binding, on this environment's one registry", async () => {
+  it("then OwnerSwitch answers over a real binding, and changes the one registry the Gateway reads", async () => {
     const entry = (exports as unknown as { OwnerSwitch: { status(): Promise<string>; disable(m: string): Promise<string>; enable(m: string): Promise<string> } }).OwnerSwitch;
     expect(JSON.parse(await entry.disable("tonic"))).toMatchObject({ ok: true, motif: "tonic", state: "Disabled" });
     expect(JSON.parse(await entry.status())).toMatchObject({ ok: true, status: { motifs: [{ motif: "tonic", state: "Disabled" }] } });
+    // Read as the Gateway's snapshot does, by the object's name, not back through the switch.
+    const gateways = (workerEnv.REGISTRY as { getByName(name: string): Pick<Stub, "snapshot"> }).getByName(REGISTRY_OBJECT);
+    expect((await gateways.snapshot()).registry.motifs.tonic?.state).toBe("Disabled");
     expect(JSON.parse(await entry.enable("tonic"))).toMatchObject({ ok: true, motif: "tonic", state: "Offline" });
     expect(JSON.parse(await entry.disable("cadence"))).toEqual({ ok: false, reason: "unknown_motif" });
   });
