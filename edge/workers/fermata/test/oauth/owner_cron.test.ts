@@ -79,7 +79,7 @@ describe("given an Owner alert window whose 24 hours have ended", () => {
     expect(digest?.text).toContain('App: "Totally Your Laptop" (the name it gave itself, not checked)');
     expect(digest?.text).toContain("daily summary for staging");
     expect(digest?.text).toContain("fugue:write");
-    expect(digest?.text).toContain(new URL(TEST_REDIRECT_URI).host);
+    expect(digest?.text).toContain(`Returns to: ${new URL(TEST_REDIRECT_URI).host.replaceAll(".", "[.]")}\n`);
     expect(digest?.subject).not.toContain("Totally Your Laptop");
     expect((await rows("owner_alerts"))[0]?.sent).toBe(1);
     await cron(f);

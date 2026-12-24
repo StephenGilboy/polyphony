@@ -88,7 +88,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
   const kit: GrantsKit = {
     now: () => deps.now(),
     again: (request, c, p, session, now, answer) => list(request, c, p, session, now, answer),
-    alert: (request, c, p, owner, now) => ownerAlert(request, c, p, owner, now),
+    alert: (request, c, p, session, now) => ownerAlert(request, c, p, session, now),
     audit,
     guessId: hexId,
     refusedCrossSite,
@@ -197,7 +197,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "step", error, typed });
-      const alert = ownerAlert(request, c, p, owner, now);
+      const alert = ownerAlert(request, c, p, session, now);
       // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
       if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
       if (outcome.kind === "Refuse") return again("refused");
@@ -283,7 +283,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const outcome = await checkOwnerCode(c.db, { key, backupKey, owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "backup", error, typed });
-      const alert = ownerAlert(request, c, p, owner, now);
+      const alert = ownerAlert(request, c, p, session, now);
       if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
       if (outcome.kind === "Refuse") return again("refused");
       if (outcome.kind === "Locked") {
@@ -364,7 +364,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: form.code, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "lockdown", error, typed: form.code });
-      const alert = ownerAlert(request, c, p, owner, now);
+      const alert = ownerAlert(request, c, p, session, now);
       if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
       if (outcome.kind === "Refuse") return again("refused");
       if (outcome.kind === "Locked") {
@@ -401,9 +401,9 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
 }
 
 /** Alerts the Owner about something at the Grants page's Owner code: no Pending owner grant, so no app. */
-function ownerAlert(request: Request, c: GrantsContext, p: Pages, owner: string, now: number) {
+function ownerAlert(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number) {
   return (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced = false) =>
-    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null, ...(backupReplaced ? { backupReplaced } : {}) });
+    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner: session.subjectId, now, pending: null, pastCodeStep: session.ownerVerified, ...(backupReplaced ? { backupReplaced } : {}) });
 }
 
 async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string): Promise<void> {

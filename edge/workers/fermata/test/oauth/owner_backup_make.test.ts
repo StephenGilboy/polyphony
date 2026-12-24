@@ -186,7 +186,8 @@ describe("security: making a set", () => {
     for (let i = 0; i < 5; i++) last = await make(f, cookie, String(200000 + i));
     expect(last?.status).toBe(429);
     expect(await events()).toContain("owner_view_denied");
-    expect(f.mail.sent.some((m) => m.subject === "Wrong codes on your connections page on Example Site (staging)")).toBe(true);
+    const mail = f.mail.sent.find((m) => m.subject === "Wrong codes on your connections page on Example Site (staging)");
+    expect(mail?.text).toContain("They could see everyone's connections and end them.");
   });
 
   it("when the session isn't the verified Owner's, the request is cross-site or a GET, then nothing is made and nothing is counted", async () => {

@@ -4,6 +4,7 @@
 // it. The client's name is its own words, so it is labelled as such and
 // kept out of the Subject. No code, secret or SubjectId is ever an input.
 import type { Served } from "../config.ts";
+import { surelyThisDevice } from "../oauth/client_identity.ts";
 import { dateInWords, isoUtc } from "../pages/grants.ts";
 import { type SignInMail, address, hasControl, siteIn } from "../sign_in/mail.ts";
 
@@ -37,6 +38,8 @@ export interface AlertFacts {
   readonly left?: number | null;
   /** totp_enrolled only: the backup set was replaced in the same commit. */
   readonly backupReplaced?: boolean;
+  /** denied on the Grants page only, for the mail sent at once: the session had already passed the Owner's code step. */
+  readonly pastCodeStep?: boolean;
 }
 
 export type AlertPlace = "hold" | "grants";
@@ -79,12 +82,53 @@ export function countryOf(cf: unknown): string | null {
   return typeof c === "string" && /^[A-Z][A-Z0-9]$/.test(c) ? c : null;
 }
 
-const THIS_COMPUTER = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
+// A dot inside a word, with the three other characters a URL parser reads as one.
+const LINK_DOT = /(?<=\S)[.\u3002\uff0e\uff61](?=\S)/gu;
+
+// Characters that draw as a double quote, and ones that draw as a single quote, so that two in a row draw as a double one:
+// a name stands between two of ours. From Unicode's look-alike table (confusables.txt) and what fonts draw. The table's
+// real letters (U+05D9, U+05F2, U+144A, U+16CC) stay out, because changing them would spoil ordinary names.
+const DOUBLE = String.raw`"\u02ba\u02dd\u02ee\u02f6\u05f4\u1cd3\u201c-\u201f\u2033\u2034\u2036\u2037\u2057\u275d\u275e\u2e42\u3003\u301d-\u301f\uff02\u{1f676}-\u{1f678}`;
+const SINGLE = String.raw`'\x60\u00b4\u02b9\u02bb-\u02be\u02c8\u02ca\u02cb\u02f4\u0384\u055a\u055b\u055d\u05f3\u07f4\u07f5\u1fbd\u1fbf\u1ffe\u2018-\u201b\u2032\u2035\u275b\u275c\u2cff\ua78b\ua78c\uff07\uff40\u{16f51}\u{16f52}\u{1e94b}`;
+const DOUBLE_QUOTES = new RegExp(`[${DOUBLE}${SINGLE}]{2,}|[${DOUBLE}]`, "gu");
+// What a mail app draws as nothing: between two single quotes it would leave them looking like a double one.
+const UNSEEN = /\p{Default_Ignorable_Code_Point}/gu;
+
+/**
+ * An app's own words (its name, or where it returns to) so that a mail app
+ * has nothing to make a link or an address of, and so that a name can't
+ * close its own quotes and go on in words that look like Fermata's. Always,
+ * with no guess about what looks like a link. It changes what the mail
+ * shows, never what is stored. An older name may still hold a line or
+ * paragraph separator.
+ */
+function unlinked(text: string): string {
+  return text
+    .replace(/[\u2028\u2029]/g, " ")
+    .replace(UNSEEN, "")
+    .replace(DOUBLE_QUOTES, "'")
+    .replace(LINK_DOT, "[.]")
+    .replaceAll("://", "[:]//")
+    .replace(/[@\uff20\ufe6b]/g, "[at]");
+}
+
+type App = Pick<AlertFacts, "client" | "host">;
+
+/** Says why there are brackets, as its own paragraph: only when one of these apps has a dot in them. */
+function bracketNote(apps: readonly App[]): string[] {
+  const dotted = apps.some((a) => [a.client, a.host].some((t) => unlinked(t).includes("[.]")));
+  return dotted ? ["Dots in names and addresses are in brackets, so that your mail app doesn't make them links.", ""] : [];
+}
+
+/** The app in the mails sent at once about a wrong or backup code. */
+function appSentences(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
+  return [`The app calls itself "${unlinked(f.client)}" (its own words, not checked).`, `It returns to: ${unlinked(f.host)}`, `It asked for: ${f.scopes}`];
+}
 
 /** What the app is and asked for, as the held alert and a digest entry show it: one indented line each. */
 function appLines(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
-  const where = THIS_COMPUTER.test(f.host) ? " (an app on the computer that was signing in)" : "";
-  return [`  App: "${f.client}" (the name it gave itself, not checked)`, `  Returns to: ${f.host}${where}`, `  Asked for: ${f.scopes}`];
+  const where = surelyThisDevice(f.host) ? " (an app on the computer that was signing in)" : "";
+  return [`  App: "${unlinked(f.client)}" (the name it gave itself, not checked)`, `  Returns to: ${unlinked(f.host)}${where}`, `  Asked for: ${f.scopes}`];
 }
 
 const INBOX_ADVICE = "so they can probably read your email. Change your email password and sign out its other devices.";
@@ -102,6 +146,7 @@ function heldMail(to: string, from: string, siteName: string, environment: Serve
     ...appLines(f),
     `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
+    ...bracketNote([f]),
     "If you are connecting an app right now, this is you. Enter the code on the page in your browser.",
     "",
     `If it isn't you, don't enter a code. The app gets no access without one. Typing your email address is not enough to get this far: someone opened the sign-in link we emailed you and pressed Approve, ${INBOX_ADVICE}`,
@@ -129,13 +174,14 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   if (m.facts.place === "grants") {
     // Only a lockout entry comes from the Grants page: it holds nothing for an app.
     if (kind !== "denied") return null;
+    const past = m.facts.pastCodeStep === true;
     const text = [
-      `Too many wrong codes were entered on your connections page on ${site}, to see everyone's connections, so every Owner code is locked for the next hour.`,
+      `Too many wrong codes were entered on your connections page on ${site}, ${past ? "by a sign-in that had already passed its code step" : "to see everyone's connections"}, so every Owner code is locked for the next hour.`,
       "",
       `When: ${isoUtc(m.facts.at)}`,
       `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
       "",
-      GRANTS_CLOSING,
+      past ? PAST_CODE_STEP_CLOSING : CODE_STEP_CLOSING,
       "",
     ].join("\n");
     return Object.freeze({ to: m.to, from: m.from, subject: `Wrong codes on your connections page on ${site}`, text });
@@ -143,12 +189,11 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   const text = [
     `Too many wrong codes were entered for an Owner sign-in on ${site}, so it was denied and every Owner release is locked for the next hour.`,
     "",
-    `The app calls itself "${m.facts.client}" (its own words, not checked).`,
-    `It returns to: ${m.facts.host}`,
-    `It asked for: ${m.facts.scopes}`,
+    ...appSentences(m.facts),
     `When: ${isoUtc(m.facts.at)}`,
     `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
     "",
+    ...bracketNote([m.facts]),
     "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
     "",
   ].join("\n");
@@ -179,8 +224,7 @@ function backupMail(to: string, from: string, siteName: string, environment: Ser
   const site = siteIn(siteName, environment);
   const where = f.place === "grants" ? `on your connections page on ${site}` : `for an Owner sign-in on ${site}`;
   const opening = kind === "backup_used" ? `One of your backup codes was just used ${where}.` : `A backup code that was already used was entered again ${where}.`;
-  const app =
-    f.place === "grants" ? [] : [`The app calls itself "${f.client}" (its own words, not checked).`, `It returns to: ${f.host}`, `It asked for: ${f.scopes}`];
+  const app = f.place === "grants" ? [] : appSentences(f);
   const text = [
     opening,
     ...(kind === "backup_used" ? [leftLine(f.left)] : []),
@@ -189,6 +233,7 @@ function backupMail(to: string, from: string, siteName: string, environment: Ser
     `When: ${isoUtc(f.at)}`,
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
+    ...(f.place === "grants" ? [] : bracketNote([f])),
     BACKUP_CLOSINGS[kind],
     ...(kind === "backup_used" ? ["", newSetWhere(siteName, environment)] : []),
     "",
@@ -229,7 +274,13 @@ function enrolledMail(to: string, from: string, site: string, f: AlertFacts): Si
   return Object.freeze({ to, from, subject: `A new authenticator was set up on ${site}`, text });
 }
 
-const GRANTS_CLOSING = "If this wasn't you, someone can read your email and is guessing codes. Nothing was shown and existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.";
+const WRONG_CODES_END = "The wrong codes themselves changed nothing. Another lockout within the hour goes in the digest, not a new email.";
+
+/** A lockout at the code step: the emailed link alone already shows the Owner's own Grants and can end them. It speaks for this sign-in only, because the lockout counts an hour of codes and an earlier session may have got further. */
+const CODE_STEP_CLOSING = `If this wasn't you, someone can read your email and is guessing codes. This sign-in could see your own connections and end them, but not see anyone else's. ${WRONG_CODES_END}`;
+
+/** A lockout past the code step: that session had everyone's Grants, and the page's Lockdown refuses codes until the lockout ends. */
+const PAST_CODE_STEP_CLOSING = `If this wasn't you, someone is using a sign-in where a right code was already entered. They could see everyone's connections and end them. Turn Lockdown on from the terminal (lockdown.sh), because the page takes no codes during the lock. Then change your email password and sign out its other devices. ${WRONG_CODES_END}`;
 
 const GRANTS_KINDS: Record<AlertKind, string> = {
   held: "A code was entered on your connections page",
@@ -384,6 +435,7 @@ export function ownerDigestMail(m: { readonly to: string; readonly from: string;
     ...entries.flatMap((l) => [entryOf(l, m.now), ""]),
     ...(more > 0 ? [`${more} more after these were counted but not listed.`, ""] : []),
     ...(unread > 0 ? [`${unread} more could not be read.`, ""] : []),
+    ...bracketNote(entries.filter((l) => l.place !== "grants")),
     ...digestEnding(entries, more > 0 || unread > 0, m.environment),
     "",
   ].join("\n");

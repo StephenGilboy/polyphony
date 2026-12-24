@@ -52,12 +52,18 @@ const LOOPBACK = [
   /^\[::ffff:0:0\]$/,
 ];
 
-/** Whether `host` (a URL's host, port included) is this device. One that isn't as the URL parser writes it counts as this device: being unsure warns. */
-function isThisDevice(host: string): boolean {
+/** Whether `host` (a URL's host, port included) is this device, or null when it isn't as the URL parser writes it. */
+function onThisDevice(host: string): boolean | null {
   const url = parsed(`https://${host}`);
-  if (url === null || url.host !== host) return true;
+  if (url === null || url.host !== host) return null;
   return LOOPBACK.some((r) => r.test(url.hostname));
 }
+
+/** The page's rule: being unsure counts as this device, because there it warns. */
+const isThisDevice = (host: string): boolean => onThisDevice(host) ?? true;
+
+/** The alert mails' rule: only a host that surely is this device, because there it is stated as a fact. */
+export const surelyThisDevice = (host: string): boolean => onThisDevice(host) ?? false;
 
 export function clientIdentity(clientId: string, redirectHost: string): ClientIdentity {
   return { source: sourceOf(clientId), returnsToDevice: isThisDevice(redirectHost) };
