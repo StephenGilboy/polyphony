@@ -22,60 +22,61 @@ export const GENERAL_FIX = "Change this field so that it keeps the rule named he
 /**
  * What to do about each rule the core can name, in fixed words. The type
  * holds every rule, so one added in Rust doesn't compile here until it has
- * a sentence.
+ * a sentence. A sentence has to be true of every text its rule refuses, not
+ * only of the usual one (test/fixes.test.ts).
  */
 export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   too_large: "Shorten the Proposal; it is over the size limit.",
   invalid_utf8: "Send the Proposal as UTF-8 text.",
   too_deep: "Use the Proposal's own shape; this nests too deep.",
   malformed_json: "Send the Proposal as valid JSON.",
-  reserved_key: "Remove this key; its name is reserved.",
-  duplicate_key: "Give each key once.",
-  refused_character: "Remove invisible or control characters.",
-  unknown_field: "Remove this field; a Proposal doesn't have it. A # in the path is the field's position, counted from 0.",
+  reserved_key: "Remove this key; its name is reserved. A # in the path is a key's position, counted from 0.",
+  duplicate_key: "Give each key once. A # in the path is a key's position, counted from 0.",
+  refused_character: "Remove invisible and control characters, and every tab. Only what_happened, what_we_learned and review_note may hold a line break.",
+  unknown_field: "Remove this field; a Proposal doesn't have it. A # in the path is a key's position, counted from 0.",
   missing_field: "Add this field; it is required.",
-  wrong_type: "Give this field the type, or one of the words, that it takes.",
+  wrong_type: "Give this field the type it takes. A basis is measured, observed or judgement; a supersedes kind is replaces, narrows or contradicts.",
   too_many: "Use fewer entries here, or fewer words in a new Theme.",
   out_of_range: "Use a number inside the allowed range.",
   not_an_integer: "Use a whole number.",
-  too_many_problems: "There are more problems than are listed. Fix these and import again.",
+  too_many_problems: "There are more problems than one answer can list. Fix these and import again.",
   empty: "Write something here; it can't be empty.",
   too_long: "Shorten this text.",
   too_few: "Add at least one entry here.",
-  raw_html: "Remove anything shaped like an HTML tag.",
-  code_block: "Remove the code block, or say it in words.",
+  raw_html: "Remove anything shaped like an HTML tag: a < with a letter, /, ! or ? right after it.",
+  code_block: "Remove the code block: no line may start with four spaces, also in a nested list, and no text may hold two backticks in a row or ~~~.",
   inline_code: "Remove the backticks; only what_we_learned may hold inline code.",
   unclosed_code: "Close the inline code on the same line.",
-  markdown_link: "Remove the Markdown link; links go in evidence.",
-  markdown_block: "Remove the heading, quote or table.",
-  invalid_id: "Use the id exactly as repertoire.search gave it.",
+  markdown_link: "Remove ]( and ![, which make a Markdown link or image; links go in evidence.",
+  markdown_block: "Reword the line: none may start with #, > or |, or with [words]: like a link definition, or hold only dashes or equals signs.",
+  invalid_id: "Use the id exactly as it was given: a Lesson's from repertoire.search, a Sketch's from where it was added.",
   not_a_slug: "Use lower-case letters, digits and single hyphens.",
   not_a_host: "Use a plain lower-case host name.",
   not_in_vocabulary: "Use a source_label that the Library's config lists.",
   duplicate_entry: "Remove the repeated entry.",
   synthetic_in_deployed: "Remove synthetic; a test Lesson can't be imported here.",
   invalid_audience: "Use owner or public, or leave audience out.",
-  invalid_date: "Use a real month, as YYYY-MM.",
-  invalid_link: "Use a plain https link with no user name or port.",
+  invalid_date: "Use a real month in 2000 or later, as YYYY-MM.",
+  invalid_link: "Use a plain https link: a lower-case host name with no user name or port, then only unaccented letters, digits and common link marks. Write a quote or a space as %27 or %20.",
   host_not_allowed: "Link to a site that the Library's config lists, or describe the evidence in words.",
   one_of: "Give each evidence entry either link or described, not both.",
   hash_mismatch: "The text changed after it was shown. Start again.",
   security_unconfirmed: "Confirm the security change when approving.",
-  link_outside_evidence: "Remove anything shaped like a link from the text; links go in evidence.",
+  link_outside_evidence: "Remove anything shaped like a link; links go in evidence. In a text, www. and :// count as one, and so does file:, data:, mailto:, tel: or javascript: with no space after the colon.",
   encoded_run: "Remove the long encoded text.",
   role_marker: "Reword the line that starts like a chat role.",
   chat_template: "Remove the text shaped like a chat template.",
   instruction_phrase: "Reword the text that reads like an instruction to a model.",
-  persona_switch: "Reword the text that tells a model to be something else.",
+  persona_switch: "Reword the text that reads like giving a model a new role or new instructions, also when it only reports them.",
   tool_call_shape: "Remove the text shaped like a Tool call.",
   tool_name: "Reword this without a Tool's name or a call.",
-  email_address: "Remove the email address.",
+  email_address: "Remove the email address, or the text shaped like one.",
   phone_number: "Remove the phone number, or a number shaped like one.",
-  ip_address: "Remove the IP address.",
+  ip_address: "Remove the IP address, or the number shaped like one.",
   uuid: "Remove the UUID.",
   hex_id: "Remove the long hex id.",
   credential_shape: "Remove the text shaped like a key or token. If it is real, replace that key.",
-  long_opaque_run: "Remove or shorten the long run of letters and digits.",
+  long_opaque_run: "Remove or shorten the long run of letters, digits, hyphens and underscores.",
   private_term: "Reword this without the private term.",
   not_canonical: "Import the Proposal again from its source.",
   already_withdrawn: "Link to a Lesson that isn't withdrawn.",
@@ -125,9 +126,15 @@ function nothingStored(refused: readonly unknown[], note: string, reason: string
 export function importRefused(refused: readonly [RefusedProposal, ...RefusedProposal[]]): ToolOutcome {
   let left = MAX_NAMED;
   const entries = refused.map(({ proposal, problems }) => {
-    const shown = problems.slice(0, Math.min(MAX_NAMED_PER_PROPOSAL, left));
+    // The core stops counting at its own limit and says so last: that is
+    // shown whenever anything is, and never counted as one `more`.
+    const cut = problems.filter((p) => p.rule === "too_many_problems");
+    const real = problems.filter((p) => p.rule !== "too_many_problems");
+    const room = Math.min(MAX_NAMED_PER_PROPOSAL, left);
+    const some = real.slice(0, Math.max(0, room - cut.length));
+    const shown = room === 0 ? [] : [...some, ...cut];
     left -= shown.length;
-    const more = problems.length - shown.length;
+    const more = real.length - some.length;
     return more === 0 ? { proposal, problems: shown } : { proposal, problems: shown, more };
   });
   return nothingStored(entries, "Fix the refused Proposals, then import all of them again.", refused[0].reason);

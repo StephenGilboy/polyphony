@@ -5,6 +5,7 @@
 // Worker stores exactly what it answered.
 import { beforeEach, describe, expect, it } from "vitest";
 import { TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
+import { FIXES } from "../src/domain/refusals.ts";
 import { type D1Database, type D1PreparedStatement, RepertoireStore } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
@@ -112,7 +113,7 @@ describe("repertoire.import", () => {
   it("given a Proposal whose text CTR-0010's form check would refuse (a scheme at a token start), then the batch is refused naming it, so no Proposal is stored that could never be shown in an approval form", async () => {
     const mark = await logMark();
     const r = await curate(TOOL_IMPORT, { proposals: [importText(), importText({ learned: "Paste it as data:text/plain first." })] });
-    expect(body<Refusal>(r).refused).toEqual([{ proposal: 2, problems: [{ path: "$", rule: "link_outside_evidence", fix: "Remove anything shaped like a link from the text; links go in evidence." }] }]);
+    expect(body<Refusal>(r).refused).toEqual([{ proposal: 2, problems: [{ path: "$", rule: "link_outside_evidence", fix: FIXES.link_outside_evidence }] }]);
     expect(await proposalRows()).toEqual([]);
     expect(await logSince(mark)).toEqual([]);
   });

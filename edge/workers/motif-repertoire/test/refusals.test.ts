@@ -22,7 +22,7 @@ describe("the sentence for each rule", () => {
     const rules = schema.$defs.Rule.oneOf.map((r) => r.const);
     expect(rules.length).toBeGreaterThan(50);
     expect(Object.keys(FIXES).sort()).toEqual(rules.sort());
-    for (const [rule, fix] of Object.entries(FIXES)) expect(fix, rule).toMatch(/^[A-Z#][^\n]{10,110}\.$/);
+    for (const [rule, fix] of Object.entries(FIXES)) expect(fix, rule).toMatch(/^[A-Z#][^\n]{10,190}\.$/);
   });
 
   it("is a general one for a rule this build doesn't know", () => {
@@ -46,6 +46,26 @@ describe("how many problems an answer names", () => {
     expect(entries.map((e) => e.proposal)).toEqual(Array.from({ length: full + 1 }, (_, i) => i + 1));
     expect(entries.flatMap((e) => e.problems)).toHaveLength(MAX_NAMED);
     expect(entries.at(-1)).toEqual({ proposal: full + 1, problems: [], more: MAX_NAMED_PER_PROPOSAL });
+  });
+});
+
+describe("a Proposal with more problems than the core lists", () => {
+  const cutShort = (index: number, count: number): RefusedProposal => {
+    const r = refused(index, count);
+    return { ...r, problems: [...r.problems, ...refused(index, 1, "too_many_problems").problems] };
+  };
+
+  it("says so as its last problem, and counts only the real ones as more", () => {
+    const [entry] = entriesOf([cutShort(0, 63)]);
+    expect(entry?.problems).toHaveLength(MAX_NAMED_PER_PROPOSAL);
+    expect(entry?.problems.at(-1)).toMatchObject({ rule: "too_many_problems", fix: FIXES.too_many_problems });
+    expect(entry?.more).toBe(63 - (MAX_NAMED_PER_PROPOSAL - 1));
+  });
+
+  it("stays within the cap for the whole answer", () => {
+    const entries = entriesOf([cutShort(0, 63), ...Array.from({ length: 6 }, (_, i) => cutShort(i + 1, 63))]);
+    expect(entries.flatMap((e) => e.problems)).toHaveLength(MAX_NAMED);
+    expect(entries.at(-1)).toEqual({ proposal: 7, problems: [], more: 63 });
   });
 });
 
