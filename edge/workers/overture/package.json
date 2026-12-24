@@ -8,7 +8,8 @@
     "typecheck": "tsc -p . && tsc -p tsconfig.a11y.json",
     "test": "vitest run",
     "a11y": "playwright test",
-    "manifest": "node scripts/manifest.ts"
+    "manifest": "node scripts/manifest.ts",
+    "evals": "node --import ./evals/wasm-hooks.ts evals/run.ts"
   },
   "dependencies": {
     "@polyphony/counterpoint": "workspace:*",
@@ -19,6 +20,7 @@
     "@cloudflare/vitest-plugin": "1.11.3",
     "@playwright/test": "1.66.0",
     "@polyphony/a11y-testkit": "workspace:*",
+    "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.12",
     "vitest": "5.1.2",
     "wrangler": "4.173.1"

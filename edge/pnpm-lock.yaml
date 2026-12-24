@@ -721,6 +721,9 @@ importers:
       '@polyphony/a11y-testkit':
         specifier: workspace:*
         version: link:../../packages/a11y-testkit
+      '@polyphony/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
