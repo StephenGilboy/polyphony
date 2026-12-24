@@ -55,11 +55,11 @@ async function outsideIsBad({ env, environment, bucket, verifyingKeys, now, say,
     const store = await open(dated.key);
     if (store.buckets?.length !== 1) throw new Error(`${name} is not a key for one bucket`);
     const { problems, note } = await checkOutside({ environment, outside: await listSets(store, store.buckets[0]), bucket, setUpAt: dated.madeAt, verifyingKeys, now, started });
-    for (const p of problems) say(`::error::${environment}: ${p} See ${RUNBOOK}.`);
+    for (const p of problems) say(`::error::${environment}: ${p} ${WAY_OUT}`);
     if (problems.length === 0) say(`${environment}: ok, ${note}`);
     return problems.length > 0;
   } catch (e) {
-    say(`::error::${environment}: its copies at Backblaze could not be checked: ${e.message}. See ${RUNBOOK}.`);
+    say(`::error::${environment}: its copies at Backblaze could not be checked: ${e.message}. ${WAY_OUT}`);
     return true;
   }
 }
