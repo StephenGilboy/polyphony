@@ -659,24 +659,35 @@ mod view_contract {
     #[test]
     fn given_a_manifest_with_an_incompatible_contract_version_when_a_view_is_resolved_then_it_is_left_out()
      {
-        let old = manifest_value(
-            "echo",
-            "0.1.0",
-            vec![tool_ui(
-                "echo.show",
-                "echo:read",
-                json!({"view": "ui://echo/main"}),
-            )],
-            vec![view("ui://echo/main", "x")],
-        )
-        .to_string();
-        let old = ToolManifest::from_json(&old).unwrap();
-        assert!(view_scopes([&old], &uri("ui://echo/main")).is_empty());
-        assert_eq!(
-            resolve_view([&old], &scopes(&["echo:read"]), "ui://echo/main"),
-            Err(CounterpointError::UnknownView)
-        );
-        assert!(visible_tools(std::slice::from_ref(&old), &scopes(&["echo:read"])).is_empty());
+        // 0.2.1 is in the class, but below the floor Cadence binds from
+        // (CTR-0011).
+        for version in ["0.1.0", "0.2.1"] {
+            let old = manifest_value(
+                "echo",
+                version,
+                vec![tool_ui(
+                    "echo.show",
+                    "echo:read",
+                    json!({"view": "ui://echo/main"}),
+                )],
+                vec![view("ui://echo/main", "x")],
+            )
+            .to_string();
+            let old = ToolManifest::from_json(&old).unwrap();
+            assert!(
+                view_scopes([&old], &uri("ui://echo/main")).is_empty(),
+                "{version}"
+            );
+            assert_eq!(
+                resolve_view([&old], &scopes(&["echo:read"]), "ui://echo/main"),
+                Err(CounterpointError::UnknownView),
+                "{version}"
+            );
+            assert!(
+                visible_tools(std::slice::from_ref(&old), &scopes(&["echo:read"])).is_empty(),
+                "{version}"
+            );
+        }
     }
 
     // ---------------------------------------------------- Tool annotations
