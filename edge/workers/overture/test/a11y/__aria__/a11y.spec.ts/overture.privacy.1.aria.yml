@@ -142,8 +142,13 @@
       - text: To pass your Message to the Owner, who reads every one, and to keep the service from being flooded.
     - paragraph: "How long it is kept:"
     - list:
-      - listitem: A Message is kept only as long as its retention schedule allows, then deleted.
-      - listitem: Counters used to slow down too many Messages, keyed by your SubjectId, are kept only for a short window.
+      - listitem: A Message is deleted 180 days after the Owner has dealt with it, or a year after it arrived if not. One the Owner dealt with and then reopened may stay until 180 days after it was last dealt with, if that is later. One judged to be spam is deleted 30 days after it was judged, or sooner if it was already due. The labels, priority and short machine summary made for it go with it.
+      - listitem: Each time you send, a record of your SubjectId, the time and a fingerprint of the text is kept for 30 days, or for as long as the Message is kept if that is longer, to list what you sent and to spot repeats.
+      - listitem: The Owner can mark a sender as known or blocked. The mark is kept with your SubjectId until the Owner removes it, and a record of the change for a year. What a blocked sender writes is not stored.
+      - listitem: "Forget me doesn't yet reach anything kept here: not your Messages, the records of what you sent, or a mark. Messages and records go on the dates above. A mark stays until the Owner removes it."
+      - listitem: Counters used to slow down too many Messages are deleted within two days.
+      - listitem: Deleted rows can still be brought back for up to 30 days, only by restoring the whole database after a fault.
+      - listitem: Emails already sent to the Owner about your Message are outside this service.
     - paragraph:
       - strong: "Who processes it:"
       - text: Cloudflare, which hosts and stores everything this site runs on.
@@ -169,7 +174,7 @@
       - text: To remove your data now, sign in to the
       - link "Grants page":
         - /url: https://example.com/oauth/grants
-      - text: "and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out."
+      - text: "and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out. It doesn't yet reach anything kept about Messages to the Owner."
   - region "Contact":
     - heading "Contact" [level=2]
     - paragraph:
