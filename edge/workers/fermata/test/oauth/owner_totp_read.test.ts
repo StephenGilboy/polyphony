@@ -180,6 +180,7 @@ describe("given an approval of the Owner's link", () => {
     const l = await linkFor(f);
     const both = await Promise.all([answer(f, l, "approve"), answer(f, l, "approve")]);
     expect(both.filter((r) => heldCookie(r) !== null)).toHaveLength(1);
+    expect(both.filter((r) => heldCookie(r) === null).map((r) => r.status)).toEqual([410]);
     expect(await rows("pending_owner_grants")).toHaveLength(1);
   });
 });
@@ -203,7 +204,9 @@ describe("security: given a request waiting for the Owner's code, when the authe
     if (bytes === null) throw new Error("fixture secret");
     const code = `code=${await codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000))}`;
     fail();
-    await expectTryAgain(await form(f, "/oauth/owner-grant", cookie, code));
+    const { result, lines } = await captured(() => form(f, "/oauth/owner-grant", cookie, code));
+    await expectTryAgain(result);
+    expect(lines.some((x) => x.includes("owner_totp_unavailable"))).toBe(true);
     expect(await rows("owner_code_failures")).toEqual([]);
     expect((await rows("pending_owner_grants"))[0]?.["ended_at"]).toBeNull();
     recover();
