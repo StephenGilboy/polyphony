@@ -8,8 +8,8 @@
 // other Worker may bind (the environments check's backup-entrypoint rule).
 // BACKUP_VERIFYING_KEYS holds public halves only (D-397).
 //
-// On staging only until OPS-0005's PR 4 starts production's copies
-// (development/scripts/deploy/staging-only.json). Cron times are UTC.
+// Cron times are UTC. A run that never starts can say nothing itself, so
+// the daily check outside Cloudflare does (development/scripts/deploy/copies.sh).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-backup-local",

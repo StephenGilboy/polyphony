@@ -62,12 +62,13 @@ import { writeEnd } from "../oauth/ends.ts";
 import { formOf } from "../oauth/link.ts";
 import { type Pages, keyedHash, pagesFor } from "../pages.ts";
 import { logFermata } from "../oauth/log.ts";
+import { record, refill, spendFacts } from "../safety_log/index.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import type { SignInContext } from "../oauth/sign_in/index.ts";
 import { type EmailSignInDeps, type LinkRequestSpec, defaultDeps, requestLink } from "../oauth/sign_in/email.ts";
 import { type AuthenticatorAnswer, type GrantsKit, confirmEnrolmentRoute, startEnrolment } from "./authenticator.ts";
 import { forgetMe } from "./forget.ts";
-import { sessionHashOf, sessionOf } from "./session.ts";
+import { hexId, sessionHashOf, sessionOf } from "./session.ts";
 
 export type GrantsContext = SignInContext & { readonly api: OAuthHelpers };
 
@@ -89,7 +90,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
     again: (request, c, p, session, now, answer) => list(request, c, p, session, now, answer),
     alert: (request, c, p, owner, now) => ownerAlert(request, c, p, owner, now),
     audit,
-    guessId: hex16,
+    guessId: hexId,
     refusedCrossSite,
     seeOther: (location) => seeOther(location),
   };
@@ -191,7 +192,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       if (oldHash === null || session === null || session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
 
       const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
-      const guessId = hex16();
+      const guessId = hexId();
       const owner = session.subjectId;
       const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
@@ -211,6 +212,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         return again("locked");
       }
 
+      if (!(await record(c.env, c.fermata.log, spendFacts(outcome.spend, guessId)))) return unavailableNow();
       const id = deps.random();
       const newHash = await keyedHash(p.key, grantsSessionHashInput(id));
       const replace = ownerVerifiedSession(c.db, oldHash, newHash);
@@ -269,14 +271,15 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const drawn = await drawBackupSet(c.db, backupKey);
       const entry = makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner });
       const made = entry.ok ? auditStatement(c.db, entry.value) : null;
-      const replace = drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId: hex16(), hashes: drawn.value.hashes, now }) : null;
+      const setId = hexId();
+      const replace = drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId, hashes: drawn.value.hashes, now }) : null;
       if (!drawn.ok || drawn.value === null || replace === null || made === null) {
         logFermata(c.fermata.log, "grants_backup_failed");
         return unavailableNow();
       }
 
       const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
-      const guessId = hex16();
+      const guessId = hexId();
       const outcome = await checkOwnerCode(c.db, { key, backupKey, owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "backup", error, typed });
@@ -294,6 +297,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         return again("locked");
       }
 
+      if (!(await record(c.env, c.fermata.log, [...spendFacts(outcome.spend, guessId), { kind: "backup-set", at: now, id: setId }]))) return unavailableNow();
       const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...replace, made]);
       if (!committed.ok || !committed.value) {
         // A racing code took this step, or D1 refused the batch: nothing changed, the old set still works, and this guess stays counted.
@@ -356,7 +360,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         return unavailableNow();
       }
 
-      const guessId = hex16();
+      const guessId = hexId();
       const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: form.code, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "lockdown", error, typed: form.code });
@@ -374,6 +378,8 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         return again("locked");
       }
 
+      // A press waits for nothing: what it spent is logged after it, with the switch itself.
+      if (!form.on && !(await record(c.env, c.fermata.log, spendFacts(outcome.spend, guessId)))) return unavailableNow();
       const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...lockdownSwitch(c.db, form.on, now), recorded]);
       if (!committed.ok || !committed.value) {
         // A racing code took this step, a racing switch got there first, or D1 refused the batch: nothing changed and this guess stays counted.
@@ -386,9 +392,9 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         alert("backup_used");
       }
       logFermata(c.fermata.log, form.on ? "lockdown_pressed" : "lockdown_cleared");
-      // After the answer: the Owner's mail, and on a press every Grant revoked as a record (the
+      // After the answer: the Owner's mail, the safety log's entries, and on a press every Grant revoked as a record (the
       // cutoff already refuses them). The mail starts first and never waits behind revoke-all.
-      c.waitUntil(Promise.allSettled([alertLockdown(c.env, c.fermata, c.db, now), form.on ? revokeAll(c.db, c.api, c.fermata.log) : Promise.resolve()]));
+      c.waitUntil(Promise.allSettled([alertLockdown(c.env, c.fermata, c.db, now), refill(c.env, c.fermata.log, c.db, now), form.on ? revokeAll(c.db, c.api, c.fermata.log) : Promise.resolve()]));
       return seeOther(`${GRANTS_PATH}?lockdown=${form.on ? "on" : "off"}`);
     },
   });
@@ -398,11 +404,6 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
 function ownerAlert(request: Request, c: GrantsContext, p: Pages, owner: string, now: number) {
   return (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made" | "totp_enrolled", backupReplaced = false) =>
     alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null, ...(backupReplaced ? { backupReplaced } : {}) });
-}
-
-/** 16 random bytes as 32 lower-case hex characters: a guess's id. */
-function hex16(): string {
-  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string): Promise<void> {

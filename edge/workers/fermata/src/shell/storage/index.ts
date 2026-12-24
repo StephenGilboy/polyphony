@@ -53,3 +53,4 @@ export {
 } from "./pending_owner_grants.ts";
 export { type DueDigest, addOwnerAlertLine, claimDueOwnerDigests, openOwnerAlertWindow, unclaimOwnerDigest } from "./owner_alerts.ts";
 export { forgetSubject } from "./forget.ts";
+export { safetyFacts } from "./safety_log.ts";

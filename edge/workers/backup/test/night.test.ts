@@ -28,7 +28,7 @@ describe("Given the nightly run on staging, with the real data Workers", () => {
     expect(done).toEqual({ copied: 4, removed: 0, alerts: [] });
     const stores = Object.fromEntries(await Promise.all(COMPONENTS.map(async (c) => [c, (await indexOf(c)).parts.map((p) => `${p.store}:${p.resource}`)])));
     expect(stores).toEqual({
-      fermata: ["d1:fermata-db", "clients:fermata-kv", "secrets:"],
+      fermata: ["d1:fermata-db", "clients:fermata-kv", "safety:fermata-log", "secrets:"],
       "motif-fugue": ["d1:fugue-db", "posts:fugue-posts", "secrets:"],
       "motif-repertoire": ["d1:repertoire-db"],
       "motif-tonic": ["profile:tonic-kv", "secrets:"],
@@ -125,6 +125,20 @@ describe("Given the night breaks after a component has already failed", () => {
     expect(reasons(errors)).toEqual([FAILED, why]);
     expect(events.mock.calls.map(([l]) => JSON.parse(String(l)) as object)).toEqual([expect.objectContaining({ outcome: "night_done", count: 3, reason: "removed_none" })]);
     expect(await setsOf("motif-fugue")).toContain(old);
+  });
+
+  it("when something else breaks before the night ends, then what was already found has been logged", async () => {
+    const near: BackupEntrypoint = {
+      describe: () => world.MOTIF_REPERTOIRE.describe(),
+      copy: async (set) => {
+        const next = await world.MOTIF_REPERTOIRE.copy(set);
+        return async () => { const a = await next(); return "file" in a ? { file: { ...a.file, nearLimit: true } } : a; };
+      },
+    };
+    const errors = lines();
+    const cut: Clock = { now, wait: down };
+    await createBackup(cut).scheduled(null, { ...world, MOTIF_REPERTOIRE: near });
+    expect(reasons(errors)).toEqual(["motif-repertoire:over-half-the-size-limit", undefined]);
   });
 
   it("when old sets can't be removed, as a lock would refuse, then that is a problem of its own beside the other", async () => {
