@@ -53,7 +53,7 @@ const decide = (f: Fermata, path: string, decision: string, o: { cookie?: string
         ...(o.site === undefined ? {} : { "sec-fetch-site": o.site }),
         ...(o.cookie === undefined ? {} : { cookie: o.cookie }),
       },
-      body: `decision=${decision}`,
+      body: `page=plain&decision=${decision}`,
     }),
   );
 const usedAt = async () => (await rows("sign_in_links")).map((r) => r["used_at"]);
@@ -240,7 +240,7 @@ describe("security: a consent post larger than its form", () => {
         method: "POST",
         redirect: "manual",
         headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie: l.cookie },
-        body: `decision=approve&pad=${"x".repeat(1100)}`,
+        body: `page=plain&decision=approve&pad=${"x".repeat(1100)}`,
       }),
     );
     expect(r.status).toBe(404);

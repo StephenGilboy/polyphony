@@ -131,7 +131,7 @@ describe("security: given Lockdown is on, nothing issues (acceptance 3)", () => 
     const link = await oauthLink(f, await registered(f));
     await press();
     await expectPausedPage(await get(f, link.path, link.cookie));
-    await expectPausedPage(await post(f, link.path, "decision=approve", { cookie: link.cookie }));
+    await expectPausedPage(await post(f, link.path, "page=plain&decision=approve", { cookie: link.cookie }));
     expect((await rows("sign_in_links")).map((l) => l["used_at"])).toEqual([null]);
   });
 

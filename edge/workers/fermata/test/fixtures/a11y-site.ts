@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { clientIdentity } from "../../src/domain/oauth/client_identity.ts";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
-import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { type ConsentPage, type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderAuthenticatorSetup, renderGrants, renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
@@ -31,6 +31,9 @@ const shell = { siteName: "Example Site", assets };
 const longShell = { siteName: "An Example Site With A Rather Long Name For Phone Widths", assets };
 /** For a page's third sample: the testkit wants every sample's title to be its own, and the title names the site. */
 const otherShell = { siteName: "Another Example Site", assets };
+/** The consent page with the Owner's question about agents (FER-0017): one shell per sample, for the same reason. */
+const questionShell = { siteName: "Example Site With Agents", assets };
+const longQuestionShell = { siteName: "Another Example Site With Agents And A Rather Long Name", assets };
 const form: SignInForm = { action: "/oauth/authorize", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy" };
 
 /** The sign-in form's own check for the a11y run: empty or not shaped like an address. */
@@ -53,6 +56,13 @@ const DOCUMENT = "https://client.example.test/client.json";
 const LONG_DOCUMENT = "https://a-rather-long-subdomain.client-example-host.example.test/client.json";
 const REGISTERED = "fixture-registered-client";
 const DEVICE = "127.0.0.1:33418";
+
+/** The agents' three, marked for an app that asked for `asked`. */
+const agentsFor = (asked: readonly string[]) => ["repertoire:propose", "repertoire:read", "repertoire:shelf"].map((scope) => ({ scope, asked: asked.includes(scope) }));
+const PUBLIC_ASKED = ["fugue:read", "repertoire:read", "tonic:read"];
+const PRIVATE_ASKED = ["fugue:write", "tonic:write"];
+/** The question for an app on a website that asked for Public Scopes only. */
+export const consentQuestion: ConsentPage = { ...questionShell, clientLabel: "Fixture Client", redirectHost: "client.example.test", identity: clientIdentity(REGISTERED, "client.example.test"), scopes: PUBLIC_ASKED, action: "/oauth/link/sample", question: { agents: agentsFor(PUBLIC_ASKED), publishes: false, beyond: true } };
 
 // Going back to this device (FER-0014): its box shows on the page and again above a refused code.
 const ownerCode = { ...shell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(REGISTERED, DEVICE), scopes: ["fugue:write"], lifetime: 600 };
@@ -82,6 +92,7 @@ const rows: readonly GrantRow[] = [
   { grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
   { grantId: "g2", client: "A Fixture Client With A Long Descriptive Name", scopes: ["echo:read", "tonic:read", "fugue:read"], grantedAt: T - 7 * 86_400, expiresAt: T + 86_400, lastUsedAt: null, state: "active", endedAt: null },
   { grantId: "g3", client: "Revoked Client", scopes: ["echo:read"], grantedAt: T - 9 * 86_400, expiresAt: T - 86_400, lastUsedAt: null, state: "revoked", endedAt: T - 2 * 86_400 },
+  { grantId: "g5", client: "Agents Client", scopes: ["repertoire:propose", "repertoire:read", "repertoire:shelf"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
   { grantId: "g4", client: "Old Client", scopes: ["echo:read"], grantedAt: T - 30 * 86_400, expiresAt: null, lastUsedAt: null, state: "ended", endedAt: null },
 ];
 
@@ -96,6 +107,9 @@ export const fermataSite = {
       { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", identity: clientIdentity(LONG_DOCUMENT, "a-rather-long-subdomain.client-example-host.example.test"), scopes: ["echo:read", "tonic:read", "fugue:read"], action: "/oauth/link/sample" },
       // Going back to this device, with a code to follow (FER-0014): the private line, then the box.
       { ...otherShell, clientLabel: "Fixture Client", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: ["fugue:write"], action: "/oauth/link/sample", ownerCode: true },
+      consentQuestion,
+      // Every part at once: the warning about publishing, the code after either answer, and this device's box.
+      { ...longQuestionShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: DEVICE, identity: clientIdentity(DOCUMENT, DEVICE), scopes: PRIVATE_ASKED, action: "/oauth/link/sample", ownerCode: true, question: { agents: agentsFor(PRIVATE_ASKED), publishes: true, beyond: true } },
     ],
     "/oauth/link/used": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],

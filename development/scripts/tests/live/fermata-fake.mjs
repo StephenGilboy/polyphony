@@ -102,8 +102,10 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       const sameBrowser = l !== undefined && (req.headers.get("cookie") ?? "") === l.cookie;
       if (!sameBrowser) return new Response("start again", { status: 404 });
       const consentHeaders = { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
-      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p><button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
+      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p>${bad === "consent-asks-visitor" ? '<input type="radio" name="agents" value="yes">' : ""}<button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
       if (l.used && bad !== "replay-reusable") return new Response("used", { status: 410 });
+      // FER-0017: an approval says which page it came from, and this Visitor's page asks nothing.
+      if (new URLSearchParams(await req.text()).get("page") !== "plain") return new Response("This page has changed.", { status: 409, headers: consentHeaders });
       l.used = true;
       const code = `${tok("C")}:${SECRET_MARK}`;
       codes.set(code, l.query);
