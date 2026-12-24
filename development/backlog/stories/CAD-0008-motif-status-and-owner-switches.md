@@ -38,6 +38,7 @@ paths:
   - development/scripts/tests/deploy/deploy.test.sh
   - development/live/**
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
   - development/runbooks/motif-switch.md
   - development/runbooks/owner-sign-in.md
