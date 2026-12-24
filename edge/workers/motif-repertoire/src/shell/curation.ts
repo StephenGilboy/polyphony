@@ -34,20 +34,17 @@ import {
   PROPOSALS_PAGE,
   STORED_ROW,
   audienceAnswer,
-  batchTooLarge,
   curationFailure,
   declinedAnswer,
   importAnswer,
-  importFormRefused,
-  importRefused,
   ownerOnly,
   proposalAnswer,
   proposalsAnswer,
   storedDuplicates,
-  tooManyOpen,
   withdrawnAnswer,
 } from "../domain/curation.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../domain/manifest.ts";
+import { type RefusedProposal, batchTooLarge, importRefused, refusedByForm, refusedProposal, tooManyOpen } from "../domain/refusals.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { type ToolContext, dayOf } from "./reading.ts";
 import type { Audiences, NewProposal } from "./storage.ts";
@@ -67,9 +64,10 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
 
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
- * synthetic refused in production), and only once all pass, each one's
- * closest Lessons, flag and new Themes (compared across the batch), then the
- * approval form's link check (CTR-0010's rule);
+ * synthetic refused in production) and the approval form's link check
+ * (CTR-0010's rule). Every one is checked before the answer, so one refused
+ * import names them all (REP-0020). Only once all pass, each one's closest
+ * Lessons, flag and new Themes (compared across the batch);
  * all of them stored in one guarded batch with a log row each, or none.
  * One that is already open is not stored again but named in the answer, so
  * the same call can be repeated (FU-881). Which those are is known only
@@ -82,15 +80,34 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   if (texts.length > config.value.max_import_batch) return batchTooLarge(config.value.max_import_batch);
   const batch: { stored: string; records: string[] }[] = [];
   const beside: ProposalBeside[] = [];
+  const refused: RefusedProposal[] = [];
   for (const [i, text] of texts.entries()) {
     const proposed = propose(ctx.config, text, [], contextFor(ctx));
-    if (!proposed.ok) return importRefused(i, proposed.error);
+    if (!proposed.ok) {
+      const one = refusedProposal(i, proposed.error);
+      if (one === undefined) return failure(proposed.error);
+      refused.push(one);
+      continue;
+    }
     const stored = proposed.value.stored;
     const linked = await linkedRecords(ctx, stored, audiences);
     if (!linked.ok) return linked.out;
+    // CTR-0010's form check, through the core's own form builder: a Proposal
+    // that could never be shown in an approval form is refused now, not left
+    // for the Owner to find only when approving. Only refusals are read, and
+    // the Theme marks can't cause one, so no Themes are passed.
+    const form = approvalForm(ctx.config, [stored], linked.records, [], [], ctx.environment);
+    if (!form.ok) {
+      const one = refusedByForm(i, form.error);
+      if (one === undefined) return failure(form.error);
+      refused.push(one);
+      continue;
+    }
     batch.push({ stored, records: linked.records });
     beside.push([proposed.value.reference, linked.themes]);
   }
+  const [first, ...others] = refused;
+  if (first !== undefined) return importRefused([first, ...others]);
   const used = await ctx.store.usedThemes(audiences);
   const rows: NewProposal[] = [];
   const read: { stored: string; records: string[]; found: string[] }[] = [];
@@ -107,12 +124,6 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     read.push(one);
     const summary = summarise(i, one, beside);
     if (!summary.ok) return failure(summary.error);
-    // CTR-0010's form check, through the core's own form builder: a Proposal
-    // that could never be shown in an approval form is refused now, not left
-    // for the Owner to find only when approving. Only refusals are read, and
-    // the Theme marks can't cause one, so no Themes are passed.
-    const form = approvalForm(ctx.config, [stored], records, [], [], ctx.environment);
-    if (!form.ok) return importFormRefused(i, form.error);
     loaded += records.length + found.length;
     rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates, day: dayOf(ctx.now) });
     summaries.push(summary.value);
