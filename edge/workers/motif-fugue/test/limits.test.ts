@@ -2,11 +2,15 @@
 // from the Send log with a reservation the core's refusal releases, and
 // duplicate keys past their window. Limit numbers are test config only
 // (test/fixtures/config.ts); the Worker reads them from FUGUE_CONFIG.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG } from "./fixtures/config.ts";
 import { FakeQueue, SENDER_KEY, asReader, readerFugue, response, responses } from "./fixtures/respond.ts";
 import { DB, PROMPT_AND_POLL, count, now, postText, publish, reset } from "./fixtures/world.ts";
 
+// Held still in each test: the cap on everyone's sends counts by UTC day, so a
+// day that ended during a test would empty it (FU-1010).
+beforeEach(() => void vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] }));
+afterEach(() => void vi.useRealTimers());
 beforeEach(reset);
 
 const L = CONFIG.limits;
@@ -121,6 +125,24 @@ describe("security: given a sender over a limit, or the global cap reached, when
     await Promise.all(Array.from({ length: n }, (_, i) => asReader(m, "fugue.respond", text(i))));
     expect(await count("responses")).toBeLessThanOrEqual(L.post_per_hour);
     expect(queue.sent.length).toBeLessThanOrEqual(L.post_per_hour);
+  });
+});
+
+describe("where a limit's window starts", () => {
+  const MIDNIGHT = Date.UTC(2027, 0, 15) / 1000;
+  const AT = MIDNIGHT + 12 * 3600 + 30 * 60;
+
+  // `at` is in Unix seconds. Every send but the one under test is seeded there.
+  it.each([
+    ["the hourly limit", "a send 3,599 seconds ago", AT - 3599, L.post_per_hour, SENDER_KEY, "err"],
+    ["the hourly limit", "none 3,600 seconds ago", AT - 3600, L.post_per_hour, SENDER_KEY, "ok"],
+    ["the cap on everyone's sends", "one at midnight UTC", MIDNIGHT, L.daily_stored_cap, OTHER_KEY, "err"],
+    ["the cap on everyone's sends", "none from the second before midnight UTC", MIDNIGHT - 1, L.daily_stored_cap, OTHER_KEY, "ok"],
+  ])("%s counts %s", async (_limit, _send, at, n, sender, kind) => {
+    vi.setSystemTime(AT * 1000);
+    await publishTwo();
+    await seedSends(n, { sender, at });
+    expect((await asReader(readerFugue(new FakeQueue()), "fugue.respond", text(1))).kind).toBe(kind);
   });
 });
 
