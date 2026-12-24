@@ -36,13 +36,14 @@ A leaked pepper (D-142) has no page yet; FU-312 adds it.
 
 ## Owner steps
 
-A step marked `Owner:` is Stephen's alone (D-20, D-47): agents never run it, never change Cloudflare or GitHub settings, and never use a dashboard. An agent helping in an incident reads, drafts PRs and follow-ups, and tells the Owner what to run. The check sees tool names only, so a repo script that writes to Cloudflare or GitHub (`development/scripts/bootstrap/bootstrap.sh`, and the rotation scripts OPS-0001 and OPS-0007 add) goes under `Owner:` too; review catches a miss.
+A step marked `Owner:` is Stephen's alone (D-20, D-47): agents never run it, never change Cloudflare or GitHub settings, and never use a dashboard. One page says when an agent may: [switching a Motif](motif-switch.md). An agent helping in an incident reads, drafts PRs and follow-ups, and tells the Owner what to run. The check sees tool names only, so a repo script that writes to Cloudflare or GitHub (`development/scripts/bootstrap/bootstrap.sh`, and the rotation scripts OPS-0001 and OPS-0007 add) goes under `Owner:` too; review catches a miss.
 
 Rotate before you clean: a leaked value is replaced first, and history is never rewritten or force-pushed to hide it; once public, assume it was copied.
 
 ## Other runbooks
 
 - [Lockdown](lockdown.md): the panic button. Start with its terminal command, which needs no authenticator or backup code.
+- [Switching one Motif off or on](motif-switch.md): when one Motif is abused or misbehaves and the rest is fine.
 - [The bootstrap](bootstrap.md): Stephen's one local command, and `--rotate` for tokens, environment secrets and the Owner's TOTP secret.
 - [Deploying](deploy.md): the pipeline, approving production, a refused promotion.
 - [Staging behind Access](staging-access.md): reading, rotating and renewing the Access service tokens, and a leaked one.
@@ -52,4 +53,4 @@ Rotate before you clean: a leaked value is replaced first, and history is never 
 - [The merge lane](merge-lane.md): how a PR gets in line to merge, running the lane, and a red `main`.
 - [The local gate](local-gate.md): running the gate in your own session under its watchdog, a stalled or dead run, and the lines for the PR notes.
 
-Later stories add their own: claim key rotation (OPS-0001), secret rotation (OPS-0007) and the Motif switch (CAD-0008). Each is linked from the incident pages that need it, marked planned until it exists.
+Later stories add their own: claim key rotation (OPS-0001) and secret rotation (OPS-0007). Each is linked from the incident pages that need it, marked planned until it exists.

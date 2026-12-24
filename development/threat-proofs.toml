@@ -305,6 +305,11 @@ guard = "a switched Motif is always in the log, also when the registry's answer 
 test = "edge/workers/cadence/test/owner_switch.test.ts"
 name = "given the change is made and the registry's answer is then lost, then the state is not known, the change is in the log all the same, and nothing is tried again"
 
+[[B9]]
+guard = "no workflow runs the Owner switch's command"
+test = "development/scripts/tests/environments/unit/owner-switch.test.mjs"
+name = "security: given every workflow in the repo, then none names the Owner's command or the entrypoint"
+
 # ---- B17 Internet → Overture's public chat
 
 [[B17]]
