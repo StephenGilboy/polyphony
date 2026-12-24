@@ -10,11 +10,11 @@ Usage (through development/scripts/local-gate.sh):
 
 run: starts the command in its own session, tees its output to a log, and
 every poll writes a heartbeat (step, minutes, last progress). Progress is a
-new output line, or the run's processes using the CPU (a silent compile is
-not a stall). No progress for the stall limit, or the whole run past its
-time limit, stops every process the run started (TERM, then KILL) and ends
-with exit 124. Every ending appends one record to runs.jsonl and prints one
-summary line for the PR notes.
+new output line, or the run's processes using the CPU, short ones that have
+already ended included (a silent compile is not a stall). No progress for the
+stall limit, or the whole run past its time limit, stops every process the run
+started (TERM, then KILL) and ends with exit 124. Every ending appends one
+record to runs.jsonl and prints one summary line for the PR notes.
 
 Environment: LOCAL_GATE_LIMIT_MIN (default 75), LOCAL_GATE_STALL_MIN
 (default 10), LOCAL_GATE_POLL_S (default 15), LOCAL_GATE_KILL_GRACE_S
@@ -200,16 +200,28 @@ def proc_parents() -> dict[int, int]:
 
 
 def cpu_seconds(pids: set[int]) -> float:
+    """CPU time of these processes and of every child they have waited for.
+    A suite that runs thousands of short commands does its work in processes
+    that end between two polls: only their parents' counts still show it."""
     tick = os.sysconf("SC_CLK_TCK")
     total = 0
     for pid in pids:
         try:
             stat = Path(f"/proc/{pid}/stat").read_text()
             f = stat[stat.rindex(")") + 2:].split()
-            total += int(f[11]) + int(f[12])
+            total += sum(map(int, f[11:15]))  # utime, stime, cutime, cstime
         except (OSError, ValueError, IndexError):
             pass
     return total / tick
+
+
+def run_cpu_seconds() -> float:
+    """CPU time of the whole run so far: its live processes, what they have
+    waited for, and the orphans this sub-reaper reaped. Not the watchdog's
+    own work, which goes on while a run is stuck."""
+    reaped = os.times()
+    live = cpu_seconds(descendants(proc_parents(), os.getpid()))
+    return live + reaped.children_user + reaped.children_system
 
 
 def make_subreaper() -> bool:
@@ -342,7 +354,7 @@ def run(root: Path, mode: str, cmd: list[str], order: list[str]) -> int:
         if now - last_poll < poll_s and child.poll() is None:
             continue
         reap(child.pid)
-        cpu = cpu_seconds(descendants(proc_parents(), os.getpid()))
+        cpu = run_cpu_seconds()
         if suspended(now, last_poll, poll_s):
             print(f"local-gate: the session was paused for {(now - last_poll) / 60:.1f} min; the stall clock restarts", file=sys.stderr)
             hb["last_progress"] = now
