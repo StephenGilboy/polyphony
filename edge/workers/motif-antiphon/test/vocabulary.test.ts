@@ -85,7 +85,7 @@ describe("security: who may call an Owner Tool", () => {
         return { result: { kind: "ok" as const, content: [] }, reason: null };
       },
     };
-    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims()), received("antiphon.new_tool", "{}")))).toEqual(REFUSED);
+    expect(result(await handleCall(domain, envWith(), await sign(antiphonClaims()), received("antiphon.new_tool", "{}"), () => undefined))).toEqual(REFUSED);
     expect(ran).toBe(0);
   });
 });

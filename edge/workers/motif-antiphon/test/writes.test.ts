@@ -191,6 +191,14 @@ describe("antiphon.sender_set", () => {
     expect((await rows("SELECT minute FROM mark_changes")).every((r) => isNow(r.minute))).toBe(true);
   });
 
+  it("given a different Mark, counts since when from the new one", async () => {
+    const reference = await seed();
+    await senderSet(reference, "known");
+    await run("UPDATE senders SET marked_minute = 100");
+    await senderSet(reference, "blocked");
+    expect(isNow((await rows("SELECT marked_minute AS m FROM senders"))[0]?.m)).toBe(true);
+  });
+
   it("given the Mark they already have, also through another Message, answers done and changes nothing", async () => {
     const who = someone();
     const [first, second] = [await seed({ subject: who }), await seed({ subject: who })];
