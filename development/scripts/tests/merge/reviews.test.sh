@@ -1189,6 +1189,82 @@ security_given_a_merge_of_more_than_two_parents_when_it_is_judged_then_it_is_ref
     dry
     then_ "it is refused"
     expect_refused 'has 3 parents; merge main on its own'
+    cd "$SCRATCH" && rm -rf "$WD"
+
+    # A base on the APPROVE makes the script judge the branch as a stacked PR.
+    local empty merge one="### Round 1: APPROVE (mid tier, 2026-12-07)"
+    new_world octopus_stacked
+    good_branch
+    g checkout -q main
+    g commit -q --allow-empty -m "chore: nothing"
+    empty="$(head_sha)"
+    mains_fix src/a.txt
+    merge="$(g commit-tree -p HEAD -p "$empty" -p main -m "Merge main" "HEAD^{tree}")"
+    g reset -q --hard "$merge"
+    replace_in "$NOTES_REL" "$one" "### Round 2: APPROVE (mid tier, 2026-12-08, base $(g rev-parse --short main))"
+    commit_all "docs(TST-0001): notes"
+    given "such a merge that leaves main's change out, in a branch whose APPROVE names a base"
+    dry
+    expect_refused 'has 3 parents; merge main on its own'
+}
+
+security_given_an_approve_edited_after_a_merge_that_kept_a_file_main_deleted_when_it_is_judged_then_it_is_refused() {
+    local one="### Round 1: APPROVE (mid tier, 2026-12-07)"
+    new_world edited_delete
+    put src/k.txt "$(seq 30)"
+    commit_all "chore: k"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/k.txt "$(seq 31)"
+    commit_all "feat(TST-0001): k"
+    step_notes
+    g checkout -q main
+    g rm -q src/k.txt
+    commit_all "fix: no k"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q -s ours --no-edit main
+    replace_in "$NOTES_REL" "$one" "### Round 2: APPROVE (mid tier, 2026-12-08, base $(g rev-parse --short main))"
+    commit_all "docs(TST-0001): notes"
+    given "a merge that kept a file main deleted, then the APPROVE under a new round and base"
+    dry
+    then_ "the merge counts as code that came after the APPROVE"
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
+}
+
+security_given_a_merge_that_swaps_the_branchs_approve_for_mains_twin_when_a_label_follows_then_it_is_refused() {
+    local one="### Round 1: APPROVE (mid tier, 2026-12-07)"
+    new_world twin_swap
+    put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
+    put_notes
+    replace_in "$NOTES_REL" "$one" ""
+    commit_all "plan(TST-0001): the plan"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_code
+    printf '%s\n' "$one" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review"
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing"
+    g checkout -q main
+    printf '%s\n' "$one" >>"$NOTES_REL"
+    put src/one.txt "1"
+    commit_all "feat(TST-0001): PR 1, reviewed with no label"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-commit main >/dev/null 2>&1 || true
+    g show main:"$NOTES_REL" >"$NOTES_REL"
+    commit_all "Merge main"
+    printf '%s\n' "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-07)" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): notes"
+    given "a merge that takes main's twin in and the branch's own APPROVE out, then the same round with a label"
+    dry
+    then_ "main's twin doesn't stand in for the branch's"
+    expect_refused 'no longer holds an APPROVE it had before more code came \(Round 1: APPROVE'
 }
 
 security_given_a_changes_round_in_an_unusual_place_or_form_when_it_is_judged_then_it_still_counts() {
@@ -1375,6 +1451,8 @@ scenarios=(
     security_given_an_edited_approve_that_reads_like_one_of_mains_when_it_is_judged_then_it_is_still_the_branchs
     given_a_landed_round_main_relabelled_when_the_branch_merges_that_then_it_passes
     security_given_a_merge_of_more_than_two_parents_when_it_is_judged_then_it_is_refused
+    security_given_an_approve_edited_after_a_merge_that_kept_a_file_main_deleted_when_it_is_judged_then_it_is_refused
+    security_given_a_merge_that_swaps_the_branchs_approve_for_mains_twin_when_a_label_follows_then_it_is_refused
     security_given_a_changes_round_in_an_unusual_place_or_form_when_it_is_judged_then_it_still_counts
     security_given_a_later_round_with_another_label_moved_above_the_approve_when_it_is_judged_then_it_is_refused
     security_given_a_second_pr_that_landed_with_no_label_when_more_code_comes_under_its_name_then_it_is_refused

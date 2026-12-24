@@ -141,9 +141,17 @@ notes_rel="development/backlog/pr-notes/$id.md"
 readiness_rel="development/backlog/readiness.md"
 story_rel="" plan_rel="" fu_rel=""
 git diff --no-renames --name-only -z "$merge_base" "$head_sha" >"$facts/changed" 2>"$work/err" || refuse "cannot read what the branch changes: $(cat "$work/err")"
+# git's `diff` leaves a submodule out when the checkout's .gitmodules says so,
+# and then no list below would name it. This repo has none.
+git ls-tree -r "$head_sha" >"$work/tree" 2>"$work/err" || refuse "cannot list the branch's files: $(cat "$work/err")"
+links="$(awk -F '\t' '/^160000 / { print $2 }' "$work/tree")"
+[[ -z "$links" ]] || problem "the branch holds a submodule, which the checks can't follow: $(paste -sd' ' <<<"$links")"
+# The merge git makes by itself, whatever this checkout's attributes say about
+# merging or the local settings about moved files.
+own_merge=(env "GIT_ATTR_SOURCE=$base_tip" git -c merge.renames=true -c merge.directoryRenames=conflict merge-tree --write-tree)
 # What the merge changes on main counts too: where main moved a file since the
 # branch began, git puts the branch's edit at the new path (FU-946).
-merged="$(git merge-tree --write-tree "$base_tip" "$head_sha" 2>"$work/err")" && rc=0 || rc=$?
+merged="$("${own_merge[@]}" "$base_tip" "$head_sha" 2>"$work/err")" && rc=0 || rc=$?
 if ((rc == 0)); then
     git diff --no-renames --name-only -z "$base_tip" "$merged" >"$work/merged-changes" 2>"$work/err" || refuse "cannot read what the merge changes: $(cat "$work/err")"
     sort -zu "$facts/changed" "$work/merged-changes" >"$work/changed"
@@ -397,14 +405,34 @@ fi
 
 # Commits oldest first. A merge commit is fine only when it brings in main,
 # and it is judged like any other commit by what it adds itself: every path
-# where it differs from the merge git makes of the same two parents by itself
-# (FU-946). So git's own merge adds none, even when it combined both sides'
-# edits to one file, and any other content does: a hand edit, a conflict
-# resolved either way, a change of main's left out. A caught-up stacked PR
-# keeps the `--cc` list (paths that differ from every parent): its catch-up
-# merges differ by design, and its whole content was compared above. What such
-# a merge adds beside git's own is still listed apart (differs), for the rule
-# that an APPROVE keeps its round and label.
+# where it differs from the merge git makes of the same two parents by itself,
+# and every path git reports a conflict on (FU-946). So git's own merge adds
+# none, even when it combined both sides' edits to one file, and any other
+# content does: a hand edit, a conflict resolved either way, a change of
+# main's left out. A caught-up stacked PR keeps the `--cc` list (paths that
+# differ from every parent): its catch-up merges differ by design, and its
+# whole content was compared above. What such a merge adds beside git's own is
+# still listed apart (differs), for the rule that an APPROVE keeps its round
+# and label.
+#
+# conflict_paths FIELD...: the paths `merge-tree -z --name-only` reports after
+# the tree, NUL-ended: the conflicted files, an empty field, then messages of
+# a count, that many paths, a kind and a text. A folder that main split in two
+# is a conflict that only a message names.
+conflict_paths() {
+    local count
+    while (($# > 0)) && [[ -n "$1" ]]; do
+        printf '%s\0' "$1"
+        shift
+    done
+    shift || true
+    while (($# > 0)); do
+        count="$1"
+        shift
+        [[ "${*:count+1:1}" != CONFLICT* ]] || printf '%s\0' "${@:1:count}"
+        shift "$((count + 2))"
+    done
+}
 n=0
 walk "$work/walk" --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}"
 while read -r sha parents; do
@@ -428,15 +456,18 @@ while read -r sha parents; do
             git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
             list=differs
         fi
-        if ((${#ps[@]} > 2 && !stacked_ok)); then
+        if ((${#ps[@]} > 2)); then
             problem "merge commit ${sha:0:7} has ${#ps[@]} parents; merge main on its own"
             : >"$d/files"
         else
-            # Exit 1 is a conflict: the tree then holds the conflict marks, so
-            # each such file differs from what was committed.
-            made="$(git merge-tree --write-tree "${ps[0]}" "${ps[1]}" 2>"$work/err")" && rc=0 || rc=$?
-            ((rc <= 1)) || refuse "git can't redo merge commit ${sha:0:7}: $(cat "$work/err")"
-            git diff --no-renames --name-only -z "$(head -n1 <<<"$made")" "$sha^{tree}" >"$d/$list"
+            "${own_merge[@]}" -z --name-only "${ps[0]}" "${ps[1]}" >"$work/redone" 2>"$work/err" && rc=0 || rc=$?
+            mapfile -d '' -t redone <"$work/redone"
+            ((rc <= 1 && ${#redone[@]} > 0)) || refuse "git can't redo merge commit ${sha:0:7}: $(cat "$work/err")"
+            git diff --no-renames --name-only -z "${redone[0]}" "$sha^{tree}" >"$d/$list"
+            # Exit 1 is a conflict. Only one in a text file leaves marks in the
+            # tree; for a deleted, renamed or binary file git keeps a side
+            # whole, so the paths come from git's own report as well.
+            ((rc == 0)) || conflict_paths "${redone[@]:1}" >>"$d/$list"
         fi
     else
         git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"

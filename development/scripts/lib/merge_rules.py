@@ -539,8 +539,13 @@ def _edited_approves(
                 continue
             for need in range(main[i][k] + 1, main[i][k] + held[i][k] - main_held[i][k] + 1):
                 gone = i + 1
+                # A round in the notes with no label could be any PR's. So one
+                # that main gains is main's, also where the same merge takes
+                # the branch's own out.
+                mains = section_of is code_review_section and k[1] is None and text[0][k] <= main[0][k]
                 for j in range(i + 1, len(commits)):
-                    need += _arrived(main, text, j, k)
+                    gained = main[j][k] - main[j - 1][k]
+                    need += gained if mains and gained > 0 else _arrived(main, text, j, k)
                     if text[j][k] >= need:
                         gone = j + 1
                 if gone == len(commits):

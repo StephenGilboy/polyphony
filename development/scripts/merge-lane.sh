@@ -235,7 +235,8 @@ while read -r verdict n; do
     # Where main moved a file the PR edits, the edit lands at the new path,
     # which the queue's list doesn't hold (FU-946).
     git diff -z --no-renames --name-only refs/merge-lane/main "$(head -n1 "$work/mt")" >"$work/lands" || die "cannot read what PR #$n changes on main"
-    if [[ -n "$("${LANE[@]}" owner-paths "$work/lands")" ]]; then
+    "${LANE[@]}" owner-paths "$work/lands" >"$work/owned" || die "cannot tell whose paths PR #$n changes on main"
+    if grep -q . "$work/owned"; then
         to_owner "$n" "$work/lands"
         continue
     fi

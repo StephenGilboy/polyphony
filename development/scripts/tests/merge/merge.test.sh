@@ -1401,6 +1401,162 @@ given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes() {
     expect_rc 0
 }
 
+# conflict_without_marks <kind> <directory>: main and the branch change one
+# thing in <directory> in ways git can't settle, and git leaves no marks in any
+# file: it keeps the branch's side whole. The branch's part is its last commit.
+conflict_without_marks() {
+    local kind="$1" d="$2" i
+    g checkout -q main
+    mkdir -p "$d/dir"
+    seq 30 >"$d/k.txt"
+    printf 'a\0b' >"$d/bin.dat"
+    for i in 1 2 3 4; do seq "$((i * 100))" "$((i * 100 + 20))" >"$d/dir/$i.txt"; done
+    commit_all "chore: files to change"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    case "$kind" in
+        deleted) seq 31 >"$d/k.txt" ;;
+        binary) printf 'a\0branch' >"$d/bin.dat" ;;
+        renamed) g mv "$d/k.txt" "$d/branch.txt" ;;
+        split) echo new >"$d/dir/new.txt" ;;
+    esac
+    commit_all "feat: the branch's side"
+}
+
+# keep_the_branchs_side <kind> <directory>: main's side lands, and the branch
+# merges it, keeping what git left in place.
+keep_the_branchs_side() {
+    local kind="$1" d="$2" left
+    g checkout -q main
+    put other/z.txt "main's"
+    case "$kind" in
+        deleted) g rm -q "$d/k.txt" ;;
+        binary) printf 'a\0main' >"$d/bin.dat" ;;
+        renamed) g mv "$d/k.txt" "$d/main.txt" ;;
+        split)
+            mkdir -p "$d/x" "$d/y"
+            g mv "$d/dir/1.txt" "$d/dir/2.txt" "$d/x"
+            g mv "$d/dir/3.txt" "$d/dir/4.txt" "$d/y"
+            ;;
+    esac
+    commit_all "main: its side"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    ! g merge -q --no-edit main >/dev/null 2>&1 || fail "git settled it by itself ($kind)"
+    commit_all "Merge main"
+    left="$(g merge-tree --write-tree --no-messages HEAD^1 HEAD^2 | head -n1)" || true
+    [[ "$left" == "$(g rev-parse 'HEAD^{tree}')" ]] || fail "the merge isn't what git left in place ($kind)"
+}
+
+security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed() {
+    local kind
+    for kind in deleted binary renamed split; do
+        new_world "marks_$kind"
+        start_branch
+        step_plan
+        step_approve
+        step_tests
+        conflict_without_marks "$kind" src
+        step_notes
+        keep_the_branchs_side "$kind" src
+        given "a conflict git leaves no marks for ($kind), settled after the APPROVE by keeping the branch's side"
+        dry
+        then_ "it counts as changed after the review"
+        expect_refused 'changes src/[a-z./]+ after the Code review APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+
+        fix_world "marks_fix_$kind"
+        g reset -q --hard HEAD~1
+        conflict_without_marks "$kind" edge/workers/demo/src
+        put_fix_notes
+        commit_all "docs(FU-801): notes and code review"
+        keep_the_branchs_side "$kind" edge/workers/demo/src
+        given "the same on a fix PR ($kind)"
+        fix_dry
+        expect_refused 'changes edge/workers/demo/src/[a-z./]+ after the Code review APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+    done
+}
+
+security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing() {
+    main_moves_on union 's/^9$/neun/'
+    g reset -q --hard HEAD~1
+    put .gitattributes "src/a.txt merge=union"
+    commit_all "feat(TST-0001): attributes"
+    step_notes
+    g merge -q --no-edit main
+    given "a branch whose own attributes make git keep both sides of a conflict"
+    dry
+    then_ "the file still counts as changed after the review"
+    expect_refused 'changes src/a\.txt after the Code review APPROVE'
+
+    # main moves a whole folder, and the branch adds a file to it.
+    new_world folder_setting
+    put src/dir/a.txt "$(seq 20)"
+    commit_all "chore: a folder"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/dir/new.txt "new"
+    commit_all "feat(TST-0001): a file"
+    step_notes
+    g checkout -q main
+    g mv src/dir src/moved
+    commit_all "main: moves the folder"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    ! g merge -q --no-edit main >/dev/null 2>&1 || fail "git settled the moved folder by itself"
+    mkdir -p src/dir
+    mv src/moved/new.txt src/dir/new.txt
+    commit_all "Merge main"
+    g config merge.directoryRenames false
+    given "a file put back in a folder main moved, and a local setting that ignores moved folders"
+    dry
+    expect_refused 'changes src/[a-z./]+ after the Code review APPROVE'
+
+    new_world rename_setting
+    put src/k.txt "$(seq 30)"
+    commit_all "chore: k"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/k.txt "$(seq 31)"
+    commit_all "feat(TST-0001): k"
+    step_notes
+    g checkout -q main
+    g mv src/k.txt src/moved.txt
+    commit_all "main: moves k"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    g config merge.renames false
+    given "git's own merge over a moved file, and a local setting that turns renames off"
+    dry
+    then_ "it still adds nothing of its own, and passes"
+    expect_rc 0
+}
+
+security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused() {
+    new_world submodule
+    good_branch
+    put .gitmodules "[submodule \"s\"]
+	path = other/s
+	url = ./s
+	ignore = all"
+    g add .gitmodules
+    g update-index --add --cacheinfo "160000,$(head_sha),other/s"
+    g commit -q -m "feat(TST-0001): a submodule"
+    given "a submodule that the branch's own settings hide from git diff"
+    dry
+    then_ "it is refused by name"
+    expect_refused 'holds a submodule.*other/s'
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -1462,6 +1618,9 @@ scenarios=(
     given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused
     security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused
     given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes
+    security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed
+    security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing
+    security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"
