@@ -407,8 +407,10 @@ describe("security: a steered agent can't erase the inbox", () => {
   it("security: a Correction to Spam starts the 30 days when the records didn't say Spam, though the copy did", async () => {
     const reference = await seed({ suggestion: { priority: "high" } });
     const early = now() - 29 * 1440;
-    await run("UPDATE messages SET priority = 0, spam_minute = ? WHERE reference = ?", early, reference);
+    const other = await seed({ correction: { priority: "spam" } });
+    await run("UPDATE messages SET priority = 0, spam_minute = ?", early);
     await triageSet(reference, { priority: "spam" });
+    expect((await minutes(other)).spam).toBe(early);
     expect(isNow((await minutes(reference)).spam)).toBe(true);
     // Spam by its records now, so a later Correction keeps this start.
     await run("UPDATE messages SET spam_minute = ? WHERE reference = ?", early, reference);

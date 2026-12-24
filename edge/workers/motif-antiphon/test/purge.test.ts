@@ -10,7 +10,7 @@ import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
 import { type Seed, everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
 import { DB, OWNER, TABLES, body, call, reset } from "./fixtures/world.ts";
-import { logsOf, nowSeconds } from "./helpers.ts";
+import { nowSeconds } from "./helpers.ts";
 
 const DAY = 1440;
 const TODAY = Math.floor(nowSeconds() / 86_400);
@@ -24,9 +24,25 @@ const rows = async <T = Record<string, unknown>>(sql: string, ...v: unknown[]) =
 const left = async () => (await rows<{ reference: string }>("SELECT reference FROM messages")).map((r) => r.reference).sort();
 const STEPS = ["spam", "handled", "unhandled", "blocked_send", "mark_change", "count"];
 
+/** Every log line `job` wrote, in order. A failure has to be at error level, which the Worker errors alert reads, and nothing else may be. */
+async function linesOf(job: () => Promise<unknown>): Promise<string[]> {
+  const lines: string[] = [];
+  const failures: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((l: string) => void lines.push(l));
+  const error = vi.spyOn(console, "error").mockImplementation((l: string) => void (lines.push(l), failures.push(l)));
+  try {
+    await job();
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+  }
+  expect(failures).toEqual(lines.filter((l) => (JSON.parse(l) as { outcome: string }).outcome === "retention_failed"));
+  return lines;
+}
+
 /** Runs the purge; each line's outcome, step and count. */
 async function ran(now = later(0), e: Env = envWith()): Promise<[string, string, number][]> {
-  const lines = await logsOf(() => purge(e, now));
+  const lines = await linesOf(() => purge(e, now));
   return lines.map((l) => JSON.parse(l) as { outcome: string; reason: string; count: number }).map((l) => [l.outcome, l.reason, l.count]);
 }
 const counts = async (now?: number, e?: Env) => Object.fromEntries((await ran(now, e)).map(([, step, n]) => [step, n]));
@@ -120,6 +136,12 @@ describe("given Messages past the schedule, when the purge runs", () => {
     await copy(kept, "handled", 1200);
     expect(await counts()).toMatchObject({ spam: 1200, handled: 1200, unhandled: 0 });
     expect(await left()).toEqual([kept]);
+  });
+
+  it("takes at most 5,000 rows a step in one run, and the next run takes the rest", async () => {
+    await run("WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 5001) INSERT INTO blocked_sends (reference, sender_key, duplicate_key, arrived_minute) SELECT 'AN-' || n, 'k', NULL, ? FROM i", ago(31));
+    expect((await counts()).blocked_send).toBe(5000);
+    expect((await counts()).blocked_send).toBe(1);
   });
 
   it("a Blocked sender's rows go after 30 days, and their hash once no repeat is looked for", async () => {
@@ -226,7 +248,7 @@ describe("security: the purge deletes nothing early", () => {
     vi.doMock("@polyphony/antiphon", async (original) => ({ ...(await original<object>()), inEffect: () => ({ ok: false, error: { type: "Internal" } }) }));
     try {
       const faulty = await import("../src/shell/purge.ts");
-      const [line] = await logsOf(() => faulty.purge(envWith(), later(0)));
+      const [line] = await linesOf(() => faulty.purge(envWith(), later(0)));
       expect(JSON.parse(line ?? "")).toMatchObject({ outcome: "retention_failed", reason: "spam", count: 0 });
     } finally {
       vi.doUnmock("@polyphony/antiphon");
@@ -301,7 +323,7 @@ describe("security: the purge deletes nothing early", () => {
   it("the log holds a step and a count, never a reference, a SubjectId, a text or an error's words", async () => {
     const who = someone();
     const reference = await dated({ arrived: ago(400) }, { subject: who, message: { name: "Zebedee" } });
-    const lines = (await logsOf(async () => {
+    const lines = (await linesOf(async () => {
       await purge(breaking(/^DELETE FROM counts/), later(0));
       await purge(envWith(), later(0));
     })).join("\n");
