@@ -36,6 +36,6 @@ Antiphon deletes Messages and what goes with them on its own schedule (D-99, D-4
 
 - The steps, in this order: `spam`, `handled`, `unhandled`, `blocked_send`, `mark_change`, `count`. A Message's Triage, Correction, Tags, change records and Notifications go with it.
 - Each step deletes at most 5,000 rows a run, in batches; the rest waits for the next day. A step that fails is logged and the others still run. A missed day needs nothing: the next run catches up, and no Tool shows a Message past its date meanwhile.
-- One log line per step, never a reference or a SubjectId: `retention_ran` with `reason` (the step) and `count`, or `retention_failed` with `reason`. A `reason` of `spam:inbox_drift` means a Message's row said Spam and its records didn't: the row was put right and the Message kept.
+- One log line per step, never a reference or a SubjectId: `retention_ran` with `reason` (the step) and `count`, or `retention_failed` with `reason`, at error level, so the [Worker errors](alerts.md#worker-errors) alert emails it. A `reason` of `spam:inbox_drift` means a Message's row said Spam and its records didn't: the row was put right and the Message kept.
 - When `retention_failed` repeats, follow [the steps above](#when-retention_failed-repeats), reading "day" for "hour". Nothing needs a manual delete.
 - Forget me doesn't reach Antiphon until FU-093 is built.
