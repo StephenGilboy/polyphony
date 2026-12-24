@@ -1557,6 +1557,47 @@ security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused() 
     expect_refused 'holds a submodule.*other/s'
 }
 
+# ------------------------------------------- prose about a round (FU-760)
+
+given_a_summary_that_starts_with_round_ns_when_it_names_verdict_words_then_it_is_not_a_verdict() {
+    local prose="Round 1's findings are answered. The reviewer can APPROVE or ESCALATE."
+    new_world prose
+    start_branch
+    step_plan
+    put_plan "$GOOD_APPROVE" "" "$prose"
+    commit_all "plan(TST-0001): plan review round 1 - APPROVE"
+    step_tests
+    step_code
+    put_notes
+    # shellcheck disable=SC1112 # the curly apostrophe is the case
+    printf '\n%s\n\nRound 1’s CHANGES are all fixed.\n' "$prose" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): pr notes"
+    put_plan "$GOOD_APPROVE"
+    commit_all "plan(TST-0001): reword the summary"
+    given "prose under each APPROVE that starts with \"Round 1's\" and holds verdict words, in the plan only in older commits"
+    dry
+    then_ "the verdict lines still count, in every commit"
+    expect_rc 0
+}
+
+security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read() {
+    local line
+    new_world not_prose
+    good_branch
+    for line in '### Round 2: CHANGES (mid tier, 2026-12-08)' 'Round 2, CHANGES, mid tier' 'Round 2 - CHANGES' 'Round 2 follow-up: CHANGES' \
+        'Round 2: ESCALATE' '### Round 2: APPROVE or CHANGES' 'Round 2 follow-up: CHANGES, not APPROVE' \
+        "### Round 2's verdict is CHANGES" "Round 2's verdict, after a second look, CHANGES" "Round 2's review: **ESCALATE**" "### Round 2's CHANGES (mid tier, 2026-12-08)" \
+        "### Code review, round 2's verdict is CHANGES"; do
+        printf '\n%s\n' "$line" >>"$NOTES_REL"
+        commit_all "docs(TST-0001): code review"
+        given "a later round written as: $line"
+        dry
+        then_ "it is refused"
+        expect_refused 'Code review'
+        g reset -q --hard HEAD~1
+    done
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -1621,6 +1662,8 @@ scenarios=(
     security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed
     security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing
     security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused
+    given_a_summary_that_starts_with_round_ns_when_it_names_verdict_words_then_it_is_not_a_verdict
+    security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

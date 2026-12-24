@@ -55,7 +55,20 @@ DECISIONS = "requirements/decisions.md"
 ENTRY_FILE = re.compile(r"(?:requirements/decisions/D|development/backlog/followups/FU)-[0-9]{4,}-[a-z0-9-]+\.md")
 
 VERDICT_WORD = re.compile(r"\b(APPROVE|CHANGES|ESCALATE)\b")
-VERDICT_LINE = re.compile(r"^\s*#*\s*Round\s+(\d+)\b(.*)$")
+# "Round 1's findings ..." is prose about a round, not its verdict (FU-760),
+# unless it gives one: it names the verdict ("Round 2's verdict ..."), the word
+# comes right after "is", a colon or a dash, or nothing but a colon or a
+# bracket follows it. Any other line that starts with a round and holds a
+# verdict word counts, however it is written: skipping one could hide a CHANGES
+# and leave an older APPROVE last.
+_WORDS = r"(?:APPROVE|CHANGES|ESCALATE)\b"
+_ABOUT_A_ROUND = (
+    r"['\u2019](?!s\b(?:"
+    r"[^.;]*\b(?i:verdict|result|outcome|decision|conclusion)\b"
+    r"|[^.;]*(?:\b(?i:is|was|stays|remains|now)\b|[:=\u2013\u2014-])[\s*_`\"]*" + _WORDS + r"|[\s*_`]*" + _WORDS + r"[\s*_`]*(?:$|[:(])"
+    r"))"
+)
+VERDICT_LINE = re.compile(r"^\s*#*\s*Round\s+(\d+)\b(?!" + _ABOUT_A_ROUND + r")(.*)$")
 TIER = re.compile(r"\b(top|mid) tier\b")
 TITLE = re.compile(r"^(?P<type>[a-z]+)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
 # A follow-up's own fix PR (FU-804): `fix(FU-<n>): ...`, the number as the
@@ -187,9 +200,9 @@ def plan_review_section(plan_text: str) -> str:
 
 def parse_verdict(section_text: str) -> Verdict | None:
     """The last verdict line of a review section, or None. A verdict line
-    starts (after any #s) with `Round <n>` and holds exactly one of APPROVE,
-    CHANGES or ESCALATE as an upper-case word; two different ones raise
-    AmbiguousVerdict. A tier is `top tier` or `mid tier` on the same line."""
+    starts (after any #s) with `Round <n>` (not prose about `Round <n>'s` ...)
+    and holds exactly one of APPROVE, CHANGES or ESCALATE as an upper-case
+    word; two different ones raise AmbiguousVerdict. A tier is `top tier` or `mid tier` on the same line."""
     last: Verdict | None = None
     for line in section_text.split("\n"):
         m = VERDICT_LINE.match(line)
@@ -488,9 +501,10 @@ def _missing(before: str | None, now: str | None, section_of: Callable[[str], st
 # A CHANGES or ESCALATE round as a reader sees it: a heading that names a round
 # and the verdict in either order, or a line that opens with the round, up to
 # three words before it ("Code review round 2"), and gives the verdict right
-# after it or after a colon, whatever marks stand before.
+# after it or after a colon, whatever marks stand before. A heading of prose
+# about a round ("Round 1's CHANGES are fixed") is not one.
 ROUND_AS_READ = re.compile(
-    r"^\s*#+\s(?=.*\b(?i:round)\b).*\b(?:CHANGES|ESCALATE)\b"
+    r"^\s*#+\s(?=.*\b(?i:round)\b(?!\s+\d+" + _ABOUT_A_ROUND + r")).*\b(?:CHANGES|ESCALATE)\b"
     r"|^\W*Round\s+\d+\s*(?:\([^)]*\))?\W*(?:CHANGES|ESCALATE)\b"
     r"|^\W*(?:[\w']+\s+){0,3}(?i:round)\b[^.;]*:[\s*_`]*(?:CHANGES|ESCALATE)\b"
 )
