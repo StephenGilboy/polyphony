@@ -3,6 +3,7 @@
 // every value read goes to antiphon-core (through @polyphony/antiphon),
 // which checks it again.
 import { type Copies, type InboxFilter, type InboxPlace, type MarkPlace, PAGE } from "../domain/inbox.ts";
+import type { RetentionCutoffs } from "@polyphony/antiphon";
 import { type MarkName, type State, TOOL_STATE_SET, TOOL_TRIAGE_SET } from "../domain/names.ts";
 import type { VocabularyVersion } from "../domain/owner.ts";
 import type { Change } from "../domain/writing.ts";
@@ -59,7 +60,17 @@ export type MineRow = { readonly reference: unknown; readonly stored: unknown; r
 /** A Message's three records, as stored: null where it has none. */
 type Records = { readonly triage: string | null; readonly correction: string | null };
 /** One Message as the Owner's reads take it. */
-export type StoredRow = Records & { readonly reference: string; readonly stored: string; readonly state: string; readonly minute: number };
+export type StoredRow = Records & {
+  readonly reference: string;
+  readonly stored: string;
+  readonly state: string;
+  readonly minute: number;
+  readonly handled_minute: number | null;
+  /** Since when it has been Spam; null when its copy doesn't say Spam, whatever the column holds. */
+  readonly spam_minute: number | null;
+};
+/** A Message whose copies say it has been Spam long enough. `row`: its place in the table. */
+export type DueSpam = Records & { readonly reference: string; readonly stored: string; readonly row: number };
 /** An inbox row, with its place in the order and its copies (`tags`: a JSON list). */
 export type InboxStored = StoredRow & InboxPlace & { readonly category: string; readonly tags: string };
 /** A Message with the Vocabulary that has its form, and what the Owner was told about it. */
@@ -74,8 +85,23 @@ export type MarkTarget = { readonly subject: string | null; readonly stored: str
 /** What the store knows of a sender: their Mark, and whether a Message of theirs is handled and isn't Spam (D-445). */
 export type SenderFacts = { readonly mark: MarkName; readonly handled: boolean };
 
-const RECORDS = "m.reference, m.stored, m.state, m.arrived_minute AS minute, t.record AS triage, c.record AS correction";
+const RECORDS =
+  "m.reference, m.stored, m.state, m.arrived_minute AS minute, m.handled_minute, CASE m.priority WHEN 0 THEN m.spam_minute END AS spam_minute, " +
+  "t.record AS triage, c.record AS correction";
 const FROM_RECORDS = "FROM messages m LEFT JOIN triage t ON t.reference = m.reference LEFT JOIN corrections c ON c.reference = m.reference";
+
+// antiphon-core's schedule (its `deletion_day`) on plain columns, for the purge
+// and for every read. Each takes its cutoffs in the order they are listed. A
+// test holds them to deletion_day.
+/** Takes `spam`. */
+const DUE_SPAM = "m.priority = 0 AND m.spam_minute < ?";
+/** Takes `handled`. */
+const DUE_HANDLED = "m.state = 'handled' AND m.handled_minute < ?";
+/** Takes `unhandled`, then `handled`. */
+const DUE_UNHANDLED = "(m.state <> 'handled' OR m.handled_minute IS NULL) AND m.arrived_minute < ? AND (m.handled_minute IS NULL OR m.handled_minute < ?)";
+/** Not due: IS NOT TRUE, because a comparison with an empty column is neither. */
+const KEPT = `(${DUE_SPAM} OR ${DUE_HANDLED} OR ${DUE_UNHANDLED}) IS NOT TRUE`;
+const keptBy = (c: RetentionCutoffs): readonly number[] => [c.spam, c.handled, c.unhandled, c.handled];
 
 /** One AntiphonStore per env object, never a module-level variable. */
 export class AntiphonStore {
@@ -175,14 +201,15 @@ export class AntiphonStore {
     await this.db.prepare("UPDATE messages SET queued_at = ? WHERE reference = ? AND queued_at IS NULL").bind(minute, reference).run();
   }
 
-  /** A page of the inbox and one more: highest Priority first, newest first within it. Every filter is a bound value. */
-  async inbox(f: InboxFilter): Promise<InboxStored[]> {
+  /** A page of the inbox and one more, without what is due: highest Priority first, newest first within it. Every filter is a bound value. */
+  async inbox(f: InboxFilter, cutoffs: RetentionCutoffs): Promise<InboxStored[]> {
     const where: string[] = [];
     const values: unknown[] = [];
     const only = (sql: string, ...v: unknown[]) => {
       where.push(sql);
       values.push(...v);
     };
+    only(KEPT, ...keptBy(cutoffs));
     if (f.state === undefined) only("m.state IN ('received', 'read')");
     else only("m.state = ?", f.state);
     if (f.priority !== undefined) only("m.priority = ?", f.priority);
@@ -200,32 +227,33 @@ export class AntiphonStore {
     return results;
   }
 
-  /** The Message `reference`, or null. */
-  async message(reference: string): Promise<MessageStored | null> {
+  /** The Message `reference`, or null when there is none or it is due. */
+  async message(reference: string, cutoffs: RetentionCutoffs): Promise<MessageStored | null> {
     return this.db
       .prepare(
         `SELECT ${RECORDS}, n.plan, n.sent_at, ` +
           "(SELECT v.body FROM vocabulary_forms f JOIN vocabulary_versions v ON v.revision = f.revision WHERE f.category = m.category AND f.form_revision = m.form_revision) AS form_vocabulary " +
-          `${FROM_RECORDS} LEFT JOIN notifications n ON n.reference = m.reference WHERE m.reference = ? LIMIT 1`,
+          `${FROM_RECORDS} LEFT JOIN notifications n ON n.reference = m.reference WHERE m.reference = ? AND ${KEPT} LIMIT 1`,
       )
-      .bind(reference)
+      .bind(reference, ...keptBy(cutoffs))
       .first<MessageStored>();
   }
 
   /**
    * A page of Marks and one more, newest first. Each has the Message it was
-   * set through, else the sender's latest, else none; and for a Blocked
-   * sender how many sends were dropped since the minute `droppedSince`.
+   * set through, else the sender's latest, else none (one that is due is
+   * none); and for a Blocked sender how many sends were dropped in the time
+   * their rows are kept (D-444).
    */
-  async marks(after: MarkPlace | undefined, droppedSince: number): Promise<MarkStored[]> {
+  async marks(after: MarkPlace | undefined, cutoffs: RetentionCutoffs): Promise<MarkStored[]> {
     const { results } = await this.db
       .prepare(
         'SELECT s.rowid AS "row", s.marked_minute AS minute, s.reference, s.mark, ' +
-          "(SELECT m.stored FROM messages m WHERE m.sender_key = s.subject ORDER BY m.reference = s.reference DESC, m.arrived_minute DESC, m.rowid DESC LIMIT 1) AS stored, " +
+          `(SELECT m.stored FROM messages m WHERE m.sender_key = s.subject AND ${KEPT} ORDER BY m.reference = s.reference DESC, m.arrived_minute DESC, m.rowid DESC LIMIT 1) AS stored, ` +
           "CASE s.mark WHEN 'blocked' THEN (SELECT COUNT(*) FROM blocked_sends b WHERE b.sender_key = s.subject AND b.arrived_minute >= ?) END AS dropped " +
           `FROM senders s ${after === undefined ? "" : "WHERE (s.marked_minute, s.rowid) < (?, ?) "}ORDER BY s.marked_minute DESC, s.rowid DESC LIMIT ?`,
       )
-      .bind(droppedSince, ...(after === undefined ? [] : [after.minute, after.row]), PAGE + 1)
+      .bind(...keptBy(cutoffs), cutoffs.spam, ...(after === undefined ? [] : [after.minute, after.row]), PAGE + 1)
       .all<MarkStored>();
     return results;
   }
@@ -233,14 +261,14 @@ export class AntiphonStore {
   /**
    * What writes a Message's copies, and the only thing that does after its
    * send: for the batch that also writes the record they come from. The 30
-   * days Spam is kept start at `minute` unless they have already, and stop when it isn't
-   * Spam (D-448); null never starts them.
+   * days Spam is kept start at `minute` unless the copies already say Spam,
+   * and stop when it isn't Spam (D-448); null never starts them.
    */
   private copyStatements(reference: string, copies: Copies, minute: number | null): D1PreparedStatement[] {
     const db = this.db;
     return [
       db
-        .prepare("UPDATE messages SET priority = ?1, shown_category = ?2, spam_minute = CASE ?1 WHEN 0 THEN COALESCE(spam_minute, ?3) END WHERE reference = ?4")
+        .prepare("UPDATE messages SET priority = ?1, shown_category = ?2, spam_minute = CASE WHEN ?1 <> 0 THEN NULL WHEN priority = 0 THEN COALESCE(spam_minute, ?3) ELSE ?3 END WHERE reference = ?4")
         .bind(copies.priority, copies.category, minute, reference),
       db.prepare("DELETE FROM message_tags WHERE reference = ?").bind(reference),
       ...copies.tags.map((tag) => db.prepare("INSERT INTO message_tags (reference, tag) VALUES (?, ?)").bind(reference, tag)),
@@ -297,11 +325,11 @@ export class AntiphonStore {
     ]);
   }
 
-  /** Whom `reference` names, by the Mark set through it and by its Message. */
-  async markTarget(reference: string): Promise<MarkTarget> {
+  /** Whom `reference` names, by the Mark set through it and by its Message, unless that is due. */
+  async markTarget(reference: string, cutoffs: RetentionCutoffs): Promise<MarkTarget> {
     const row = await this.db
-      .prepare("SELECT (SELECT subject FROM senders WHERE reference = ?1) AS subject, (SELECT stored FROM messages WHERE reference = ?1) AS stored")
-      .bind(reference)
+      .prepare(`SELECT (SELECT subject FROM senders WHERE reference = ?) AS subject, (SELECT m.stored FROM messages m WHERE m.reference = ? AND ${KEPT}) AS stored`)
+      .bind(reference, reference, ...keptBy(cutoffs))
       .first<MarkTarget>();
     return row ?? { subject: null, stored: null };
   }
@@ -349,20 +377,75 @@ export class AntiphonStore {
   /**
    * The most recent sends whose sender key is `senderKey` (at most
    * MY_MESSAGES_LIMIT), newest first (by minute, then by the order they were
-   * stored): their Messages, each checked again by antiphon-core, and what
-   * was dropped while they were Blocked, whatever their Mark is now, so that
+   * stored), within the shortest time anything is kept, so that a Message
+   * missing early never says it was judged Spam (D-447): their Messages,
+   * each checked again by antiphon-core, and what was dropped while they were Blocked, whatever their Mark is now, so that
    * the list never says there was a block (D-444).
    */
-  async messagesOf(senderKey: string): Promise<MineRow[]> {
+  async messagesOf(senderKey: string, cutoffs: RetentionCutoffs): Promise<MineRow[]> {
     const { results } = await this.db
       .prepare(
         "SELECT reference, stored, state, arrived_minute FROM (" +
-          "SELECT reference, stored, state, arrived_minute, 0 AS dropped, rowid AS place FROM messages WHERE sender_key = ?1 " +
-          "UNION ALL SELECT reference, NULL, 'received', arrived_minute, 1, rowid FROM blocked_sends WHERE sender_key = ?1" +
+          "SELECT reference, stored, state, arrived_minute, 0 AS dropped, rowid AS place FROM messages WHERE sender_key = ?1 AND arrived_minute >= ?3 " +
+          "UNION ALL SELECT reference, NULL, 'received', arrived_minute, 1, rowid FROM blocked_sends WHERE sender_key = ?1 AND arrived_minute >= ?3" +
           ") ORDER BY arrived_minute DESC, dropped DESC, place DESC LIMIT ?2",
       )
-      .bind(senderKey, MY_MESSAGES_LIMIT)
+      .bind(senderKey, MY_MESSAGES_LIMIT, cutoffs.spam)
       .all<MineRow>();
     return results;
+  }
+
+  // The purge's statements (ANT-0007). Each deletes at most `batch` rows whose
+  // own columns say they are due now, and answers how many. What belongs to a
+  // Message goes with it by foreign key, and isn't counted.
+
+  private async take(sql: string, ...values: readonly unknown[]): Promise<number> {
+    const { results } = await this.db.prepare(`${sql} RETURNING 1 AS one`).bind(...values).all();
+    return results.length;
+  }
+
+  /** The Messages whose copies say they have been Spam long enough, in the table's order. */
+  async dueSpam(cutoffs: RetentionCutoffs, batch: number): Promise<DueSpam[]> {
+    const { results } = await this.db
+      .prepare(`SELECT m.rowid AS "row", m.reference, m.stored, t.record AS triage, c.record AS correction ${FROM_RECORDS} WHERE ${DUE_SPAM} ORDER BY m.rowid LIMIT ?`)
+      .bind(cutoffs.spam, batch)
+      .all<DueSpam>();
+    return results;
+  }
+
+  /** Deletes what is still due as Spam up to the row `last`: past it nobody has checked the copies against the records. */
+  async deleteSpam(cutoffs: RetentionCutoffs, last: number): Promise<number> {
+    return this.take(`DELETE FROM messages AS m WHERE ${DUE_SPAM} AND m.rowid <= ?`, cutoffs.spam, last);
+  }
+
+  async deleteHandled(cutoffs: RetentionCutoffs, batch: number): Promise<number> {
+    return this.take(`DELETE FROM messages WHERE rowid IN (SELECT m.rowid FROM messages m WHERE ${DUE_HANDLED} ORDER BY m.rowid LIMIT ?)`, cutoffs.handled, batch);
+  }
+
+  async deleteUnhandled(cutoffs: RetentionCutoffs, batch: number): Promise<number> {
+    return this.take(`DELETE FROM messages WHERE rowid IN (SELECT m.rowid FROM messages m WHERE ${DUE_UNHANDLED} ORDER BY m.rowid LIMIT ?)`, cutoffs.unhandled, cutoffs.handled, batch);
+  }
+
+  /** Empties the hash of what a Blocked sender sent before the minute `since`, when no repeat is looked for any more. */
+  async emptyDuplicateKeys(since: number, batch: number): Promise<number> {
+    return this.take(
+      "UPDATE blocked_sends SET duplicate_key = NULL WHERE rowid IN (SELECT rowid FROM blocked_sends WHERE duplicate_key IS NOT NULL AND arrived_minute < ? ORDER BY rowid LIMIT ?)",
+      since,
+      batch,
+    );
+  }
+
+  async deleteBlockedSends(cutoffs: RetentionCutoffs, batch: number): Promise<number> {
+    return this.take("DELETE FROM blocked_sends WHERE rowid IN (SELECT rowid FROM blocked_sends WHERE arrived_minute < ? ORDER BY rowid LIMIT ?)", cutoffs.spam, batch);
+  }
+
+  /** Records of changed Marks are kept as long as a Message that isn't handled: a year (D-448). */
+  async deleteMarkChanges(cutoffs: RetentionCutoffs, batch: number): Promise<number> {
+    return this.take("DELETE FROM mark_changes WHERE id IN (SELECT id FROM mark_changes WHERE minute < ? ORDER BY id LIMIT ?)", cutoffs.unhandled, batch);
+  }
+
+  /** Deletes the send counts whose window began before `day`, the second today began: their day has ended. */
+  async deleteCounts(day: number, batch: number): Promise<number> {
+    return this.take("DELETE FROM counts WHERE rowid IN (SELECT rowid FROM counts WHERE window_start < ? ORDER BY rowid LIMIT ?)", day, batch);
   }
 }

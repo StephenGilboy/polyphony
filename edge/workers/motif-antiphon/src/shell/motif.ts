@@ -47,6 +47,7 @@ import { parseIssuer, parseKeyConfig, serves } from "../domain/config.ts";
 import { isPublicTool, ownerRefusal } from "../domain/owner.ts";
 import { type ToolOutcome, callerOf } from "../domain/tools.ts";
 import { type SendLimits, parseSendLimits } from "../domain/limits.ts";
+import { SPAM_MINUTES, cutoffsAt } from "./retention.ts";
 import { AntiphonStore, type D1Database, type Queue } from "./storage.ts";
 import type { ToolContext } from "./tools.ts";
 
@@ -107,7 +108,7 @@ async function buildConfig<A>(domain: MotifDomain<A>, env: Env): Promise<Config>
   if (!entries.ok) return { ok: false, reason: `config:${entries.problem}` };
   const keys = await createVerifyingKeys(issuer.value, entries.value);
   if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}` };
-  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB), limits: parseSendLimits(env.ANTIPHON_SEND_LIMITS) };
+  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB), limits: parseSendLimits(env.ANTIPHON_SEND_LIMITS, SPAM_MINUTES) };
 }
 
 function configFor<A>(domain: MotifDomain<A>, env: Env): Promise<Config> {
@@ -151,6 +152,7 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, call
     caller: callerOf(verified.value.claims.subject),
     grant: verified.value.claims.grant,
     store: config.store,
+    cutoffs: cutoffsAt(now),
     limits: config.limits,
     burst: env.SEND_BURST_LIMIT ?? null,
     queue: env.TRIAGE,

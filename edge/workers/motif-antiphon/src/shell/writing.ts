@@ -33,8 +33,8 @@ function failed(r: Result<unknown> & { ok: false }): ToolOutcome {
 }
 
 /** antiphon.triage_set: the Owner's own Priority, Category or Tags, over Triage's and over an earlier Correction. */
-async function triageSetTool(reference: string, change: string, by: By, { store }: ToolContext): Promise<ToolOutcome> {
-  const row = await store.message(reference);
+async function triageSetTool(reference: string, change: string, by: By, { store, cutoffs }: ToolContext): Promise<ToolOutcome> {
+  const row = await store.message(reference, cutoffs);
   if (row === null) return notFound();
   const before = inEffect(row.stored, row.triage, row.correction);
   if (!before.ok) return failed(before);
@@ -54,8 +54,8 @@ async function triageSetTool(reference: string, change: string, by: By, { store 
 }
 
 /** antiphon.state_set: received, read or handled, which the sender sees. Needs none of the Message's records. */
-async function stateSetTool(reference: string, state: State, by: By, { store }: ToolContext): Promise<ToolOutcome> {
-  const row = await store.message(reference);
+async function stateSetTool(reference: string, state: State, by: By, { store, cutoffs }: ToolContext): Promise<ToolOutcome> {
+  const row = await store.message(reference, cutoffs);
   if (row === null) return notFound();
   if (row.state !== state) await store.setState(reference, row.state, state, by);
   return stateSet(reference, state);
@@ -66,8 +66,8 @@ async function stateSetTool(reference: string, state: State, by: By, { store }: 
  * Message. The Mark's own reference comes first, so it can be taken back
  * once the Message is gone or can't be read.
  */
-async function senderSetTool(reference: string, mark: MarkName, by: By, { store }: ToolContext): Promise<ToolOutcome> {
-  const target = await store.markTarget(reference);
+async function senderSetTool(reference: string, mark: MarkName, by: By, { store, cutoffs }: ToolContext): Promise<ToolOutcome> {
+  const target = await store.markTarget(reference, cutoffs);
   let { subject } = target;
   if (subject === null) {
     if (target.stored === null) return notFound();

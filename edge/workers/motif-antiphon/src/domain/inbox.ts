@@ -109,11 +109,14 @@ export function pageOf<T>(rows: readonly T[]): { readonly page: readonly T[]; re
 export type Unreadable = { readonly reference: string; readonly unreadable: true };
 export const unreadable = (reference: string): Unreadable => ({ reference, unreadable: true });
 
-export type InboxRow = Unreadable | ({ readonly reference: string; readonly arrived: string; readonly state: string } & InboxEntry);
+export type InboxRow = Unreadable | ({ readonly reference: string; readonly arrived: string; readonly state: string; readonly deleted_on?: string } & InboxEntry);
 
-/** One row of the inbox. */
-export function inboxRow(row: { reference: string; minute: number; state: string }, entry: InboxEntry): InboxRow {
-  return { reference: row.reference, arrived: time(row.minute), state: row.state, ...entry };
+/** When a Spam Message goes, as the Owner reads it: a day since the Unix epoch, or null for one that isn't Spam. */
+const deletedOn = (day: number | null) => (day === null ? {} : { deleted_on: time(day * 1440).slice(0, 10) });
+
+/** One row of the inbox. `day`: when it is due to be deleted, if it is Spam. */
+export function inboxRow(row: { reference: string; minute: number; state: string }, entry: InboxEntry, day: number | null): InboxRow {
+  return { reference: row.reference, arrived: time(row.minute), state: row.state, ...deletedOn(day), ...entry };
 }
 
 /** antiphon.inbox's answer. `last`: where this page ended, when there are more. */
@@ -145,18 +148,15 @@ export function notificationOf(plan: string | null, sentMinute: number | null): 
   return { plan: kind, why, sent: sentMinute === null ? null : time(sentMinute) };
 }
 
-/** antiphon.message's answer: one Message in full. */
-export function messageAnswer(row: { reference: string; minute: number; state: string }, notification: unknown, view: OwnerView): ToolOutcome {
-  return { ...okAnswer({ reference: row.reference, arrived: time(row.minute), state: row.state, notification, ...view }), count: 1 };
+/** antiphon.message's answer: one Message in full. `day`: when it is due to be deleted, if it is Spam. */
+export function messageAnswer(row: { reference: string; minute: number; state: string }, day: number | null, notification: unknown, view: OwnerView): ToolOutcome {
+  return { ...okAnswer({ reference: row.reference, arrived: time(row.minute), state: row.state, ...deletedOn(day), notification, ...view }), count: 1 };
 }
 
 /** antiphon.message's answer for a Message that can't be read. */
 export function messageUnreadable(reference: string): ToolOutcome {
   return { ...okAnswer(unreadable(reference)), reason: "unreadable", count: 1 };
 }
-
-/** How far back a Blocked sender's dropped sends are counted, in minutes: the 30 days their rows are kept (D-444). */
-export const DROPPED_MINUTES = 30 * 24 * 60;
 
 /** A Mark as read: the stated name of a Message of theirs still kept, and for a Blocked sender what was dropped. */
 export type MarkRow = { readonly reference: string; readonly mark: string; readonly minute: number; readonly name: string | undefined; readonly dropped: number | null };

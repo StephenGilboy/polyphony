@@ -41,7 +41,7 @@ import type { OwnerEmail } from "./generated/owner_email.ts";
 import type { OwnerView } from "./generated/owner_view.ts";
 import type { PolicyConfig } from "./generated/policy_config.ts";
 import type { PublicChanges } from "./generated/public_changes.ts";
-import type { Retention } from "./generated/retention.ts";
+import type { RetentionCutoffs } from "./generated/retention_cutoffs.ts";
 import type { SenderWire } from "./generated/sender_wire.ts";
 import type { StateWire } from "./generated/state_wire.ts";
 import type { TriageAnswer } from "./generated/triage_answer.ts";
@@ -49,7 +49,7 @@ import type { Vocabulary } from "./generated/vocabulary.ts";
 import { MALFORMED, type Result, Runtime, fail, utf8Length } from "./runtime.ts";
 
 export type { Accepted, Acknowledgement, ConfirmRequest, Corrected, FactsWire, FloodStep, FloodWire, InboxEntry, InEffect, Intake, Limits, Mark, ModelWire, MyMessage, OwnerView };
-export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, PublicChanges, Retention, SenderWire, StateWire, TriageAnswer, Vocabulary };
+export type { NotifyAnswer, NotifyConfig, OwnerEmail, PolicyConfig, PublicCategory, PublicChanges, RetentionCutoffs, SenderWire, StateWire, TriageAnswer, Vocabulary };
 export type { AntiphonError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -260,21 +260,29 @@ export function myMessage(stored: string, caller: SenderWire): Result<MyMessage>
 }
 
 /**
- * Keep or delete a Stored Message on `today`, with Spam from its Stored
- * triage record. Days since the Unix epoch; `handled` is null until the
- * Owner marks it handled.
+ * The minutes before which a Message is due on `today` (days since the Unix
+ * epoch), for SQL to compare a column with. They need nothing of a Message,
+ * so one whose text can't be read goes on its date like any other.
  */
-export function retention(stored: string, triage: string, arrived: number, handled: number | null, today: number): Result<Retention> {
+export function retentionCutoffs(today: number): Result<RetentionCutoffs> {
+  return run("retention_cutoffs", [["today", { number: today }]], (v) => raw.retention_cutoffs(n(v[0])));
+}
+
+/**
+ * The day (since the Unix epoch) a Message is due to be deleted, from the
+ * minutes it arrived, was last handled (null: never) and became Spam (null:
+ * it isn't, or that wasn't recorded).
+ */
+export function deletionDay(arrived: number, handled: number | null, isHandled: boolean, spam: number | null): Result<number> {
   return run(
-    "retention",
+    "deletion_day",
     [
-      ["stored", { text: stored }],
-      ["triage", { text: triage }],
       ["arrived", { number: arrived }],
       ["handled", { maybeNumber: handled }],
-      ["today", { number: today }],
+      ["is_handled", { flag: isHandled }],
+      ["spam", { maybeNumber: spam }],
     ],
-    (v) => raw.retention(s(v[0]), s(v[1]), n(v[2]), v[3] as number | undefined, n(v[4])),
+    (v) => raw.deletion_day(n(v[0]), v[1] as number | undefined, v[2] as boolean, v[3] as number | undefined),
   );
 }
 
