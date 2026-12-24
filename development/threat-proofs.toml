@@ -275,6 +275,16 @@ name = "security: given a token expiring 29 days out with a 30-day window, the d
 guard = "the state tokens' expiry is seen ahead"
 unproven = "FU-607"
 
+[[B9]]
+guard = "no Worker in the repo binds the Owner switch"
+test = "development/scripts/tests/environments/unit/owner-switch.test.mjs"
+name = "security: given any Worker binding OwnerSwitch, Cadence itself included, at the top level or in either environment, then the check refuses it"
+
+[[B9]]
+guard = "a switched Motif is always recorded as the command line's doing"
+test = "edge/workers/cadence/test/owner_switch.test.ts"
+name = "given a caller that sends more than a Motif, then it can't say how the change was made: the history always records the command line"
+
 # ---- B17 Internet → Overture's public chat
 
 [[B17]]
