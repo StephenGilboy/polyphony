@@ -5,10 +5,12 @@ import { TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { countWindows } from "../src/domain/limits.ts";
 import { REFUSED, nowSeconds } from "./helpers.ts";
+import { holdClock } from "./fixtures/clock.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeBurst, FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { DB, body, call, reset, written } from "./fixtures/world.ts";
 
+holdClock();
 beforeEach(() => reset());
 
 const OTHER = `${"B".repeat(42)}A`;
