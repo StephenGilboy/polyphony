@@ -236,6 +236,18 @@ describe("security at the edge", () => {
     expect(errorOf(parseOwnTools("\ud800"))).toEqual({ type: "MalformedInput" });
   });
 
+  it("refuses an own Tool call as unavailable when the registry it holds can't be loaded, and as locked down first", () => {
+    const c = parity.own_check_call[0] as Case;
+    const own = value(parseOwnTools(c.manifest as string));
+    for (const registry of ["text", null, {}, { version: 1, motifs: { echo: { state: "Unheard" } }, history: [] }]) {
+      for (const lockedDown of [false, true]) {
+        const gate = { lockedDown, snapshot: { registry: registry as never, readAt: now }, breakers: {} };
+        const r = checkOwnCall(own, c.ctx as never, "cadence.motifs", now, gate, c.policy as HealthPolicy);
+        expect(errorOf(r)).toEqual({ type: lockedDown ? "LockedDown" : "RegistryUnavailable" });
+      }
+    }
+  });
+
   it("refuses an own Tool call whose arguments aren't the right shape, and an OwnTools parseOwnTools didn't make", () => {
     const c = parity.own_check_call[0] as Case;
     const own = value(parseOwnTools(c.manifest as string));

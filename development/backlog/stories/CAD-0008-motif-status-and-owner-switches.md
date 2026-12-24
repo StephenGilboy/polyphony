@@ -13,6 +13,7 @@ paths:
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/tests/policy_*.rs
   - crates/counterpoint/src/policy.rs
+  - crates/counterpoint/src/calls.rs
   - crates/counterpoint/src/own_tools.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/src/health/view.rs
