@@ -58,6 +58,8 @@ fn published(v: &Value, audience: Audience) -> Record {
         config: &c,
         published: &[],
         security_confirmed: true,
+        labels: repertoire_core::LabelsInUse::default(),
+        source_confirmed: false,
     };
     Record::Published(
         publish(

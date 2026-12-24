@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LabelsWire",
+  "description": "The Source labels on published Lessons, for the rule on a label's own\nbox (D-450).",
+  "type": "object",
+  "properties": {
+    "public": {
+      "description": "Those on public Lessons.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "used": {
+      "description": "Those on any Lesson the caller may see.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "used",
+    "public"
+  ]
+}

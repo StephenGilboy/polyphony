@@ -107,10 +107,10 @@ pub fn close_themes<'a>(theme: &Theme, others: &'a [Theme]) -> Vec<&'a Theme> {
     close.into_iter().map(|(_, o)| o).collect()
 }
 
-/// How close two Themes are, best first.
+/// How close two Themes, or two Source labels, are, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Closeness {
-    /// The very same Theme.
+pub(crate) enum Closeness {
+    /// The very same one.
     Same,
     /// The same words in any order, or the same letters without hyphens.
     SameWords,
@@ -124,7 +124,11 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
     if a == b {
         return Some(Closeness::Same);
     }
-    let (x, y) = (words(a), words(b));
+    words_close(&words(a), &words(b))
+}
+
+/// How close two lists of lower-case words are; never [`Closeness::Same`].
+pub(crate) fn words_close(x: &[&str], y: &[&str]) -> Option<Closeness> {
     let holds =
         |all: &[&str], part: &[&str]| part.iter().all(|p| all.iter().any(|w| same_word(w, p)));
     let shares = || {
@@ -133,7 +137,7 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
                 .any(|v| w.len().min(v.len()) >= 3 && same_word(w, v))
         })
     };
-    match (holds(&x, &y), holds(&y, &x)) {
+    match (holds(x, y), holds(y, x)) {
         (true, true) => Some(Closeness::SameWords),
         // Written as one word, only the whole counts: by its first letters
         // `contextlimits` would be the same Theme as `context`.

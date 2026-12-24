@@ -12,6 +12,7 @@
 // read from D1 before that.
 import {
   type DeclineReason,
+  type InUseWire,
   type ProposalBeside,
   type WithdrawalReason,
   approvalForm,
@@ -67,7 +68,7 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
  * synthetic refused in production) and the approval form's link check
  * (CTR-0010's rule). Every one is checked before the answer, so one refused
  * import names them all (REP-0020). Only once all pass, each one's closest
- * Lessons, flag and new Themes (compared across the batch);
+ * Lessons, flag, new Themes and new Source label (compared across the batch);
  * all of them stored in one guarded batch with a log row each, or none.
  * One that is already open is not stored again but named in the answer, so
  * the same call can be repeated (FU-881). Which those are is known only
@@ -81,6 +82,9 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   const batch: { stored: string; records: string[] }[] = [];
   const beside: ProposalBeside[] = [];
   const refused: RefusedProposal[] = [];
+  // Read once, and only when a Proposal passes the core: a refused one needs neither.
+  let lists: Promise<[InUseWire, InUseWire]> | undefined;
+  const inUse = () => (lists ??= Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic()]));
   for (const [i, text] of texts.entries()) {
     const proposed = propose(ctx.config, text, [], contextFor(ctx));
     if (!proposed.ok) {
@@ -94,9 +98,9 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     if (!linked.ok) return linked.out;
     // CTR-0010's form check, through the core's own form builder: a Proposal
     // that could never be shown in an approval form is refused now, not left
-    // for the Owner to find only when approving. Only refusals are read, and
-    // the Theme marks can't cause one, so no Themes are passed.
-    const form = approvalForm(ctx.config, [stored], linked.records, [], [], ctx.environment);
+    // for the Owner to find only when approving. It is given what the real
+    // form will be, so the two can't answer differently.
+    const form = approvalForm(ctx.config, [stored], linked.records, ...(await inUse()), ctx.environment);
     if (!form.ok) {
       const one = refusedByForm(i, form.error);
       if (one === undefined) return failure(form.error);
@@ -104,11 +108,11 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
       continue;
     }
     batch.push({ stored, records: linked.records });
-    beside.push([proposed.value.reference, linked.themes]);
+    beside.push([proposed.value.reference, linked.themes, linked.label]);
   }
   const [first, ...others] = refused;
   if (first !== undefined) return importRefused([first, ...others]);
-  const used = await ctx.store.usedThemes(audiences);
+  const [used] = await inUse();
   const rows: NewProposal[] = [];
   const read: { stored: string; records: string[]; found: string[] }[] = [];
   const summarise = (i: number, p: { stored: string; records: string[]; found: string[] }, all: readonly ProposalBeside[]) =>
@@ -133,7 +137,7 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   const isNew = (i: number): boolean => written[i] === rows[i]?.reference;
   const open = written.flatMap((reference, i) => (isNew(i) ? [] : [{ proposal: i + 1, reference }]));
   if (open.length === 0) return importAnswer(summaries, open, loaded);
-  const nowOpen = beside.map(([fresh, themes], i): ProposalBeside => [written[i] ?? fresh, themes]);
+  const nowOpen = beside.map(([fresh, themes, label], i): ProposalBeside => [written[i] ?? fresh, themes, label]);
   const stored: unknown[] = [];
   for (const [i, one] of read.entries()) {
     if (!isNew(i)) continue;
@@ -144,7 +148,7 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   return importAnswer(stored, open, loaded);
 }
 
-/** repertoire.proposals: one page of open Proposals as the core summarises them, never their text; new Themes are compared across the page. */
+/** repertoire.proposals: one page of open Proposals as the core summarises them, never their text; new Themes and Source labels are compared across the page. */
 async function proposalsTool(ctx: ToolContext, after: string | null, audiences: Audiences): Promise<ToolOutcome> {
   const rows = await ctx.store.openProposals(after, PROPOSALS_PAGE + 1);
   const page = rows.slice(0, PROPOSALS_PAGE);
@@ -157,9 +161,9 @@ async function proposalsTool(ctx: ToolContext, after: string | null, audiences: 
     const linked = await linkedRecords(ctx, row.stored, audiences);
     if (!linked.ok) return linked.out;
     read.push({ stored: row.stored, records: linked.records, found: await ctx.store.recordsInOrder(duplicates) });
-    beside.push([row.reference, linked.themes]);
+    beside.push([row.reference, linked.themes, linked.label]);
   }
-  const used = await ctx.store.usedThemes(audiences);
+  const used = await ctx.store.inUse(audiences);
   const summaries: unknown[] = [];
   let loaded = 0;
   for (const [i, { stored, records, found }] of read.entries()) {
@@ -178,7 +182,7 @@ async function proposalTool(ctx: ToolContext, reference: string, audiences: Audi
   if (stored === undefined) return outcome(NOT_OPEN, "not_open");
   const linked = await linkedRecords(ctx, stored, audiences);
   if (!linked.ok) return linked.out;
-  return proposalAnswer(framedProposal(ctx.config, stored, linked.records, await ctx.store.usedThemes(audiences), ctx.environment), linked.records.length);
+  return proposalAnswer(framedProposal(ctx.config, stored, linked.records, await ctx.store.inUse(audiences), ctx.environment), linked.records.length);
 }
 
 /**
@@ -226,8 +230,8 @@ async function audienceSetTool(ctx: ToolContext, id: string, audience: string, a
   if (ctx.input.requestState !== null) return widenTool(ctx, id, audience, audiences, undefined);
   const read = await ctx.store.record(id, audiences);
   if (read === undefined) return outcome(NO_LESSON, "not_found");
-  // Only whether it narrows is read here; a widening form is made in approval.ts, with the public Themes.
-  const change = audienceChange(ctx.config, read, audience, [], ctx.environment);
+  // Only whether it narrows is read here; a widening form is made in approval.ts, with what public Lessons use.
+  const change = audienceChange(ctx.config, read, audience, { themes: [], labels: [] }, ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "narrows") return widenTool(ctx, id, audience, audiences, read);
   if (!change.value.changed) return audienceAnswer(id, audience, false);

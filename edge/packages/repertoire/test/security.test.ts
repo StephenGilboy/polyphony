@@ -13,7 +13,7 @@ import * as repertoire from "@polyphony/repertoire";
 import type { Result } from "@polyphony/repertoire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as raw from "../wasm/repertoire_wasm.js";
-import { CHAT, CONFIG, CONTEXT, HASH, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY, errorOf, text, value, wire } from "./helpers";
+import { CHAT, CONFIG, CONTEXT, HASH, LABELS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY, errorOf, text, value, wire } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -21,7 +21,7 @@ afterEach(() => {
 
 const L = repertoire.limits();
 
-type Kind = "text" | "wire" | "flag";
+type Kind = "text" | "wire";
 type Entry = { names: string[]; kinds: Kind[]; good: string; call: (a: unknown[]) => Result<unknown> };
 
 const t = (v: unknown) => v as string;
@@ -123,16 +123,16 @@ const ENTRIES: Record<string, Entry> = {
   },
   proposal_view: { names: ["stored", "environment"], kinds: ["text", "text"], good: "a proposal view", call: (a) => repertoire.proposalView(t(a[0]), e(a[1])) },
   approval: {
-    names: ["config", "stored", "audience", "records", "environment"],
-    kinds: ["text", "text", "text", "wire", "text"],
+    names: ["config", "stored", "audience", "records", "labels", "environment"],
+    kinds: ["text", "text", "text", "wire", "wire", "text"],
     good: "an approval to the public",
-    call: (a) => repertoire.approval(t(a[0]), t(a[1]), t(a[2]), w(a[3]), e(a[4])),
+    call: (a) => repertoire.approval(t(a[0]), t(a[1]), t(a[2]), w(a[3]), w(a[4]), e(a[5])),
   },
   publish: {
-    names: ["config", "stored", "audience", "confirmed", "records", "security_confirmed", "context"],
-    kinds: ["text", "text", "text", "text", "wire", "flag", "wire"],
+    names: ["config", "stored", "audience", "confirmed", "records", "labels", "context"],
+    kinds: ["text", "text", "text", "wire", "wire", "wire", "wire"],
     good: "a publish with the hash the owner saw",
-    call: (a) => repertoire.publish(t(a[0]), t(a[1]), t(a[2]), t(a[3]), w(a[4]), a[5] as boolean, w(a[6])),
+    call: (a) => repertoire.publish(t(a[0]), t(a[1]), t(a[2]), w(a[3]), w(a[4]), w(a[5]), w(a[6])),
   },
   withdraw: {
     names: ["stored_record", "reason", "today", "environment"],
@@ -144,7 +144,7 @@ const ENTRIES: Record<string, Entry> = {
 
 /** The good case's arguments as the package takes them (wires parsed, the tick a boolean). */
 function goodArgs(entry: Entry): unknown[] {
-  return entry.kinds.map((k, i) => (k === "wire" ? wire(entry.good, i) : k === "flag" ? text(entry.good, i) === "true" : text(entry.good, i)));
+  return entry.kinds.map((k, i) => (k === "wire" ? wire(entry.good, i) : text(entry.good, i)));
 }
 
 /** Every string the glue's TextEncoder is handed while `f` runs. */
@@ -197,7 +197,6 @@ describe("security: every argument is checked before it is copied into WASM", ()
     let checked = 0;
     for (const [entry, x] of Object.entries(ENTRIES)) {
       x.kinds.forEach((kind, i) => {
-        if (kind === "flag") return;
         const argument = x.names[i] ?? "";
         const cap = L.bytes[entry]?.[argument] ?? 0;
         const args = goodArgs(x);
@@ -216,9 +215,9 @@ describe("security: every argument is checked before it is copied into WASM", ()
         checked += 1;
       });
     }
-    // Every cap but oversized's own and the tick's (a boolean can't be over).
+    // Every cap but oversized's own.
     const caps = Object.entries(L.bytes).reduce((m, [entry, c]) => m + (entry === "oversized" ? 0 : Object.keys(c).length), 0);
-    expect(checked).toBe(caps - 1);
+    expect(checked).toBe(caps);
   });
 
   it("counts a 4-byte character that crosses a cap as over it, and one that ends at the cap as within it", () => {
@@ -252,7 +251,6 @@ describe("security: input that can't reach Rust unchanged is refused before any 
     const wrong: Record<Kind, unknown[]> = {
       text: [undefined, null, 1, {}, ["x"], true],
       wire: [undefined, null, "{}", 1, true],
-      flag: [undefined, null, 0, "true", "false"],
     };
     let checked = 0;
     for (const [entry, x] of Object.entries(ENTRIES)) {
@@ -302,9 +300,9 @@ describe("security: errors never echo what they were given", () => {
       repertoire.sketchExpired(marker, TODAY, CONFIG, LOCAL),
       repertoire.myProposal(STORED_PROPOSAL.replace('"P-000000007z"', `"${marker}"`), LOCAL),
       repertoire.proposalView(STORED_PROPOSAL.replace("{", `{"${marker}":1,`), LOCAL),
-      repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LOCAL),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", marker, [], false, CONTEXT),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", HASH.replace(/^.{14}/, "0".repeat(14)), [], false, CONTEXT),
+      repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LABELS, LOCAL),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: marker, security: false, source: false }, [], LABELS, CONTEXT),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH.replace(/^.{14}/, "0".repeat(14)), security: false, source: false }, [], LABELS, CONTEXT),
       repertoire.withdraw(STORED_RECORD, marker as never, TODAY, LOCAL),
       repertoire.withdraw(STORED_RECORD.replace("Public lesson", marker), "privacy", TODAY, LOCAL),
     ];

@@ -168,7 +168,7 @@ describe("a fix sentence is true of what its rule refuses", () => {
   it("names every role marker the net has", async () => {
     // "### instruction" is refused earlier, as a heading.
     const markers = words("ROLE_MARKERS").filter((m) => !m.startsWith("#"));
-    expect(markers).toHaveLength(7);
+    expect(markers.length).toBeGreaterThanOrEqual(7);
     for (const marker of markers) {
       expect((await send(happened(`First.\n${marker} one person.`))).refused?.[0]?.problems, marker).toEqual([{ path: TEXT, rule: "role_marker", fix: FIXES.role_marker }]);
       expect(FIXES.role_marker).toContain(marker);

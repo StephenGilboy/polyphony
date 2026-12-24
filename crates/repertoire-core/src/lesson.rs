@@ -23,6 +23,7 @@ use crate::flags::security_change;
 use crate::ids::{LessonId, SketchRef};
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, Obj, array, object, parsed, read, word};
+use crate::labels::{LabelCheck, LabelsInUse, label_check};
 use crate::limits::{
     MAX_EVIDENCE, MAX_NEW_THEME_WORDS, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SUPERSEDES,
     MAX_THEMES, MIN_THEMES,
@@ -451,8 +452,9 @@ impl Record {
     }
 }
 
-/// What [`publish`] needs to set the security-change flag: the config's
-/// security Themes and the stored Lessons a `contradicts` link may name.
+/// What [`publish`] needs beside the text: for the security-change flag, the
+/// config's security Themes and the stored Lessons a `contradicts` link may
+/// name; for the Source label (D-450), those in use; and the Owner's boxes.
 #[derive(Debug, Clone, Copy)]
 pub struct FlagInput<'a> {
     /// The config.
@@ -463,6 +465,11 @@ pub struct FlagInput<'a> {
     /// Approval form. Needed only when the flag is set; given when it
     /// isn't, the Lesson is published unflagged.
     pub security_confirmed: bool,
+    /// The Source labels on published Lessons.
+    pub labels: LabelsInUse<'a>,
+    /// Whether the Owner ticked the Source label's own box. Needed only when
+    /// [`label_check`] says so.
+    pub source_confirmed: bool,
 }
 
 /// Publishes `proposal` with the `audience` the Owner chose, if
@@ -471,7 +478,10 @@ pub struct FlagInput<'a> {
 /// The security-change flag is computed here from the approved text, the
 /// config and the stored Lessons, and stored; when it is set and the
 /// Owner's security tick wasn't given, nothing is published
-/// (`security_unconfirmed`), whatever an earlier Approval showed.
+/// (`security_unconfirmed`), whatever an earlier Approval showed. The same
+/// goes for the Source label ([`label_check`]): without its box where one is
+/// needed it is `source_unconfirmed`, and another spelling of a known label
+/// is `use_known_label` whatever was ticked.
 pub fn publish(
     proposal: &Proposal,
     audience: Audience,
@@ -487,6 +497,11 @@ pub fn publish(
     let security_change = security_change(&text, flags.config, flags.published);
     if security_change && !flags.security_confirmed {
         return Err(Rule::SecurityUnconfirmed);
+    }
+    match label_check(flags.config, &text.source_label, audience, flags.labels) {
+        LabelCheck::SameAs(_) => return Err(Rule::UseKnownLabel),
+        LabelCheck::Confirm if !flags.source_confirmed => return Err(Rule::SourceUnconfirmed),
+        LabelCheck::Confirm | LabelCheck::Known => {}
     }
     Ok(Lesson {
         id,

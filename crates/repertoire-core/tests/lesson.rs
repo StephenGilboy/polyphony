@@ -52,6 +52,8 @@ fn no_flags() -> FlagInput<'static> {
         config: CONFIG_ONCE.get_or_init(config),
         published: &[],
         security_confirmed: true,
+        labels: repertoire_core::LabelsInUse::default(),
+        source_confirmed: false,
     }
 }
 
@@ -416,6 +418,8 @@ mod security_tick {
             config,
             published,
             security_confirmed,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         }
     }
 
