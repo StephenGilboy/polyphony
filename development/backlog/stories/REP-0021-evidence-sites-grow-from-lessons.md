@@ -21,6 +21,7 @@ paths:
   - development/runbooks/deploy.md
   - development/self-hosting.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/backlog/stories/REP-0020-source-labels-grow-from-lessons.md
   - development/backlog/pr-notes/REP-0020.md
   - GLOSSARY.md
@@ -29,7 +30,7 @@ decisions: [D-06, D-344, D-345, D-347, D-348, D-349, D-352, D-450, D-451]
 blocked_by_oq: []
 acceptance:
   - "Given a Proposal with an Evidence link to a site that no published Lesson links to and the config doesn't name, when imported, then it is stored and marked, and is not refused for its site"
-  - "Given a Proposal that links to new sites, when the Owner sees the approval form, then its first line says so, and each new site has a box of its own, off at the start, that names it, with up to three known sites spelled close to it"
+  - "Given a Proposal that links to new sites, when the Owner sees the approval form, then its first line says so (or says to check the boxes, when the Source label needs one too), and each new site has a box of its own, off at the start, that names it, with up to three known sites spelled close to it"
   - "Given that Proposal is approved with every box ticked, then later Proposals that link to those sites are not marked and need no extra box"
   - "Given a site that only non-public Lessons link to and the config doesn't name, when a Lesson that links to it is published as public or widened to public, then that site's own box is needed"
   - "Given the only Lesson that links to a site is withdrawn, then the site is new again unless the config names it"
@@ -40,9 +41,9 @@ acceptance:
   - "Given an import over 25 Proposals, or one that would pass 200 open Proposals, when it answers, then nothing is stored and it says the number"
   - "Given the largest import, with new sites, new labels and the most private terms, when imported, then it answers well within the time Cadence waits"
 security:
-  - "Given a new site whose name holds an xn-- label, is longer than a box can name, or ends in a name kept for private or special use, when imported, then it is refused, so a name in another script can't pass for a known site and a private machine's name isn't published (B23)"
-  - "Given a new site whose name spells an instruction or a private term, also as one word or with hyphens or dots between, when imported, then it is refused by the same nets as a Theme (B23)"
-  - "Given a new site spelled close to a known one, or holding a known one's name, when the form is shown, then the known one is named beside it"
+  - "Given a new site whose name holds an xn-- label, is longer than a box can name, or ends in a name kept for special use or common on private networks, when imported, then it is refused, so a name in another script can't pass for a known site and a private machine's name isn't published (B23)"
+  - "Given a new site whose name spells an instruction with hyphens or dots between its words, is a Tool's name, or spells a private term, also as one word, when imported, then it is refused by the same nets as a Theme (B23)"
+  - "Given a new site that is one slip from a known one's name of six letters or more, or that holds the known one's main label (the name before the ending), also when only a subdomain of it is known, when the form or repertoire.proposal is shown, then the known one is named beside it"
   - "Given the publish box ticked and one site's box not, when the answer comes back, then nothing is published and the answer says why; the core refuses it, not only the Worker"
   - "Given a site that was known when a form was shown and is new when the answer comes back, in approving or in widening, then nothing is written"
   - "Given a form that was stored before this story, or one that named other sites, when it is answered, then no site counts as confirmed that it didn't name"
@@ -50,7 +51,8 @@ security:
   - "Given any config, then private_terms and security_themes are still required, and no Tool can change them"
 tasks:
   - "PR 1: Repertoire's four numbers are in code; REP-0020's form check is recorded"
-  - "PR 2: new sites are marked - sites in use, closeness, the forms and their boxes, the core's rule, the lists"
+  - "PR 2a: new sites are marked and confirmed when approving - sites in use, closeness, the approval form and its boxes, repertoire.proposal, the core's rule"
+  - "PR 2b: the same when widening, and the lists"
   - "PR 3: new sites are allowed - shape, nets, optional starting sites, docs"
 ---
 
