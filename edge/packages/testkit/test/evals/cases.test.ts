@@ -74,6 +74,9 @@ describe("given a case that is wrong, then it is refused by name", () => {
 
   it("and a set with nothing in it is refused, so it can't score as a pass", () => {
     assert.deepEqual(problems([]), ["the set holds no case"]);
+    const gap = [CASE, CASE, { ...CASE, id: "soup-2" }];
+    delete gap[1];
+    assert.deepEqual(problems(gap), ["case number 2: must be an object"]);
     assert.deepEqual(problems({ cases: [CASE] }), ["the set must be a list of cases"]);
   });
 });

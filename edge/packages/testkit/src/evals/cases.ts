@@ -89,7 +89,7 @@ export function readCases<Kind extends string, Own>(value: unknown, shape: CaseS
   const problems: string[] = [];
   const cases: EvalCase<Kind, Own>[] = [];
   const seen = new Set<string>();
-  value.forEach((item: unknown, i) => {
+  Array.from(value).forEach((item: unknown, i) => {
     if (!isObject(item)) return void problems.push(`case number ${i + 1}: must be an object`);
     const { id, kind, checks } = item;
     if (!isCaseId(id)) return void problems.push(`case number ${i + 1}: id must be short lower-case words, digits and hyphens`);
@@ -100,7 +100,7 @@ export function readCases<Kind extends string, Own>(value: unknown, shape: CaseS
     say(own.problems);
     const known = shape.kinds.find((k) => k === kind);
     if (known === undefined) say([`kind must be one of ${shape.kinds.join(", ")}`]);
-    const read = Array.isArray(checks) ? checks.map((c: unknown, n) => readCheck(c, n + 1, shape.checks)) : [];
+    const read = Array.isArray(checks) ? Array.from(checks).map((c: unknown, n) => readCheck(c, n + 1, shape.checks)) : [];
     if (read.length === 0) say(["names no check"]);
     say(read.flatMap((r) => r.problems));
     if (known !== undefined) cases.push({ id, kind: known, checks: read.flatMap((r) => (r.check === null ? [] : [r.check])), own: own.read });

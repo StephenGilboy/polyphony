@@ -7,6 +7,13 @@ import { RESULTS, type Result, rates, shareText, worstOf } from "../../src/evals
 /** Every way `length` runs can end, in every order. */
 const everyOrder = (length: number): Result[][] => (length === 0 ? [[]] : everyOrder(length - 1).flatMap((rest) => RESULTS.map((r) => [r, ...rest])));
 
+/** A list of `length` empty places, as a runner that fills one in by index starts with. */
+function places<T>(length: number): T[] {
+  const list: T[] = [];
+  list.length = length;
+  return list;
+}
+
 describe("given the runs of one case", () => {
   it("then one failed run fails the case, however many passed", () => {
     assert.equal(worstOf(4, ["passed", "passed", "failed", "passed"]), "failed");
@@ -39,6 +46,17 @@ describe("given the runs of one case", () => {
     assert.equal(worstOf(2, ["passed", "PASSED" as Result]), "unfinished");
   });
 
+  it("security: then a run that never reported, an empty place in the list, is unfinished", () => {
+    assert.equal(worstOf(3, places<Result>(3)), "unfinished");
+    const runs = places<Result>(3);
+    runs[0] = "passed";
+    runs[2] = "passed";
+    assert.equal(worstOf(3, runs), "unfinished");
+    assert.equal(worstOf(2, runs), "unfinished");
+    runs[2] = "failed";
+    assert.equal(worstOf(3, runs), "failed");
+  });
+
   it("then a number of runs that isn't a positive whole number is refused", () => {
     for (const n of [0, -1, 1.5, Number.NaN]) assert.throws(() => worstOf(n, ["passed"]), RangeError);
   });
@@ -53,8 +71,9 @@ describe("given the outcomes of some runs, in the caller's own words", () => {
     ]);
   });
 
-  it("then an outcome the caller never named is refused, so no run drops out of the shares", () => {
-    assert.throws(() => rates(["used"], ["used", "lost" as "used"]), /"lost"/);
+  it("then an outcome the caller never named is refused without repeating it, so no run drops out of the shares", () => {
+    assert.throws(() => rates(["used"], ["used", "HERON" as "used"]), (e: Error) => e instanceof TypeError && !e.message.includes("HERON"));
+    assert.throws(() => rates(["used"], places<"used">(2)), TypeError);
     assert.throws(() => rates(["used", "used"], []), /named twice/);
   });
 });

@@ -5,6 +5,7 @@
 // shipped cases', results are the three or a name the caller declared, and
 // every other name is one short line. That stops a model's answer from
 // landing here by mistake; the names themselves are the caller's constants.
+// The report is built from known fields only, so an extra one stays behind.
 import { createHash } from "node:crypto";
 import { isCaseId } from "./cases.ts";
 import { RESULTS, type Rate, type Result, shareText } from "./score.ts";
@@ -54,7 +55,7 @@ export interface Section {
 }
 
 export interface Report extends Omit<ReportInput, "sections" | "otherResults"> {
-  /** First, because every other number depends on it. */
+  /** First, because every other number depends on it. Counts results: a case that two sections score is in both. */
   readonly unfinished: readonly { readonly subject: string; readonly count: number; readonly of: number; readonly cases: readonly string[] }[];
   readonly sections: readonly Section[];
 }
@@ -84,32 +85,46 @@ function need(ok: boolean, place: string): asserts ok {
 const fits = (pattern: RegExp, text: string) => typeof text === "string" && pattern.test(text);
 
 function checkFacts(input: ReportInput): void {
+  need(typeof input.live === "boolean", "live setting");
   need(isCount(input.runs) && input.runs > 0, "number of runs");
   need(fits(DATE, input.date), "date");
   need(fits(COMMIT, input.commit), "commit");
   need(fits(SHA256, input.digest.sha256) && input.digest.of.length > 0, "digest");
   for (const part of input.digest.of) need(fits(NAME, part), "digest part");
+  need(Object.keys(input.models).length > 0, "list of models");
   for (const [part, id] of Object.entries(input.models)) {
     need(fits(NAME, part), "model's part");
     need(fits(MODEL_ID, id), "model id");
   }
-  need(new Set([...RESULTS, ...input.otherResults]).size === RESULTS.length + input.otherResults.length, "result name: it is used twice");
+  need(distinct([...RESULTS, ...input.otherResults]), "result name: it is used twice");
   for (const name of input.otherResults) need(fits(NAME, name), "result name");
   const titles = input.sections.map((s) => `${s.subject}: ${s.name}`);
-  need(titles.length > 0 && new Set(titles).size === titles.length, "list of sections");
+  need(titles.length > 0 && distinct(titles), "list of sections");
+}
+
+const distinct = (names: readonly string[]) => new Set(names).size === names.length;
+
+/** A section's shares, checked and rebuilt field by field. */
+function sharesOf(shares: SectionInput["shares"]): SectionInput["shares"] {
+  need(distinct(shares.map((s) => s.name)), "list of shares");
+  return shares.map((share) => {
+    need(fits(NAME, share.name) && distinct(share.rates.map((r) => r.name)), "share's name");
+    const rates = share.rates.map(({ name, count, of }) => {
+      need(fits(NAME, name) && isCount(count) && isCount(of) && count <= of, "share");
+      return { name, count, of };
+    });
+    return { name: share.name, rates };
+  });
 }
 
 function section(input: SectionInput, otherResults: readonly string[]): Section {
-  const { subject, name, shipped, results, shares } = input;
+  const { subject, name, results } = input;
+  const shipped = Array.from(input.shipped);
   need(fits(NAME, subject), "subject");
   need(fits(NAME, name), "section name");
-  need(shipped.length > 0 && shipped.every(isCaseId) && new Set(shipped).size === shipped.length, "list of cases");
+  need(shipped.length > 0 && shipped.every(isCaseId) && distinct(shipped), "list of cases");
   need(Object.keys(results).every((id) => shipped.includes(id)), "result: its case was never shipped");
   need(Object.values(results).every((r) => RESULTS.includes(r as Result) || otherResults.includes(r)), "result");
-  for (const share of shares) {
-    need(fits(NAME, share.name), "share's name");
-    for (const r of share.rates) need(fits(NAME, r.name) && isCount(r.count) && isCount(r.of) && r.count <= r.of, "share");
-  }
   const withResult = (result: string) => shipped.filter((id) => (Object.hasOwn(results, id) ? results[id] : "unfinished") === result);
   return {
     subject,
@@ -119,7 +134,7 @@ function section(input: SectionInput, otherResults: readonly string[]): Section 
     failed: withResult("failed"),
     unfinished: withResult("unfinished"),
     other: otherResults.map((r) => ({ name: r, cases: withResult(r) })).filter((o) => o.cases.length > 0),
-    shares,
+    shares: sharesOf(input.shares),
   };
 }
 
@@ -130,11 +145,12 @@ export function report(input: ReportInput): Report {
   const subjects = [...new Set(sections.map((s) => s.subject))];
   const unfinished = subjects.map((subject) => {
     const own = sections.filter((s) => s.subject === subject);
-    const cases = own.flatMap((s) => s.unfinished);
-    return { subject, count: cases.length, of: own.reduce((sum, s) => sum + s.cases, 0), cases };
+    const results = own.flatMap((s) => s.unfinished);
+    return { subject, count: results.length, of: own.reduce((sum, s) => sum + s.cases, 0), cases: [...new Set(results)] };
   });
-  const { live, runs, date, commit, models, digest } = input;
-  return { unfinished, live, runs, date, commit, models, digest, sections };
+  const { live, runs, date, commit } = input;
+  const digest = { sha256: input.digest.sha256, of: [...input.digest.of] };
+  return { unfinished, live, runs, date, commit, models: { ...input.models }, digest, sections };
 }
 
 const list = (ids: readonly string[]) => (ids.length === 0 ? "none" : ids.join(", "));
@@ -144,7 +160,7 @@ export function reportText(r: Report): string {
   const lines = [
     `# Eval report: ${r.live ? "live run" : "dry run, scripted models, nothing spent"}`,
     "",
-    "**Unfinished** (neither passed nor failed: the more there are, the less the numbers below say)",
+    "**Unfinished results** (neither passed nor failed: the more there are, the less the numbers below say)",
     "",
     ...r.unfinished.map((u) => `- ${u.subject}: ${shareText(u)}${u.count === 0 ? "" : `: ${list(u.cases)}`}`),
     "",

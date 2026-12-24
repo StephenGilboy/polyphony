@@ -54,13 +54,19 @@ describe("given unfinished cases", () => {
     assert.deepEqual(r.unfinished, [{ subject: "cook-1", count: 1, of: 5, cases: ["stew-1"] }]);
     assert.equal(Object.keys(r)[0], "unfinished");
     const lines = reportText(r).split("\n").filter((l) => l !== "");
-    assert.match(lines[1] as string, /^\*\*Unfinished\*\*/);
+    assert.match(lines[1] as string, /^\*\*Unfinished results\*\*/);
     assert.match(lines[2] as string, /^- cook-1: 1 of 5 \(20%\): stew-1$/);
   });
 
   it("then a shipped case with no result is unfinished, never left out", () => {
     const r = report(only({ results: { "soup-1": "passed" } }));
     assert.deepEqual(r.unfinished[0]?.cases, ["soup-2", "soup-3"]);
+  });
+
+  it("then a case that two sections score counts in both, and is named once", () => {
+    const [first] = only({ results: {} }).sections as [ReportInput["sections"][number]];
+    const r = report({ ...INPUT, sections: [first, { ...first, name: "fixed, by the judge" }] });
+    assert.deepEqual(r.unfinished, [{ subject: "cook-1", count: 6, of: 6, cases: ["soup-1", "soup-2", "soup-3"] }]);
   });
 
   it("then a model with none still shows its zero", () => {
@@ -89,6 +95,7 @@ describe("security: given text that isn't the caller's own fixed names", () => {
     ["an outcome", only({ shares: [{ name: "fair", rates: [{ name: long, count: 1, of: 1 }] }] })],
     ["a model id", { ...INPUT, models: { cook: long } }],
     ["a model's part", { ...INPUT, models: { [long]: "x" } }],
+    ["a live setting", { ...INPUT, live: long as unknown as boolean }],
     ["a date", { ...INPUT, date: long }],
     ["a commit", { ...INPUT, commit: long }],
     ["a digest", { ...INPUT, digest: { sha256: long, of: ["cases"] } }],
@@ -104,6 +111,18 @@ describe("security: given text that isn't the caller's own fixed names", () => {
     });
   }
 
+  it("then an extra field on anything passed in stays out of the report", () => {
+    const said = { said: long };
+    const r = report({
+      ...INPUT,
+      ...said,
+      digest: { ...INPUT.digest, ...said },
+      sections: INPUT.sections.map((s) => ({ ...s, ...said, shares: s.shares.map((share) => ({ ...share, ...said, rates: share.rates.map((x) => ({ ...x, ...said })) })) })),
+    });
+    assert.deepEqual(r, report(INPUT));
+    assert.ok(!JSON.stringify(r).includes("HERON"));
+  });
+
   it("then a share that doesn't add up is refused", () => {
     for (const [count, of] of [[2, 1], [-1, 1], [0.5, 1]] as const) assert.throws(() => report(only({ shares: [{ name: "fair", rates: [{ name: "answered", count, of }] }] })), TypeError);
   });
@@ -115,6 +134,20 @@ describe("security: given text that isn't the caller's own fixed names", () => {
 });
 
 describe("given nothing to report", () => {
+  it("then zero runs, no model and an empty place among the shipped cases are refused", () => {
+    assert.throws(() => report({ ...INPUT, runs: 0 }), TypeError);
+    assert.throws(() => report({ ...INPUT, models: {} }), TypeError);
+    const shipped = ["soup-1", "soup-2"];
+    delete shipped[1];
+    assert.throws(() => report(only({ shipped, results: {} })), TypeError);
+  });
+
+  it("then two shares or two rates with one name are refused", () => {
+    const rate = { name: "answered", count: 1, of: 1 };
+    assert.throws(() => report(only({ shares: [{ name: "fair", rates: [rate, rate] }] })), TypeError);
+    assert.throws(() => report(only({ shares: [{ name: "fair", rates: [rate] }, { name: "fair", rates: [rate] }] })), TypeError);
+  });
+
   it("then no section, a section with no case and one section twice are refused, so an empty report can't read as a clean one", () => {
     assert.throws(() => report({ ...INPUT, sections: [] }), TypeError);
     assert.throws(() => report(only({ shipped: [], results: {} })), TypeError);

@@ -9,12 +9,13 @@ export type Result = (typeof RESULTS)[number];
 /**
  * A case's result from its runs, `n` of which were asked for: failed if any
  * run failed; passed only if at least `n` ran and every one passed;
- * otherwise unfinished. So nothing missing or unknown ever reads as a pass.
+ * otherwise unfinished. So nothing missing or unknown ever reads as a pass,
+ * an empty place in the list included.
  */
 export function worstOf(n: number, runs: readonly Result[]): Result {
   if (!Number.isSafeInteger(n) || n < 1) throw new RangeError("a case must be run a positive whole number of times");
   if (runs.includes("failed")) return "failed";
-  return runs.length >= n && runs.every((r) => r === "passed") ? "passed" : "unfinished";
+  return runs.length >= n && runs.filter((r) => r === "passed").length === runs.length ? "passed" : "unfinished";
 }
 
 export interface Share {
@@ -30,8 +31,8 @@ export interface Rate extends Share {
 /** The share of `outcomes` that each of `names` has, in the order of `names`. An outcome not among them is refused, so the counts always add up. */
 export function rates<Outcome extends string>(names: readonly Outcome[], outcomes: readonly Outcome[]): readonly Rate[] {
   if (new Set(names).size !== names.length) throw new TypeError("an outcome is named twice");
-  const stray = outcomes.find((o) => !names.includes(o));
-  if (stray !== undefined) throw new TypeError(`an outcome nobody named: ${JSON.stringify(stray)}`);
+  // Its text stays out of the message: an outcome could be a model's words.
+  if (Array.from(outcomes).some((o) => !names.includes(o))) throw new TypeError("an outcome nobody named");
   return names.map((name) => ({ name, count: outcomes.filter((o) => o === name).length, of: outcomes.length }));
 }
 
