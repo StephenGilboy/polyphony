@@ -111,6 +111,7 @@ function checkFacts(input: ReportInput): void {
   for (const [program, version] of Object.entries(input.versions ?? {})) need(fits(NAME, program) && fits(VERSION, version), "version");
   need(distinct([...RESULTS, ...input.otherResults]), "result name: it is used twice");
   for (const name of input.otherResults) need(fits(NAME, name), "result name");
+  need(!Array.from(input.sections).includes(undefined as never), "list of sections");
   const titles = input.sections.map((s) => `${s.subject}: ${s.name}`);
   need(titles.length > 0 && distinct(titles), "list of sections");
 }
@@ -157,6 +158,7 @@ function section(input: SectionInput, otherResults: readonly string[]): Section 
 
 /** The run counts, checked against the sections of the subject each is about, and rebuilt field by field. */
 function runCountsOf(counts: readonly RunCount[], sections: readonly SectionInput[]): readonly RunCount[] {
+  need(!Array.from(counts).includes(undefined as never), "list of run counts");
   need(distinct(counts.map((c) => `${c.subject}: ${c.name}`)), "list of run counts");
   return counts.map(({ subject, name, count, of, ...rest }) => {
     const shipped = sections.filter((s) => s.subject === subject).flatMap((s) => s.shipped);
