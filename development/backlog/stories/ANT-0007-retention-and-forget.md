@@ -21,6 +21,7 @@ paths:
   - development/runbooks/restore.md
   - GLOSSARY.md
   - development/threat-model.md
+  - development/threat-proofs.toml
 depends_on: [ANT-0003, ANT-0006]
 decisions: [D-04, D-39, D-99, D-444, D-447, D-448]
 blocked_by_oq: []

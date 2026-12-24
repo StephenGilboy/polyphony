@@ -6,9 +6,8 @@
 #[cfg(test)]
 mod support {
     pub use antiphon_core::{
-        ConfirmClaim, Confirmation, Facts, HintResult, Minute, Nonce, PolicyConfig, Sender,
-        Standing, Triage, check_message, check_suggestion, read_stored_message, store_message,
-        store_triage,
+        ConfirmClaim, Confirmation, Minute, Nonce, Sender, check_message, read_stored_message,
+        store_message,
     };
     pub use counterpoint::SubjectId;
     pub use serde_json::{Value, json};
@@ -91,35 +90,14 @@ mod support {
     pub fn text(bytes: &[u8]) -> String {
         String::from_utf8(bytes.to_vec()).unwrap()
     }
-
-    pub fn triage_for(stored: &[u8], spam: bool) -> Vec<u8> {
-        let s = read_stored_message(stored).unwrap();
-        let t = check_suggestion(
-            &vocabulary(),
-            &json!({"category": "speaking", "tags": [], "priority": "normal", "spam": spam,
-                    "summary": "A talk"})
-            .to_string(),
-        );
-        assert!(matches!(t, Triage::Suggested { .. }));
-        let facts = Facts::Verified {
-            standing: Standing::Known,
-        };
-        store_triage(
-            &s,
-            &t,
-            &HintResult::default(),
-            facts,
-            &PolicyConfig::default(),
-        )
-        .unwrap()
-        .1
-    }
 }
 
 #[cfg(test)]
 mod acceptance {
     use super::support::*;
-    use antiphon_wasm::{accept_confirmed, confirm_request, my_message, retention};
+    use antiphon_wasm::{
+        accept_confirmed, confirm_request, deletion_day, my_message, retention_cutoffs,
+    };
 
     #[test]
     fn given_a_message_to_confirm_when_asked_then_the_claim_binds_sender_form_and_message_and_the_form_is_prefilled()
@@ -338,65 +316,33 @@ mod acceptance {
         }
     }
 
+    /// The core's schedule, reached with plain numbers (ANT-0007): no text
+    /// goes in, so a damaged Message is dated like any other.
     #[test]
-    fn given_a_message_when_retention_runs_then_spam_goes_at_30_days_and_others_by_the_schedule() {
-        let stored = stored_by("a");
-        let s = text(&stored);
-        let spam = text(&triage_for(&stored, true));
-        let normal = text(&triage_for(&stored, false));
-        let untriaged = {
-            let m = read_stored_message(&stored).unwrap();
-            let f = Facts::Verified {
-                standing: Standing::Known,
-            };
-            text(
-                &store_triage(
-                    &m,
-                    &Triage::not_run(),
-                    &HintResult::default(),
-                    f,
-                    &PolicyConfig::default(),
-                )
-                .unwrap()
-                .1,
-            )
-        };
-        let day = 20_000.0;
+    fn given_a_messages_minutes_when_its_date_and_the_cutoffs_are_asked_then_the_cores() {
+        let (day, m) = (20_000.0, 20_000.0 * 1_440.0);
         assert_eq!(
-            value(&retention(&s, &spam, day, None, day + 31.0)),
-            json!("delete")
+            value(&retention_cutoffs(day)),
+            json!({"spam": 19_970 * 1_440, "handled": 19_820 * 1_440, "unhandled": 19_635 * 1_440})
         );
-        assert_eq!(
-            value(&retention(&s, &spam, day, None, day + 30.0)),
-            json!("keep")
-        );
-        assert_eq!(
-            value(&retention(&s, &normal, day, None, day + 31.0)),
-            json!("keep")
-        );
-        assert_eq!(
-            value(&retention(&s, &untriaged, day, None, day + 31.0)),
-            json!("keep")
-        );
-        assert_eq!(
-            value(&retention(&s, &normal, day, Some(day + 1.0), day + 182.0)),
-            json!("delete")
-        );
-        assert_eq!(
-            value(&retention(&s, &normal, day, None, day + 366.0)),
-            json!("delete")
-        );
+        for (out, date) in [
+            (deletion_day(m, None, false, None), 20_366),
+            (deletion_day(m, Some(m), true, None), 20_181),
+            (deletion_day(m, Some(m), false, None), 20_366),
+            (deletion_day(m, None, false, Some(m)), 20_031),
+        ] {
+            assert_eq!(value(&out), json!(date));
+        }
     }
 }
 
 #[cfg(test)]
 mod security {
     use super::support::*;
-    use antiphon_core::limits::{
-        MAX_CLAIM_BYTES, MAX_MESSAGE_BYTES, MAX_STORED_MESSAGE_BYTES, MAX_STORED_TRIAGE_BYTES,
-    };
+    use antiphon_core::limits::{MAX_CLAIM_BYTES, MAX_MESSAGE_BYTES, MAX_STORED_MESSAGE_BYTES};
     use antiphon_wasm::{
-        accept_confirmed, confirm_request, limits, my_message, oversized, retention,
+        accept_confirmed, confirm_request, deletion_day, limits, my_message, oversized,
+        retention_cutoffs,
     };
     use proptest::prelude::*;
 
@@ -414,11 +360,6 @@ mod security {
     fn given_stored_bytes_that_fail_their_reader_then_stored_invalid_with_nothing_from_them() {
         let stored = stored_by("a");
         let s = text(&stored);
-        let other = {
-            let m = check_message(&vocabulary(), &message_json("Another").to_string()).unwrap();
-            text(&store_message(&sender("a"), Confirmation::Unconfirmed, &m))
-        };
-        let triage = text(&triage_for(&stored, false));
         let pretty = serde_json::to_string_pretty(&parse(&s)).unwrap();
         let marked = s.replacen("Ada Example", "zq-marker", 1);
         for (out, argument) in [
@@ -430,19 +371,6 @@ mod security {
             (
                 my_message(&padded(&s, MAX_STORED_MESSAGE_BYTES + 1), &verified("a")),
                 "stored",
-            ),
-            (retention(&pretty, &triage, 1.0, None, 2.0), "stored"),
-            (retention(&s, "{}", 1.0, None, 2.0), "triage"),
-            (retention(&other, &triage, 1.0, None, 2.0), "triage"),
-            (
-                retention(
-                    &s,
-                    &padded(&triage, MAX_STORED_TRIAGE_BYTES + 1),
-                    1.0,
-                    None,
-                    2.0,
-                ),
-                "triage",
             ),
         ] {
             assert_eq!(
@@ -456,8 +384,6 @@ mod security {
 
     #[test]
     fn given_numbers_that_arent_whole_days_or_minutes_then_invalid_number_naming_the_argument() {
-        let s = text(&stored_by("a"));
-        let t = text(&triage_for(&stored_by("a"), false));
         for bad in [
             f64::NAN,
             f64::INFINITY,
@@ -467,9 +393,10 @@ mod security {
             5e15,
         ] {
             for (out, argument) in [
-                (retention(&s, &t, bad, None, 2.0), "arrived"),
-                (retention(&s, &t, 1.0, Some(bad), 2.0), "handled"),
-                (retention(&s, &t, 1.0, None, bad), "today"),
+                (deletion_day(bad, None, false, None), "arrived"),
+                (deletion_day(1.0, Some(bad), true, None), "handled"),
+                (deletion_day(1.0, None, false, Some(bad)), "spam"),
+                (retention_cutoffs(bad), "today"),
                 (
                     confirm_request(VOCABULARY, &message(), &verified("a"), NONCE, bad, LIFETIME),
                     "now",
@@ -584,12 +511,10 @@ mod security {
     #[test]
     fn given_input_at_and_one_byte_over_each_new_cap_then_oversized_gives_the_same_answer() {
         assert_eq!(cap("my_message", "stored"), MAX_STORED_MESSAGE_BYTES);
-        assert_eq!(cap("retention", "triage"), MAX_STORED_TRIAGE_BYTES);
         assert_eq!(cap("accept_confirmed", "verified_claim"), MAX_CLAIM_BYTES);
         assert_eq!(cap("accept_confirmed", "reply"), MAX_MESSAGE_BYTES);
         assert_eq!(cap("confirm_request", "nonce"), NONCE.len());
         let s = text(&stored_by("a"));
-        let t = text(&triage_for(&stored_by("a"), false));
         let claim = value(&confirm_request(
             VOCABULARY,
             &message(),
@@ -612,24 +537,6 @@ mod security {
                 "caller",
                 my_message(&s, &verified("a")),
                 my_message(&s, &padded(&verified("a"), cap("my_message", "caller") + 1)),
-            ),
-            (
-                "retention",
-                "stored",
-                retention(&s, &t, 1.0, None, 2.0),
-                retention(
-                    &padded(&s, MAX_STORED_MESSAGE_BYTES + 1),
-                    &t,
-                    1.0,
-                    None,
-                    2.0,
-                ),
-            ),
-            (
-                "retention",
-                "triage",
-                retention(&s, &t, 1.0, None, 2.0),
-                retention(&s, &padded(&t, MAX_STORED_TRIAGE_BYTES + 1), 1.0, None, 2.0),
             ),
             (
                 "confirm_request",
@@ -725,13 +632,11 @@ mod security {
         #[test]
         fn any_text_or_number_into_any_export_gives_an_envelope(s in any::<String>(), n in any::<f64>(), b in any::<bool>()) {
             let st = text(&stored_by("a"));
-            let t = text(&triage_for(&stored_by("a"), false));
             let m = message();
             let v = verified("a");
             for out in [
                 my_message(&s, &v), my_message(&st, &s),
-                retention(&s, &t, 1.0, None, 2.0), retention(&st, &s, 1.0, None, 2.0),
-                retention(&st, &t, n, Some(n), n),
+                deletion_day(n, Some(n), b, Some(n)), retention_cutoffs(n),
                 confirm_request(&s, &m, &v, NONCE, NOW, LIFETIME), confirm_request(VOCABULARY, &s, &v, NONCE, NOW, LIFETIME),
                 confirm_request(VOCABULARY, &m, &s, NONCE, NOW, LIFETIME), confirm_request(VOCABULARY, &m, &v, &s, n, n),
                 accept_confirmed(VOCABULARY, &s, &m, &s, &v, n, b),

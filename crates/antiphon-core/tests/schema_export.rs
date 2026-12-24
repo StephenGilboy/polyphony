@@ -22,8 +22,8 @@ mod schema_export {
 
     use antiphon_core::{
         Acknowledgement, ContactError, Decision, InEffect, InboxEntry, Intake, Mark, Message,
-        NotifyConfig, OwnerEmail, OwnerView, Plan, PolicyConfig, Retention, Suggestion, Triage,
-        Vocabulary,
+        NotifyConfig, OwnerEmail, OwnerView, Plan, PolicyConfig, RetentionCutoffs, Suggestion,
+        Triage, Vocabulary,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -52,7 +52,10 @@ mod schema_export {
             ("owner_email.schema.json", render::<OwnerEmail>()),
             ("owner_view.schema.json", render::<OwnerView>()),
             ("policy_config.schema.json", render::<PolicyConfig>()),
-            ("retention.schema.json", render::<Retention>()),
+            (
+                "retention_cutoffs.schema.json",
+                render::<RetentionCutoffs>(),
+            ),
             ("triage.schema.json", render::<Triage>()),
             ("triage_suggestion.schema.json", render::<Suggestion>()),
             ("vocabulary.schema.json", render::<Vocabulary>()),

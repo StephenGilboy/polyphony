@@ -260,6 +260,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Notification** | `Plan`, `Planned` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
 | **Digest** | `Digest` | One daily email listing the Normal Messages since the last one, and in flood mode or past the Urgent daily cap the High and Urgent ones too. Never Low or Spam. |
 | **Flood mode** | `FloodState` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
+| **Purge** | `purge`, `retention_cutoffs` | Antiphon's daily deletion of what D-99's schedule says is due, by cutoffs from `antiphon-core`. Fermata's is the **Retention run**. |
 | **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
 
 ## Publishing

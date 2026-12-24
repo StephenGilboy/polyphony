@@ -112,7 +112,7 @@ export function antiphonManifest(contract: string): ToolManifest {
       {
         name: TOOL_TRIAGE_SET,
         description:
-          "Owner only. Corrects one Message's Priority, Category or Tags, over what Triage gave. Give at least one; what you leave out stays as it is. The answer is what is in effect now and who set it. Spam is deleted after 30 days, counted from this change, and can be put back until then. A refused value is listed by path and rule, and nothing is stored.",
+          "Owner only. Corrects one Message's Priority, Category or Tags, over what Triage gave. Give at least one; what you leave out stays as it is. The answer is what is in effect now and who set it. A Message corrected to Spam is deleted after 30 days, or on the date it already had if that is sooner; until then it can be put back. One that was Spam already keeps its date. A refused value is listed by path and rule, and nothing is stored.",
         input_schema: {
           type: "object",
           properties: {
@@ -130,7 +130,7 @@ export function antiphonManifest(contract: string): ToolManifest {
       {
         name: TOOL_STATE_SET,
         description:
-          "Owner only. Marks one Message received, read or handled. Its sender sees this state. A handled Message that isn't Spam makes its sender Recognised, so their later Messages can be High.",
+          "Owner only. Marks one Message received, read or handled. Its sender sees this state. A handled Message is deleted 180 days after it was handled, or sooner if it is Spam. One that isn't Spam makes its sender Recognised, so their later Messages can be High.",
         input_schema: {
           type: "object",
           properties: { reference: REFERENCE, state: { type: "string", enum: [...STATES], description: "The new state." } },

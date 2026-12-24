@@ -7,7 +7,7 @@ import { countWindows } from "../src/domain/limits.ts";
 import type { D1Database } from "../src/shell/storage.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeBurst, FakeQueue, direct, envWith } from "./fixtures/direct.ts";
-import { everything, mark, someone } from "./fixtures/inbox.ts";
+import { RECENT, everything, mark, someone } from "./fixtures/inbox.ts";
 import { DB, OWNER, TABLES, type ToolResult, body, call, reset } from "./fixtures/world.ts";
 import { logsOf, nowSeconds } from "./helpers.ts";
 
@@ -194,7 +194,7 @@ describe("a block set or taken back while they write", () => {
     const kept = await sent(who, message(0));
     await block(who);
     const all = [kept, await sent(who, message(1)), await sent(who, message(2))];
-    for (const t of ["messages", "blocked_sends"]) await run(`UPDATE ${t} SET arrived_minute = 1000`);
+    for (const t of ["messages", "blocked_sends"]) await run(`UPDATE ${t} SET arrived_minute = ?`, RECENT);
     expect((await mine(who)).map((m) => m.reference)).toEqual(all.reverse());
   });
 });

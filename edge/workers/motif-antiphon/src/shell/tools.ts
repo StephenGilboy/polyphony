@@ -1,7 +1,7 @@
 // The Antiphon Tools' flows (ANT-0003): what each reads, in what order, and
 // which package call judges it. No rule lives here: every decision is
 // antiphon-core's, and every answer is mapped by domain/tools.ts.
-import { acceptMessage, acknowledgement, intake, myMessage } from "@polyphony/antiphon";
+import { type RetentionCutoffs, acceptMessage, acknowledgement, intake, myMessage } from "@polyphony/antiphon";
 import type { Args } from "../domain/args.ts";
 import { type SendLimits, countWindows, isLimitReached, referenceFrom } from "../domain/limits.ts";
 import { type Caller, type MineEntry, type ToolOutcome, internal, limitRefusal, mineEntry, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
@@ -21,6 +21,8 @@ export type ToolContext = {
   /** The Grant the call came through: what an Owner's change is recorded under. */
   readonly grant: string;
   readonly store: AntiphonStore;
+  /** What is due to be deleted now: no Tool shows or changes it, whether or not the purge has run (ANT-0007). */
+  readonly cutoffs: RetentionCutoffs;
   readonly limits: SendLimits | null;
   readonly burst: BurstLimiter | null;
   readonly queue: Queue;
@@ -126,7 +128,7 @@ async function sendTool(text: string, category: string | undefined, subject: str
  * they were Blocked is listed as received. Never a Message's text.
  */
 async function myMessagesTool(subject: string, ctx: ToolContext): Promise<ToolOutcome> {
-  const rows = await ctx.store.messagesOf(subject);
+  const rows = await ctx.store.messagesOf(subject, ctx.cutoffs);
   const messages: MineEntry[] = [];
   let notYours = 0;
   for (const row of rows) {

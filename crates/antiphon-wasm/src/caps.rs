@@ -80,7 +80,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 63] = [
+const CAPS: [Cap; 61] = [
     (
         "check_vocabulary",
         "vocabulary",
@@ -159,13 +159,6 @@ const CAPS: [Cap; 63] = [
         Over::Stored,
     ),
     ("my_message", "caller", SENDER_BYTES, Over::Sender),
-    (
-        "retention",
-        "stored",
-        MAX_STORED_MESSAGE_BYTES,
-        Over::Stored,
-    ),
-    ("retention", "triage", MAX_STORED_TRIAGE_BYTES, Over::Stored),
     (
         "triage_schema",
         "vocabulary",
