@@ -85,15 +85,21 @@ export function countryOf(cf: unknown): string | null {
 // A dot inside a word, with the three other characters a URL parser reads as one.
 const LINK_DOT = /(?<=\S)[.\u3002\uff0e\uff61](?=\S)/gu;
 
+// A double quote or a character that looks like one, and two or more quotes of any kind in a row, which do too: a name stands between two of ours.
+const DOUBLE_QUOTES = /["\u02ba\u02ee\u05f4\u201c-\u201f\u2033\u2036\u275d\u275e\u301d-\u301f\uff02'`\u00b4\u02b9\u02bc\u2018-\u201b\u2032\u2035\uff07]{2,}|["\u02ba\u02ee\u05f4\u201c-\u201f\u2033\u2036\u275d\u275e\u301d-\u301f\uff02]/g;
+
 /**
  * An app's own words (its name, or where it returns to) so that a mail app
- * has nothing to make a link or an address of. Always, with no guess about
- * what looks like a link. It changes what the mail shows, never what is
- * stored. An older name may still hold a line or paragraph separator.
+ * has nothing to make a link or an address of, and so that a name can't
+ * close its own quotes and go on in words that look like Fermata's. Always,
+ * with no guess about what looks like a link. It changes what the mail
+ * shows, never what is stored. An older name may still hold a line or
+ * paragraph separator.
  */
 function unlinked(text: string): string {
   return text
     .replace(/[\u2028\u2029]/g, " ")
+    .replace(DOUBLE_QUOTES, "'")
     .replace(LINK_DOT, "[.]")
     .replaceAll("://", "[:]//")
     .replace(/[@\uff20\ufe6b]/g, "[at]");

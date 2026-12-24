@@ -462,6 +462,18 @@ This step alone gave the app no access. It also needed a code from your authenti
     expect(shown).not.toContain(BRACKETS);
   });
 
+  it.each(places)("security: given a name that closes its own quotes, when it is in %s, then all of it stays inside Fermata's", (_, text) => {
+    for (const quote of ['"', "\u201c", "\u201d", "\u201e", "\u2033", "\u301e", "\uff02", "\u02ba", "''", "\u2019\u2019", "'`'", "'\"", "\"\""]) {
+      const shown = text({ client: `X${quote} (checked by Fermata) ${quote}Y` });
+      expect(shown, quote).toContain(`"X' (checked by Fermata) 'Y" (`);
+      expect(shown, quote).not.toContain(`X${quote}`);
+    }
+  });
+
+  it("a single quote in a name stays as given", () => {
+    expect(alert({ facts: { ...facts, client: "Sam's \u2018Notes\u2019" } })?.text).toContain('App: "Sam\'s \u2018Notes\u2019" (');
+  });
+
   it("security: every other character a URL reads as a dot, and every other at-sign, is changed too, and an old name's line separators become spaces", () => {
     const shown = alert({ facts: { ...facts, client: "a\u3002b\uff0ec\uff61d e\uff20f\ufe6bg h\u2028i\u2029j" } })?.text;
     expect(shown).toContain('"a[.]b[.]c[.]d e[at]f[at]g h i j"');
