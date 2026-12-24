@@ -302,18 +302,21 @@ export function sketchExpired(lastRead: string, today: string, config: string, e
 /**
  * Checks an agent's `proposal` (both nets) and stores it: the bytes to
  * store exactly, its reference and the core's security-change flag over
- * `records`.
+ * `records`. `labels` are the Source labels in use, as the caller may see
+ * them: a new one must fit D-450's shape, and one of theirs or the config's
+ * spelled another way is `UseKnownLabel`, naming the known spelling.
  */
-export function propose(config: string, proposal: string, records: readonly string[], context: ContextWire): Result<Proposed> {
+export function propose(config: string, proposal: string, records: readonly string[], labels: readonly string[], context: ContextWire): Result<Proposed> {
   return run(
     "propose",
     [
       ["config", { text: config }],
       ["proposal", { text: proposal }],
       ["records", { wire: records }],
+      ["labels", { wire: labels }],
       ["context", { wire: context }],
     ],
-    (v) => raw.propose(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.propose(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
   );
 }
 

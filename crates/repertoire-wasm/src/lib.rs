@@ -191,12 +191,17 @@ pub fn sketch_expired(last_read: &str, today: &str, config: &str, environment: &
 /// stores it with the reference from `context`'s random bits, today's date
 /// and the label of the client that proposed it ([`Proposed`]): the bytes
 /// to store, exactly, its reference and the core's security-change flag
-/// over `records` (the stored Lessons it links to). `context` is a
+/// over `records` (the stored Lessons it links to). `labels` is a JSON
+/// array of the Source labels in use, as the caller may see them: a label
+/// that neither it nor the config holds must fit D-450's shape and not be a
+/// known one spelled another way (`UseKnownLabel`). `context` is a
 /// [`ContextWire`]. A synthetic config or Proposal is refused in
 /// production.
 #[wasm_bindgen]
-pub fn propose(config: &str, proposal: &str, records: &str, context: &str) -> String {
-    answer(proposals::propose(config, proposal, records, context))
+pub fn propose(config: &str, proposal: &str, records: &str, labels: &str, context: &str) -> String {
+    answer(proposals::propose(
+        config, proposal, records, labels, context,
+    ))
 }
 
 /// A stored Proposal as the proposer's own list shows it ([`MyProposal`]):

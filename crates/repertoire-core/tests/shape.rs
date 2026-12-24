@@ -258,14 +258,14 @@ mod config {
     }
 
     #[test]
-    fn every_field_is_required() {
+    fn every_field_but_the_starting_lists_is_required() {
         let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
-            o.remove("source_labels");
+            o.remove("evidence_hosts");
         }
         assert_eq!(
             rules(&v.to_string()),
-            vec![("$.source_labels".into(), Rule::MissingField)]
+            vec![("$.evidence_hosts".into(), Rule::MissingField)]
         );
     }
 
@@ -281,6 +281,22 @@ mod config {
             };
             assert!(c.themes().is_empty());
             assert_eq!(c.security_themes().len(), 1);
+            let again = serde_json::to_string(&c).unwrap_or_default();
+            assert_eq!(check_config(again.as_bytes()), Ok(c));
+        }
+    }
+
+    #[test]
+    fn given_no_starting_labels_then_the_config_is_read_with_none() {
+        let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
+        if let Some(o) = v.as_object_mut() {
+            o.remove("source_labels");
+        }
+        for json in [v.to_string(), with("source_labels", "[]")] {
+            let Ok(c) = check_config(json.as_bytes()) else {
+                unreachable!("valid without starting labels")
+            };
+            assert!(c.source_labels().is_empty());
             let again = serde_json::to_string(&c).unwrap_or_default();
             assert_eq!(check_config(again.as_bytes()), Ok(c));
         }

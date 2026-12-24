@@ -87,8 +87,9 @@ pub enum Rule {
     NotASlug,
     /// Not a lowercase host name.
     NotAHost,
-    /// A Source label the config doesn't name.
-    NotInVocabulary,
+    /// Not a new Source label's shape: plain letters, digits, single spaces
+    /// and `. - & '`, with a letter or digit at both ends, and no `www.`.
+    LabelShape,
     /// The same entry twice in one list.
     DuplicateEntry,
     /// A synthetic fixture where it would be deployed.
@@ -185,7 +186,7 @@ impl Rule {
             Self::InvalidId => "invalid_id",
             Self::NotASlug => "not_a_slug",
             Self::NotAHost => "not_a_host",
-            Self::NotInVocabulary => "not_in_vocabulary",
+            Self::LabelShape => "label_shape",
             Self::DuplicateEntry => "duplicate_entry",
             Self::SyntheticInDeployed => "synthetic_in_deployed",
             Self::InvalidAudience => "invalid_audience",

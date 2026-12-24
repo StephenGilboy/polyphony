@@ -8,9 +8,10 @@
 //! (REP-0002 plan, PR 3b and 3c).
 
 use repertoire_core::{
-    Basis, ClientLabel, Date, Environment, LessonId, ProposalRef, Record, SourceLabel,
-    StoredProposal, Theme, Title, check_proposal, deployable, known_labels, known_themes,
-    new_label, new_themes, read_stored_proposal, security_change, split_closest,
+    Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef, Record,
+    SourceLabel, StoredProposal, Theme, Title, check_proposal, deployable, known_labels,
+    known_themes, new_label, new_label_fits, new_themes, read_stored_proposal, security_change,
+    split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -21,7 +22,7 @@ use crate::caps::{MAX_BESIDE, fit};
 use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::reading::{records, records_as};
-use crate::wire::{context, environment, in_use};
+use crate::wire::{context, environment, in_use, used_labels};
 
 /// A new Proposal: the exact bytes to store, its reference and whether it
 /// touches a security control today.
@@ -128,10 +129,20 @@ pub(crate) fn stored_proposal(
     Ok(stored)
 }
 
+/// A label's refusal: at its place in the Proposal, or with the known
+/// spelling.
+fn label_refusal(refusal: LabelRefusal) -> BindingError {
+    match refusal {
+        LabelRefusal::Shape(problem) => BindingError::refused("proposal", vec![problem]),
+        LabelRefusal::SameAs(known) => BindingError::UseKnownLabel { known },
+    }
+}
+
 pub(crate) fn propose(
     config: &str,
     proposal: &str,
     stored_records: &str,
+    in_use: &str,
     context_text: &str,
 ) -> Result<Proposed, BindingError> {
     fit(
@@ -140,6 +151,7 @@ pub(crate) fn propose(
             ("config", config),
             ("proposal", proposal),
             ("records", stored_records),
+            ("labels", in_use),
             ("context", context_text),
         ],
     )?;
@@ -149,6 +161,8 @@ pub(crate) fn propose(
     let proposal = check_proposal(proposal.as_bytes(), &config, &nets)
         .map_err(|problems| BindingError::refused("proposal", problems))?;
     deployable(&proposal, ctx.environment).map_err(|rule| BindingError::rule("proposal", rule))?;
+    let in_use = used_labels(in_use, "labels")?;
+    new_label_fits(&config, &proposal.text().source_label, &in_use).map_err(label_refusal)?;
     let records = records(stored_records, ctx.environment)?;
     let refs: Vec<&Record> = records.iter().collect();
     let flag = security_change(proposal.text(), &config, &refs);

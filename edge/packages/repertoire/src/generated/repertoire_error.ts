@@ -40,7 +40,7 @@ export interface RepertoireError {
     | "invalid_id"
     | "not_a_slug"
     | "not_a_host"
-    | "not_in_vocabulary"
+    | "label_shape"
     | "duplicate_entry"
     | "synthetic_in_deployed"
     | "invalid_audience"

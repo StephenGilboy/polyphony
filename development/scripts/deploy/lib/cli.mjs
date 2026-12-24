@@ -51,7 +51,7 @@ import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 import { runFugueD1Check } from "../checks/fugue-d1.mjs";
 import { runRepertoireD1Check } from "../checks/repertoire-d1.mjs";
-import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom } from "../../environments/lib/repertoire.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
 const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
@@ -232,7 +232,7 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
 function libraryConfig(vars, env) {
   const raw = vars[REPERTOIRE_CONFIG_VAR];
   if (typeof raw !== "string" || raw === "") return undefined;
-  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env, env === "staging" ? { required: stagingSeedVocabulary() } : {});
+  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env);
 }
 
 const commands = {

@@ -87,7 +87,8 @@ pub use framing::{LIBRARY_FRAMING, SKETCH_FRAMING, render_lessons, render_sketch
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use injection::{injection_net, joined_injection_net};
 pub use labels::{
-    LabelCheck, LabelsInUse, NewLabel, close_labels, known_labels, label_check, new_label,
+    LabelCheck, LabelRefusal, LabelsInUse, NewLabel, close_labels, known_labels, label_check,
+    new_label, new_label_fits,
 };
 pub use lesson::{
     ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,

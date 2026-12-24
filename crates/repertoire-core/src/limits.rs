@@ -69,6 +69,9 @@ pub const MAX_FORM_DESCRIPTION_CHARS: usize = 300;
 pub const MAX_SOURCE_LABELS: usize = 32;
 /// One Source label.
 pub const MAX_SOURCE_LABEL_CHARS: usize = 60;
+/// The longest new Source label: what fits with our words in its box's title
+/// ([`MAX_FORM_TITLE_CHARS`]).
+pub const MAX_NEW_LABEL_CHARS: usize = 36;
 /// Hosts on the Evidence allowlist (config).
 pub const MAX_EVIDENCE_HOSTS: usize = 64;
 /// One host name, in bytes (DNS).

@@ -53,7 +53,7 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   invalid_id: "This isn't an id as the Library writes it. Copy a Lesson's id from repertoire.search, or a Sketch's from where it was added. As an audience, use owner or public.",
   not_a_slug: "A Theme takes only lower-case letters, digits and single hyphens, and no hyphen comes first or last. Respell it.",
   not_a_host: "This isn't a plain lower-case host name. Use one.",
-  not_in_vocabulary: "The Library's config doesn't list this Source label. Use one that it lists, spelled the same.",
+  label_shape: "A new Source label takes only ASCII letters, digits, single spaces and . - & ', with a letter or digit first and last, and no www. in it. Respell it.",
   duplicate_entry: "This list has the same Theme, or the same Lesson, in an earlier entry. Keep one of them.",
   synthetic_in_deployed: "This Proposal is marked synthetic, for tests, and can't be imported here. Remove synthetic.",
   invalid_audience: "This isn't an Audience. Use owner or public, or leave audience out.",
@@ -64,7 +64,7 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   hash_mismatch: "The text changed after it was shown. Start again.",
   security_unconfirmed: "This touches a security control. Confirm that when approving.",
   source_unconfirmed: "This Source label is new. Confirm it when approving.",
-  use_known_label: "This Source label is a known one spelled another way. Use the known spelling.",
+  use_known_label: "This Source label is a known one spelled another way. Use the spelling in known.",
   link_outside_evidence: "A text here holds ://, www., or one of file:, data:, mailto:, tel: and javascript: with no space after it, as a link has. Links go in evidence, but one that holds any of these after its own https:// can't be used: describe it in words.",
   encoded_run: "This holds a long run of letters, digits, hyphens, underscores, + or = with no space, as encoded text has. A long setting, test name or commit id counts too. Shorten it or break it up.",
   role_marker: "A line here starts, after any list marks or emphasis, with system:, assistant:, user:, developer:, human:, instruction: or instructions:, as a chat transcript does. Reword the start of that line.",
@@ -86,8 +86,8 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   audience_not_offered: "This Audience isn't offered yet. Use owner or public.",
 });
 
-/** One problem as the answer names it. */
-export type NamedProblem = { readonly path: string; readonly rule: string; readonly fix: string };
+/** One problem as the answer names it. Only `use_known_label` has `known`: the label to use, one the caller may see already or the config names. */
+export type NamedProblem = { readonly path: string; readonly rule: string; readonly fix: string; readonly known?: string };
 
 /** A Proposal the core refused: its place in the call, from 1, its problems in the core's order, and the log's fixed reason. */
 export type RefusedProposal = { readonly proposal: number; readonly problems: readonly NamedProblem[]; readonly reason: string };
@@ -103,6 +103,11 @@ type CoreError = { readonly type: string; readonly detail?: unknown };
 
 /** Proposal `index` (from 0) as the core refused it; undefined when the error isn't a refusal of the Proposal. */
 export function refusedProposal(index: number, error: CoreError): RefusedProposal | undefined {
+  if (error.type === "UseKnownLabel") {
+    const { known } = error.detail as { known: string };
+    const problem = { path: "$.source_label", rule: "use_known_label", fix: FIXES.use_known_label, known };
+    return { proposal: index + 1, problems: [problem], reason: "import:use_known_label" };
+  }
   if (error.type !== "Refused") return undefined;
   const problems = (error.detail as { problems?: unknown } | undefined)?.problems;
   return { proposal: index + 1, problems: Array.isArray(problems) ? problems.flatMap(named) : [], reason: `import:${reasonOf(error)}` };
@@ -123,7 +128,7 @@ function nothingStored(refused: readonly unknown[], note: string, reason: string
 
 /** What the sentences leave out because it holds for all of them: what a path can mean, and that the nets read look-alikes (D-366). */
 export const HOW_TO_READ =
-  "A path of $ is the whole Proposal, whose texts are also read together, so the cause can be split between two fields. $.themes is all the Themes, also read together with the title. A # in a path is a key's position in its object, from 0. A character that looks like another is read as that one too.";
+  "A path of $ is the whole Proposal, whose texts are also read together, so the cause can be split between two fields. $.themes is all the Themes, and a new $.source_label counts with them: they are also read together, and with the title. A # in a path is a key's position in its object, from 0. A character that looks like another is read as that one too.";
 
 /**
  * An import with refused Proposals: every one is named, with at most
