@@ -303,10 +303,16 @@ export class AntiphonStore {
       .bind(reference, tool, c.field, c.previous, c.next, by.minute, by.grant);
   }
 
-  /** Stores the Correction, its copies and what it changed, unless a record isn't what was `read` any more: then it throws. */
-  async setCorrection(reference: string, read: Records, correction: string, copies: Copies, changes: readonly Change[], by: By): Promise<void> {
+  /**
+   * Stores the Correction, its copies and what it changed, unless a record
+   * isn't what was `read` any more: then it throws. `wasSpam`: what those
+   * records said. If they didn't say Spam, a start beside a copy that did is
+   * wrong and goes first, so it can't shorten the 30 days.
+   */
+  async setCorrection(reference: string, read: Records, wasSpam: boolean, correction: string, copies: Copies, changes: readonly Change[], by: By): Promise<void> {
     await this.guarded(this.recordsGuard(reference, read), [
       this.db.prepare("INSERT INTO corrections (reference, record) VALUES (?, ?) ON CONFLICT (reference) DO UPDATE SET record = excluded.record").bind(reference, correction),
+      ...(wasSpam ? [] : [this.db.prepare("UPDATE messages SET spam_minute = NULL WHERE reference = ?").bind(reference)]),
       ...this.copyStatements(reference, copies, by.minute),
       ...changes.map((c) => this.changed(reference, TOOL_TRIAGE_SET, c, by)),
     ]);

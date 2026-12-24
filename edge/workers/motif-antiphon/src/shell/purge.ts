@@ -13,9 +13,11 @@ import type { Env } from "./motif.ts";
 import { SPAM_MINUTES, cutoffsAt } from "./retention.ts";
 import { AntiphonStore, type DueSpam } from "./storage.ts";
 
-/** The most rows one statement deletes, and how many batches a step may take; what is left waits for the next run. */
+/** The most rows one statement deletes, and a step in one run; what is left waits for the next run. */
 const BATCH = 500;
-const ROUNDS = 10;
+const MOST = 5000;
+/** Fewer for the step that reads whole Messages, to bound its memory. */
+const SPAM_BATCH = 100;
 
 /** One batch: how many rows it deleted, and whether there may be more. */
 type Batch = { readonly deleted: number; readonly more: boolean };
@@ -54,11 +56,11 @@ export async function purge(env: Env, now: number): Promise<void> {
     return;
   }
 
-  async function step(name: string, batch: (tally: Tally) => Promise<Batch>): Promise<void> {
+  async function step(name: string, batch: (tally: Tally) => Promise<Batch>, size = BATCH): Promise<void> {
     const tally: Tally = { deleted: 0, drift: false };
     let failed = false;
     try {
-      for (let round = 0; round < ROUNDS; round++) {
+      for (let taken = 0; taken < MOST; taken += size) {
         const { deleted, more } = await batch(tally);
         tally.deleted += deleted;
         if (!more) break;
@@ -71,12 +73,12 @@ export async function purge(env: Env, now: number): Promise<void> {
   const full = (deleted: number): Batch => ({ deleted, more: deleted === BATCH });
 
   await step("spam", async (tally) => {
-    const rows = await store.dueSpam(cutoffs, BATCH);
+    const rows = await store.dueSpam(cutoffs, SPAM_BATCH);
     const last = rows.at(-1);
     if (last === undefined) return { deleted: 0, more: false };
     for (const row of rows) if (await notSpam(store, row)) tally.drift = true;
-    return { deleted: await store.deleteSpam(cutoffs, last.row), more: rows.length === BATCH };
-  });
+    return { deleted: await store.deleteSpam(cutoffs, last.row), more: rows.length === SPAM_BATCH };
+  }, SPAM_BATCH);
   await step("handled", async () => full(await store.deleteHandled(cutoffs, BATCH)));
   await step("unhandled", async () => full(await store.deleteUnhandled(cutoffs, BATCH)));
   await step("blocked_send", async () => {

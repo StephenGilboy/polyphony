@@ -49,7 +49,7 @@ async function triageSetTool(reference: string, change: string, by: By, { store,
   const correction = next.value.stored_correction;
   const after = inEffect(row.stored, row.triage, correction);
   if (!after.ok) return failed(after);
-  await store.setCorrection(reference, row, correction, copiesOf(after.value), correctionChanges(before.value, after.value), by);
+  await store.setCorrection(reference, row, before.value.priority.value === "spam", correction, copiesOf(after.value), correctionChanges(before.value, after.value), by);
   return corrected(reference, after.value);
 }
 
