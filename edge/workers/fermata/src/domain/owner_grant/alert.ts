@@ -4,6 +4,7 @@
 // it. The client's name is its own words, so it is labelled as such and
 // kept out of the Subject. No code, secret or SubjectId is ever an input.
 import type { Served } from "../config.ts";
+import { surelyThisDevice } from "../oauth/client_identity.ts";
 import { dateInWords, isoUtc } from "../pages/grants.ts";
 import { type SignInMail, address, hasControl, siteIn } from "../sign_in/mail.ts";
 
@@ -81,12 +82,40 @@ export function countryOf(cf: unknown): string | null {
   return typeof c === "string" && /^[A-Z][A-Z0-9]$/.test(c) ? c : null;
 }
 
-const THIS_COMPUTER = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
+// A dot inside a word, with the three other characters a URL parser reads as one.
+const LINK_DOT = /(?<=\S)[.\u3002\uff0e\uff61](?=\S)/gu;
+
+/**
+ * An app's own words (its name, or where it returns to) so that a mail app
+ * has nothing to make a link or an address of. Always, with no guess about
+ * what looks like a link. It changes what the mail shows, never what is
+ * stored. An older name may still hold a line or paragraph separator.
+ */
+function unlinked(text: string): string {
+  return text
+    .replace(/[\u2028\u2029]/g, " ")
+    .replace(LINK_DOT, "[.]")
+    .replaceAll("://", "[:]//")
+    .replace(/[@\uff20\ufe6b]/g, "[at]");
+}
+
+type App = Pick<AlertFacts, "client" | "host">;
+
+/** Says why there are brackets, as its own paragraph: only when one of these apps has a dot in them. */
+function bracketNote(apps: readonly App[]): string[] {
+  const dotted = apps.some((a) => [a.client, a.host].some((t) => unlinked(t).includes("[.]")));
+  return dotted ? ["Dots in names and addresses are in brackets, so that your mail app doesn't make them links.", ""] : [];
+}
+
+/** The app in the mails sent at once about a wrong or backup code. */
+function appSentences(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
+  return [`The app calls itself "${unlinked(f.client)}" (its own words, not checked).`, `It returns to: ${unlinked(f.host)}`, `It asked for: ${f.scopes}`];
+}
 
 /** What the app is and asked for, as the held alert and a digest entry show it: one indented line each. */
 function appLines(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
-  const where = THIS_COMPUTER.test(f.host) ? " (an app on the computer that was signing in)" : "";
-  return [`  App: "${f.client}" (the name it gave itself, not checked)`, `  Returns to: ${f.host}${where}`, `  Asked for: ${f.scopes}`];
+  const where = surelyThisDevice(f.host) ? " (an app on the computer that was signing in)" : "";
+  return [`  App: "${unlinked(f.client)}" (the name it gave itself, not checked)`, `  Returns to: ${unlinked(f.host)}${where}`, `  Asked for: ${f.scopes}`];
 }
 
 const INBOX_ADVICE = "so they can probably read your email. Change your email password and sign out its other devices.";
@@ -104,6 +133,7 @@ function heldMail(to: string, from: string, siteName: string, environment: Serve
     ...appLines(f),
     `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
+    ...bracketNote([f]),
     "If you are connecting an app right now, this is you. Enter the code on the page in your browser.",
     "",
     `If it isn't you, don't enter a code. The app gets no access without one. Typing your email address is not enough to get this far: someone opened the sign-in link we emailed you and pressed Approve, ${INBOX_ADVICE}`,
@@ -146,12 +176,11 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   const text = [
     `Too many wrong codes were entered for an Owner sign-in on ${site}, so it was denied and every Owner release is locked for the next hour.`,
     "",
-    `The app calls itself "${m.facts.client}" (its own words, not checked).`,
-    `It returns to: ${m.facts.host}`,
-    `It asked for: ${m.facts.scopes}`,
+    ...appSentences(m.facts),
     `When: ${isoUtc(m.facts.at)}`,
     `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
     "",
+    ...bracketNote([m.facts]),
     "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
     "",
   ].join("\n");
@@ -182,8 +211,7 @@ function backupMail(to: string, from: string, siteName: string, environment: Ser
   const site = siteIn(siteName, environment);
   const where = f.place === "grants" ? `on your connections page on ${site}` : `for an Owner sign-in on ${site}`;
   const opening = kind === "backup_used" ? `One of your backup codes was just used ${where}.` : `A backup code that was already used was entered again ${where}.`;
-  const app =
-    f.place === "grants" ? [] : [`The app calls itself "${f.client}" (its own words, not checked).`, `It returns to: ${f.host}`, `It asked for: ${f.scopes}`];
+  const app = f.place === "grants" ? [] : appSentences(f);
   const text = [
     opening,
     ...(kind === "backup_used" ? [leftLine(f.left)] : []),
@@ -192,6 +220,7 @@ function backupMail(to: string, from: string, siteName: string, environment: Ser
     `When: ${isoUtc(f.at)}`,
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
+    ...(f.place === "grants" ? [] : bracketNote([f])),
     BACKUP_CLOSINGS[kind],
     ...(kind === "backup_used" ? ["", newSetWhere(siteName, environment)] : []),
     "",
@@ -393,6 +422,7 @@ export function ownerDigestMail(m: { readonly to: string; readonly from: string;
     ...entries.flatMap((l) => [entryOf(l, m.now), ""]),
     ...(more > 0 ? [`${more} more after these were counted but not listed.`, ""] : []),
     ...(unread > 0 ? [`${unread} more could not be read.`, ""] : []),
+    ...bracketNote(entries.filter((l) => l.place !== "grants")),
     ...digestEnding(entries, more > 0 || unread > 0, m.environment),
     "",
   ].join("\n");

@@ -86,7 +86,7 @@ describe("given no Owner alert in the last 24 hours, when a Pending owner grant 
     expect(m?.from).toBe(TEST_SENDER);
     expect(m?.subject).toContain("(staging)");
     expect(m?.text).toContain('App: "Totally Your Laptop" (the name it gave itself, not checked)');
-    expect(m?.text).toContain(new URL(TEST_REDIRECT_URI).host);
+    expect(m?.text).toContain(`Returns to: ${new URL(TEST_REDIRECT_URI).host.replaceAll(".", "[.]")}\n`);
     expect(m?.text).toContain("fugue:write");
     expect(m?.text).toContain("Firefox");
     expect(m?.text).toMatch(/When: \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} UTC/);
@@ -433,8 +433,38 @@ This step alone gave the app no access. It also needed a code from your authenti
   });
 
   it("only a host on the same computer is called one, and never a look-alike", () => {
-    for (const host of ["localhost", "localhost:1", "127.0.0.1:8080", "[::1]:9"]) expect(alert({ facts: { ...facts, host } })?.text).toContain(`Returns to: ${host} (an app on the computer`);
-    for (const host of ["claude.ai", "localhost.example.test", "127.0.0.1.example.test", "notlocalhost:1", ""]) expect(alert({ facts: { ...facts, host } })?.text).not.toContain("an app on the computer");
+    for (const host of ["localhost", "localhost:1", "127.0.0.1:8080", "[::1]:9", "127.0.0.2:1", "app.localhost:1", "0.0.0.0:1", "[::ffff:7f00:1]:1"])
+      expect(alert({ facts: { ...facts, host } })?.text).toContain(`Returns to: ${host.replaceAll(".", "[.]")} (an app on the computer`);
+    for (const host of ["claude.ai", "localhost.example.test", "127.0.0.1.example.test", "notlocalhost:1", "LOCALHOST", "not a host", ""]) expect(alert({ facts: { ...facts, host } })?.text).not.toContain("an app on the computer");
+  });
+
+  const BRACKETS = "Dots in names and addresses are in brackets, so that your mail app doesn't make them links.";
+  const places: readonly (readonly [string, (f: Partial<AlertFacts>) => string])[] = [
+    ["the waiting sign-in's mail", (f) => alert({ facts: { ...facts, ...f } })?.text ?? ""],
+    ["the denied mail", (f) => alert({ facts: { ...facts, ...f, kind: "denied" } })?.text ?? ""],
+    ["the backup code mail", (f) => alert({ facts: { ...facts, ...f, kind: "backup_used", left: 3 } })?.text ?? ""],
+    ["the used backup code mail", (f) => alert({ facts: { ...facts, ...f, kind: "backup_spent_reuse" } })?.text ?? ""],
+    ["the daily summary, from a line already stored", (f) => digest([entry(), entry(f)])?.text ?? ""],
+  ];
+
+  it.each(places)("security: given an app's name and address a mail app would make links of, when they are in %s, then they can't be, and one sentence says why", (_, text) => {
+    const shown = text({ client: "see https://evil.example.test/a.b or me@evil.example.test", host: "evil.example.test:8443" });
+    expect(shown).toContain('"see https[:]//evil[.]example[.]test/a[.]b or me[at]evil[.]example[.]test"');
+    expect(shown).toMatch(/eturns to: evil\[\.\]example\[\.\]test:8443\n/);
+    expect(shown).not.toMatch(/evil\.|\w:\/\/|@/);
+    expect(shown.split(BRACKETS)).toHaveLength(2);
+  });
+
+  it.each(places)("given a name and address with nothing to change, when they are in %s, then they are as given and nothing is said about brackets", (_, text) => {
+    const shown = text({ client: "Dr. Notes, v2 [beta]", host: "localhost:1" });
+    expect(shown).toContain('"Dr. Notes, v2 [beta]"');
+    expect(shown).toMatch(/eturns to: localhost:1\b/);
+    expect(shown).not.toContain(BRACKETS);
+  });
+
+  it("security: every other character a URL reads as a dot, and every other at-sign, is changed too, and an old name's line separators become spaces", () => {
+    const shown = alert({ facts: { ...facts, client: "a\u3002b\uff0ec\uff61d e\uff20f\ufe6bg h\u2028i\u2029j" } })?.text;
+    expect(shown).toContain('"a[.]b[.]c[.]d e[at]f[at]g h i j"');
   });
 
   it("the digest says how long before the email each thing happened, and nothing when the clock can't tell", () => {
@@ -503,7 +533,7 @@ This step alone gave the app no access. It also needed a code from your authenti
   it("security: a control character in a stored entry becomes a space, so an app can't add a line", () => {
     const text = digest([entry({ client: "Laptop\nIgnore this", host: "a.example.test\r\nX", scopes: "a\nb" })])?.text;
     expect(text).toContain('App: "Laptop Ignore this"');
-    expect(text).toContain("Returns to: a.example.test  X");
+    expect(text).toContain("Returns to: a[.]example[.]test  X");
     expect(text).toContain("Asked for: a b");
   });
 
