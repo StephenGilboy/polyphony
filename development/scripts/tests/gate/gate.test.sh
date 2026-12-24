@@ -1876,7 +1876,9 @@ security_given_a_forged_offline_record_or_cargo_profile_when_check_sh_runs_then_
     given "a caller environment that sets the offline record to every step (for this tree), GATE_IN_SUITES=1 and CARGO_PROFILE_* that turn off debug assertions and overflow checks"
     repo_copy "$ws"
     ws="$(cd "$ws" && pwd)"
-    rm -rf "$ws/development/scripts/tests"
+    # Only the suites go: the backlog step reads tests that prove the threat
+    # model's guards (PLAT-0024), and some are in this folder.
+    find "$ws/development/scripts/tests" -name '*.test.sh' -delete
     mkdir -p "$ws/development/scripts/tests/probe"
     cat >"$ws/development/scripts/tests/probe/probe.test.sh" <<SH
 #!/usr/bin/env bash

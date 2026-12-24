@@ -95,6 +95,7 @@ DOCS_FILES = (
     "development/architecture.md",
     "development/implementer-brief.md",
     "development/threat-model.md",
+    "development/threat-proofs.toml",
 )
 # Dependency and package-manager files at any depth: a lockfile or package
 # manager config inside a member reaches beyond it (the hygiene suite checks
@@ -196,7 +197,10 @@ RELEASE_READERS = {
 }
 # ... and those that do so for bare names only: files they make in throwaway
 # repositories. A path one takes from the repo root still counts as a read.
-FIXTURE_NAMES = {f"{SUITES}merge/{f}": "names of files it writes in scratch repositories" for f in ("lib.sh", "merge.test.sh", "reviews.test.sh")}
+FIXTURE_NAMES = {
+    **{f"{SUITES}merge/{f}": "names of files it writes in scratch repositories" for f in ("lib.sh", "merge.test.sh", "reviews.test.sh")},
+    f"{SUITES}backlog-lint/proof_cases.py": "names of files it writes in scratch folders",
+}
 # Scripts whose paths are a table or patterns, so a reader of one doesn't
 # read those paths (Reach stops there). merge_reach.py and hygiene-check.mjs
 # do open files; the suites that run them over this repository are in the
