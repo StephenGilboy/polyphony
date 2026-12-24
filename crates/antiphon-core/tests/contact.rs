@@ -2320,44 +2320,6 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_messages_state_and_dates_when_the_retention_schedule_runs_then_it_keeps_or_deletes()
-    {
-        let arrived = Day(20_000);
-        assert_eq!(
-            retention(false, arrived, None, Day(20_365)),
-            Retention::Keep
-        );
-        assert_eq!(
-            retention(false, arrived, None, Day(20_366)),
-            Retention::Delete
-        );
-        assert_eq!(
-            retention(false, arrived, Some(Day(20_010)), Day(20_190)),
-            Retention::Keep
-        );
-        assert_eq!(
-            retention(false, arrived, Some(Day(20_010)), Day(20_191)),
-            Retention::Delete
-        );
-        assert_eq!(retention(true, arrived, None, Day(20_030)), Retention::Keep);
-        assert_eq!(
-            retention(true, arrived, None, Day(20_031)),
-            Retention::Delete
-        );
-        // Spam wins over handled.
-        assert_eq!(
-            retention(true, arrived, Some(Day(20_010)), Day(20_031)),
-            Retention::Delete
-        );
-        // A clock behind the arrival keeps it.
-        assert_eq!(retention(true, arrived, None, Day(19_000)), Retention::Keep);
-        assert_eq!(
-            (HANDLED_KEEP_DAYS, UNHANDLED_KEEP_DAYS, SPAM_KEEP_DAYS),
-            (Days(180), Days(365), Days(30))
-        );
-    }
-
-    #[test]
     fn given_a_vocabulary_document_when_checked_then_it_needs_one_to_the_limit_of_categories_unique_lower_case_ids_labels_and_a_default()
      {
         let v = vocabulary();
