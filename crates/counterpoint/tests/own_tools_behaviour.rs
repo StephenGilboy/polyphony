@@ -278,8 +278,10 @@ mod security {
     }
 
     // A caller without the Scope learns nothing about Cadence's state: one
-    // answer, however old the snapshot is. While the policy doesn't list
-    // the Scope (until CAD-0008's PR 2), that answer is the unknown Tool.
+    // answer, however old the snapshot is. `cadence:read` is Public, so the
+    // answer names it and a client can ask for it: "Given a Grant made
+    // before this story ... refused with 403 insufficient_scope naming
+    // cadence:read" (Cadence maps it to the 403).
     #[test]
     fn given_no_scope_when_called_then_the_answer_is_the_same_whatever_the_snapshots_age() {
         let own = status_only();
@@ -292,7 +294,9 @@ mod security {
                     LockdownGate::Open,
                     Some(age)
                 ),
-                Err(CounterpointError::UnknownTool(tool("cadence.motifs"))),
+                Err(CounterpointError::ScopeNotGranted(
+                    counterpoint::Scope::try_from("cadence:read").unwrap()
+                )),
                 "{age}"
             );
         }
