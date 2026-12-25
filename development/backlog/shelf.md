@@ -27,20 +27,21 @@ In the order they should come off. *Checked at* is the `main` commit the plan wa
 | 7 | OVT-0002 Agent discovery: llms.txt, AI Catalog, MCP Server Card | round 3 | #515 | D-413 | nothing for PRs 1 to 4, but PR 4 waits until PR 3 is live on production and PR 5 until PR 4 is; OVT-0011's /pages routes, on `main` (#659), for PR 6 | 5302f9dd |
 | 8 | ACC-0005 The accessibility page (layout B, picked) | round 3 | #520 | D-427, FU-925 | OVT-0002 PR 1 | 5302f9dd |
 | 9 | REP-0016 Search Lessons by meaning (also writes REP-0017 and REP-0018, which have no plan of their own yet) | round 3 | #526 | D-411, D-412, FU-920 | nothing for PR 1 (FU-894 merged in #529); OPS-0008's limits, and Stephen's spend cap for `repertoire-search`, for PR 2 | 5302f9dd |
-| 10 | OVT-0016 Every public page says what it is to search engines and link previews | round 2 | #667 | D-453, FU-1032, FU-1033 | nothing for PRs 1 and 2; FUG-0010 PR 1 for PRs 3 and 4 | ae383d4e |
-| 11 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
-| 12 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
-| 13 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
-| 14 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019 (FER-0017 is done) | 5302f9dd |
-| 15 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013. Can run beside FER-0019 | 1d622358 |
-| 16 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
-| 17 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan fix and its review (D-425 and D-450, below); REP-0015; FER-0019 live on production for PR 6; REP-0004, and a live report from REP-0006's harness, which is built, for PR 8 | 1d622358 |
-| 18 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001 (CTR-0011 is done) | 1d622358 |
-| 19 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
-| 20 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
-| 21 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
-| 22 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022; **a question for Stephen first**, below | 1d622358 |
-| 23 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
+| 10 | OVT-0017 The home page welcomes newcomers, with three ways in (also adds OVT-0018, which has no plan yet) | round 2 | #671 | D-455 | the coordinator's word that Stephen's work in hand is done; nothing on the shelf | dbba8876 |
+| 11 | OVT-0016 Every public page says what it is to search engines and link previews | round 2 | #667 | D-453, FU-1032, FU-1033 | nothing for PRs 1 and 2; FUG-0010 PR 1 for PRs 3 and 4 | ae383d4e |
+| 12 | FUG-0010 The blog's reading pages and feeds | round 3 | #522 | D-438 to D-440, FU-931 to FU-935 | OVT-0016 PR 1; FUG-0017 on production for PR 4 | 5302f9dd |
+| 13 | FER-0013 The Owner's sign-in in the browser, and a code that confirms what was shown | round 3 | #509 | D-426 | nothing | 1d622358 |
+| 14 | FER-0019 A mailed code before a new authenticator or backup codes | round 3 | #509 | D-441, FU-939 | FER-0013 PR 4 | 1d622358 |
+| 15 | FER-0018 Every app the Owner connects waits for a code (chosen by Stephen) | round 3 | #531 | D-443, closes OQ-25 | FER-0019 (FER-0017 is done) | 5302f9dd |
+| 16 | CAD-0014 The Tools the Owner's own pages may use | round 2 | #509 | D-429 | FER-0013. Can run beside FER-0019 | 1d622358 |
+| 17 | REP-0015 Repertoire keeps the Owner's review and publishes the confirmed list | round 3 | #509 | D-435 | CAD-0014, and a short plan review for its label and site boxes, below | 1d622358 |
+| 18 | OVT-0015 Your Lessons, the approval page (design picked) | round 3 | #509 | D-436 | a plan fix and its review (D-425 and D-450, below); REP-0015; FER-0019 live on production for PR 6; REP-0004, and a live report from REP-0006's harness, which is built, for PR 8 | 1d622358 |
+| 19 | CTR-0012 The rules for approving a Motif from another repository | round 3 | #528 | D-416 to D-418 | KIT-0001 (CTR-0011 is done) | 1d622358 |
+| 20 | FER-0020 Your Motifs: look one up and approve one version | round 2 | #528 | D-414, D-415, FU-914, FU-916, FU-917 | FER-0013, CTR-0012 | 1d622358 |
+| 21 | FER-0021 Pause, start again and remove a Motif | round 2 | #528 | D-419, FU-918 | FER-0020 | 1d622358 |
+| 22 | FER-0022 A Motif's updates: wait, tell, install, go back | round 3 | #528 | D-417 | FER-0021 | 1d622358 |
+| 23 | FER-0023 Which added Motifs each app may use | round 3 | #528 | D-418 | FER-0022; **a question for Stephen first**, below | 1d622358 |
+| 24 | ACC-0004 The daily live sweep: **not ready to build** | round 2 | #520 | D-427 | OVT-0002 PR 6, FUG-0010 PR 4, Pages and Posts published on production, FU-724 | 5302f9dd |
 
 ### Reviewed, waiting for Stephen's choice
 
@@ -81,6 +82,9 @@ Nothing here starts until Stephen has chosen.
 - **FU-904** (where Polyphony uses 256-bit elliptic curves) is in FER-0011's commit and doesn't depend on that choice. It can come off alone.
 - **REP-0016: three choices Stephen hasn't confirmed.** The Librarian runs on a Cloudflare model inside Repertoire, not as an agent with a Grant (D-412). Only public Lessons go into the index (D-411). Search words, Visitors' included, go to Workers AI (D-411). What Stephen did decide is to add search by meaning and then a Librarian that writes plainly.
 - **REP-0016's PR 2** must settle one point from the last review: a Lesson that always errors, alone in its run, becomes words-only after five runs. The code review treats the rule and its test as required.
+- **OVT-0017's PR to `main` must say** that D-455 replaces the home page's lead that Stephen decided in D-80. It also edits OVT-0011's story (acceptance 6 and one Note), which is being built, so expect a small conflict there.
+- **OVT-0017 and OVT-0016** can land in either order. Both set the title of `/` by one rule, and whichever is second finds it done.
+- **OVT-0004's builder reads D-455 first:** the home page will say "AI app" where OVT-0004's plan says "agent".
 - **OVT-0016 and FUG-0010** wait for each other PR by PR: OVT-0016 PR 1, then FUG-0010 PR 1, then OVT-0016 PRs 3 and 4. OVT-0016 comes off first. FUG-0010's plan takes its head tags from OVT-0016's `headOf` since 2026-12-25, in a commit of its own, as OVT-0016's reviewed plan asks. FU-1032 names FU-931, which only FUG-0010's commit brings to `main`.
 - **OVT-0016: three choices are open for Stephen**, and the coordinator brings them: the look of the picture, whether each Post's picture shows its own title, and whether `/posts` gets a sentence under its heading. A yes to the last one also changes FUG-0010's page. None holds up the shelf.
 - **FUG-0010's PR to `main` must open with a question for Stephen:** should a published Post be listed on `/posts` and in the feeds unless it is turned off? Stephen said "They should be marked crawlable by default." about Pages. Using it for Posts is the plan's reading, and merging accepts it (D-438). #522's description has the wording.
