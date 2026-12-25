@@ -78,8 +78,8 @@ describe("given the cap's reservations (acceptance 7, security 22)", () => {
 
   it("security: then a missing or unsound usage keeps the whole reservation (security 23)", () => {
     expect(settleDelta(100, null)).toBe(0);
-    for (const v of [undefined, null, -1, 1.5, "40", Number.NaN]) expect(reportedUsage(v)).toBeNull();
-    expect(reportedUsage(0)).toBe(0);
+    for (const v of [undefined, null, 0, -0, -1, 1.5, "40", Number.NaN]) expect(reportedUsage(v)).toBeNull();
+    expect(reportedUsage(1)).toBe(1);
   });
 
   it("then the cap's day is the UTC day", () => {

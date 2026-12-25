@@ -193,6 +193,12 @@ describe("given Workers AI's answers", () => {
     for (const u of [undefined, {}, { total_tokens: -1 }, { prompt_tokens: 4 }, { total_tokens: "9" }]) expect(usageOf(u)).toBeNull();
   });
 
+  it("security: then figures that come to nothing, or past what a number holds exactly, count as not reported (security 23)", () => {
+    for (const u of [{ total_tokens: 0 }, { prompt_tokens: 0, completion_tokens: 0 }, { total_tokens: 0, prompt_tokens: 0, completion_tokens: 0 }, { total_tokens: 0, prompt_tokens: 4 }]) expect(usageOf(u)).toBeNull();
+    expect(usageOf({ prompt_tokens: Number.MAX_SAFE_INTEGER, completion_tokens: 1 })).toBeNull();
+    expect(usageOf({ total_tokens: 0, prompt_tokens: 4, completion_tokens: 0 })).toBe(4);
+  });
+
   it("then a repeated call id is replaced, so each result pairs with one call", () => {
     const calls = answerOf({ tool_calls: [{ id: "a", name: "x", arguments: "{}" }, { id: "a", name: "y", arguments: "{}" }] }).toolCalls;
     expect(calls.map((c) => c.id)).toEqual(["a", "call_0"]);
