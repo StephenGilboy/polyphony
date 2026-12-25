@@ -23,7 +23,7 @@ import { renderPage } from "../../../../../edge/workers/overture/src/domain/rend
 import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
 import { eventKinds } from "../../../../live/overture/chat.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
-import { CI_ID, CI_SECRET, STAGING, fakeWorld } from "./fake.mjs";
+import { CI_ID, CI_SECRET, QWEN, SECOND, STAGING, fakeWorld } from "./fake.mjs";
 
 const HOST = "staging.example.test";
 const U = (p) => `https://${HOST}${p}`;
@@ -211,6 +211,8 @@ test("given only the twin wrong, the check reads the twin by itself", () => {
 // OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.
 const chat = (id) => scenarios.find((s) => s.id === id);
 const worldCtx = (world) => ({ env: "staging", host: STAGING, url: (p) => `https://${STAGING}${p}`, http: createHttp({ fetch: world.fetch, stagingHost: STAGING, access: { clientId: CI_ID, clientSecret: CI_SECRET } }), components: { deployed: ["overture"], stagingOnly: [], held: [] } });
+/** The same staging with a second callable model listed first, so the checks' two-model cases stay proved while the chat offers one (FU-832). */
+const twoModels = (misbehave) => ({ ...worldCtx(fakeWorld({ misbehave, chatModels: [SECOND, QWEN] })), chatModels: [SECOND, QWEN] });
 const CHAT_IDS = ["overture.chat-page", "overture.chat-session", "overture.chat-tool-question", "overture.chat-refusals"];
 
 test("given staging with the chat wired, every chat check passes on one shared session, through Access", async () => {
@@ -259,37 +261,43 @@ test("given staging misbehaving one way, the chat check that covers it fails say
 // FU-846: staging's small daily caps get used up on a busy day; a capped model is a WARNING, not a failure.
 test("given a model whose daily cap is used up (429 cap or a cap event mid-answer), the Tool question passes with a WARNING naming it", async () => {
   for (const [misbehave, why] of [
-    ["chat-capped", /glm-flash: 1 tool, 1 text, done; WARNING: today's staging cap is used up for qwen-27b \(429 cap\), so that model didn't answer$/],
-    ["chat-capped-mid-answer", /glm-flash: 1 tool, 1 text, done; WARNING: today's staging cap is used up for qwen-27b \(cap mid-answer, 1 tool\), so that model didn't answer$/],
+    ["chat-capped", /second: 1 tool, 1 text, done; WARNING: today's staging cap is used up for qwen-27b \(429 cap\), so that model didn't answer$/],
+    ["chat-capped-mid-answer", /second: 1 tool, 1 text, done; WARNING: today's staging cap is used up for qwen-27b \(cap mid-answer, 1 tool\), so that model didn't answer$/],
   ]) {
-    const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave })));
+    const r = await chat("overture.chat-tool-question").run(twoModels(misbehave));
     assert.equal(r.ok, true, `${misbehave}: ${r.detail}`);
     assert.match(r.detail, why, misbehave);
   }
 });
 
 test("given every model capped, or the only uncapped one answering without a Tool, the Tool question passes with a WARNING that no Tool call was proved", async () => {
-  const all = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-all-capped" })));
+  const all = await chat("overture.chat-tool-question").run(twoModels("chat-all-capped"));
   assert.equal(all.ok, true, all.detail);
-  assert.equal(all.detail, "WARNING: today's staging cap is used up for glm-flash (429 cap), qwen-27b (429 cap), so those models didn't answer; WARNING: no Tool call was proved this run");
-  const skips = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-one-capped-other-skips" })));
+  assert.equal(all.detail, "WARNING: today's staging cap is used up for second (429 cap), qwen-27b (429 cap), so those models didn't answer; WARNING: no Tool call was proved this run");
+  const skips = await chat("overture.chat-tool-question").run(twoModels("chat-one-capped-other-skips"));
   assert.equal(skips.ok, true, skips.detail);
-  assert.match(skips.detail, /^qwen-27b: 0 tool, 1 text, done; WARNING: .*glm-flash \(429 cap\).*; WARNING: no Tool call was proved this run$/);
+  assert.match(skips.detail, /^qwen-27b: 0 tool, 1 text, done; WARNING: .*second \(429 cap\).*; WARNING: no Tool call was proved this run$/);
+});
+
+test("given the chat's only model capped, the Tool question passes with a WARNING, so a used-up cap never holds a deploy", async () => {
+  const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-all-capped" })));
+  assert.equal(r.ok, true, r.detail);
+  assert.equal(r.detail, "WARNING: today's staging cap is used up for qwen-27b (429 cap), so that model didn't answer; WARNING: no Tool call was proved this run");
 });
 
 test("given a model capped and another failing, or a 429 that isn't the cap, the Tool question still fails, naming what wasn't the cap", async () => {
-  const other = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-capped-other-fails" })));
+  const other = await chat("overture.chat-tool-question").run(twoModels("chat-capped-other-fails"));
   assert.equal(other.ok, false, other.detail);
-  assert.match(other.detail, /^glm-flash: status 500 \(failed\); WARNING: today's staging cap is used up for qwen-27b \(429 cap\)/);
-  const limited = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-limited" })));
+  assert.match(other.detail, /^second: status 500 \(failed\); WARNING: today's staging cap is used up for qwen-27b \(429 cap\)/);
+  const limited = await chat("overture.chat-tool-question").run(twoModels("chat-limited"));
   assert.equal(limited.ok, false, limited.detail);
   assert.match(limited.detail, /^qwen-27b: status 429 \(limited\)$/);
 });
 
 test("given one model answering without a Tool while another calls one, the Tool question still passes and shows which", async () => {
-  const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-one-skips-tool" })));
+  const r = await chat("overture.chat-tool-question").run(twoModels("chat-one-skips-tool"));
   assert.equal(r.ok, true, r.detail);
-  assert.match(r.detail, /glm-flash: 0 tool, 1 text, done/);
+  assert.match(r.detail, /second: 0 tool, 1 text, done/);
 });
 
 test("given Overture not deployed, the chat checks target nothing", () => {

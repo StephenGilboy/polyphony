@@ -31,8 +31,10 @@ const JSON_TYPE = { "content-type": "application/json" };
 // Overture's callable models, read when a check runs, never at load: the
 // suite also loads in trees without edge/ (the deploy tests' repo copies).
 // A turn names its model by the Workers AI id, as the page sends it
-// (`callableModel`); the code word is only the cap's key (FU-825).
-const callableModels = async () => (await import("../../../edge/workers/overture/src/domain/chat/models.ts")).CHAT_MODELS.filter((m) => m.callable);
+// (`callableModel`); the code word is only the cap's key (FU-825). A test
+// may hand the checks a list of its own (`chatModels`), to prove what they do
+// with two models whatever the chat offers today.
+const callableModels = async (ctx) => ctx.chatModels ?? (await import("../../../edge/workers/overture/src/domain/chat/models.ts")).CHAT_MODELS.filter((m) => m.callable);
 const overtureDeployed = (ctx) => (ctx.components.deployed.includes("overture") ? ["overture"] : []);
 
 const origin = (ctx) => new URL(ctx.url("/")).origin;
@@ -147,7 +149,7 @@ export const chatScenarios = [
       const bad = [];
       const capped = [];
       let tools = 0;
-      for (const { id: model, code } of await callableModels()) {
+      for (const { id: model, code } of await callableModels(ctx)) {
         const res = await turn(ctx, { model, message: TOOL_QUESTION, history: [] }, { cookie: s.cookie, timeoutMs: ANSWER_TIMEOUT_MS });
         // The model's daily cap is used up: before the call (429 cap) or between its calls (only "cap" error events).
         if (res.status === 429 && errorOf(res) === "cap") {
@@ -185,7 +187,7 @@ export const chatScenarios = [
     needs: ["access"],
     targets: overtureDeployed,
     run: guarded(async (ctx) => {
-      const ask = { model: (await callableModels())[0].id, message: "Hello", history: [] };
+      const ask = { model: (await callableModels(ctx))[0].id, message: "Hello", history: [] };
       const checks = [];
       const expect = async (what, res, status, error) => {
         const r = await res;

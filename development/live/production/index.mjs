@@ -133,7 +133,7 @@ export const scenarios = [
       (problems.length ? bad : good).push(`/chat answered 200${problems.length ? `: ${problems.join("; ")}` : " with the question box, a real sitekey and the chat CSP"}`);
     }
     const post = (path, body) => ctx.http.request(ctx.url(path), { method: "POST", headers: { origin: new URL(ctx.url("/")).origin, "content-type": "application/json" }, body: JSON.stringify(body) });
-    const turn = await post("/chat/turn", { model: "@cf/zai-org/glm-4.7-flash", message: "Hello", history: [] });
+    const turn = await post("/chat/turn", { model: "@cf/qwen/qwen3.8-27b", message: "Hello", history: [] });
     (turn.status === 401 && jsonOf(turn)?.error === "session" ? good : bad).push(`a turn with no session answered ${turn.status} (${jsonOf(turn)?.error ?? "none"})`);
     const session = await post("/chat/session", { turnstile: TURNSTILE_DUMMY_TOKEN });
     // Only the chat's own session cookie counts: Cloudflare may set its own (FU-825 met Access's on staging).
