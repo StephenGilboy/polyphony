@@ -515,9 +515,10 @@ export function rewiden(storedRecord: string, audience: string, confirmed: strin
 
 /**
  * What the Owner confirms at Approval: the text under `audience`, its hash,
- * whether the form asks for the security tick, and what its Source label
- * needs beside `labels` (`known`; `confirm`, its own tick; or `same_as` a
- * known one, which `publish` refuses). An `audience` that isn't
+ * whether the form asks for the security tick, what its Source label needs
+ * beside `labels` (`known`; `confirm`, its own tick; or `same_as` a known
+ * one, which `publish` refuses), and in `sites` the Evidence sites that each
+ * need their own. An `audience` that isn't
  * one is `invalid_audience` (off its spelling or over its cap) or
  * `invalid_id` (`group:` or `person:` with a bad id): both mean "not an
  * Audience".
@@ -550,7 +551,9 @@ export function approval(
  * Owner's own ticks from the form in it, never a constant: the core refuses
  * a flagged Lesson without the security one (`security_unconfirmed`) and one
  * whose Source label is new beside `labels` without the source one
- * (`source_unconfirmed`).
+ * (`source_unconfirmed`). `confirmed.sites` holds the names of the sites
+ * whose boxes were ticked, as the form gave them: without one that `approval`
+ * would answer in `sites` it is `site_unconfirmed`.
  */
 export function publish(
   config: string,

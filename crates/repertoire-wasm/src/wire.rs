@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use counterpoint::{OwnerSubject, Sha256Digest, Subject, ToolName};
-use repertoire_core::limits::{MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES};
+use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES};
 use repertoire_core::{
-    Date, Environment, GroupId, LessonId, NetInput, Site, SourceLabel, Theme, Viewer, viewer_for,
+    Date, Environment, GroupId, LabelsInUse, LessonId, NetInput, Site, SitesInUse, SourceLabel,
+    Theme, Viewer, viewer_for,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -193,19 +194,23 @@ pub struct InUseWire {
     pub sites: Vec<String>,
 }
 
-/// The Source labels on published Lessons, for the rule on a label's own
-/// box (D-450).
+/// The Source labels on published Lessons and the sites they link to, for the
+/// rules on a label's and a site's own box (D-450, D-451).
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LabelsWire {
-    /// Those on any Lesson the caller may see.
+    /// The labels on any Lesson the caller may see.
     pub used: Vec<String>,
-    /// Those on public Lessons.
+    /// The labels on public Lessons.
     pub public: Vec<String>,
+    /// The links' hosts of any Lesson the caller may see.
+    pub used_sites: Vec<String>,
+    /// The links' hosts of public Lessons.
+    pub public_sites: Vec<String>,
 }
 
 /// What the Owner confirmed in the form: the hash of the text they saw, and
-/// their own answers to its two extra boxes, `false` for one it didn't have.
+/// their own answers to its extra boxes, `false` for one it didn't have.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConfirmedWire {
@@ -215,6 +220,9 @@ pub struct ConfirmedWire {
     pub security: bool,
     /// Whether the Source label's box was ticked.
     pub source: bool,
+    /// The sites whose own boxes were ticked, by the names the form gave
+    /// them, at most `MAX_EVIDENCE`.
+    pub sites: Vec<String>,
 }
 
 /// `text` as a wire object of type `T`; any other shape is `InvalidWire`
@@ -241,6 +249,12 @@ fn stored_labels(list: &[String], argument: &str) -> Result<Vec<SourceLabel>, Bi
     stored_words(list, argument, MAX_USED_LABELS, |l| {
         SourceLabel::check(l).ok()
     })
+}
+
+/// The hosts of links as sites, as [`stored_themes`], at most
+/// [`MAX_USED_SITES`].
+fn stored_sites(list: &[String], argument: &str) -> Result<Vec<Site>, BindingError> {
+    stored_words(list, argument, MAX_USED_SITES, |s| Site::check(s).ok())
 }
 
 fn stored_words<T>(
@@ -271,19 +285,45 @@ pub(crate) fn in_use(text: &str, argument: &str) -> Result<InUse, BindingError> 
     Ok(InUse {
         themes: stored_themes(&wire.themes, argument)?,
         labels: stored_labels(&wire.labels, argument)?,
-        sites: stored_words(&wire.sites, argument, MAX_USED_SITES, |s| {
-            Site::check(s).ok()
-        })?,
+        sites: stored_sites(&wire.sites, argument)?,
     })
 }
 
-/// A [`LabelsWire`] read and checked: those in use, then the public ones.
-pub(crate) fn labels(text: &str) -> Result<(Vec<SourceLabel>, Vec<SourceLabel>), BindingError> {
+/// A [`LabelsWire`] read and checked.
+pub(crate) struct Labels {
+    used: Vec<SourceLabel>,
+    public: Vec<SourceLabel>,
+    used_sites: Vec<Site>,
+    public_sites: Vec<Site>,
+}
+
+impl Labels {
+    /// The Source labels, as the core takes them.
+    pub(crate) fn labels(&self) -> LabelsInUse<'_> {
+        LabelsInUse {
+            all: &self.used,
+            public: &self.public,
+        }
+    }
+
+    /// The sites, as the core takes them.
+    pub(crate) fn sites(&self) -> SitesInUse<'_> {
+        SitesInUse {
+            all: &self.used_sites,
+            public: &self.public_sites,
+        }
+    }
+}
+
+/// A [`LabelsWire`], each list as [`stored_themes`].
+pub(crate) fn labels(text: &str) -> Result<Labels, BindingError> {
     let wire: LabelsWire = wire_object(text, "labels")?;
-    Ok((
-        stored_labels(&wire.used, "labels")?,
-        stored_labels(&wire.public, "labels")?,
-    ))
+    Ok(Labels {
+        used: stored_labels(&wire.used, "labels")?,
+        public: stored_labels(&wire.public, "labels")?,
+        used_sites: stored_sites(&wire.used_sites, "labels")?,
+        public_sites: stored_sites(&wire.public_sites, "labels")?,
+    })
 }
 
 /// A JSON array of the Source labels in use, read and checked.
@@ -292,11 +332,32 @@ pub(crate) fn used_labels(text: &str, argument: &str) -> Result<Vec<SourceLabel>
     stored_labels(&list, argument)
 }
 
-/// A [`ConfirmedWire`] read, its hash checked: `(hash, security, source)`.
-pub(crate) fn confirmed(text: &str) -> Result<(Sha256Digest, bool, bool), BindingError> {
+/// A [`ConfirmedWire`] read and checked.
+pub(crate) struct Confirmed {
+    pub(crate) hash: Sha256Digest,
+    pub(crate) security: bool,
+    pub(crate) source: bool,
+    pub(crate) sites: Vec<Site>,
+}
+
+/// A [`ConfirmedWire`]; a hash or a site off its spelling, or more sites than
+/// a Lesson has links, is `InvalidWire`.
+pub(crate) fn confirmed(text: &str) -> Result<Confirmed, BindingError> {
+    let invalid = || invalid_wire("confirmed");
     let wire: ConfirmedWire = wire_object(text, "confirmed")?;
-    let hash = Sha256Digest::try_from(wire.hash.as_str()).map_err(|_| invalid_wire("confirmed"))?;
-    Ok((hash, wire.security, wire.source))
+    if wire.sites.len() > MAX_EVIDENCE {
+        return Err(invalid());
+    }
+    Ok(Confirmed {
+        hash: Sha256Digest::try_from(wire.hash.as_str()).map_err(|_| invalid())?,
+        security: wire.security,
+        source: wire.source,
+        sites: wire
+            .sites
+            .iter()
+            .map(|s| Site::check(s).map_err(|_| invalid()))
+            .collect::<Result<_, _>>()?,
+    })
 }
 
 /// A context read and checked.

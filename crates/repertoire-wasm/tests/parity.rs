@@ -1374,8 +1374,7 @@ mod parity {
                     t(confirmed(
                         &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
                         false,
-                    )
-                    .replace(r#""sites":[]"#, r#""sites":[]"#)),
+                    )),
                     t("[]"),
                     t(LABELS),
                     t(context("00000000000000ff", "local")),

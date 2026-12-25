@@ -1,6 +1,12 @@
 // Generated from crates/repertoire-wasm/schema/approval.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
 
 /**
+ * The site an Evidence link goes to: its host, with one leading `www.`
+ * dropped when what is left still has a dot. A subdomain is a site of its
+ * own, since on a shared host each one is another person's.
+ */
+export type Site = string;
+/**
  * One Evidence item: a link to an allowlisted host, or one sentence
  * describing private evidence without identifying it (D-344).
  */
@@ -34,6 +40,11 @@ export interface Approval {
    * `publish` recomputes it and refuses a set flag without the tick.
    */
   security_change: boolean;
+  /**
+   * The Evidence sites the Owner must confirm by name under the chosen
+   * Audience (D-451). `publish` works them out again too.
+   */
+  sites: Site[];
   /**
    * What the Source label needs under the chosen Audience. `publish`
    * works it out again from the labels given then.

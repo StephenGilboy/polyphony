@@ -350,7 +350,8 @@ pub fn proposal_view(stored: &str, environment: &str) -> String {
 /// Proposal's text under `audience` (`public`, `owner`, `group:G-…`,
 /// `person:G-…`), its hash, and the core's security-change flag over
 /// `config` and `records` at this call. `labels` is a [`LabelsWire`], for
-/// what the Source label needs under that Audience (D-450).
+/// what the Source label needs under that Audience (D-450) and which Evidence
+/// sites must be confirmed by name (D-451).
 #[wasm_bindgen]
 pub fn approval(
     config: &str,
@@ -378,7 +379,8 @@ pub fn approval(
 /// (`security_unconfirmed`). Nor is it when the Source label needs its box by
 /// `labels` (a [`LabelsWire`]) and `confirmed` doesn't say `source`
 /// (`source_unconfirmed`), or is a known one spelled another way
-/// (`use_known_label`).
+/// (`use_known_label`). Each site that needs its box must be among
+/// `confirmed`'s `sites`, else `site_unconfirmed` (D-451).
 #[wasm_bindgen]
 pub fn publish(
     config: &str,

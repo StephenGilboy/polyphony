@@ -54,6 +54,9 @@ export function inputRequired(key: string, form: FormRequest, handle: string): A
   return { kind: "input_required", requests: { [key]: form }, request_state: handle };
 }
 
+/** One Evidence site's box in an Approval form. */
+export type FormSite = { readonly site: string; readonly field: string };
+
 /** One Proposal of an Approval form as the core described it: its reference, the SHA-256 of its stored bytes, and its field names. */
 export type FormItem = {
   readonly reference: string;
@@ -63,6 +66,8 @@ export type FormItem = {
   readonly security?: string | null;
   /** The Source label's own box, if the form had one. A row stored before D-450 names none, which counts as not ticked. */
   readonly source?: string | null;
+  /** Each Evidence site that had its own box (D-451), by its name. A row stored before then has none, so it confirms none. */
+  readonly sites?: readonly FormSite[];
   readonly security_change: boolean;
 };
 
@@ -83,6 +88,11 @@ function isOptionalString(v: unknown): boolean {
   return v === undefined || v === null || isString(v);
 }
 
+function isSite(v: unknown): v is FormSite {
+  const s = (v ?? {}) as Record<string, unknown>;
+  return isString(s.site) && isString(s.field);
+}
+
 function isItem(v: unknown): v is FormItem {
   if (v === null || typeof v !== "object") return false;
   const i = v as Record<string, unknown>;
@@ -93,6 +103,7 @@ function isItem(v: unknown): v is FormItem {
     isString(i.audience) &&
     isOptionalString(i.security) &&
     isOptionalString(i.source) &&
+    (i.sites === undefined || (Array.isArray(i.sites) && i.sites.every(isSite))) &&
     typeof i.security_change === "boolean"
   );
 }
@@ -162,7 +173,7 @@ export const ANSWERS_INVALID: ToolOutcome = Object.freeze(
 );
 
 /** Why an approved form's Proposal was not published: the reason words the answer uses. */
-export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "source_unconfirmed" | "refused";
+export type SkipReason = "not_ticked" | "changed" | "security_unconfirmed" | "source_unconfirmed" | "site_unconfirmed" | "refused";
 
 export type PublishedItem = { readonly reference: string; readonly id: string; readonly audience: string };
 /** A Proposal not published. `use_known_label` gives the known label that its Source label is another spelling of. */

@@ -5,13 +5,19 @@
 //!
 //! A new site may be a look-alike of a known one, so [`close_sites`] names
 //! those it is close to. That is a hint for the person reading the name, not
-//! a guard: the rule has known misses (REP-0021's plan lists them).
+//! a guard: the rule has known misses (REP-0021's plan lists them). The guard
+//! is [`site_checks`]: the Owner confirms each such site by its name before a
+//! Lesson that links to it is published.
 
 use std::collections::BTreeSet;
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::audience::Audience;
 use crate::config::{Host, RepertoireConfig};
 use crate::error::Rule;
-use crate::lesson::Evidence;
+use crate::lesson::{ApprovedText, Evidence};
 use crate::limits::MAX_CLOSE_SITES;
 use crate::themes::{look_alike, one_slip, same_word};
 use crate::url::HttpsUrl;
@@ -19,7 +25,8 @@ use crate::url::HttpsUrl;
 /// The site an Evidence link goes to: its host, with one leading `www.`
 /// dropped when what is left still has a dot. A subdomain is a site of its
 /// own, since on a shared host each one is another person's.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(transparent)]
 pub struct Site(String);
 
 impl Site {
@@ -50,6 +57,15 @@ impl Site {
     }
 }
 
+/// The sites published Lessons link to, as the Worker counted them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SitesInUse<'a> {
+    /// Those of any Lesson the caller may see, most used first.
+    pub all: &'a [Site],
+    /// Those of public Lessons.
+    pub public: &'a [Site],
+}
+
 /// The known sites: `used` in the order given, then the config's
 /// `evidence_hosts`, each once.
 pub fn known_sites(config: &RepertoireConfig, used: &[Site]) -> Vec<Site> {
@@ -72,16 +88,39 @@ pub struct NewSite {
     pub close_to: Vec<Site>,
 }
 
+/// The site of each link in `evidence`, with its place among the Evidence,
+/// from 1.
+pub(crate) fn linked_sites(evidence: &[Evidence]) -> impl Iterator<Item = (usize, Site)> {
+    evidence.iter().enumerate().filter_map(|(i, e)| match e {
+        Evidence::Link(link) => Some((i + 1, Site::of_link(link))),
+        Evidence::Described(_) => None,
+    })
+}
+
+/// The sites of `text` that the Owner must confirm by name before it is
+/// published under `audience`, each once, in the order of its links: one that
+/// is not known, and for any Audience but the Owner's one that neither a
+/// public Lesson nor the config shows.
+pub fn site_checks(
+    config: &RepertoireConfig,
+    text: &ApprovedText,
+    audience: Audience,
+    in_use: SitesInUse<'_>,
+) -> Vec<Site> {
+    let public = known_sites(config, in_use.public);
+    let mut seen = BTreeSet::new();
+    linked_sites(&text.evidence)
+        .map(|(_, site)| site)
+        .filter(|s| !public.contains(s))
+        .filter(|s| audience != Audience::Owner || !in_use.all.contains(s))
+        .filter(|s| seen.insert(s.clone()))
+        .collect()
+}
+
 /// Those of `evidence`'s links that go to a site `known` ([`known_sites`])
 /// doesn't hold, in their order.
 pub fn new_sites(evidence: &[Evidence], known: &[Site]) -> Vec<NewSite> {
-    evidence
-        .iter()
-        .enumerate()
-        .filter_map(|(i, e)| match e {
-            Evidence::Link(link) => Some((i + 1, Site::of_link(link))),
-            Evidence::Described(_) => None,
-        })
+    linked_sites(evidence)
         .filter(|(_, site)| !known.contains(site))
         .map(|(position, site)| NewSite {
             position,

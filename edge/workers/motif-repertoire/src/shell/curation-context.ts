@@ -42,9 +42,10 @@ export async function linkedRecords(ctx: ToolContext, stored: string, audiences:
   return { ok: true, records: await ctx.store.records(ids, audiences), themes, label };
 }
 
-/** The Source labels in use, as approval and publish take them: on the Lessons the caller may see, and on public ones. */
+/** The Source labels and Evidence sites in use, as approval and publish take them: on the Lessons the caller may see, and on public ones. */
 export async function labelsInUse(ctx: ToolContext, audiences: Audiences): Promise<LabelsWire> {
-  return { used: await ctx.store.usedLabels(audiences), public: await ctx.store.usedLabels(["public"]) };
+  const { store } = ctx;
+  return { used: await store.usedLabels(audiences), public: await store.usedLabels(["public"]), used_sites: await store.usedSites(audiences), public_sites: await store.usedSites(["public"]) };
 }
 
 /** An Approval request's handle: 128 random bits from crypto.getRandomValues as 32 lower-case hex digits, the form's requestState. */

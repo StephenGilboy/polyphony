@@ -197,6 +197,11 @@
           "const": "source_unconfirmed"
         },
         {
+          "description": "An Evidence link goes to a new site, or to one no public Lesson links\nto yet, and the Owner didn't confirm that site by name (D-451).",
+          "type": "string",
+          "const": "site_unconfirmed"
+        },
+        {
           "description": "The Source label is a known one, spelled another way (D-450).",
           "type": "string",
           "const": "use_known_label"

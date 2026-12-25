@@ -29,6 +29,7 @@ use crate::limits::{
     MAX_THEMES, MIN_THEMES,
 };
 use crate::shareable::{Terms, shareable_link, shareable_text};
+use crate::sites::{Site, SitesInUse, site_checks};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
 use crate::theme_nets::name_nets;
@@ -454,7 +455,8 @@ impl Record {
 
 /// What [`publish`] needs beside the text: for the security-change flag, the
 /// config's security Themes and the stored Lessons a `contradicts` link may
-/// name; for the Source label (D-450), those in use; and the Owner's boxes.
+/// name; for the Source label (D-450) and the Evidence sites (D-451), those in
+/// use; and the Owner's boxes.
 #[derive(Debug, Clone, Copy)]
 pub struct FlagInput<'a> {
     /// The config.
@@ -470,6 +472,11 @@ pub struct FlagInput<'a> {
     /// Whether the Owner ticked the Source label's own box. Needed only when
     /// [`label_check`] says so.
     pub source_confirmed: bool,
+    /// The sites published Lessons link to.
+    pub sites: SitesInUse<'a>,
+    /// The sites whose own boxes the Owner ticked, by the names those boxes
+    /// gave. It must hold each one [`site_checks`] answers.
+    pub sites_confirmed: &'a [Site],
 }
 
 /// Publishes `proposal` with the `audience` the Owner chose, if
@@ -481,7 +488,9 @@ pub struct FlagInput<'a> {
 /// (`security_unconfirmed`), whatever an earlier Approval showed. The same
 /// goes for the Source label ([`label_check`]): without its box where one is
 /// needed it is `source_unconfirmed`, and another spelling of a known label
-/// is `use_known_label` whatever was ticked.
+/// is `use_known_label` whatever was ticked. Each site [`site_checks`] answers
+/// must be among those confirmed, by name, or it is `site_unconfirmed`: a site
+/// that became new after the form was shown was never named in it.
 pub fn publish(
     proposal: &Proposal,
     audience: Audience,
@@ -502,6 +511,13 @@ pub fn publish(
         LabelCheck::SameAs(_) => return Err(Rule::UseKnownLabel),
         LabelCheck::Confirm if !flags.source_confirmed => return Err(Rule::SourceUnconfirmed),
         LabelCheck::Confirm | LabelCheck::Known => {}
+    }
+    let confirmed = |s: &Site| flags.sites_confirmed.contains(s);
+    if !site_checks(flags.config, &text, audience, flags.sites)
+        .iter()
+        .all(confirmed)
+    {
+        return Err(Rule::SiteUnconfirmed);
     }
     Ok(Lesson {
         id,
