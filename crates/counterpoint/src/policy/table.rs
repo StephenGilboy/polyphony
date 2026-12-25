@@ -10,6 +10,9 @@ use super::{Effect, Reach};
 ///
 /// - `antiphon:send` (D-91), `antiphon:read_private`, `antiphon:write` (D-96)
 /// - `arpeggio:read` (D-71), `arpeggio:read_private`, `arpeggio:write` (D-72)
+/// - `cadence:read` (D-61, CAD-0008: which Motifs are up),
+///   `cadence:read_private` (D-160, D-433: the Owner's detail on every Motif;
+///   it never gains a write)
 /// - `echo:read` (MOT-0001; Echo is never bound in production, so there it
 ///   reaches nothing)
 /// - `fugue:read`, `fugue:respond` (D-113), `fugue:read_private`,
@@ -21,8 +24,6 @@ use super::{Effect, Reach};
 ///   (D-345: the Owner alone publishes)
 /// - `tonic:read` (D-49, TON-0005)
 /// - `tonic:write` (D-351, TON-0007: the Owner edits the Profile through Tonic)
-///
-/// `cadence:read` and `cadence:read_private` arrive with CAD-0008 (FU-327).
 pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("antiphon:send", Reach::Public, Effect::Write),
     ("antiphon:read_private", Reach::Private, Effect::Read),
@@ -30,6 +31,8 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("arpeggio:read", Reach::Public, Effect::Read),
     ("arpeggio:read_private", Reach::Private, Effect::Read),
     ("arpeggio:write", Reach::Private, Effect::Write),
+    ("cadence:read", Reach::Public, Effect::Read),
+    ("cadence:read_private", Reach::Private, Effect::Read),
     ("echo:read", Reach::Public, Effect::Read),
     ("fugue:read", Reach::Public, Effect::Read),
     ("fugue:respond", Reach::Public, Effect::Write),

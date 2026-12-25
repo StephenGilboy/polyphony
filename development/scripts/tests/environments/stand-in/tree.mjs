@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 import { FUGUE_OWN } from "../unit/fugue-fixture.mjs";
-import { BACKUP_ENV } from "../unit/backup-fixture.mjs";
+import { backupEnv, drawKeys } from "../unit/backup-fixture.mjs";
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 export const GUARD = join(REPO, "development/scripts/environments/wrangler.mjs");
@@ -60,12 +60,25 @@ export const marks = (settings) => [...new Set([...Object.values(settings).join(
 /** The marks a text shows, a number only when it stands whole. */
 export const shown = (text, settings) => marks(settings).filter((m) => new RegExp(`(?<!\\d)${m}(?!\\d)`).test(text));
 
+/**
+ * What `draw` makes, drawn again while it shows a mark of either set. A key is
+ * random text, so about one draw in a hundred holds a marked number by chance, and a
+ * test would take the key for a leaked setting (FU-1009).
+ */
+export function drawUnmarked(draw) {
+  for (;;) {
+    const drawn = draw();
+    const text = JSON.stringify(drawn);
+    if (["a", "b"].every((set) => shown(text, privateSettings(set)).length === 0)) return drawn;
+  }
+}
+
 const D1 = "11111111-2222-4333-8444-555555555555";
 const KV = "0123456789abcdef0123456789abcdef";
 
 /** The rest of the deploy config, staging's. */
 export const DEPLOY_ENV = {
-  ...BACKUP_ENV,
+  ...drawUnmarked(() => backupEnv(drawKeys())),
   POLYPHONY_STAGING_HOST: "staging.owner-fixture.net",
   POLYPHONY_STAGING_ZONE: "owner-fixture.net",
   POLYPHONY_PRODUCTION_HOST: "owner-fixture.net",

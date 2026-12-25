@@ -14,17 +14,21 @@ A client that discovers scopes by itself asks only for the Public scope set: Cad
 In Claude Code, pin the scopes on the server's entry in `~/.claude.json`: every Public scope the metadata lists, so you keep the Tools you have, plus the Private ones you want. For example, for Tonic's Owner Tools on staging today:
 
 ```json
-"oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond tonic:read tonic:write" }
+"oauth": { "scopes": "antiphon:send arpeggio:read cadence:read echo:read fugue:read fugue:respond tonic:read tonic:write" }
 ```
 
 When a new Motif adds a Public scope, add it here too; a pinned list asks for nothing else.
+
+### Cadence's own Scopes (CAD-0008)
+
+`cadence.motifs` shows which Motifs are up. `cadence:read` (Public) lists the Motifs your Grant can see, with their state and when it last changed. `cadence:read_private` (Private) lists every Motif, with the reason, the manifest digest and recent changes. It only reads: no Tool switches a Motif off or on. Add both to the list on each server's entry, then reconnect as below. Until then your other Tools keep working and `cadence.motifs` isn't listed.
 
 ### Repertoire's Scopes (REP-0007, REP-0010)
 
 Repertoire is on staging and, since REP-0010, on production. Its Public scopes are `repertoire:read` (read published Lessons) and `repertoire:join` (redeem an Invite, D-352); its Private ones are `repertoire:curate` (the Owner's curation Tools: `repertoire.proposals`, `.proposal`, `.import`, `.approve`, `.decline`, `.withdraw`, `.audience_set`), `repertoire:propose` and `repertoire:shelf` (D-345; their Tools come with REP-0004 and REP-0009). For the curation Tools on production, add `repertoire:read`, `repertoire:join` and `repertoire:curate` to the list on that server's entry. On staging, pin, as the list above plus Repertoire's:
 
 ```json
-"oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
+"oauth": { "scopes": "antiphon:send arpeggio:read cadence:read echo:read fugue:read fugue:respond repertoire:join repertoire:read repertoire:curate tonic:read tonic:write" }
 ```
 
 Use Claude Code for Repertoire's Owner Tools: `repertoire.approve` and widening with `repertoire.audience_set` ask you to confirm the exact text in the client's own form (MCP elicitation). Claude Code shows only the form's first three lines, so read the whole text first, in the answer of `repertoire.proposal` (or `repertoire.read` before widening). claude.ai declares no elicitation. A Grant holds only the Scopes live when it was made (D-379), so follow the next section after Repertoire reaches the environment.

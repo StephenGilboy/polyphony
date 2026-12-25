@@ -10,6 +10,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+# shellcheck source=development/scripts/lib/unit-failures.sh
+source "$ROOT/development/scripts/lib/unit-failures.sh"
 HERE="$ROOT/development/scripts/tests/deploy"
 DEPLOY="$ROOT/development/scripts/deploy"
 mkdir -p "$ROOT/target"
@@ -466,8 +468,8 @@ production_routes() {
     out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
     out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fugue-production"}}},{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-repertoire-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-overture-production"}}}' "$FERMATA_D1_ID" "$FUGUE_D1_ID" "$REPERTOIRE_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID" "$OVERTURE_KV_ID")"
     local h='https://example\\.net'
-    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"],\"scopes_supported\":[\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
-    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\",\"scopes_supported\":[\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\",\"offline_access\"]},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"],\"scopes_supported\":[\"cadence:read\",\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\",\"scopes_supported\":[\"cadence:read\",\"fugue:read\",\"fugue:respond\",\"repertoire:join\",\"repertoire:read\",\"tonic:read\",\"offline_access\"]},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
@@ -1046,7 +1048,7 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     given "the deploy library's and the workflow policy's unit tests (the live suite's are in development/scripts/tests/live/)"
     when "node --test runs them"
     then_ "they pass"
-    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 

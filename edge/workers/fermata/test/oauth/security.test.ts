@@ -377,20 +377,20 @@ describe("security: Scopes", () => {
 describe("security: only live Motifs' Scopes (D-379, FU-746)", () => {
   const tonicOnly = { LIVE_COMPONENTS: LIVE_TONIC_ONLY };
 
-  it("given Tonic alone live, when a client fetches the metadata, then it offers tonic:read and offline_access only", async () => {
+  it("given Tonic alone live, when a client fetches the metadata, then it offers tonic:read, Cadence's own cadence:read (D-433) and offline_access only", async () => {
     const f = fermataFor({ over: tonicOnly });
     const r = await f.send(new Request(`${f.origin}/.well-known/oauth-authorization-server/oauth`));
     expect(r.status).toBe(200);
-    expect(((await r.json()) as Record<string, unknown>)["scopes_supported"]).toEqual(["tonic:read", "offline_access"]);
+    expect(((await r.json()) as Record<string, unknown>)["scopes_supported"]).toEqual(["cadence:read", "tonic:read", "offline_access"]);
   });
 
-  it("given Tonic alone live, when a Visitor's client names no Scope, then the Grant holds tonic:read only, never antiphon:send or fugue:respond", async () => {
+  it("given Tonic alone live, when a Visitor's client names no Scope, then the Grant holds cadence:read and tonic:read only, never antiphon:send or fugue:respond", async () => {
     const f = fermataFor({ over: tonicOnly });
     const { tokens } = await f.client.signInAndRedeem(await registered(f));
-    expect(tokens.scope).toBe("tonic:read");
+    expect(tokens.scope).toBe("cadence:read tonic:read");
     const a = await f.authority().validateToken(tokens.access_token);
-    expect(a.ok && a.scopes).toBe("tonic:read");
-    expect((await auditFor(grantOf(tokens.access_token)))[0]?.["scopes"]).toBe("tonic:read");
+    expect(a.ok && a.scopes).toBe("cadence:read tonic:read");
+    expect((await auditFor(grantOf(tokens.access_token)))[0]?.["scopes"]).toBe("cadence:read tonic:read");
   });
 
   it("given Tonic alone live, when a client names only Scopes of Motifs that aren't live, then no Grant is made", async () => {

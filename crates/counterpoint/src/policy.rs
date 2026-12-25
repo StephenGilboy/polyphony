@@ -226,7 +226,10 @@ pub fn is_owner_agents(scopes: &ScopeSet) -> bool {
 ///
 /// let tonic = [MotifId::try_from("tonic").unwrap()];
 /// let live = live_scopes(&ScopeSet::public(), &tonic);
-/// assert_eq!(live, ScopeSet::parse_oauth_string("tonic:read").unwrap());
+/// assert_eq!(
+///     live,
+///     ScopeSet::parse_oauth_string("cadence:read tonic:read").unwrap()
+/// );
 /// ```
 pub fn live_scopes(scopes: &ScopeSet, live: &[MotifId]) -> ScopeSet {
     scopes
