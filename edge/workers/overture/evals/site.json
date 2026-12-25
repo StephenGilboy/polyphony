@@ -1,0 +1,20 @@
+{
+  "ownerName": "Ilse Varnholt",
+  "siteName": "Varnholt Workbench",
+  "answers": {
+    "tonic.profile": { "profile": { "name": "Ilse Varnholt", "headline": { "text": "Software engineer who builds planning tools for small harbours", "sources": [{ "kind": "owner", "attribution": "Ilse Varnholt's own statement" }] }, "region": "North Sea coast", "links": [] }, "as_of": "2026-11-28" },
+    "tonic.work_history": { "roles": [{ "organisation": "Brindlewick Freight", "title": "Lead engineer", "start": "2021-03", "summary": "Leads the team behind the berth planner." }, { "organisation": "Pellam Tidal Survey", "title": "Software engineer", "start": "2016-09", "end": "2021-02", "summary": "Kept the tide models running." }], "as_of": "2026-11-28" },
+    "tonic.skills": { "skills": [{ "area": "Languages", "items": ["Elixir", "Rust", "SQL"] }, { "area": "Practice", "items": ["Incident reviews", "Accessible maps"] }], "as_of": "2026-11-28" },
+    "tonic.projects": { "projects": [{ "name": "Quayside", "summary": "Plans which boat ties up where, and when." }, { "name": "Lantern Index", "summary": "A search engine for old maps." }], "as_of": "2026-11-28" },
+    "tonic.review_findings": { "review_findings": [{ "statement": "Changes arrive small, each with its reason written down.", "area": "Practice" }], "as_of": "2026-11-28" },
+    "tonic.contact": { "contact": [{ "label": "The contact form on this site", "url": "/contact" }], "as_of": "2026-11-28" },
+    "tonic.search": { "results": [], "as_of": "2026-11-28" },
+    "fugue.latest": { "about": "Posts and notes by the owner.", "body": { "items": [{ "kind": "post", "slug": "reading-tide-tables", "title": "Reading tide tables", "summary": "How a table from 1911 still beats a guess.", "feed_at": "2026-11-20T09:00:00Z" }] } },
+    "fugue.read": { "about": "Posts and notes by the owner.", "body": { "slug": "reading-tide-tables", "title": "Reading tide tables", "summary": "How a table from 1911 still beats a guess.", "blocks": [{ "kind": "text", "text": "Start with the date, then the port, then the height." }] } },
+    "fugue.search": { "about": "Posts and notes by the owner.", "body": { "items": [] } },
+    "fugue.page": { "about": "Pages by the owner.", "body": { "slug": "now", "title": "Now", "blocks": [{ "kind": "text", "text": "Working on Quayside and learning to sail." }] } },
+    "repertoire.themes": ["deploys", "incidents", "maps"],
+    "repertoire.search": { "found": [] },
+    "repertoire.read": { "result": "not_found" }
+  }
+}
