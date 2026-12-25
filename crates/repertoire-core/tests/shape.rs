@@ -258,14 +258,17 @@ mod config {
 
     #[test]
     fn every_field_but_the_starting_lists_is_required() {
-        let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
-        if let Some(o) = v.as_object_mut() {
-            o.remove("evidence_hosts");
+        // The two safety lists above all: no config goes without them.
+        for name in ["private_terms", "security_themes", "content_licence"] {
+            let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
+            if let Some(o) = v.as_object_mut() {
+                o.remove(name);
+            }
+            assert_eq!(
+                rules(&v.to_string()),
+                vec![(format!("$.{name}"), Rule::MissingField)]
+            );
         }
-        assert_eq!(
-            rules(&v.to_string()),
-            vec![("$.evidence_hosts".into(), Rule::MissingField)]
-        );
     }
 
     #[test]

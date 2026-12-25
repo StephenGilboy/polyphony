@@ -46,12 +46,17 @@ fn config(labels: Option<&[&str]>) -> String {
     v.to_string()
 }
 
+/// What published Lessons use: these labels.
+fn in_use(labels: &Value) -> String {
+    json!({ "themes": [], "labels": labels, "sites": [] }).to_string()
+}
+
 fn answered(config: &str, label: &str, used: &[&str]) -> Value {
     let out = propose(
         config,
         &proposal(label),
         "[]",
-        &json!(used).to_string(),
+        &in_use(&json!(used)),
         &context(),
     );
     serde_json::from_str(&out).unwrap_or_default()
@@ -126,22 +131,29 @@ fn given_labels_of_another_shape_then_the_argument_is_named_and_nothing_from_it(
         let out = propose(CONFIG, &proposal("Harbor map"), "[]", labels, &context());
         serde_json::from_str::<Value>(&out).unwrap_or_default()["error"].clone()
     };
-    for bad in ["{}", "[1]", "null", "", r#"{"used":[],"public":[]}"#] {
+    for bad in [
+        "{}",
+        "[]",
+        "null",
+        "",
+        r#"{"themes":[],"labels":[1],"sites":[]}"#,
+        r#"{"themes":[],"labels":[]}"#,
+    ] {
         assert_eq!(
             send(bad),
-            json!({ "type": "InvalidWire", "detail": { "argument": "labels" } }),
+            json!({ "type": "InvalidWire", "detail": { "argument": "used" } }),
             "{bad}"
         );
     }
     assert_eq!(
-        send(r##"["Garden log","# zqmark"]"##),
-        json!({ "type": "StoredInvalid", "detail": { "argument": "labels", "index": 1 } })
+        send(&in_use(&json!(["Garden log", "# zqmark"]))),
+        json!({ "type": "StoredInvalid", "detail": { "argument": "used", "index": 1 } })
     );
     let many: Vec<String> = (0..=MAX_USED_LABELS)
         .map(|i| format!("Label {i}"))
         .collect();
     assert_eq!(
-        send(&json!(many).to_string()),
-        json!({ "type": "TooLarge", "detail": { "argument": "labels" } })
+        send(&in_use(&json!(many))),
+        json!({ "type": "TooLarge", "detail": { "argument": "used" } })
     );
 }

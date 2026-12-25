@@ -121,7 +121,7 @@ mod support {
             CONFIG,
             &p.to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &context(random, "local").to_string(),
         );
         value(&out)["stored"].as_str().unwrap().to_owned()
@@ -180,7 +180,7 @@ mod behaviour {
             CONFIG,
             &proposal().to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &context(RANDOM, "local").to_string(),
         ));
         let stored = out["stored"].as_str().unwrap();
@@ -213,7 +213,7 @@ mod behaviour {
             CONFIG,
             &bad.to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &context(RANDOM, "local").to_string(),
         );
         assert_eq!(error(&out), refused("proposal", &problems));
@@ -228,7 +228,7 @@ mod behaviour {
             CONFIG,
             &p.to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &context(RANDOM, "local").to_string(),
         );
         assert_eq!(error(&listed)["detail"]["argument"], "proposal");
@@ -239,7 +239,7 @@ mod behaviour {
                 CONFIG,
                 &p.to_string(),
                 "[]",
-                "[]",
+                IN_USE,
                 &ctx.to_string()
             ))["ok"],
             true
@@ -307,7 +307,7 @@ mod behaviour {
         ];
         for (i, (p, records, flag)) in cases.into_iter().enumerate() {
             let ctx = context(&format!("{i:016x}"), "local").to_string();
-            let out = value(&propose(CONFIG, &p.to_string(), &records, "[]", &ctx));
+            let out = value(&propose(CONFIG, &p.to_string(), &records, IN_USE, &ctx));
             assert_eq!(out["security_change"], flag, "case {i}");
             let stored = out["stored"].as_str().unwrap();
             let summary = value(&proposal_summary(
@@ -398,7 +398,7 @@ mod security {
         let ctx = context(RANDOM, "production").to_string();
         let p = proposal().to_string();
         assert_eq!(
-            error(&propose(CONFIG, &p, "[]", "[]", &ctx)),
+            error(&propose(CONFIG, &p, "[]", IN_USE, &ctx)),
             synthetic_rule("config", "$")
         );
         let mut s = proposal();
@@ -408,13 +408,13 @@ mod security {
                 &deployed_config(),
                 &s.to_string(),
                 "[]",
-                "[]",
+                IN_USE,
                 &ctx
             )),
             synthetic_rule("proposal", "$")
         );
         assert_eq!(
-            parse(&propose(&deployed_config(), &p, "[]", "[]", &ctx))["ok"],
+            parse(&propose(&deployed_config(), &p, "[]", IN_USE, &ctx))["ok"],
             true
         );
         let synthetic_lesson = lesson_from(&s, 7);
@@ -423,7 +423,7 @@ mod security {
                 &deployed_config(),
                 &p,
                 &list(&[&synthetic_lesson]),
-                "[]",
+                IN_USE,
                 &ctx
             )),
             refused(
@@ -526,7 +526,7 @@ mod security {
             (list(&[&good, &good]), 1),
             (list(&["{}"]), 0),
         ] {
-            let out = propose(CONFIG, &p, &bad, "[]", &ctx);
+            let out = propose(CONFIG, &p, &bad, IN_USE, &ctx);
             assert_eq!(
                 error(&out),
                 json!({"type": "StoredInvalid", "detail": {"argument": "records", "index": at}}),
@@ -542,7 +542,7 @@ mod security {
         }
         for bad in ["", "{}", "[1]"] {
             assert_eq!(
-                error(&propose(CONFIG, &p, bad, "[]", &ctx)),
+                error(&propose(CONFIG, &p, bad, IN_USE, &ctx)),
                 json!({"type": "InvalidWire", "detail": {"argument": "records"}}),
                 "{bad}"
             );
@@ -552,7 +552,7 @@ mod security {
             .collect();
         let refs: Vec<&str> = many.iter().map(String::as_str).collect();
         assert_eq!(
-            error(&propose(CONFIG, &p, &list(&refs), "[]", &ctx)),
+            error(&propose(CONFIG, &p, &list(&refs), IN_USE, &ctx)),
             json!({"type": "TooLarge", "detail": {"argument": "records"}})
         );
     }
@@ -565,10 +565,10 @@ mod security {
         let mut c = context(RANDOM, "local");
         c["random"] = json!("00000000000000FF");
         assert_eq!(
-            error(&propose(CONFIG, &p, "[]", "[]", &c.to_string())),
+            error(&propose(CONFIG, &p, "[]", IN_USE, &c.to_string())),
             json!({"type": "InvalidRandom"})
         );
-        let out = propose(CONFIG, &p, "[]", "[]", r#"{"zq":"zqmark"}"#);
+        let out = propose(CONFIG, &p, "[]", IN_USE, r#"{"zq":"zqmark"}"#);
         assert_eq!(
             error(&out),
             json!({"type": "InvalidWire", "detail": {"argument": "context"}})
@@ -593,7 +593,7 @@ mod security {
         let p = proposal().to_string();
         let c = context(RANDOM, "local").to_string();
         let base = [CONFIG, p.as_str(), "[]", "[]", c.as_str()];
-        for (i, name) in ["config", "proposal", "records", "labels", "context"]
+        for (i, name) in ["config", "proposal", "records", "used", "context"]
             .iter()
             .enumerate()
         {
@@ -659,7 +659,7 @@ mod security {
         assert!(text.len() <= cap("propose", "proposal"), "{}", text.len());
         let mut ctx = context(RANDOM, "local");
         ctx["client_name"] = json!("\u{1d11e}".repeat(60));
-        let out = propose(CONFIG, &text, "[]", "[]", &ctx.to_string());
+        let out = propose(CONFIG, &text, "[]", IN_USE, &ctx.to_string());
         let stored = value(&out)["stored"].as_str().unwrap().to_owned();
         assert!(stored.len() <= MAX_STORED_PROPOSAL_BYTES);
         assert_eq!(
@@ -677,11 +677,11 @@ mod security {
             let p = proposal().to_string();
             let c = context(RANDOM, "local").to_string();
             for out in [
-                propose(&s, &p, "[]", "[]", &c),
-                propose(CONFIG, &s, "[]", "[]", &c),
-                propose(CONFIG, &p, &s, "[]", &c),
+                propose(&s, &p, "[]", IN_USE, &c),
+                propose(CONFIG, &s, "[]", IN_USE, &c),
+                propose(CONFIG, &p, &s, IN_USE, &c),
                 propose(CONFIG, &p, "[]", &s, &c),
-                propose(CONFIG, &p, "[]", "[]", &s),
+                propose(CONFIG, &p, "[]", IN_USE, &s),
                 my_proposal(&s, "local"),
                 my_proposal("{}", &s),
                 proposal_summary(&s, "{}", "[]", "[]", IN_USE, "[]", "local"),

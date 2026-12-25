@@ -13,7 +13,7 @@ import * as repertoire from "@polyphony/repertoire";
 import type { Result } from "@polyphony/repertoire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as raw from "../wasm/repertoire_wasm.js";
-import { CHAT, CONFIG, CONTEXT, HASH, LABELS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY, errorOf, text, value, wire } from "./helpers";
+import { CHAT, CONFIG, CONTEXT, HASH, IN_USE, LABELS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY, errorOf, text, value, wire } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -73,7 +73,7 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => repertoire.sketchExpired(t(a[0]), t(a[1])),
   },
   propose: {
-    names: ["config", "proposal", "records", "labels", "context"],
+    names: ["config", "proposal", "records", "used", "context"],
     kinds: ["text", "text", "wire", "wire", "wire"],
     good: "a proposal",
     call: (a) => repertoire.propose(t(a[0]), t(a[1]), w(a[2]), w(a[3]), w(a[4])),
@@ -224,9 +224,9 @@ describe("security: every argument is checked before it is copied into WASM", ()
     const cap = L.bytes.propose?.proposal ?? 0;
     const crossing = `é${"x".repeat(cap - 5)}😀`; // 2 + (cap - 5) + 4 = cap + 1 bytes
     const ending = `é${"x".repeat(cap - 6)}😀`; // exactly cap bytes
-    const over = encoded(() => expect(errorOf(repertoire.propose(CONFIG, crossing, [], [], CONTEXT))).toEqual(rustOversized("propose", "proposal")));
+    const over = encoded(() => expect(errorOf(repertoire.propose(CONFIG, crossing, [], IN_USE, CONTEXT))).toEqual(rustOversized("propose", "proposal")));
     expect(over.some((s) => s.includes("😀"))).toBe(false);
-    const within = encoded(() => expect(errorOf(repertoire.propose(CONFIG, ending, [], [], CONTEXT)).type).toBe("Refused"));
+    const within = encoded(() => expect(errorOf(repertoire.propose(CONFIG, ending, [], IN_USE, CONTEXT)).type).toBe("Refused"));
     expect(within.some((s) => s.includes("😀"))).toBe(true);
   });
 });
@@ -237,8 +237,8 @@ describe("security: input that can't reach Rust unchanged is refused before any 
   it("refuses a lone surrogate in a text argument or in a wire's field: MalformedInput", () => {
     for (const bad of ["é\uD800", "\uDFFFé"]) {
       const seen = encoded(() => {
-        expect(errorOf(repertoire.propose(CONFIG, bad, [], [], CONTEXT))).toEqual({ type: "MalformedInput" });
-        expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], [], { ...CONTEXT, client_name: bad }))).toEqual({ type: "MalformedInput" });
+        expect(errorOf(repertoire.propose(CONFIG, bad, [], IN_USE, CONTEXT))).toEqual({ type: "MalformedInput" });
+        expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, { ...CONTEXT, client_name: bad }))).toEqual({ type: "MalformedInput" });
         expect(errorOf(repertoire.lessons({ visitor: { groups: [bad] } }, [], [], TODAY, LOCAL))).toEqual({ type: "MalformedInput" });
         expect(errorOf(repertoire.sketches([bad], LOCAL))).toEqual({ type: "MalformedInput" });
         expect(errorOf(repertoire.checkConfig(bad, LOCAL))).toEqual({ type: "MalformedInput" });
@@ -271,8 +271,8 @@ describe("security: input that can't reach Rust unchanged is refused before any 
   it("refuses a wire that JSON.stringify can't write (a cycle, a BigInt): MalformedInput", () => {
     const cycle: Record<string, unknown> = { ...CONTEXT };
     cycle.self = cycle;
-    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], [], cycle as never))).toEqual({ type: "MalformedInput" });
-    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], [], { ...CONTEXT, random: 1n } as never))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, cycle as never))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, { ...CONTEXT, random: 1n } as never))).toEqual({ type: "MalformedInput" });
   });
 });
 
@@ -286,10 +286,10 @@ describe("security: errors never echo what they were given", () => {
       repertoire.checkConfig(`{"${marker}":1}`, LOCAL),
       repertoire.checkConfig(CONFIG, marker as never),
       repertoire.checkConfig(`é${marker}`.repeat(L.bytes.check_config?.config ?? 0), LOCAL),
-      repertoire.propose(CONFIG, PROPOSAL.replace("{", `{"${marker}":1,`), [], [], CONTEXT),
-      repertoire.propose(CONFIG, PROPOSAL.replace("Baseline first", `Baseline first ${marker}\u0007`), [], [], CONTEXT),
-      repertoire.propose(CONFIG, PROPOSAL, [], [], { ...CONTEXT, [marker]: 1 } as never),
-      repertoire.propose(CONFIG, PROPOSAL, [`{"${marker}":1}`], [], CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL.replace("{", `{"${marker}":1,`), [], IN_USE, CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL.replace("Baseline first", `Baseline first ${marker}\u0007`), [], IN_USE, CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, { ...CONTEXT, [marker]: 1 } as never),
+      repertoire.propose(CONFIG, PROPOSAL, [`{"${marker}":1}`], IN_USE, CONTEXT),
       repertoire.addSketch(CONFIG, `{"${marker}":1}`, CONTEXT),
       repertoire.addSketch(CONFIG, text("a sketch added locally", 1), { ...CONTEXT, random: marker }),
       repertoire.lessons({ visitor: { groups: [marker] } }, [], RECORDS, TODAY, LOCAL),

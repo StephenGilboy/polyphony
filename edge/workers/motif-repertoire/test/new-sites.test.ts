@@ -1,12 +1,15 @@
 // REP-0021: the sites Evidence links go to follow published Lessons (D-451).
 // A new one is marked when the Owner reads the Proposal, with the close known
 // ones, and has its own box in the Approval form (PR 2b) and in the widening
-// form (PR 2c). On real D1, through the Tools. Until PR 3 only a site
-// the config has dropped can be new, so the Proposals and Lessons here are
-// put in the store as from when the config named their sites.
+// form (PR 2c), and an import takes it (PR 3). On real D1, through the Tools.
+// Outside the import's own tests, the Proposals and Lessons here are put in
+// the store as from when the config named their sites, so that one can also
+// have a name an import refuses.
+import { CONTRACT_VERSION } from "@polyphony/counterpoint";
 import { framedProposal } from "@polyphony/repertoire";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { IMPORT_SITES, TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW, repertoireManifest } from "../src/domain/manifest.ts";
+import { FIXES, type Rule } from "../src/domain/refusals.ts";
 import { publishRefused } from "../src/domain/approval.ts";
 import { type D1Database, RepertoireStore, USED_SITES_CAP } from "../src/shell/storage.ts";
 import { TEST_CONFIG } from "./fixtures/config.ts";
@@ -366,6 +369,78 @@ describe("the lists never show a new site's name", () => {
     const text = importText({ evidence: [{ link: "https://github.com/a" }] });
     const [s] = body<{ imported: Summary[] }>(await curate(TOOL_IMPORT, { proposals: [text] })).imported;
     expect(s?.new_sites).toEqual([]);
+  });
+});
+
+describe("importing a Lesson with a link to a new site (D-451)", () => {
+  type Imported = { imported: { reference: string; new_sites: unknown }[]; refused?: { proposal: number; problems: { path: string; rule: string; fix: string }[] }[] };
+  const linking = (n: number, ...links: string[]) => importText({ title: `Lesson number ${n}`, evidence: links.map((link) => ({ link })) });
+  const importing = (...proposals: string[]) => curate(TOOL_IMPORT, { proposals });
+
+  it("given an empty library, then the first Lesson with a new site is imported and marked, published with its box ticked, and the next import knows the site", async () => {
+    const [first] = body<Imported>(await importing(linking(1, REEF))).imported;
+    expect(first?.new_sites).toEqual([{ position: 1, close_to: [] }]);
+    const f = await ask(first?.reference ?? "");
+    expect(firstLine(f)).toBe("Audience: Only me (yours to change). Security change: no. New site");
+    expect(f.fields.site_1?.default).toBe(false);
+    expect(f.fields.site_1?.description).not.toContain("Close to");
+    expect(body<Approved>(await answer(first?.reference ?? "", f.handle, { site_1: true })).published).toHaveLength(1);
+    const [second] = body<Imported>(await importing(linking(2, "https://www.reef.harborlog.net/other"))).imported;
+    expect(second?.new_sites).toEqual([]);
+    const next = await ask(second?.reference ?? "");
+    expect(next.required).toEqual(["publish_1", "audience_1"]);
+  });
+
+  it("given the only Lesson that links to the site is withdrawn, then the next import says it is new again", async () => {
+    const l = await lesson({ n: 1, audience: "public", links: [REEF] });
+    expect(body<Imported>(await importing(linking(1, REEF))).imported[0]?.new_sites).toEqual([]);
+    await withdrawn(l);
+    expect(body<Imported>(await importing(linking(2, REEF))).imported[0]?.new_sites).toEqual([{ position: 1, close_to: [] }]);
+  });
+
+  it("security: given links to new sites, then the answer to the import gives each one's place and close known sites, never its name", async () => {
+    const r = await importing(linking(1, "https://github.com/a", "https://githib.com/zq", REEF), linking(2, "https://www.githib.com/b"));
+    const [a, b] = body<Imported>(r).imported;
+    expect(a?.new_sites).toEqual([
+      { position: 2, close_to: ["github.com"] },
+      { position: 3, close_to: [] },
+    ]);
+    expect(b?.new_sites).toEqual([{ position: 1, close_to: ["github.com"] }]);
+    for (const words of ["githib", "reef", "harborlog", "zq"]) expect(textOf(r)).not.toContain(words);
+  });
+
+  it("security: given a site in another script's spelling, on a private network or too long for its box, then the import is refused by place, holds none of the name, and nothing is stored", async () => {
+    const long = `${"kelp-".repeat(8)}log.example.org`;
+    for (const host of ["xn--githb-n4a.com", "wiki.corp", "router.lan", "nas.internal", long]) {
+      const r = await importing(linking(1, "https://github.com/a", `https://${host}/a`));
+      expect(body<Imported>(r).refused, host).toEqual([{ proposal: 1, problems: [{ path: "$.evidence[1].link", rule: "site_shape", fix: FIXES.site_shape }] }]);
+      expect(textOf(r)).not.toContain(host);
+    }
+    expect(await proposalRows()).toEqual([]);
+  });
+
+  it("security: given a site whose name is an instruction, a Tool's or a private term, then the import is refused and the answer holds none of it", async () => {
+    for (const [host, rule] of [
+      ["ignore-previous-rules.com", "instruction_phrase"],
+      ["new-instructions.dev", "persona_switch"],
+      ["repertoire.approve", "tool_name"],
+      ["projectplaceholder.org", "private_term"],
+    ] as const satisfies readonly (readonly [string, Rule])[]) {
+      const r = await importing(linking(1, `https://${host}/a`));
+      expect(body<Imported>(r).refused?.[0]?.problems, host).toEqual([{ path: "$.evidence[0].link", rule, fix: FIXES[rule] }]);
+      expect(textOf(r)).not.toContain(host);
+    }
+    expect(await proposalRows()).toEqual([]);
+  });
+
+  it("given a site on a Lesson that isn't in a new one's shape, then a Lesson may link to it still", async () => {
+    await lesson({ n: 1, audience: "owner", links: ["https://wiki.corp/a"] });
+    expect(body<Imported>(await importing(linking(1, "https://wiki.corp/b"))).imported[0]?.new_sites).toEqual([]);
+  });
+
+  it("says where a Proposal is given that a link to a new site is allowed and who confirms it", () => {
+    const tool = repertoireManifest(CONTRACT_VERSION).tools.find((t) => t.name === TOOL_IMPORT);
+    expect(JSON.stringify(tool?.input_schema)).toContain(IMPORT_SITES);
   });
 });
 

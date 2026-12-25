@@ -1,7 +1,8 @@
 //! D-451 through the exports that take what published Lessons use: the sites
 //! they link to, read again as the core reads them (REP-0021 PR 2a), and
 //! the sites the Owner confirms before a Lesson is published (PR 2b) or
-//! widened, and the list's marks (PR 2c).
+//! widened, the list's marks (PR 2c), and which new ones `propose` takes
+//! (PR 3).
 #![cfg(not(target_arch = "wasm32"))]
 
 use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES};
@@ -13,6 +14,8 @@ use serde_json::{Value, json};
 
 const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
 
+const NOTHING: &str = r#"{"themes":[],"labels":[],"sites":[]}"#;
+
 /// The sample config with these Evidence hosts.
 fn config(hosts: &[&str]) -> String {
     let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
@@ -20,8 +23,9 @@ fn config(hosts: &[&str]) -> String {
     v.to_string()
 }
 
-/// A stored Proposal with one link to `host`, from when the config named it.
-fn stored(host: &str) -> String {
+/// What `propose` answers for a Proposal with one link to `host`, beside what
+/// is `used`.
+fn proposed(config: &str, host: &str, label: &str, used: &str) -> Value {
     let proposal = json!({
         "title": "Baseline first",
         "what_happened": "The local gate took 40 minutes.",
@@ -30,11 +34,11 @@ fn stored(host: &str) -> String {
         "themes": ["ci"],
         "basis": "measured",
         "evidence": [{ "link": format!("https://{host}/a") }],
-        "source_label": "Example project",
+        "source_label": label,
         "happened": "2026-12"
     });
     let context = json!({
-        "tool_names": [],
+        "tool_names": ["repertoire.approve"],
         "client_name": null,
         "client_id": "client-1",
         "random": "00000000000000ff",
@@ -42,13 +46,18 @@ fn stored(host: &str) -> String {
         "environment": "local"
     });
     let out = propose(
-        &config(&[host]),
+        config,
         &proposal.to_string(),
         "[]",
-        "[]",
+        used,
         &context.to_string(),
     );
-    let out: Value = serde_json::from_str(&out).unwrap_or_default();
+    serde_json::from_str(&out).unwrap_or_default()
+}
+
+/// A stored Proposal with one link to `host`, from when the config named it.
+fn stored(host: &str) -> String {
+    let out = proposed(&config(&[host]), host, "Example project", NOTHING);
     out["value"]["stored"]
         .as_str()
         .unwrap_or_else(|| unreachable!("proposed: {out}"))
@@ -426,5 +435,70 @@ fn given_the_most_labels_and_sites_the_longest_each_then_labels_are_read() {
     assert_eq!(
         published("github.com", &in_use(&[], &[]), &json!(five))["ok"],
         true
+    );
+}
+
+// ------------------------------------------------------------ PR 3: propose
+
+/// The sample config with no `evidence_hosts` at all.
+fn no_hosts() -> String {
+    let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("evidence_hosts");
+    }
+    v.to_string()
+}
+
+fn refused(rules: &[(&str, &str)]) -> Value {
+    let problems: Vec<Value> = rules
+        .iter()
+        .map(|(path, rule)| json!({ "path": path, "rule": rule }))
+        .collect();
+    json!({ "type": "Refused", "detail": { "argument": "proposal", "problems": problems } })
+}
+
+#[test]
+fn given_a_site_nothing_names_then_propose_takes_it_also_with_no_starting_sites() {
+    for config in [CONFIG.to_owned(), config(&[]), no_hosts()] {
+        let out = proposed(&config, "docs.example.net", "Example project", NOTHING);
+        assert_eq!(out["ok"], true, "{out}");
+    }
+}
+
+#[test]
+fn security_given_a_new_site_out_of_shape_or_refused_by_a_net_then_named_by_its_place_only() {
+    for (host, rule) in [
+        ("xn--githb-n4a.com", "site_shape"),
+        ("wiki.corp", "site_shape"),
+        ("repertoire.approve", "tool_name"),
+        ("projectplaceholder.org", "private_term"),
+    ] {
+        let out = proposed(CONFIG, host, "Example project", NOTHING);
+        assert_eq!(out["error"], refused(&[("$.evidence[0].link", rule)]));
+    }
+    let used = sites_in_use(&["wiki.corp"]);
+    let out = proposed(CONFIG, "wiki.corp", "Example project", &used);
+    assert_eq!(out["ok"], true, "on a Lesson already");
+}
+
+#[test]
+fn given_a_label_and_a_site_both_out_of_shape_then_both_are_named() {
+    let out = proposed(CONFIG, "wiki.corp", "Harbor (map)", NOTHING);
+    assert_eq!(
+        out["error"],
+        refused(&[
+            ("$.source_label", "label_shape"),
+            ("$.evidence[0].link", "site_shape"),
+        ])
+    );
+}
+
+#[test]
+fn security_given_sites_in_use_not_as_the_core_reads_them_then_propose_refuses_by_place() {
+    let used = sites_in_use(&["github.com", "zqmark"]);
+    let out = proposed(CONFIG, "github.com", "Example project", &used);
+    assert_eq!(
+        out["error"],
+        json!({ "type": "StoredInvalid", "detail": { "argument": "used", "index": 1 } })
     );
 }

@@ -90,7 +90,7 @@ describe("the package's public surface", () => {
       repertoire.addSketch(CONFIG, DRAFT, CONTEXT),
       repertoire.sketches(SKETCHES, LOCAL),
       repertoire.sketchExpired(TODAY, TODAY),
-      repertoire.propose(CONFIG, PROPOSAL, [], [], CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, CONTEXT),
       repertoire.myProposal(STORED_PROPOSAL, LOCAL),
       repertoire.proposalSummary(CONFIG, STORED_PROPOSAL, [], [], IN_USE, [], LOCAL),
       repertoire.duplicateWords(STORED_PROPOSAL, LOCAL),

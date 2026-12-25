@@ -106,7 +106,7 @@ mod owner_curation {
             &config,
             &p.to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &ctx.to_string(),
         ))["stored"]
             .as_str()

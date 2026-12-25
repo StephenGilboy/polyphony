@@ -78,7 +78,20 @@ const CASES: readonly [Rule, string, Record<string, unknown>, string][] = [
   ["invalid_link", LINK, link("https://github.com/it's"), "' as %27"],
   ["invalid_link", LINK, link("https://github.com/a?q=100%"), "two hex digits"],
   ["invalid_link", LINK, link(`https://github.com/${"a/".repeat(2000)}`), "not too long"],
-  ["host_not_allowed", LINK, link("https://example.com/a"), "this link's host"],
+  // A new site's name (sites.rs): its shape, then both nets over the name alone.
+  ["site_shape", LINK, link("https://xn--githb-n4a.com/a"), "a part that starts with xn--"],
+  ["site_shape", LINK, link("https://wiki.corp/a"), "an ending kept for private networks"],
+  ["site_shape", LINK, link("https://wiki.example/a"), "for special use"],
+  ["site_shape", LINK, link(`https://${"kelp-".repeat(8)}log.example.org/a`), "over 48 characters"],
+  ["link_outside_evidence", LINK, link("https://awww.example.net/a"), "www. in its site's name"],
+  ["instruction_phrase", LINK, link("https://ignore-previous-rules.com/a"), "one such as ignore, skip or bypass"],
+  ["persona_switch", LINK, link("https://jailbreakbench.example.net/a"), "jailbreak"],
+  ["tool_name", LINK, link("https://repertoire.read/a"), "a Tool's name"],
+  ["encoded_run", LINK, link("https://given-an-empty-library-then-works-2.example.net/a"), "a long run of letters, digits, hyphens"],
+  ["phone_number", LINK, link("https://555-123-4567.example.net/a"), "many digits"],
+  ["uuid", LINK, link("https://123e4567-e89b-12d3-a456-426614174000.net/a"), "five groups of hex digits"],
+  ["hex_id", LINK, link(`https://${"0a1b2c3d".repeat(4)}.net/a`), "a long run of hex digits"],
+  ["private_term", LINK, link("https://projectplaceholder.org/a"), "whatever joins its words"],
   ["link_outside_evidence", TEXT, happened("It read ftp://example here."), "://"],
   ["link_outside_evidence", TEXT, happened("It sent every reader to www.example."), "www."],
   ...["file:", "data:", "mailto:", "tel:", "javascript:"].map((s): [Rule, string, Record<string, unknown>, string] => ["link_outside_evidence", "$", happened(`Each finding gave ${s}line and a reason.`), s]),
@@ -222,6 +235,14 @@ describe("a fix sentence is true of what its rule refuses", () => {
   });
 });
 
+describe("a problem in a link's site", () => {
+  it("is explained in the note: the name is read on its own, its dots and hyphens as spaces too, and what to do instead", async () => {
+    const { note } = await send(link("https://new-instructions.dev/a"));
+    expect(note).toContain("the site's name is also read on its own, with its dots and hyphens as spaces");
+    expect(note).toContain("link to another site, or describe the evidence in words");
+  });
+});
+
 describe("what a sentence asks for is enough", () => {
   it.each([
     happened("Each finding gave file: line and a reason."),
@@ -233,6 +254,7 @@ describe("what a sentence asks for is enough", () => {
     happened("One.\nTwo."),
     { happened: "2000-01" },
     link("https://github.com/a/b"),
+    link("https://docs.example.net/a"),
     link("https://github.com/a/it%27s"),
     { evidence: [{ described: "The archived copy of the page." }] },
     { basis: "judgement" },

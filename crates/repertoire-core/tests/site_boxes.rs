@@ -691,7 +691,7 @@ fn host(most: usize) -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    /// Five sites of the shape PR 3 allows and a new Source label, beside any
+    /// Five new sites a Proposal may link to and a new Source label, beside any
     /// known sites a config may hold: the largest form there is.
     #[test]
     fn any_sites_make_a_form_within_counterpoints_limits(

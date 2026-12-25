@@ -120,7 +120,7 @@ mod support {
             CONFIG,
             &p.to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &context(random, "local").to_string(),
         );
         value(&out)["stored"].as_str().unwrap().to_owned()
@@ -350,7 +350,7 @@ mod behaviour {
                 CONFIG,
                 &p.to_string(),
                 &records,
-                "[]",
+                IN_USE,
                 &context(RANDOM, "local").to_string(),
             ));
             assert_eq!(proposed_out["security_change"], true, "{p}");
@@ -501,7 +501,7 @@ mod security {
             &deployed_config(),
             &proposal().to_string(),
             "[]",
-            "[]",
+            IN_USE,
             &ctx("production"),
         );
         value(&out)["stored"].as_str().unwrap().to_owned()
