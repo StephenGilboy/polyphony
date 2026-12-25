@@ -687,6 +687,36 @@ mod form {
     }
 
     #[test]
+    fn the_form_names_each_lesson_a_proposal_would_supersede_and_how() {
+        let old = lesson(&sample(), Audience::Public);
+        let id = LessonId::from_random(1);
+        let message = |p: &StoredProposal| {
+            let Ok(form) = approval_form(
+                &config(),
+                &[p],
+                &[&old],
+                ThemesInUse::default(),
+                repertoire_core::LabelsInUse::default(),
+            ) else {
+                unreachable!("a form")
+            };
+            form.message
+        };
+        let plain = message(&stored_n(&sample(), 1));
+        assert!(!plain.contains("Supersedes"), "{plain}");
+        for kind in ["replaces", "narrows", "contradicts"] {
+            let linked = message(&stored_n(
+                &with("supersedes", json!([{"id": id, "kind": kind}])),
+                2,
+            ));
+            assert!(
+                linked.contains(&format!("\nSupersedes: {id} ({kind})\n")),
+                "{linked}"
+            );
+        }
+    }
+
+    #[test]
     fn publish_and_security_choices_default_to_false() {
         let a = stored_n(&flagged(), 1);
         let Ok(form) = approval_form(

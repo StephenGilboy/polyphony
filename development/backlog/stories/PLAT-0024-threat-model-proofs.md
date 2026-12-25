@@ -16,6 +16,9 @@ paths:
   - development/scripts/tests/affected/**
   - development/scripts/tests/backlog-lint/**
   - development/scripts/tests/gate/gate.test.sh
+  - development/scripts/tests/repo-settings/unit/diff.test.mjs
+  - edge/workers/cadence/test/security.test.ts
+  - crates/repertoire-core/tests/curation.rs
   - development/review/checklist.md
   - development/review/plan-checklist.md
   - development/backlog/followups/FU-*.md

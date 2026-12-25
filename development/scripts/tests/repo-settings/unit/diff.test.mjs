@@ -105,8 +105,8 @@ test("security: given a repository or Dependabot secret, or an unexpected enviro
   o.dependabot_secrets.push("NPM_TOKEN");
   o.environments.staging.secrets.push("EXTRA");
   const d = diffSettings(desired(), o).join("\n");
-  assert.match(d, /secrets/);
-  assert.match(d, /dependabot_secrets/);
+  assert.match(d, /^secrets/m);
+  assert.match(d, /^dependabot_secrets/m);
   assert.match(d, /environments\.staging\.secrets/);
 });
 
