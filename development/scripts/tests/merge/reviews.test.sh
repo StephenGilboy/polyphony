@@ -466,6 +466,46 @@ security_given_a_landed_review_with_no_pr_label_when_the_plan_has_no_pr_left_the
     expect_refused 'PR 1 of the plan already landed'
 }
 
+security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same_label() {
+    local line
+    finished_world tight PR3
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1 (PR 1): APPROVE" "### Round 1 (PR1): APPROVE"
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 1 (PR2): APPROVE"
+    commit_all "docs(TST-0001): labels with no space"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g merge -q --no-edit main
+    for line in "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" "### Round 1 (PR3): APPROVE (mid tier, 2026-12-08)" \
+        "### Round 1 (PR 3 of 3): APPROVE (mid tier, 2026-12-08)" "### Round 1 (PR3 of 3): APPROVE (mid tier, 2026-12-08)"; do
+        late_verdict "$line" ""
+        given "two landed PRs labelled (PR1) and (PR2), and the third reviewed as: $line"
+        dry
+        then_ "only the two count as landed, so it passes"
+        expect_rc 0
+        g reset -q --hard HEAD~1
+    done
+    for line in "### Round 1 (PR 2): APPROVE" "### Round 2 (PR 2): APPROVE" "### Round 2 (PR2): APPROVE" "### Round 2 (PR1 + PR3): APPROVE" \
+        "### Round 1 (PR4): APPROVE" "### Round 1 (PRO3): APPROVE" \
+        "### Round 1 (PR 3 of PR 2): APPROVE" "### Round 1 (PR3 of PR2): APPROVE" "### Round 1 (PR 3 of PR2): APPROVE" "### Round 1 (PR3 of PR 4): APPROVE" \
+        "### Round 1 (PR3 of PR4): APPROVE"; do
+        late_verdict "$line (mid tier, 2026-12-08)" ""
+        given "the third PR reviewed as: $line"
+        dry
+        then_ "it is refused, as with a space"
+        expect_refused 'earlier PR.s|already landed|lists no PR 4|names no PR of the plan'
+        g reset -q --hard HEAD~1
+    done
+
+    printf '\n%s\n#### Not checked\n- nothing\n' "### Round 2 (PR 3): CHANGES (mid tier, 2026-12-08)" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review"
+    late_verdict "### Round 1 (PR3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a CHANGES in round 2 (PR 3), then an APPROVE written as round 1 (PR3)"
+    dry
+    then_ "the APPROVE is not the newest round of its label"
+    expect_refused 'is not its newest round'
+}
+
 security_given_a_chain_branch_cut_before_its_plan_merged_when_it_is_judged_then_it_must_merge_main() {
     new_world cut_early
     start_branch
@@ -1458,6 +1498,7 @@ scenarios=(
     security_given_a_second_pr_that_landed_with_no_label_when_more_code_comes_under_its_name_then_it_is_refused
     given_a_first_pr_that_landed_with_two_unlabelled_rounds_when_the_next_pr_is_judged_then_it_passes
     security_given_a_list_of_prs_changed_after_the_new_plan_review_when_it_is_judged_then_it_is_refused
+    security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same_label
     security_given_a_merge_commit_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")

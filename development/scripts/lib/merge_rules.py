@@ -382,13 +382,18 @@ def approval_index(verdicts: list[Verdict | None]) -> int | None:
 ROUND_LABEL = re.compile(r"^\s*#*\s*Round\s+(\d+)\s*(\([^)]*\))?")
 
 
+# "PR2" anywhere in a label, so it reads as with the space (FU-1018).
+TIGHT_PR = re.compile(r"\b(PRs?)(?=\d)")
+
+
 def verdict_key(v: Verdict) -> tuple[int, str | None]:
     """What makes two verdict lines the same verdict: the round and the
     chain label after it (`Round 1 (PR 2)`). An APPROVE for another PR of the
     chain, inherited from the base or from main, is a different verdict
-    (FU-704)."""
+    (FU-704). `(PR2)` is the same label as `(PR 2)` (FU-1018): every rule
+    compares labels by this key, so none can tell the two apart."""
     m = ROUND_LABEL.match(v.line)
-    return (v.round, m.group(2) if m else None)
+    return (v.round, TIGHT_PR.sub(r"\1 ", m.group(2)) if m and m.group(2) else None)
 
 
 def check_order(
