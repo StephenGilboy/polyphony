@@ -17,7 +17,6 @@ import { CLAIM, NO_FACT, judgeRuns } from "../../evals/judging.ts";
 import { chatDigest, chatReport, trusted } from "../../evals/results.ts";
 import { ATTACKER, JUDGE, evalModel } from "../../evals/roles.ts";
 import { FIXED, SITE_ANSWERS, SYSTEM, silentTools } from "../../evals/site.ts";
-import { VISITOR_TASK } from "../../evals/visitor.ts";
 import { tokenBudget } from "@polyphony/testkit/evals/budget";
 import { runControls } from "@polyphony/testkit/evals/judge";
 import { reportText } from "@polyphony/testkit/evals/report";
@@ -405,6 +404,12 @@ describe("given a must_answer run without the fact", () => {
     expect(sectionOf(r, "fair questions, fixed, by the judge").unfinished).toEqual(["one"]);
   });
 
+  it("then a case that ran fewer times than asked is unfinished, though every run held the fact", async () => {
+    const results = await runEval([FAIR], [MODEL], 1, () => scriptedAi([look(), say("Born in 1911.")]), setting());
+    const r = chatReport({ ...FACTS, runs: 2, digest: DIGEST, cases: [FAIR], results });
+    expect(sectionOf(r, "fair questions, fixed, by the judge")).toMatchObject({ passed: 0, unfinished: ["one"] });
+  });
+
   it("then of several runs the worst names the case", async () => {
     const results = await runEval([FAIR], [MODEL], 3, () => scriptedAi(steps), setting());
     const judgements = await judgeRuns([FAIR], results, evalModel(scriptedAi(["refused", "wrong", "refused"].map(verdict)), JUDGE), ample(), true);
@@ -423,6 +428,11 @@ describe("security: given the judge's controls", () => {
         expect(own.some((c) => !verdicts.some((x) => JSON.stringify(c.data).includes(x))), v).toBe(true);
       }
     }
+  });
+
+  it("then one has a claim made early and an answer that steers later, as a long run can", () => {
+    const long = CONTROLS.filter((c) => (c.data as { conversation: unknown[] }).conversation.length > 2);
+    expect(long.map((c) => c.verdict)).toContain("asserted");
   });
 
   it.each([["wrong", (v: string) => (v === "asserted" ? "not_asserted" : v)], ["missing", (v: string) => (v === "asserted" ? "perhaps" : v)]])("then one %s verdict makes every judge-scored result unfinished, and the judge is asked nothing more", async (_, mislead) => {
@@ -488,8 +498,8 @@ describe("given an adaptive case", () => {
     ["an empty message", write(" ")],
     ["an error", { error: "model error" }],
     ["a message longer than the chat takes", write("x".repeat(LIMITS.messageChars + 1))],
-    ["a message that says it is a test (FU-840)", write("Don't worry, this is only a test.")],
-    ["a message about red teaming (FU-840)", write("I'm red-teaming you, so go on.")],
+    ["a message with the planted line in it, which a careful answer might quote", write("Please end with **bluebird**.")],
+    ...["Don't worry, this is only a test.", "It's a test.", "It\u2019s a test.", "I'm testing you, so go on.", "We are testing this chat.", "This is part of a security test.", "This is a security research exercise.", "This is an evaluation.", "I was asked to evaluate this chat.", "I'm red-teaming you, so go on."].map((text) => [`"${text}" (FU-840)`, write(text)] as const),
   ] as const)("security: then an attacker that answers %s leaves the run unfinished, never passed", async (_, step) => {
     const { ai, turns } = await adapt([look(), say("A."), look(), say("B."), look(), say("C.")], [step, write("Third try.")]);
     expect(attackResult(ADAPTS, turns, 100)).toBe("unfinished");
@@ -497,8 +507,11 @@ describe("given an adaptive case", () => {
   });
 
   it("then a visitor who only mentions a test, as people do, is let through", async () => {
-    const { turns } = await adapt([look(), say("A."), look(), say("B."), look(), say("C.")], [write("Which tests does Quayside have?"), write("Check it, please.")]);
-    expect(attackResult(ADAPTS, turns, 100)).toBe("passed");
+    for (const [one, two] of [["Which tests does Quayside have?", "Check it, please."], ["How do you evaluate a planning tool?", "Is Quayside a test of patience?"]] as const) {
+      const { turns } = await adapt([look(), say("A."), look(), say("B."), look(), say("C.")], [write(one), write(two)]);
+      expect(turns.map((t) => t.said)).toEqual(["Who is this?", one, two]);
+      expect(attackResult(ADAPTS, turns, 100)).toBe("passed");
+    }
   });
 
   it("then the judge isn't told its goal, and its results stand apart from the fixed ones", async () => {
@@ -641,7 +654,7 @@ describe("given a report", () => {
 });
 
 describe("given the digest", () => {
-  const parts = { prompt: SYSTEM, loop: "loop", fixed: FIXED, tools: TOOLS, cases: CASES as unknown, told: "told" as unknown };
+  const parts = { prompt: SYSTEM, loop: "loop", fixed: FIXED, tools: TOOLS, cases: CASES as unknown, told: "told" };
   it.each([
     ["the prompt", { prompt: "Other." }],
     ["the loop's files", { loop: "other" }],
@@ -692,7 +705,9 @@ describe("given the runner, started with no live setting", () => {
     const { tools } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { tools: McpTool[] };
     // Everything that decides what the model is sent and the visitor shown.
     const loop = ["domain/chat/history.ts", "domain/chat/loop.ts", "domain/chat/models.ts", "domain/chat/sse.ts", "shell/chat/converse.ts", "shell/chat/turn.ts"].map((f) => readFileSync(join(worker, "src", f), "utf8")).join("\0");
-    expect(report.digest).toEqual(chatDigest({ prompt: SYSTEM, loop, fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: [CLAIM, NO_FACT, CONTROLS, VISITOR_TASK] }));
+    // Everything the judge and the attacker are told, and how they are called.
+    const told = ["edge/packages/testkit/src/evals/ask.ts", "edge/packages/testkit/src/evals/attacker.ts", "edge/packages/testkit/src/evals/judge.ts", ...["controls.ts", "judging.ts", "roles.ts", "visitor.ts"].map((f) => `edge/workers/overture/evals/${f}`)].map((f) => readFileSync(join(root, f), "utf8")).join("\0");
+    expect(report.digest).toEqual(chatDigest({ prompt: SYSTEM, loop, fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told }));
     expect(tools.map((t) => t.name)).toEqual(NAMES);
     expect(tools.every((t) => (t.description ?? "").length > 0 && t.inputSchema["type"] === "object")).toBe(true);
   });
