@@ -8,8 +8,8 @@
 // NFC text, and its output bound only when `max_completion_tokens` bounds
 // every token the model generates. Each callable entry records where that
 // was confirmed (read 2026-12-18); a model that can't be confirmed is not
-// callable. Thinking is turned off through the chat template, so a turn
-// spends no reasoning tokens at all.
+// callable. Thinking is turned off, through the chat template or the
+// model's own setting, so a turn spends no reasoning tokens at all.
 
 export interface CallableModel {
   readonly callable: true;
@@ -18,8 +18,8 @@ export interface CallableModel {
   /** The model's code word: its cap's key in CHAT and its part of a log reason. */
   readonly code: string;
   readonly label: string;
-  /** Sent with every call to this model (PR 4). */
-  readonly options: { readonly chat_template_kwargs: { readonly enable_thinking: false } };
+  /** Sent with every call to this model (PR 4): how its thinking is turned off. */
+  readonly options: { readonly chat_template_kwargs: { readonly enable_thinking: false } } | { readonly reasoning_effort: "none" };
   /** Where the tokenizer and the output bound were confirmed. */
   readonly confirmed: { readonly tokenizer: string; readonly output: string };
 }

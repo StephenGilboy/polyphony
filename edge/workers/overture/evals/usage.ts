@@ -2,22 +2,20 @@
 // budget is the only spending limit of a live run, so a report is believed
 // only when it is whole and its figures agree. Otherwise the cost is unknown:
 // the call's whole bound stays held, and a turn's cost can't be judged.
+import { usageOf } from "../src/domain/chat/loop.ts";
 
 type Figures = readonly [prompt: unknown, completion: unknown, total: unknown];
 
+const usageIn = (raw: unknown): unknown => (raw !== null && typeof raw === "object" ? (raw as { readonly usage?: unknown }).usage : undefined);
+
 function figuresOf(raw: unknown): Figures {
-  const usage = raw !== null && typeof raw === "object" ? (raw as { readonly usage?: unknown }).usage : undefined;
+  const usage = usageIn(raw);
   const u = (usage !== null && typeof usage === "object" ? usage : {}) as Record<string, unknown>;
   return [u["prompt_tokens"], u["completion_tokens"], u["total_tokens"]];
 }
 
-const isUsed = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
-
-/** The tokens `raw` reports: its total, when both parts are there and add up to it, each above 0. Anything else is null, not reported. */
-export function reportedTokens(raw: unknown): number | null {
-  const [prompt, completion, total] = figuresOf(raw);
-  return isUsed(prompt) && isUsed(completion) && isUsed(total) && total === prompt + completion ? total : null;
-}
+/** The tokens `raw` reports, by the chat's own rule, or null when they can't be believed. */
+export const reportedTokens = (raw: unknown): number | null => usageOf(usageIn(raw));
 
 /**
  * What the budget settles a call to. A report that isn't believed settles
