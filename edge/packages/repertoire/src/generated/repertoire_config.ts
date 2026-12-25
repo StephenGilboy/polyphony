@@ -2,7 +2,7 @@
 
 export type Line200 = string;
 /**
- * A host on the Evidence allowlist: a lowercase DNS name with at least
+ * The host of a starting Evidence site: a lowercase DNS name with at least
  * one dot, labels of letters, digits and `-`.
  */
 export type Host = string;

@@ -172,9 +172,9 @@
           "const": "invalid_link"
         },
         {
-          "description": "An Evidence link to a host off the allowlist.",
+          "description": "An Evidence link to a new site whose name isn't in a new one's shape:\ntoo long for its box, an `xn--` label, or an ending kept for special\nuse or common on private networks (D-451).",
           "type": "string",
-          "const": "host_not_allowed"
+          "const": "site_shape"
         },
         {
           "description": "An Evidence item with both or neither of `link` and `described`.",

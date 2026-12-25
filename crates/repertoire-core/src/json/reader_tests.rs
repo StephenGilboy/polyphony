@@ -337,7 +337,7 @@ fn each_rule_shows_the_same_name_it_serialises_to() {
         Rule::InvalidAudience,
         Rule::InvalidDate,
         Rule::InvalidLink,
-        Rule::HostNotAllowed,
+        Rule::SiteShape,
         Rule::OneOf,
         Rule::HashMismatch,
         Rule::SecurityUnconfirmed,

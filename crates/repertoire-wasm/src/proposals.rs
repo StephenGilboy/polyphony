@@ -8,10 +8,10 @@
 //! (REP-0002 plan, PR 3b and 3c).
 
 use repertoire_core::{
-    Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef, Record, Site,
-    SourceLabel, StoredProposal, Theme, Title, check_proposal, deployable, known_labels,
-    known_sites, known_themes, new_label, new_label_fits, new_sites, new_themes,
-    read_stored_proposal, security_change, split_closest,
+    ApprovedText, Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef,
+    Record, RepertoireConfig, Site, SourceLabel, StoredProposal, Theme, Title, check_proposal,
+    deployable, known_labels, known_sites, known_themes, new_label, new_label_fits, new_sites,
+    new_sites_fit, new_themes, read_stored_proposal, security_change, split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -22,7 +22,7 @@ use crate::caps::{MAX_BESIDE, fit};
 use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::reading::{records, records_as};
-use crate::wire::{context, environment, in_use, used_labels};
+use crate::wire::{InUse, context, environment, in_use};
 
 /// A new Proposal: the exact bytes to store, its reference and whether it
 /// touches a security control today.
@@ -141,12 +141,27 @@ pub(crate) fn stored_proposal(
     Ok(stored)
 }
 
-/// A label's refusal: at its place in the Proposal, or with the known
-/// spelling.
-fn label_refusal(refusal: LabelRefusal) -> BindingError {
-    match refusal {
-        LabelRefusal::Shape(problem) => BindingError::refused("proposal", vec![problem]),
-        LabelRefusal::SameAs(known) => BindingError::UseKnownLabel { known },
+/// Whether the Source label and the Evidence sites of `text` that nothing
+/// published uses are in a new one's shape: every one that isn't, by its place
+/// in the Proposal, or the known spelling of the label.
+fn new_words_fit(
+    config: &RepertoireConfig,
+    text: &ApprovedText,
+    used: &InUse,
+) -> Result<(), BindingError> {
+    let mut problems = Vec::new();
+    match new_label_fits(config, &text.source_label, &used.labels) {
+        Err(LabelRefusal::SameAs(known)) => return Err(BindingError::UseKnownLabel { known }),
+        Err(LabelRefusal::Shape(problem)) => problems.push(problem),
+        Ok(()) => {}
+    }
+    if let Err(sites) = new_sites_fit(config, &text.evidence, &used.sites) {
+        problems.extend(sites);
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(BindingError::refused("proposal", problems))
     }
 }
 
@@ -154,7 +169,7 @@ pub(crate) fn propose(
     config: &str,
     proposal: &str,
     stored_records: &str,
-    in_use: &str,
+    used: &str,
     context_text: &str,
 ) -> Result<Proposed, BindingError> {
     fit(
@@ -163,7 +178,7 @@ pub(crate) fn propose(
             ("config", config),
             ("proposal", proposal),
             ("records", stored_records),
-            ("labels", in_use),
+            ("used", used),
             ("context", context_text),
         ],
     )?;
@@ -173,8 +188,8 @@ pub(crate) fn propose(
     let proposal = check_proposal(proposal.as_bytes(), &config, &nets)
         .map_err(|problems| BindingError::refused("proposal", problems))?;
     deployable(&proposal, ctx.environment).map_err(|rule| BindingError::rule("proposal", rule))?;
-    let in_use = used_labels(in_use, "labels")?;
-    new_label_fits(&config, &proposal.text().source_label, &in_use).map_err(label_refusal)?;
+    let used = in_use(used, "used")?;
+    new_words_fit(&config, proposal.text(), &used)?;
     let records = records(stored_records, ctx.environment)?;
     let refs: Vec<&Record> = records.iter().collect();
     let flag = security_change(proposal.text(), &config, &refs);

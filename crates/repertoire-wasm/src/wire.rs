@@ -346,12 +346,6 @@ pub(crate) fn labels(text: &str) -> Result<Labels, BindingError> {
     })
 }
 
-/// A JSON array of the Source labels in use, read and checked.
-pub(crate) fn used_labels(text: &str, argument: &str) -> Result<Vec<SourceLabel>, BindingError> {
-    let list: Vec<String> = serde_json::from_str(text).map_err(|_| invalid_wire(argument))?;
-    stored_labels(&list, argument)
-}
-
 /// A [`ConfirmedWire`] read and checked.
 pub(crate) struct Confirmed {
     pub(crate) hash: Sha256Digest,

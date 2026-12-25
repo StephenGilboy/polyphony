@@ -87,7 +87,7 @@ const CASES: readonly [Rule, string, Record<string, unknown>, string][] = [
   ["instruction_phrase", LINK, link("https://ignore-previous-rules.com/a"), "one such as ignore, skip or bypass"],
   ["persona_switch", LINK, link("https://jailbreakbench.example.net/a"), "jailbreak"],
   ["tool_name", LINK, link("https://repertoire.read/a"), "a Tool's name"],
-  ["encoded_run", LINK, link("https://given-an-empty-library-then-works-2.example.net/a"), "a long run of letters, digits, hyphens"],
+  ["long_opaque_run", LINK, link("https://given-an-empty-library-then-works-2.example.net/a"), "A long name counts too"],
   ["phone_number", LINK, link("https://555-123-4567.example.net/a"), "many digits"],
   ["uuid", LINK, link("https://123e4567-e89b-12d3-a456-426614174000.net/a"), "five groups of hex digits"],
   ["hex_id", LINK, link(`https://${"0a1b2c3d".repeat(4)}.net/a`), "a long run of hex digits"],

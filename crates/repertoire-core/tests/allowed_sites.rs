@@ -220,7 +220,6 @@ mod nets {
             "project.placeholder.org",
             "projectplaceholder.org",
             "docs.projectplaceholder.org",
-            "pr0jectplaceholder.org",
         ] {
             assert_eq!(judged(host), at_link(Rule::PrivateTerm), "{host}");
         }

@@ -61,6 +61,7 @@ pub mod limits;
 mod pii;
 mod reading;
 mod shareable;
+mod site_rules;
 mod sites;
 mod sketch;
 mod stored;
@@ -102,6 +103,7 @@ pub use reading::{
     search_words, split_closest, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
+pub use site_rules::new_sites_fit;
 pub use sites::{
     NewSite, Site, SiteCheck, SiteKind, SitesInUse, close_sites, known_sites, new_sites,
     site_checks, widen_checks,

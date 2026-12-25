@@ -134,7 +134,7 @@ export interface RepertoireError {
     | "invalid_audience"
     | "invalid_date"
     | "invalid_link"
-    | "host_not_allowed"
+    | "site_shape"
     | "one_of"
     | "hash_mismatch"
     | "security_unconfirmed"
