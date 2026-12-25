@@ -21,7 +21,7 @@ const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
 const POLICY = { open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 };
 const POLICY_TEXT = JSON.stringify(POLICY);
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: { d1: {}, kv: {} }, access: ACCESS, grantLimit: JSON.stringify({ limit: 41, period: 10 }), serverName: "fixture-server", healthPolicy: POLICY_TEXT, ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: { d1: {}, kv: {} }, access: ACCESS, grantLimit: JSON.stringify({ limit: 41, period: 10 }), pageLimit: JSON.stringify({ limit: 47, period: 60 }), serverName: "fixture-server", healthPolicy: POLICY_TEXT, ...over });
 const levels = (c) => [["local", c], ["staging", c.env.staging], ["production", c.env.production]];
 
 function cadence() {

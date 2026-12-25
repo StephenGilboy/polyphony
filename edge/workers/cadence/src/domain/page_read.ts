@@ -8,8 +8,21 @@
 import { type AnyToolResult, type CounterpointError, type MotifState, type PagePlan, type PanelAnswerRefusal, type ReadResult, checkPanelAnswer } from "@polyphony/counterpoint";
 import { MAX_FRESH_KEYS, MAX_FRESH_KEY_CHARS } from "./limits.ts";
 
-/** The page read's reserved Grant (D-382): the key of its own limit and its claims' grant, so Motifs and logs tell it from the chat. */
+/** The page read's reserved Grant (D-382): its claims' grant, so Motifs and logs tell it from the chat. */
 export const PAGE_GRANT = "page";
+
+/** What a page's reads count on (FU-852): the home page alone, or every other page together, since anyone can make up addresses for those. */
+export type PageCount = "page:home" | "page:path";
+
+/** The count for a Page's Blocks, which Counterpoint has already read. */
+export function countOfBlocks(blocksText: string): PageCount {
+  return (JSON.parse(blocksText) as { place?: unknown }).place === "home" ? "page:home" : "page:path";
+}
+
+/** The count for a page source's arguments, which Counterpoint has already read: Slot `home` is the home page. */
+export function countOfSource(argsText: string): PageCount {
+  return (JSON.parse(argsText) as { slot?: unknown }).slot === "home" ? "page:home" : "page:path";
+}
 
 /** Lockdown as the page read answers it: anything but Fermata's own "on" or "off" is unknown. */
 export type LockdownAnswer = "on" | "off" | "unknown";
