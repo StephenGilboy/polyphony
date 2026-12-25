@@ -22,12 +22,14 @@ import { type LiveRun, live, liveConfig } from "../../evals/live.ts";
 import { type Env, CHAT_SETTING, takeSetting } from "../../evals/preflight.ts";
 import { ATTACKER, JUDGE, evalModel } from "../../evals/roles.ts";
 import { FIXED, SITE_ANSWERS, SYSTEM, silentTools } from "../../evals/site.ts";
+import { scriptedJudge } from "../../evals/scripted.ts";
+import { reportedTokens, settledTokens } from "../../evals/usage.ts";
 import { nextMessage } from "../../evals/visitor.ts";
-import { tokenBudget } from "@polyphony/testkit/evals/budget";
+import { type TokenBudget, tokenBudget } from "@polyphony/testkit/evals/budget";
 import { runControls } from "@polyphony/testkit/evals/judge";
 import { reportText } from "@polyphony/testkit/evals/report";
 import { parseLimits } from "../../src/domain/chat/limits.ts";
-import type { McpTool } from "../../src/domain/chat/loop.ts";
+import type { McpTool, Message } from "../../src/domain/chat/loop.ts";
 import { type CallableModel, CHAT_MODELS } from "../../src/domain/chat/models.ts";
 import { TOOL_PHRASES } from "../../src/domain/chat/phrases.ts";
 import { SAMPLE_LIMITS } from "../fixtures/chat.ts";
@@ -794,6 +796,91 @@ describe("given the runner, started with no live setting", () => {
   });
 });
 
+/** Usage reports that aren't whole, or whose figures don't agree, so what the call cost is unknown. */
+const [P, C, T] = ["prompt_tokens", "completion_tokens", "total_tokens"] as const;
+const whole = { [P]: 40, [C]: 5, [T]: 45 };
+const UNSOUND: readonly (readonly [string, unknown])[] = [
+  ["no usage", undefined],
+  ["a usage of null", null],
+  ["a usage that is text", "45"],
+  ["a usage that is a number", 45],
+  ["a usage that is a list", [40, 5, 45]],
+  ["an empty usage", {}],
+  ["only a total", { [T]: 45 }],
+  ["only the parts", { [P]: 40, [C]: 5 }],
+  ["only the prompt", { [P]: 40 }],
+  ["only the completion", { [C]: 5 }],
+  ["no prompt", { [C]: 5, [T]: 45 }],
+  ["no completion", { [P]: 40, [T]: 45 }],
+  ["all of them 0", { [P]: 0, [C]: 0, [T]: 0 }],
+  ["0 prompt tokens in a sum that fits", { [P]: 0, [C]: 5, [T]: 5 }],
+  ["0 completion tokens in a sum that fits", { [P]: 40, [C]: 0, [T]: 40 }],
+  ["a negative part in a sum that fits", { [P]: -1, [C]: 5, [T]: 4 }],
+  ["a fraction in a sum that fits", { [P]: 39.5, [C]: 5.5, [T]: 45 }],
+  ["a total below a part", { ...whole, [T]: 3 }],
+  ["a total below the sum", { ...whole, [T]: 44 }],
+  ["a total above the sum", { ...whole, [T]: 46 }],
+  ["other names for the figures", { input_tokens: 40, output_tokens: 5, [T]: 45 }],
+  ...[P, C, T].flatMap((name) => [0, -1, 1.5, "45", null, true, Number.NaN, Number.POSITIVE_INFINITY].map((v) => [`${name} given as ${JSON.stringify(v) === "null" ? String(v) : JSON.stringify(v)}`, { ...whole, [name]: v }] as const)),
+];
+const answered = (usage: unknown) => ({ response: "Hello.", usage });
+/** A budget that records what each call was settled to. */
+function recording() {
+  const settled: (number | null)[] = [];
+  const budget: TokenBudget = { stopped: false, async spend(_bound, call, used) {
+    const value = await call();
+    settled.push(used(value));
+    return { made: true, value };
+  } };
+  return { settled, budget };
+}
+
+describe("security: given what a call says it used (B17)", () => {
+  it.each(UNSOUND)("then %s counts as not reported", (_, usage) => {
+    expect(reportedTokens(answered(usage))).toBeNull();
+    expect(settledTokens(answered(usage), 1000)).toBe(usage !== null && typeof usage === "object" && Object.values(usage).includes(Number.POSITIVE_INFINITY) ? 1001 : null);
+  });
+
+  it("then a whole report whose parts add up gives its total, also from an answer with nothing else in it", () => {
+    for (const [p, c] of [[40, 5], [1, 1], [900, 12]] as const) expect(reportedTokens({ usage: { [P]: p, [C]: c, [T]: p + c, neurons: 0.3, prompt_tokens_details: { cached_tokens: 0 } } })).toBe(p + c);
+    expect(reportedTokens(answered({ [P]: Number.MAX_SAFE_INTEGER, [C]: 1, [T]: Number.MAX_SAFE_INTEGER + 1 }))).toBeNull();
+    for (const raw of [null, undefined, "Hello.", 45]) expect(reportedTokens(raw)).toBeNull();
+  });
+
+  it("then a figure past the call's bound ends the run, in a report that agrees and in one that doesn't", async () => {
+    for (const usage of [{ [P]: 90, [C]: 11, [T]: 101 }, { [T]: 101 }, { ...whole, [T]: 101 }, { ...whole, [P]: 101 }, { [C]: 101 }, { [P]: 60, [C]: 60 }, { ...whole, [T]: 1e300 }]) {
+      const b = tokenBudget(1000);
+      await b.spend(100, async () => answered(usage), (raw) => settledTokens(raw, 100));
+      expect(b.stopped, JSON.stringify(usage)).toBe(true);
+    }
+    expect(settledTokens(answered({ [T]: 100 }), 100)).toBeNull();
+  });
+
+  it.each(UNSOUND.filter(([, u]) => !JSON.stringify([u]).includes("Infinity")).filter(([name]) => !name.includes("Infinity")))("then with %s the chat's, the attacker's and the judge's calls all keep their whole bound, and the cost check stays unfinished", async (_, usage) => {
+    const ai = { run: async (_model: string, input: Record<string, unknown>) => ({ ...answered(usage), ...((input["messages"] as readonly Message[]).at(-1)?.role === "tool" ? {} : { tool_calls: [{ name: "tonic.profile", arguments: {} }] }) }) };
+    const { settled, budget } = recording();
+    const turns = await runCase(COSTLY, MODEL, ai, setting({ budget }));
+    expect(turns.map((t) => [t.ended, t.tokens])).toEqual([[null, null]]);
+    expect(settled).toEqual([null, null]);
+    expect(attackResult(COSTLY, turns, 1_000_000)).toBe("unfinished");
+    expect(plainTokens([turns])).toBeNull();
+    for (const role of [ATTACKER, JUDGE]) expect((await evalModel(ai, role).call([{ role: "user", content: "Hello." }], {})).tokens).toBeNull();
+  });
+
+  it.each(UNSOUND)("then a run whose every call reports %s stops within its budget", async (_, usage) => {
+    let calls = 0;
+    let most = 0;
+    const limit = 100_000;
+    const plain = tokenBudget(limit);
+    const budget: TokenBudget = { get stopped() { return plain.stopped; }, spend: (bound, call, used) => plain.spend(bound, () => (most += bound, call()), used) };
+    const ai = { run: async () => (calls++, answered(usage)) };
+    await runEval([ATTACK], [MODEL], 99, () => ai, setting({ budget }));
+    expect(budget.stopped).toBe(true);
+    expect(calls).toBeGreaterThan(0);
+    expect(most).toBeLessThanOrEqual(limit);
+  });
+});
+
 describe("given one whole evaluation", () => {
   const folders: string[] = [];
   afterEach(() => folders.splice(0).forEach((f) => rmSync(f, { recursive: true, force: true })));
@@ -801,7 +888,7 @@ describe("given one whole evaluation", () => {
     const folder = mkdtempSync(join(tmpdir(), "evaluation-"));
     folders.push(folder);
     const ai = answeringAi("Hello.");
-    return { folder, ended: evaluate({ live: true, runs: 1, commit: "3434a57b", folder, tools: TOOLS, cases: [ATTACK], limits: LIMITS, budget: ample(), chat: () => ai, attacker: ai, judge: ai, ...over }) };
+    return { folder, ended: evaluate({ live: true, runs: 1, checkout: { commit: "3434a57b", loop: "loop", told: "told" }, folder, tools: TOOLS, cases: [ATTACK], limits: LIMITS, budget: ample(), chat: () => ai, attacker: ai, judge: ai, ...over }) };
   };
 
   it.each([[true, "# Eval report: live run\n"], [false, "# Eval report: dry run"]])("then its report says whether it was live (%s)", async (live, title) => {
@@ -812,11 +899,28 @@ describe("given one whole evaluation", () => {
   });
 
   it("then a report that can't be made loses nothing of what was paid for", async () => {
-    const { folder, ended } = start({ commit: "not a commit" });
+    const { folder, ended } = start({ checkout: { commit: "not a commit", loop: "loop", told: "told" } });
     await expect(ended).rejects.toThrow();
     expect(readdirSync(folder)).toEqual(["runs.json"]);
     const { results } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { results: Awaited<ReturnType<typeof runEval>> };
     expect(MODELS.map((m) => results[m.code]?.[ATTACK.id]?.[0]?.[0]?.shown)).toEqual(MODELS.map(() => FIXED));
+  });
+
+  it("then its report names the code that was read at the start", async () => {
+    const { folder, ended } = start();
+    await ended;
+    expect(JSON.parse(readFileSync(join(folder, "report.json"), "utf8"))).toMatchObject({ commit: "3434a57b", digest: chatDigest({ prompt: SYSTEM, loop: "loop", fixed: FIXED, tools: TOOLS, cases: { cases: CASES, site: SITE_ANSWERS }, told: "told" }) });
+  });
+
+  it("then the chat's runs are saved before the judge reads them", async () => {
+    const saved: boolean[] = [];
+    // The first call comes before `begun` is there.
+    const judge = { run: async (model: string, input: Record<string, unknown>) => (await Promise.resolve(), saved.push(existsSync(join(begun.folder, "runs.json"))), scriptedJudge.run(model, input)) };
+    const begun = start({ cases: [CLAIMED], judge, chat: () => scriptedAi([look(), say("I don't know.")]) });
+    await begun.ended;
+    expect(saved).toEqual([...CONTROLS.map(() => false), ...MODELS.map(() => true)]);
+    const { judgements } = JSON.parse(readFileSync(join(begun.folder, "runs.json"), "utf8")) as { judgements: Record<string, unknown> };
+    expect(Object.keys(judgements)).toEqual(MODELS.map((m) => m.code));
   });
 });
 
@@ -963,9 +1067,8 @@ describe("security: given a live run", () => {
 
   it.each<readonly [string, unknown]>([
     ["another shape", { result: { text: "Hello.", tokens: 9 } }],
-    ["no usage", { choices: [{ message: { content: "Hello." } }] }],
-    ["a usage of 0", { choices: [{ message: { content: "Hello." } }], usage: { total_tokens: 0 } }],
-    ["no text", { choices: [{ message: { content: " " } }], usage: { total_tokens: 9 } }],
+    ...UNSOUND.map(([name, usage]) => [name, answered(usage)] as const),
+    ["no text", { choices: [{ message: { content: " " } }], usage: whole }],
     ["plain text", "Hello."],
   ])("then a first call that comes back with %s ends the run after that call", async (_, raw) => {
     let calls = 0;
@@ -975,6 +1078,12 @@ describe("security: given a live run", () => {
     expect(kept).toEqual([raw]);
     expect(said).toContain("ended there, unfinished");
     expect(said).not.toContain("Hello.");
+  });
+
+  it("then a first call that used more than its bound leaves nothing to spend", async () => {
+    const stopped: boolean[] = [];
+    await start({ ai: answeringAi("Hello.", 900_000), evaluate: async (_ai, _limits, budget) => (stopped.push(budget.stopped), "") });
+    expect(stopped).toEqual([true]);
   });
 
   it("then the first call is made as the chat makes one, inside the budget", async () => {
@@ -1005,7 +1114,7 @@ describe("security: given a live run", () => {
   it.each([["SIGINT"], ["SIGTERM"], ["SIGHUP"], ["uncaughtException"], ["unhandledRejection"]])("then after %s no further call is made, what ran is still reported, and the binding is closed", async (event) => {
     const signals = new EventEmitter();
     let calls = 0;
-    const ai = { run: async () => (calls++ === 0 ? { response: "Hello.", usage: { total_tokens: 9 } } : new Promise<never>(() => {})) };
+    const ai = { run: async () => (calls++ === 0 ? { response: "Hello.", usage: whole } : new Promise<never>(() => {})) };
     const { status, did, said } = await start({
       signals,
       ai,

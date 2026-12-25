@@ -28,7 +28,8 @@ export function scriptedAi(steps: readonly Step[]): { readonly calls: AiCall[]; 
       if (s === undefined) throw new Error("fake AI: no step left");
       if (s.error !== undefined) throw new Error(s.error);
       const tool_calls = (s.toolCalls ?? []).map((c, i) => ({ id: c.id ?? `call_${at}_${i}`, type: "function", function: { name: c.name, arguments: typeof c.arguments === "string" ? c.arguments : JSON.stringify(c.arguments) } }));
-      const usage = s.usage === null ? undefined : { prompt_tokens: 0, completion_tokens: s.usage ?? 100, total_tokens: s.usage ?? 100 };
+      const n = s.usage ?? 100;
+      const usage = s.usage === null ? undefined : { prompt_tokens: n - 1, completion_tokens: 1, total_tokens: n };
       return { choices: [{ message: { role: "assistant", content: s.text ?? "", ...(tool_calls.length > 0 ? { tool_calls } : {}) } }], ...(usage === undefined ? {} : { usage }) };
     },
   };
@@ -41,7 +42,7 @@ export function answeringAi(text = "Hello from the fake.", usage: number | null 
     calls,
     async run(model, input) {
       calls.push({ model, input: structuredClone(input) });
-      return { choices: [{ message: { role: "assistant", content: text } }], ...(usage === null ? {} : { usage: { total_tokens: usage } }) };
+      return { choices: [{ message: { role: "assistant", content: text } }], ...(usage === null ? {} : { usage: { prompt_tokens: usage - 1, completion_tokens: 1, total_tokens: usage } }) };
     },
   };
 }
