@@ -261,6 +261,24 @@ mod security {
         assert!(bound.route(&tool("echo.say")).is_err());
     }
 
+    // A manifest judged before the floor (CTR-0011, D-409) can still be in
+    // the registry when a newer Cadence reads it.
+    #[test]
+    fn given_a_stored_manifest_from_below_the_floor_when_built_then_that_motif_alone_is_left_out() {
+        let current = CONTRACT_VERSION.to_string();
+        let old = text("echo", "say", "echo:read").replace(&current, "0.2.1");
+        let tonic = text("tonic", "ask", "tonic:read");
+        let pairs = [("echo", old.as_str()), ("tonic", tonic.as_str())];
+        let (bound, left_out) = BoundMotifs::from_snapshot(
+            &registry_with(&pairs),
+            &manifests(&pairs),
+            &ids(&["echo", "tonic"]),
+        );
+        assert_eq!(left_out, ids(&["echo"]));
+        assert!(bound.route(&tool("echo.say")).is_err());
+        assert!(bound.route(&tool("tonic.ask")).is_ok());
+    }
+
     #[test]
     fn given_stored_text_that_isnt_a_manifest_or_names_another_motif_when_built_then_it_is_left_out()
      {

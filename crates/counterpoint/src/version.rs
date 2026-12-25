@@ -33,8 +33,9 @@ pub struct ContractVersion {
 /// closed on is a patch. 0.2.1 (CTR-0010) added the `input_required` Tool
 /// result: an older Cadence answers it with the generic failure, and an
 /// older Motif never sends it. 0.2.2 (CTR-0011) says a Motif reads claims
-/// that name their call: Cadence signs them only for a Motif that declares
-/// it, since an older one refuses the field.
+/// that name their call. No other claims are signed any more, and an older
+/// Motif refuses that field, so [`NAMED_CALL_SINCE`] is a floor inside the
+/// class.
 pub const CONTRACT_VERSION: ContractVersion = ContractVersion {
     major: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MAJOR"))),
     minor: or_zero(parse_u16(env!("CARGO_PKG_VERSION_MINOR"))),
@@ -42,8 +43,8 @@ pub const CONTRACT_VERSION: ContractVersion = ContractVersion {
 };
 
 /// The first Contract version whose Motifs read claims that name their call
-/// (CTR-0011, D-409). Its own constant, not [`CONTRACT_VERSION`], so a later
-/// patch doesn't move it.
+/// (CTR-0011, D-409), and so the oldest Cadence binds. Its own constant, not
+/// [`CONTRACT_VERSION`], so a later patch doesn't move it.
 pub const NAMED_CALL_SINCE: ContractVersion = ContractVersion {
     major: 0,
     minor: 2,
@@ -104,6 +105,9 @@ impl ContractVersion {
     /// minor version still fails to parse (unknown fields are refused) before
     /// its version is compared, which fails closed.
     ///
+    /// The class alone doesn't decide whether Cadence binds a Motif: there is
+    /// a floor inside it too ([`NAMED_CALL_SINCE`], D-409).
+    ///
     /// ```
     /// use counterpoint::ContractVersion;
     ///
@@ -126,6 +130,16 @@ impl ContractVersion {
         } else {
             self.patch == other.patch
         }
+    }
+
+    /// Whether Cadence binds a Motif that declares this version: compatible
+    /// with [`CONTRACT_VERSION`], and not below [`NAMED_CALL_SINCE`]. The one
+    /// rule for every manifest: `BoundMotifs::accept_manifest` and
+    /// `judge_probe` share it, so a Motif never shows as Online whose Tools
+    /// can't be called, and so do `OwnTools::from_json` and the Tool and view
+    /// filters.
+    pub(crate) fn is_bindable(&self) -> bool {
+        self.is_compatible_with(&CONTRACT_VERSION) && *self >= NAMED_CALL_SINCE
     }
 
     fn parse(s: &str) -> Option<Self> {

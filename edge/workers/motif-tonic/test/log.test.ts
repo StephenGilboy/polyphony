@@ -5,7 +5,7 @@
 import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FRAME, PUBLISH_KEY } from "./fixtures/config.ts";
-import { KV, TOOLS, callLogged, docVariant, publish, putPointer, putVersion, reset, sampleDoc, signedClaims, tonicWith } from "./fixtures/world.ts";
+import { KV, TOOLS, callLogged, docVariant, publish, putPointer, putVersion, reset, sampleDoc, tonicClaims, tonicWith } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -22,7 +22,7 @@ describe("the Worker logs one JSON line per call", () => {
     const pointer = (await KV.get("profile/current", "text")) ?? "";
     const raws: string[] = [];
     for (const tool of TOOLS) {
-      const { line, raw, signed } = await callLogged(tonicWith(), tool, tool === "tonic.skills" ? { area: AREA } : tool === "tonic.search" ? { query: QUERY } : {}, await signedClaims({ request: REQUEST }));
+      const { line, raw, signed } = await callLogged(tonicWith(), tool, tool === "tonic.skills" ? { area: AREA } : tool === "tonic.search" ? { query: QUERY } : {}, tonicClaims({ request: REQUEST }));
       expect(Object.keys(line).sort()).toEqual([...FIELDS].sort());
       expect(line).toMatchObject({ motif: "tonic", tool, profile_version: version, outcome: "ok", reason: null, kid: null, request_id: REQUEST, grant_id: "grant-1" });
       expect(typeof line["subject"]).toBe("string");

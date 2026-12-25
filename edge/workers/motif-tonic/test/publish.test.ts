@@ -25,11 +25,11 @@ import {
   ownerDoc,
   sampleDoc,
   servedVersion,
-  signedClaims,
+  tonicClaims,
   tonicWith,
   versionOf,
 } from "./fixtures/world.ts";
-import { REFUSED } from "./helpers.ts";
+import { REFUSED, callAs } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -74,7 +74,7 @@ describe("given a draft and nothing published, when the Owner publishes the draf
     const version = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version, replaces: null });
     const { kv, writes } = recordingKv();
-    const again = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version, replaces: version }))));
+    const again = answer(await callAs(tonicWith({ PROFILE: kv }), ownerClaims(), "tonic.publish_profile", JSON.stringify({ version, replaces: version })));
     expect(again).toMatchObject({ done: true, action: "unchanged", version });
     expect(writes).toEqual([]);
   });
@@ -100,7 +100,7 @@ describe("tonic.rollback_profile and tonic.profile_versions", () => {
     await ownerCall(motif, "tonic.publish_profile", { version: current, replaces: null });
     const fixture = await putVersion(canonical(sampleDoc()));
     const { kv, writes } = recordingKv();
-    const r = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.rollback_profile", JSON.stringify({ version: fixture, replaces: current }))));
+    const r = answer(await callAs(tonicWith({ PROFILE: kv }), ownerClaims(), "tonic.rollback_profile", JSON.stringify({ version: fixture, replaces: current })));
     expect(r).toMatchObject({ done: false, refusal: "target-unverified" });
     expect(JSON.stringify(r)).toContain("synthetic-document");
     expect(writes).toEqual([]);
@@ -111,7 +111,7 @@ describe("tonic.rollback_profile and tonic.profile_versions", () => {
     await ownerCall(motif, "tonic.publish_profile", { version: current, replaces: null });
     const stranger = await putVersion(canonical(changedDoc()), { key: await freshKey("tonic-profile-57a2a6e1") });
     const { kv, writes } = recordingKv();
-    const r = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.rollback_profile", JSON.stringify({ version: stranger, replaces: current }))));
+    const r = answer(await callAs(tonicWith({ PROFILE: kv }), ownerClaims(), "tonic.rollback_profile", JSON.stringify({ version: stranger, replaces: current })));
     expect(r).toMatchObject({ done: false, refusal: "target-unverified" });
     expect(writes).toEqual([]);
     expect(servedVersion(await call(motif, "tonic.profile"))).toBe(current);
@@ -136,7 +136,7 @@ describe("security: given a publish whose expected current version is no longer 
     await ownerCall(motif, "tonic.publish_profile", { version: first, replaces: null });
     const next = await drafted(changedDoc());
     const { kv, writes } = recordingKv();
-    const r = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version: next, replaces: null }))));
+    const r = answer(await callAs(tonicWith({ PROFILE: kv }), ownerClaims(), "tonic.publish_profile", JSON.stringify({ version: next, replaces: null })));
     expect(r).toMatchObject({ done: false, refusal: "current-moved" });
     expect(writes).toEqual([]);
   });
@@ -188,7 +188,7 @@ describe("security: given a Public Grant", () => {
       ["tonic.rollback_profile", { version, replaces: null }],
       ["tonic.withdraw_version", { version }],
     ] as const) {
-      expect(JSON.parse(await t.call(await signedClaims(), tool, JSON.stringify(args))), tool).toMatchObject({ kind: "err", code: "not_found" });
+      expect(await callAs(t, tonicClaims(), tool, JSON.stringify(args)), tool).toMatchObject({ kind: "err", code: "not_found" });
     }
     expect(writes).toEqual([]);
   });
@@ -202,9 +202,9 @@ describe("given a signing key whose kid doesn't name its own public half in Toni
     const { kv, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv, TONIC_SIGNING_KEY: badKey });
     const version = await versionOf(canonical(ownerDoc()));
-    expect(JSON.parse(await t.call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version, replaces: current })))).toEqual(REFUSED);
+    expect(await callAs(t, ownerClaims(), "tonic.publish_profile", JSON.stringify({ version, replaces: current }))).toEqual(REFUSED);
     expect(writes).toEqual([]);
-    expect(servedVersion(JSON.parse(await t.call(await signedClaims(), "tonic.profile", "{}")))).toBe(current);
+    expect(servedVersion(await callAs(t, tonicClaims(), "tonic.profile", "{}"))).toBe(current);
   });
 });
 
@@ -276,7 +276,7 @@ describe("security: given the pointer moves between Tonic's first read and its w
       delete: (key: string) => KV.delete(key),
       list: (o?: { prefix?: string; cursor?: string }) => KV.list(o),
     };
-    const r = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version: next, replaces: first }))));
+    const r = answer(await callAs(tonicWith({ PROFILE: kv }), ownerClaims(), "tonic.publish_profile", JSON.stringify({ version: next, replaces: first })));
     expect(r).toMatchObject({ done: false, refusal: "current-moved" });
     expect(reads).toBeGreaterThanOrEqual(2);
     expect(pointerWrites).toEqual([]);

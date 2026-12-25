@@ -21,6 +21,7 @@ import {
   putPost,
   reset,
   signIndex,
+  signedClaims,
 } from "./fixtures/world.ts";
 
 beforeEach(reset);
@@ -118,7 +119,8 @@ describe("acceptance: given a signed index and two Posts, when fugue.read is cal
 describe("acceptance: a slug never published, unpublished, with its version missing, or with no index at all", () => {
   it("gives the same answer bytes in every case", async () => {
     const answers: string[] = [];
-    answers.push(await motif.call(await (await import("./fixtures/world.ts")).signedClaims(), "fugue.read", JSON.stringify({ slug: "first-post" })));
+    const args = JSON.stringify({ slug: "first-post" });
+    answers.push(await motif.call(await signedClaims("fugue.read", args), "fugue.read", args));
     const unpublished = [{ slug: "gone-post", revision: 1, feed_revision: 1, feed_at: "2027-01-02T09:30:00Z" }];
     await publish(2, [{ text: SECOND, slug: "second-post", revision: 1 }], unpublished);
     const missingVersion = await listed(FIRST, "first-post", 1);

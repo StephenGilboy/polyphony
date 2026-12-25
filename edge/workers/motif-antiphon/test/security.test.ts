@@ -3,8 +3,8 @@
 // SQL metacharacters, prompt-injection text, limits, Blocked senders,
 // failures) arrive with PRs 3 and 4.
 import { beforeEach, describe, expect, it } from "vitest";
-import { REFUSED } from "./helpers.ts";
-import { call, reset, written } from "./fixtures/world.ts";
+import { REFUSED, received, send, sign } from "./helpers.ts";
+import { antiphonClaims, call, motif, reset, written } from "./fixtures/world.ts";
 
 beforeEach(() => reset());
 
@@ -19,9 +19,12 @@ describe("Scope and Tools", () => {
   });
 
   it("given a Tool name not in the manifest, refuses it", async () => {
-    for (const tool of ["antiphon.reply", "antiphon.export", "antiphon."]) {
+    for (const tool of ["antiphon.reply", "antiphon.export"]) {
       expect(await call(tool, {})).toEqual(NOT_FOUND);
     }
+    // "antiphon." isn't a Tool name, so no claims name it: it is sent with claims for another Tool.
+    const other = await sign(antiphonClaims(), received("antiphon.intake", "{}"));
+    expect(await send(motif, other, received("antiphon.", "{}"))).toEqual(NOT_FOUND);
     expect(await written()).toBe(0);
   });
 });

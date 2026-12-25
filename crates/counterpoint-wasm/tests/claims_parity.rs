@@ -38,6 +38,8 @@ mod claims_parity {
     const SUBJECT: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     const NOW: u64 = 1_765_000_000;
     const KID: &str = "test-1";
+    /// The digest of a call's texts when its arguments are `{}` alone.
+    const DIGEST: &str = "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85";
     /// RFC 8032 section 7.1, TEST 1: a published vector, never a real key.
     const SEED: [u8; 32] = [
         0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
@@ -52,7 +54,8 @@ mod claims_parity {
 
     fn claims(audience: &str, scopes: &[&str], request: &str) -> ScopeClaims {
         serde_json::from_value(json!({
-            "issuer": ISSUER, "audience": audience, "subject": SUBJECT, "grant": "grant-1",
+            "issuer": ISSUER, "audience": audience,
+            "call": {"sha256": DIGEST, "tool": format!("{audience}.say")}, "subject": SUBJECT, "grant": "grant-1",
             "scopes": scopes, "issued_at": NOW, "expires_at": NOW + 30, "request": request,
         }))
         .unwrap()

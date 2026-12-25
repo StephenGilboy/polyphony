@@ -23,8 +23,8 @@ pub struct OwnTools {
 impl OwnTools {
     /// Reads Cadence's own Tool manifest: [`ToolManifest::from_json`]'s
     /// checks, then refuses one for any other Motif
-    /// (`ManifestMotifMismatch`) and one whose Contract version isn't
-    /// compatible with [`CONTRACT_VERSION`] (`IncompatibleContract`).
+    /// (`ManifestMotifMismatch`) and one whose Contract version Cadence
+    /// wouldn't bind a Motif at (`IncompatibleContract`).
     ///
     /// ```
     /// use counterpoint::{CONTRACT_VERSION, OwnTools, ScopeSet};
@@ -46,8 +46,7 @@ impl OwnTools {
                 manifest: motif.clone(),
             });
         }
-        // CTR-0011's PR 4 gives one shared version check; it goes here too.
-        if !manifest.contract().is_compatible_with(&CONTRACT_VERSION) {
+        if !manifest.contract().is_bindable() {
             return Err(CounterpointError::IncompatibleContract {
                 motif: motif.clone(),
                 theirs: *manifest.contract(),

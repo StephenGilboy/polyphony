@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, type ToolResult, body, count, fugueClaims, fugueWith, motif, postText, publish, reset } from "./fixtures/world.ts";
-import { REFUSED, logsOf, sign } from "./helpers.ts";
+import { REFUSED, callAs, logsOf } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -24,8 +24,7 @@ type Caller = { call(s: string, t: string, a: string): Promise<string> };
 
 /** Calls `tool` as the Owner (or with `over` applied to the claims). */
 async function asOwner(m: Caller, tool: string, args: unknown, over: Record<string, unknown> = {}): Promise<ToolResult> {
-  const signed = await sign(fugueClaims({ subject: OWNER, scopes: OWNER_SCOPES, ...over }));
-  return JSON.parse(await m.call(signed, tool, JSON.stringify(args))) as ToolResult;
+  return callAs(m, fugueClaims({ subject: OWNER, scopes: OWNER_SCOPES, ...over }), tool, JSON.stringify(args));
 }
 
 function doc(text: string): unknown {
@@ -114,11 +113,11 @@ describe("security: a draft holding a contact detail, a credential or the run's 
 
   it("given arguments over 256 KiB, then invalid_arguments before they are parsed; another Tool keeps the 64 KiB bound", async () => {
     const big = JSON.stringify({ post: { pad: "x".repeat(256 * 1024) } });
-    const signed = await sign(fugueClaims({ subject: OWNER, scopes: OWNER_SCOPES }));
-    expect(JSON.parse(await motif.call(signed, "fugue.draft_post", big))).toEqual(INVALID);
+    const owner = fugueClaims({ subject: OWNER, scopes: OWNER_SCOPES });
+    expect(await callAs(motif, owner, "fugue.draft_post", big)).toEqual(INVALID);
     // A valid slug padded with white space past 64 KiB: only the bound refuses it.
     const mid = `{"slug":"first-post"${" ".repeat(70 * 1024)}}`;
-    expect(JSON.parse(await motif.call(signed, "fugue.show_draft", mid))).toEqual(INVALID);
+    expect(await callAs(motif, owner, "fugue.show_draft", mid)).toEqual(INVALID);
     // Between the two bounds, a draft's arguments reach the core, which judges the document.
     const block = { kind: "text", text: "Long ".repeat(3_000).trim() };
     const wide = doc(postText("first-post", 1, "Words.", [block, block, block, block, block], PAST));

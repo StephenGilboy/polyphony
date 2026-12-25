@@ -27,7 +27,7 @@ import { TimedOut, within } from "./within.ts";
 export type Sent =
   | { readonly got: "answer"; readonly text: string }
   | { readonly got: "failure"; readonly failure: CallFailure & ("Timeout" | "Transport") }
-  /** The texts can't be vouched for as they are: a client's requestState that isn't well-formed text, or too many bytes. */
+  /** No claims can be made: the texts can't be vouched for as they are (a client's requestState that isn't well-formed text, or too many bytes), or a fault of ours. */
   | { readonly got: "not_sendable"; readonly error: CounterpointError }
   | { readonly got: "not_signed"; readonly error: CounterpointError };
 
@@ -57,6 +57,11 @@ export async function sendCall(env: Record<string, unknown>, binding: string, al
   }
 }
 
+/** What the line says when no claims could be made: a client can send texts that give these two errors, so they are refused; any other is a fault of ours. */
+export function notSendableOutcome(error: CounterpointError): "refused" | "internal" {
+  return error.type === "MalformedInput" || error.type === "CallTextsTooLarge" ? "refused" : "internal";
+}
+
 /** How /mcp has a write held: its execution context, and a shorter hold in tests. */
 export type HoldWith = Pick<Hold, "execution" | "holdMs">;
 
@@ -79,8 +84,7 @@ export async function callMotif(
   const hold = mayWrite && holdWith !== null ? { ...holdWith, late } : null;
   const sent = await sendCall(env, binding, allowed, args, signer, timeoutMs, offer.metaJson, offer.requestState, offer.inputResponsesJson, hold);
   if (sent.got === "not_sendable") {
-    // A client can cause it, so it is refused, not internal.
-    log.outcome = "refused";
+    log.outcome = notSendableOutcome(sent.error);
     log.reason = `call_texts:${sent.error.type}`;
     return { result: GENERIC_FAILURE, failure: "not_called" };
   }

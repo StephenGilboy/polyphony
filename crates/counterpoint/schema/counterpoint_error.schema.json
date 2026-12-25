@@ -700,7 +700,7 @@
       ]
     },
     {
-      "description": "A Tool manifest's Contract version is not compatible with\n`CONTRACT_VERSION`.",
+      "description": "A Tool manifest's Contract version is not compatible with\n`CONTRACT_VERSION`, or is older than `NAMED_CALL_SINCE`.",
       "type": "object",
       "properties": {
         "detail": {

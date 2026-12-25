@@ -7,7 +7,6 @@ use crate::calls::is_reserved;
 use crate::error::CounterpointError;
 use crate::ids::MotifId;
 use crate::manifest::ToolManifest;
-use crate::version::CONTRACT_VERSION;
 
 /// What a probe of the Motif bound as `binding` showed:
 ///
@@ -19,7 +18,8 @@ use crate::version::CONTRACT_VERSION;
 ///   other refusal `Refused(ManifestMalformed)`;
 /// - then, as `BoundMotifs::accept_manifest` checks: a manifest named
 ///   `cadence` (`ReservedMotif`), named for another Motif
-///   (`ManifestWrongMotif`), or of an incompatible Contract version
+///   (`ManifestWrongMotif`), or of a Contract version that is
+///   incompatible or below [`NAMED_CALL_SINCE`](crate::NAMED_CALL_SINCE)
 ///   (`IncompatibleContract`);
 /// - otherwise `Accepted`, with the manifest's digest and the latency.
 ///
@@ -49,7 +49,7 @@ pub fn judge_probe(binding: &MotifId, answer: &ProbeAnswer, p: &HealthPolicy) ->
     if manifest.motif() != binding {
         return ProbeOutcome::Refused(Reason::ManifestWrongMotif);
     }
-    if !manifest.contract().is_compatible_with(&CONTRACT_VERSION) {
+    if !manifest.contract().is_bindable() {
         return ProbeOutcome::Refused(Reason::IncompatibleContract);
     }
     ProbeOutcome::Accepted {
