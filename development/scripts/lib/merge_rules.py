@@ -135,6 +135,9 @@ FIX_ALLOWED_EXCEPT = (
     "edge/workers/*/src/shell/backup.ts",
     "edge/workers/fermata/src/domain/safety_log/entry.ts",
     "edge/workers/motif-fugue/src/domain/storage-keys.ts",
+    # Tonic imports Counterpoint's types, and the walk follows types too.
+    "edge/packages/counterpoint/src/*",
+    "crates/counterpoint-wasm/src/*",
     # The bootstrap builds and runs subject-id with the Subject pepper on
     # Stephen's machine; counterpoint is compiled into it (a path dependency).
     "crates/subject-id/src/*",

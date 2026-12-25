@@ -1068,40 +1068,19 @@ security_given_the_backups_daily_check_when_reach_is_taken_then_every_components
     expect_out '^edge/workers/one/src/shell/backup.ts$' '^edge/workers/one/src/keys.ts$' '^edge/workers/two/src/shell/backup.ts$'
 }
 
-security_given_an_import_that_only_looks_like_a_types_import_when_reach_is_taken_then_it_is_followed() {
-    local T="$SCRATCH/reach-types" line
+security_given_an_import_of_types_only_when_reach_is_taken_then_it_is_followed() {
+    local T="$SCRATCH/reach-types"
     mkdir -p "$T"
     cd "$T"
-    put edge/workers/demo/src/a.ts 'export const a = 1;'
-    for line in 'import type { A } from "../../../edge/workers/demo/src/a.ts";' 'export type {
-  A,
-  B,
-} from "../../../edge/workers/demo/src/a.ts";'; do
-        put development/live/x/index.mjs "$line"
-        given "an import of types only: ${line%%$'\n'*}"
-        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
-        then_ "it is not reached: Node never loads it"
-        expect_rc 0
-        expect_not_out 'demo/src/a.ts'
-    done
-    for line in 'import type from "../../../edge/workers/demo/src/a.ts";' \
-        'import type, { a } from "../../../edge/workers/demo/src/a.ts";' \
-        'import { type A, a } from "../../../edge/workers/demo/src/a.ts";' \
-        'export type { A }; import { a } from "../../../edge/workers/demo/src/a.ts";' \
-        'import type { A } from "node:fs"; import { a } from "../../../edge/workers/demo/src/a.ts";' \
-        'const t = `
-export type {
-`
-import { a } from "../../../edge/workers/demo/src/a.ts";' \
-        'export type { A }
-import "../../../edge/workers/demo/src/a.ts";'; do
-        put development/live/x/index.mjs "$line"
-        given "an import that loads the file: ${line%%$'\n'*}"
-        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
-        then_ "it is reached"
-        expect_rc 0
-        expect_out '^edge/workers/demo/src/a.ts$'
-    done
+    put development/live/x/index.mjs 'import type { A } from "../../../edge/workers/demo/src/a.ts";
+export type { B } from "../../../edge/workers/demo/src/b.ts";'
+    put edge/workers/demo/src/a.ts 'export type A = 1;'
+    put edge/workers/demo/src/b.ts 'export type B = 1;'
+    given "a live check that imports only types from two files"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are reached: telling such an import from a real one is not worth a mistake"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$' '^edge/workers/demo/src/b.ts$'
 }
 
 security_given_a_package_from_the_registry_when_reach_is_taken_then_only_the_named_file_may_import_it() {
@@ -1798,7 +1777,7 @@ scenarios=(
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
     security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_then_the_script_is_followed
     security_given_the_backups_daily_check_when_reach_is_taken_then_every_components_declaration_is_followed
-    security_given_an_import_that_only_looks_like_a_types_import_when_reach_is_taken_then_it_is_followed
+    security_given_an_import_of_types_only_when_reach_is_taken_then_it_is_followed
     security_given_a_package_from_the_registry_when_reach_is_taken_then_only_the_named_file_may_import_it
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused

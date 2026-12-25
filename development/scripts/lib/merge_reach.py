@@ -25,9 +25,8 @@ holds the deploy token.
 Followed: static `import ... from`, `import "x"`, `export ... from`,
 `import("x")` and `require("x")` with literal relative specifiers, through
 every code file reached, wherever it lives. So is a script of ours a shell
-root names from the repo's root (`node development/scripts/x.mjs`). Not
-followed: `import type { }` and `export type { }`, which Node drops before it
-runs the file. A bare `@polyphony/<name>`
+root names from the repo's root (`node development/scripts/x.mjs`). An
+import of types only is followed too, though Node drops it. A bare `@polyphony/<name>`
 specifier is followed to the workspace package of that name under
 `edge/packages/` or `edge/workers/`, through the string its package.json
 `exports` maps that subpath to (FUG-0011 PR 3: the deploy reads Fugue's
@@ -76,7 +75,6 @@ SCANNED = CODE + (".sh",)
 CARGO = re.compile(r"""\bcargo\b[^\n;]*?(?:["']?(?:-p|--package)["']?\s*[,=]?\s*["']?)([A-Za-z0-9_-]+)""")
 PATH_DEP = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
-TYPES_ONLY = re.compile(r"""(?m)^(?:import|export)\s+type\s*\{[^{}"'`;]*\}\s*from\s*(["'])[^"'\n]+\1;?$""")
 NAMED_SCRIPT = re.compile(r"\b(development/scripts/[\w./-]+\.(?:mjs|js|ts))\b")
 NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
 # Files with an import that isn't a string literal, and every file it may
@@ -97,6 +95,7 @@ KNOWN_PACKAGES = {
 # followed as a file: it reaches the crate's src/ and its path dependencies'
 # instead, like a `cargo -p` (FUG-0011 PR 3).
 KNOWN_BUILT = {
+    "edge/packages/counterpoint/wasm": "counterpoint-wasm",
     "edge/packages/fugue/wasm": "fugue-wasm",
     "edge/packages/repertoire/wasm": "repertoire-wasm",
 }
@@ -225,7 +224,7 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             stack.extend(loads)
             if not loads:
                 problems.append(f"{rel}: an import whose specifier is not a string literal can't be followed")
-        for m in SPEC.finditer(TYPES_ONLY.sub("", text)):
+        for m in SPEC.finditer(text):
             spec = m.group(2)
             # ", " is a word list ("from", "has"), never a package's name.
             if spec.startswith("node:") or spec == ", " or spec == KNOWN_PACKAGES.get(rel):
