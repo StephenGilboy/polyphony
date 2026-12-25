@@ -33,7 +33,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0014 | The chat's attack and fair-question evals, scored by the worst of several tries (FU-839) | Site | top | OVT-0005, OVT-0006 |
 | OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0013, CAD-0014 |
 | OVT-0015 | Your Lessons: the page where the Owner reads and publishes Lessons | Site | top | FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010 |
-| OVT-0016 | Every public page says what it is to search engines and link previews | Site | top | OVT-0010; FUG-0010 for PRs 3 and 4 |
+| OVT-0016 | Every public page says what it is to search engines and link previews | Site | top | OVT-0010; FUG-0010 for PRs 3 and 4b |
 | OVT-0017 | The home page welcomes newcomers, with three ways in (D-455) | Site | top | OVT-0010, FUG-0014 |
 | OVT-0018 | Visitors find every page from a plain menu, and see what is new (not planned yet) | Site | top | OVT-0002, OVT-0017, FUG-0010 |
 
