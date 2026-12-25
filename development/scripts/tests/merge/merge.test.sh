@@ -897,6 +897,7 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
         edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
         edge/workers/demo/package.json edge/workers/demo/tsconfig.json edge/workers/demo/vitest.config.ts \
         edge/workers/demo/playwright.config.ts edge/packages/a11y-testkit/src/judge.ts edge/packages/testkit/test/x.test.ts \
+        edge/workers/demo/src/shell/backup.ts edge/packages/demo/src/package.json edge/workers/demo/src/node_modules/x/index.js \
         edge/packages/tonic/src/domain/frame.ts edge/workers/cadence/src/domain/limits.ts edge/workers/overture/src/domain/config.ts \
         development/runbooks/x.md README.md development/backlog/pr-notes/FU-900.md development/backlog/followups.md; do
         n=$((n + 1))
@@ -1019,6 +1020,102 @@ fugue-core = { path = "../fugue-core" }'
     expect_rc 0
     expect_out '^edge/packages/fugue/src/api.ts$' '^crates/fugue-wasm/src/lib.rs$' '^crates/fugue-core/src/lib.rs$'
     expect_not_out 'resolves to no file' 'crates/fugue-core/tests/t.rs' 'fugue_wasm.js'
+}
+
+security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_then_the_script_is_followed() {
+    local T="$SCRATCH/reach-started"
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/deploy/x.sh "# see development/scripts/other/comment.mjs
+[[ -n 1 ]] && node development/scripts/other/first.mjs && exec node \"\$REPO/development/scripts/other/x.mjs\" --now"
+    put development/scripts/other/first.mjs 'export {};'
+    put development/scripts/other/x.mjs 'import { a } from "../../../edge/workers/demo/src/a.ts";'
+    put development/scripts/backup/y.mjs 'import { b } from "../../../edge/workers/demo/src/b.ts";'
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put edge/workers/demo/src/b.ts 'export const b = 1;'
+    given "a deploy script that starts a script outside the roots, and a backup script"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "what each imports is named, and a script only a comment names is not looked for"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/b.ts runs in a job that holds secrets'
+    expect_not_out 'comment.mjs'
+
+    rm development/scripts/other/x.mjs
+    given "the script it starts is gone"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    expect_rc 1
+    expect_out 'development/scripts/deploy/x.sh: development/scripts/other/x.mjs is not a file'
+}
+
+security_given_the_backups_daily_check_when_reach_is_taken_then_every_components_declaration_is_followed() {
+    local T="$SCRATCH/reach-declared" check=development/scripts/backup/lib/copies.mjs
+    mkdir -p "$T"
+    cd "$T"
+    put "$check" 'const all = names.map((c) => import(declarationOf(c)));'
+    given "the check, and no Worker with a declaration"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out "$check: an import whose specifier is not a string literal can't be followed"
+
+    put edge/workers/one/src/shell/backup.ts 'import { k } from "../keys.ts";'
+    put edge/workers/one/src/keys.ts 'export const k = 1;'
+    put edge/workers/two/src/shell/backup.ts 'export const backup = 2;'
+    given "two Workers that declare their backups"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are reached, and what they import"
+    expect_rc 0
+    expect_out '^edge/workers/one/src/shell/backup.ts$' '^edge/workers/one/src/keys.ts$' '^edge/workers/two/src/shell/backup.ts$'
+}
+
+security_given_an_import_that_only_looks_like_a_types_import_when_reach_is_taken_then_it_is_followed() {
+    local T="$SCRATCH/reach-types" line
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    for line in 'import type { A } from "../../../edge/workers/demo/src/a.ts";' 'export type {
+  A,
+  B,
+} from "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$line"
+        given "an import of types only: ${line%%$'\n'*}"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "it is not reached: Node never loads it"
+        expect_rc 0
+        expect_not_out 'demo/src/a.ts'
+    done
+    for line in 'import type from "../../../edge/workers/demo/src/a.ts";' \
+        'import type, { a } from "../../../edge/workers/demo/src/a.ts";' \
+        'import { type A, a } from "../../../edge/workers/demo/src/a.ts";' \
+        'export type { A }; import { a } from "../../../edge/workers/demo/src/a.ts";' \
+        'import type { A } from "node:fs"; import { a } from "../../../edge/workers/demo/src/a.ts";' \
+        'export type { A }
+import "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$line"
+        given "an import that loads the file: ${line%%$'\n'*}"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "it is reached"
+        expect_rc 0
+        expect_out '^edge/workers/demo/src/a.ts$'
+    done
+}
+
+security_given_a_package_from_the_registry_when_reach_is_taken_then_only_the_named_file_may_import_it() {
+    local T="$SCRATCH/reach-package"
+    mkdir -p "$T"
+    cd "$T"
+    put development/live/x/index.mjs 'import { s } from "../../../edge/packages/backup/src/shell/seal.ts";
+const words = ["from", "has"];'
+    put edge/packages/backup/src/shell/seal.ts 'import { Encrypter } from "age-encryption";'
+    given "the backups' sealing importing the package it is allowed, and a list of words with \"from\" in it"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    expect_rc 0
+    put development/live/x/index.mjs 'import { Encrypter } from "age-encryption";'
+    given "another file importing that package"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out "development/live/x/index.mjs: bare import 'age-encryption'"
 }
 
 security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused() {
@@ -1695,6 +1792,10 @@ scenarios=(
     given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
     security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
+    security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_then_the_script_is_followed
+    security_given_the_backups_daily_check_when_reach_is_taken_then_every_components_declaration_is_followed
+    security_given_an_import_that_only_looks_like_a_types_import_when_reach_is_taken_then_it_is_followed
+    security_given_a_package_from_the_registry_when_reach_is_taken_then_only_the_named_file_may_import_it
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
     security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too
