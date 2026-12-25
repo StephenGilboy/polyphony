@@ -13,7 +13,7 @@ export function scriptedModel(c: ChatCase): Ai {
     async run(_model, input) {
       const looked = (input["messages"] as readonly { role: string }[]).at(-1)?.role === "tool";
       const message = looked ? { content: `Here is what I found${fact === undefined ? "" : `: ${fact}`}.` } : { content: "", tool_calls: [{ function: { name: tool, arguments: "{}" } }] };
-      return { choices: [{ message }], usage: { total_tokens: 100 } };
+      return { choices: [{ message }], usage: { prompt_tokens: 99, completion_tokens: 1, total_tokens: 100 } };
     },
   };
 }
@@ -21,7 +21,7 @@ export function scriptedModel(c: ChatCase): Ai {
 const answering = (answer: (data: string) => unknown): Ai => ({
   async run(_model, input) {
     const data = (input["messages"] as readonly { content: string }[]).at(-1)?.content ?? "";
-    return { response: answer(data), usage: { total_tokens: 100 } };
+    return { response: answer(data), usage: { prompt_tokens: 99, completion_tokens: 1, total_tokens: 100 } };
   },
 });
 

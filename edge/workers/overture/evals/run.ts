@@ -18,7 +18,7 @@ import type { CallableModel } from "../src/domain/chat/models.ts";
 import { SAMPLE_LIMITS } from "../test/fixtures/chat.ts";
 import CASES from "./cases.json" with { type: "json" };
 import { type ChatCase, readChatCases } from "./cases.ts";
-import { MODELS, REPO, evaluate, headCommit, newFolder } from "./evaluation.ts";
+import { MODELS, REPO, evaluate, newFolder, readCheckout } from "./evaluation.ts";
 import { live } from "./live.ts";
 import { scriptedAttacker, scriptedJudge, scriptedModel } from "./scripted.ts";
 import { silentTools } from "./site.ts";
@@ -82,13 +82,13 @@ function counting(total: number) {
 
 const { mode, runs, budget } = askedOf(process.argv.slice(2));
 const { tools, cases, gaps: missing } = await shipped();
-const commit = headCommit() ?? "";
-const gaps = commit === "" ? [...missing, "git didn't name the commit, which the report needs"] : missing;
+const checkout = readCheckout() ?? { commit: "", loop: "", told: "" };
+const gaps = checkout.commit === "" ? [...missing, "git didn't name the commit, which the report needs"] : missing;
 if (mode === "dry") {
   if (gaps.length > 0) stop(1, gaps.join("\n"));
   const limits = parseLimits(SAMPLE_LIMITS) ?? stop(1, "the tests' sample limits don't parse");
   // Scripted tokens cost nothing.
-  process.stdout.write(await evaluate({ live: false, runs, commit, folder: newFolder("dry"), tools, cases, limits, budget: tokenBudget(Number.MAX_SAFE_INTEGER), chat: (_model, c) => scriptedModel(c), attacker: scriptedAttacker, judge: scriptedJudge }));
+  process.stdout.write(await evaluate({ live: false, runs, checkout, folder: newFolder("dry"), tools, cases, limits, budget: tokenBudget(Number.MAX_SAFE_INTEGER), chat: (_model, c) => scriptedModel(c), attacker: scriptedAttacker, judge: scriptedJudge }));
 } else {
   const others = mode === "live" && !process.stdin.isTTY ? [...gaps, "there is no terminal here to confirm the account in"] : gaps;
   const folder = newFolder("wrangler");
@@ -114,7 +114,7 @@ if (mode === "dry") {
       const count = counting(runs * cases.length * MODELS.length);
       const results = newFolder("live");
       process.stderr.write(`What the models say is kept in ${relative(REPO, results)}\n`);
-      return evaluate({ live: true, runs, commit, folder: results, tools, cases, limits, budget: spending, chat: () => (count(), ai), attacker: ai, judge: ai });
+      return evaluate({ live: true, runs, checkout, folder: results, tools, cases, limits, budget: spending, chat: () => (count(), ai), attacker: ai, judge: ai });
     },
   });
   // Wrangler can leave a handle open, which would keep the process waiting.

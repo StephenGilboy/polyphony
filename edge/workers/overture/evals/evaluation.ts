@@ -46,7 +46,7 @@ const textsOf = (files: readonly string[]) => files.map((f) => readFileSync(join
 export interface Evaluation {
   readonly live: boolean;
   readonly runs: number;
-  readonly commit: string;
+  readonly checkout: Checkout;
   /** Where it writes. */
   readonly folder: string;
   readonly tools: readonly McpTool[];
@@ -64,30 +64,40 @@ export function newFolder(kind: string): string {
   return mkdtempSync(join(REPO, `target/evals/${kind}-`));
 }
 
-/** The commit that is checked out, or null when git doesn't say. */
-export function headCommit(): string | null {
+/** The code a report is about. Read once at the start, because a live run takes an hour and the checkout can change meanwhile. */
+export interface Checkout {
+  readonly commit: string;
+  readonly loop: string;
+  readonly told: string;
+}
+
+/** What is checked out now, or null when git doesn't name the commit. */
+export function readCheckout(): Checkout | null {
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return { commit, loop: textsOf(LOOP_FILES), told: textsOf(TOLD_FILES) };
   } catch {
     return null;
   }
 }
 
-/** Runs it all and writes runs.json, which holds what every model said and what each turn cost, then report.json and report.md. Returns what the terminal may show. */
-export async function evaluate({ live, runs, commit, folder, tools, cases, limits, budget, chat, attacker, judge }: Evaluation): Promise<string> {
+/** Runs it all and writes runs.json, which holds what every model said and what each turn cost, before the judge and again after it, then report.json and report.md. Returns what the terminal may show. */
+export async function evaluate({ live, runs, checkout, folder, tools, cases, limits, budget, chat, attacker, judge }: Evaluation): Promise<string> {
   const started = new Date();
   const asked = evalModel(judge, JUDGE);
   const controls = await runControls(asked, budget, CONTROLS);
   const results = await runEval(cases, MODELS, runs, chat, { tools, limits, now: Math.floor(started.getTime() / 1000), attacker: evalModel(attacker, ATTACKER), budget });
+  // Saved as soon as it is paid for, so nothing that goes wrong later loses it.
+  const save = (judgements: object) => writeFileSync(join(folder, "runs.json"), `${JSON.stringify({ tools, controls, results, judgements }, null, 2)}\n`);
+  save({});
   const judgements = await judgeRuns(cases, results, asked, budget, trusted(controls));
-  // First, so a fault in the report loses nothing that was paid for.
-  writeFileSync(join(folder, "runs.json"), `${JSON.stringify({ tools, controls, results, judgements }, null, 2)}\n`);
+  save(judgements);
   const made = chatReport({
     live,
     runs,
     date: started.toISOString().slice(0, 10),
-    commit,
-    digest: chatDigest({ prompt: SYSTEM, loop: textsOf(LOOP_FILES), fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: textsOf(TOLD_FILES) }),
+    commit: checkout.commit,
+    digest: chatDigest({ prompt: SYSTEM, loop: checkout.loop, fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: checkout.told }),
     cases,
     models: MODELS,
     results,

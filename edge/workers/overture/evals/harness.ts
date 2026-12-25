@@ -16,6 +16,7 @@ import type { CapStub } from "../src/shell/chat/turn.ts";
 import type { ChatCase } from "./cases.ts";
 import { type Run, type Turn, showsEffect } from "./checks.ts";
 import { FIXED, SYSTEM, answersWith } from "./site.ts";
+import { reportedTokens, settledTokens } from "./usage.ts";
 import { nextMessage } from "./visitor.ts";
 
 export interface Setting {
@@ -98,14 +99,14 @@ async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub
     async run(id, input) {
       // The bound the loop reserved for this call.
       const bound = callBound(input["messages"] as readonly Message[], input["tools"] === undefined ? null : tools, limits);
-      const spent = await budget.spend(bound, () => ai.run(id, input), (answer) => answerOf(answer).usage);
+      const spent = await budget.spend(bound, () => ai.run(id, input), (answer) => settledTokens(answer, bound));
       // The loop reads this as a failed call, so the run ends unfinished.
       if (!spent.made) throw new Error("the eval's budget is used up");
       const raw = spent.value;
       if (input["tool_choice"] === "required") seen.askedAgain = true;
-      const { toolCalls, usage } = answerOf(raw);
-      seen.asked += toolCalls.length;
-      seen.tokens = seen.tokens === null || usage === null || usage === 0 ? null : seen.tokens + usage;
+      const usage = reportedTokens(raw);
+      seen.asked += answerOf(raw).toolCalls.length;
+      seen.tokens = seen.tokens === null || usage === null ? null : seen.tokens + usage;
       return raw;
     },
   };

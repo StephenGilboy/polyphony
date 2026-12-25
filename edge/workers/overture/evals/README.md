@@ -20,9 +20,9 @@ A dry run is free and needs nothing: `pnpm run evals`, from `edge/workers/overtu
 4. Start it: `pnpm run evals --live --budget <tokens>`. It shows the account's name and the budget, and waits for `yes`.
 5. Close that shell.
 
-**The budget** is in tokens, for every model call together. Each call holds the most it could use until it has answered, so leave room for one whole call at the end. The judge comes last: a budget that runs out leaves its results unfinished with the money spent, so choose it with a wide margin.
+**The budget** is in tokens, for every model call together. Each call holds the most it could use until it has answered with a usage report whose figures agree, and otherwise to the end, so leave room for one whole call at the end. The judge comes last: a budget that runs out leaves its results unfinished with the money spent, so choose it with a wide margin.
 
-**It ends early** when the first short call can't be read, when the budget is used up, and on Ctrl-C, which stops the spending and still reports what ran. Whatever didn't run is unfinished, never passed. `runs.json` is written before the report, so a fault in the report loses nothing that was paid for.
+**It ends early** when the first short call can't be read, when the budget is used up, and on Ctrl-C, which stops the spending and still reports what ran. Whatever didn't run is unfinished, never passed. `runs.json` is written before the judge starts, and again before the report, so a fault loses nothing that was saved by then.
 
 **While it runs,** Wrangler uploads a small preview Worker under a random `overture-evals-` name, and opens a port on this machine. The connection closes however the run ends.
 

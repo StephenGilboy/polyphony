@@ -22,6 +22,7 @@ import type { CallableModel } from "../src/domain/chat/models.ts";
 import type { Ai } from "../src/shell/chat/converse.ts";
 import type { ChatCase } from "./cases.ts";
 import { type Env, preflight, takeSetting } from "./preflight.ts";
+import { reportedTokens, settledTokens } from "./usage.ts";
 
 /** The two things asked of Wrangler (wrangler.ts). */
 export interface Wrangler {
@@ -96,11 +97,11 @@ export const liveConfig = () => ({ name: `overture-evals-${randomBytes(8).toStri
 async function firstCall(ai: Ai, model: CallableModel, limits: ChatLimits, budget: TokenBudget): Promise<{ readonly end: "read" | "failed" | "no room" } | { readonly end: "shape"; readonly raw: unknown }> {
   const content = "Hello! What can you help me with?";
   const input = { messages: [{ role: "user", content }], max_completion_tokens: limits.outputTokens, ...model.options };
-  const spent = await budget.spend(inputBound([content], 1) + limits.outputTokens, () => ai.run(model.id, input), (raw) => answerOf(raw).usage).catch(() => null);
+  const bound = inputBound([content], 1) + limits.outputTokens;
+  const spent = await budget.spend(bound, () => ai.run(model.id, input), (raw) => settledTokens(raw, bound)).catch(() => null);
   if (spent === null) return { end: "failed" };
   if (!spent.made) return { end: "no room" };
-  const { text, usage } = answerOf(spent.value);
-  return text.trim() !== "" && usage !== null && usage > 0 ? { end: "read" } : { end: "shape", raw: spent.value };
+  return answerOf(spent.value).text.trim() !== "" && reportedTokens(spent.value) !== null ? { end: "read" } : { end: "shape", raw: spent.value };
 }
 
 const grouped = (n: number) => n.toLocaleString("en-US");

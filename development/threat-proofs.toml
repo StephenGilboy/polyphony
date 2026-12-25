@@ -1001,6 +1001,11 @@ guard = "a live eval makes no call that could pass its budget"
 test = "edge/workers/overture/test/node/evals.test.ts"
 name = "then a call that could pass it isn't made, the run is unfinished, and no later call is made to any model"
 
+[[B17]]
+guard = "a live eval believes a call's usage only when the report is whole and adds up"
+test = "edge/workers/overture/test/node/evals.test.ts"
+name = "then a run whose every call reports %s stops within its budget"
+
 # ---- B18 Fermata → third parties' inboxes
 
 [[B18]]
