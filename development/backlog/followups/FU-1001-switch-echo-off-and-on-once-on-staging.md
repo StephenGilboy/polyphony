@@ -2,7 +2,7 @@
 id: FU-1001
 release: CAD-0008
 picked_up_by: "CAD-0008"
-status: "open"
+status: "done (CAD-0008's PR notes, The Echo check on staging: passed on 2026-12-25)"
 ---
 
 CAD-0008 (code review round 1 of PR 3): this holds the first production run that carries CAD-0008's PR 3, where Cadence gains the `OwnerSwitch` entrypoint. Runs with only its PRs 1 and 2 may go ahead. Until PR 4 there is no command, so the entrypoint would be live with nothing that checks the account, CI or the terminal, and no change has gone through it outside tests.
