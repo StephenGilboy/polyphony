@@ -938,17 +938,19 @@ import { t } from "../../../../edge/packages/testkit/src/t.ts";'
     put edge/workers/demo/src/domain/b.ts 'export const b = 1;'
     put edge/workers/demo/src/data.json '{}'
     put edge/workers/demo/src/commented.ts 'export {};'
+    put edge/workers/demo/src/other.ts 'export {};'
     put edge/packages/testkit/src/t.ts 'export const t = 1;'
     put development/live/x/index.mjs 'const m = await import(process.env.WHERE);
 import _ from "lodash";
 import { gone } from "./gone.mjs";
 import { readFileSync } from "node:fs";'
-    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file"
+    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file; a file nothing imports"
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
-    then_ "both allowed code files are named, and nothing else under edge/"
+    then_ "every allowed code file is named, the commented one too since comments are read like code (FU-817), and nothing else under edge/"
     expect_rc 1
-    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job'
-    expect_not_out 'data.json' 'commented.ts' 'testkit/src/t.ts'
+    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job' \
+        '^edge/workers/demo/src/commented.ts runs in a job'
+    expect_not_out 'data.json' 'other.ts' 'testkit/src/t.ts'
     then_ "a non-literal import, a bare import and a missing file are each refused"
     expect_out 'development/live/x/index.mjs: an import whose specifier is not a string literal' \
         "bare import 'lodash'" "import './gone.mjs' resolves to no file"
