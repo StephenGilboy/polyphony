@@ -322,7 +322,13 @@ fn a_site_only_the_owner_has_seen_is_checked_before_it_goes_public() {
 fn the_first_line_says_new_site_when_only_one_of_them_is_and_boxes_with_a_label_too() {
     let all = sites(&["wiki.sample.net"]);
     let both = ["wiki.sample.net", "docs.sample.net"];
-    assert!(first_line(&form(&stored(&both), &all, &[])).ends_with(". New site"));
+    let f = form(&stored(&both), &all, &[]);
+    assert!(first_line(&f).ends_with(". New site"));
+    // The boxes follow the links, whichever kind each site is.
+    assert_eq!(
+        asked(&f),
+        [("wiki.sample.net", "site_1"), ("docs.sample.net", "site_2")]
+    );
     for known in [&all[..], &[]] {
         let p = stored_as(&["wiki.sample.net"], "Harbor map", &["testing"], "public");
         let f = form(&p, known, &[]);
