@@ -175,10 +175,11 @@
     - paragraph: "How long it is kept:"
     - list:
       - listitem: A sealed copy lasts up to 30 days, and 90 at the most. It can't be changed in that time, so nothing is taken out of it early.
+      - listitem: The same sealed copy is kept with a second company, Backblaze, so that losing one account doesn't lose both. It is deleted there within about three days of the first, and inside the same limit.
       - listitem: A copy is encrypted before it is stored, and only the Owner's recovery keys open it.
     - paragraph:
       - strong: "Who processes it:"
-      - text: Cloudflare, which hosts and stores everything this site runs on.
+      - text: Cloudflare, which hosts and stores everything this site runs on. Backblaze stores the second copy, and has no key that opens it.
   - region "Request logs":
     - heading "Request logs" [level=2]
     - paragraph: "Each part of this site writes a line for each request: what kind of request it was and how it ended, and for a call from your agent, your SubjectId, the Grant's id and the name of the Tool called. A line never holds your network address, your email address or what you asked. Cloudflare keeps these lines for up to 7 days."
@@ -191,7 +192,7 @@
       - link "Grants page":
         - /url: https://example.com/oauth/grants
       - text: "and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out. It doesn't yet reach anything kept about Messages to the Owner."
-    - paragraph: Sealed copies made before you pressed it still hold your address until they are deleted, up to 30 days later (90 at the most). If a copy is ever put back, everyone who has used Forget me since it was made is removed again. If this site ever lost everything at once, the record of those requests included, a request made since the last good copy may need making again.
+    - paragraph: Sealed copies made before you pressed it still hold your address until they are deleted, up to about 30 days later (90 at the most). If a copy is ever put back, everyone who has used Forget me since it was made is removed again. If this site ever lost everything at once, the record of those requests included, a request made since the last good copy may need making again.
   - region "Contact":
     - heading "Contact" [level=2]
     - paragraph:
