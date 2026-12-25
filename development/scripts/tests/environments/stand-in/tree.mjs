@@ -118,10 +118,24 @@ export function runTo(command, args, { env, cwd, input = "" }) {
   });
 }
 
+/** What this machine itself brings to a job's environment, by variable. */
+const machineEnv = () => Object.fromEntries(["PATH", "HOME", "TMPDIR"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+
+/**
+ * A recorded environment with the machine's own text replaced by its variable's
+ * name. A folder here can have a marked number in its name, and a test would take
+ * it for a leaked setting (FU-1019). Only that exact text goes: anything else in
+ * those variables, and every other variable, stays to be searched.
+ */
+function withoutMachine(env, brought) {
+  const out = { ...env };
+  for (const [k, text] of Object.entries(brought)) if (k in out) out[k] = out[k].replace(text, () => `<this machine's ${k}>`);
+  return out;
+}
+
 /** The process environment a job gives: the machine's paths, the deploy config and the settings, and no proxy or Wrangler setting of this machine's. */
 export function jobEnv(settings, api, extra = {}) {
-  const base = Object.fromEntries(["PATH", "HOME", "TMPDIR"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-  return { ...base, CI: "true", WRANGLER_SEND_METRICS: "false", ...DEPLOY_ENV, ...settings, ...(api ? { CLOUDFLARE_API_BASE_URL: api.url } : {}), ...extra };
+  return { ...machineEnv(), CI: "true", WRANGLER_SEND_METRICS: "false", ...DEPLOY_ENV, ...settings, ...(api ? { CLOUDFLARE_API_BASE_URL: api.url } : {}), ...extra };
 }
 
 function pnpmIn(root, name, script) {
@@ -137,11 +151,11 @@ export function pinnedWrangler(root) {
   return pnpmIn(root, "pinned-bin", `process.exit(require("child_process").spawnSync(process.execPath, [${JSON.stringify(join(REPO, "edge/node_modules/wrangler/bin/wrangler.js"))}, ...argv.slice(2)], { stdio: "inherit" }).status ?? 1);`);
 }
 
-/** A PATH whose pnpm records each call's arguments, config and environment, then runs `script` (`argv` in scope): { path, calls(), clear() }. */
+/** A PATH whose pnpm records each call's arguments, config and environment (without the machine's own text), then runs `script` (`argv` in scope): { path, calls(), clear() }. */
 export function fakePnpm(root, script = "") {
   const log = join(root, "calls.jsonl");
   const clear = () => writeFileSync(log, "");
   clear();
   const path = pnpmIn(root, "fake-bin", `const fs = require("fs");\nconst config = fs.readFileSync(argv[argv.indexOf("--config") + 1], "utf8");\nfs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ argv, config, env: process.env }) + "\\n");\n${script}`);
-  return { path, calls: () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)), clear };
+  return { path, calls: () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((c) => ({ ...c, env: withoutMachine(c.env, { ...machineEnv(), PATH: path }) })), clear };
 }
