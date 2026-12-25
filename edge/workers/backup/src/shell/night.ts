@@ -1,9 +1,11 @@
 // One night's run (OPS-0005, plan section 2): ask each data Worker for its
-// copy, put it in the bucket, judge what is there, remove what is too old.
-// One component's failure never stops another's copy.
+// copy, put it in the bucket, judge what is there, send the good copies
+// outside Cloudflare (D-399), let go of what is too old in both places. One
+// component's failure never stops another's copy.
 import { BackupError, type BackupEntrypoint, type Described, type Environment, parseVerifiers, setIdAt, setsToPrune } from "@polyphony/backup";
 import { type Alert, judgeTonight, keptSets, words } from "./judge.ts";
-import { type CopiesBucket, putFile, readCopies, readShelf, removeSets } from "./bucket.ts";
+import { type CopiesBucket, type Shelf, filesOf, putFile, readCopies, readFile, readShelf, removeSets } from "./bucket.ts";
+import { type Outside, openOutside } from "./outside.ts";
 
 /** Each component that is copied, and the binding to its `Backup` entrypoint. */
 export const SOURCES = { fermata: "FERMATA", "motif-fugue": "MOTIF_FUGUE", "motif-repertoire": "MOTIF_REPERTOIRE", "motif-tonic": "MOTIF_TONIC" } as const;
@@ -13,6 +15,8 @@ export type BackupEnv = Readonly<Record<(typeof SOURCES)[Component], BackupEntry
   readonly COPIES: CopiesBucket;
   readonly POLYPHONY_ENVIRONMENT: Environment;
   readonly BACKUP_VERIFYING_KEYS: string;
+  /** The Worker's one secret: a Backblaze key that can add files to one bucket (outside.ts). */
+  readonly OUTSIDE_KEY: string;
 };
 export interface Clock {
   /** Unix seconds. */
@@ -75,6 +79,24 @@ async function judge(env: BackupEnv, copied: ReadonlyMap<Component, Copied>, tel
   return { shelf, usable };
 }
 
+/**
+ * Sends each component's copy from tonight, if it is a usable one, and says
+ * which arrived whole. The index goes last, as it does here, so a copy that
+ * is cut off is never one.
+ */
+async function sendOutside(env: BackupEnv, outside: Outside, shelf: Shelf, tonight: ReadonlyMap<string, string>, tell: Tell): Promise<ReadonlySet<string>> {
+  const sent = new Set<string>();
+  for (const [component, set] of tonight) {
+    try {
+      for (const path of filesOf(shelf, set, component)) await outside.add(path, await readFile(env.COPIES, path));
+      sent.add(component);
+    } catch (e) {
+      tell(`${component}:${why(e, "outside copy failed")}`);
+    }
+  }
+  return sent;
+}
+
 export async function runNight(env: BackupEnv, clock: Clock, tell: Tell): Promise<Night> {
   const copied = new Map<Component, Copied>();
   const attempt = async (components: readonly Component[], last: boolean): Promise<Component[]> => {
@@ -104,12 +126,32 @@ export async function runNight(env: BackupEnv, clock: Clock, tell: Tell): Promis
     tell(`all:${why(e, "the bucket could not be read")}`);
     return { copied: copied.size, removed: 0 };
   }
-  const old = setsToPrune(keptSets(judged.shelf.sets, judged.usable), clock.now() - LOCK_MARGIN_SECONDS);
+  const { shelf, usable } = judged;
+  const result = { copied: copied.size, removed: 0 };
+  let outside: Outside;
   try {
-    await removeSets(env.COPIES, judged.shelf, old);
+    outside = await openOutside(env.OUTSIDE_KEY, clock);
+  } catch (e) {
+    tell(`all:${why(e, "outside store could not be opened")}`);
+    return result;
+  }
+  const tonight = new Map([...copied].filter(([c, { set }]) => usable.get(c) === set).map(([c, { set }]) => [c as string, set]));
+  const sent = await sendOutside(env, outside, shelf, tonight, tell);
+
+  // A set goes only once each of its components has tonight's copy in both places.
+  const old = setsToPrune(keptSets(shelf.sets, usable), clock.now() - LOCK_MARGIN_SECONDS).filter((set) => [...(shelf.sets.get(set) ?? [])].every((c) => sent.has(c)));
+  try {
+    // Outside first: what is still listed here is tried again the next night.
+    for (const set of old) for (const component of shelf.sets.get(set) ?? []) for (const path of filesOf(shelf, set, component).toReversed()) await outside.hide(path);
+  } catch (e) {
+    tell(`all:${why(e, "outside sets could not be let go")}`);
+    return result;
+  }
+  try {
+    await removeSets(env.COPIES, shelf, old);
   } catch {
     tell(`all:${words("old sets could not be removed")}`);
-    return { copied: copied.size, removed: 0 };
+    return result;
   }
-  return { copied: copied.size, removed: old.length };
+  return { ...result, removed: old.length };
 }

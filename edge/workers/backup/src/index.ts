@@ -1,5 +1,6 @@
 // The `backup` Worker (OPS-0005): a nightly cron and nothing else. It holds
-// no key and opens nothing; see src/shell/night.ts. Each alert is its own
+// no key that opens a copy, and one that adds files at Backblaze (D-399);
+// see src/shell/night.ts. Each alert is its own
 // error-level line, which OPS-0004's alert emails the Owner.
 import { logger } from "@polyphony/logging";
 import { type BackupEnv, type Clock, runNight } from "./shell/night.ts";

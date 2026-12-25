@@ -7,4 +7,4 @@
   - paragraph: Too many codes were wrong, so this request was denied and nothing was granted.
   - paragraph: Go back to your app and start again.
 - contentinfo:
-  - paragraph: A code from your authenticator app is needed because this app asked for private access.
+  - paragraph: This would give the app private access, so it takes a code from your authenticator app.

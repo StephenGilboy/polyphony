@@ -5,12 +5,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { countWindows } from "../src/domain/limits.ts";
 import type { D1Database } from "../src/shell/storage.ts";
+import { holdClock } from "./fixtures/clock.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeBurst, FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { RECENT, everything, mark, someone } from "./fixtures/inbox.ts";
 import { DB, OWNER, TABLES, type ToolResult, body, call, reset } from "./fixtures/world.ts";
 import { logsOf, nowSeconds } from "./helpers.ts";
 
+holdClock();
 beforeEach(() => reset());
 
 type Ack = { reference: string };

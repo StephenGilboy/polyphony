@@ -13,6 +13,7 @@ import { totpSecretFits } from "../../../deploy/lib/generated.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 import { readRepertoireConfig, repertoireSourcesFrom } from "../../../environments/lib/repertoire.mjs";
 import { PLANTED, library } from "../../environments/unit/repertoire-fixture.mjs";
+import { isOutsideKey } from "../../../backup/lib/outside-key.mjs";
 import { STORAGE_ID_RE, turnstileKeyProblem } from "../../../environments/lib/rules.mjs";
 
 const SECRET = "SENTINEL-turnstile-secret-value";
@@ -144,7 +145,8 @@ test("given the dry run before approval (D-373), the secrets get stand-ins that 
   assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_SUBJECT_PEPPER));
   assert.ok(totpSecretFits(SECRET_STAND_INS.POLYPHONY_OWNER_TOTP_SECRET));
   assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_CLAIMS_SEED), "D-388: the seed's stand-in is 32 bytes of unpadded base64url");
-  assert.deepEqual(Object.keys(SECRET_STAND_INS).sort(), ["POLYPHONY_ACCESS_OWNER_IDENTITY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
+  assert.ok(isOutsideKey(SECRET_STAND_INS.POLYPHONY_BACKUP_OUTSIDE_KEY));
+  assert.deepEqual(Object.keys(SECRET_STAND_INS).sort(), ["POLYPHONY_ACCESS_OWNER_IDENTITY", "POLYPHONY_BACKUP_OUTSIDE_KEY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
   for (const [n, v] of Object.entries(SECRET_STAND_INS)) {
     assert.notEqual(v, SAMPLE_DEPLOY_CONFIG[n], `${n} isn't the sample's`);
     assert.ok(b.lines.includes(`${n}: checked after approval; a stand-in was used`), n);

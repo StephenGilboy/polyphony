@@ -21,12 +21,12 @@ import { startSession } from "../grants_view/session.ts";
 import { lockdownGate } from "../lockdown/gate.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
-import { ownerTotpKeyFor } from "../owner_grant/totp.ts";
+import { type OwnerTotp, ownerTotpFor } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { logFermata } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
 import { random32 } from "./sign_in/email.ts";
-import type { SignIn, WaitUntil } from "./sign_in/index.ts";
+import type { Preview, SignIn, WaitUntil } from "./sign_in/index.ts";
 
 const MAX_FORM_BYTES = 1024;
 
@@ -137,13 +137,23 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const authQuery = found.request.authQuery;
 
+  /** Whether a code can follow, read only for a Held preview: only the Owner's is Held, so a Visitor's sign-in never reads it. */
+  const totpForHold = async (pv: Preview): Promise<OwnerTotp | null> => {
+    if (pv.kind !== "Held") return null;
+    const totp = await ownerTotpFor(env, db, f.ownerSubjectId);
+    if (totp.kind === "Unavailable") logFermata(f.log, "owner_totp_unavailable");
+    return totp;
+  };
+
   if (request.method === "GET") {
     // The consent screen, from the Scopes Counterpoint would grant this address; nothing is written or consumed.
     const consent: SignIn = {
       async run(_request, authRequest, clientLabel, preview) {
         const pv = await preview(found.email);
         // FER-0007: a Held preview shows its Scopes and says a code follows, once the TOTP secret is configured.
-        const held = pv.kind === "Held" && (await ownerTotpKeyFor(env, db, f.ownerSubjectId)) !== null;
+        const totp = await totpForHold(pv);
+        if (totp?.kind === "Unavailable") return { kind: "Response", response: unavailableNow() };
+        const held = totp?.kind === "Ready";
         if (pv.kind !== "Granted" && !held) return { kind: "Denied" };
         const { clientId, redirectUri } = authRequest as { readonly clientId?: unknown; readonly redirectUri?: unknown };
         const redirectHost = hostOf(redirectUri);
@@ -157,15 +167,31 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
 
   const decision = decisionOf((await formOf(request)) ?? "");
   if (decision === null) return endPage("start-again", p, null, 0);
-  const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
-  if (!consumed.ok) {
-    logFermata(f.log, "link_consume_failed");
-    return unavailableNow();
+  /** Spends the link: the address it signs in, or the page to answer with. */
+  const spend = async (): Promise<string | Response> => {
+    const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
+    if (!consumed.ok) {
+      logFermata(f.log, "link_consume_failed");
+      return unavailableNow();
+    }
+    // Another request consumed it first.
+    return consumed.value === null ? endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f)) : consumed.value.email;
+  };
+  if (decision === "deny") {
+    const email = await spend();
+    if (email instanceof Response) return email;
+    return authorize(resumed(url.origin, authQuery), f, api, db, { run: async () => ({ kind: "Denied" }) }, env, waitUntil);
   }
-  // Another request consumed it first.
-  if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
-  const email = consumed.value.email;
-  const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
+  // An approval spends the link last, once nothing that can be tried again stands in the way (FER-0017).
+  const decided: SignIn = {
+    async run(_request, _authRequest, _clientLabel, preview) {
+      const totp = await totpForHold(await preview(found.email));
+      if (totp?.kind === "Unavailable") return { kind: "Response", response: unavailableNow() };
+      const email = await spend();
+      if (email instanceof Response) return { kind: "Response", response: email };
+      return { kind: "Signed", email, ...(totp === null ? {} : { totp }) };
+    },
+  };
   return authorize(resumed(url.origin, authQuery), f, api, db, decided, env, waitUntil);
 }
 
