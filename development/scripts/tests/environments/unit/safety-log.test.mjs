@@ -1,8 +1,8 @@
 // FU-977: only Fermata may bind the bucket that holds its safety log (OPS-0005, D-398).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkWorker } from "../../../environments/lib/rules.mjs";
 import { checkTree } from "../../../environments/lib/tree.mjs";
@@ -29,9 +29,7 @@ test("given the repo's own Workers, then Fermata binds the safety log in every e
 });
 
 test("security: given any Worker but Fermata binding the safety log's bucket, in any environment, then the check refuses it and says where", () => {
-  const others = readdirSync(join(REPO, "edge/workers"), { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name !== "fermata")
-    .map((d) => d.name);
+  const others = checkTree(REPO).dirs.map((d) => basename(d)).filter((component) => component !== "fermata");
   assert.ok(others.includes("motif-fugue") && others.includes("backup"));
   for (const component of others) {
     for (const env of ENVIRONMENTS) {
