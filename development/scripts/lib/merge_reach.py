@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the jobs that hold secrets execute from edge/ and crates/ (FU-804).
 
-The deploy, infra and environment scripts, the bootstrap, Lockdown, the
+The deploy, backup, infra and environment scripts, the bootstrap, Lockdown, the
 repo-settings scripts and the live checks run with tokens in their
 environment, and some import TypeScript from edge/ directly (Node strips the
 types). A file they reach must never be one a fix PR may change on one agent
@@ -14,7 +14,8 @@ holds the deploy token.
       file a fix PR may change, a bare (non-`node:`) import a root makes, a
       relative import that resolves to nothing or to a file that is neither
       code nor JSON, or an import whose specifier is not a string literal
-      (outside KNOWN_DYNAMIC). Exit 0 when clean.
+      (KNOWN_DYNAMIC names the files such an import may load, and they are
+      followed). Exit 0 when clean.
   merge_reach.py reached ROOT print every reached file, one per line, then
       each problem as `problem: ...`; exit 1 if there are problems. The merge
       rules use it on a fix PR's trees (review-and-merge.sh), so a file a
@@ -23,12 +24,16 @@ holds the deploy token.
 
 Followed: static `import ... from`, `import "x"`, `export ... from`,
 `import("x")` and `require("x")` with literal relative specifiers, through
-every code file reached, wherever it lives. A bare `@polyphony/<name>`
+every code file reached, wherever it lives. So is a script of ours a shell
+root names from the repo's root (`node development/scripts/x.mjs`). Not
+followed: `import type { }` and `export type { }`, which Node drops before it
+runs the file. A bare `@polyphony/<name>`
 specifier is followed to the workspace package of that name under
 `edge/packages/` or `edge/workers/`, through the string its package.json
 `exports` maps that subpath to (FUG-0011 PR 3: the deploy reads Fugue's
 config with Fugue's own loader, which imports @polyphony/wasm-runtime); any
-other bare specifier, or a workspace one without such an entry, is refused.
+other bare specifier (outside KNOWN_PACKAGES), or a workspace one without
+such an entry, is refused.
 An import into a KNOWN_BUILT folder (git-ignored WASM glue) reaches the src/
 of the crate it is built from, whether or not the build is present. JSON imports are data, not code,
 and are not followed. Rust: a `cargo build|run ... -p <crate>` in a root
@@ -55,6 +60,7 @@ sys.dont_write_bytecode = True
 # Folders whose code runs with secrets: every code file in them is a root.
 ROOTS = (
     "development/scripts/deploy",
+    "development/scripts/backup",
     "development/scripts/environments",
     "development/scripts/infra",
     "development/scripts/bootstrap",
@@ -70,11 +76,19 @@ SCANNED = CODE + (".sh",)
 CARGO = re.compile(r"""\bcargo\b[^\n;]*?(?:["']?(?:-p|--package)["']?\s*[,=]?\s*["']?)([A-Za-z0-9_-]+)""")
 PATH_DEP = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
+TYPES_ONLY = re.compile(r"""(?m)^(?:import|export)\s+type\s*\{[^}"';]*\}\s*from\s*(["'])[^"'\n]+\1;?$""")
+NAMED_SCRIPT = re.compile(r"\b(development/scripts/[\w./-]+\.(?:mjs|js|ts))\b")
 NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
-# Non-literal imports that are known to load only files under ROOTS (which
-# are roots themselves), as `path: what it loads`.
+# Files with an import that isn't a string literal, and every file it may
+# load, as a pattern from the repo's root. Those files are followed.
 KNOWN_DYNAMIC = {
-    "development/live/lib/runner.mjs": "development/live/<folder>/index.mjs, each a root",
+    "development/live/lib/runner.mjs": "development/live/*/index.mjs",
+    "development/scripts/backup/lib/copies.mjs": "edge/workers/*/src/shell/backup.ts",
+}
+# Packages from the registry a reached file may import, as `file: package`.
+# pnpm-lock.yaml pins their code, and no fix PR may change it.
+KNOWN_PACKAGES = {
+    "edge/packages/backup/src/shell/seal.ts": "age-encryption",
 }
 # Git-ignored build output a reached file imports, as `folder: crate`: the
 # WASM glue check.sh's edge-wasm step builds from crates/<crate> (setup.sh
@@ -190,6 +204,11 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             if f.suffix in CODE:
                 stack.append(f.resolve())
             text = _strip_comments(f.read_text(encoding="utf-8", errors="replace")) if f.suffix in CODE else f.read_text(encoding="utf-8", errors="replace")
+            for named in NAMED_SCRIPT.findall(re.sub(r"(?m)^\s*#.*$", "", text)) if f.suffix == ".sh" else []:
+                if (root / named).is_file():
+                    stack.append((root / named).resolve())
+                else:
+                    problems.append(f"{f.relative_to(root).as_posix()}: {named} is not a file")
             for name in CARGO.findall(text):
                 rust |= _crate_files(root, name, problems, f.relative_to(root).as_posix())
     seen: set[Path] = set()
@@ -201,11 +220,15 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
         seen.add(f)
         rel = f.relative_to(root).as_posix()
         text = _strip_comments(f.read_text(encoding="utf-8", errors="replace"))
-        if NON_LITERAL.search(text) and rel not in KNOWN_DYNAMIC:
-            problems.append(f"{rel}: an import whose specifier is not a string literal can't be followed")
-        for m in SPEC.finditer(text):
+        if NON_LITERAL.search(text):
+            loads = [p.resolve() for p in sorted(root.glob(KNOWN_DYNAMIC[rel]))] if rel in KNOWN_DYNAMIC else []
+            stack.extend(loads)
+            if not loads:
+                problems.append(f"{rel}: an import whose specifier is not a string literal can't be followed")
+        for m in SPEC.finditer(TYPES_ONLY.sub("", text)):
             spec = m.group(2)
-            if spec.startswith("node:"):
+            # ", " is a word list ("from", "has"), never a package's name.
+            if spec.startswith("node:") or spec == ", " or spec == KNOWN_PACKAGES.get(rel):
                 continue
             if spec.startswith(WORKSPACE):
                 w = _resolve_workspace(packages, spec)
