@@ -118,7 +118,7 @@ describe("given empty states", () => {
 
   it("when a Page has no Motif Panel, then nothing is counted and no Motif is contacted", async () => {
     const keys: string[] = [];
-    const w = await world({ GRANT_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: true }) } });
+    const w = await world({ PAGE_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: true }) } });
     const a = await read(w, page(own, panel("site.chat")));
     expect(a.panels).toEqual([]);
     expect(keys).toEqual([]);

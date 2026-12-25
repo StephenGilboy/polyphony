@@ -135,6 +135,8 @@ export const LIFETIMES_VAR = "POLYPHONY_FERMATA_LIFETIMES";
 export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
 /** Cadence's per-Grant limit numbers (CAD-0004, D-327), which fill GRANT_LIMIT. */
 export const GRANT_LIMIT_VAR = "POLYPHONY_CADENCE_GRANT_LIMIT";
+/** Cadence's limit on the pages Overture composes (FU-852), which fills PAGE_LIMIT. */
+export const PAGE_LIMIT_VAR = "POLYPHONY_CADENCE_PAGE_LIMIT";
 /** Cadence's Health policy (CAD-0006, D-391), which fills {{cadence-health-policy}}. */
 export const HEALTH_POLICY_VAR = "POLYPHONY_CADENCE_HEALTH_POLICY";
 /** Fermata's per-network limit on its public OAuth endpoints (FU-727, D-359), which fills OAUTH_NETWORK_LIMIT. */
@@ -157,7 +159,7 @@ export const FUGUE_CONFIG_VAR = "POLYPHONY_FUGUE_CONFIG";
  * numbers a deploy fills in. Only an upload is given their values, and no
  * output shows them. The one list; anything that needs it imports it.
  */
-export const PRIVATE_CONFIG = Object.freeze([GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, SIGN_IN_LIMITS_VAR, OAUTH_LIMIT_VAR, LIFETIMES_VAR, OVERTURE_CHAT_VAR, FUGUE_CONFIG_VAR]);
+export const PRIVATE_CONFIG = Object.freeze([GRANT_LIMIT_VAR, PAGE_LIMIT_VAR, HEALTH_POLICY_VAR, SIGN_IN_LIMITS_VAR, OAUTH_LIMIT_VAR, LIFETIMES_VAR, OVERTURE_CHAT_VAR, FUGUE_CONFIG_VAR]);
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -283,6 +285,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const lifetimes = processEnv?.[LIFETIMES_VAR];
   const signInLimits = processEnv?.[SIGN_IN_LIMITS_VAR];
   const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
+  const pageLimit = processEnv?.[PAGE_LIMIT_VAR];
   const healthPolicy = processEnv?.[HEALTH_POLICY_VAR];
   const oauthLimit = processEnv?.[OAUTH_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
@@ -318,6 +321,7 @@ export function planWranglerCall(argv, processEnv, facts) {
     lifetimes: typeof lifetimes === "string" && lifetimes !== "" ? lifetimes : undefined,
     signInLimits: typeof signInLimits === "string" && signInLimits !== "" ? signInLimits : undefined,
     grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
+    pageLimit: typeof pageLimit === "string" && pageLimit !== "" ? pageLimit : undefined,
     healthPolicy: typeof healthPolicy === "string" && healthPolicy !== "" ? healthPolicy : undefined,
     oauthLimit: typeof oauthLimit === "string" && oauthLimit !== "" ? oauthLimit : undefined,
     tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,

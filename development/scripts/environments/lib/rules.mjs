@@ -17,7 +17,8 @@
 //   {{fermata-lifetimes}} and {{fermata-sign-in-limits}} from facts, each
 //   listed Rate Limiting binding's numbers from its own deploy config
 //   (facts.signInLimits for Fermata's sign-in, facts.oauthLimit for its OAuth
-//   endpoints (FU-727), facts.grantLimit for Cadence's, CAD-0004)
+//   endpoints (FU-727), facts.grantLimit and facts.pageLimit for
+//   Cadence's, CAD-0004 and FU-852)
 //   (FER-0003 PR 3b, RATELIMIT_FILLS), and each D1/KV id placeholder
 //   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
 //   storage ids by component (FER-0004, FU-450).
@@ -37,7 +38,7 @@ import {
   mcpResourceUrl,
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
-  readCadenceGrantLimit,
+  readCadenceGrantLimit, readCadencePageLimit,
   readFermataOAuthLimit,
   oauthIssuerUrl,
   routeTemplateFor,
@@ -348,6 +349,8 @@ export const RATELIMIT_FILLS = {
   "fermata:OAUTH_NETWORK_LIMIT": { placeholder: "{{fermata-oauth-network-limit}}", envs: ["staging", "production"] },
   // CAD-0004 (D-327): Cadence's per-Grant limit, from POLYPHONY_CADENCE_GRANT_LIMIT.
   "cadence:GRANT_LIMIT": { placeholder: "{{cadence-grant-limit}}", envs: ["staging", "production"] },
+  // FU-852: Cadence's limit on the pages Overture composes, from POLYPHONY_CADENCE_PAGE_LIMIT.
+  "cadence:PAGE_LIMIT": { placeholder: "{{cadence-page-limit}}", envs: ["staging", "production"] },
   // OVT-0007: the chat's per-network and per-session limits, from POLYPHONY_OVERTURE_CHAT.
   "overture:CHAT_IP_LIMIT": { placeholder: OVERTURE_CHAT_LIMIT_PLACEHOLDERS.per_network, envs: ["staging", "production"] },
   "overture:CHAT_SESSION_LIMIT": { placeholder: OVERTURE_CHAT_LIMIT_PLACEHOLDERS.per_session, envs: ["staging", "production"] },
@@ -361,6 +364,7 @@ const RATELIMIT_READERS = {
   },
   "fermata:OAUTH_NETWORK_LIMIT": (facts) => readFermataOAuthLimit(facts?.oauthLimit),
   "cadence:GRANT_LIMIT": (facts) => readCadenceGrantLimit(facts?.grantLimit),
+  "cadence:PAGE_LIMIT": (facts) => readCadencePageLimit(facts?.pageLimit),
   "overture:CHAT_IP_LIMIT": (facts) => chatLimit(facts, "per_network"),
   "overture:CHAT_SESSION_LIMIT": (facts) => chatLimit(facts, "per_session"),
 };
