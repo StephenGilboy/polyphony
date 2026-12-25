@@ -1413,6 +1413,21 @@ guard = "a tick for a site not public yet does not accept it as a new one"
 test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
 name = "security: given an If Public box ticked for a site that was withdrawn before the answer, then it is new, that tick doesn't cover it, and nothing is published"
 
+[[B23]]
+guard = "widening a Lesson to public needs the own tick of each Evidence site that no public Lesson links to"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given a widening form with one of two site boxes not ticked, then the Lesson isn't widened"
+
+[[B23]]
+guard = "a tick for one site doesn't cover another that stopped being public while the widening form was open"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given one site's box ticked while another site stops being public, then that tick doesn't cover the other"
+
+[[B23]]
+guard = "the Proposal lists never name a new Evidence site"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given links to new sites, then repertoire.proposals gives each one's place and close known sites, never its name"
+
 # ---- B24 Repertoire → every agent that reads a Lesson (Visitors' agents, the chat model, the Owner's builders in every project)
 
 [[B24]]

@@ -99,7 +99,7 @@ function packageCall(entry: string, a: string[]): unknown {
     case "audience_change":
       return repertoire.audienceChange(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), env(a[4]));
     case "rewiden":
-      return repertoire.rewiden(str(a[0]), str(a[1]), str(a[2]), env(a[3]));
+      return repertoire.rewiden(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), obj(a[4]), env(a[5]));
     case "proposal_view":
       return repertoire.proposalView(str(a[0]), env(a[1]));
     case "approval":

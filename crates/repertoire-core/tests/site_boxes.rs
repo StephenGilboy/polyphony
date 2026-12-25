@@ -1,7 +1,7 @@
 #![allow(missing_docs)]
 //! REP-0021 PR 2b (D-451): the Owner confirms each new Evidence site, and
 //! each that no public Lesson links to yet, in a box that names it, before a
-//! Lesson that links to it is published.
+//! Lesson that links to it is published, or shown to more people (PR 2c).
 
 mod common;
 
@@ -9,9 +9,10 @@ use common::counterpoint_takes;
 use proptest::prelude::*;
 use repertoire_core::limits::{MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_TITLE_CHARS};
 use repertoire_core::{
-    ApprovalForm, Audience, ClientLabel, Date, FlagInput, FormField, LabelsInUse, Lesson, LessonId,
-    NetInput, ProposalRef, RepertoireConfig, Rule, Site, SiteCheck, SiteKind, SitesInUse,
-    StoredProposal, ThemesInUse, approval_form, check_config, check_proposal, publish, site_checks,
+    ApprovalForm, Audience, ClientLabel, Date, FlagInput, FormField, FormSchema, LabelsInUse,
+    Lesson, LessonId, NetInput, ProposalRef, Record, RepertoireConfig, Rule, Site, SiteCheck,
+    SiteKind, SitesInUse, StoredProposal, ThemesInUse, WidenForm, approval_form, check_config,
+    check_proposal, publish, rewiden, site_checks, widen_form,
 };
 use serde_json::{Value, json};
 
@@ -92,8 +93,11 @@ fn first_line(f: &ApprovalForm) -> &str {
 
 /// The box `name`: its title and description. Every one is off at the start.
 fn box_of<'a>(f: &'a ApprovalForm, name: &str) -> (&'a str, &'a str) {
-    let field = f
-        .requested_schema
+    box_in(&f.requested_schema, name)
+}
+
+fn box_in<'a>(schema: &'a FormSchema, name: &str) -> (&'a str, &'a str) {
+    let field = schema
         .properties
         .fields()
         .iter()
@@ -466,6 +470,212 @@ fn the_sites_in_use_change_nothing_that_is_confirmed() {
     assert_eq!(hash(&form(&p, &[], &[])), hash(&form(&p, &known, &known)));
 }
 
+// ----------------------------------------------------------- the widening
+
+/// A Lesson of the Owner's with a link to each of `hosts`.
+fn owners(hosts: &[&str]) -> Record {
+    owners_from("Example project", hosts)
+}
+
+/// The same with this Source label, from when the config named them all.
+fn owners_from(label: &str, hosts: &[&str]) -> Record {
+    let p = stored_as(hosts, label, &["testing"], "owner");
+    let (_, hash) = p.proposal().approval(Audience::Owner);
+    let flags = FlagInput {
+        config: &config(hosts, label),
+        published: &[],
+        security_confirmed: false,
+        labels: LabelsInUse::default(),
+        source_confirmed: false,
+        sites: SitesInUse::default(),
+        sites_confirmed: &[],
+    };
+    let id = LessonId::from_random(3);
+    let lesson = publish(p.proposal(), Audience::Owner, &hash, id, day(), flags);
+    Record::Published(lesson.unwrap_or_else(|e| unreachable!("{e:?}")))
+}
+
+fn widening(lesson: &Record, label_public: bool, public: &[&str]) -> WidenForm {
+    let label = [published(lesson).text().source_label.clone()];
+    let labels = if label_public { &label[..] } else { &[] };
+    widen_form(
+        &ours(),
+        lesson,
+        Audience::Public,
+        &[],
+        labels,
+        &sites(public),
+    )
+    .unwrap_or_else(|e| unreachable!("{e:?}"))
+    .unwrap_or_else(|| unreachable!("it widens"))
+}
+
+fn published(record: &Record) -> &Lesson {
+    match record {
+        Record::Published(l) => l,
+        Record::Withdrawn(_) => unreachable!("published"),
+    }
+}
+
+/// Widens `lesson` with a tick in each of these boxes, `public` being the
+/// sites of public Lessons by then.
+fn widen_ticked(lesson: &Record, public: &[&str], ticked: &[SiteCheck]) -> Result<Audience, Rule> {
+    let form = widening(lesson, true, &[]);
+    rewiden(
+        &ours(),
+        lesson,
+        Audience::Public,
+        &form.hash,
+        &sites(public),
+        ticked,
+    )
+    .map(|r| *r.audience())
+}
+
+/// A tick in the box a form has for each of its sites.
+fn ticks(f: &WidenForm) -> Vec<SiteCheck> {
+    f.sites
+        .iter()
+        .map(|s| SiteCheck {
+            site: s.site.clone(),
+            kind: s.kind,
+        })
+        .collect()
+}
+
+fn boxes(kind: SiteKind, hosts: &[&str]) -> Vec<SiteCheck> {
+    sites(hosts)
+        .into_iter()
+        .map(|site| SiteCheck { site, kind })
+        .collect()
+}
+
+#[test]
+fn security_a_lesson_is_widened_only_with_a_tick_for_each_site_nothing_public_shows() {
+    let l = owners(&["docs.sample.net", "github.com", "reef.sample.org"]);
+    for kind in [SiteKind::New, SiteKind::NotPublic] {
+        for short in [
+            &[][..],
+            &["docs.sample.net"],
+            &["reef.sample.org"],
+            &["docs.sample.net", "sample.org"],
+        ] {
+            assert_eq!(
+                widen_ticked(&l, &[], &boxes(kind, short)),
+                Err(Rule::SiteUnconfirmed),
+                "{short:?}"
+            );
+        }
+        let both = boxes(kind, &["reef.sample.org", "docs.sample.net"]);
+        assert_eq!(widen_ticked(&l, &[], &both), Ok(Audience::Public));
+        // One that is public by now needs no tick, the other still does.
+        let one = boxes(kind, &["docs.sample.net"]);
+        assert_eq!(
+            widen_ticked(&l, &["reef.sample.org"], &one),
+            Ok(Audience::Public)
+        );
+        assert_eq!(
+            widen_ticked(&l, &["docs.sample.net"], &one),
+            Err(Rule::SiteUnconfirmed)
+        );
+    }
+}
+
+#[test]
+fn security_a_site_that_was_public_when_the_form_was_shown_and_is_not_by_the_answer_is_refused() {
+    let l = owners(&["docs.sample.net", "reef.sample.org"]);
+    let shown = widening(&l, true, &["docs.sample.net"]);
+    let ticked = ticks(&shown);
+    assert_eq!(ticked, boxes(SiteKind::NotPublic, &["reef.sample.org"]));
+    assert_eq!(
+        widen_ticked(&l, &["docs.sample.net"], &ticked),
+        Ok(Audience::Public)
+    );
+    assert_eq!(widen_ticked(&l, &[], &ticked), Err(Rule::SiteUnconfirmed));
+}
+
+#[test]
+fn security_a_site_the_config_dropped_while_the_form_was_open_is_refused() {
+    let l = owners(&["docs.sample.net"]);
+    let named = config(&["docs.sample.net"], "Example project");
+    let form = widen_form(&named, &l, Audience::Public, &[], &[], &[])
+        .unwrap_or_else(|e| unreachable!("{e:?}"))
+        .unwrap_or_else(|| unreachable!("it widens"));
+    assert_eq!(form.sites, []);
+    let answer = |c: &RepertoireConfig| {
+        rewiden(c, &l, Audience::Public, &form.hash, &[], &[]).map(|r| *r.audience())
+    };
+    assert_eq!(answer(&named), Ok(Audience::Public));
+    assert_eq!(answer(&ours()), Err(Rule::SiteUnconfirmed));
+}
+
+#[test]
+fn security_a_tick_never_makes_up_for_another_text() {
+    let l = owners(&["docs.sample.net"]);
+    let other = widening(&owners(&["reef.sample.org"]), true, &[]).hash;
+    let ticked = boxes(SiteKind::New, &["docs.sample.net"]);
+    assert_eq!(
+        rewiden(&ours(), &l, Audience::Public, &other, &[], &ticked),
+        Err(Rule::HashMismatch)
+    );
+}
+
+#[test]
+fn the_widening_form_marks_each_such_site_and_has_a_box_for_it() {
+    let l = owners(&["www.docs.sample.net", "github.com", "docs.sample.net"]);
+    let f = widening(&l, true, &[]);
+    assert_eq!(
+        f.message.lines().next(),
+        Some("Audience: Only me now, Public if you tick the box. Check site")
+    );
+    assert!(f.message.ends_with(
+        "\nEvidence (https link):\n  docs.sample.net/a\nNo public Lesson links to this site yet.\
+         \nEvidence (https link):\n  github.com/a\
+         \nEvidence (https link):\n  docs.sample.net/a\nNo public Lesson links to this site yet."
+    ));
+    assert_eq!(f.requested_schema.required, ["widen", "site_1"]);
+    assert_eq!(
+        box_in(&f.requested_schema, "site_1"),
+        (
+            "If Public, links to this site: \"docs.sample.net\"",
+            "Needed only for Public: no public Lesson links to this site yet. Never a private system's name."
+        )
+    );
+    assert_eq!(
+        ticks(&f),
+        boxes(SiteKind::NotPublic, &["docs.sample.net"]),
+        "the Lesson's own sites are known"
+    );
+    assert_eq!(f.sites[0].field, "site_1");
+}
+
+#[test]
+fn a_widening_form_whose_sites_are_public_is_as_it_was() {
+    let l = owners(&["docs.sample.net", "github.com"]);
+    let f = widening(&l, true, &["docs.sample.net"]);
+    assert_eq!(
+        f.message.lines().next(),
+        Some("Audience: Only me now, Public if you tick the box")
+    );
+    assert!(!f.message.contains("No public Lesson links"));
+    assert_eq!(f.requested_schema.required, ["widen"]);
+    assert_eq!(f.sites, []);
+}
+
+#[test]
+fn a_widening_form_with_a_source_label_too_says_check_boxes() {
+    let l = owners_from("Harbor map", &["docs.sample.net"]);
+    let f = widening(&l, false, &[]);
+    let line = f.message.lines().next().unwrap_or_default();
+    assert_eq!(
+        line,
+        "Audience: Only me now, Public if you tick the box. Check boxes"
+    );
+    assert_eq!(line.len(), 62);
+    assert!(f.names_source);
+    assert_eq!(f.requested_schema.required, ["widen", "site_1"]);
+}
+
 // --------------------------------------------------------------- any site
 
 const LABEL: &str = "[a-z0-9]([a-z0-9-]{0,12}[a-z0-9])?";
@@ -509,5 +719,24 @@ proptest! {
                 prop_assert!(ticked.iter().any(|t| t.covers(&needed)));
             }
         }
+    }
+
+    /// The same for widening: five of the Lesson's own sites and a Source
+    /// label, whatever is public, and every box of the form ticked is enough.
+    #[test]
+    fn any_sites_make_a_widening_form_within_counterpoints_limits(
+        own in prop::collection::vec(host(253), 5),
+        shown in 0..6_usize,
+        label in any::<bool>(),
+    ) {
+        let hosts: Vec<&str> = own.iter().map(String::as_str).collect();
+        let l = owners_from("Harbor map", &hosts);
+        let public = &hosts[..shown.min(5)];
+        let f = widening(&l, label, public);
+        prop_assert_eq!(f.names_source, !label);
+        let first = f.message.lines().next().unwrap_or_default();
+        prop_assert!(first.chars().count() <= 72);
+        prop_assert!(counterpoint_takes(&f.message, &f.requested_schema), "{f:?}");
+        prop_assert_eq!(widen_ticked(&l, public, &ticks(&f)), Ok(Audience::Public));
     }
 }

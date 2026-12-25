@@ -37,6 +37,11 @@ mod owner_curation {
     const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
     const HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+    /// A `WideningWire` with this hash and no site ticked.
+    fn widening(hash: &str) -> String {
+        json!({"hash": hash, "sites": []}).to_string()
+    }
+
     fn parse(text: &str) -> Value {
         serde_json::from_str(text).unwrap()
     }
@@ -346,7 +351,14 @@ mod owner_curation {
             json!(false)
         );
         let hash = form["hash"].as_str().unwrap();
-        let widened = value(&rewiden(narrowed, "public", hash, "local"))["stored_record"]
+        let widened = value(&rewiden(
+            CONFIG,
+            narrowed,
+            "public",
+            &widening(hash),
+            IN_USE,
+            "local",
+        ))["stored_record"]
             .as_str()
             .unwrap()
             .to_owned();
@@ -355,7 +367,14 @@ mod owner_curation {
             Ok(Audience::Public)
         );
         assert_eq!(
-            error(&rewiden(narrowed, "public", HASH, "local")),
+            error(&rewiden(
+                CONFIG,
+                narrowed,
+                "public",
+                &widening(HASH),
+                IN_USE,
+                "local"
+            )),
             refused("confirmed", Rule::HashMismatch)
         );
     }
@@ -368,7 +387,14 @@ mod owner_curation {
             json!({"type": "AlreadyWithdrawn"})
         );
         assert_eq!(
-            error(&rewiden(&t, "public", HASH, "local")),
+            error(&rewiden(
+                CONFIG,
+                &t,
+                "public",
+                &widening(HASH),
+                IN_USE,
+                "local"
+            )),
             json!({"type": "AlreadyWithdrawn"})
         );
     }
@@ -410,7 +436,17 @@ mod owner_curation {
             )),
             synthetic
         );
-        assert_eq!(error(&rewiden(&l, "public", HASH, "production")), synthetic);
+        assert_eq!(
+            error(&rewiden(
+                &config,
+                &l,
+                "public",
+                &widening(HASH),
+                IN_USE,
+                "production"
+            )),
+            synthetic
+        );
         // Real values pass.
         let real = stored(&proposal(), "00000000000000ff", "production");
         assert!(parse(&decline(&real, "wrong", "production"))["ok"] == true);
@@ -603,9 +639,23 @@ mod owner_curation {
             ),
             (
                 "rewiden",
-                vec!["record", "audience", "confirmed", "environment"],
-                vec![l.clone(), "public".into(), HASH.into(), "local".into()],
-                |a| rewiden(&a[0], &a[1], &a[2], &a[3]),
+                vec![
+                    "config",
+                    "record",
+                    "audience",
+                    "confirmed",
+                    "public",
+                    "environment",
+                ],
+                vec![
+                    CONFIG.into(),
+                    l.clone(),
+                    "public".into(),
+                    widening(HASH),
+                    IN_USE.into(),
+                    "local".into(),
+                ],
+                |a| rewiden(&a[0], &a[1], &a[2], &a[3], &a[4], &a[5]),
             ),
         ];
         for (entry, names, base, call) in entries {

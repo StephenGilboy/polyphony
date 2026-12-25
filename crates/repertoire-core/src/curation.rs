@@ -38,7 +38,10 @@ use crate::ids::{LessonId, ProposalRef};
 use crate::labels::{LabelsInUse, close_labels, known_labels, shown_publicly};
 use crate::lesson::{ApprovedText, Evidence, Record};
 use crate::limits::{MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_PROPOSALS, MAX_FORM_TITLE_CHARS};
-use crate::sites::{Site, SiteKind, SitesInUse, known_sites, linked_sites, new_sites};
+use crate::sites::{
+    Site, SiteCheck, SiteKind, SitesInUse, all_covered, known_sites, linked_sites, new_sites,
+    own_sites, widen_checks,
+};
 use crate::stored::StoredProposal;
 use crate::themes::{NewTheme, ThemesInUse, known_themes, new_themes};
 
@@ -168,10 +171,19 @@ pub fn audience_change(record: &Record, audience: Audience) -> Result<AudienceCh
 /// Writes `record` under `audience` only when `confirmed` is the hash of
 /// exactly that text (the hash [`audience_change`] answered and the Owner
 /// confirmed); else `hash_mismatch`. A tombstone is `already_withdrawn`.
+///
+/// `public` are the sites of public Lessons as they are now. Each one
+/// [`widen_checks`] answers must be among `ticked`, the boxes the Owner ticked
+/// with the name and kind each had, or it is `site_unconfirmed` (D-451): a
+/// site that public Lessons stopped linking to while the form was open was
+/// never named in it.
 pub fn rewiden(
+    config: &RepertoireConfig,
     record: &Record,
     audience: Audience,
     confirmed: &Sha256Digest,
+    public: &[Site],
+    ticked: &[SiteCheck],
 ) -> Result<Record, Rule> {
     let audience = offered(audience)?;
     let Record::Published(lesson) = record else {
@@ -180,6 +192,10 @@ pub fn rewiden(
     let changed = lesson.with_audience(audience);
     if changed.hash() != confirmed {
         return Err(Rule::HashMismatch);
+    }
+    let needed = widen_checks(config, changed.text(), audience, public);
+    if !all_covered(&needed, ticked) {
+        return Err(Rule::SiteUnconfirmed);
     }
     Ok(Record::Published(changed))
 }
@@ -234,7 +250,6 @@ pub fn framed_proposal(
 }
 
 /// Whole lines of ours beside the proposed text, each after a newline.
-#[derive(Default)]
 struct Marks {
     /// Under the Themes.
     themes: String,
@@ -360,9 +375,9 @@ impl MarkedSite {
             .collect()
     }
 
-    /// The links an Approval form marks: to a new site, or to one nothing
-    /// public shows, whichever Audience the Owner goes on to choose.
-    fn for_approval(
+    /// The links a form marks: to a new site, or to one nothing public shows,
+    /// whichever Audience the Owner goes on to choose.
+    fn for_form(
         config: &RepertoireConfig,
         evidence: &[Evidence],
         in_use: SitesInUse<'_>,
@@ -424,6 +439,28 @@ impl MarkedSite {
     }
 }
 
+/// A box for each of the `marked` sites, once however often it is linked,
+/// added to `fields` as `site_1` on; what each says is kept beside it.
+fn site_boxes(marked: &[MarkedSite], fields: &mut Vec<(String, FormField)>) -> Vec<FormSite> {
+    let mut boxed: Vec<FormSite> = Vec::new();
+    for m in marked {
+        if boxed.iter().any(|b| b.site == m.site) {
+            continue;
+        }
+        let field = format!("site_{}", boxed.len() + 1);
+        fields.push((field.clone(), m.field()));
+        boxed.push(FormSite {
+            site: m.site.clone(),
+            field,
+            kind: match m.mark {
+                SiteMark::New(_) => SiteKind::New,
+                SiteMark::NotPublic => SiteKind::NotPublic,
+            },
+        });
+    }
+    boxed
+}
+
 /// A site's box title. A name too long for it is cut at its start, since the
 /// end of a host says whose it is, and past any `www.` that would come first
 /// then: that reads as a link ([`link_free`]). The message holds it whole.
@@ -442,7 +479,7 @@ fn site_names(sites: &[Site]) -> Vec<&str> {
     sites.iter().map(Site::as_str).collect()
 }
 
-/// The end of an Approval form's first line: which boxes to look at.
+/// The end of a form's first line: which boxes to look at.
 fn first_line_end(source: Option<&SourceMark>, sites: &[MarkedSite]) -> &'static str {
     match (source, sites) {
         (None, []) => "",
@@ -731,7 +768,7 @@ pub struct FormItem {
     pub sites: Vec<FormSite>,
 }
 
-/// One Evidence site's box in an [`ApprovalForm`].
+/// One Evidence site's box in an [`ApprovalForm`] or a [`WidenForm`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct FormSite {
     /// The site, whole, however its box's title had to cut it.
@@ -770,8 +807,8 @@ pub struct ApprovalForm {
 /// known label is shown as new here, and [`crate::publish`] refuses it. Each
 /// Evidence site (`sites`, D-451) that is not known, or that nothing public
 /// shows, is marked under its links and in the first line, and gets a box that
-/// names it, `site_1` on, after the Source label's. The marks are not part of what is confirmed: the item's hash is of the stored
-/// bytes alone.
+/// names it, `site_1` on, after the Source label's. The marks are not part of
+/// what is confirmed: the item's hash is of the stored bytes alone.
 ///
 /// Refused: no Proposal (`too_few`), more than one (`too_many`), or one
 /// whose message fails [`link_free`], CTR-0010's form link check
@@ -802,7 +839,7 @@ pub fn approval_form(
         _ => Audience::Owner,
     };
     let source_mark = SourceMark::of(config, &text.source_label, labels);
-    let marked_sites = MarkedSite::for_approval(config, &text.evidence, sites);
+    let marked_sites = MarkedSite::for_form(config, &text.evidence, sites);
     let mut message = first_lines(
         &format!(
             "Audience: {} (yours to change). Security change: {}{}",
@@ -877,22 +914,7 @@ pub fn approval_form(
         fields.push((name.clone(), mark.field(&text.source_label)));
         name
     });
-    let mut boxed: Vec<FormSite> = Vec::new();
-    for marked in &marks.sites {
-        if boxed.iter().any(|b| b.site == marked.site) {
-            continue;
-        }
-        let field = format!("site_{}", boxed.len() + 1);
-        fields.push((field.clone(), marked.field()));
-        boxed.push(FormSite {
-            site: marked.site.clone(),
-            field,
-            kind: match marked.mark {
-                SiteMark::New(_) => SiteKind::New,
-                SiteMark::NotPublic => SiteKind::NotPublic,
-            },
-        });
-    }
+    let boxed = site_boxes(&marks.sites, &mut fields);
     if let Some(name) = &security {
         fields.push((
             name.clone(),
@@ -926,7 +948,7 @@ pub struct WidenForm {
     /// the first three lines, then [`WIDEN_FRAMING`] and the Lesson's exact
     /// text under the new Audience.
     pub message: String,
-    /// One box, `widen`, default `false`.
+    /// The box `widen`, then one for each site in `sites`, all default `false`.
     pub requested_schema: FormSchema,
     /// The Lesson.
     pub lesson: LessonId,
@@ -939,6 +961,11 @@ pub struct WidenForm {
     /// shows it. The retry asks for the form again: when it says so now and
     /// the form the Owner answered didn't, nothing is widened (D-450).
     pub names_source: bool,
+    /// Each Evidence site with a box of its own, because no public Lesson
+    /// links to it (D-451). [`rewiden`] takes back the ones ticked, by the
+    /// names and kinds kept here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<FormSite>,
 }
 
 /// The form for widening `record` to `audience`, when
@@ -948,27 +975,36 @@ pub struct WidenForm {
 /// Themes on public Lessons: the form names those of this Lesson's that
 /// neither they nor the config hold. `labels` are the Source labels on public
 /// Lessons: one that neither they nor the config hold is in the box's title.
+/// `sites` are those public Lessons link to: each of this Lesson's that neither
+/// they nor the config hold is marked under its links and in the first line, and
+/// has a box that names it, `site_1` on (D-451).
 pub fn widen_form(
     config: &RepertoireConfig,
     record: &Record,
     audience: Audience,
     public: &[Theme],
     labels: &[SourceLabel],
+    sites: &[Site],
 ) -> Result<Option<WidenForm>, Rule> {
     let AudienceChange::Widens { text, hash } = audience_change(record, audience)? else {
         return Ok(None);
     };
     let hidden_source = !shown_publicly(config, &text.source_label, labels);
+    let own = own_sites(&text.evidence);
+    let in_use = SitesInUse {
+        all: &own,
+        public: sites,
+    };
+    let marked_sites = MarkedSite::for_form(config, &text.evidence, in_use);
     let mut message = first_lines(
         &format!(
             "Audience: {} now, {} if you tick the box{}",
             audience_title(*record.audience()),
             audience_title(text.audience),
-            if hidden_source {
-                SourceMark::NotPublic.first_line()
-            } else {
-                ""
-            }
+            first_line_end(
+                hidden_source.then_some(&SourceMark::NotPublic),
+                &marked_sites
+            )
         ),
         ("Title", text.title.as_str()),
         "repertoire.read",
@@ -988,13 +1024,13 @@ pub fn widen_form(
         } else {
             String::new()
         },
-        ..Marks::default()
+        sites: marked_sites,
     };
     approved_text(&mut message, &text, "Audience", &marks);
     if !link_free(&message) {
         return Err(Rule::LinkOutsideEvidence);
     }
-    let fields = vec![(
+    let mut fields = vec![(
         "widen".to_owned(),
         FormField::Boolean {
             title: if hidden_source {
@@ -1007,6 +1043,7 @@ pub fn widen_form(
             default: false,
         },
     )];
+    let boxed = site_boxes(&marks.sites, &mut fields);
     Ok(Some(WidenForm {
         message,
         requested_schema: schema(fields),
@@ -1014,6 +1051,7 @@ pub fn widen_form(
         record_sha256: Sha256Digest::of(&record.to_bytes()),
         hash,
         names_source: hidden_source,
+        sites: boxed,
     }))
 }
 

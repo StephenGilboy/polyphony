@@ -183,7 +183,7 @@ mod audience {
         else {
             unreachable!("widens")
         };
-        let Ok(widened) = rewiden(&owner, Audience::Public, &hash) else {
+        let Ok(widened) = rewiden(&config(), &owner, Audience::Public, &hash, &[], &[]) else {
             unreachable!("confirmed")
         };
         assert_eq!(*widened.audience(), Audience::Public);
@@ -194,7 +194,7 @@ mod audience {
         // refused.
         let other = proposal(&sample()).approval(Audience::Owner).1;
         assert_eq!(
-            rewiden(&owner, Audience::Public, &other),
+            rewiden(&config(), &owner, Audience::Public, &other, &[], &[]),
             Err(Rule::HashMismatch)
         );
     }
@@ -212,11 +212,11 @@ mod audience {
             Err(Rule::AlreadyWithdrawn)
         );
         assert_eq!(
-            rewiden(&t, Audience::Public, &hash),
+            rewiden(&config(), &t, Audience::Public, &hash, &[], &[]),
             Err(Rule::AlreadyWithdrawn)
         );
         assert_eq!(
-            widen_form(&config(), &t, Audience::Public, &[], &[]),
+            widen_form(&config(), &t, Audience::Public, &[], &[], &[]),
             Err(Rule::AlreadyWithdrawn)
         );
     }
@@ -228,7 +228,14 @@ mod audience {
         for a in [group(), person] {
             assert_eq!(audience_change(&r, a), Err(Rule::AudienceNotOffered));
             assert_eq!(
-                rewiden(&r, a, &proposal(&sample()).approval(a).1),
+                rewiden(
+                    &config(),
+                    &r,
+                    a,
+                    &proposal(&sample()).approval(a).1,
+                    &[],
+                    &[]
+                ),
                 Err(Rule::AudienceNotOffered)
             );
         }
@@ -620,7 +627,7 @@ mod form {
             unreachable!("a form")
         };
         let owner = lesson(&long, Audience::Owner);
-        let Ok(Some(widen)) = widen_form(&config(), &owner, Audience::Public, &[], &[]) else {
+        let Ok(Some(widen)) = widen_form(&config(), &owner, Audience::Public, &[], &[], &[]) else {
             unreachable!("a widening form")
         };
         for message in [&form.message, &widen.message] {
@@ -891,7 +898,7 @@ mod form {
     #[test]
     fn a_widening_form_shows_the_lessons_exact_text_under_the_new_audience() {
         let owner = lesson(&sample(), Audience::Owner);
-        let Ok(Some(form)) = widen_form(&config(), &owner, Audience::Public, &[], &[]) else {
+        let Ok(Some(form)) = widen_form(&config(), &owner, Audience::Public, &[], &[], &[]) else {
             unreachable!("a widening form")
         };
         assert_eq!(
@@ -917,7 +924,8 @@ mod form {
             counterpoint::Sha256Digest::of(&owner.to_bytes())
         );
         assert_eq!(
-            rewiden(&owner, Audience::Public, &form.hash).map(|r| *r.audience()),
+            rewiden(&config(), &owner, Audience::Public, &form.hash, &[], &[])
+                .map(|r| *r.audience()),
             Ok(Audience::Public)
         );
         let fields = form.requested_schema.properties.fields();
@@ -927,12 +935,12 @@ mod form {
         );
         // Narrowing or no change needs no form.
         assert_eq!(
-            widen_form(&config(), &owner, Audience::Owner, &[], &[]),
+            widen_form(&config(), &owner, Audience::Owner, &[], &[], &[]),
             Ok(None)
         );
         let public = lesson(&sample(), Audience::Public);
         assert_eq!(
-            widen_form(&config(), &public, Audience::Owner, &[], &[]),
+            widen_form(&config(), &public, Audience::Owner, &[], &[], &[]),
             Ok(None)
         );
     }
@@ -1040,7 +1048,7 @@ mod form {
             Audience::Owner,
         );
         assert_eq!(
-            widen_form(&config(), &l, Audience::Public, &[], &[]),
+            widen_form(&config(), &l, Audience::Public, &[], &[], &[]),
             Err(Rule::LinkOutsideEvidence)
         );
     }

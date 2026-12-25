@@ -199,7 +199,7 @@
       ]
     },
     "FormSite": {
-      "description": "One Evidence site's box in an [`ApprovalForm`].",
+      "description": "One Evidence site's box in an [`ApprovalForm`] or a [`WidenForm`].",
       "type": "object",
       "properties": {
         "field": {

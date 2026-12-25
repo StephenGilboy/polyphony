@@ -96,7 +96,16 @@ const HASH_BYTES: usize = 64;
 const CONFIRMED_BYTES: usize = r#"{"hash": "", "security": false, "source": false, "sites": []}"#
     .len()
     + HASH_BYTES
-    + MAX_EVIDENCE * (r#"{"site": "", "kind": "not_public"}, "#.len() + MAX_HOST_BYTES);
+    + CONFIRMED_SITES_BYTES;
+
+/// The sites whose boxes were ticked, each an object with a comma and a space.
+const CONFIRMED_SITES_BYTES: usize =
+    MAX_EVIDENCE * (r#"{"site": "", "kind": "not_public"}, "#.len() + MAX_HOST_BYTES);
+
+/// What the Owner confirmed when widening, as
+/// [`WideningWire`](crate::WideningWire).
+const WIDENING_BYTES: usize =
+    r#"{"hash": "", "sites": []}"#.len() + HASH_BYTES + CONFIRMED_SITES_BYTES;
 
 /// The longest Withdrawal reason, `duplicate`.
 const REASON_BYTES: usize = "duplicate".len();
@@ -175,7 +184,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 97] = [
+const CAPS: [Cap; 99] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -402,9 +411,11 @@ const CAPS: [Cap; 97] = [
         ENVIRONMENT_BYTES,
         Over::Environment,
     ),
+    ("rewiden", "config", MAX_CONFIG_BYTES, Over::Core),
     ("rewiden", "record", MAX_RECORD_BYTES, Over::Stored),
     ("rewiden", "audience", AUDIENCE_BYTES, Over::Audience),
-    ("rewiden", "confirmed", HASH_BYTES, Over::Wire),
+    ("rewiden", "confirmed", WIDENING_BYTES, Over::Wire),
+    ("rewiden", "public", IN_USE_BYTES, Over::List),
     (
         "rewiden",
         "environment",

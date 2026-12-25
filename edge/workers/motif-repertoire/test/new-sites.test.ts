@@ -1,14 +1,16 @@
 // REP-0021: the sites Evidence links go to follow published Lessons (D-451).
 // A new one is marked when the Owner reads the Proposal, with the close known
-// ones, and has its own box in the Approval form (PR 2b). On real D1, through the Tools. Until PR 3 only a site
+// ones, and has its own box in the Approval form (PR 2b) and in the widening
+// form (PR 2c). On real D1, through the Tools. Until PR 3 only a site
 // the config has dropped can be new, so the Proposals and Lessons here are
 // put in the store as from when the config named their sites.
 import { framedProposal } from "@polyphony/repertoire";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_APPROVE, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
+import { publishRefused } from "../src/domain/approval.ts";
 import { type D1Database, RepertoireStore, USED_SITES_CAP } from "../src/shell/storage.ts";
 import { TEST_CONFIG } from "./fixtures/config.ts";
-import { type AnyResult, DB, ENVIRONMENT, FORM_META, body, curate, curateWith, lesson, openWithLinks, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
+import { type AnyResult, DB, ENVIRONMENT, FORM_META, body, curate, curateWith, importText, lesson, openWithLinks, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -211,6 +213,159 @@ describe("a new site's own box (D-451)", () => {
     expect((await publish(a, { audience_1: "owner", site_1: false })).published).toHaveLength(1);
     expect((await publish(b, { site_1: true })).published).toHaveLength(1);
     expect(await store.usedSites(["public"])).toEqual(["reef.harborlog.net"]);
+  });
+});
+
+describe("why publish refused, in the answer's words", () => {
+  const refused = (...rules: string[]) => publishRefused({ type: "Refused", detail: { argument: "confirmed", problems: rules.map((rule) => ({ path: "$", rule })) } } as Parameters<typeof publishRefused>[0]);
+
+  it("says site_unconfirmed for that rule alone, and refused for any other", () => {
+    expect(refused("site_unconfirmed")).toBe("site_unconfirmed");
+    for (const rule of ["security_unconfirmed", "source_unconfirmed", "hash_mismatch"]) expect(refused(rule), rule).toBe("refused");
+    expect(publishRefused({ type: "Internal" })).toBe("refused");
+  });
+});
+
+describe("a site's own box when a Lesson is widened (D-451)", () => {
+  const NOT_WIDENED =
+    "Not widened: no public Lesson links to one of its Evidence sites, and that site's own box wasn't ticked. Nothing was written; ask again for a form that has it.";
+  const wide = (id: string) => ({ id, audience: "public" });
+
+  async function askWiden(id: string): Promise<Form> {
+    const r = await curateWith(TOOL_AUDIENCE_SET, wide(id), { meta: FORM_META });
+    const f = r.kind === "input_required" ? r.requests.widen : undefined;
+    if (r.kind !== "input_required" || f === undefined) throw new Error(`not a form: ${JSON.stringify(r)}`);
+    return { message: f.message, handle: r.request_state, fields: f.fields as Record<string, Box>, required: [...(f.required ?? [])] };
+  }
+  const answerWiden = (id: string, handle: string, more: Record<string, unknown> = {}) =>
+    curateWith(TOOL_AUDIENCE_SET, wide(id), { meta: FORM_META, requestState: handle, inputResponses: JSON.stringify({ widen: { action: "accept", content: { widen: true, ...more } } }) });
+  const owners = (...links: string[]) => lesson({ n: 1, audience: "owner", links });
+  const audienceOf = async (id: string) => (await DB.prepare("SELECT audience FROM lessons WHERE id = ?1").bind(id).first<{ audience: string }>())?.audience;
+  const refusedFor = async (id: string, r: AnyResult, why = "") => {
+    expect(body(r), why).toEqual({ id, changed: false, note: NOT_WIDENED });
+    expect(await audienceOf(id), why).toBe("owner");
+  };
+  const widened = (id: string) => ({ id, audience: "public", changed: true });
+
+  it("given an Owner's Lesson with two sites no public Lesson links to, then the form has a box for each, off at the start, and once both are ticked it is public", async () => {
+    const { id } = await owners(REEF, "https://github.com/a", "https://www.githib.com/a");
+    const f = await askWiden(id);
+    expect(firstLine(f)).toBe("Audience: Only me now, Public if you tick the box. Check site");
+    expect(f.required).toEqual(["widen", "site_1", "site_2"]);
+    expect(f.fields.site_1).toEqual({
+      type: "boolean",
+      title: 'If Public, links to this site: "reef.harborlog.net"',
+      description: "Needed only for Public: no public Lesson links to this site yet. Never a private system's name.",
+      default: false,
+    });
+    expect(f.fields.site_2?.title).toBe('If Public, links to this site: "githib.com"');
+    expect(body(await answerWiden(id, f.handle, { site_1: true, site_2: true }))).toEqual(widened(id));
+    expect(await store.usedSites(["public"])).toEqual(["github.com", "reef.harborlog.net", "www.githib.com"]);
+  });
+
+  it("security: given a widening form with one of two site boxes not ticked, then the Lesson isn't widened", async () => {
+    const { id } = await owners(REEF, "https://githib.com/a");
+    for (const ticks of [
+      { site_1: false, site_2: false },
+      { site_1: true, site_2: false },
+      { site_1: false, site_2: true },
+    ]) {
+      await refusedFor(id, await answerWiden(id, (await askWiden(id)).handle, ticks), JSON.stringify(ticks));
+    }
+  });
+
+  it("given a site's box ticked and the widening's own not, then nothing is widened", async () => {
+    const { id } = await owners(REEF);
+    expect(body(await answerWiden(id, (await askWiden(id)).handle, { widen: false, site_1: true }))).toEqual({ id, changed: false, note: "Not widened. Nothing was written." });
+    expect(await audienceOf(id)).toBe("owner");
+  });
+
+  it.each([
+    ["withdrawn", (shown: string) => curate(TOOL_WITHDRAW, { id: shown, reason: "mistaken" })],
+    ["narrowed to the Owner", (shown: string) => curate(TOOL_AUDIENCE_SET, { id: shown, audience: "owner" })],
+  ])("security: given the only public Lesson with a site is %s while a widening form is open, then that form no longer widens, and the next one has the site's box", async (_, between) => {
+    const { id } = await owners(REEF);
+    const shown = await lesson({ n: 2, audience: "public", links: [REEF] });
+    const f = await askWiden(id);
+    expect(f.required).toEqual(["widen"]);
+    await between(shown.id);
+    await refusedFor(id, await answerWiden(id, f.handle));
+    const next = await askWiden(id);
+    expect(next.required).toEqual(["widen", "site_1"]);
+    expect(body(await answerWiden(id, next.handle, { site_1: true }))).toEqual(widened(id));
+  });
+
+  it("security: given one site's box ticked while another site stops being public, then that tick doesn't cover the other", async () => {
+    const { id } = await owners(REEF, "https://githib.com/a");
+    const shown = await lesson({ n: 2, audience: "public", links: ["https://githib.com/b"] });
+    const f = await askWiden(id);
+    expect(f.fields.site_1?.title).toContain('"reef.harborlog.net"');
+    expect(f.fields.site_2).toBeUndefined();
+    await curate(TOOL_WITHDRAW, { id: shown.id, reason: "mistaken" });
+    await refusedFor(id, await answerWiden(id, f.handle, { site_1: true }));
+  });
+
+  it("given every other Lesson with the site is withdrawn while its box is ticked, then the Lesson's own link keeps it known and the tick holds", async () => {
+    const { id } = await owners(REEF);
+    const other = await lesson({ n: 2, audience: "owner", links: [REEF] });
+    const f = await askWiden(id);
+    await curate(TOOL_WITHDRAW, { id: other.id, reason: "mistaken" });
+    expect(body(await answerWiden(id, f.handle, { site_1: true }))).toEqual(widened(id));
+  });
+
+  it("given a site that became public while a form naming it was open, then the unticked box no longer matters", async () => {
+    const { id } = await owners(REEF);
+    const f = await askWiden(id);
+    await lesson({ n: 2, audience: "public", links: [REEF] });
+    expect(body(await answerWiden(id, f.handle, { site_1: false }))).toEqual(widened(id));
+  });
+
+  it("security: given a widening form stored before there were site boxes, or one that named another site, then the site counts as not confirmed", async () => {
+    const { id } = await owners(REEF);
+    for (const change of ["json_remove(refs, '$.sites')", "json_set(refs, '$.sites[0].site', 'github.com')", "json_set(refs, '$.sites', json('[]'))"]) {
+      const f = await askWiden(id);
+      await refsOf(f.handle, change);
+      await refusedFor(id, await answerWiden(id, f.handle, { site_1: true }), change);
+    }
+  });
+
+  it("security: given a stored widening form whose sites aren't as the Worker writes them, their kind included, then nothing is widened", async () => {
+    const { id } = await owners(REEF);
+    for (const sites of ["{}", "[1]", '[{"site":1,"field":"site_1","kind":"not_public"}]', '[{"site":"reef.harborlog.net","field":"site_1"}]', '[{"site":"reef.harborlog.net","field":"site_1","kind":"known"}]']) {
+      const f = await askWiden(id);
+      await refsOf(f.handle, `json_set(refs, '$.sites', json('${sites}'))`);
+      expect((await answerWiden(id, f.handle, { site_1: true })).kind, sites).toBe("err");
+    }
+    expect(await audienceOf(id)).toBe("owner");
+  });
+
+  it("given a narrowing, then no site's box is asked for", async () => {
+    const { id } = await lesson({ n: 1, audience: "public", links: [REEF] });
+    expect(body(await curate(TOOL_AUDIENCE_SET, { id, audience: "owner" }))).toMatchObject({ changed: true });
+  });
+});
+
+describe("the lists never show a new site's name", () => {
+  type Summary = { reference: string; new_sites: unknown };
+
+  it("security: given links to new sites, then repertoire.proposals gives each one's place and close known sites, never its name", async () => {
+    await lesson({ n: 1, audience: "owner", links: ["https://docs.harbormap.net/a"] });
+    const [a = "", b = ""] = await openWithLinks(["https://github.com/a", "https://githib.com/zq", REEF, "https://harbormap-login.com/a"], ["https://www.docs.harbormap.net/b"]);
+    const list = await curate(TOOL_PROPOSALS);
+    const by = new Map(body<{ open: Summary[] }>(list).open.map((p) => [p.reference, p.new_sites]));
+    expect(by.get(a)).toEqual([
+      { position: 2, close_to: ["github.com"] },
+      { position: 3, close_to: [] },
+      { position: 4, close_to: ["docs.harbormap.net"] },
+    ]);
+    expect(by.get(b)).toEqual([]);
+    for (const words of ["githib", "reef", "harborlog", "login", "zq"]) expect(textOf(list)).not.toContain(words);
+  });
+
+  it("given an import whose links go to known sites, then its answer says none is new", async () => {
+    const text = importText({ evidence: [{ link: "https://github.com/a" }] });
+    const [s] = body<{ imported: Summary[] }>(await curate(TOOL_IMPORT, { proposals: [text] })).imported;
+    expect(s?.new_sites).toEqual([]);
   });
 });
 

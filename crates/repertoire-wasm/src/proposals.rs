@@ -8,10 +8,10 @@
 //! (REP-0002 plan, PR 3b and 3c).
 
 use repertoire_core::{
-    Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef, Record,
+    Basis, ClientLabel, Date, Environment, LabelRefusal, LessonId, ProposalRef, Record, Site,
     SourceLabel, StoredProposal, Theme, Title, check_proposal, deployable, known_labels,
-    known_themes, new_label, new_label_fits, new_themes, read_stored_proposal, security_change,
-    split_closest,
+    known_sites, known_themes, new_label, new_label_fits, new_sites, new_themes,
+    read_stored_proposal, security_change, split_closest,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -76,6 +76,15 @@ pub struct NewLabelSummary {
     pub also_new_on_more: usize,
 }
 
+/// An Evidence link to a new site, without the site's name (D-451).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct NewSiteSummary {
+    /// The link's place among the Proposal's Evidence, from 1.
+    pub position: usize,
+    /// Up to three known sites close to it, best first.
+    pub close_to: Vec<Site>,
+}
+
 /// A Stored Proposal as the Owner's list shows it. No title, text or
 /// review note: nothing an agent wrote, so nothing in the list can carry
 /// instructions to the Owner's model (B23).
@@ -97,6 +106,9 @@ pub struct ProposalSummary {
     /// What its Source label is close to, when it is new.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_source_label: Option<NewLabelSummary>,
+    /// Its Evidence links to a site that is not known, each by its place only:
+    /// a new site's name is the proposer's words, so it is never here.
+    pub new_sites: Vec<NewSiteSummary>,
     /// The client that proposed it.
     pub client: ClientLabel,
     /// The day it was proposed.
@@ -282,6 +294,13 @@ pub(crate) fn proposal_summary(
             also_new_on: l.also_new_on,
             also_new_on_more: l.also_new_on_more,
         }),
+        new_sites: new_sites(&text.evidence, &known_sites(&config, &used.sites))
+            .into_iter()
+            .map(|s| NewSiteSummary {
+                position: s.position,
+                close_to: s.close_to,
+            })
+            .collect(),
         client: stored.client().clone(),
         proposed: stored.proposed(),
         security_change: security_change(text, &config, &refs),

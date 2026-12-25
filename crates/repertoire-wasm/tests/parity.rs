@@ -205,8 +205,6 @@ mod parity {
         stored_proposal(&PROPOSAL.replace(r#"["ci"]"#, themes))
     }
 
-    /// The hash the widening form for Lesson 2 (Owner only) to the public
-    /// carries.
     /// The stored `PROPOSAL` with another Source label.
     fn with_label(label: &str) -> String {
         stored_proposal(PROPOSAL).replace("Example project", label)
@@ -220,15 +218,38 @@ mod parity {
         stored_proposal(&PROPOSAL.replace(r#""evidence":[]"#, &one)).replace(NAMED, link)
     }
 
-    fn widen_hash() -> String {
-        let out: Value = serde_json::from_str(&audience_change(
+    /// A Lesson of the Owner's that links to a site the config doesn't name.
+    fn linked_lesson() -> String {
+        let link = "https://www.githib.com/a?b#c";
+        let sites = r#""sites":[{"site":"githib.com","kind":"new"}]"#;
+        let out: Value = serde_json::from_str(&publish(
             CONFIG,
-            &stored(2, "Owner lesson", Audience::Owner, false),
-            "public",
-            IN_USE,
-            "local",
+            &with_link(link),
+            "owner",
+            &confirmed(&approved_hash(&with_link(link), "owner", "[]"), false)
+                .replace(r#""sites":[]"#, sites),
+            "[]",
+            LABELS,
+            &context("00000000000000ff", "local"),
         ))
         .unwrap();
+        out["value"]["stored_record"].as_str().unwrap().to_owned()
+    }
+
+    /// What the Owner confirmed in a widening form, as a `WideningWire`.
+    fn widening(hash: &str, sites: &[(&str, &str)]) -> String {
+        let sites: Vec<Value> = sites
+            .iter()
+            .map(|(site, kind)| json!({"site": site, "kind": kind}))
+            .collect();
+        json!({"hash": hash, "sites": sites}).to_string()
+    }
+
+    /// The hash the widening form for `record` to the public carries.
+    fn widen_hash(record: &str) -> String {
+        let out: Value =
+            serde_json::from_str(&audience_change(CONFIG, record, "public", IN_USE, "local"))
+                .unwrap();
         out["value"]["form"]["hash"].as_str().unwrap().to_owned()
     }
 
@@ -1067,9 +1088,14 @@ mod parity {
                 "an owner lesson rewidened with the hash the owner saw",
                 "rewiden",
                 vec![
+                    t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
-                    t(widen_hash()),
+                    t(widening(
+                        &widen_hash(&stored(2, "Owner lesson", Audience::Owner, false)),
+                        &[],
+                    )),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -1077,9 +1103,62 @@ mod parity {
                 "an owner lesson rewidened with another hash",
                 "rewiden",
                 vec![
+                    t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
-                    t("0000000000000000000000000000000000000000000000000000000000000000"),
+                    t(widening(&"0".repeat(64), &[])),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "a widening form with an evidence site on no public lesson",
+                "audience_change",
+                vec![
+                    t(CONFIG),
+                    t(linked_lesson()),
+                    t("public"),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson rewidened with its evidence site not confirmed",
+                "rewiden",
+                vec![
+                    t(CONFIG),
+                    t(linked_lesson()),
+                    t("public"),
+                    t(widening(&widen_hash(&linked_lesson()), &[])),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson rewidened with its evidence site confirmed",
+                "rewiden",
+                vec![
+                    t(CONFIG),
+                    t(linked_lesson()),
+                    t("public"),
+                    t(widening(
+                        &widen_hash(&linked_lesson()),
+                        &[("githib.com", "not_public")],
+                    )),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "a summary with a new evidence site",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("[]"),
+                    t("[]"),
+                    t(IN_USE),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -1553,7 +1632,7 @@ mod parity {
             ("audience_change", [c, rec, a, p, e]) => {
                 audience_change(s(c), s(rec), s(a), s(p), s(e))
             }
-            ("rewiden", [rec, a, h, e]) => rewiden(s(rec), s(a), s(h), s(e)),
+            ("rewiden", [c, rec, a, h, p, e]) => rewiden(s(c), s(rec), s(a), s(h), s(p), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
             ("proposal_view", [st, e]) => proposal_view(s(st), s(e)),
             ("approval", [c, st, a, r, l, e]) => approval(s(c), s(st), s(a), s(r), s(l), s(e)),
