@@ -83,6 +83,8 @@ security:
   - "Given a pull request or an unapproved production job, when it runs, then it can't read production's recovery key."
   - "Given an environment whose recipients are set back to older-kind keys, when the bootstrap runs, then it stops and changes nothing (PR 4 removes OPS-0010's one-time replacement)"
   - "Given one component's copy fails, when the run ends, then that component's older copies aren't pruned and the Owner is told."
+  - "Given the `backup` Worker's Backblaze key is stolen, when files are planted there under any name or date, or copies are hidden, then none can be read or deleted, and the daily check is red until Backblaze has a recent copy the same as Cloudflare's (copies.test.mjs, outside-store.test.mjs)."
+  - "Given the `backup` Worker's Backblaze key is stolen, when it is used to fill the account, then the storage cap the Owner sets in the setup bounds the cost and emails them, and new keys stop it (Owner step 1 in restore.md)."
 tasks:
   - "PR 1: the backup package (dump, seal, sign, verify, restore plan)"
   - "PR 2: recovery keys, signing root, and the bucket with its lock and lifecycle"

@@ -6,4 +6,4 @@
   - heading "A request is already waiting" [level=1]
   - paragraph: Another request for private access is waiting for a code. Finish it or wait 10 minutes, then start again.
 - contentinfo:
-  - paragraph: A code from your authenticator app is needed because this app asked for private access.
+  - paragraph: This would give the app private access, so it takes a code from your authenticator app.

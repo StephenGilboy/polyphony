@@ -55,7 +55,15 @@ DECISIONS = "requirements/decisions.md"
 ENTRY_FILE = re.compile(r"(?:requirements/decisions/D|development/backlog/followups/FU)-[0-9]{4,}-[a-z0-9-]+\.md")
 
 VERDICT_WORD = re.compile(r"\b(APPROVE|CHANGES|ESCALATE)\b")
-VERDICT_LINE = re.compile(r"^\s*#*\s*Round\s+(\d+)\b(.*)$")
+# The one sentence about a round that is not its verdict (FU-760): a plain line
+# "Round 1's five findings are answered ... This is the second CHANGES round, so
+# round 3 is APPROVE or ESCALATE". It names no other verdict and doesn't speak
+# of one. Every other line that starts with a round and holds a verdict word
+# counts, however it is written: skipping one could hide a CHANGES and leave an
+# older APPROVE last. So name a new kind of prose here, never a kind of verdict.
+_NO_VERDICT = r"(?:second CHANGES round\b|(?!\b(?:APPROVE|CHANGES|ESCALATE|(?i:verdict))\b).)*"
+_ROUND_PROSE = r"\s*Round\s+\d+['\u2019]s\s+(?:\w+\s+)?findings\s+are\s+answered\b" + _NO_VERDICT + r"\bAPPROVE or ESCALATE\b" + _NO_VERDICT + "$"
+VERDICT_LINE = re.compile(r"^(?!" + _ROUND_PROSE + r")\s*#*\s*Round\s+(\d+)\b(.*)$")
 TIER = re.compile(r"\b(top|mid) tier\b")
 TITLE = re.compile(r"^(?P<type>[a-z]+)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
 # A follow-up's own fix PR (FU-804): `fix(FU-<n>): ...`, the number as the
@@ -189,7 +197,8 @@ def parse_verdict(section_text: str) -> Verdict | None:
     """The last verdict line of a review section, or None. A verdict line
     starts (after any #s) with `Round <n>` and holds exactly one of APPROVE,
     CHANGES or ESCALATE as an upper-case word; two different ones raise
-    AmbiguousVerdict. A tier is `top tier` or `mid tier` on the same line."""
+    AmbiguousVerdict. The one kind of prose it skips is _ROUND_PROSE. A tier
+    is `top tier` or `mid tier` on the same line."""
     last: Verdict | None = None
     for line in section_text.split("\n"):
         m = VERDICT_LINE.match(line)

@@ -134,7 +134,7 @@ export function privacySections(model: PrivacyPage): Section[] {
           ? [
               para(
                 t(
-                  `Sealed copies made before you pressed it still hold your address until they are deleted, up to ${COPY_DAYS} days later (${COPY_DAYS_MOST} at the most). If a copy is ever put back, everyone who has used Forget me since it was made is removed again. If this site ever lost everything at once, the record of those requests included, a request made since the last good copy may need making again.`,
+                  `Sealed copies made before you pressed it still hold your address until they are deleted, up to about ${COPY_DAYS} days later (${COPY_DAYS_MOST} at the most). If a copy is ever put back, everyone who has used Forget me since it was made is removed again. If this site ever lost everything at once, the record of those requests included, a request made since the last good copy may need making again.`,
                 ),
               ),
             ]

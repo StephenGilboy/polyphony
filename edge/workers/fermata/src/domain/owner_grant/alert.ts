@@ -27,7 +27,7 @@ export interface AlertFacts {
   /** The client's own name for itself. */
   readonly client: string;
   readonly host: string;
-  /** The Scopes asked for, space-separated. */
+  /** The Scopes held for the Owner's code, space-separated: what the app would get, which may differ from what it asked for (D-449). */
   readonly scopes: string;
   /** A two-letter country from the request's cf object, or null. */
   readonly country: string | null;
@@ -120,15 +120,15 @@ function bracketNote(apps: readonly App[]): string[] {
   return dotted ? ["Dots in names and addresses are in brackets, so that your mail app doesn't make them links.", ""] : [];
 }
 
-/** The app in the mails sent at once about a wrong or backup code. */
-function appSentences(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
-  return [`The app calls itself "${unlinked(f.client)}" (its own words, not checked).`, `It returns to: ${unlinked(f.host)}`, `It asked for: ${f.scopes}`];
+/** The app in the mails sent at once about a wrong or backup code. `label` says how the Scopes stand to it, and never that it asked for them. */
+function appSentences(f: Pick<AlertFacts, "client" | "host" | "scopes">, label: string): string[] {
+  return [`The app calls itself "${unlinked(f.client)}" (its own words, not checked).`, `It returns to: ${unlinked(f.host)}`, `${label}: ${f.scopes}`];
 }
 
-/** What the app is and asked for, as the held alert and a digest entry show it: one indented line each. */
-function appLines(f: Pick<AlertFacts, "client" | "host" | "scopes">): string[] {
+/** What the app is and what is held for it, as the held alert and a digest entry show it: one indented line each. `label` as in appSentences. */
+function appLines(f: Pick<AlertFacts, "client" | "host" | "scopes">, label: string): string[] {
   const where = surelyThisDevice(f.host) ? " (an app on the computer that was signing in)" : "";
-  return [`  App: "${unlinked(f.client)}" (the name it gave itself, not checked)`, `  Returns to: ${unlinked(f.host)}${where}`, `  Asked for: ${f.scopes}`];
+  return [`  App: "${unlinked(f.client)}" (the name it gave itself, not checked)`, `  Returns to: ${unlinked(f.host)}${where}`, `  ${label}: ${f.scopes}`];
 }
 
 const INBOX_ADVICE = "so they can probably read your email. Change your email password and sign out its other devices.";
@@ -140,10 +140,10 @@ const INBOX_ADVICE = "so they can probably read your email. Change your email pa
  */
 function heldMail(to: string, from: string, siteName: string, environment: Served, f: AlertFacts): SignInMail {
   const text = [
-    `An app is asking for your private access on ${environment} and is waiting for a code from your authenticator.`,
+    `An app is waiting for a code from your authenticator before it gets access in your name on ${environment}.`,
     "",
     `  When: ${dateInWords(f.at)}`,
-    ...appLines(f),
+    ...appLines(f, "With a right code it gets"),
     `  From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
     ...bracketNote([f]),
@@ -189,7 +189,7 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   const text = [
     `Too many wrong codes were entered for an Owner sign-in on ${site}, so it was denied and every Owner release is locked for the next hour.`,
     "",
-    ...appSentences(m.facts),
+    ...appSentences(m.facts, "It would have got"),
     `When: ${isoUtc(m.facts.at)}`,
     `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
     "",
@@ -224,7 +224,7 @@ function backupMail(to: string, from: string, siteName: string, environment: Ser
   const site = siteIn(siteName, environment);
   const where = f.place === "grants" ? `on your connections page on ${site}` : `for an Owner sign-in on ${site}`;
   const opening = kind === "backup_used" ? `One of your backup codes was just used ${where}.` : `A backup code that was already used was entered again ${where}.`;
-  const app = f.place === "grants" ? [] : appSentences(f);
+  const app = f.place === "grants" ? [] : appSentences(f, kind === "backup_used" ? "It gets" : "It was waiting to get");
   const text = [
     opening,
     ...(kind === "backup_used" ? [leftLine(f.left)] : []),
@@ -325,7 +325,7 @@ function agoInWords(at: number, now: number): string {
 
 /** One digest entry: what happened, when, and the app when there was one. */
 function entryOf(l: DigestLine, now: number): string {
-  const app = l.place === "grants" ? [] : appLines({ client: spaced(l.client), host: spaced(l.host), scopes: spaced(l.scopes) });
+  const app = l.place === "grants" ? [] : appLines({ client: spaced(l.client), host: spaced(l.host), scopes: spaced(l.scopes) }, "What it was waiting to get");
   return [headOf(l), `  When: ${dateInWords(l.at)}${agoInWords(l.at, now)}`, ...app].join("\n");
 }
 

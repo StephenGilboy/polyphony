@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, maskLines, missingFor, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
+import { ADD_KEY, OUTSIDE_KEY_STAND_IN, READ_KEY } from "../../../backup/lib/outside-key.mjs";
 import { SIGNING_ROOT_STAND_IN, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
@@ -171,9 +172,11 @@ const FIXTURE = {
 const SEED = Buffer.alloc(32, 0x11).toString("base64url");
 // The backup keys (OPS-0005, D-397), made here too.
 const OWNER_KEYS = { staging: newIdentity(), production: newIdentity() };
+// The Backblaze key (D-399), made up.
+const OUTSIDE_KEY = `${"0a".repeat(12)}1:${SENTINEL}-outside`;
 const backup = (env) => {
   const root = signingRootOf(env, OWNER_KEYS[env]);
-  return { POLYPHONY_BACKUP_SIGNING_ROOT: root, POLYPHONY_BACKUP_RECIPIENTS: JSON.stringify([recipientEntry("owner", OWNER_KEYS[env]), recipientEntry("github", newIdentity())]), POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves(env, root), accepted: [] }) };
+  return { POLYPHONY_BACKUP_SIGNING_ROOT: root, POLYPHONY_BACKUP_RECIPIENTS: JSON.stringify([recipientEntry("owner", OWNER_KEYS[env]), recipientEntry("github", newIdentity())]), POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves(env, root), accepted: [] }), POLYPHONY_BACKUP_OUTSIDE_KEY: OUTSIDE_KEY };
 };
 const agreeing = (job) => ({ ...full(job), ...FIXTURE, ...backup(job === "staging" ? "staging" : "production"), POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id, ...(job === "production" ? { POLYPHONY_CLAIMS_SEED: SEED } : {}) });
 
@@ -203,8 +206,8 @@ test("security: given a root's command, the Subject pepper and the Owner TOTP se
   }
 });
 
-test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397)", () => {
-  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_RECOVERY_KEY", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
+test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397, D-399)", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_BACKUP_OUTSIDE_KEY", "POLYPHONY_BACKUP_OUTSIDE_READ_KEY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_RECOVERY_KEY", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
   const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t" };
   const out = childEnv(env);
   for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
@@ -379,4 +382,29 @@ test("given production-plan with public halves that lack a component, the gap sh
   assert.deepEqual(checkJob("production-plan", good), []);
   const v = JSON.parse(good.POLYPHONY_BACKUP_VERIFYING_KEYS);
   assert.match(checkJob("production-plan", { ...good, POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ ...v, current: v.current.slice(1) }) }).join("\n"), /no key for fermata; run the bootstrap/);
+});
+
+// OPS-0005 PR 5 (D-399): the backup Worker's Backblaze key in the deploy.
+test("security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them", () => {
+  for (const job of Object.keys(JOBS)) {
+    assert.equal(secretNames(job).includes(ADD_KEY), ["staging", "production"].includes(job), job);
+    assert.ok(!requiredNames(job).includes(READ_KEY), job);
+  }
+  assert.ok(!readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8").includes(READ_KEY));
+  for (const n of [ADD_KEY, READ_KEY]) assert.ok(!PLAN_MIRRORED_VARS.includes(n), n);
+});
+
+test("security: given a deploying job whose Backblaze key is missing, half a key, the account's master key or the stand-in, the check refuses, naming the variable only", () => {
+  for (const job of ["staging", "production"]) {
+    const good = agreeing(job);
+    assert.deepEqual(checkJob(job, good), []);
+    const check = (v) => checkJob(job, { ...good, [ADD_KEY]: v }).join("\n");
+    assert.match(check(""), /POLYPHONY_BACKUP_OUTSIDE_KEY not set/);
+    for (const v of ["half-a-key", "0a0a0a0a0a0a0a0a0a0a0a0a1:", "0a0a0a0a0a0a:the-master-key"]) {
+      assert.match(check(v), /POLYPHONY_BACKUP_OUTSIDE_KEY isn't a Backblaze application key/, v);
+      assert.ok(!check(v).includes(v), v);
+    }
+    assert.match(check(OUTSIDE_KEY_STAND_IN), /public stand-in/);
+    assert.ok(!check(OUTSIDE_KEY_STAND_IN).includes(OUTSIDE_KEY_STAND_IN));
+  }
 });

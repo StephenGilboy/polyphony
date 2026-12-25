@@ -12,3 +12,4 @@ group: "2026-12-13 Repertoire"
 - **Sketches** get the same net but no review: they are never public, but a leaked Agent Grant reads every Shelf, so they must be safe to lose.
 *Why:* the logs already show that private detail creeps into lessons written in the moment; three cheap layers in front of the one that counts (the Owner reading it) catch most of it before it costs the Owner's attention.
 *Alternatives:* the Owner as the only check (every slip costs the Owner's attention, and approval fatigue sets in); a model-based PII classifier in the Worker (another model reading untrusted text; the eval set can tell later whether the net misses enough to need one).
+*Amended 2026-12-24 by D-451:* the net no longer refuses a link for being off a fixed list; a new site has a plain shape, goes through both nets and needs the Owner's own tick.
