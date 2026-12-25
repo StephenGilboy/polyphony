@@ -30,9 +30,14 @@ fn places(problems: Vec<RepertoireError>) -> Vec<(String, Rule)> {
     problems.into_iter().map(|e| (e.path, e.rule)).collect()
 }
 
-/// What a Proposal with these links is refused for: by the nets, then by the
-/// shape.
-fn judged_by(c: &RepertoireConfig, used: &[Site], links: &[String]) -> Vec<(String, Rule)> {
+/// What `propose` runs over a Proposal with these links, `shape` standing for
+/// the config the shape is judged by.
+fn judged_in(
+    c: &RepertoireConfig,
+    shape: &RepertoireConfig,
+    used: &[Site],
+    links: &[String],
+) -> Vec<(String, Rule)> {
     let evidence: Vec<Value> = links.iter().map(|l| json!({ "link": l })).collect();
     let v = json!({
         "title": "Measure the gate first",
@@ -56,11 +61,17 @@ fn judged_by(c: &RepertoireConfig, used: &[Site], links: &[String]) -> Vec<(Stri
     ) {
         Err(problems) => places(problems),
         Ok(p) => places(
-            new_sites_fit(c, &p.text().evidence, used)
+            new_sites_fit(shape, &p.text().evidence, used)
                 .err()
                 .unwrap_or_default(),
         ),
     }
+}
+
+/// What a Proposal with these links is refused for: by the nets, then by the
+/// shape.
+fn judged_by(c: &RepertoireConfig, used: &[Site], links: &[String]) -> Vec<(String, Rule)> {
+    judged_in(c, c, used, links)
 }
 
 /// The rule a link to `host` breaks, with no known site at all.
@@ -164,6 +175,18 @@ mod shape {
             let host = format!("wiki.{end}");
             assert_eq!(judged(&host), at_link(Rule::SiteShape), "{host}");
         }
+    }
+
+    /// The nets refuse such a name first, so this asks the shape alone: the
+    /// nets run under a config that names the site.
+    #[test]
+    fn security_a_name_that_still_starts_www_is_refused_by_the_shape_too() {
+        let host = "www.www.example.org";
+        let links = [format!("https://{host}/a")];
+        assert_eq!(
+            judged_in(&config(&[host]), &config(&[]), &[], &links),
+            at_link(Rule::SiteShape)
+        );
     }
 
     #[test]
