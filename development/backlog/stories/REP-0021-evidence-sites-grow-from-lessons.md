@@ -51,8 +51,9 @@ security:
   - "Given any config, then private_terms and security_themes are still required, and no Tool can change them"
 tasks:
   - "PR 1: Repertoire's four numbers are in code; REP-0020's form check is recorded"
-  - "PR 2a: new sites are marked and confirmed when approving - sites in use, closeness, the approval form and its boxes, repertoire.proposal, the core's rule"
-  - "PR 2b: the same when widening, and the lists"
+  - "PR 2a: repertoire.proposal marks new sites - sites in use, closeness"
+  - "PR 2b: new sites are confirmed when approving - the approval form and its boxes, the core's rule"
+  - "PR 2c: the same when widening, and the lists"
   - "PR 3: new sites are allowed - shape, nets, optional starting sites, docs"
 ---
 
