@@ -108,7 +108,9 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
    * The Owner's Disable or Enable (D-61, D-433; reached through OwnerSwitch
    * only), for a Motif that is bound or already in the registry. The change
    * is logged here, where it is made, so an answer lost on its way back
-   * can't lose the line.
+   * can't lose the line. The line comes after the write, but before
+   * Cloudflare confirms it: rarely it can name a change that was then
+   * lost. The status, not the log, says what the registry holds.
    */
   ownerAction(motif: unknown, action: unknown, via: unknown): OwnerResult {
     if (typeof motif !== "string" || typeof action !== "string" || typeof via !== "string" || !ACTIONS.has(action) || !VIAS.has(via)) return REFUSED;

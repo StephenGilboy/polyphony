@@ -21,6 +21,12 @@
     },
     {
       "kind": "route",
+      "subject": "overture /pages (prefix): staging only",
+      "why": "Fugue's Pages wait for OVT-0011's turn-on, whose PR routes them on production and deletes this entry; until then Overture answers 404 there.",
+      "ref": "D-425"
+    },
+    {
+      "kind": "route",
       "subject": "overture /llms.txt (exact): staging only",
       "why": "The discovery files stay on staging until their stories.",
       "ref": "D-369"
