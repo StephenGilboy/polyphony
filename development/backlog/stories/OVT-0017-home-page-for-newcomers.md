@@ -31,8 +31,8 @@ acceptance:
   - "A visitor can go from / to a plain page about the Owner's work, read it whole and get back to /, without the chat, an AI app or JavaScript"
   - "The browser's title of / is the Page's title with the site's name, once when they are the same, and the site's name when no Page shows"
   - "Given Fugue or the gateway away, then / and the plain page each answer as the plan's table says"
-  - "The words of / and of the plain page are published on staging first, and on production only after the Owner has read them there and said yes; the plain page goes first, so no door leads nowhere"
-  - "A live check on staging and production asks for every link on / that points at the site itself; each answers 200, a fragment names an id on the page, and the result says whether a home Page and its doors were seen"
+  - "The words of / and of the plain page are published on staging first, and on production only after the Owner has read them there and said yes; the plain page goes first, so no door leads nowhere, and both wait for the production release that carries PRs 1 to 3"
+  - "A live check on staging and production asks for every link on / that points at the site itself; each answers 200, a fragment names an id on the page, and the result says whether a home Page and its doors were seen, or that the site is paused"
 security:
   - "Given a headline or a door holding markup, a bare address or hidden characters, when rendered, then it is escaped text, and the twin makes no link of the address"
   - "Given a Page whose doors link to a place the site config doesn't name, then there is no button and no door, only the words with the real host beside them"
