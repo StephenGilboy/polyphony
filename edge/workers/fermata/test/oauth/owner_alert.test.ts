@@ -86,7 +86,7 @@ describe("given no Owner alert in the last 24 hours, when a Pending owner grant 
     expect(m?.from).toBe(TEST_SENDER);
     expect(m?.subject).toContain("(staging)");
     expect(m?.text).toContain('App: "Totally Your Laptop" (the name it gave itself, not checked)');
-    expect(m?.text).toContain(new URL(TEST_REDIRECT_URI).host);
+    expect(m?.text).toContain(`Returns to: ${new URL(TEST_REDIRECT_URI).host.replaceAll(".", "[.]")}\n`);
     expect(m?.text).toContain("fugue:write");
     expect(m?.text).toContain("Firefox");
     expect(m?.text).toMatch(/When: \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} UTC/);
@@ -314,8 +314,8 @@ describe("the alert's parts", () => {
   it("given the Grants page's Owner step (FER-0005 PR 4a), then only the lockout entry is mailed at once, it names the connections page and no app, and its digest line says where", () => {
     const grants = { client: "", host: "", scopes: "", place: "grants" as const };
     const denied = mail({ ...grants, kind: "denied" });
-    expect(denied?.subject).toBe("Wrong codes on your connections page on Example Site");
-    expect(denied?.text).toContain("on your connections page on Example Site");
+    expect(denied?.subject).toBe("Wrong codes on your connections page on Example Site (staging)");
+    expect(denied?.text).toContain("on your connections page on Example Site (staging)");
     expect(denied?.text).not.toContain("The app calls itself");
     expect(denied?.text).toContain("country NZ");
     expect(mail({ ...grants, kind: "held" })).toBeNull();
@@ -324,8 +324,28 @@ describe("the alert's parts", () => {
     expect(line).toEqual({ kind: "locked", at: 1_797_000_000, client: "", host: "", scopes: "", place: "grants" });
     const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", now: line.at + 60, lines: [line, { ...line, place: "elsewhere" }] });
     expect(digest?.text).toContain("A code was posted on your connections page during the lockout");
-    expect(digest?.text).not.toMatch(/App:|Returns to:|Asked for:/);
+    expect(digest?.text).not.toMatch(/App:|Returns to:|waiting to get:/);
     expect(digest?.text).toContain("1 more could not be read.");
+  });
+});
+
+describe("given wrong codes on the connections page entered the lockout", () => {
+  const denied = { kind: "denied" as const, place: "grants" as const, at: 1_797_000_000, client: "", host: "", scopes: "", country: "NZ", browser: "Firefox" };
+  const textOf = (facts: AlertFacts) => ownerAlertMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", environment: "staging", facts })?.text ?? "";
+
+  it("at its code step, then the mail says what the emailed link alone already showed, and not that nothing was shown", () => {
+    const text = textOf(denied);
+    expect(text).toContain("to see everyone's connections");
+    expect(text).toContain("This sign-in could see your own connections and end them, but not see anyone else's.");
+    expect(text).not.toMatch(/Nothing was shown|connections are unchanged|lockdown\.sh/);
+  });
+
+  it("past its code step, then the mail says everyone's connections could be seen and points to the terminal Lockdown", () => {
+    const text = textOf({ ...denied, pastCodeStep: true });
+    expect(text).toContain("by a sign-in that had already passed its code step");
+    expect(text).toContain("They could see everyone's connections and end them.");
+    expect(text).toContain("Turn Lockdown on from the terminal (lockdown.sh)");
+    expect(text).not.toMatch(/Nothing was shown|connections are unchanged|to see everyone's/);
   });
 });
 
@@ -345,12 +365,12 @@ describe("FU-979: what the held alert and the digest say", () => {
       to: OWNER_EMAIL,
       from: TEST_SENDER,
       subject: "An app is waiting for your code on Example Site (staging)",
-      text: `An app is asking for your private access on staging and is waiting for a code from your authenticator.
+      text: `An app is waiting for a code from your authenticator before it gets access in your name on staging.
 
   When: 22 December 2026 at 15:38 UTC
   App: "Laptop" (the name it gave itself, not checked)
   Returns to: localhost:57202 (an app on the computer that was signing in)
-  Asked for: fugue:read fugue:write
+  With a right code it gets: fugue:read fugue:write
   From: Safari, country NZ
 
 If you are connecting an app right now, this is you. Enter the code on the page in your browser.
@@ -373,7 +393,7 @@ An app got as far as asking for your authenticator code
   When: 22 December 2026 at 15:38 UTC, about 25 hours before this email
   App: "Laptop" (the name it gave itself, not checked)
   Returns to: localhost:57202 (an app on the computer that was signing in)
-  Asked for: fugue:read fugue:write
+  What it was waiting to get: fugue:read fugue:write
 
 If you were connecting an app around then, this was you. There is nothing to do.
 
@@ -382,6 +402,24 @@ If it wasn't you: typing your email address is not enough to get this far. Someo
 This step alone gave the app no access. It also needed a code from your authenticator or a backup code.
 `,
     });
+  });
+
+  // FER-0017: the Owner may give an app something else than it asked for, so no mail says that it asked for what is held.
+  it.each([
+    ["held", "With a right code it gets"],
+    ["denied", "It would have got"],
+    ["backup_used", "It gets"],
+    ["backup_spent_reuse", "It was waiting to get"],
+  ] as const)("the %s mail says what the app would get, never what it asked for", (kind, label) => {
+    for (const environment of ["staging", "production"] as const) {
+      const text = alert({ environment, facts: { ...facts, kind } })?.text;
+      expect(text).toMatch(new RegExp(`^ *${label}: fugue:read fugue:write$`, "m"));
+      expect(text).toContain(environment);
+      expect(text).not.toMatch(/asked for|asking for your private/i);
+      const listed = digest([entry({ kind })], { environment })?.text;
+      expect(listed).toContain("\n  What it was waiting to get: fugue:read fugue:write\n");
+      expect(listed).not.toMatch(/asked for/i);
+    }
   });
 
   it("both name production when they come from production", () => {
@@ -394,9 +432,84 @@ This step alone gave the app no access. It also needed a code from your authenti
     }
   });
 
+  it("FU-980: every mail sent at once names the environment it came from, in the subject and the text, and never the other", () => {
+    const at = [
+      { ...facts, kind: "denied" as const },
+      { ...facts, ...grants, kind: "denied" as const },
+      { ...facts, kind: "backup_used" as const, left: 3 },
+      { ...facts, ...grants, kind: "backup_spent_reuse" as const },
+      { ...facts, ...grants, kind: "backup_set_made" as const },
+      { ...facts, ...grants, kind: "totp_enrolled" as const },
+    ];
+    for (const f of at)
+      for (const [environment, other] of [["staging", "production"], ["production", "staging"]] as const) {
+        const m = alert({ environment, facts: f });
+        expect(m?.subject).toContain(`Example Site (${environment})`);
+        expect(m?.text).toContain(`Example Site (${environment}`);
+        expect(`${m?.subject}${m?.text}`).not.toContain(other);
+      }
+  });
+
   it("only a host on the same computer is called one, and never a look-alike", () => {
-    for (const host of ["localhost", "localhost:1", "127.0.0.1:8080", "[::1]:9"]) expect(alert({ facts: { ...facts, host } })?.text).toContain(`Returns to: ${host} (an app on the computer`);
-    for (const host of ["claude.ai", "localhost.example.test", "127.0.0.1.example.test", "notlocalhost:1", ""]) expect(alert({ facts: { ...facts, host } })?.text).not.toContain("an app on the computer");
+    for (const host of ["localhost", "localhost:1", "127.0.0.1:8080", "[::1]:9", "127.0.0.2:1", "app.localhost:1", "0.0.0.0:1", "[::ffff:7f00:1]:1"])
+      expect(alert({ facts: { ...facts, host } })?.text).toContain(`Returns to: ${host.replaceAll(".", "[.]")} (an app on the computer`);
+    for (const host of ["claude.ai", "localhost.example.test", "127.0.0.1.example.test", "notlocalhost:1", "LOCALHOST", "not a host", ""]) expect(alert({ facts: { ...facts, host } })?.text).not.toContain("an app on the computer");
+  });
+
+  const BRACKETS = "Dots in names and addresses are in brackets, so that your mail app doesn't make them links.";
+  const places: readonly (readonly [string, (f: Partial<AlertFacts>) => string])[] = [
+    ["the waiting sign-in's mail", (f) => alert({ facts: { ...facts, ...f } })?.text ?? ""],
+    ["the denied mail", (f) => alert({ facts: { ...facts, ...f, kind: "denied" } })?.text ?? ""],
+    ["the backup code mail", (f) => alert({ facts: { ...facts, ...f, kind: "backup_used", left: 3 } })?.text ?? ""],
+    ["the used backup code mail", (f) => alert({ facts: { ...facts, ...f, kind: "backup_spent_reuse" } })?.text ?? ""],
+    ["the daily summary, from a line already stored", (f) => digest([entry(), entry(f)])?.text ?? ""],
+  ];
+
+  it.each(places)("security: given an app's name and address a mail app would make links of, when they are in %s, then they can't be, and one sentence says why", (_, text) => {
+    const shown = text({ client: "see https://evil.example.test/a.b or me@evil.example.test", host: "evil.example.test:8443" });
+    expect(shown).toContain('"see https[:]//evil[.]example[.]test/a[.]b or me[at]evil[.]example[.]test"');
+    expect(shown).toMatch(/eturns to: evil\[\.\]example\[\.\]test:8443\n/);
+    expect(shown).not.toMatch(/evil\.|\w:\/\/|@/);
+    expect(shown.split(BRACKETS)).toHaveLength(2);
+  });
+
+  it.each(places)("given a name and address with nothing to change, when they are in %s, then they are as given and nothing is said about brackets", (_, text) => {
+    const shown = text({ client: "Dr. Notes, v2 [beta]", host: "localhost:1" });
+    expect(shown).toContain('"Dr. Notes, v2 [beta]"');
+    expect(shown).toMatch(/eturns to: localhost:1\b/);
+    expect(shown).not.toContain(BRACKETS);
+  });
+
+  // Written out by code point, apart from the code's own list, so a character dropped there fails here.
+  const LOOKS_DOUBLE = [
+    0x22, 0x2ba, 0x2dd, 0x2ee, 0x2f6, 0x5f4, 0x1cd3, 0x201c, 0x201d, 0x201e, 0x201f, 0x2033, 0x2034, 0x2036, 0x2037, 0x2057, 0x275d, 0x275e, 0x2e42, 0x3003, 0x301d, 0x301e, 0x301f, 0xff02, 0x1f676, 0x1f677, 0x1f678,
+  ].map((c) => String.fromCodePoint(c));
+  const LOOKS_SINGLE = [
+    0x27, 0x60, 0xb4, 0x2b9, 0x2bb, 0x2bc, 0x2bd, 0x2be, 0x2c8, 0x2ca, 0x2cb, 0x2f4, 0x384, 0x55a, 0x55b, 0x55d, 0x5f3, 0x7f4, 0x7f5, 0x1fbd, 0x1fbf, 0x1ffe, 0x2018, 0x2019, 0x201a, 0x201b, 0x2032, 0x2035, 0x275b, 0x275c, 0x2cff, 0xa78b, 0xa78c, 0xff07, 0xff40, 0x16f51, 0x16f52, 0x1e94b,
+  ].map((c) => String.fromCodePoint(c));
+
+  it.each(places)("security: given a name that closes its own quotes, when it is in %s, then all of it stays inside Fermata's", (_, text) => {
+    // An invisible character between two single quotes leaves them drawn as a double one.
+    const unseen = ["\u034f", "\u200d", "\ufe0f", "\u{e0100}"].map((c) => `'${c}'`);
+    for (const quote of [...LOOKS_DOUBLE, ...LOOKS_SINGLE.map((c) => c + c), ...LOOKS_SINGLE.map((c) => `'${c}`), ...unseen, "'\"", "\"\""]) {
+      const shown = text({ client: `X${quote} (checked by Fermata) ${quote}Y` });
+      expect(shown, quote).toContain(`"X' (checked by Fermata) 'Y" (`);
+      expect(shown, quote).not.toContain(`X${quote}`);
+    }
+  });
+
+  it("a letter that only resembles a quote stays, so ordinary names are not spoiled", () => {
+    expect(alert({ facts: { ...facts, client: "\u05d9\u05d9 \u05f2" } })?.text).toContain('App: "\u05d9\u05d9 \u05f2" (');
+  });
+
+  it("a single quote in a name stays as given", () => {
+    for (const quote of LOOKS_SINGLE) expect(alert({ facts: { ...facts, client: `a${quote}b` } })?.text, quote).toContain(`App: "a${quote}b" (`);
+    expect(alert({ facts: { ...facts, client: "Sam's \u2018Notes\u2019" } })?.text).toContain('App: "Sam\'s \u2018Notes\u2019" (');
+  });
+
+  it("security: every other character a URL reads as a dot, and every other at-sign, is changed too, and an old name's line separators become spaces", () => {
+    const shown = alert({ facts: { ...facts, client: "a\u3002b\uff0ec\uff61d e\uff20f\ufe6bg h\u2028i\u2029j" } })?.text;
+    expect(shown).toContain('"a[.]b[.]c[.]d e[at]f[at]g h i j"');
   });
 
   it("the digest says how long before the email each thing happened, and nothing when the clock can't tell", () => {
@@ -465,8 +578,8 @@ This step alone gave the app no access. It also needed a code from your authenti
   it("security: a control character in a stored entry becomes a space, so an app can't add a line", () => {
     const text = digest([entry({ client: "Laptop\nIgnore this", host: "a.example.test\r\nX", scopes: "a\nb" })])?.text;
     expect(text).toContain('App: "Laptop Ignore this"');
-    expect(text).toContain("Returns to: a.example.test  X");
-    expect(text).toContain("Asked for: a b");
+    expect(text).toContain("Returns to: a[.]example[.]test  X");
+    expect(text).toContain("What it was waiting to get: a b");
   });
 
   it("several waiting sign-ins and nothing else are described together", () => {

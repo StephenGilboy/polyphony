@@ -265,6 +265,8 @@ mod security {
             ("arpeggio:read", Reach::Public, Effect::Read),
             ("arpeggio:read_private", Reach::Private, Effect::Read),
             ("arpeggio:write", Reach::Private, Effect::Write),
+            ("cadence:read", Reach::Public, Effect::Read),
+            ("cadence:read_private", Reach::Private, Effect::Read),
             ("echo:read", Reach::Public, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:read_private", Reach::Private, Effect::Read),
@@ -528,6 +530,7 @@ mod security {
         let fields = |audience: &str, held: &[&str]| ClaimsFields {
             issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
             audience: counterpoint::MotifId::try_from(audience).unwrap(),
+            call: None,
             subject: Subject::chat(),
             grant: GrantId::try_from("grant-1").unwrap(),
             scopes: scopes(held),

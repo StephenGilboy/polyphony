@@ -6,12 +6,13 @@
 // shows the Scopes that will really be granted (FER-0003, D-265). An error before the client and redirect
 // URI are validated is rendered here and never redirected.
 import { AuthorizationError, authorizationErrorRedirect, type AuthRequest, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { agentsOffer } from "../../domain/oauth/agents_offer.ts";
 import { clientIdFits, clientLabel, decideAuthorization, grantProps } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
 import { lockdownMark } from "@polyphony/counterpoint";
 import { type D1Database, lockdownRead, recordSubject } from "../storage/index.ts";
 import { holdOwnerGrant } from "../owner_grant/hold.ts";
-import { ownerTotpKeyFor } from "../owner_grant/totp.ts";
+import { ownerTotpFor } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { type FermataLog, logFermata } from "./log.ts";
 import { redirectTo, refusedLocally, unavailableNow } from "./respond.ts";
@@ -56,9 +57,10 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   const preview = async (email: string): Promise<Preview> => {
     const subject = await f.subjectFor(email);
     if (!subject.ok) return Object.freeze({ kind: "Refused" as const, error: "address_refused" as const });
-    const d = decideAuthorization(subject.value, requested, f.ownerSubjectId, f.liveMotifs);
-    if (d.kind === "Complete") return Object.freeze({ kind: "Granted" as const, scopes: d.scopes });
-    return d;
+    const d = decideAuthorization(subject.value, requested, f.ownerSubjectId, f.liveMotifs, "asked");
+    if (d.kind === "Refused") return d;
+    const offer = agentsOffer(subject.value, requested, f.ownerSubjectId, f.liveMotifs);
+    return Object.freeze({ kind: d.kind === "Complete" ? ("Granted" as const) : d.kind, scopes: d.scopes, ...(offer === null ? {} : { offer }) });
   };
 
   const signed = await signIn.run(request, ar, label.value, preview, { env, db, fermata: f, waitUntil });
@@ -76,7 +78,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
     return unavailableNow();
   }
 
-  const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId, f.liveMotifs);
+  const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId, f.liveMotifs, signed.choice);
   if (decision.kind === "Refused") return back(ar, decision.error);
   // The mark comes from this read, the one that found Lockdown off: work begun now never makes a Grant after a later press (D-360).
   const lockdown = await lockdownRead(db);
@@ -87,7 +89,12 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   }
   if (decision.kind === "Held") {
     // FER-0007: held for the Owner's code, only once the TOTP secret is configured (D-330); until then, refused as before.
-    if ((await ownerTotpKeyFor(env, db, f.ownerSubjectId)) === null) return back(ar, "access_denied");
+    const totp = signed.totp ?? (await ownerTotpFor(env, db, f.ownerSubjectId));
+    if (totp.kind === "Unavailable") {
+      logFermata(f.log, "owner_totp_unavailable");
+      return unavailableNow();
+    }
+    if (totp.kind === "None") return back(ar, "access_denied");
     return holdOwnerGrant({
       request,
       env,

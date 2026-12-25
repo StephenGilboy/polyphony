@@ -1,7 +1,7 @@
 // The Antiphon Tools' flows (ANT-0003): what each reads, in what order, and
 // which package call judges it. No rule lives here: every decision is
 // antiphon-core's, and every answer is mapped by domain/tools.ts.
-import { acceptMessage, acknowledgement, intake, myMessage } from "@polyphony/antiphon";
+import { type RetentionCutoffs, acceptMessage, acknowledgement, intake, myMessage } from "@polyphony/antiphon";
 import type { Args } from "../domain/args.ts";
 import { type SendLimits, countWindows, isLimitReached, referenceFrom } from "../domain/limits.ts";
 import { type Caller, type MineEntry, type ToolOutcome, internal, limitRefusal, mineEntry, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
@@ -21,6 +21,8 @@ export type ToolContext = {
   /** The Grant the call came through: what an Owner's change is recorded under. */
   readonly grant: string;
   readonly store: AntiphonStore;
+  /** What is due to be deleted now: no Tool shows or changes it, whether or not the purge has run (ANT-0007). */
+  readonly cutoffs: RetentionCutoffs;
   readonly limits: SendLimits | null;
   readonly burst: BurstLimiter | null;
   readonly queue: Queue;
@@ -82,7 +84,7 @@ async function sendTool(text: string, category: string | undefined, subject: str
 
   const minute = Math.floor(ctx.now / 60);
   const a = accepted.value;
-  const counts = countWindows(subject, ctx.now).map((w) => ({ key: w.key, start: w.start, max: limits[w.limit] }));
+  const counts = countWindows(subject, ctx.now).map((w) => ({ key: w.key, start: w.start, max: limits[w.limit], shared: w.limit === "global_per_day" }));
   let stored: Stored;
   try {
     stored = await ctx.store.storeSend(
@@ -103,33 +105,35 @@ async function sendTool(text: string, category: string | undefined, subject: str
     return isLimitReached(e) ? limitRefusal("limit:reached") : internal("store");
   }
 
-  let reason: string | null = stored.kind === "duplicate" ? "duplicate" : null;
-  if (stored.kind === "new") {
-    try {
-      await ctx.queue.send({ reference: stored.reference });
-      await ctx.store.markQueued(stored.reference, minute);
-    } catch {
-      // Stored and answered; ANT-0004's sweep queues a Message never queued (drift 7).
-      reason = "not_queued";
-    }
-  }
   const ack = acknowledgement(vocabulary, a.category, stored.reference);
   if (!ack.ok) return internal(`acknowledgement:${ack.error.type}`);
-  return { ...okAnswer(ack.value), reason };
+  const answer = { ...okAnswer(ack.value), reason: stored.kind === "new" ? null : stored.kind };
+  if (stored.kind !== "new") return answer;
+  // After the answer, so that a new text takes no longer than a repeat or a
+  // Blocked sender's (D-444). If it fails, ANT-0004's sweep queues the Message.
+  return {
+    ...answer,
+    later: async () => {
+      await ctx.queue.send({ reference: stored.reference });
+      await ctx.store.markQueued(stored.reference, minute);
+    },
+  };
 }
 
 /**
  * antiphon.my_messages, for a verified caller: the rows keyed by the claims'
  * Subject, each passed through antiphon-core's my_message, which decides
  * ownership from the Stored Message's own sender; a row it refuses as not
- * the caller's is left out (and counted in the log). Never a Message's text.
+ * the caller's is left out (and counted in the log). What was dropped while
+ * they were Blocked is listed as received. Never a Message's text.
  */
 async function myMessagesTool(subject: string, ctx: ToolContext): Promise<ToolOutcome> {
-  const rows = await ctx.store.messagesOf(subject);
+  const rows = await ctx.store.messagesOf(subject, ctx.cutoffs);
   const messages: MineEntry[] = [];
   let notYours = 0;
   for (const row of rows) {
-    const mine = myMessage(typeof row.stored === "string" ? row.stored : "", { verified: subject });
+    // Null: dropped while they were Blocked. The query found it by this Subject, and it has nothing to check.
+    const mine = row.stored === null ? { ok: true as const } : myMessage(typeof row.stored === "string" ? row.stored : "", { verified: subject });
     if (!mine.ok) {
       if (mine.error.type === "NotYours") {
         notYours++;

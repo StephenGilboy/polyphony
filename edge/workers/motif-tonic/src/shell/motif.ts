@@ -22,6 +22,7 @@
 import {
   CONTRACT_VERSION,
   type ParsedManifest,
+  type ReceivedCall,
   type VerifiedClaims,
   type VerifyingKeys,
   authorizeCall,
@@ -134,10 +135,10 @@ function credentialsOf(env: Env): string[] {
 
 type Who = { claims: VerifiedClaims | null; profile_version: ProfileVersion | null };
 
-async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
-  if (!callShapeOk(signed, tool, argsJson)) return INVALID;
+async function answer(env: Env, hooks: StoreHooks, signed: unknown, call: ReceivedCall, now: number, who: Who): Promise<CallAnswer> {
+  if (!callShapeOk(signed, call.tool, call.argsJson)) return INVALID;
   const s = signed as string;
-  const t = tool as string;
+  const t = call.tool as string;
   const environment = environmentOf(env.POLYPHONY_ENVIRONMENT);
   if (environment === undefined) return refusedFor("environment");
   const config = await configFor(env, environment, hooks);
@@ -145,9 +146,9 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
   const verified = await verifyClaims(s, config.keys, MOTIF, now);
   if (!verified.ok) return claimsRefusal(verified.error);
   who.claims = verified.value;
-  const allowed = authorizeCall(config.manifest, t, verified.value);
+  const allowed = authorizeCall(config.manifest, call, verified.value);
   if (!allowed.ok) return authorizationRefusal(allowed.error);
-  const obj = argsObject(argsJson as string, maxArgsBytes(t));
+  const obj = argsObject(call.argsJson as string, maxArgsBytes(t));
   if (isOwnerTool(t)) {
     // Only reached with tonic:write granted (step 4): the Owner's Tools.
     const owner = obj === undefined ? undefined : parseOwnerArgs(t, obj);
@@ -176,7 +177,7 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
  * hold a parser's path into the signed Profile. An exception is a refusal
  * to the caller and an "error" line with only its class.
  */
-export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJson: unknown, hooks: StoreHooks = {}): Promise<string> {
+export async function handleCall(env: Env, signed: unknown, call: ReceivedCall, hooks: StoreHooks = {}): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = tonicManifest(CONTRACT_VERSION);
@@ -185,7 +186,7 @@ export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJ
   let a: CallAnswer;
   let thrown: { readonly e: unknown } | undefined;
   try {
-    a = await answer(env, hooks, signed, tool, argsJson, now, who);
+    a = await answer(env, hooks, signed, call, now, who);
   } catch (e) {
     a = refusedFor("exception");
     thrown = { e };
@@ -193,7 +194,7 @@ export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJ
   const fields = {
     claims: who.claims,
     motif: MOTIF,
-    tool: isListedTool(manifest, tool) ? tool : "unknown",
+    tool: isListedTool(manifest, call.tool) ? call.tool : "unknown",
     profile_version: who.profile_version,
     reason: a.reason,
     kid: a.kid,

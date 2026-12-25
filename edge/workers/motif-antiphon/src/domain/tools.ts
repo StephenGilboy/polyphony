@@ -15,13 +15,16 @@ import { type Form, LIMIT_REFUSAL, NOT_TAKING_MESSAGES, type Problem, explainPro
  * A Tool's answer, and for the log only: why it isn't ok (a fixed word),
  * how many keys the caller sent (never their values), and `refused_chat`
  * when the chat Subject was turned away (drift 2), so an unexpected one
- * shows up although the caller sees the ordinary refusal.
+ * shows up although the caller sees the ordinary refusal. `later` is a
+ * send's Queue step.
  */
 export type ToolOutcome = {
   readonly result: ToolResult;
   readonly reason: string | null;
   readonly count?: number;
   readonly refusedChat?: true;
+  /** What is left to do once the caller has its answer; it may fail. */
+  readonly later?: () => Promise<void>;
 };
 
 /** Who the verified claims say is calling: a verified Subject, or the reserved chat Subject (FU-320). */

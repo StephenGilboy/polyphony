@@ -5,7 +5,7 @@ import {
 } from "../src/index.ts";
 import { type Keys, KV, NOW, R2, SET, TINY, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
 import { currentKey, draftKey, historyKey, versionKey } from "../../tonic/src/domain/index.ts";
-import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/shell/storage.ts";
+import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/domain/storage-keys.ts";
 
 beforeEach(clear);
 
@@ -365,6 +365,10 @@ describe("Given Fugue's bucket", () => {
     let gets = 0;
     const huge = { get: async (key: string) => { gets += key.startsWith("posts/") ? 1 : 0; return null; }, list: async () => listed([{ key: "posts/x", size: READ_BYTES }]) } as unknown as R2Source;
     await expect(readR2(store, huge)).rejects.toThrow(/too large/);
+    // Tiny files too: each is a read, and a Worker may make 10,000 of them.
+    let page = 0;
+    const many = { get: async (key: string) => ({ key, size: 1, arrayBuffer: async () => new ArrayBuffer(1) }), list: async () => listed(Array.from({ length: 1000 }, (_, i) => ({ key: `posts/${page}-${i}`, size: 1 })), ++page < 9) } as unknown as R2Source;
+    await expect(readR2({ ...store, pointers: [] }, many)).rejects.toThrow(/too large/);
     expect(gets).toBe(0);
   });
 

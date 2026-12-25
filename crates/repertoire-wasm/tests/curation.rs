@@ -7,6 +7,20 @@
 
 #[cfg(test)]
 mod support {
+
+    /// Nothing in use, as an `InUseWire`.
+    #[allow(dead_code)]
+    pub const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+
+    /// Nothing in use, as a `LabelsWire`.
+    #[allow(dead_code)]
+    pub const LABELS: &str = r#"{"used":[],"public":[]}"#;
+
+    /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
+    #[allow(dead_code)]
+    pub fn confirmed(hash: &str, security: bool) -> String {
+        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+    }
     pub use repertoire_core::{
         Audience, Date, FlagInput, LessonId, NetInput, Record, RepertoireError, Rule,
         WithdrawalReason, check_config, check_proposal, publish, read_record, read_stored_proposal,
@@ -105,6 +119,7 @@ mod support {
             CONFIG,
             &p.to_string(),
             "[]",
+            "[]",
             &context(random, "local").to_string(),
         );
         value(&out)["stored"].as_str().unwrap().to_owned()
@@ -126,6 +141,8 @@ mod support {
             config: &config,
             published: &[],
             security_confirmed: true,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = publish(
@@ -150,13 +167,13 @@ mod support {
     /// The stored Proposal's `approval` value under `audience`.
     pub fn approved(stored: &str, audience: &str, records: &str) -> Value {
         value(&repertoire_wasm::approval(
-            CONFIG, stored, audience, records, "local",
+            CONFIG, stored, audience, records, LABELS, "local",
         ))
     }
 
     /// Publishes `stored` under `audience` with the hash `approval` gave,
     /// on `config`, with the tick `tick`.
-    pub fn publish_as(config: &str, stored: &str, records: &str, tick: &str) -> String {
+    pub fn publish_as(config: &str, stored: &str, records: &str, tick: bool) -> String {
         let hash = approved(stored, "public", records)["hash"]
             .as_str()
             .unwrap()
@@ -165,9 +182,9 @@ mod support {
             config,
             stored,
             "public",
-            &hash,
+            &confirmed(&hash, tick),
             records,
-            tick,
+            LABELS,
             &context(RANDOM, "local").to_string(),
         )
     }
@@ -177,6 +194,72 @@ mod support {
 mod behaviour {
     use super::support::*;
     use repertoire_wasm::{proposal_summary, proposal_view, propose, withdraw};
+
+    /// A stored Proposal from when the config named "Harbor map".
+    fn harbor() -> String {
+        proposed(&proposal(), RANDOM).replace("Example project", "Harbor map")
+    }
+
+    /// `approval`'s `source` for `harbor()` under `audience`.
+    fn source(audience: &str, labels: &str) -> Value {
+        value(&repertoire_wasm::approval(
+            CONFIG,
+            &harbor(),
+            audience,
+            "[]",
+            labels,
+            "local",
+        ))["source"]
+            .clone()
+    }
+
+    fn publish_harbor(labels: &str, source: bool) -> String {
+        let hash = approved(&harbor(), "public", "[]")["hash"].clone();
+        repertoire_wasm::publish(
+            CONFIG,
+            &harbor(),
+            "public",
+            &json!({"hash": hash, "security": false, "source": source}).to_string(),
+            "[]",
+            labels,
+            &context(RANDOM, "local").to_string(),
+        )
+    }
+
+    const HIDDEN: &str = r#"{"used":["Harbor map"],"public":[]}"#;
+    const SEEN: &str = r#"{"used":["Harbor map"],"public":["Harbor map"]}"#;
+    const OTHER: &str = r#"{"used":["harbor-map"],"public":[]}"#;
+
+    #[test]
+    fn given_a_source_label_then_approval_says_whether_it_needs_its_box() {
+        let confirm = json!({"check": "confirm"});
+        let known = json!({"check": "known"});
+        assert_eq!(source("public", LABELS), confirm);
+        assert_eq!(source("owner", LABELS), confirm);
+        assert_eq!(source("public", HIDDEN), confirm);
+        assert_eq!(source("owner", HIDDEN), known);
+        assert_eq!(source("public", SEEN), known);
+        assert_eq!(
+            source("owner", OTHER),
+            json!({"check": "same_as", "known": "harbor-map"})
+        );
+    }
+
+    #[test]
+    fn given_a_new_source_label_then_publish_enforces_its_own_tick() {
+        for labels in [LABELS, HIDDEN] {
+            assert_eq!(
+                error(&publish_harbor(labels, false))["detail"]["problems"][0]["rule"],
+                "source_unconfirmed"
+            );
+            value(&publish_harbor(labels, true));
+        }
+        value(&publish_harbor(SEEN, false));
+        assert_eq!(
+            error(&publish_harbor(OTHER, true))["detail"]["problems"][0]["rule"],
+            "use_known_label"
+        );
+    }
 
     #[test]
     fn given_a_stored_proposal_then_the_view_is_the_stored_proposal_in_full() {
@@ -217,7 +300,7 @@ mod behaviour {
     #[test]
     fn given_the_hash_the_owner_saw_then_publish_stores_the_cores_lesson() {
         let stored = proposed(&proposal(), RANDOM);
-        let out = value(&publish_as(CONFIG, &stored, "[]", "false"));
+        let out = value(&publish_as(CONFIG, &stored, "[]", false));
         let p = read_stored_proposal(stored.as_bytes()).unwrap();
         let config = check_config(CONFIG.as_bytes()).unwrap();
         let (_, hash) = p.proposal().approval(Audience::Public);
@@ -225,6 +308,8 @@ mod behaviour {
             config: &config,
             published: &[],
             security_confirmed: false,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         };
         let want = Record::Published(
             publish(
@@ -259,19 +344,20 @@ mod behaviour {
                 CONFIG,
                 &p.to_string(),
                 &records,
+                "[]",
                 &context(RANDOM, "local").to_string(),
             ));
             assert_eq!(proposed_out["security_change"], true, "{p}");
             let stored = proposed_out["stored"].as_str().unwrap();
             let summary = value(&proposal_summary(
-                CONFIG, stored, &records, "[]", "[]", "[]", "local",
+                CONFIG, stored, &records, "[]", IN_USE, "[]", "local",
             ));
             assert_eq!(summary["security_change"], true);
             assert_eq!(
                 approved(stored, "public", &records)["security_change"],
                 true
             );
-            let out = value(&publish_as(CONFIG, stored, &records, "true"));
+            let out = value(&publish_as(CONFIG, stored, &records, true));
             let record = read_record(out["stored_record"].as_str().unwrap().as_bytes()).unwrap();
             assert!(record.security_change());
         }
@@ -283,9 +369,9 @@ mod behaviour {
         p["themes"] = json!(["security-checks"]);
         let stored = proposed(&p, RANDOM);
         assert_eq!(
-            error(&publish_as(CONFIG, &stored, "[]", "false")),
+            error(&publish_as(CONFIG, &stored, "[]", false)),
             refused(
-                "security_confirmed",
+                "confirmed",
                 &[RepertoireError {
                     path: "$".to_owned(),
                     rule: Rule::SecurityUnconfirmed,
@@ -302,13 +388,13 @@ mod behaviour {
         let stored = proposed(&proposal(), RANDOM);
         assert_eq!(approved(&stored, "public", "[]")["security_change"], false);
         let later = ci_is_security();
-        let refused_out = error(&publish_as(&later, &stored, "[]", "false"));
-        assert_eq!(refused_out["detail"]["argument"], "security_confirmed");
+        let refused_out = error(&publish_as(&later, &stored, "[]", false));
+        assert_eq!(refused_out["detail"]["argument"], "confirmed");
         assert_eq!(
             refused_out["detail"]["problems"][0]["rule"],
             "security_unconfirmed"
         );
-        let out = value(&publish_as(&later, &stored, "[]", "true"));
+        let out = value(&publish_as(&later, &stored, "[]", true));
         let record = read_record(out["stored_record"].as_str().unwrap().as_bytes()).unwrap();
         assert!(record.security_change());
     }
@@ -316,7 +402,7 @@ mod behaviour {
     #[test]
     fn given_the_tick_with_no_flag_then_the_lesson_is_published_unflagged() {
         let stored = proposed(&proposal(), RANDOM);
-        let out = value(&publish_as(CONFIG, &stored, "[]", "true"));
+        let out = value(&publish_as(CONFIG, &stored, "[]", true));
         let record = read_record(out["stored_record"].as_str().unwrap().as_bytes()).unwrap();
         assert!(!record.security_change());
     }
@@ -409,6 +495,7 @@ mod security {
             &deployed_config(),
             &proposal().to_string(),
             "[]",
+            "[]",
             &ctx("production"),
         );
         value(&out)["stored"].as_str().unwrap().to_owned()
@@ -426,9 +513,9 @@ mod security {
             CONFIG,
             &stored,
             "public",
-            &owner_hash,
+            &confirmed(&owner_hash, true),
             "[]",
-            "true",
+            LABELS,
             &ctx("local"),
         );
         assert_eq!(error(&out), rule("confirmed", Rule::HashMismatch));
@@ -443,9 +530,9 @@ mod security {
             CONFIG,
             &stored,
             "public",
-            &other_hash,
+            &confirmed(&other_hash, true),
             "[]",
-            "true",
+            LABELS,
             &ctx("local"),
         );
         assert_eq!(error(&out), rule("confirmed", Rule::HashMismatch));
@@ -467,23 +554,49 @@ mod security {
             ("person:G-zzzz", Rule::InvalidId),
         ] {
             assert_eq!(
-                error(&approval(CONFIG, &stored, bad, "[]", "local")),
+                error(&approval(CONFIG, &stored, bad, "[]", LABELS, "local")),
                 rule("audience", why),
                 "{bad:?}"
             );
-            let out = publish(CONFIG, &stored, bad, &hash, "[]", "true", &ctx("local"));
+            let out = publish(
+                CONFIG,
+                &stored,
+                bad,
+                &confirmed(&hash, true),
+                "[]",
+                LABELS,
+                &ctx("local"),
+            );
             assert_eq!(error(&out), rule("audience", why));
         }
-        for bad in ["", "TRUE", "1", "yes", " true", "true\n"] {
-            let out = publish(CONFIG, &stored, "public", &hash, "[]", bad, &ctx("local"));
-            assert_eq!(error(&out), wire("security_confirmed"), "{bad:?}");
+        let full = confirmed(&hash, true);
+        for bad in [
+            String::new(),
+            hash.clone(),
+            "[]".to_owned(),
+            json!([hash, true, false]).to_string(),
+            full.replace("true", "\"true\""),
+            full.replace("true", "1"),
+            json!({"hash": hash, "security": true}).to_string(),
+            json!({"hash": hash, "security": true, "source": false, "more": true}).to_string(),
+        ] {
+            let out = publish(CONFIG, &stored, "public", &bad, "[]", LABELS, &ctx("local"));
+            assert_eq!(error(&out), wire("confirmed"), "{bad:?}");
         }
         let upper = hash.to_uppercase();
         for bad in ["", "00", &upper[..], &hash[1..], &format!("{hash} ")[..64]] {
             if bad == hash {
                 continue;
             }
-            let out = publish(CONFIG, &stored, "public", bad, "[]", "true", &ctx("local"));
+            let out = publish(
+                CONFIG,
+                &stored,
+                "public",
+                &confirmed(bad, true),
+                "[]",
+                LABELS,
+                &ctx("local"),
+            );
             assert_eq!(error(&out), wire("confirmed"), "{bad:?}");
         }
         let record = lesson(3, json!(["ci"]));
@@ -517,13 +630,21 @@ mod security {
                 &synthetic,
                 "public",
                 "[]",
+                LABELS,
                 "production"
             )),
             rule("stored", Rule::SyntheticInDeployed)
         );
         // A synthetic config in production.
         assert_eq!(
-            parse(&approval(CONFIG, &real, "public", "[]", "production"))["error"]["detail"]["argument"],
+            parse(&approval(
+                CONFIG,
+                &real,
+                "public",
+                "[]",
+                LABELS,
+                "production"
+            ))["error"]["detail"]["argument"],
             "config"
         );
         let hash = |s: &str| {
@@ -536,9 +657,9 @@ mod security {
             &deployed_config(),
             &synthetic,
             "public",
-            &hash(&synthetic),
+            &confirmed(&hash(&synthetic), false),
             "[]",
-            "false",
+            LABELS,
             &ctx("production"),
         );
         assert_eq!(error(&out), rule("stored", Rule::SyntheticInDeployed));
@@ -546,9 +667,9 @@ mod security {
             &deployed_config(),
             &real,
             "public",
-            &hash(&real),
+            &confirmed(&hash(&real), false),
             "[]",
-            "false",
+            LABELS,
             &ctx("production"),
         );
         assert!(parse(&out)["ok"] == true, "{out}");
@@ -580,8 +701,16 @@ mod security {
         ] {
             for out in [
                 proposal_view(&bad, "local"),
-                approval(CONFIG, &bad, "public", "[]", "local"),
-                publish(CONFIG, &bad, "public", &hash, "[]", "true", &ctx("local")),
+                approval(CONFIG, &bad, "public", "[]", LABELS, "local"),
+                publish(
+                    CONFIG,
+                    &bad,
+                    "public",
+                    &confirmed(&hash, true),
+                    "[]",
+                    LABELS,
+                    &ctx("local"),
+                ),
             ] {
                 assert_eq!(error(&out), stored_invalid("stored"));
                 assert!(!out.contains(MARK), "{out}");
@@ -599,7 +728,7 @@ mod security {
             assert!(!out.contains(MARK), "{out}");
         }
         // Records that fail the reader are named by index, as elsewhere.
-        let out = approval(CONFIG, &stored, "public", &list(&[" x"]), "local");
+        let out = approval(CONFIG, &stored, "public", &list(&[" x"]), LABELS, "local");
         assert_eq!(
             error(&out),
             json!({"type": "StoredInvalid", "detail": {"argument": "records", "index": 0}})
@@ -627,24 +756,32 @@ mod security {
                 "{name}"
             );
         }
-        let base = [CONFIG, stored.as_str(), "public", "[]", "local"];
-        for (i, name) in ["config", "stored", "audience", "records", "environment"]
-            .iter()
-            .enumerate()
+        let base = [CONFIG, stored.as_str(), "public", "[]", LABELS, "local"];
+        for (i, name) in [
+            "config",
+            "stored",
+            "audience",
+            "records",
+            "labels",
+            "environment",
+        ]
+        .iter()
+        .enumerate()
         {
             let mut a = base.map(str::to_owned);
             a[i] = over("approval", name);
-            let out = approval(&a[0], &a[1], &a[2], &a[3], &a[4]);
+            let out = approval(&a[0], &a[1], &a[2], &a[3], &a[4], &a[5]);
             assert_eq!(out, oversized("approval", name), "{name}");
         }
         let c = ctx("local");
+        let confirmed = confirmed(&hash, true);
         let base = [
             CONFIG,
             stored.as_str(),
             "public",
-            hash.as_str(),
+            confirmed.as_str(),
             "[]",
-            "true",
+            LABELS,
             c.as_str(),
         ];
         for (i, name) in [
@@ -653,7 +790,7 @@ mod security {
             "audience",
             "confirmed",
             "records",
-            "security_confirmed",
+            "labels",
             "context",
         ]
         .iter()
@@ -681,8 +818,7 @@ mod security {
     fn given_the_longest_words_then_they_are_within_their_caps() {
         let g = repertoire_core::GroupId::from_random(u64::MAX).to_string();
         assert!(format!("person:{g}").len() <= cap("approval", "audience"));
-        assert_eq!(cap("publish", "confirmed"), 64);
-        assert_eq!(cap("publish", "security_confirmed"), "false".len());
+        assert!(confirmed(&"a".repeat(64), false).len() <= cap("publish", "confirmed"));
         assert_eq!(cap("withdraw", "reason"), "duplicate".len());
     }
 
@@ -697,18 +833,18 @@ mod security {
             for out in [
                 proposal_view(&s, "local"),
                 proposal_view("{}", &s),
-                approval(&s, "{}", "public", "[]", "local"),
-                approval(CONFIG, &s, "public", "[]", "local"),
-                approval(CONFIG, "{}", &s, "[]", "local"),
-                approval(CONFIG, "{}", "public", &s, "local"),
-                approval(CONFIG, "{}", "public", "[]", &s),
-                publish(&s, "{}", "public", &h, "[]", "true", &c),
-                publish(CONFIG, &s, "public", &h, "[]", "true", &c),
-                publish(CONFIG, "{}", &s, &h, "[]", "true", &c),
-                publish(CONFIG, "{}", "public", &s, "[]", "true", &c),
-                publish(CONFIG, "{}", "public", &h, &s, "true", &c),
-                publish(CONFIG, "{}", "public", &h, "[]", &s, &c),
-                publish(CONFIG, "{}", "public", &h, "[]", "true", &s),
+                approval(&s, "{}", "public", "[]", LABELS, "local"),
+                approval(CONFIG, &s, "public", "[]", LABELS, "local"),
+                approval(CONFIG, "{}", &s, "[]", LABELS, "local"),
+                approval(CONFIG, "{}", "public", &s, LABELS, "local"),
+                approval(CONFIG, "{}", "public", "[]", LABELS, &s),
+                publish(&s, "{}", "public", &confirmed(&h, true), "[]", LABELS, &c),
+                publish(CONFIG, &s, "public", &confirmed(&h, true), "[]", LABELS, &c),
+                publish(CONFIG, "{}", &s, &confirmed(&h, true), "[]", LABELS, &c),
+                publish(CONFIG, "{}", "public", &s, "[]", LABELS, &c),
+                publish(CONFIG, "{}", "public", &confirmed(&h, true), &s, LABELS, &c),
+                publish(CONFIG, "{}", "public", &confirmed(&h, true), "[]", &s, &c),
+                publish(CONFIG, "{}", "public", &confirmed(&h, true), "[]", LABELS, &s),
                 withdraw(&s, "privacy", "2026-12-21", "local"),
                 withdraw("{}", &s, "2026-12-21", "local"),
                 withdraw("{}", "privacy", &s, "local"),

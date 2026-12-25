@@ -3,7 +3,7 @@
 //! The error's variants are the chain's shared shapes (REP-0002 plan); the
 //! ones no entry point answers yet are used from PR 2b on.
 
-use repertoire_core::{RepertoireError, Rule};
+use repertoire_core::{RepertoireError, Rule, SourceLabel};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::ser::{SerializeStruct, Serializer};
@@ -15,8 +15,9 @@ const INTERNAL: &str = r#"{"ok":false,"error":{"type":"Internal"}}"#;
 /// Why the binding refused a call. Adjacently tagged, like the other
 /// Motifs' bindings: `{"type": "Refused", "detail": {...}}`, or
 /// `{"type": "InvalidEnvironment"}` for a variant that holds nothing.
-/// Nothing from the input is in any variant: `Refused` carries the core's
-/// paths and rules, which never hold a sample.
+/// Nothing refused is in any variant: `Refused` carries the core's paths
+/// and rules, which never hold a sample, and `UseKnownLabel` only a label
+/// that is known already.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "type", content = "detail")]
 pub enum BindingError {
@@ -68,6 +69,14 @@ pub enum BindingError {
     TooLarge {
         /// Which argument.
         argument: String,
+    },
+    /// `propose` was given a new Source label that is a known one spelled
+    /// another way. The known spelling is the one thing an answer names,
+    /// from the labels and the config the Worker passed: nothing of the
+    /// Proposal.
+    UseKnownLabel {
+        /// The spelling to use.
+        known: SourceLabel,
     },
     /// The core wrote bytes that aren't text, or nothing. Can't happen for
     /// a checked value; never an empty value in its place.

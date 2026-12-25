@@ -55,6 +55,13 @@
               "description": "`false` for every publish and security box.",
               "type": "boolean"
             },
+            "description": {
+              "description": "More about it, which a client may not show.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "title": {
               "description": "What the box says.",
               "type": "string"
@@ -129,6 +136,13 @@
         "security_change": {
           "description": "The core's `security_change` when the form was made.",
           "type": "boolean"
+        },
+        "source": {
+          "description": "The Source label's box, `source_<n>`, only when the label is new or\non no public Lesson (D-450).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "stored_sha256": {
           "description": "The SHA-256 of the Stored Proposal's exact bytes as read for the\nform; the retry publishes only bytes with this hash.",

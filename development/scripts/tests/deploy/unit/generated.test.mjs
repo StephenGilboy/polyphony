@@ -574,3 +574,25 @@ test("security: given no signing root, or a malformed one, nothing is put and th
     if (backupSigningRoot) assert.ok(!r.problems.join("\n").includes(backupSigningRoot));
   }
 });
+
+// OPS-0005 PR 5 (D-399): the backup Worker's Backblaze key, from the environment's own secret.
+const OUTSIDE = () => readManifest({ workers: { backup: [{ name: "OUTSIDE_KEY", kind: "backup-outside-key" }] } });
+const ADD = `${"0a".repeat(12)}1:made-up`;
+
+test("given the Backblaze key, the backup Worker is put it once, and a new one replaces it", () => {
+  const plan = (over) => planGenerated({ manifest: OUTSIDE(), env: "production", deployed: ["backup"], backupOutsideKey: ADD, gen, ...over });
+  const first = plan({});
+  assert.deepEqual([first.problems, first.put], [[], { backup: { OUTSIDE_KEY: ADD } }]);
+  const live = { existing: { backup: ["OUTSIDE_KEY"] }, liveSource: first.source };
+  assert.deepEqual(plan(live).put, {});
+  assert.deepEqual(plan({ ...live, backupOutsideKey: `${ADD}-2` }).put, { backup: { OUTSIDE_KEY: `${ADD}-2` } });
+});
+
+test("security: given no Backblaze key, half of one, or the account's master key, nothing is put and the problem names the variable only", () => {
+  for (const backupOutsideKey of [undefined, "", "half-a-key", "0a0a0a0a0a0a:the-master-key"]) {
+    const r = planGenerated({ manifest: OUTSIDE(), env: "staging", deployed: ["backup"], backupOutsideKey, gen });
+    assert.deepEqual(r.put, {});
+    assert.match(r.problems.join("\n"), /backup\.OUTSIDE_KEY: backup-outside-key needs the staging environment's POLYPHONY_BACKUP_OUTSIDE_KEY/);
+    if (backupOutsideKey) assert.ok(!r.problems.join("\n").includes(backupOutsideKey));
+  }
+});

@@ -23,6 +23,7 @@ notes_with() {
 # plan_change <n>: the paperwork commit every PR of the chain makes first.
 plan_change() {
     put_plan "$GOOD_APPROVE" "" "## Changes during the build (PR $1)" "- PR $1."
+    name_prs "PR1, PR2"
     commit_all "plan(TST-0001): changes during the build (PR $1)"
 }
 
@@ -32,6 +33,7 @@ plan_change() {
 chain() {
     new_world "$1"
     put_plan "$GOOD_APPROVE"
+    name_prs "PR1, PR2"
     commit_all "plan(TST-0001): implementation plan, APPROVE"
     g push -q origin main 2>/dev/null
     MAIN0="$(head_sha)"
@@ -97,6 +99,24 @@ scenario_security_a_line_added_while_catching_up_is_refused() {
     publish7
     run_merge --dry-run 7
     expect_refused 'stacked PR: the head is not main plus exactly the reviewed change; files that differ: src/c.txt'
+}
+
+scenario_a_catch_up_that_git_would_not_merge_alone_is_no_new_code() {
+    # Both PRs change src/b.txt, so git can't merge the squash by itself:
+    # `-s ours` keeps the reviewed file, and the whole content is compared.
+    chain samefile
+    g reset -q --hard HEAD~1
+    put src/b.txt "b, and what PR 2 adds"
+    commit_all "feat(TST-0001): more of b (PR 2)"
+    notes_with "### Round 1 (PR 1): APPROVE (mid tier, $REVIEW_DAY, base ${MAIN0:0:7})" \
+        "### Round 1 (PR 2): APPROVE (mid tier, $REVIEW_DAY, base ${BH:0:7})"
+    commit_all "docs(TST-0001): PR 2 review"
+    squash_base
+    catch_up
+    ! g merge-tree --write-tree HEAD^ "$S" >/dev/null 2>&1 || fail "git merges the squash by itself here"
+    publish7
+    run_merge --dry-run 7
+    expect_rc 0
 }
 
 scenario_security_an_unmerged_middle_pr_cannot_ride_in_linearly() {
@@ -208,6 +228,33 @@ scenario_a_caught_up_stacked_pr_merges_with_the_check_in_its_message() {
         { show "$(cat "$GH_LOG".* 2>/dev/null)"; fail "the merge message lacks the stacked line"; }
 }
 
+# The base PR (PR 5) adds docs/** to the story after its first code commit,
+# and its review names the file. PR 7 grew from it, so its history holds the
+# story both without and with that path (FU-822, #404).
+scenario_a_path_an_earlier_chain_pr_landed_is_in_scope_for_the_next() {
+    chain landed_path
+    g checkout -q pr5
+    replace_in "$STORY_REL" "  - tools/*.txt" "  - tools/*.txt
+  - docs/**"
+    put docs/b.md "b"
+    commit_all "feat(TST-0001): b's page (PR 1)"
+    BH="$(head_sha)"
+    g checkout -q pr7
+    g reset -q --hard "$BH"
+    plan_change 2
+    put docs/c.md "c"
+    commit_all "feat(TST-0001): c's page (PR 2)"
+    squash_base
+    g checkout -q pr7
+    g merge -q -s ours --no-edit -m "merge #5's squash" "$S"
+    notes_with "### Round 1 (PR 1): APPROVE (mid tier, $REVIEW_DAY, base ${MAIN0:0:7})" \
+        "### Round 1 (PR 2): APPROVE (mid tier, $REVIEW_DAY, base ${S:0:7})"
+    commit_all "docs(TST-0001): PR 2 review, after catching up"
+    publish7
+    run_merge --dry-run 7
+    expect_rc 0
+}
+
 scenario_a_later_base_push_is_kept_and_nothing_reverted() {
     chain later
     local reviewed="$BH"
@@ -275,6 +322,7 @@ scenario_a_stacked_pr_not_caught_up_past_the_squash_is_refused() {
 
 scenarios=(
     scenario_security_a_line_added_while_catching_up_is_refused
+    scenario_a_catch_up_that_git_would_not_merge_alone_is_no_new_code
     scenario_security_an_unmerged_middle_pr_cannot_ride_in_linearly
     scenario_security_an_unmerged_middle_pr_cannot_ride_in_by_merges
     scenario_security_a_base_head_github_never_recorded_is_refused
@@ -284,6 +332,7 @@ scenarios=(
     scenario_security_a_file_the_base_dropped_after_review_does_not_come_back
     scenario_a_caught_up_stacked_pr_merges_with_the_check_in_its_message
     scenario_a_later_base_push_is_kept_and_nothing_reverted
+    scenario_a_path_an_earlier_chain_pr_landed_is_in_scope_for_the_next
     scenario_a_later_base_push_that_conflicts_refuses
     scenario_a_stacked_pr_not_caught_up_past_the_squash_is_refused
 )

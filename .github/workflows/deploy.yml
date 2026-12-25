@@ -57,6 +57,8 @@ jobs:
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_BACKUP_SIGNING_ROOT: ${{ secrets.POLYPHONY_BACKUP_SIGNING_ROOT }}
+          # OPS-0005 (D-399): the backup Worker's Backblaze key, which can only add files.
+          POLYPHONY_BACKUP_OUTSIDE_KEY: ${{ secrets.POLYPHONY_BACKUP_OUTSIDE_KEY }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
           # REP-0007: Repertoire's Library config (private terms, D-347): a secret, never production-plan's (D-400).
           POLYPHONY_REPERTOIRE_CONFIG: ${{ secrets.POLYPHONY_REPERTOIRE_CONFIG }}
@@ -255,6 +257,8 @@ jobs:
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_BACKUP_SIGNING_ROOT: ${{ secrets.POLYPHONY_BACKUP_SIGNING_ROOT }}
+          # OPS-0005 (D-399): the backup Worker's Backblaze key, which can only add files.
+          POLYPHONY_BACKUP_OUTSIDE_KEY: ${{ secrets.POLYPHONY_BACKUP_OUTSIDE_KEY }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}

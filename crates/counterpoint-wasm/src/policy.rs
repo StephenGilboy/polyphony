@@ -7,7 +7,8 @@
 use counterpoint::{
     CounterpointError, MotifId, OwnerSubject, ScopeSet, Subject, SubjectId, SubjectKind,
     check_held_scopes as check, check_live_scopes as check_live, grant_scopes as grant,
-    grantable_scopes as grantable, is_owner as owner_check, live_scopes as live_of,
+    grantable_scopes as grantable, is_owner as owner_check, is_owner_agents as agents_check,
+    live_scopes as live_of,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -32,6 +33,24 @@ pub fn public_scopes() -> String {
 #[wasm_bindgen]
 pub fn chat_model_scopes() -> String {
     answer::<ScopeSet>(Ok(ScopeSet::chat_model()))
+}
+
+/// The Scopes the Owner's agents hold (D-345, D-449).
+#[wasm_bindgen]
+pub fn owner_agent_scopes() -> String {
+    answer::<ScopeSet>(Ok(ScopeSet::owner_agents()))
+}
+
+/// Whether `scopes` (the OAuth scope string) is exactly the agents' set.
+#[wasm_bindgen]
+pub fn is_owner_agents(scopes: &str) -> String {
+    answer(ScopeSet::parse_oauth_string(scopes).map(|set| agents_check(&set)))
+}
+
+/// Whether `scopes` (the OAuth scope string) holds a Scope that can publish.
+#[wasm_bindgen]
+pub fn can_publish(scopes: &str) -> String {
+    answer(ScopeSet::parse_oauth_string(scopes).map(|set| set.can_publish()))
 }
 
 /// The Scopes `subject` (a SubjectId or `chat`) may be granted, given the

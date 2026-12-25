@@ -37,7 +37,7 @@ import {
   tonicWith,
   versionOf,
 } from "./fixtures/world.ts";
-import { REFUSED, sign } from "./helpers.ts";
+import { REFUSED, received, sign } from "./helpers.ts";
 import { handleCall } from "../src/shell/motif.ts";
 import { PUBLISH_LABEL } from "../src/shell/profile-store.ts";
 
@@ -49,7 +49,7 @@ const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid argu
 /** Calls through a fresh env whose KV records every read. */
 async function withReads(signed: unknown, tool: unknown, args: unknown = "{}", over: Record<string, unknown> = {}) {
   const { kv, reads } = recordingKv();
-  const result = JSON.parse(await handleCall(envWith({ PROFILE: kv, ...over }), signed, tool, args)) as unknown;
+  const result = JSON.parse(await handleCall(envWith({ PROFILE: kv, ...over }), signed, received(tool, args))) as unknown;
   return { result, reads };
 }
 
@@ -427,7 +427,7 @@ describe("security: given a KV read that fails or times out", () => {
   ])("when %s fails (%s), the client gets Unavailable with no internal detail", async (which, how, reason) => {
     await publish(docVariant(43));
     const kv = failing(which, how);
-    const raw = await handleCall(envWith({ PROFILE: kv }), await signedClaims(), "tonic.profile", "{}", { deadlineMs: 50 });
+    const raw = await handleCall(envWith({ PROFILE: kv }), await signedClaims(), received("tonic.profile", "{}"), { deadlineMs: 50 });
     expect(JSON.parse(raw)).toEqual(UNAVAILABLE);
     expect(raw).not.toContain("XYZ");
     const { line } = await (async () => {
@@ -435,7 +435,7 @@ describe("security: given a KV read that fails or times out", () => {
       const original = console.log;
       console.log = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
       try {
-        await handleCall(envWith({ PROFILE: failing(which, how) }), await signedClaims(), "tonic.profile", "{}", { deadlineMs: 50 });
+        await handleCall(envWith({ PROFILE: failing(which, how) }), await signedClaims(), received("tonic.profile", "{}"), { deadlineMs: 50 });
       } finally {
         console.log = original;
       }
@@ -484,10 +484,10 @@ describe("security: configuration is built once per isolate, but a transient fai
         return (e as unknown as Record<string, unknown>)["PUBLISH_VERIFYING_KEYS"];
       },
     });
-    const first = JSON.parse(await handleCall(tricky as never, await signedClaims(), "tonic.profile", "{}"));
+    const first = JSON.parse(await handleCall(tricky as never, await signedClaims(), received("tonic.profile", "{}")));
     expect(first).toEqual(REFUSED);
     await Promise.resolve();
-    const second = JSON.parse(await handleCall(tricky as never, await signedClaims(), "tonic.profile", "{}"));
+    const second = JSON.parse(await handleCall(tricky as never, await signedClaims(), received("tonic.profile", "{}")));
     expect(second.kind).toBe("ok");
   });
 
@@ -501,7 +501,7 @@ describe("security: configuration is built once per isolate, but a transient fai
         return "not json";
       },
     });
-    for (let i = 0; i < 3; i++) expect(JSON.parse(await handleCall(counted as never, await signedClaims(), "tonic.profile", "{}"))).toEqual(REFUSED);
+    for (let i = 0; i < 3; i++) expect(JSON.parse(await handleCall(counted as never, await signedClaims(), received("tonic.profile", "{}")))).toEqual(REFUSED);
     expect(reads).toBe(1);
   });
 });

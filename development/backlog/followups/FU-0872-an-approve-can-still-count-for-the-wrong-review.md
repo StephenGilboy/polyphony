@@ -1,7 +1,7 @@
 ---
 id: FU-872
 picked_up_by: "A later PLAT story or fix(FU-872)"
-status: "open"
+status: "done: fix(FU-872)"
 ---
 
 Three ways a Code review APPROVE can still count in `review-and-merge.sh` when it is not a review of this PR's code, found in FU-863's code review (round 2, 2026-12-22, non-blocking). FU-863 closed the accidental one, an APPROVE that a merge of `main` brings in.

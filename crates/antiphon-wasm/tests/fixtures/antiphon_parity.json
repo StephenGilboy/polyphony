@@ -500,51 +500,41 @@
     },
     {
       "args": [
-        "{\"confirmation\":\"unconfirmed\",\"message\":{\"answers\":{\"form_revision\":\"6c2169cded707c38\",\"values\":{\"date\":{\"kind\":\"date\",\"value\":\"2027-02-01\"},\"event\":{\"kind\":\"short_text\",\"value\":\"Sorting night\"},\"format\":{\"kind\":\"choice\",\"value\":\"in_person\"}}},\"category\":\"speaking\",\"name\":{\"stated\":\"Ada Example\"},\"reply_to\":{\"link\":\"https://example.org/ada\"},\"request\":\"Would you give a talk at our meetup?\"},\"sender\":{\"verified\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaw\"}}",
-        "{\"decision\":{\"cap\":{\"by\":\"known_sender\",\"priority\":\"urgent\"},\"category\":\"speaking\",\"priority\":\"spam\",\"reasons\":[{\"step\":\"spam_flag\"}],\"tags\":[]},\"facts\":{\"channel\":\"verified\",\"standing\":\"known\"},\"hints\":{\"tags\":[]},\"message_hash\":\"a7f43819e837f84c7b4e1fbb16caf5ad5b9e35b836f49e5119fadf3c7453e211\",\"policy\":{\"first_time_cap\":\"normal\"},\"triage\":{\"state\":\"suggested\",\"suggestion\":{\"category\":\"speaking\",\"priority\":\"low\",\"spam\":true,\"summary\":\"A request for a talk\",\"tags\":[]}}}",
-        20098,
-        null,
         20138
       ],
-      "entry": "retention",
-      "envelope": "{\"ok\":true,\"value\":\"delete\"}",
-      "name": "retention spam"
+      "entry": "retention_cutoffs",
+      "envelope": "{\"ok\":true,\"value\":{\"spam\":28955520,\"handled\":28739520,\"unhandled\":28473120}}",
+      "name": "retention_cutoffs"
     },
     {
       "args": [
-        "{\"confirmation\":\"unconfirmed\",\"message\":{\"answers\":{\"form_revision\":\"6c2169cded707c38\",\"values\":{\"date\":{\"kind\":\"date\",\"value\":\"2027-02-01\"},\"event\":{\"kind\":\"short_text\",\"value\":\"Sorting night\"},\"format\":{\"kind\":\"choice\",\"value\":\"in_person\"}}},\"category\":\"speaking\",\"name\":{\"stated\":\"Ada Example\"},\"reply_to\":{\"link\":\"https://example.org/ada\"},\"request\":\"Would you give a talk at our meetup?\"},\"sender\":{\"verified\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaw\"}}",
-        "{\"decision\":{\"cap\":{\"by\":\"known_sender\",\"priority\":\"urgent\"},\"category\":\"speaking\",\"priority\":\"high\",\"reasons\":[],\"tags\":[]},\"facts\":{\"channel\":\"verified\",\"standing\":\"known\"},\"hints\":{\"tags\":[]},\"message_hash\":\"a7f43819e837f84c7b4e1fbb16caf5ad5b9e35b836f49e5119fadf3c7453e211\",\"policy\":{\"first_time_cap\":\"normal\"},\"triage\":{\"state\":\"suggested\",\"suggestion\":{\"category\":\"speaking\",\"priority\":\"high\",\"spam\":false,\"summary\":\"A request for a talk\",\"tags\":[]}}}",
-        20098,
-        20103,
-        20138
+        1.5
       ],
-      "entry": "retention",
-      "envelope": "{\"ok\":true,\"value\":\"keep\"}",
-      "name": "retention handled"
+      "entry": "retention_cutoffs",
+      "envelope": "{\"ok\":false,\"error\":{\"type\":\"InvalidNumber\",\"detail\":{\"argument\":\"today\"}}}",
+      "name": "retention_cutoffs not a day"
     },
     {
       "args": [
-        "{\"confirmation\":\"unconfirmed\",\"message\":{\"answers\":{\"form_revision\":\"6c2169cded707c38\",\"values\":{\"date\":{\"kind\":\"date\",\"value\":\"2027-02-01\"},\"event\":{\"kind\":\"short_text\",\"value\":\"Sorting night\"},\"format\":{\"kind\":\"choice\",\"value\":\"in_person\"}}},\"category\":\"speaking\",\"name\":{\"stated\":\"Ada Example\"},\"reply_to\":{\"link\":\"https://example.org/ada\"},\"request\":\"Would you give a talk at our meetup?\"},\"sender\":{\"verified\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaw\"}}",
-        "{\"decision\":{\"cap\":{\"by\":\"known_sender\",\"priority\":\"urgent\"},\"category\":\"speaking\",\"priority\":\"normal\",\"reasons\":[{\"step\":\"untriaged\",\"why\":\"not_run\"}],\"tags\":[]},\"facts\":{\"channel\":\"verified\",\"standing\":\"known\"},\"hints\":{\"tags\":[]},\"message_hash\":\"a7f43819e837f84c7b4e1fbb16caf5ad5b9e35b836f49e5119fadf3c7453e211\",\"policy\":{\"first_time_cap\":\"normal\"},\"triage\":{\"problems\":[],\"state\":\"untriaged\",\"why\":\"not_run\"}}",
-        20137,
+        29000000.0,
         null,
-        20138
+        false,
+        null
       ],
-      "entry": "retention",
-      "envelope": "{\"ok\":true,\"value\":\"keep\"}",
-      "name": "retention untriaged"
+      "entry": "deletion_day",
+      "envelope": "{\"ok\":true,\"value\":20504}",
+      "name": "deletion_day ordinary"
     },
     {
       "args": [
-        "{\"confirmation\":\"unconfirmed\",\"message\":{\"answers\":{\"form_revision\":\"6c2169cded707c38\",\"values\":{\"date\":{\"kind\":\"date\",\"value\":\"2027-02-01\"},\"event\":{\"kind\":\"short_text\",\"value\":\"Sorting night\"},\"format\":{\"kind\":\"choice\",\"value\":\"in_person\"}}},\"category\":\"speaking\",\"name\":{\"stated\":\"Ada Example\"},\"reply_to\":{\"link\":\"https://example.org/ada\"},\"request\":\"Would you give a talk at our meetup?\"},\"sender\":{\"verified\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaw\"}}",
-        "{}",
-        20137,
-        null,
-        20138
+        29000000.0,
+        29000000.0,
+        true,
+        29000000.0
       ],
-      "entry": "retention",
-      "envelope": "{\"ok\":false,\"error\":{\"type\":\"StoredInvalid\",\"detail\":{\"argument\":\"triage\"}}}",
-      "name": "retention triage record invalid"
+      "entry": "deletion_day",
+      "envelope": "{\"ok\":true,\"value\":20169}",
+      "name": "deletion_day handled spam"
     },
     {
       "args": [
@@ -841,7 +831,7 @@
     {
       "args": [],
       "entry": "limits",
-      "envelope": "{\"bytes\":{\"accept_confirmed\":{\"message\":115521,\"reply\":115521,\"sender\":58,\"verified_claim\":338,\"vocabulary\":1326044},\"accept_message\":{\"message\":115521,\"sender\":58,\"vocabulary\":1326044},\"acknowledgement\":{\"category\":32,\"reference\":16,\"vocabulary\":1326044},\"check_notify_config\":{\"notify\":214},\"check_policy_config\":{\"policy\":214},\"check_vocabulary\":{\"vocabulary\":1326044},\"confirm_request\":{\"message\":115521,\"nonce\":32,\"sender\":58,\"vocabulary\":1326044},\"correct\":{\"change\":2344,\"previous\":2426,\"stored\":116399,\"vocabulary\":1326044},\"flood_step\":{\"notify\":214,\"state\":64},\"in_effect\":{\"correction\":2426,\"stored\":116399,\"triage\":7395},\"inbox_entry\":{\"correction\":2426,\"stored\":116399,\"triage\":7395},\"intake\":{\"partial\":115521,\"vocabulary\":1326044},\"marked_sender\":{\"stored\":116399},\"my_message\":{\"caller\":58,\"stored\":116399},\"notify\":{\"notify\":214,\"reference\":16,\"state\":192,\"stored\":116399,\"triage\":7395,\"vocabulary\":1326044},\"oversized\":{\"argument\":19,\"entry\":19},\"owner_email\":{\"reference\":16,\"stored\":116399,\"triage\":7395,\"vocabulary\":1326044},\"owner_view\":{\"correction\":2426,\"stored\":116399,\"triage\":7395,\"vocabulary\":1326044},\"public_categories\":{\"vocabulary\":1326044},\"public_changes\":{\"previous\":1326044,\"vocabulary\":1326044},\"retention\":{\"stored\":116399,\"triage\":7395},\"standing\":{\"mark\":7},\"triage\":{\"facts\":64,\"model\":9193,\"policy\":214,\"stored\":116399,\"vocabulary\":1326044},\"triage_schema\":{\"vocabulary\":1326044}},\"model_output\":1530}",
+      "envelope": "{\"bytes\":{\"accept_confirmed\":{\"message\":115521,\"reply\":115521,\"sender\":58,\"verified_claim\":338,\"vocabulary\":1326044},\"accept_message\":{\"message\":115521,\"sender\":58,\"vocabulary\":1326044},\"acknowledgement\":{\"category\":32,\"reference\":16,\"vocabulary\":1326044},\"check_notify_config\":{\"notify\":214},\"check_policy_config\":{\"policy\":214},\"check_vocabulary\":{\"vocabulary\":1326044},\"confirm_request\":{\"message\":115521,\"nonce\":32,\"sender\":58,\"vocabulary\":1326044},\"correct\":{\"change\":2344,\"previous\":2426,\"stored\":116399,\"vocabulary\":1326044},\"flood_step\":{\"notify\":214,\"state\":64},\"in_effect\":{\"correction\":2426,\"stored\":116399,\"triage\":7395},\"inbox_entry\":{\"correction\":2426,\"stored\":116399,\"triage\":7395},\"intake\":{\"partial\":115521,\"vocabulary\":1326044},\"marked_sender\":{\"stored\":116399},\"my_message\":{\"caller\":58,\"stored\":116399},\"notify\":{\"notify\":214,\"reference\":16,\"state\":192,\"stored\":116399,\"triage\":7395,\"vocabulary\":1326044},\"oversized\":{\"argument\":19,\"entry\":19},\"owner_email\":{\"reference\":16,\"stored\":116399,\"triage\":7395,\"vocabulary\":1326044},\"owner_view\":{\"correction\":2426,\"stored\":116399,\"triage\":7395,\"vocabulary\":1326044},\"public_categories\":{\"vocabulary\":1326044},\"public_changes\":{\"previous\":1326044,\"vocabulary\":1326044},\"standing\":{\"mark\":7},\"triage\":{\"facts\":64,\"model\":9193,\"policy\":214,\"stored\":116399,\"vocabulary\":1326044},\"triage_schema\":{\"vocabulary\":1326044}},\"model_output\":1530}",
       "name": "limits"
     },
     {

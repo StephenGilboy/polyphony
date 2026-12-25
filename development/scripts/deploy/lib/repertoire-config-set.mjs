@@ -23,7 +23,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms } from "../../environments/lib/repertoire.mjs";
 
 export const USAGE = "usage: repertoire-config-set.sh <staging|production> <file> [--check] [--repo <owner/name>]";
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -93,7 +93,7 @@ export function insideCheckout(file, root) {
  * the default repository, or undefined. Returns { code, lines }; lines are
  * what to print, never a value.
  */
-export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defaultRepo, seedVocabulary = stagingSeedVocabulary }) {
+export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defaultRepo }) {
   const args = parseArgs(argv);
   if (args.usage) return { code: 2, lines: [args.usage] };
   const { env, file, check } = args;
@@ -130,7 +130,7 @@ export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defa
   if (gaps.length) return report(gaps, "nothing was set");
   // The deploy composes content_licence in, so the check composes it here too.
   const raw = text.replace(/\r?\n$/, "");
-  const r = readRepertoireConfig(raw, { contentLicence: licence }, env, env === "staging" ? { required: seedVocabulary() } : {});
+  const r = readRepertoireConfig(raw, { contentLicence: licence }, env);
   if (!r.ok) return report(r.reasons.map((g) => `${env}: ${g}`), "nothing was set");
   const warnings = shortPrivateTerms(raw).map((i) => `repertoire-config-set: warning: private_terms[${i}] is under three characters; it would refuse most Lessons and turn every match in the deploy's log into ***. Prefer whole names`);
   if (check) return { code: 0, lines: [...warnings, `repertoire-config-set: ${env}'s Library config is sound (--check: nothing set)`] };

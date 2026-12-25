@@ -97,12 +97,9 @@ export function componentsFor(env, all, list, heldList) {
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere, prepare: [] };
 }
 
-/** On staging, but not in its privacy notice yet: the notice gains the backups with production's copies (OPS-0005 PR 4). */
-export const NOT_LISTED = ["backup"];
-
-/** The components live in an environment, as Overture's privacy notice lists them (OVT-0009): its deploy list minus the never-public Workers (D-280) and NOT_LISTED. */
+/** The components live in an environment, as Overture's privacy notice lists them (OVT-0009): its deploy list minus the never-public Workers (D-280). */
 export function liveComponentsFor(components) {
-  return components.filter((c) => !NEVER_PRODUCTION.includes(c) && !NOT_LISTED.includes(c));
+  return components.filter((c) => !NEVER_PRODUCTION.includes(c));
 }
 
 /** A Worker's env-level config (bindings aren't inherited, so the env's own). */
@@ -224,7 +221,7 @@ function call(guard, component, args, what) {
  * staging seed, and seedStorage(component) -> how many sample Lessons it
  * wrote, or a throw (REP-0007); a list for any other environment is refused.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], seeded = [], seedStorage, mask = () => {} }) {
   if (seeded.length && env !== "staging") throw new Error(`staging seed: refused for ${env}: only staging is seeded`);
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
@@ -285,7 +282,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets, repertoireConfig, backupSigningRoot, backupOutsideKey });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   // Never in a log line: Actions logs are public, so each fingerprint, and the derived claims pair's
   // values (D-388: only its kid may show), are masked before any deploy runs.

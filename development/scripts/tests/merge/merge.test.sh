@@ -7,17 +7,6 @@ set -euo pipefail
 # shellcheck source=development/scripts/tests/merge/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-widen_story() {
-    replace_in "$STORY_REL" "  - tools/*.txt" "  - tools/*.txt
-  - $1"
-    commit_all "backlog(TST-0001): story updated from approved plan"
-}
-
-dry() {
-    publish "${1:-7}"
-    run_merge --dry-run "${1:-7}"
-}
-
 # payload_of <METHOD>: the JSON file the stub saved for that write.
 payload_of() {
     local n
@@ -61,202 +50,6 @@ security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_i
     dry
     then_ "the scope is the one frozen before the first code commit, and docs/x.md is refused"
     expect_refused 'docs/x\.md'
-}
-
-# late_branch <world> <glob> <file> [Late files item]...: a branch that starts
-# its code, then adds <glob> to its story and changes <file>; the Code review
-# APPROVE is its own commit and lists those items under `#### Late files`.
-late_branch() {
-    local world="$1" glob="$2" file="$3" i list=""
-    shift 3
-    new_world "$world"
-    start_branch
-    step_plan
-    step_approve
-    step_tests
-    step_code
-    widen_story "$glob"
-    put "$file" "late"
-    commit_all "feat(TST-0001): uses the widened scope"
-    put_notes
-    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" ""
-    commit_all "docs(TST-0001): pr notes"
-    for i in "$@"; do list+="- $i"$'\n'; done
-    late_verdict "### Round 1: APPROVE (mid tier, 2026-12-07)" "$list"
-}
-
-# late_verdict <verdict line> <Late files items>: a review round, committed.
-late_verdict() {
-    printf '%s\n\n#### Late files\n%s\n#### Not checked\n- nothing\n' "$1" "$2" >>"$NOTES_REL"
-    commit_all "docs(TST-0001): code review"
-}
-
-given_files_added_late_that_the_code_review_approve_names_when_it_is_merged_then_it_passes() {
-    late_branch late_ok 'docs/**' docs/x.md "\`docs/x.md\`: only a page, read in full" "\`docs/unchanged.md\`"
-    given "a file whose path joined the story after the first code commit, named under Late files"
-    when "it is merged"
-    dry
-    then_ "it passes"
-    expect_rc 0
-    expect_out 'every check passed'
-}
-
-security_given_files_added_late_that_the_code_review_approve_does_not_name_exactly_when_it_is_merged_then_it_is_refused() {
-    local item
-    late_branch late_unnamed 'docs/**' docs/x.md
-    for item in 'none' "\`docs/**\`" "\`docs\`" "\`docs/X.md\`" 'docs/x.md' "not \`docs/x.md\`" "\`docs/x.md\`.bak"; do
-        g reset -q --hard HEAD~1
-        late_verdict "### Round 1: APPROVE (mid tier, 2026-12-07)" "- $item"
-        given "a late file and a Late files list that says: $item"
-        dry
-        expect_refused 'docs/x\.md: added to the story.s paths after the work began, and the Code review APPROVE does not name it'
-    done
-
-    late_branch late_second 'docs/**' docs/x.md "\`docs/x.md\`"
-    given "a second round that approves without naming the file"
-    late_verdict "### Round 2: APPROVE (mid tier, 2026-12-08)" ""
-    dry
-    then_ "only the last round counts"
-    expect_refused 'docs/x\.md: added to the story.s paths after'
-}
-
-security_given_a_late_file_allowed_outside_the_review_commit_when_it_is_merged_then_it_is_refused() {
-    late_branch late_edit 'docs/**' docs/x.md 'none'
-    replace_in "$NOTES_REL" "- none" "- \`docs/x.md\`"
-    commit_all "docs(TST-0001): notes"
-    given "a Late files list edited after the commit that holds the APPROVE"
-    dry
-    then_ "the edit allows nothing"
-    expect_refused 'docs/x\.md: added to the story.s paths after'
-
-    late_branch late_story 'more/**' docs/x.md "\`docs/x.md\`"
-    widen_story 'docs/**'
-    given "a named file whose path joins the story only after the review"
-    dry
-    then_ "it is outside the story the reviewer saw"
-    expect_refused 'docs/x\.md: outside the story.s paths'
-}
-
-security_given_a_late_file_only_the_owner_merges_when_the_review_names_it_then_it_is_refused() {
-    late_branch late_owner 'infra/**' infra/main.tf "\`infra/main.tf\`"
-    given "a late file on an owner path, named by the review"
-    dry
-    then_ "the review can't allow it"
-    expect_refused 'infra/main\.tf: .*only the Owner merges it'
-}
-
-security_given_an_approve_a_merge_of_main_brought_in_when_it_names_a_late_file_then_it_is_refused() {
-    late_branch late_inherited 'docs/**' docs/x.md "\`docs/x.md\`"
-    local reviewed
-    reviewed="$(cat "$NOTES_REL")"
-    g reset -q --hard HEAD~2
-    g checkout -q main
-    put "$NOTES_REL" "$reviewed"
-    commit_all "feat(TST-0001): an earlier PR of the chain (#6)"
-    g push -q origin main 2>/dev/null
-    g checkout -q claude/tst
-    g merge -q --no-ff --no-edit main >/dev/null
-    given "a branch with no review of its own that merges main, whose notes hold an earlier PR's APPROVE and list"
-    dry
-    then_ "that list allows nothing here"
-    expect_refused 'docs/x\.md: outside the story.s paths'
-}
-
-# chain_world <world>: PR 1 of a chain lands on main with its own APPROVE and
-# a Late files list naming docs/x.md. The branch (PR 2) was cut before that,
-# adds docs/x.md late and has its own part of the notes. Both sides changed
-# the notes, so the merge commit names them under --cc even when it is clean.
-chain_world() {
-    new_world "$1"
-    put_plan "$GOOD_APPROVE"
-    put_notes
-    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" ""
-    commit_all "plan(TST-0001): the plan"
-    g push -q origin main 2>/dev/null
-    start_branch
-    step_code
-    widen_story 'docs/**'
-    put docs/x.md "late"
-    replace_in "$NOTES_REL" "- Added src/b.txt." "- Added src/b.txt and docs/x.md."
-    commit_all "feat(TST-0001): PR 2"
-    g checkout -q main
-    late_verdict "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)" "- \`docs/x.md\`"
-    g push -q origin main 2>/dev/null
-    g checkout -q claude/tst
-}
-
-security_given_an_earlier_chain_prs_ok_when_the_branch_merges_main_and_both_changed_the_notes_then_it_allows_nothing() {
-    chain_world chain_clean
-    g merge -q --no-ff --no-edit main >/dev/null
-    [[ "$(git diff-tree --no-commit-id --cc --name-only -r HEAD)" == "$NOTES_REL" ]] || fail "the merge does not name the notes"
-    given "a clean merge that brings in PR 1's APPROVE and its list"
-    dry
-    then_ "PR 1's list allows nothing in PR 2"
-    expect_refused 'docs/x\.md: outside the story.s paths' 'came in with merge commit'
-
-    given "the same APPROVE taken out and put back by an ordinary commit"
-    local merged
-    merged="$(cat "$NOTES_REL")"
-    replace_in "$NOTES_REL" "### Round 1 (PR 1): APPROVE (mid tier, 2026-12-07)" ""
-    commit_all "docs(TST-0001): notes"
-    put "$NOTES_REL" "$merged"
-    commit_all "docs(TST-0001): notes"
-    dry
-    then_ "main already holds that round, so it is still PR 1's"
-    expect_refused 'docs/x\.md: outside the story.s paths' 'main.s PR notes already hold'
-
-    chain_world chain_resolved
-    g merge -q --no-ff --no-commit main >/dev/null 2>&1 || true
-    replace_in "$NOTES_REL" "### Round 1 (PR 1)" "### Round 1 (PR 2)"
-    commit_all "Merge main into claude/tst"
-    given "a merge whose resolution writes the APPROVE and the list itself"
-    dry
-    then_ "a merge commit is never the review"
-    expect_refused 'docs/x\.md: outside the story.s paths' 'came in with merge commit'
-}
-
-security_given_a_chain_pr_with_no_review_of_its_own_when_it_merged_an_earlier_prs_approve_then_it_is_refused() {
-    chain_world chain_unreviewed
-    g rm -q docs/x.md
-    commit_all "feat(TST-0001): PR 2 without the late file"
-    g merge -q --no-ff --no-edit main >/dev/null
-    given "a chain PR in scope, whose only APPROVE is PR 1's, merged in with main"
-    dry
-    then_ "it is refused: nobody reviewed it"
-    expect_refused 'came in with merge commit'
-
-    chain_world chain_reviewed_first
-    g rm -q docs/x.md
-    commit_all "feat(TST-0001): PR 2 without the late file"
-    g merge -q --no-ff --no-edit main >/dev/null
-    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" ""
-    dry
-    then_ "with its own round it passes"
-    expect_rc 0
-}
-
-given_a_chain_pr_with_its_own_review_after_merging_main_when_it_names_a_late_file_then_it_passes() {
-    chain_world chain_own
-    g merge -q --no-ff --no-edit main >/dev/null
-    late_verdict "### Round 1 (PR 2): APPROVE (mid tier, 2026-12-08)" "- \`docs/x.md\`"
-    given "PR 2's own APPROVE, after the merge, naming the file"
-    dry
-    then_ "it passes"
-    expect_rc 0
-}
-
-security_given_a_late_files_list_quoted_in_a_fence_or_a_comment_when_it_is_merged_then_it_allows_nothing() {
-    late_branch late_quoted 'docs/**' docs/x.md
-    local list="#### Late files"$'\n'"- \`docs/x.md\`" quoted
-    for quoted in "\`\`\`"$'\n'"$list"$'\n'"\`\`\`" "~~~~"$'\n'"~~~"$'\n'"$list"$'\n'"~~~~" "<!--"$'\n'"$list"$'\n'"-->" \
-        "#### Late files"$'\n'"<!--"$'\n'"- \`docs/x.md\`"$'\n'"-->" "    #### Late files"$'\n'"    - \`docs/x.md\`"; do
-        g reset -q --hard HEAD~1
-        printf '%s\n%s\n\n#### Not checked\n- nothing\n' "### Round 1: APPROVE (mid tier, 2026-12-07)" "$quoted" >>"$NOTES_REL"
-        commit_all "docs(TST-0001): code review"
-        given "a quoted list: $(head -n1 <<<"$quoted")"
-        dry
-        expect_refused 'docs/x\.md: added to the story.s paths after'
-    done
 }
 
 security_given_a_changed_path_with_glob_characters_or_a_different_case_when_the_scope_is_checked_then_it_is_a_violation() {
@@ -987,13 +780,6 @@ given_a_title_with_another_type_or_a_non_story_pr_when_it_is_merged_then_it_is_r
     expect_refused 'not a story'
 }
 
-# A plan PR that already merged: main holds the plan, approved or not.
-plan_on_main() {
-    put_plan "$@"
-    commit_all "plan(TST-0001): plan PR squash-merged"
-    g push -q origin main 2>/dev/null
-}
-
 given_a_chain_pr_after_its_approved_plan_merged_when_it_is_merged_then_it_passes() {
     new_world chain
     plan_on_main "$GOOD_APPROVE"
@@ -1033,74 +819,7 @@ security_given_a_chain_pr_that_changes_neither_plan_nor_notes_when_it_is_merged_
     expect_refused 'changes neither its plan'
 }
 
-
 # ------------------------------------------------------- fix(FU-n) PRs (FU-804)
-
-FU_REL=development/backlog/followups/FU-0801-a-flaky-test.md
-FU_NOTES_REL=development/backlog/pr-notes/FU-801.md
-FIX_TITLE='fix(FU-801): whatever the author typed'
-FIX_CODE=edge/workers/demo/src/b.ts
-FIX_CODE2=edge/workers/demo/test/c.test.ts
-
-# put_followup <status>: FU-801's own file.
-put_followup() {
-    put "$FU_REL" "---
-id: FU-801
-picked_up_by: \"Its own fix PR\"
-status: \"$1\"
----
-
-A test holds the parse to a fixed time, so slow runners fail it."
-}
-
-# put_fix_notes [verdict line] [not checked line]: FU-801's PR notes.
-put_fix_notes() {
-    put "$FU_NOTES_REL" "# PR notes: FU-801 The parse test without a fixed time
-
-A \`fix(FU-nnn)\` PR.
-
-## What was built
-- the parse test compares two sizes instead of a fixed time.
-
-## Why
-A fixed bound measures the machine, not the parse.
-
-## How it's tested
-Twenty runs under load, and a mutation that makes the parse quadratic fails it.
-
-## Deviations from the approved plan
-None (no plan: a \`fix(FU-nnn)\` PR).
-
-## Follow-ups
-None.
-
-## Surprises
-none
-
-## Code review
-${1:-### Round 1: APPROVE (2026-12-19, head abc1234)}
-${2:-#### Not checked
-- the runner load}"
-}
-
-# fix_world <name>: main holds FU-801 (open); the branch fixes it, marks it
-# done and adds its notes with a Code review APPROVE.
-fix_world() {
-    new_world "$1"
-    shift
-    put_followup open
-    commit_all "backlog: file FU-801"
-    g push -q origin main 2>/dev/null
-    start_branch
-    put "$FIX_CODE" "b"
-    commit_all "fix(FU-801): the fix"
-    put_followup "done: this PR"
-    commit_all "docs(FU-801): mark FU-801 done"
-    put_fix_notes "$@"
-    commit_all "docs(FU-801): notes and code review"
-}
-
-fix_dry() { PR_TITLE="${PR_TITLE:-$FIX_TITLE}" dry; }
 
 given_a_reviewed_fix_pr_when_it_is_dry_run_then_it_passes_with_a_follow_up_message() {
     fix_world fix-ok
@@ -1155,7 +874,8 @@ fix_changes() {
 
 security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused() {
     local path n=0
-    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
+    for path in AGENTS.md development/review/checklist.md development/scripts/affected.py development/scripts/numbers.sh \
+        development/scripts/lockdown/lockdown.sh requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
         edge/workers/demo/wrangler.jsonc edge/packages/testkit/src/environments.ts; do
         n=$((n + 1))
         fix_changes "fix-owner-$n" "$path"
@@ -1168,11 +888,10 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
     # review rules, the gate's helpers and settings, manifests and toolchains,
     # the merge tests, docs, another PR's notes, the testkits.
     for path in "$PLAN_REL" "$STORY_REL" development/backlog/readiness.md development/backlog/epics/TST.md \
-        AGENTS.md development/review/checklist.md development/scripts/review-map.py development/scripts/lib/review_map/x.py \
+        development/scripts/review-map.py development/scripts/lib/review_map/x.py \
         development/scripts/lib/lanes.sh development/scripts/lib/gitleaks-rules.py development/scripts/advisories/ignores.toml \
-        development/scripts/owner-name-allowlist.txt development/scripts/affected.py development/scripts/edge/x.sh \
+        development/scripts/owner-name-allowlist.txt development/scripts/edge/x.sh \
         development/scripts/local-gate.sh development/scripts/runbook-check.py development/scripts/backlog-lint.py \
-        development/scripts/numbers.sh development/scripts/lockdown/lockdown.sh \
         development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh \
         Cargo.toml Cargo.lock clippy.toml rustfmt.toml rust-toolchain.toml .node-version crates/demo/Cargo.toml crates/demo/build.rs \
         edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
@@ -1198,7 +917,8 @@ given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_me
         put "$path" "changed"
     done
     commit_all "fix(FU-801): source, tests and assets"
-    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    put_fix_notes "### Round 1: APPROVE (2026-12-19, head abc1234)
+### Round 2: APPROVE (2026-12-19, head abc1235)"
     commit_all "docs(FU-801): round 2"
     given "a reviewed fix PR changing only allowed paths, its follow-up and its notes"
     fix_dry
@@ -1334,6 +1054,123 @@ security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reac
     fix_dry
     then_ "no fix PR merges until it can"
     expect_refused "can't be followed, so no fix PR merges until it can" "bare import 'lodash'"
+}
+
+# moved_by_main <world> <old path> <new path> [deploy script]: a fix PR edits
+# <old path>, and before it merges main moves that file to <new path>, with
+# that deploy script when one is given.
+moved_by_main() {
+    new_world "$1"
+    put_followup open
+    put "$2" "$(printf 'export const line%s = 1;\n' 1 2 3 4 5 6 7 8)"
+    commit_all "feat: the file"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$2" "$(printf 'export const line%s = 1;\n' 1 2 3 4 5 6 7; echo 'export const line8 = 2;')"
+    commit_all "fix(FU-801): change the file"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    mkdir -p "$(dirname "$3")"
+    g rm -q --cached "$2"
+    mv "$2" "$3"
+    [[ -z "${4:-}" ]] || put development/scripts/deploy/lib/cli.mjs "$4"
+    commit_all "refactor: move the file"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+}
+
+security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too() {
+    moved_by_main moved-reach edge/workers/demo/src/domain/a.ts edge/workers/demo/src/deploy/helper.ts \
+        'import { line1 } from "../../../../edge/workers/demo/src/deploy/helper.ts";'
+    given "a reviewed fix PR that edits a file which main has since moved to a path the deploy job imports"
+    fix_dry
+    then_ "the edit would land at the new path, so it is refused"
+    expect_refused 'may not change what the jobs that hold secrets run' 'edge/workers/demo/src/deploy/helper.ts'
+
+    moved_by_main moved-owner edge/workers/demo/src/domain/a.ts development/scripts/deploy/lib/a.ts
+    given "the same, moved to an owner path"
+    fix_dry
+    then_ "it needs the Owner"
+    expect_refused 'changes an owner path' 'development/scripts/deploy/lib/a.ts'
+
+    moved_by_main moved-open edge/workers/demo/src/domain/a.ts edge/workers/demo/src/domain/b.ts
+    given "the same, moved to a path a fix PR may change"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+security_given_main_starts_to_build_a_crate_a_fix_pr_adds_a_file_to_when_it_is_merged_then_it_is_refused() {
+    new_world merged-reach
+    put_followup open
+    put crates/demo/Cargo.toml '[package]'
+    put crates/demo/src/lib.rs 'pub fn f() {}'
+    commit_all "feat: a crate no deploy job builds"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put crates/demo/src/extra.rs 'pub fn g() {}'
+    commit_all "fix(FU-801): a new file in the crate"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    put development/scripts/infra/x.sh 'cargo run --package demo'
+    commit_all "feat: the deploy builds the crate"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+    given "a new file in a crate that main has since started to build in the deploy job, so neither side has both"
+    fix_dry
+    then_ "the tree after the merge has both, and it is refused"
+    expect_refused 'may not change what the jobs that hold secrets run' 'crates/demo/src/extra.rs'
+}
+
+given_a_branch_that_conflicts_with_main_when_it_is_judged_then_it_is_refused() {
+    new_world conflict
+    put_followup open
+    put "$FIX_CODE" "a"
+    commit_all "chore: the follow-up"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    put "$FIX_CODE" "c"
+    commit_all "feat: another change to the same line"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+    given "a reviewed fix PR and main that changed the same line"
+    fix_dry
+    then_ "nothing can say what the merge changes, so it is refused"
+    expect_refused 'does not merge into main without a conflict'
+}
+
+security_given_a_fix_pr_that_adds_git_attributes_when_it_is_merged_then_it_is_refused() {
+    new_world fix-attributes
+    put_followup open
+    commit_all "chore: the follow-up"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    put edge/workers/demo/src/domain/.gitattributes "*.ts ident"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "a reviewed fix PR that also says how git checks out a source folder"
+    fix_dry
+    then_ "it is refused, naming the file"
+    expect_refused 'a fix PR may change only source' 'edge/workers/demo/src/domain/.gitattributes'
 }
 
 security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused() {
@@ -1512,18 +1349,309 @@ given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then
     expect_refused 'no story file for FU-0801'
 }
 
+# ------------------------------ a merge of main keeps main's changes (FU-946)
+
+# main_moves_on <world>: a reviewed branch, and main since changed src/a.txt.
+main_moves_on() {
+    new_world "$1"
+    put src/a.txt "$(seq 9)"
+    commit_all "nine lines"
+    g push -q origin main 2>/dev/null
+    good_branch
+    [[ -z "${2:-}" ]] || g reset -q --hard HEAD~1
+    [[ -z "${2:-}" ]] || { put src/a.txt "$(seq 9 | sed "$2")"; commit_all "feat(TST-0001): more"; step_notes; }
+    g checkout -q main
+    put src/a.txt "$(seq 9 | sed 's/^9$/nine/')"
+    put other/o.txt "main's"
+    commit_all "main moves on"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+}
+
+security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused() {
+    local side
+    main_moves_on keeps_main
+    g merge -q --no-commit main
+    g checkout HEAD -- src/a.txt
+    commit_all "Merge main"
+    given "a merge of main after the Code review APPROVE that lacks one of main's changes"
+    dry
+    then_ "the file counts as changed after the review"
+    expect_refused 'changes src/a\.txt after the Code review APPROVE'
+
+    for side in ours theirs; do
+        main_moves_on "resolved_$side" 's/^9$/neun/'
+        g merge -q --no-commit main >/dev/null 2>&1 || true
+        g checkout -q "--$side" -- src/a.txt
+        commit_all "Merge main"
+        given "a conflict with main resolved by taking one side whole ($side)"
+        dry
+        then_ "it counts as changed after the review too"
+        expect_refused 'changes src/a\.txt after the Code review APPROVE'
+    done
+}
+
+given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes() {
+    main_moves_on own_merge 's/^1$/one/'
+    g merge -q --no-edit main
+    [[ "$(git show HEAD:src/a.txt | sed -n '1p;9p' | paste -sd' ')" == "one nine" ]] || fail "the merge does not hold both sides"
+    given "a merge of main that git made by itself, combining both sides' edits to one file"
+    dry
+    then_ "it adds nothing of its own, and passes"
+    expect_rc 0
+}
+
+# conflict_without_marks <kind> <directory>: main and the branch change one
+# thing in <directory> in ways git can't settle, and git leaves no marks in any
+# file: it keeps the branch's side whole. The branch's part is its last commit.
+conflict_without_marks() {
+    local kind="$1" d="$2" i
+    g checkout -q main
+    mkdir -p "$d/dir"
+    seq 30 >"$d/k.txt"
+    printf 'a\0b' >"$d/bin.dat"
+    for i in 1 2 3 4; do seq "$((i * 100))" "$((i * 100 + 20))" >"$d/dir/$i.txt"; done
+    commit_all "chore: files to change"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    case "$kind" in
+        deleted) seq 31 >"$d/k.txt" ;;
+        binary) printf 'a\0branch' >"$d/bin.dat" ;;
+        renamed) g mv "$d/k.txt" "$d/branch.txt" ;;
+        split) echo new >"$d/dir/new.txt" ;;
+    esac
+    commit_all "feat: the branch's side"
+}
+
+# keep_the_branchs_side <kind> <directory>: main's side lands, and the branch
+# merges it, keeping what git left in place.
+keep_the_branchs_side() {
+    local kind="$1" d="$2" left
+    g checkout -q main
+    put other/z.txt "main's"
+    case "$kind" in
+        deleted) g rm -q "$d/k.txt" ;;
+        binary) printf 'a\0main' >"$d/bin.dat" ;;
+        renamed) g mv "$d/k.txt" "$d/main.txt" ;;
+        split)
+            mkdir -p "$d/x" "$d/y"
+            g mv "$d/dir/1.txt" "$d/dir/2.txt" "$d/x"
+            g mv "$d/dir/3.txt" "$d/dir/4.txt" "$d/y"
+            ;;
+    esac
+    commit_all "main: its side"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    ! g merge -q --no-edit main >/dev/null 2>&1 || fail "git settled it by itself ($kind)"
+    commit_all "Merge main"
+    left="$(g merge-tree --write-tree --no-messages HEAD^1 HEAD^2 | head -n1)" || true
+    [[ "$left" == "$(g rev-parse 'HEAD^{tree}')" ]] || fail "the merge isn't what git left in place ($kind)"
+}
+
+security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed() {
+    local kind
+    for kind in deleted binary renamed split; do
+        new_world "marks_$kind"
+        start_branch
+        step_plan
+        step_approve
+        step_tests
+        conflict_without_marks "$kind" src
+        step_notes
+        keep_the_branchs_side "$kind" src
+        given "a conflict git leaves no marks for ($kind), settled after the APPROVE by keeping the branch's side"
+        dry
+        then_ "it counts as changed after the review"
+        expect_refused 'changes src/[a-z./]+ after the Code review APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+
+        fix_world "marks_fix_$kind"
+        g reset -q --hard HEAD~1
+        conflict_without_marks "$kind" edge/workers/demo/src
+        put_fix_notes
+        commit_all "docs(FU-801): notes and code review"
+        keep_the_branchs_side "$kind" edge/workers/demo/src
+        given "the same on a fix PR ($kind)"
+        fix_dry
+        expect_refused 'changes edge/workers/demo/src/[a-z./]+ after the Code review APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+    done
+}
+
+security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing() {
+    main_moves_on union 's/^9$/neun/'
+    g reset -q --hard HEAD~1
+    put .gitattributes "src/a.txt merge=union"
+    commit_all "feat(TST-0001): attributes"
+    step_notes
+    g merge -q --no-edit main
+    given "a branch whose own attributes make git keep both sides of a conflict"
+    dry
+    then_ "the file still counts as changed after the review"
+    expect_refused 'changes src/a\.txt after the Code review APPROVE'
+
+    # main moves a whole folder, and the branch adds a file to it.
+    new_world folder_setting
+    put src/dir/a.txt "$(seq 20)"
+    commit_all "chore: a folder"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/dir/new.txt "new"
+    commit_all "feat(TST-0001): a file"
+    step_notes
+    g checkout -q main
+    g mv src/dir src/moved
+    commit_all "main: moves the folder"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    ! g merge -q --no-edit main >/dev/null 2>&1 || fail "git settled the moved folder by itself"
+    mkdir -p src/dir
+    mv src/moved/new.txt src/dir/new.txt
+    commit_all "Merge main"
+    g config merge.directoryRenames false
+    given "a file put back in a folder main moved, and a local setting that ignores moved folders"
+    dry
+    expect_refused 'changes src/[a-z./]+ after the Code review APPROVE'
+
+    new_world rename_setting
+    put src/k.txt "$(seq 30)"
+    commit_all "chore: k"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/k.txt "$(seq 31)"
+    commit_all "feat(TST-0001): k"
+    step_notes
+    g checkout -q main
+    g mv src/k.txt src/moved.txt
+    commit_all "main: moves k"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    g config merge.renames false
+    given "git's own merge over a moved file, and a local setting that turns renames off"
+    dry
+    then_ "it still adds nothing of its own, and passes"
+    expect_rc 0
+}
+
+security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused() {
+    new_world submodule
+    good_branch
+    put .gitmodules "[submodule \"s\"]
+	path = other/s
+	url = ./s
+	ignore = all"
+    g add .gitmodules
+    g update-index --add --cacheinfo "160000,$(head_sha),other/s"
+    g commit -q -m "feat(TST-0001): a submodule"
+    given "a submodule that the branch's own settings hide from git diff"
+    dry
+    then_ "it is refused by name"
+    expect_refused 'holds a submodule.*other/s'
+}
+
+# ------------------------------------------- prose about a round (FU-760)
+
+given_a_summary_that_says_the_findings_are_answered_when_it_names_verdict_words_then_it_is_not_a_verdict() {
+    local prose="Round 1's five findings are answered: two gaps are left. This is the second CHANGES round, so round 3 is APPROVE or ESCALATE (AGENTS.md)."
+    new_world prose
+    start_branch
+    step_plan
+    put_plan "$GOOD_APPROVE" "" "$prose"
+    commit_all "plan(TST-0001): plan review round 1 - APPROVE"
+    step_tests
+    step_code
+    put_notes
+    # shellcheck disable=SC1112 # the curly apostrophe is the case
+    printf '\n%s\n\nRound 1’s findings are answered. The reviewer can APPROVE or ESCALATE.\n' "$prose" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): pr notes"
+    put_plan "$GOOD_APPROVE"
+    commit_all "plan(TST-0001): reword the summary"
+    given "prose under each APPROVE that says a round's findings are answered and holds verdict words, in the plan only in older commits"
+    dry
+    then_ "the verdict lines still count, in every commit"
+    expect_rc 0
+}
+
+security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read() {
+    local line
+    new_world not_prose
+    good_branch
+    while IFS= read -r line; do
+        printf '\n%s\n' "$line" >>"$NOTES_REL"
+        commit_all "docs(TST-0001): code review"
+        given "a later round written as: $line"
+        dry
+        then_ "it is refused"
+        expect_refused 'Code review'
+        g reset -q --hard HEAD~1
+    done <<'LINES'
+### Round 2: CHANGES (mid tier, 2026-12-08)
+Round 2, CHANGES, mid tier
+Round 2 follow-up: CHANGES
+Round 2: ESCALATE
+### Round 2: APPROVE or CHANGES
+Round 2 follow-up: CHANGES, not APPROVE
+### Round 2's verdict is CHANGES
+### Round 2's CHANGES (mid tier, 2026-12-08)
+### Code review, round 2's verdict is CHANGES
+### Round 2's review, CHANGES (mid tier, 2026-12-08)
+### Round 2's review CHANGES (mid tier, 2026-12-08)
+### Round 2's review (PR 2) CHANGES (mid tier, 2026-12-08)
+Round 2's review found two problems, so CHANGES.
+Round 2's review ends in ESCALATE (mid tier, 2026-12-08)
+Round 2's review found a hole. Verdict: CHANGES
+Round 2's review: again CHANGES
+Round 2's findings are answered, verdict: CHANGES
+Round 2's findings are answered, but CHANGES: one more hole, then APPROVE or ESCALATE.
+Round 2's findings are answered. This is the second CHANGES round.
+### Round 2's findings are answered. This is the second CHANGES round, so the next is APPROVE or ESCALATE.
+LINES
+}
+
+# --------------------------------------- where the paths were read (FU-822)
+
+given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read() {
+    local at
+    new_world frozen_at
+    start_branch
+    step_plan
+    step_approve
+    at="$(head_sha)"
+    step_tests
+    widen_story 'docs/**'
+    put docs/x.md "late"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a story widened after its first code commit"
+    dry
+    then_ "the refusal names the commit before that one"
+    expect_refused "the story's paths count as of ${at:0:7}"
+
+    new_world frozen_at_main
+    plan_on_main "$GOOD_APPROVE"
+    at="$(head_sha)"
+    start_branch
+    widen_story 'docs/**'
+    put docs/x.md "wide"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a chain PR that widens its story"
+    dry
+    then_ "the refusal names main's commit"
+    expect_refused "the story's paths count as of ${at:0:7}, on main"
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
-    given_files_added_late_that_the_code_review_approve_names_when_it_is_merged_then_it_passes
-    security_given_files_added_late_that_the_code_review_approve_does_not_name_exactly_when_it_is_merged_then_it_is_refused
-    security_given_a_late_file_allowed_outside_the_review_commit_when_it_is_merged_then_it_is_refused
-    security_given_a_late_file_only_the_owner_merges_when_the_review_names_it_then_it_is_refused
-    security_given_an_approve_a_merge_of_main_brought_in_when_it_names_a_late_file_then_it_is_refused
-    security_given_an_earlier_chain_prs_ok_when_the_branch_merges_main_and_both_changed_the_notes_then_it_allows_nothing
-    security_given_a_chain_pr_with_no_review_of_its_own_when_it_merged_an_earlier_prs_approve_then_it_is_refused
-    given_a_chain_pr_with_its_own_review_after_merging_main_when_it_names_a_late_file_then_it_passes
-    security_given_a_late_files_list_quoted_in_a_fence_or_a_comment_when_it_is_merged_then_it_allows_nothing
     security_given_a_changed_path_with_glob_characters_or_a_different_case_when_the_scope_is_checked_then_it_is_a_violation
     security_given_a_pr_title_naming_another_story_than_the_plan_it_changes_when_it_is_merged_then_it_is_refused
     security_given_tests_or_code_before_the_plans_approve_when_it_is_merged_then_it_is_refused
@@ -1569,6 +1697,10 @@ scenarios=(
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
+    security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too
+    security_given_a_fix_pr_that_adds_git_attributes_when_it_is_merged_then_it_is_refused
+    security_given_main_starts_to_build_a_crate_a_fix_pr_adds_a_file_to_when_it_is_merged_then_it_is_refused
+    given_a_branch_that_conflicts_with_main_when_it_is_judged_then_it_is_refused
     security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
@@ -1576,6 +1708,14 @@ scenarios=(
     security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused
     given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused
+    security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused
+    given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes
+    security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed
+    security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing
+    security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused
+    given_a_summary_that_says_the_findings_are_answered_when_it_names_verdict_words_then_it_is_not_a_verdict
+    security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read
+    given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

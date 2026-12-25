@@ -36,5 +36,7 @@ tasks:
 ## Intent
 The Owner can share Lessons with a team or one person without publishing them, and the people let in join by their own action, under their own identity, without Repertoire ever holding their email address.
 
+**Source labels (REP-0020, D-450).** Making a Lesson public asks for a separate box when its Source label is on no public Lesson yet. A Group or one person as Audience needs the same: an Owner-only label must not reach them without it. The same goes for an Evidence site (REP-0021, D-451).
+
 ## Out of scope
 Shared Shelves (FU-716). Visitors' proposals (FU-708).

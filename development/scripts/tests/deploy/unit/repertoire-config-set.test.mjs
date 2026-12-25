@@ -87,15 +87,17 @@ test("given a config Repertoire's loader refuses, it names each member and rule 
   }
 });
 
-test("given a staging config lacking the seed's Source labels, or naming content_licence, it is refused naming them", () => {
-  const noSeed = run({ text: library({ themes: ["security-checks"], source_labels: ["Fixture project"] }) });
-  assert.equal(noSeed.code, 1);
-  assert.doesNotMatch(noSeed.lines.join("\n"), /Theme/);
-  assert.match(noSeed.lines.join("\n"), /lacks the Source label "Sample project"/);
+test("given a staging config with no Source label, it is set: a label joins when its Lesson is published (D-450)", () => {
+  const r = run({ text: library({ themes: ["security-checks"], source_labels: undefined }) });
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  assert.equal(sets(r.calls).length, 1);
+});
+
+test("given a staging config naming content_licence, it is refused naming it", () => {
   const licence = run({ text: library({ content_licence: "x" }) });
   assert.equal(licence.code, 1);
   assert.match(licence.lines.join("\n"), /names content_licence, which the deploy composes/);
-  assert.deepEqual([...sets(noSeed.calls), ...sets(licence.calls)], []);
+  assert.deepEqual(sets(licence.calls), []);
 });
 
 test("given a config with no themes member, or an empty one, it is set in either environment (D-401)", () => {
@@ -123,7 +125,7 @@ test("pre-flight: every missing prerequisite is listed at once, before the confi
   assert.deepEqual([...sets(noLicence.calls), ...sets(noEnv.calls)], []);
 });
 
-test("given a sound config for production, it sets production's secret, and needs none of the staging seed's vocabulary", () => {
+test("given a sound config for production, it sets production's secret and asks nothing of staging", () => {
   const text = library({ themes: ["security-checks"], source_labels: ["Fixture project"] });
   const r = run({ argv: ["production", "config.json"], text });
   assert.equal(r.code, 0, r.lines.join("\n"));

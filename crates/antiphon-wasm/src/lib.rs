@@ -131,18 +131,22 @@ pub fn my_message(stored: &str, caller: &str) -> String {
     answer(after_send::my_message(stored, caller))
 }
 
-/// Keep or delete a Stored Message on `today`, with Spam from its Stored triage record.
+/// The minutes before which a Message is due on `today`, for SQL (`RetentionCutoffs`).
 #[wasm_bindgen]
-pub fn retention(
-    stored: &str,
-    triage: &str,
+pub fn retention_cutoffs(today: f64) -> String {
+    answer(after_send::retention_cutoffs(today))
+}
+
+/// The day a Message is due to be deleted (`Day`), from its minutes: when it
+/// arrived, was last handled, and became Spam.
+#[wasm_bindgen]
+pub fn deletion_day(
     arrived: f64,
     handled: Option<f64>,
-    today: f64,
+    is_handled: bool,
+    spam: Option<f64>,
 ) -> String {
-    answer(after_send::retention(
-        stored, triage, arrived, handled, today,
-    ))
+    answer(after_send::deletion_day(arrived, handled, is_handled, spam))
 }
 
 /// The closed JSON Schema the Triage model is held to, over this Vocabulary.

@@ -1164,7 +1164,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1174,7 +1174,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1278,7 +1278,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1288,7 +1288,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1402,7 +1402,7 @@
             "successes": 0
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1460,7 +1460,7 @@
         ],
         "motifs": {
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1532,7 +1532,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1542,7 +1542,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1632,7 +1632,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1642,7 +1642,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1732,7 +1732,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1742,7 +1742,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1816,7 +1816,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1826,7 +1826,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1904,7 +1904,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -1914,7 +1914,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2006,7 +2006,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2016,7 +2016,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2093,7 +2093,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2103,7 +2103,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2183,7 +2183,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2193,7 +2193,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2311,7 +2311,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2321,7 +2321,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2372,7 +2372,7 @@
         ],
         "motifs": {
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2445,7 +2445,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2455,7 +2455,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2528,7 +2528,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2538,7 +2538,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2611,7 +2611,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2621,7 +2621,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2694,7 +2694,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2704,7 +2704,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2777,7 +2777,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2787,7 +2787,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2862,7 +2862,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2872,7 +2872,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2951,7 +2951,7 @@
         ],
         "motifs": {
           "fugue": {
-            "digest": "c82282951bcd87970feee4c2cd282ba485bbfb949229c53a00a0e1027105aff8",
+            "digest": "4c4ece8bad56c438a71eb8b36986dd59f4357d97abe2e556f3ce29e97e887b42",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,
@@ -2961,7 +2961,7 @@
             "successes": 1
           },
           "tonic": {
-            "digest": "20245c9608b693109e104586b1f3d0c97476d0a1278ca604d908685b5a77fefc",
+            "digest": "cebb56300769bfdfd49bbedb12119ee489e570a7db83874a2d7747761a1ae5c2",
             "failures": 0,
             "last_change_at": 1800000000,
             "last_probe_at": 1800000000,

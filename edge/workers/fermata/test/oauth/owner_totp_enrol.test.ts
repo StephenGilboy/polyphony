@@ -173,7 +173,7 @@ describe("setting up a new authenticator", () => {
     expect(done.match(SHOWN)).toBeNull();
     expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: true, replaced: false })]);
     expect(await events()).toContain("owner_totp_enrolled");
-    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site (staging)");
     expect(m?.to).toBe(OWNER_EMAIL);
     expect(m?.text).not.toContain("backup codes no longer work");
     f.clock.now += 30;
@@ -291,7 +291,7 @@ describe("setting up a new authenticator", () => {
     expect(sets.filter((s) => s["replaced_at"] === null)).toHaveLength(1);
     expect(sets.find((s) => s["set_id"] === "a".repeat(32))?.["replaced_at"]).not.toBeNull();
     expect(await events()).toEqual(expect.arrayContaining(["owner_backup_code_used", "owner_totp_enrolled", "owner_backup_set_made"]));
-    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site (staging)");
     expect(m?.text).toContain("The old backup codes no longer work.");
   });
 
@@ -387,6 +387,25 @@ describe("security: re-enrolment", () => {
     expect((await confirm(f, cookie, await codeNow(f, secret))).status).toBe(429);
     expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: false })]);
     expect(await events()).toContain("owner_view_denied");
+    const mail = f.mail.sent.find((m) => m.subject.startsWith("Wrong codes on your connections page"));
+    expect(mail?.text).toContain("They could see everyone's connections and end them.");
+  });
+
+  it.each([
+    { name: "the code step", path: "/oauth/grants/owner", extra: {}, past: false },
+    { name: "new backup codes", path: "/oauth/grants/backup-codes", extra: {}, past: true },
+    { name: "Lockdown on", path: "/oauth/grants/lockdown", extra: { state: "on" }, past: true },
+    { name: "a new authenticator", path: START, extra: {}, past: true },
+  ])("given wrong codes enter the lockout at $name, then the mail says whether that sign-in had passed the code step", async ({ path, extra, past }) => {
+    const f = owner();
+    const { cookie } = await session(f, OWNER, past);
+    let last: Response | undefined;
+    for (let i = 0; i < 5; i++) last = await form(f, path, cookie, { code: String(200000 + i), ...extra });
+    expect(last?.status).toBe(429);
+    const mail = f.mail.sent.filter((m) => m.subject.startsWith("Wrong codes on your connections page"));
+    expect(mail).toHaveLength(1);
+    expect(mail[0]?.text.includes("by a sign-in that had already passed its code step")).toBe(past);
+    expect(mail[0]?.text.includes("They could see everyone's connections and end them.")).toBe(past);
   });
 
   it("Given a Pending enrolment started in one Grants session, when another session or Subject posts a confirm code, then it is refused", async () => {
@@ -521,7 +540,7 @@ describe("security: re-enrolment signs out the Owner's other Grants sessions", (
     const { secret } = await started(f, cookie);
     const done = await (await confirmed(f, cookie, secret)).text();
     expect(done).toContain("Every other browser signed in to this page was signed out.");
-    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site");
+    const m = f.mail.sent.find((x) => x.subject === "A new authenticator was set up on Example Site (staging)");
     expect(m?.text).toContain("Every other browser signed in to your connections page was signed out.");
   });
 

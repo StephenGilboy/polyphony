@@ -15,7 +15,7 @@
 //! retention table (D-39, OVT-0009), and the Panel rules (the closed list
 //! of Panel kinds and the checks on a Page's Panel Blocks; CTR-0009), and
 //! the input-required Tool result: form elicitation requests and their
-//! checks (CTR-0010).
+//! checks (CTR-0010), and Cadence's own Tools (CAD-0008).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -33,6 +33,7 @@ mod ids;
 mod lifetime;
 mod lockdown;
 mod manifest;
+mod own_tools;
 mod owner_backup;
 mod owner_totp;
 mod panels;
@@ -52,10 +53,13 @@ pub use access_assertion::{
     check_access_assertion, split_access_assertion,
 };
 pub use calls::{
-    BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, CallGate, LAST_USED_INTERVAL_SECS, LockdownGate,
-    last_used_due, motif_for_binding,
+    AllowedCall, BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, CallGate, LAST_USED_INTERVAL_SECS,
+    LockdownGate, last_used_due, motif_for_binding,
 };
-pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
+pub use claims::{
+    CallDigest, CallTexts, ClaimsFields, Issuer, MAX_CALL_TEXT_BYTES, MAX_SIGNED_CLAIMS_BYTES,
+    NamedCall, ScopeClaims, UnixSeconds,
+};
 pub use digest::Sha256Digest;
 pub use elicitation::{
     AnswerValue, Answers, ElicitAction, ElicitResponse, MAX_RETRY_BYTES, RetryInput, RetryRefusal,
@@ -91,6 +95,7 @@ pub use lockdown::{
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
 };
+pub use own_tools::OwnTools;
 pub use owner_backup::{
     BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
     accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
@@ -112,8 +117,8 @@ pub use panels::{
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,
     OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, check_live_scopes,
-    grant_scopes, grantable_scopes, is_owner, live_scopes, normalise_email, scope_policy,
-    split_scope_request, subject_from_digest,
+    grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email,
+    scope_policy, split_scope_request, subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use retention::{
@@ -128,7 +133,7 @@ pub use signing::{
     SignatureParts, SignedClaims, SigningInput, SigningKey, VerifiedClaims, VerifyingKeySet,
     assemble, authorize_call, sign, signing_input, split, verify,
 };
-pub use version::{CONTRACT_VERSION, ContractVersion};
+pub use version::{CONTRACT_VERSION, ContractVersion, NAMED_CALL_SINCE};
 pub use view::{
     MAX_UI_RESOURCE_BYTES, ToolAnnotations, ToolUi, UI_RESOURCE_MIME_TYPE, UiResource, ViewSpec,
     ViewUri, Visibility, check_ui_resource, resolve_view, view_digest, view_scopes,

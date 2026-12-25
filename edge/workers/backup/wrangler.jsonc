@@ -1,15 +1,17 @@
 // The `backup` Worker (OPS-0005, D-396): once a night it asks each Worker
 // that owns data for a sealed, signed copy of itself and puts it in one
-// bucket. It has no route, no secret, no Cloudflare token and no binding to
-// any store but that bucket, so taken over it can read nothing and forge
-// nothing, and the bucket's lock keeps it from removing a recent copy.
+// bucket, then sends the good ones to a second one at Backblaze (D-399). It
+// has no route, no Cloudflare token and no binding to any store but that
+// bucket. Its one secret, OUTSIDE_KEY, can add files at Backblaze and hide
+// them. So taken over it can read nothing and forge nothing, and each
+// bucket's lock keeps it from removing a recent copy.
 //
 // Each service binding names a data Worker's `Backup` entrypoint, which no
 // other Worker may bind (the environments check's backup-entrypoint rule).
 // BACKUP_VERIFYING_KEYS holds public halves only (D-397).
 //
-// On staging only until OPS-0005's PR 4 starts production's copies
-// (development/scripts/deploy/staging-only.json). Cron times are UTC.
+// Cron times are UTC. A run that never starts can say nothing itself, so
+// the daily check outside Cloudflare does (development/scripts/deploy/copies.sh).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-backup-local",

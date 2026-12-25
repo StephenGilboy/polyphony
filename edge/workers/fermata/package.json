@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.2",
+    "@polyphony/access-gate": "workspace:*",
     "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*",
@@ -19,7 +20,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.11.3",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@polyphony/a11y-testkit": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.12",

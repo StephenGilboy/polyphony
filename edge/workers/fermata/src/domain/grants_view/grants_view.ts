@@ -6,7 +6,7 @@
 // writes `expired`). A Grant with neither is a neutral Ended, never inferred.
 // Also the revoke and Open forms, the Grants session's cookie and life, and
 // when a status may name a client.
-import { END_EVENTS, type EndEvent, type StoredAuditEntry } from "../audit/audit.ts";
+import { END_EVENTS, type EndEvent, type StoredAuditEntry, visibleName } from "../audit/audit.ts";
 import { RECORD_GRACE_SECONDS, isGrantId } from "../oauth/grant.ts";
 
 export const GRANTS_PATH = "/oauth/grants";
@@ -58,6 +58,8 @@ export type GrantRow = {
   readonly grantId: string;
   readonly client: string;
   readonly scopes: readonly string[];
+  /** The Scopes are exactly the agents' (FER-0017). The shell says so: this module and the pages load without Counterpoint. */
+  readonly forAgents?: boolean;
   readonly grantedAt: number;
   /** The Grant's own expiry; null when no record is in hand. */
   readonly expiresAt: number | null;
@@ -93,6 +95,9 @@ function grantExpiry(r: LibraryGrant): number | null {
   return r.expiresAt === undefined ? null : r.expiresAt - RECORD_GRACE_SECONDS;
 }
 
+/** What the page calls a Grant's client: its name, or fixed words when a Grant was made under a name nobody can see. */
+export const shownName = (name: string): string => (visibleName(name) ? name : "Unnamed app");
+
 /**
  * The page's rows for one Subject: only that Subject's records and entries,
  * and only Grants with a `granted` entry (a record without one is a code
@@ -115,7 +120,7 @@ export function grantsView(i: GrantsViewInput): GrantsView {
     const state: GrantState = end !== undefined && isEnd(end.event) ? end.event : r === undefined ? "ended" : pastExpiry ? "expired" : "active";
     return Object.freeze({
       grantId: id,
-      client: g.client?.name ?? "",
+      client: shownName(g.client?.name ?? ""),
       scopes: Object.freeze(r !== undefined ? [...r.scope] : (g.scopes ?? "").split(" ").filter((s) => s !== "")),
       grantedAt: g.at,
       expiresAt,

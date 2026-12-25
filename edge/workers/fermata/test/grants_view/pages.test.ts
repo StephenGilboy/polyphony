@@ -53,6 +53,11 @@ describe("given a Visitor's Grants, when the page renders (acceptance 1 and 5)",
     expect(html).toContain("<dt>Last used</dt>");
   });
 
+  it("then a Grant for the Owner's agents says so under its Scopes, and no other does (FER-0017)", () => {
+    expect(page([{ ...active, forAgents: true }])).toContain("</ul>\n<p>For your agents: can't publish</p></dd>");
+    for (const row of [active, { ...active, forAgents: false }]) expect(page([row])).not.toContain("For your agents");
+  });
+
   it("then an active Grant's revoke is a native form with the Grant id, a labelled required confirmation and a Revoke button, no script (D-123)", () => {
     const html = page([active]);
     expect(html).toContain('<form method="post" action="/oauth/grants/revoke" aria-label="Revoke Fixture Client">');

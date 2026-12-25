@@ -110,6 +110,38 @@ reason = "Owner merges: the gate and the merge tooling (the gate can't protect i
 glob = "development/scripts/build-merge-message.py"
 reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
+[[tier.rule]]
+glob = "development/scripts/lockdown/*"
+reason = "Owner merges: runs on the Owner's machine with his Cloudflare login"
+
+[[tier.rule]]
+glob = "development/scripts/affected.py"
+reason = "Owner merges: which checks a change gets"
+
+[[tier.rule]]
+glob = "development/scripts/numbers.sh"
+reason = "Owner merges: the number claims check the merge script runs"
+
+[[tier.rule]]
+glob = "development/scripts/lib/number_ledger.py"
+reason = "Owner merges: the number claims check the merge script runs"
+
+[[tier.rule]]
+glob = "AGENTS.md"
+reason = "Owner merges: the rules every agent works, reviews and merges by"
+
+[[tier.rule]]
+glob = "development/implementer-brief.md"
+reason = "Owner merges: the rules every agent works, reviews and merges by"
+
+[[tier.rule]]
+glob = "development/review/risk-paths.toml"
+reason = "the review map's own rules: loosening them hides risk on every later PR; the Owner merges it"
+
+[[tier.rule]]
+glob = "development/review/*"
+reason = "Owner merges: the review checklists"
+
 [[tier]]
 name = "security"
 title = "Security-sensitive: read these closely"
@@ -117,18 +149,6 @@ title = "Security-sensitive: read these closely"
 [[tier.rule]]
 glob = "*.gitattributes"
 reason = "decides how git diffs files: can hide lines from the review map"
-
-[[tier.rule]]
-glob = "AGENTS.md"
-reason = "the rules every agent works and reviews by"
-
-[[tier.rule]]
-glob = "development/review/risk-paths.toml"
-reason = "the review map's own rules: loosening them hides risk on every later PR"
-
-[[tier.rule]]
-glob = "development/review/*"
-reason = "the review checklists"
 
 [[tier.rule]]
 glob = "development/scripts/review-map.py"
@@ -144,7 +164,7 @@ reason = "Fermata: sign-in, tokens and revocation"
 
 [[tier.rule]]
 glob = "edge/packages/access-gate/*"
-reason = "staging's Access gate, shared by Cadence and the mail capture"
+reason = "staging's Access gate, shared by Cadence, Fermata and the mail capture"
 
 [[tier.rule]]
 glob = "crates/counterpoint/*"

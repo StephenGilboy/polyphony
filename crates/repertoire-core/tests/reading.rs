@@ -58,6 +58,8 @@ fn lesson_from(v: &Value, audience: Audience, n: u64) -> Record {
         config: &config,
         published: &[],
         security_confirmed: true,
+        labels: repertoire_core::LabelsInUse::default(),
+        source_confirmed: false,
     };
     Record::Published(
         publish(&p, audience, &hash, id(n), date("2026-12-16"), flags)

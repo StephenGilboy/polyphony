@@ -159,12 +159,12 @@ A file made by `--first` also has a `copied` member. Leave it as it is.
 
 ### Moving from variables (once)
 
-1. From the branch of PLAT-0025's PR 2, before it merges: `private-config.sh --first <file>`.
+1. From the branch of PLAT-0025's PR 2, before it merges, with the Node in `.node-version`: `private-config.sh --first <file>`.
 2. Read the file and change any number there.
 3. From the same branch: `private-config.sh <file>`. Then merge, and approve production.
 4. From `main`, after that release: `private-config.sh --remove-variables <file>`. It refuses until `main` and production's newest release both read the secrets.
 
-Between steps 3 and 4 the weekly drift check fails, first on names `main` doesn't list yet, then on the old variables. That is expected and ends with step 4. Before step 4 a plain revert of the PR works, and deploys the variables' numbers again, not the file's. After it, fix forward: a revert would need the variables set again first.
+Between steps 3 and 4 the weekly drift check fails, first on names `main` doesn't list yet, then on the old variables. That is expected and ends with step 4. If something goes wrong after the merge, fix forward. Before step 4 a plain revert of the PR also works, but it deploys the variables' numbers again, not the file's; after it, a revert would need the variables set again first.
 
 ## D1 migrations, prepared storage and Fermata (FER-0004)
 
@@ -211,13 +211,15 @@ A bump of `@cloudflare/workers-oauth-provider` is its own reviewed change: its P
 
 REP-0007 PR 3 takes Repertoire off `held.json` and puts it on `staging-only.json`, and binds it to Cadence (`MOTIF_REPERTOIRE`) at local and staging only, so its merge deployed Repertoire to staging alone (production is the next section). Repertoire has no route (D-02): it is reached only through Cadence. The environments checker lets a production level leave out a service binding to a Worker on `staging-only.json`, as it does Echo's; while Repertoire was on that list, `parity-allowed.json` explained the three differences (the Worker, Cadence's binding, the claims verifiers).
 
-**Before you merge PR 3.** The `staging` environment holds `POLYPHONY_REPERTOIRE_CONFIG` (you set it with `development/scripts/deploy/repertoire-config-set.sh staging <file>` before PR 1 merged; `--check` judges a file again without setting anything). It must keep the seed's Source label (`Sample project`); its Themes (`deploys`, `testing`) no longer need to be there (REP-0014). No production approval is waiting, and `main` merges hold until the run finishes.
+**Before you merge PR 3.** The `staging` environment holds `POLYPHONY_REPERTOIRE_CONFIG` (you set it with `development/scripts/deploy/repertoire-config-set.sh staging <file>` before PR 1 merged; `--check` judges a file again without setting anything). It needs nothing for the seed, which brings its own config: neither its Themes (REP-0014) nor its Source label (REP-0020). No production approval is waiting, and `main` merges hold until the run finishes.
 
-**Staging, after the merge.** Before any Worker deploys, the job masks each private term of the Library config, judges the config with Repertoire's own loader (a missing or refused one, or one without the seed's vocabulary, stops the run naming the member and rule: `generated secrets: motif-repertoire.REPERTOIRE_CONFIG: ...`), applies Repertoire's migrations, runs its storage check in full, and writes the seed. It then deploys Repertoire before Cadence with `CADENCE_VERIFYING_KEYS` and `REPERTOIRE_CONFIG` as secrets (`motif-repertoire: deployed <sha>; generated REPERTOIRE_CONFIG, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS`), and rewrites the claims pair to every verifier, since Repertoire's is new (D-332). A later run with the same config skips Repertoire; a changed config puts `REPERTOIRE_CONFIG` again (its keyed `src:` fingerprint changes). Staging's public chat may call Repertoire's reading Tools too (`repertoire:read` is in the chat's Scopes, D-345).
+**Staging, after the merge.** Before any Worker deploys, the job masks each private term of the Library config, judges the config with Repertoire's own loader (a missing or refused one stops the run naming the member and rule: `generated secrets: motif-repertoire.REPERTOIRE_CONFIG: ...`), applies Repertoire's migrations, runs its storage check in full, and writes the seed. It then deploys Repertoire before Cadence with `CADENCE_VERIFYING_KEYS` and `REPERTOIRE_CONFIG` as secrets (`motif-repertoire: deployed <sha>; generated REPERTOIRE_CONFIG, BACKUP_SIGNING_KEY, CADENCE_VERIFYING_KEYS`), and rewrites the claims pair to every verifier, since Repertoire's is new (D-332). A later run with the same config skips Repertoire; a changed config puts `REPERTOIRE_CONFIG` again (its keyed `src:` fingerprint changes). Staging's public chat may call Repertoire's reading Tools too (`repertoire:read` is in the chat's Scopes, D-345).
 
 `staging-live` then runs `repertoire.scope-advertised`; the nightly adds, with its one Visitor sign-in, `repertoire.tools-listed` (the three reading Tools, no curation Tool), `repertoire.curation-hidden` (`repertoire.proposals` gets the unknown-Tool error), `repertoire.read-public` (the seed's newest public Lesson, framed), `repertoire.search-lessons` (a search for `sample` finds the seed's public Lessons and only Lessons a Visitor may read, never the Owner-only one, a Proposal or a Sketch, B24), `repertoire.themes-listed` (the Theme list holds the seed's public Lessons' Themes, each once, most used first, D-401; a public Lesson published on staging by hand with `deploys` and not `testing` levels the count and fails it) and `repertoire.owner-only-hidden` (the Owner-only seed Lesson answers exactly as a missing id). They print counts only, never Lesson text (`development/live/repertoire/`).
 
 **Leaving `themes` out, and rolling back (REP-0014, D-401).** Repertoire takes a Library config without `themes`, or with an empty list, from REP-0014 PR 3 on; code from before it refuses such a config and answers nothing. So in each environment: remove `themes` only once PR 3 runs there and you don't expect to roll it back, and put at least one Theme back (`repertoire-config-set.sh`, and every security Theme in `themes` too) **before** rolling back past PR 3. A Theme of more than three words is only taken while the config names it: once you take it out, it stays on the list as long as a Lesson uses it, but a new Lesson with it is refused as `too_many`. Published Lessons with new Themes read fine under older code. Open Proposals with new Themes don't need anything either, unless the rollback goes past PR 2: then `repertoire.proposals` would print their Themes, so approve or decline them first.
+
+**Leaving `source_labels` out, and rolling back (REP-0020, D-450).** The same holds for Source labels. Repertoire takes a Library config without `source_labels`, or with an empty list, from REP-0020 PR 3 on; code from before it refuses such a config and answers nothing. So in each environment remove `source_labels` only once PR 3 runs there and you don't expect to roll it back, and put at least one label back (`repertoire-config-set.sh`) **before** rolling back past PR 3. Published Lessons with new labels read fine under older code. Before a rollback past PR 2, approve or decline the open Proposals with a new label: older code prints it in `repertoire.proposals`, and publishes it without its own tick.
 
 **If the run stops halfway.** Stopped before Cadence: nothing reaches Repertoire yet (the old Cadence has no binding to it), and the claims pair may be half written, so Motif calls can fail until a re-run: re-run the job. Stopped at the seed: nothing deployed; re-run, which repairs the seed.
 
@@ -262,7 +264,7 @@ REP-0010 PR 3 takes Repertoire off `staging-only.json`, binds it to Cadence (`MO
 
 **Your first Lesson**, in Claude Code (claude.ai shows no form, so `repertoire.approve` refuses there):
 
-1. `repertoire.import` one real Lesson, with a Theme and a Source label from your config. It answers a reference (`P-` and ten characters), and nothing is published.
+1. `repertoire.import` one real Lesson. A Theme or a Source label your config doesn't name is new, and the form says so; a new Source label has a box of its own to tick (D-450). It answers a reference (`P-` and ten characters), and nothing is published.
 2. Ask for `repertoire.proposal` with that reference and read the exact text in its own answer: Claude Code shows only the first three lines of a form. Then `repertoire.approve` it, one Proposal at a time, and set every field yourself: Publish to Yes, and "Who may read" to "Public". This publishes it to the internet.
 3. In a private browser window, ask the public chat about it. It shows "Searched <your name>'s lessons" or "Read a lesson", and answers from the Lesson.
 
@@ -284,6 +286,21 @@ Merge that and approve its production run. Never drop `repertoire` from `infra/r
 Production's `POLYPHONY_REPERTOIRE_CONFIG` can stay set: the production job still judges it and gives it to no Worker. Only if REP-0010 PR 2 is reverted too, delete the secret from the `production` environment, or the drift check reports it.
 
 To undo one bad write instead, see `development/runbooks/repertoire-restore.md`.
+
+## Claims for one call (CTR-0011)
+
+CTR-0011 PR 3 has Cadence sign claims that name their call. Cadence chooses the form for each Motif from the Contract version in its manifest, so PRs 1 to 3 may reach production in any grouping, and a run that stops halfway leaves calls working. A deploy's own live checks never sign in, so they can't show that Cadence and the Motifs agree on what is signed.
+
+**Before you approve the first production run that contains PR 3** (FU-899). Once `staging-live` has passed, and at least five minutes later so Cadence has read the new manifests, the agent starts `live-nightly` by hand: Actions, `live-nightly`, "Run workflow" on `main`. Approve only when that run is green on the commit you are approving, with these lines in its log:
+
+- `ok cadence.echo-end-to-end`
+- `ok tonic.profile-version`, ending in "staging Profile version" and a number. This check also passes on "The tool failed.", which is what a refused call looks like, so `ok` alone isn't enough.
+- `ok fugue.latest` and `ok fugue.responses`
+- `ok repertoire.read-public` and `ok repertoire.search-lessons`
+
+The agent puts the run's link and those lines in a comment on PR 3. They go in the PR notes only after the production run, since a merge would move `main` under it. Antiphon is deployed nowhere yet, so only its own tests cover it.
+
+**Going back** is one step at a time, the last step first, each deployed before the next: PR 3, then PR 2. Reverting PR 2 while PR 3 is live leaves the Motifs refusing Cadence's calls until a probe has seen their older manifests.
 
 ## Fugue's release (FUG-0011)
 
@@ -323,13 +340,15 @@ Which processes in those two deploy steps see the pepper:
 | `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
 | checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
 
-Production's Owner TOTP secret and its claims seed (D-388) are held back from the same children, and so are both environments' backup signing root and GitHub's recovery key (D-397). Backup codes never pass through the deploy: Fermata makes them (D-355).
+Production's Owner TOTP secret and its claims seed (D-388) are held back from the same children, and so are both environments' backup signing root, GitHub's recovery key (D-397) and their Backblaze keys (D-399). Backup codes never pass through the deploy: Fermata makes them (D-355).
 
 ## The backup keys (OPS-0005, D-397)
 
 The deploy derives each data Worker's `BACKUP_SIGNING_KEY` from the environment's `POLYPHONY_BACKUP_SIGNING_ROOT` and puts it in that Worker, as it does the claims pair. The staging and production jobs first check that `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` read, name every component that signs, and belong to the root; `production-plan` checks all but the last before you are asked to approve. A refusal names the variable, and the way on is the bootstrap (`bootstrap.md`, "The recovery keys"). No job reads `POLYPHONY_RECOVERY_KEY` yet.
 
-The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker is on `staging-only.json` until OPS-0005's PR 4.
+The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker goes to staging and production, after the data Workers it asks for copies. What it says when something is wrong, and the daily check of the copies in `drift.yml`, are in [restore.md](restore.md).
+
+The `backup` Worker's one secret is `OUTSIDE_KEY`, from the environment's `POLYPHONY_BACKUP_OUTSIDE_KEY` (D-399). The staging and production jobs refuse to start without it, naming `outside-store.sh`, which makes it: [restore.md](restore.md#the-copy-at-backblaze).
 
 ## Building the Workers' WASM
 

@@ -141,6 +141,7 @@ for (const [bad, id] of [
   ["grants-list", "fermata.grants-page"],
   ["grants-revoke-get", "fermata.grants-page"],
   ["replay-no-mail", "fermata.sign-in-replay"],
+  ["consent-asks-visitor", "fermata.sign-in-replay"],
   ["replay-reusable", "fermata.sign-in-replay"],
   ["replay-code-refused", "fermata.sign-in-replay"],
   ["token-accepted", "fermata.token-refused"],

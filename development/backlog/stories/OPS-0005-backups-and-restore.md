@@ -83,6 +83,8 @@ security:
   - "Given a pull request or an unapproved production job, when it runs, then it can't read production's recovery key."
   - "Given an environment whose recipients are set back to older-kind keys, when the bootstrap runs, then it stops and changes nothing (PR 4 removes OPS-0010's one-time replacement)"
   - "Given one component's copy fails, when the run ends, then that component's older copies aren't pruned and the Owner is told."
+  - "Given the `backup` Worker's Backblaze key is stolen, when files are planted there under any name or date, or copies are hidden, then none can be read or deleted, and the daily check is red until Backblaze has a recent copy the same as Cloudflare's (copies.test.mjs, outside-store.test.mjs)."
+  - "Given the `backup` Worker's Backblaze key is stolen, when it is used to fill the account, then the storage cap the Owner sets in the setup bounds the cost and emails them, and new keys stop it (Owner step 1 in restore.md)."
 tasks:
   - "PR 1: the backup package (dump, seal, sign, verify, restore plan)"
   - "PR 2: recovery keys, signing root, and the bucket with its lock and lifecycle"
@@ -104,7 +106,7 @@ If data is lost, deleted by mistake or corrupted, installing Polyphony again put
 - Time Travel covers short-term mistakes in D1; the nightly copies cover longer loss, KV, R2 and the keys.
 - The safety log holds only SubjectIds, times and a fingerprint, never an email.
 - The approved plan (`development/backlog/plans/OPS-0005.md`) has the design, the ten-PR chain and the reviewers' notes to settle in each PR.
-- CAD-0008 will keep Owner-disabled Motifs in Cadence's registry, which this doesn't copy; that story adds its own `Backup` entrypoint.
+- CAD-0008 will keep Owner-disabled Motifs in Cadence's registry, which this doesn't copy. A lost registry rebuilds itself, but a Disabled Motif would come back Online: FU-929 decides whether Cadence gets a `Backup` entrypoint.
 - `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook. FER-0009 also finishes that page, and the backups cover the Lockdown flag's Durable Object FER-0009 adds, so this story comes after FER-0009. CAD-0013 adds one line to the same page, so it is ordered before the last PR here; no earlier PR waits for it.
 
 ## Out of scope

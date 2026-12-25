@@ -34,6 +34,24 @@ export interface Approval {
    * `publish` recomputes it and refuses a set flag without the tick.
    */
   security_change: boolean;
+  /**
+   * What the Source label needs under the chosen Audience. `publish`
+   * works it out again from the labels given then.
+   */
+  source:
+    | {
+        check: "known";
+      }
+    | {
+        check: "confirm";
+      }
+    | {
+        check: "same_as";
+        /**
+         * The label to use, one the caller may already see.
+         */
+        known: string;
+      };
   text: ApprovedText;
 }
 /**

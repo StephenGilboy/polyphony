@@ -73,7 +73,7 @@ describe("security: the source writes KV only in the Owner's Tools, never fetche
 
   it("reaches the Owner's Tools (TON-0007) only after Counterpoint has granted the call", () => {
     const shell = text(join(worker, "src", "shell", "motif.ts"));
-    const granted = shell.indexOf("authorizeCall(config.manifest, t, verified.value)");
+    const granted = shell.indexOf("authorizeCall(config.manifest, call, verified.value)");
     const owner = shell.indexOf("ownerAnswer(");
     expect(granted).toBeGreaterThan(0);
     expect(owner).toBeGreaterThan(granted);
@@ -83,7 +83,7 @@ describe("security: the source writes KV only in the Owner's Tools, never fetche
   it("the claim and Scope check is Counterpoint's verifyClaims and authorizeCall (D-24), not Tonic's own", () => {
     const shell = text(join(worker, "src", "shell", "motif.ts"));
     expect(shell).toMatch(/verifyClaims\(s, config\.keys, MOTIF, now\)/);
-    expect(shell).toMatch(/authorizeCall\(config\.manifest, t, verified\.value\)/);
+    expect(shell).toMatch(/authorizeCall\(config\.manifest, call, verified\.value\)/);
     for (const f of sources) {
       const t = text(f);
       expect(t, f).not.toMatch(/\.scopes\b/);

@@ -20,8 +20,8 @@ export const TONIC_TOOLS = Object.freeze(["tonic.contact", "tonic.profile", "ton
 export const FUGUE_PUBLIC_TOOLS = Object.freeze(["fugue.latest", "fugue.my_responses", "fugue.page", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"]);
 /** Repertoire's reading Tools (REP-0007: Repertoire is deployed on staging; edge/workers/motif-repertoire/src/domain/manifest.ts, the unit test pins them). */
 export const REPERTOIRE_PUBLIC_TOOLS = Object.freeze(["repertoire.read", "repertoire.search", "repertoire.themes"]);
-/** Every Tool a Public Grant may see on staging: Echo's, Tonic's, Fugue's and Repertoire's Public ones (the unit test pins them against the manifests). */
-export const PUBLIC_TOOLS = Object.freeze(["echo.hello", "echo.say", ...TONIC_TOOLS, ...FUGUE_PUBLIC_TOOLS, ...REPERTOIRE_PUBLIC_TOOLS]);
+/** Every Tool a Public Grant may see on staging: Cadence's own (CAD-0008), Echo's, Tonic's, Fugue's and Repertoire's Public ones (the unit test pins them against the manifests). */
+export const PUBLIC_TOOLS = Object.freeze(["cadence.motifs", "echo.hello", "echo.say", ...TONIC_TOOLS, ...FUGUE_PUBLIC_TOOLS, ...REPERTOIRE_PUBLIC_TOOLS]);
 // A Profile version: SHA-256 of the canonical bytes, 43 base64url characters (profileVersionFromDigest).
 const VERSION_RE = /^[A-Za-z0-9_-]{43}$/;
 const CADENCE_METADATA = "/.well-known/oauth-protected-resource/mcp";

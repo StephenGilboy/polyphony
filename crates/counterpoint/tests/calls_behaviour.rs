@@ -5,7 +5,7 @@
 //! property tests in `properties`.
 
 use counterpoint::{
-    BoundMotifs, CLAIM_LIFETIME_SECS, CONTRACT_VERSION, CallContext, ContractVersion,
+    BoundMotifs, CLAIM_LIFETIME_SECS, CONTRACT_VERSION, CallContext, CallTexts, ContractVersion,
     CounterpointError, GrantId, Issuer, KeyId, LAST_USED_INTERVAL_SECS, MotifId, RequestId, Scope,
     ScopeSet, SigningKey, SubjectId, ToolManifest, ToolName, ToolSpec, UnixSeconds,
     VerifyingKeySet, authorize_call, last_used_due, motif_for_binding, sign, verify, visible_tools,
@@ -28,6 +28,14 @@ mod helpers {
     pub(crate) const SUBJECT: &str = "SubjectMarkerSubjectMarkerSubjectMarkerSubA";
     pub(crate) const GRANT: &str = "grant-marker-7Q";
     pub(crate) const REQUEST: &str = "req-marker-9Z";
+
+    /// A call with no arguments and none of the other texts.
+    pub(crate) const NO_TEXTS: CallTexts<'static> = CallTexts {
+        arguments: "{}",
+        capabilities: None,
+        request_state: None,
+        input_responses: None,
+    };
 
     pub(crate) fn motif(s: &str) -> MotifId {
         MotifId::try_from(s).unwrap()
@@ -325,6 +333,8 @@ mod acceptance {
         let context = ctx(&["echo:read", "echo:write", "tonic:read", "anthem:read"]);
         let claims = bound()
             .claims_for_call(&context, &tool("echo.say"), secs(NOW))
+            .unwrap()
+            .claims_for(&NO_TEXTS)
             .unwrap();
         assert_eq!(claims.audience(), &motif("echo"));
         assert_eq!(claims.scopes(), &scopes(&["echo:read"]));
@@ -348,12 +358,16 @@ mod acceptance {
         let context = ctx(&["echo:read", "tonic:read", "tonic:write"]);
         let claims = bound()
             .claims_for_call(&context, &tool("tonic.ask"), secs(NOW))
+            .unwrap()
+            .claims_for(&NO_TEXTS)
             .unwrap();
         assert_eq!(claims.audience(), &motif("tonic"));
         assert_eq!(claims.scopes(), &scopes(&["tonic:read"]));
         // A write Tool's claims don't carry the read Scope either.
         let claims = bound()
             .claims_for_call(&context, &tool("tonic.edit"), secs(NOW))
+            .unwrap()
+            .claims_for(&NO_TEXTS)
             .unwrap();
         assert_eq!(claims.scopes(), &scopes(&["tonic:write"]));
     }
@@ -451,12 +465,16 @@ mod acceptance {
         .unwrap();
         let claims = bound()
             .claims_for_call(&chat, &tool("echo.say"), secs(NOW))
+            .unwrap()
+            .claims_for(&NO_TEXTS)
             .unwrap();
         assert!(claims.subject().is_chat());
         assert_eq!(claims.subject().as_str(), "chat");
         assert_eq!(claims.scopes(), &scopes(&["echo:read"]));
         let verified = bound()
             .claims_for_call(&ctx(&["echo:read"]), &tool("echo.say"), secs(NOW))
+            .unwrap()
+            .claims_for(&NO_TEXTS)
             .unwrap();
         assert_eq!(
             verified.subject().verified().map(SubjectId::as_str),
@@ -817,6 +835,8 @@ mod security {
         let context = ctx(&["echo:read", "tonic:read", "tonic:write", "anthem:admin"]);
         let claims = bound()
             .claims_for_call(&context, &tool("echo.say"), secs(NOW))
+            .unwrap()
+            .claims_for(&NO_TEXTS)
             .unwrap();
         assert_eq!(claims.scopes(), &scopes(&["echo:read"]));
         assert!(claims.scopes().iter().all(|s| s.motif() == &motif("echo")));
@@ -834,11 +854,18 @@ mod security {
             &[(key.id().clone(), key.verifying_key())],
         )
         .unwrap();
-        let motifs = bound();
+        // A Motif from before 0.2.2, whose claims name no call, so the Scope
+        // alone refuses here (named_call.rs has the claims that do).
+        let mut motifs = BoundMotifs::new();
+        let tools = [("echo.say", "echo:read"), ("echo.shout", "echo:write")];
+        let old = manifest_at("echo", version("0.2.1"), &tools);
+        motifs.accept_manifest(motif("echo"), old).unwrap();
         let context = ctx(&["echo:read", "echo:write"]);
         let received = |name: &str| {
             let claims = motifs
                 .claims_for_call(&context, &tool(name), secs(NOW))
+                .unwrap()
+                .claims_for(&NO_TEXTS)
                 .unwrap();
             verify(&sign(&claims, &key), &keys, &motif("echo"), secs(NOW)).unwrap()
         };
@@ -846,16 +873,16 @@ mod security {
         let (_, shout) = motifs.route(&tool("echo.shout")).unwrap();
 
         let for_the_read = received("echo.say");
-        assert_eq!(authorize_call(say, &for_the_read), Ok(()));
+        assert_eq!(authorize_call(say, &for_the_read, None), Ok(()));
         assert_eq!(
-            authorize_call(shout, &for_the_read),
+            authorize_call(shout, &for_the_read, None),
             Err(CounterpointError::UnknownTool(tool("echo.shout")))
         );
         // The same token's own call to the write Tool still works, and its
         // claims are no good for the read.
         let for_the_write = received("echo.shout");
-        assert_eq!(authorize_call(shout, &for_the_write), Ok(()));
-        assert!(authorize_call(say, &for_the_write).is_err());
+        assert_eq!(authorize_call(shout, &for_the_write, None), Ok(()));
+        assert!(authorize_call(say, &for_the_write, None).is_err());
     }
 
     /// Given a caller naming a Tool of an unbound Motif and one of a bound
@@ -996,6 +1023,18 @@ mod properties {
             })
     }
 
+    /// A manifest its own Motif's binding always accepts, with a Tool at
+    /// least, from before and after claims could name their call.
+    fn any_bindable_manifest() -> impl Strategy<Value = ToolManifest> {
+        (
+            any_manifest().prop_filter("a Tool", |m| !m.tools().is_empty()),
+            prop::sample::select(&["0.2.0", "0.2.1", "0.2.2", "0.2.7"][..]),
+        )
+            .prop_map(|(m, contract)| {
+                ToolManifest::new(m.motif().clone(), version(contract), m.tools().to_vec()).unwrap()
+            })
+    }
+
     /// Attempts to bind: a binding id from the pool and any manifest, so
     /// mismatches, incompatible contracts and repeats all occur.
     fn any_attempts() -> impl Strategy<Value = Vec<(MotifId, ToolManifest)>> {
@@ -1042,22 +1081,29 @@ mod properties {
 
     proptest! {
         #[test]
-        fn claims_carry_exactly_the_one_scope_the_tool_requires_whatever_else_the_token_holds(
+        fn an_allowed_call_always_gives_claims_with_the_one_scope_the_tool_requires_and_names_it_to_a_motif_that_reads_that(
+            manifest in any_bindable_manifest(),
             attempts in any_attempts(),
             token in any_token(),
-            t in any_tool(),
+            pick in any::<prop::sample::Index>(),
             now in 0..UnixSeconds::MAX.get() - 30,
         ) {
-            let motifs = bind_all(attempts);
-            if let Ok(claims) = motifs.claims_for_call(&ctx_with(token.clone()), &t, secs(now)) {
-                let (_, spec) = motifs.route(&t).unwrap();
-                let required: ScopeSet = [spec.required_scope().clone()].into_iter().collect();
-                prop_assert_eq!(claims.scopes(), &required);
-                prop_assert!(claims.scopes().iter().all(|s| token.allows(s)));
-                prop_assert!(claims.scopes().iter().all(|s| s.motif() == claims.audience()));
-                prop_assert_eq!(claims.issued_at(), secs(now));
-                prop_assert_eq!(claims.expires_at(), secs(now + CLAIM_LIFETIME_SECS));
-            }
+            let spec = pick.get(manifest.tools()).clone();
+            let reads_named = *manifest.contract() >= version("0.2.2");
+            let own = (manifest.motif().clone(), manifest);
+            let motifs = bind_all([vec![own], attempts].concat());
+            let required: ScopeSet = [spec.required_scope().clone()].into_iter().collect();
+            let token: ScopeSet = token.iter().chain(required.iter()).cloned().collect();
+            let allowed = motifs.claims_for_call(&ctx_with(token), spec.name(), secs(now)).unwrap();
+            let claims = allowed.claims_for(&NO_TEXTS).unwrap();
+            prop_assert_eq!(claims.scopes(), &required);
+            prop_assert_eq!(claims.audience(), spec.name().motif());
+            prop_assert_eq!(claims.issued_at(), secs(now));
+            prop_assert_eq!(claims.expires_at(), secs(now + CLAIM_LIFETIME_SECS));
+            prop_assert_eq!(allowed.motif(), claims.audience());
+            prop_assert_eq!(allowed.tool(), spec.name());
+            prop_assert_eq!(allowed.expires_at(), claims.expires_at());
+            prop_assert_eq!(claims.call().map(|c| &c.tool), reads_named.then_some(spec.name()));
         }
 
         #[test]
@@ -1072,8 +1118,8 @@ mod properties {
                 Err(e) => prop_assert_eq!(result, Err(e)),
                 Ok((routed, spec)) => {
                     if token.allows(spec.required_scope()) {
-                        let claims = result.unwrap();
-                        prop_assert_eq!(claims.audience(), routed);
+                        let allowed = result.unwrap();
+                        prop_assert_eq!(allowed.motif(), routed);
                         prop_assert_eq!(routed, t.motif());
                     } else if spec.required_scope().is_public() {
                         prop_assert_eq!(

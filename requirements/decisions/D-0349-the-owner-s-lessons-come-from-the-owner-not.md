@@ -10,3 +10,5 @@ group: "2026-12-13 Repertoire"
 *Why:* a self-hoster gets an empty library and their own vocabulary; the Owner's lessons and the Owner's private terms never enter public history.
 *Alternatives:* a private content repository with signed versions (D-48's old pattern, dropped for Tonic on 2026-12-13 for the same reasons); seeding production from a committed file (personal content in public history).
 *Amended 2026-12-22 by D-401:* the config holds optional starting Themes and the fixed security Themes, not the whole vocabulary.
+*Amended 2026-12-23 by D-450:* the config's project labels are optional starting labels.
+*Amended 2026-12-24 by D-451:* the config's Evidence hosts are optional starting sites, and the Shelf expiry and three curation numbers are in code.

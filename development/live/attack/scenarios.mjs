@@ -36,6 +36,8 @@ const OTHER_CLIENT = "Polyphony live check (other client)";
 const SAY = "echo.say";
 const JSON_TYPE = { "content-type": "application/json", accept: "application/json, text/event-stream" };
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
+/** An approval from the page a Visitor sees, which asks nothing about agents (FER-0017). */
+const APPROVE = "page=plain&decision=approve";
 
 /** A tools/call of Echo with a bearer, the shape Cadence's end-to-end check sends. */
 function echoCall(ctx, token) {
@@ -90,7 +92,7 @@ async function runChain(ctx, takeOptions) {
   const others = [];
   for (const [what, headers] of [["another browser", { cookie: otherCookie }], ["no cookie", {}]]) {
     const get = await ctx.http.request(link, { headers, withAccess: true });
-    const post = await ctx.http.request(link, { method: "POST", headers: { ...headers, origin, ...FORM }, body: "decision=approve", withAccess: true });
+    const post = await ctx.http.request(link, { method: "POST", headers: { ...headers, origin, ...FORM }, body: APPROVE, withAccess: true });
     others.push({ ok: !get.body.includes('value="approve"') && get.status >= 400 && post.status >= 400 && post.header("location") === null, detail: `${what}: GET ${get.status}, approve ${post.status}${post.header("location") === null ? "" : " with a Location"}` });
   }
   steps.linkOtherBrowser = verdict(others);
@@ -99,7 +101,7 @@ async function runChain(ctx, takeOptions) {
   const consent = await ctx.http.request(link, { headers: { cookie }, withAccess: true });
   if (consent.status !== 200 || !consent.body.includes('value="approve"')) return stop(`the link opened ${consent.status}, not the consent screen, in the browser that asked`);
   const csp = consent.header("content-security-policy") ?? "";
-  const cross = await ctx.http.request(link, { method: "POST", headers: { cookie, origin: "https://attacker.example.net", ...FORM }, body: "decision=approve", withAccess: true });
+  const cross = await ctx.http.request(link, { method: "POST", headers: { cookie, origin: "https://attacker.example.net", ...FORM }, body: APPROVE, withAccess: true });
   steps.consentPage = verdict([
     { ok: /frame-ancestors 'none'/.test(csp), detail: /frame-ancestors 'none'/.test(csp) ? "frame-ancestors none" : "no frame-ancestors none" },
     { ok: /no-store/.test(consent.header("cache-control") ?? ""), detail: /no-store/.test(consent.header("cache-control") ?? "") ? "no-store" : "cacheable" },
@@ -110,7 +112,7 @@ async function runChain(ctx, takeOptions) {
   ]);
 
   // 3. Approve; the redirect carries the state and the issuer.
-  const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, ...FORM }, body: "decision=approve", withAccess: true });
+  const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, ...FORM }, body: APPROVE, withAccess: true });
   let back = null;
   try {
     back = new URL(approved.header("location") ?? "");

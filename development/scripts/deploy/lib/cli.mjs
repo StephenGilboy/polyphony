@@ -43,6 +43,7 @@ import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resol
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
 import { absentSettings, configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
+import { ADD_KEY } from "../../backup/lib/outside-key.mjs";
 import { RECIPIENTS, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
 import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, PRIVATE_CONFIG, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
@@ -51,7 +52,7 @@ import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 import { runFugueD1Check } from "../checks/fugue-d1.mjs";
 import { runRepertoireD1Check } from "../checks/repertoire-d1.mjs";
-import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom } from "../../environments/lib/repertoire.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
 const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
@@ -234,7 +235,7 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
 function libraryConfig(vars, env) {
   const raw = vars[REPERTOIRE_CONFIG_VAR];
   if (typeof raw !== "string" || raw === "") return undefined;
-  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env, env === "staging" ? { required: stagingSeedVocabulary() } : {});
+  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env);
 }
 
 // What the fingerprint covers (D-373, D-428), and the refusal for a private setting this process wasn't given.
@@ -391,7 +392,7 @@ const commands = {
     // private terms are masked one by one (deploy_init did so first; again here), then it is judged.
     for (const t of repertoireMasks(process.env[REPERTOIRE_CONFIG_VAR])) mask(t);
     const repertoireConfig = libraryConfig(process.env, env);
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], backupOutsideKey: process.env[ADD_KEY], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -441,7 +442,7 @@ const commands = {
     // The real Library config after the approval, masked first; before it, the stand-in, which is never masked (D-400).
     if (!beforeApproval) for (const t of repertoireMasks(vars[REPERTOIRE_CONFIG_VAR])) mask(t);
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
-    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT] };
+    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT], backupOutsideKey: vars[ADD_KEY] };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
     const problems = [...before.problems, ...facts.problems, ...r.problems];
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);

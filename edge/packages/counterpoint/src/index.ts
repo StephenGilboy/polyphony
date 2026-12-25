@@ -232,6 +232,26 @@ export function lastUsedDue(lastWritten: number | undefined, now: number): Resul
   return rt.call(() => raw.last_used_due(lastWritten, now));
 }
 
+/**
+ * A Tool call Counterpoint allowed (its `AllowedCall`, D-409): which Motif,
+ * which Tool, and when its claims will expire, in Unix seconds. It isn't
+ * claims and signClaims refuses it: claimsFor makes them from the texts the
+ * call is sent with. Only checkCall and its siblings give one.
+ */
+export type AllowedCall = { readonly motif: string; readonly tool: string; readonly expiresAt: number };
+
+type AllowedState = { readonly claims: ScopeClaims; readonly named: boolean; readonly tool: string };
+/** Each allowed call as Counterpoint wrote it, for claimsFor. */
+const allowedCalls = new WeakMap<object, string>();
+
+function allowed(r: Result<AllowedState>): Result<AllowedCall> {
+  if (!r.ok) return r;
+  const { claims, tool } = r.value;
+  const o: AllowedCall = Object.freeze({ motif: claims.audience, tool, expiresAt: claims.expires_at });
+  allowedCalls.set(o, JSON.stringify(r.value));
+  return ok(o);
+}
+
 /** Bound Motifs at the Gateway: one accepted manifest per Motif binding. */
 export class BoundMotifs {
   readonly #accepted: [string, string][] = [];
@@ -309,38 +329,38 @@ export class BoundMotifs {
     return problem ? fail(problem) : rt.call(() => live.get().route(toolName));
   }
 
-  /** The Scope claims to sign for calling `toolName` (a name, never a spec) in this call context at `now`. */
-  claimsForCall(ctx: CallContext, toolName: string, now: number): Result<ScopeClaims> {
+  /** The allowed call for calling `toolName` (a name, never a spec) in this call context at `now`; claimsFor makes its claims. */
+  claimsForCall(ctx: CallContext, toolName: string, now: number): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     if (live === undefined || ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = firstProblem(rt.check(toolName), rt.check(ctxJson));
     if (problem) return fail(problem);
-    return rt.call(() => live.get().claims_for_call(ctxJson, toolName, now));
+    return allowed(rt.call<AllowedState>(() => live.get().claims_for_call(ctxJson, toolName, now)));
   }
 
   /**
-   * The Scope claims to sign for calling `toolName` from the public chat
+   * The allowed call for calling `toolName` from the public chat
    * (D-198): the Subject is the chat Subject, and a context holding a Scope
    * the chat Subject may not hold (anything beyond the Public scope set) is
    * refused before routing.
    */
-  chatClaimsForCall(ctx: ChatCallContext, toolName: string, now: number): Result<ScopeClaims> {
+  chatClaimsForCall(ctx: ChatCallContext, toolName: string, now: number): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     if (live === undefined || ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = firstProblem(rt.check(toolName), rt.check(ctxJson));
     if (problem) return fail(problem);
-    return rt.call(() => live.get().chat_claims_for_call(ctxJson, toolName, now));
+    return allowed(rt.call<AllowedState>(() => live.get().chat_claims_for_call(ctxJson, toolName, now)));
   }
 
   /**
    * The one call check (CTR-0007, D-60) for calling `toolName` in this call
    * context at `now`: Lockdown, routing, Scope, then availability (the
    * registry snapshot and when it was read, and this isolate's breakers),
-   * under `policy`. The claims, when it passes, are claimsForCall's.
+   * under `policy`. The allowed call, when it passes, is claimsForCall's.
    */
-  checkCall(ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ScopeClaims> {
+  checkCall(ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     const gateJson = gateText(gate);
@@ -348,11 +368,11 @@ export class BoundMotifs {
     if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = rt.check(toolName);
     if (problem) return fail(problem);
-    return rt.call(() => live.get().check_call(ctxJson, toolName, now, gateJson, policyJson));
+    return allowed(rt.call<AllowedState>(() => live.get().check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
 
   /** checkCall for a call from the public chat (D-198), with the chat call context. */
-  chatCheckCall(ctx: ChatCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ScopeClaims> {
+  chatCheckCall(ctx: ChatCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<AllowedCall> {
     const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
     const gateJson = gateText(gate);
@@ -360,7 +380,7 @@ export class BoundMotifs {
     if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = rt.check(toolName);
     if (problem) return fail(problem);
-    return rt.call(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson));
+    return allowed(rt.call<AllowedState>(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson)));
   }
 }
 
@@ -396,6 +416,48 @@ function gateText(gate: CallGate): string | undefined {
     snapshot: snap === undefined ? null : { registry: snap.registry, read_at: snap.readAt },
     breakers: gate.breakers,
   });
+}
+
+// ------------------------------------------------------ Cadence's own Tools
+
+const ownTools = new WeakMap<object, string>();
+
+/** Cadence's own Tools (`parseOwnTools`): the Tools it answers itself, under the reserved Motif `cadence` (CAD-0008). */
+export type OwnTools = { readonly manifest: ToolManifest };
+
+/** Reads Cadence's own Tool manifest with Counterpoint's `OwnTools::from_json`, which refuses another Motif's. */
+export function parseOwnTools(manifestJson: string): Result<OwnTools> {
+  const problem = rt.check(manifestJson, "manifest");
+  if (problem) return fail(problem);
+  const r = rt.call<ToolManifest>(() => raw.own_tools(manifestJson));
+  if (!r.ok) return r;
+  const o: OwnTools = Object.freeze({ manifest: deepFreeze(r.value) });
+  ownTools.set(o, manifestJson);
+  return ok(o);
+}
+
+/** The own Tools that the OAuth scope string `scopes` allows, by the filter `visibleTools` uses. */
+export function ownToolsVisible(own: OwnTools, scopes: string): Result<ToolSpec[]> {
+  const text = stateOf(ownTools, own);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(scopes);
+  return problem ? fail(problem) : rt.call(() => raw.own_tools_visible(text, scopes));
+}
+
+/**
+ * The check on calling `toolName` as one of Cadence's own Tools, in
+ * `BoundMotifs.checkCall`'s order: the Tool's spec when it passes, or `null`
+ * when the Tool isn't Cadence's own, so `BoundMotifs.checkCall` must judge it.
+ * It gives no claims, since nothing is signed.
+ */
+export function checkOwnCall(own: OwnTools, ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ToolSpec | null> {
+  const text = stateOf(ownTools, own);
+  const ctxJson = objectText(ctx);
+  const gateJson = gateText(gate);
+  const policyJson = objectText(policy);
+  if (text === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+  const problem = rt.check(toolName);
+  return problem ? fail(problem) : rt.call(() => raw.own_tools_check_call(text, ctxJson, toolName, now, gateJson, policyJson));
 }
 
 /** How usable an isolate's registry snapshot read at `readAt` is at `now`, and whether a read is due, given the last read attempted at `lastAttemptAt` (CAD-0007). Pass null or undefined for a time there isn't. */
@@ -566,6 +628,23 @@ export function publicScopes(): Result<ScopeSet> {
 /** The chat model's Scope set: the Public scope set minus every write Scope (D-91). */
 export function chatModelScopes(): Result<ScopeSet> {
   return rt.call(() => raw.chat_model_scopes());
+}
+
+/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449). */
+export function ownerAgentScopes(): Result<ScopeSet> {
+  return rt.call(() => raw.owner_agent_scopes());
+}
+
+/** Whether `scope` (the OAuth scope string) is exactly the agents' set: one Scope more or one fewer is not. */
+export function isOwnerAgents(scope: string): Result<boolean> {
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.is_owner_agents(scope));
+}
+
+/** Whether `scope` (the OAuth scope string) holds a Scope that can publish in the Owner's name. */
+export function canPublish(scope: string): Result<boolean> {
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.can_publish(scope));
 }
 
 /** The Scopes `subject` may be granted: Public, plus every Private Scope for the Owner. */
@@ -912,18 +991,82 @@ export async function verifyClaims(signed: string, keySet: VerifyingKeys, audien
 }
 
 /**
- * Whether verified claims let their holder call `toolName`, as the Motif's
- * own manifest lists it (Counterpoint's `authorize_call`). Only claims
+ * A call as it arrived over the service binding, beside its claims: the
+ * Tool's name and the call texts (CTR-0011, D-409). A Motif passes on every
+ * value it was given, exactly as given: every key is required, so leaving one
+ * out doesn't compile, and losing one on the way changes the digest and the
+ * call is refused. An absent text is null or undefined, never "".
+ */
+export type ReceivedCall = {
+  readonly tool: unknown;
+  readonly argsJson: unknown;
+  readonly metaJson: unknown;
+  readonly requestState: unknown;
+  readonly inputResponsesJson: unknown;
+};
+
+/** The four texts sent beside the claims and the Tool's name, each exactly as sent; null or undefined for one that isn't. */
+export type CallTexts = Omit<ReceivedCall, "tool">;
+
+type Texts = [argsJson: string, metaJson: string | undefined, requestState: string | undefined, inputResponsesJson: string | undefined];
+
+/**
+ * The call texts as Counterpoint takes them, or why they can't be hashed as
+ * they are: arguments that aren't text, a text that isn't well-formed
+ * (encoding would change it), or too many bytes together (refused before
+ * they are copied into WASM).
+ */
+function textsOf(call: CallTexts): Result<Texts> {
+  const { argsJson } = call;
+  const [meta, state, responses] = [call.metaJson, call.requestState, call.inputResponsesJson].map((t) => t ?? undefined);
+  let len = 0;
+  for (const t of [argsJson, ...[meta, state, responses].filter((t) => t !== undefined)]) {
+    const problem = rt.check(t);
+    if (problem) return fail(problem);
+    len += utf8Length(t as string);
+  }
+  if (!(len <= rt.limits.max_call_text_bytes)) return fail({ type: "CallTextsTooLarge", detail: { len } });
+  return ok([argsJson, meta, state, responses] as Texts);
+}
+
+/** Counterpoint's digest of the call texts, or undefined when they can't be hashed. What that means for the call is authorize_call's to say. */
+function digestOf(call: CallTexts): string | undefined {
+  const texts = textsOf(call);
+  if (!texts.ok) return undefined;
+  const r = rt.call<string>(() => raw.call_digest(...texts.value));
+  return r.ok ? r.value : undefined;
+}
+
+/**
+ * The Scope claims to sign for an allowed call sent with exactly these texts
+ * (Counterpoint's `AllowedCall::claims_for`, D-409). They name the call for
+ * every Motif that can read that; an older Motif gets the form without it.
+ * Texts that can't be hashed are refused, whichever form the Motif reads.
+ */
+export function claimsFor(call: AllowedCall, texts: CallTexts): Result<ScopeClaims> {
+  const state = stateOf(allowedCalls, call);
+  if (state === undefined || texts === null || typeof texts !== "object") return fail(MALFORMED);
+  const t = textsOf(texts);
+  return t.ok ? rt.call(() => raw.claims_for(state, ...t.value)) : t;
+}
+
+/**
+ * Whether verified claims let their holder make this call (Counterpoint's
+ * `authorize_call`): claims that name a call must name this Tool and these
+ * texts (WrongCall), and allow the Scope the Motif's own manifest asks for
+ * it. Asked before the Motif parses any of the texts. Only claims
  * verifyClaims returned are accepted; Counterpoint re-derives them from the
  * exact signed text, keys, audience and time verifyClaims used.
  */
-export function authorizeCall(manifest: ParsedManifest, toolName: string, verified: VerifiedClaims): Result<null> {
+export function authorizeCall(manifest: ParsedManifest, call: ReceivedCall, verified: VerifiedClaims): Result<null> {
   const c = stateOf(checked, verified);
   const live = stateOf(manifests, manifest);
   if (live === undefined || c === undefined) return fail(MALFORMED);
-  const problem = rt.check(toolName);
+  const { tool } = call;
+  const problem = rt.check(tool);
   if (problem) return fail(problem);
-  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), toolName));
+  const received = digestOf(call);
+  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), tool as string, received));
 }
 
 type SignerState = { readonly kid: string; readonly cryptoKey: CryptoKey };
@@ -1035,6 +1178,18 @@ export async function verifyAccessAssertion(token: string, keysJson: string, iss
   }
   if (!good) return fail({ type: "AccessAssertionRefused", detail: "BadSignature" });
   return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
+}
+
+/**
+ * Whether `answer` is a JWK Set that `verifyAccessAssertion` can look a key up
+ * in (FER-0014), so a caller holds nothing else as a team's certs. Rust
+ * reads the whole list for a key id no assertion can have (the empty one):
+ * "no such key" is its answer for a list it could read.
+ */
+export function isAccessKeyList(answer: unknown): answer is string {
+  if (typeof answer !== "string" || rt.check(answer, "accessKeys") !== undefined) return false;
+  const r = rt.call(() => raw.access_key_for(answer, ""));
+  return !r.ok && r.error.type === "AccessAssertionRefused" && r.error.detail === "UnknownKey";
 }
 
 /** The two settings that name staging's Access: the team (the assertions' issuer, `https://<team>.cloudflareaccess.com`) and the application's audience tag. */

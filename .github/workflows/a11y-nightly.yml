@@ -8,6 +8,8 @@
 # nightly runs for real while the local gate and pull requests stay paused.
 # OVT-0007: workflow_dispatch runs the same job on demand (main, or the ref
 # picked), so a fix can be proved without waiting for the night.
+# FU-340: a full run needed about 33 min on a slow runner on Dec 24, so the
+# limit is 45. FU-999 makes the run shorter before it nears that.
 name: a11y-nightly
 on:
   schedule:
@@ -20,7 +22,7 @@ permissions:
 jobs:
   a11y:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       POLYPHONY_A11Y: '1'
     steps:

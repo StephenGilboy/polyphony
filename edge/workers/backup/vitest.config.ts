@@ -10,6 +10,7 @@ import { defineConfig } from "vitest/config";
 // @ts-expect-error: a plain script, with no types.
 import { componentSigningJwk, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../development/scripts/backup/lib/recovery-keys.mjs";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
+import { OUTSIDE_KEY } from "./test/outside-key.ts";
 
 const edge = resolve(import.meta.dirname, "../..");
 const owner = newIdentity();
@@ -17,7 +18,7 @@ const root = signingRootOf("staging", owner);
 const recipients = [recipientEntry("owner", owner), recipientEntry("github", newIdentity())];
 
 const STORES = {
-  fermata: { d1Databases: { DB: "fermata-db" }, kvNamespaces: { OAUTH_KV: "fermata-kv" }, secrets: ["OWNER_TOTP_KEY", "OWNER_BACKUP_PEPPER", "SUBJECT_PEPPER"] },
+  fermata: { d1Databases: { DB: "fermata-db" }, kvNamespaces: { OAUTH_KV: "fermata-kv" }, r2Buckets: { SAFETY_LOG: "fermata-log" }, secrets: ["OWNER_TOTP_KEY", "OWNER_BACKUP_PEPPER", "SUBJECT_PEPPER"] },
   "motif-fugue": { d1Databases: { DB: "fugue-db" }, r2Buckets: { POSTS: "fugue-posts" }, secrets: ["FUGUE_INDEX_SIGNING_KEY"] },
   "motif-repertoire": { d1Databases: { DB: "repertoire-db" }, secrets: [] },
   "motif-tonic": { kvNamespaces: { PROFILE: "tonic-kv" }, secrets: ["TONIC_SIGNING_KEY"] },
@@ -53,6 +54,7 @@ export default defineConfig({
         workers: dataWorkers,
         bindings: {
           BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves("staging", root), accepted: [] }),
+          OUTSIDE_KEY,
           // For the tests alone: what only the Owner or a data Worker holds.
           OWNER_KEY: owner,
           SIGNING_KEYS: Object.fromEntries(Object.keys(STORES).map((c) => [c, componentSigningJwk("staging", root, c)])),

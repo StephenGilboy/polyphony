@@ -33,10 +33,11 @@ variable "components" {
     kv    = optional(bool, false)
     r2    = optional(bool, false)
     queue = optional(bool, false)
-    # The backup bucket's rules (OPS-0005, D-396): a set can't be changed or
-    # deleted for lock_days, and nothing outlives delete_days.
+    # How long the bucket keeps what is in it (OPS-0005, D-396, D-398):
+    # nothing outlives delete_days, and with lock_days a backup set can't be
+    # changed or deleted before then.
     keep = optional(object({
-      lock_days   = number
+      lock_days   = optional(number)
       delete_days = number
     }))
   }))
@@ -46,8 +47,8 @@ variable "components" {
     error_message = "component names must be lower-case letters and digits, starting with a letter, with no hyphen."
   }
   validation {
-    condition     = alltrue([for s in values(var.components) : s.keep == null ? true : s.r2 && s.keep.lock_days >= 1 && s.keep.delete_days > s.keep.lock_days])
-    error_message = "keep needs an R2 bucket, a lock of at least a day, and a deletion after the lock ends."
+    condition     = alltrue([for s in values(var.components) : s.keep == null ? true : s.r2 && s.keep.delete_days >= 1 && (s.keep.lock_days == null ? true : s.keep.lock_days >= 1 && s.keep.delete_days > s.keep.lock_days)])
+    error_message = "keep needs an R2 bucket, a deletion after at least a day, and any lock to last at least a day and end before it."
   }
 }
 
@@ -91,7 +92,7 @@ resource "cloudflare_r2_bucket" "this" {
 # A lock outranks the lifecycle rule and holds against every writer. The
 # deploy's own token could still lift it (threat model, the backup bucket).
 resource "cloudflare_r2_bucket_lock" "this" {
-  for_each = { for c, s in var.components : c => s.keep if s.keep != null }
+  for_each = { for c, s in var.components : c => s.keep if try(s.keep.lock_days, null) != null }
 
   account_id  = var.account_id
   bucket_name = cloudflare_r2_bucket.this[each.key].name
@@ -107,7 +108,7 @@ resource "cloudflare_r2_bucket_lock" "this" {
   }
 }
 
-# No prefix: sets/, before-restore/ and anything else, so no copy outlives it.
+# No prefix: sets/, before-restore/ and anything else, so nothing outlives it.
 resource "cloudflare_r2_bucket_lifecycle" "this" {
   for_each = { for c, s in var.components : c => s.keep if s.keep != null }
 

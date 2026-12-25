@@ -15,6 +15,7 @@ paths:
   - development/scripts/affected.py
   - development/scripts/tests/affected/**
   - development/scripts/tests/backlog-lint/**
+  - development/scripts/tests/gate/gate.test.sh
   - development/review/checklist.md
   - development/review/plan-checklist.md
   - development/backlog/followups/FU-*.md

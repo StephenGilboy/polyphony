@@ -34,7 +34,7 @@
     - form "Revoke Fixture Client":
       - group "Revoke Fixture Client":
         - text: Revoke Fixture Client
-        - checkbox "Yes, revoke Fixture Client (required)"
+        - checkbox "Yes, revoke Fixture Client (required)" [required]
         - text: Yes, revoke Fixture Client (required)
       - button "Revoke"
   - article "A Fixture Client With A Long Descriptive Name":
@@ -61,7 +61,7 @@
     - form "Revoke A Fixture Client With A Long Descriptive Name":
       - group "Revoke A Fixture Client With A Long Descriptive Name":
         - text: Revoke A Fixture Client With A Long Descriptive Name
-        - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name (required)"
+        - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name (required)" [required]
         - text: Yes, revoke A Fixture Client With A Long Descriptive Name (required)
       - button "Revoke"
   - article "Revoked Client":
@@ -81,6 +81,35 @@
       - time: 14 January 2027 at 08:00 UTC
     - term: Last used
     - definition: Never
+  - article "Agents Client":
+    - heading "Agents Client" [level=2]
+    - term: Status
+    - definition: Active
+    - term: Can use
+    - definition:
+      - list:
+        - listitem:
+          - code: repertoire:propose
+        - listitem:
+          - code: repertoire:read
+        - listitem:
+          - code: repertoire:shelf
+      - paragraph: "For your agents: can't publish"
+    - term: Connected
+    - definition:
+      - time: 14 January 2027 at 08:00 UTC
+    - term: Expires
+    - definition:
+      - time: 16 January 2027 at 08:00 UTC
+    - term: Last used
+    - definition:
+      - time: 15 January 2027 at 07:59 UTC
+    - form "Revoke Agents Client":
+      - group "Revoke Agents Client":
+        - text: Revoke Agents Client
+        - checkbox "Yes, revoke Agents Client (required)" [required]
+        - text: Yes, revoke Agents Client (required)
+      - button "Revoke"
   - article "Old Client":
     - heading "Old Client" [level=2]
     - term: Status
@@ -120,7 +149,7 @@
         - form "Revoke Fixture Client for someone@example.test":
           - group "Revoke Fixture Client for someone@example.test":
             - text: Revoke Fixture Client for someone@example.test
-            - checkbox "Yes, revoke Fixture Client for someone@example.test (required)"
+            - checkbox "Yes, revoke Fixture Client for someone@example.test (required)" [required]
             - text: Yes, revoke Fixture Client for someone@example.test (required)
           - button "Revoke"
       - article "A Fixture Client With A Long Descriptive Name":
@@ -147,7 +176,7 @@
         - form "Revoke A Fixture Client With A Long Descriptive Name for someone@example.test":
           - group "Revoke A Fixture Client With A Long Descriptive Name for someone@example.test":
             - text: Revoke A Fixture Client With A Long Descriptive Name for someone@example.test
-            - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)"
+            - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)" [required]
             - text: Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)
           - button "Revoke"
       - article "Revoked Client":
@@ -167,6 +196,35 @@
           - time: 14 January 2027 at 08:00 UTC
         - term: Last used
         - definition: Never
+      - article "Agents Client":
+        - heading "Agents Client" [level=4]
+        - term: Status
+        - definition: Active
+        - term: Can use
+        - definition:
+          - list:
+            - listitem:
+              - code: repertoire:propose
+            - listitem:
+              - code: repertoire:read
+            - listitem:
+              - code: repertoire:shelf
+          - paragraph: "For your agents: can't publish"
+        - term: Connected
+        - definition:
+          - time: 14 January 2027 at 08:00 UTC
+        - term: Expires
+        - definition:
+          - time: 16 January 2027 at 08:00 UTC
+        - term: Last used
+        - definition:
+          - time: 15 January 2027 at 07:59 UTC
+        - form "Revoke Agents Client for someone@example.test":
+          - group "Revoke Agents Client for someone@example.test":
+            - text: Revoke Agents Client for someone@example.test
+            - checkbox "Yes, revoke Agents Client for someone@example.test (required)" [required]
+            - text: Yes, revoke Agents Client for someone@example.test (required)
+          - button "Revoke"
       - article "Old Client":
         - heading "Old Client" [level=4]
         - term: Status
@@ -193,7 +251,7 @@
     - form "Forget me":
       - group "Forget me":
         - text: Forget me
-        - checkbox "Yes, revoke every connection and delete my email address (required)"
+        - checkbox "Yes, revoke every connection and delete my email address (required)" [required]
         - text: Yes, revoke every connection and delete my email address (required)
       - button "Forget me"
   - form "Sign out":

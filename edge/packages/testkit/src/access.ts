@@ -36,14 +36,30 @@ export type AccessTestKey = {
 
 /** A fresh 2048-bit RS256 key under `kid`. */
 export async function accessTestKey(kid = "testkit-access-1"): Promise<AccessTestKey> {
+  return importAccessTestKey(await accessTestKeyText(kid));
+}
+
+/**
+ * A fresh key as text, private half included, for a vitest.config.ts that
+ * makes one key per run: it serves the public half as the team's certs
+ * (accessCertsOutboundFor) and hands this text to the tests as a binding
+ * (importAccessTestKey). Never written to a file.
+ */
+export async function accessTestKeyText(kid = "testkit-access-1"): Promise<string> {
   const pair = (await crypto.subtle.generateKey({ ...RS256, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ["sign", "verify"])) as { privateKey: CryptoKey; publicKey: CryptoKey };
-  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  return JSON.stringify({ ...(await crypto.subtle.exportKey("jwk", pair.privateKey)), kid });
+}
+
+/** The key an accessTestKeyText holds. */
+export async function importAccessTestKey(text: string): Promise<AccessTestKey> {
+  const { kid, ...jwk } = JSON.parse(text) as Record<string, string> & { kid: string };
+  const privateKey = await crypto.subtle.importKey("jwk", jwk, RS256, false, ["sign"]);
   const publicJwk = { kid, kty: "RSA", alg: "RS256", use: "sig", n: jwk.n, e: jwk.e };
   return {
     kid,
     publicJwk,
     jwksJson: JSON.stringify({ keys: [publicJwk], public_cert: { kid, cert: "synthetic" } }),
-    sign: async (input) => new Uint8Array(await crypto.subtle.sign(RS256, pair.privateKey, encoder.encode(input))),
+    sign: async (input) => new Uint8Array(await crypto.subtle.sign(RS256, privateKey, encoder.encode(input))),
   };
 }
 
@@ -87,9 +103,18 @@ export async function accessAssertion(
 export const ACCESS_CERTS_BODY = JSON.stringify({ keys: [], public_cert: { kid: "testkit-outbound", cert: "synthetic" } });
 export const REDIRECTING_ACCESS_TEAM = "https://polyphony-testkit-redirect.cloudflareaccess.example.test";
 export function accessCertsOutbound(request: Request): Response {
+  return certsAnswer(request, ACCESS_CERTS_BODY);
+}
+
+/** accessCertsOutbound, but the synthetic team serves `jwksJson`, so assertions a test signs with that key pass a Worker's real gate. */
+export function accessCertsOutboundFor(jwksJson: string): (request: Request) => Response {
+  return (request) => certsAnswer(request, jwksJson);
+}
+
+function certsAnswer(request: Request, certs: string): Response {
   const url = new URL(request.url);
   if (url.pathname === "/cdn-cgi/access/certs" && url.origin === TEST_ACCESS_TEAM) {
-    return new Response(ACCESS_CERTS_BODY, { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(certs, { status: 200, headers: { "content-type": "application/json" } });
   }
   if (url.pathname === "/cdn-cgi/access/certs" && url.origin === REDIRECTING_ACCESS_TEAM) {
     return new Response(null, { status: 302, headers: { location: `${TEST_ACCESS_TEAM}/cdn-cgi/access/certs` } });

@@ -2,13 +2,15 @@
 // Worker's pipeline over local D1 with a fake burst limiter and Queue
 // (test/fixtures/direct.ts). Limit numbers are test config only.
 import { TEST_SUBJECT } from "@polyphony/testkit/claims";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { countWindows } from "../src/domain/limits.ts";
 import { REFUSED, nowSeconds } from "./helpers.ts";
+import { holdClock } from "./fixtures/clock.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeBurst, FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { DB, body, call, reset, written } from "./fixtures/world.ts";
 
+holdClock();
 beforeEach(() => reset());
 
 const OTHER = `${"B".repeat(42)}A`;
@@ -147,6 +149,29 @@ describe("security: limits (D-97)", () => {
     expect(queue.sent).toEqual([]);
   });
 
+  it("given a sender at their hourly limit in the hour's last second, takes their next Message a second later", async () => {
+    const hourEnds = Date.UTC(2027, 0, 15, 13);
+    const e = envWith();
+    vi.setSystemTime(hourEnds - 1000);
+    for (let i = 0; i < TEST_SEND_LIMITS.per_hour; i++) await direct(e, "antiphon.send", message(i));
+    expect(await direct(e, "antiphon.send", message(99))).toEqual(LIMIT_REFUSAL);
+    vi.setSystemTime(hourEnds);
+    expect((await direct(e, "antiphon.send", message(99))).kind).toBe("ok");
+  });
+
+  it("given a sender at their daily limit, or everyone at the global one, in the day's last second, takes a Message a second later", async () => {
+    const dayEnds = Date.UTC(2027, 0, 16);
+    const last = countWindows(TEST_SUBJECT, dayEnds / 1000 - 1);
+    for (const [w, n] of [[last[1], TEST_SEND_LIMITS.per_day], [last[2], TEST_SEND_LIMITS.global_per_day]] as const) {
+      await reset();
+      await seedCount(w.key, w.start, n);
+      vi.setSystemTime(dayEnds - 1000);
+      expect(await direct(envWith(), "antiphon.send", message()), w.key).toEqual(LIMIT_REFUSAL);
+      vi.setSystemTime(dayEnds);
+      expect((await direct(envWith(), "antiphon.send", message())).kind, w.key).toBe("ok");
+    }
+  });
+
   it("given the burst limit, refuses with the same fixed refusal, keyed by the claims' Subject, before any write", async () => {
     const burst = new FakeBurst(1);
     const e = envWith({ burst });
@@ -223,13 +248,13 @@ function referenceBytes(reference: string): Uint8Array {
 }
 
 describe("security: senders", () => {
-  it("given a Blocked sender, answers the same acknowledgement shape as anyone else's, and stores the Message", async () => {
-    await DB.prepare("INSERT INTO senders (subject, standing) VALUES (?, 'blocked')").bind(OTHER).run();
+  it("given a Blocked sender, answers the same acknowledgement shape as anyone else's, and stores no Message (D-444)", async () => {
+    await DB.prepare("INSERT INTO senders (subject, mark, reference, marked_minute) VALUES (?, 'blocked', 'AN-0', 0)").bind(OTHER).run();
     const e = envWith();
     const blocked = body<Ack>(await direct(e, "antiphon.send", message(), { subject: OTHER }));
     const anyone = body<Ack>(await direct(e, "antiphon.send", message(), { subject: THIRD }));
     expect({ ...blocked, reference: "" }).toEqual({ ...anyone, reference: "" });
-    expect(await rows()).toHaveLength(2);
+    expect((await rows()).map((r) => r.sender_key)).toEqual([THIRD]);
   });
 
   it("given the chat Subject, refuses the send before any limit is counted", async () => {

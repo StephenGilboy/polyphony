@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import worker from "../src/index.ts";
 import { startup } from "../src/shell/startup.ts";
 import { LIFETIMES, identityOf } from "./fixtures/config.ts";
-import { envWith, fetchWith } from "./helpers.ts";
+import { arriving, envWith, fetchWith } from "./helpers.ts";
 
 const id = identityOf("staging");
 
@@ -18,9 +18,9 @@ async function fermata(over: Record<string, unknown> = {}) {
 describe("given Fermata configured", () => {
   it("serves its routes once its config checks out, and 404 elsewhere (FER-0004 serves the OAuth routes)", async () => {
     const env = envWith();
-    expect((await worker.fetch(new Request("https://staging.example.com/.well-known/oauth-authorization-server/oauth"), env, createExecutionContext())).status).toBe(200);
+    expect((await worker.fetch(await arriving(new Request("https://staging.example.com/.well-known/oauth-authorization-server/oauth")), env, createExecutionContext())).status).toBe(200);
     for (const path of ["/", "/oauthx", "/.well-known/openid-configuration"]) {
-      const r = await worker.fetch(new Request(`https://staging.example.com${path}`), env, createExecutionContext());
+      const r = await worker.fetch(await arriving(new Request(`https://staging.example.com${path}`)), env, createExecutionContext());
       expect(r.status).toBe(404);
     }
   });

@@ -8,10 +8,10 @@
 use std::collections::BTreeMap;
 
 use counterpoint::{
-    BoundMotifs, CallFailure, CallGate, CounterpointError, HealthEvent, HealthPolicy,
+    AllowedCall, BoundMotifs, CallFailure, CallGate, CounterpointError, HealthEvent, HealthPolicy,
     HealthPolicyFields, IsolateBreakers, LockdownGate, MotifHealth, MotifId, MotifStatus,
-    ProbeAnswer, ProbeOutcome, Registry, ScopeClaims, ScopeSet, SnapshotUse, ToolManifest,
-    ToolName, ToolSpec, Transition, UnixSeconds,
+    ProbeAnswer, ProbeOutcome, Registry, ScopeSet, SnapshotUse, ToolManifest, ToolName, ToolSpec,
+    Transition, UnixSeconds,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -27,7 +27,7 @@ fn parse<T: DeserializeOwned>(json: &str, what: &'static str) -> Result<T, Count
 
 /// A Health policy: its fields' shape, then `HealthPolicy::new`'s checks
 /// (`InvalidHealthPolicy`).
-fn policy(json: &str) -> Result<HealthPolicy, CounterpointError> {
+pub(crate) fn policy(json: &str) -> Result<HealthPolicy, CounterpointError> {
     HealthPolicy::new(parse::<HealthPolicyFields>(json, "health policy")?)
 }
 
@@ -189,7 +189,7 @@ pub fn motif_status_for(registry_json: &str, manifest_list: Vec<String>, scopes:
 /// don't load, are `MalformedHealthValue`. A snapshot that doesn't load
 /// counts as none, so the call check refuses it as `RegistryUnavailable`
 /// right after Lockdown (D-392).
-fn gate(json: &str) -> Result<ParsedGate, CounterpointError> {
+pub(crate) fn gate(json: &str) -> Result<ParsedGate, CounterpointError> {
     let bad = || CounterpointError::MalformedHealthValue("call gate");
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| bad())?;
     let o = v.as_object().ok_or_else(bad)?;
@@ -292,10 +292,25 @@ impl Bound {
 }
 
 /// A call gate as `gate` read it.
-struct ParsedGate {
+pub(crate) struct ParsedGate {
     locked_down: bool,
     snapshot: Option<(Registry, UnixSeconds)>,
     breakers: IsolateBreakers,
+}
+
+impl ParsedGate {
+    /// The gate as Counterpoint's call checks take it.
+    pub(crate) fn as_gate(&self) -> CallGate<'_> {
+        CallGate {
+            lockdown: if self.locked_down {
+                LockdownGate::LockedDown
+            } else {
+                LockdownGate::Open
+            },
+            snapshot: self.snapshot.as_ref().map(|(r, at)| (r, *at)),
+            breakers: &self.breakers,
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -349,25 +364,12 @@ impl Bound {
         now: f64,
         gate_json: &str,
         policy_json: &str,
-    ) -> Result<ScopeClaims, CounterpointError> {
+    ) -> Result<AllowedCall, CounterpointError> {
         let tool = ToolName::try_from(tool)?;
         let now = unix_seconds(now)?;
         let ctx = ctx?;
         let p = policy(policy_json)?;
-        let ParsedGate {
-            locked_down,
-            snapshot,
-            breakers,
-        } = gate(gate_json)?;
-        let call_gate = CallGate {
-            lockdown: if locked_down {
-                LockdownGate::LockedDown
-            } else {
-                LockdownGate::Open
-            },
-            snapshot: snapshot.as_ref().map(|(r, at)| (r, *at)),
-            breakers: &breakers,
-        };
-        self.0.check_call(&call_gate, &ctx, &tool, now, &p)
+        let gate = gate(gate_json)?;
+        self.0.check_call(&gate.as_gate(), &ctx, &tool, now, &p)
     }
 }

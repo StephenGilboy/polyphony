@@ -52,6 +52,8 @@ fn no_flags() -> FlagInput<'static> {
         config: CONFIG_ONCE.get_or_init(config),
         published: &[],
         security_confirmed: true,
+        labels: repertoire_core::LabelsInUse::default(),
+        source_confirmed: false,
     }
 }
 
@@ -230,13 +232,11 @@ mod proposals {
     }
 
     #[test]
-    fn a_source_label_outside_the_config_is_refused() {
-        assert_eq!(
-            check(&with("source_label", json!("Other")))
-                .err()
-                .unwrap_or_default(),
-            vec![("$.source_label".into(), Rule::NotInVocabulary)]
-        );
+    fn a_source_label_outside_the_config_is_taken_as_long_as_it_is_a_line() {
+        assert!(check(&with("source_label", json!("Other"))).is_ok());
+        for bad in ["", "two\nlines", &"x".repeat(61)] {
+            assert!(check(&with("source_label", json!(bad))).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -416,6 +416,8 @@ mod security_tick {
             config,
             published,
             security_confirmed,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
         }
     }
 
