@@ -66,6 +66,13 @@ function closed<T>(value: Json, shared: readonly string[], fields: Fields<T>): {
   return { read: read as T, problems };
 }
 
+/** `value` read as an object that holds exactly `fields`, or null. */
+export function readClosed<T>(value: unknown, fields: Fields<T>): T | null {
+  if (!isObject(value)) return null;
+  const { read, problems } = closed(value, [], fields);
+  return problems.length === 0 ? read : null;
+}
+
 function readCheck(value: unknown, place: number, known: CaseShape<string, unknown>["checks"]): { readonly check: Check | null; readonly problems: readonly string[] } {
   const name = isObject(value) ? value["check"] : undefined;
   if (!isObject(value) || typeof name !== "string" || !Object.hasOwn(known, name)) return { check: null, problems: [`check ${place} is not a known check`] };
