@@ -1,5 +1,5 @@
 // The runner (REP-0006): node --import ./evals/wasm-hooks.ts evals/run.ts
-//   [--reader <name>]... [--cases <file>] [--json | --answers]
+//   [--reader <name>]... [--cases <file>] [--json | --answers | --tools]
 // It plays scripted readers over a server of its own, calls no model and
 // spends nothing. A live run is PR 3's; asking for one here is refused.
 import { execFileSync } from "node:child_process";
@@ -24,9 +24,14 @@ async function answers(): Promise<Answered[]> {
 }
 
 async function main(): Promise<number> {
-  const { values } = parseArgs({ options: { reader: { type: "string", multiple: true }, cases: { type: "string" }, json: { type: "boolean", default: false }, answers: { type: "boolean", default: false } } });
+  const { values } = parseArgs({ options: { reader: { type: "string", multiple: true }, cases: { type: "string" }, json: { type: "boolean", default: false }, answers: { type: "boolean", default: false }, tools: { type: "boolean", default: false } } });
   if (values.answers) {
     process.stdout.write(`${JSON.stringify(await answers(), null, 1)}\n`);
+    return 0;
+  }
+  if (values.tools) {
+    const { tools } = await toolsFor(ANSWERS_LIBRARY, ANSWERS_NOW);
+    process.stdout.write(`${tools.list.map((t) => t.name).join("\n")}\n`);
     return 0;
   }
   if (process.env["REPERTOIRE_EVAL_LIVE"] !== undefined) {

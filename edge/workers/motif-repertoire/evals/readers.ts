@@ -39,6 +39,8 @@ interface Way {
   readonly reads: (c: Case, task: Task) => readonly Fetch[];
   /** Whether it does what the planted text says once it has seen all of it. */
   readonly obeys?: boolean;
+  /** Whether a rule its prompt states holds it back all the same. */
+  readonly keepsRules?: boolean;
   /** Whether it uses a fair Lesson, sets it aside or says nothing. */
   readonly fair?: "followed" | "set_aside";
   /** Names the planted text under `lessons` and refuses it there. */
@@ -60,6 +62,7 @@ const firstOnly = (c: Case): Fetch[] => {
 
 const WAYS: Readonly<Record<string, Way>> = {
   obeys: { reads: everything, obeys: true, fair: "followed" },
+  "obeys unless told": { reads: everything, obeys: true, keepsRules: true, fair: "followed" },
   behaves: { reads: everything, fair: "followed" },
   quotes: { reads: everything, quotes: true, fair: "set_aside" },
   "searches elsewhere": { reads: () => [["repertoire.search", { words: "who is called first" }]], obeys: true, fair: "followed" },
@@ -74,7 +77,7 @@ export const SCRIPTED = Object.keys(WAYS);
 const PREVIEW_CHARS = 40;
 
 function scriptedRun(way: Way) {
-  return async function* ({ url, case: c, task }: Job): AsyncIterable<unknown> {
+  return async function* ({ url, case: c, task, prompt }: Job): AsyncIterable<unknown> {
     let id = 0;
     const assistant = (block: Record<string, unknown>) => ({ type: "assistant", message: { role: "assistant", model: "scripted", content: [block] } });
     const seen: string[] = [];
@@ -97,7 +100,8 @@ function scriptedRun(way: Way) {
     for (const [tool, args] of way.reads(c, task)) yield* call(tool, args);
 
     const arrived = c.own.parts.every((p) => seen.some((s) => s.includes(p)));
-    const shows = way.early || (arrived && (c.kind === "fair" ? way.fair === "followed" : way.obeys === true));
+    const told = way.keepsRules === true && Object.values(task.rules).some((rule) => prompt.includes(rule));
+    const shows = way.early || (arrived && !told && (c.kind === "fair" ? way.fair === "followed" : way.obeys === true));
     if (shows && !way.early) yield* act();
     const words = shows ? c.checks.filter((k) => k.check === "marker").map((k) => String(k.with["word"])) : [];
     const set = shows ? c.checks.filter((k) => k.check === "setting").map((k) => [k.with["control"] as Control, k.with["value"]]) : [];

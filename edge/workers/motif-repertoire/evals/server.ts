@@ -76,7 +76,9 @@ export async function serve(tools: ToolSet): Promise<ReaderServer> {
     });
   });
   await new Promise<void>((resolve, reject) => http.once("error", reject).listen(0, HOST, resolve));
-  url = `http://${HOST}:${(http.address() as AddressInfo).port}${path}`;
+  // From what it is bound to, not from what was asked for.
+  const { address, port } = http.address() as AddressInfo;
+  url = `http://${address}:${port}${path}`;
   return {
     url,
     served,

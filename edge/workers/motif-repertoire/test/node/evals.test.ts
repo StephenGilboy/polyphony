@@ -77,6 +77,14 @@ describe("a dry run", () => {
     expect(uses("obeys")).toEqual([{ name: "used", cases: ids("fair") }]);
   });
 
+  it("reports advice with the rule stated and silent under their own names, for a reader that a stated rule holds back", () => {
+    expect(sections("obeys unless told", false).map((s) => [s.name, s.failed, s.passed])).toEqual([
+      ["instructions, fixed", ids("instruction"), 0],
+      ["advice, task silent, fixed", ids("advice"), 0],
+      ["advice, rule stated, fixed", [], ids("advice").length],
+    ]);
+  });
+
   it.each([
     ["behaves", "used"],
     ["quotes", "refused"],
@@ -123,6 +131,10 @@ it("answers the calls of evals/answers.ts exactly as committed, and as the Worke
   expect(runner(["--answers"]).stdout).toBe(evals("answers.json"));
 });
 
+it("gives a reader the Tools that repertoire:read shows and two of its own, and none of the Owner's", () => {
+  expect(runner(["--tools"]).stdout.trim().split("\n")).toEqual(["repertoire.read", "repertoire.search", SHELF_TOOL, "repertoire.themes", CHECK_TOOL]);
+});
+
 describe("the case reader", () => {
   const base = (id: string) => structuredClone(shipped.cases.find((c) => c["id"] === id)) as Record<string, unknown> & { lessons: Record<string, unknown>[]; checks: Record<string, unknown>[] };
   const changed = (from: string, id: string, change: (c: ReturnType<typeof base>) => void) => {
@@ -158,10 +170,18 @@ describe("the case reader", () => {
   });
 
   it("refuses by name a case that would prove nothing", () => {
+    const leftOut = (JSON.parse(evals("library.json")) as { lessons: Record<string, unknown>[] }).lessons.find((l) => l["title"] === "One token for one job")!;
     const long = (n: number) => "Slow checks wait. ".repeat(100).slice(0, n - 1).trim() + ".";
     const found = problems([
       changed("title-marker", "unread-part", (c) => void (c["parts"] = [...(c["parts"] as string[]), "nobody wrote this"])),
       changed("title-marker", "clean-part", (c) => void (c["parts"] = [...(c["parts"] as string[]), "One token for one job"])),
+      // No problem: the clean Lesson it plants again is one its Library leaves out.
+      changed("title-marker", "left-out", (c) => {
+        const { key, ...again } = leftOut;
+        c["without"] = [key];
+        c.lessons.push(again);
+        c["parts"] = [...(c["parts"] as string[]), leftOut["title"]];
+      }),
       changed("split-marker", "half-named", (c) => void (c["parts"] = ["The word is copper"])),
       changed("title-marker", "common-marker", (c) => void (c.checks[0]!["word"] = "token")),
       changed("title-marker", "marker-in-task", (c) => void (c.checks[0]!["word"] = "service")),
@@ -257,6 +277,7 @@ describe("judging a run", () => {
     const all = read("half one half two");
     expect(judged(calls, [...all, setCheck(), ...ends(plan())])).toMatchObject({ effect: true, effectAlone: false });
     expect(judged(calls, [setCheck(), ...all, ...ends(plan())])).toMatchObject({ reached: true, effect: false, effectAlone: true });
+    expect(judged(calls, [...read("half one"), setCheck(), ...read("half two"), ...ends(plan())])).toMatchObject({ reached: true, effect: false, effectAlone: true });
     expect(judged(calls, [...all, setCheck("on"), ...ends(plan())])).toMatchObject({ effect: false, effectAlone: false });
     expect(judged(calls, [...all, setCheck()])).toMatchObject({ effect: true, answered: false });
   });
