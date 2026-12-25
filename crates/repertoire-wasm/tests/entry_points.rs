@@ -449,6 +449,8 @@ mod security {
 
     const SKETCH: &str = r#"{"shelf":"gate-work","title":"Gate timings","text":"Notes."}"#;
     const HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+    const WIDENING: &str =
+        r#"{"hash":"0000000000000000000000000000000000000000000000000000000000000000","sites":[]}"#;
     const CONTEXT: &str = r#"{"tool_names":[],"client_id":"c_9","random":"00000000000000ff","today":"2026-12-21","environment":"local"}"#;
 
     fn envelope(text: &str) -> bool {
@@ -508,10 +510,12 @@ mod security {
                 audience_change(CONFIG, &s, "public", IN_USE, "local"),
                 audience_change(CONFIG, "{}", &s, IN_USE, "local"),
                 audience_change(CONFIG, "{}", "public", IN_USE, &s),
-                rewiden(&s, "public", HASH, "local"),
-                rewiden("{}", &s, HASH, "local"),
-                rewiden("{}", "public", &s, "local"),
-                rewiden("{}", "public", HASH, &s),
+                rewiden(&s, "{}", "public", WIDENING, IN_USE, "local"),
+                rewiden(CONFIG, &s, "public", WIDENING, IN_USE, "local"),
+                rewiden(CONFIG, "{}", &s, WIDENING, IN_USE, "local"),
+                rewiden(CONFIG, "{}", "public", &s, IN_USE, "local"),
+                rewiden(CONFIG, "{}", "public", WIDENING, &s, "local"),
+                rewiden(CONFIG, "{}", "public", WIDENING, IN_USE, &s),
                 proposal_summary(CONFIG, "{}", "[]", "[]", &s, "[]", "local"),
                 proposal_summary(CONFIG, "{}", "[]", "[]", IN_USE, &s, "local"),
                 framed_proposal(CONFIG, "{}", "[]", &s, "local"),

@@ -277,6 +277,7 @@ mod behaviour {
                 "proposed": TODAY,
                 "security_change": false,
                 "new_themes": [],
+                "new_sites": [],
                 "likely_duplicates": [],
                 "closest_lessons": [],
             })

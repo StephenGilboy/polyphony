@@ -1,10 +1,14 @@
 //! D-451 through the exports that take what published Lessons use: the sites
 //! they link to, read again as the core reads them (REP-0021 PR 2a), and
-//! the sites the Owner confirms before a Lesson is published (PR 2b).
+//! the sites the Owner confirms before a Lesson is published (PR 2b) or
+//! widened, and the list's marks (PR 2c).
 #![cfg(not(target_arch = "wasm32"))]
 
 use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES};
-use repertoire_wasm::{approval, approval_form, framed_proposal, propose, publish};
+use repertoire_wasm::{
+    approval, approval_form, audience_change, framed_proposal, proposal_summary, propose, publish,
+    rewiden,
+};
 use serde_json::{Value, json};
 
 const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
@@ -155,7 +159,11 @@ fn approved(host: &str, audience: &str, labels: &str) -> Value {
 }
 
 fn published(host: &str, labels: &str, sites: &Value) -> Value {
-    let hash = &approved(host, "public", &in_use(&[], &[]))["value"]["hash"];
+    published_as(host, "public", labels, sites)
+}
+
+fn published_as(host: &str, audience: &str, labels: &str, sites: &Value) -> Value {
+    let hash = &approved(host, audience, &in_use(&[], &[]))["value"]["hash"];
     let context = json!({
         "tool_names": [],
         "client_name": null,
@@ -168,7 +176,7 @@ fn published(host: &str, labels: &str, sites: &Value) -> Value {
     let out = publish(
         CONFIG,
         &stored(host),
-        "public",
+        audience,
         &confirmed.to_string(),
         "[]",
         labels,
@@ -260,6 +268,113 @@ fn security_given_confirmed_sites_out_of_shape_then_refused_with_nothing_from_th
             "{bad}"
         );
     }
+}
+
+/// The stored Record of a Lesson of the Owner's with one link to `host`.
+fn owners(host: &str) -> String {
+    let out = published_as(host, "owner", &in_use(&[], &[]), &json!([new(host)]));
+    out["value"]["stored_record"]
+        .as_str()
+        .unwrap_or_else(|| unreachable!("published: {out}"))
+        .to_owned()
+}
+
+/// `public` as an `InUseWire` with these sites.
+fn sites_in_use(sites: &[&str]) -> String {
+    json!({ "themes": [], "labels": [], "sites": sites }).to_string()
+}
+
+fn widen_form(record: &str, public: &str) -> Value {
+    let out = audience_change(CONFIG, record, "public", public, "local");
+    serde_json::from_str::<Value>(&out).unwrap_or_default()["value"]["form"].clone()
+}
+
+fn widened(record: &str, public: &str, sites: &Value) -> Value {
+    let hash = &widen_form(record, &sites_in_use(&[]))["hash"];
+    let confirmed = json!({ "hash": hash, "sites": sites }).to_string();
+    let out = rewiden(CONFIG, record, "public", &confirmed, public, "local");
+    serde_json::from_str(&out).unwrap_or_default()
+}
+
+#[test]
+fn security_given_a_site_nothing_public_shows_then_rewiden_refuses_without_its_name() {
+    let docs = "docs.example.net";
+    let l = owners(docs);
+    let nothing = sites_in_use(&[]);
+    assert_eq!(
+        widen_form(&l, &nothing)["sites"],
+        json!([{ "site": docs, "field": "site_1", "kind": "not_public" }])
+    );
+    for sites in [json!([]), json!([new("example.net")])] {
+        assert_eq!(
+            widened(&l, &nothing, &sites)["error"],
+            json!({
+                "type": "Refused",
+                "detail": {
+                    "argument": "confirmed",
+                    "problems": [{ "path": "$", "rule": "site_unconfirmed" }]
+                }
+            })
+        );
+    }
+    for kind in ["new", "not_public"] {
+        let ticked = json!([{ "site": docs, "kind": kind }]);
+        assert_eq!(widened(&l, &nothing, &ticked)["ok"], true, "{kind}");
+    }
+    // Once a public Lesson links to it, no box and no tick.
+    let public = sites_in_use(&[docs]);
+    assert_eq!(widen_form(&l, &public).get("sites"), None);
+    assert_eq!(widened(&l, &public, &json!([]))["ok"], true);
+}
+
+#[test]
+fn security_given_a_widening_confirmed_out_of_shape_then_refused_with_nothing_from_it() {
+    let l = owners("docs.example.net");
+    let six: Vec<Value> = (0..=MAX_EVIDENCE)
+        .map(|i| new(&format!("s{i}.org")))
+        .collect();
+    for bad in [
+        json!(null),
+        json!([["docs.example.net", "new"]]),
+        json!([{ "site": "docs.example.net" }]),
+        json!([{ "site": "docs.example.net", "kind": "zqmark" }]),
+        json!([new("https://zqmark.org")]),
+        json!(six),
+    ] {
+        assert_eq!(
+            widened(&l, &sites_in_use(&[]), &bad)["error"],
+            json!({ "type": "InvalidWire", "detail": { "argument": "confirmed" } }),
+            "{bad}"
+        );
+    }
+    let out = rewiden(
+        CONFIG,
+        &l,
+        "public",
+        &json!(["0".repeat(64), []]).to_string(),
+        &sites_in_use(&[]),
+        "local",
+    );
+    assert!(out.contains("InvalidWire"), "{out}");
+}
+
+#[test]
+fn security_given_a_link_to_a_new_site_then_the_summary_gives_its_place_and_close_ones_only() {
+    let summary = |sites: &[&str]| {
+        let used = sites_in_use(sites);
+        let host = stored("githib.com");
+        proposal_summary(CONFIG, &host, "[]", "[]", &used, "[]", "local")
+    };
+    let new_sites = |out: &str| {
+        serde_json::from_str::<Value>(out).unwrap_or_default()["value"]["new_sites"].clone()
+    };
+    let out = summary(&["docs.example.net"]);
+    assert_eq!(
+        new_sites(&out),
+        json!([{ "position": 1, "close_to": ["github.com"] }])
+    );
+    assert!(!out.contains("githib"), "{out}");
+    assert_eq!(new_sites(&summary(&["www.githib.com"])), json!([]));
 }
 
 #[test]

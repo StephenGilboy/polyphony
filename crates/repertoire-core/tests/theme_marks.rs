@@ -228,7 +228,8 @@ fn given_a_lesson_to_widen_then_the_form_names_its_themes_no_public_lesson_has()
     )
     .unwrap_or_else(|e| unreachable!("published: {e:?}"));
     let record = Record::Published(lesson);
-    let widen = |public: &[Theme]| match widen_form(&c, &record, Audience::Public, public, &[]) {
+    let widen = |public: &[Theme]| match widen_form(&c, &record, Audience::Public, public, &[], &[])
+    {
         Ok(Some(form)) => form.message,
         other => unreachable!("a form: {other:?}"),
     };

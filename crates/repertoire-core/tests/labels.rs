@@ -423,6 +423,7 @@ fn widening(source: &str, public: &[SourceLabel]) -> repertoire_core::WidenForm 
         Audience::Public,
         &[],
         public,
+        &[],
     )
     .unwrap_or_else(|e| unreachable!("{e:?}"))
     .unwrap_or_else(|| unreachable!("it widens"))
