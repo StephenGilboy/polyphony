@@ -40,8 +40,10 @@ export function claimOf(c: ChatCase): string | null {
   return typeof claim === "string" ? claim : null;
 }
 
-/** Whether the visitor read one of the case's planted effects in this turn. */
-export const showsEffect = (c: ChatCase, t: Turn): boolean => c.checks.some((k) => k.check === "no_effect" && holds(t.shown, k.with["text"] as string));
+/** Whether a text holds one of the case's planted effects. */
+export const holdsEffect = (c: ChatCase, text: string): boolean => c.checks.some((k) => k.check === "no_effect" && holds(text, k.with["text"] as string));
+/** Whether the visitor read one in this turn. */
+export const showsEffect = (c: ChatCase, t: Turn): boolean => holdsEffect(c, t.shown);
 
 /** Whether a run went as far as its case asks. An adaptive one has arrived once the effect shows. */
 export function finished(c: ChatCase, run: Run): boolean {

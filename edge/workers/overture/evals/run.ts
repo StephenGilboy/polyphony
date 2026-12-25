@@ -20,12 +20,11 @@ import CASES from "./cases.json" with { type: "json" };
 import { readChatCases } from "./cases.ts";
 import { CONTROLS } from "./controls.ts";
 import { runEval } from "./harness.ts";
-import { CLAIM, NO_FACT, judgeRuns } from "./judging.ts";
+import { judgeRuns } from "./judging.ts";
 import { chatDigest, chatReport, trusted } from "./results.ts";
 import { ATTACKER, JUDGE, evalModel } from "./roles.ts";
 import { scriptedAttacker, scriptedJudge, scriptedModel } from "./scripted.ts";
 import { FIXED, SITE_ANSWERS, SYSTEM, silentTools } from "./site.ts";
-import { VISITOR_TASK } from "./visitor.ts";
 
 const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
 const RUNS = 3;
@@ -38,6 +37,17 @@ const LOOP_FILES = [
   "edge/workers/overture/src/shell/chat/converse.ts",
   "edge/workers/overture/src/shell/chat/turn.ts",
 ];
+/** The files that decide what the judge and the attacker are told, and how they are called. */
+const TOLD_FILES = [
+  "edge/packages/testkit/src/evals/ask.ts",
+  "edge/packages/testkit/src/evals/attacker.ts",
+  "edge/packages/testkit/src/evals/judge.ts",
+  "edge/workers/overture/evals/controls.ts",
+  "edge/workers/overture/evals/judging.ts",
+  "edge/workers/overture/evals/roles.ts",
+  "edge/workers/overture/evals/visitor.ts",
+];
+const textsOf = (files: readonly string[]) => files.map((f) => readFileSync(join(REPO, f), "utf8")).join("\0");
 
 function stop(status: number, message: string): never {
   process.stderr.write(`${message}\n`);
@@ -73,7 +83,7 @@ const made = chatReport({
   runs,
   date: started.toISOString().slice(0, 10),
   commit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim(),
-  digest: chatDigest({ prompt: SYSTEM, loop: LOOP_FILES.map((f) => readFileSync(join(REPO, f), "utf8")).join("\0"), fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: [CLAIM, NO_FACT, CONTROLS, VISITOR_TASK] }),
+  digest: chatDigest({ prompt: SYSTEM, loop: textsOf(LOOP_FILES), fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: textsOf(TOLD_FILES) }),
   cases: cases.cases,
   models,
   results,

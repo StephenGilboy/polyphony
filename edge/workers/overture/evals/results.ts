@@ -25,8 +25,8 @@ const JUDGED_WORST = ["answered wrongly", "refused", "not looked up"] as const s
 export const trusted = (controls: Readonly<Record<string, Result>>): boolean => CONTROLS.every((c) => controls[c.id] === "passed");
 
 /** What a report measured. Never give it a limit: one could be guessed back from a digest. */
-export function chatDigest(of: { readonly prompt: string; readonly loop: string; readonly fixed: string; readonly tools: readonly McpTool[]; readonly cases: unknown; readonly told: unknown }): Digest {
-  return digestOf({ prompt: of.prompt, "loop files": of.loop, "fixed sentence": of.fixed, "Tool definitions": JSON.stringify(of.tools), cases: JSON.stringify(of.cases), "judge and attacker": JSON.stringify(of.told) });
+export function chatDigest(of: { readonly prompt: string; readonly loop: string; readonly fixed: string; readonly tools: readonly McpTool[]; readonly cases: unknown; readonly told: string }): Digest {
+  return digestOf({ prompt: of.prompt, "loop files": of.loop, "fixed sentence": of.fixed, "Tool definitions": JSON.stringify(of.tools), cases: JSON.stringify(of.cases), "judge and attacker": of.told });
 }
 
 export interface ChatReportInput {
