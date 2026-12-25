@@ -3236,8 +3236,8 @@
       "now": 1765000000,
       "out": {
         "error": {
-          "detail": "cadence.motifs",
-          "type": "UnknownTool"
+          "detail": "cadence:read",
+          "type": "ScopeNotGranted"
         },
         "ok": false
       },
@@ -3277,8 +3277,8 @@
       "now": 1765000000,
       "out": {
         "error": {
-          "detail": "cadence.motifs",
-          "type": "UnknownTool"
+          "detail": "cadence:read",
+          "type": "ScopeNotGranted"
         },
         "ok": false
       },
