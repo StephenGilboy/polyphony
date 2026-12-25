@@ -43,9 +43,9 @@ workspace's too), and each file their source names in `include!`,
 `include_str!`, `include_bytes!` or `#[path]`, since those are compiled into
 what runs (`cargo build` builds no tests). A build script is refused.
 
-Comments are read like code, and each match is looked for on its own, so no
-comment mark or loose quote mark can hide an import: a commented import or
-`cargo -p` counts as a live one.
+Each file is read twice, as it stands and without its comments, and each match
+is looked for on its own, so neither a comment, a comment mark nor a loose quote
+mark can hide an import: a commented import or `cargo -p` counts as a live one.
 
 The walk reads text with patterns and is no parser, so it can miss a shape.
 This is the one list of those known; the PR notes point here:
@@ -101,19 +101,28 @@ DATA = (".json",)
 SCANNED = CODE + (".sh",)
 # A cargo command, on a line or as a JS argument list over several, and the
 # packages it names: `"-p", "x"`, `-p x`, `-px`, `--package=x`.
-CARGO = re.compile(r"""\bcargo\b(?:["'`]\s*,\s*\[[^\]]*)?[^\n;]*""")
+CARGO = re.compile(r"""\bcargo\b(?:["'`]\s*,\s*\[?[^\]]*)?[^\n;]*""")
 PACKAGE = re.compile(r"""["']?(?:-p|--package)["']?\s*[,=]?\s*["']?([A-Za-z0-9_-]+)""")
 CARGO_BUILDS = re.compile(r"""\bcargo\b["'`\s,\[]+(?:[+-][^\s"',]+["'\s,]+)*(?:b|bench|build|c|check|clippy|d|doc|install|r|run|rustc|t|test)\b""")
 # A package that isn't written out, options that build without naming one or
 # read other settings, and what compiles files outside src/.
 CARGO_UNREAD = re.compile(r"""["'\s,](?:-p|--package)["']?+\s*+[,=]?+\s*+["']?+(?![A-Za-z0-9_-])|["'\s,]-[A-Za-oq-z]+p|--(?:manifest-path|workspace|all|all-targets|examples?|tests?|bench(?:es)?|config)\b|\.\.\.|\s["']?\$|["'\s,]-C|\bcargo["'`\s,\[]+(?:[+-][^\s"',]+["'\s,]+)*(?:t|test|bench)\b""")
-# A command or an argument list held in a variable, or a comment before one.
-CARGO_VARIABLE = re.compile(r"""\bcargo(?:\s+["']?\$|["'`]\s*,\s*(?:\[\s*(?:\.\.\.|/[/*])|[\w$]|/[/*]))""")
+# A command or an argument list held in a variable, a comment before one, or a
+# list with another inside it.
+CARGO_VARIABLE = re.compile(r"""\bcargo(?:\s+["']?\$|["'`]\s*(?:/[/*]|,\s*(?:\[\s*(?:\.\.\.|/[/*])|\[[^\]\[]*\[|[\w$]|/[/*])))""")
 # What rustc compiles into a crate from a file named in its source. This and
 # SPEC match without taking text, so a stray quote mark that makes one match
 # read too far can't hide the next.
 RUST_FILE = re.compile(r"""(?=\b(include(?:_str|_bytes)?\s*!\s*[(\[{]\s*(?:r?"([^"\n]*)"|)|path\s*=\s*(?:r?"([^"\n]*)"|)))""")
-RUST_SPLIT = re.compile(r"\binclude(?:_str|_bytes)?\s*(?:!\s*)?/[/*]|#!?\s*(?:\[\s*)?/\*|\bpath\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)+=")
+# The patterns the walk had before FU-817, kept as they were. What they find is
+# always followed too, so the wider ones above and below can only add to it.
+FLOOR_CARGO = re.compile(r"""\bcargo\b[^\n;]*?(?:["']?(?:-p|--package)["']?\s*[,=]?\s*["']?)([A-Za-z0-9_-]+)""")
+FLOOR_PATH_DEP = re.compile(r'\bpath\s*=\s*"([^"]+)"')
+FLOOR_SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
+# One or more comments. A block comment's text can't run past its own end, or
+# a row of them would take a time that doubles with each.
+_COMMENTS = r"(?:(?://[^\n]*\n|/\*(?:(?!\*/)[\s\S])*\*/)\s*)+"
+RUST_SPLIT = re.compile(r"\binclude(?:_str|_bytes)?\s*(?:!\s*)?/[/*]|#!?\s*(?:\[\s*)?/\*|\bpath\s*" + _COMMENTS + "=")
 # Any `mod` but an inline one, however it is written or passed to a macro.
 RUST_MOD = re.compile(r"\bmod\b(?!\s+(?:r#)?\w+\s*\{)")
 _CALL = r"\b(?:import(?:\s*\.\s*(?:defer|source))?|require)\s*(?:\?\.\s*)?\(\s*"
@@ -126,7 +135,7 @@ NODE_NAME = re.compile(r"node:[a-z0-9_/]+")
 LOADERS = ("node:module", "node:worker_threads")
 # A comment between `from`, `import` or `require` and what it names
 # (prose that ends in "from" can stand before an object's quoted key).
-SPLIT = re.compile(rf"\b(?:from|import|require)\s*(?:\?\.\s*)?(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)+(?:[`(]|{_LITERAL}(?!\s*:))")
+SPLIT = re.compile(rf"(?:\b(?:from|import|require)\s*(?:\?\.\s*)?{_COMMENTS}(?:[`(]|{_LITERAL}(?!\s*:))|{_CALL}{_COMMENTS}[\"'`])")
 NAMED_SCRIPT = re.compile(r"\b(development/scripts/[\w./-]+\.(?:mjs|js|ts))\b")
 # Files with an import that isn't a string literal, and every file it may
 # load, as a pattern from the repo's root. Those files are followed.
@@ -201,6 +210,14 @@ def _built_crate(root: Path, f: Path, spec: str) -> str | None:
     return KNOWN_BUILT.get(folder)
 
 
+def _readings(text: str) -> list[str]:
+    """`text` as it stands and without its comments. A comment mark can hide
+    code from the second, and a comment inside a call from the first, so what
+    either shows counts."""
+    bare = re.sub(r"(?m)^\s*//.*$", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+    return [text] if bare == text else [text, bare]
+
+
 def _is_file(p: Path) -> bool:
     try:
         return p.is_file()
@@ -219,7 +236,9 @@ def _cargo(root: Path, text: str, rel: str, problems: list[str]) -> set[Path]:
     """The files of every crate the cargo commands in `text` build. One whose
     packages can't be read is refused."""
     out: set[Path] = set()
-    for line in CARGO.findall(text.replace("\\\n", " ")):
+    for name in {n for t in _readings(text) for n in FLOOR_CARGO.findall(t)}:
+        out |= _crate_files(root, name, problems, rel)
+    for line in [m for t in _readings(text) for m in CARGO.findall(t.replace("\\\n", " "))]:
         names = PACKAGE.findall(line)
         for name in names:
             out |= _crate_files(root, name, problems, rel)
@@ -335,6 +354,8 @@ def _crate_files(root: Path, name: str, problems: list[str], where: str) -> set[
                 elif f.is_file():
                     out.add(f.resolve())
         todo += _path_deps(root, d, workspace, problems)
+        if (d / "Cargo.toml").is_file():
+            todo += [d / p for p in FLOOR_PATH_DEP.findall((d / "Cargo.toml").read_text(encoding="utf-8", errors="replace"))]
     return _rust_includes(root, out, problems)
 
 
@@ -373,21 +394,20 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             continue
         seen.add(f)
         rel = f.relative_to(root).as_posix()
-        # Comments are read like code, so no comment mark, real or in a string,
-        # can hide anything (FU-817).
         text = f.read_text(encoding="utf-8", errors="replace").replace("\ufeff", " ")
+        readings = _readings(text)
         if not rel.startswith(tuple(f"{d}/" for d in roots)):
             rust |= _cargo(root, text, rel, problems)
-        if NON_LITERAL.search(text):
+        if any(NON_LITERAL.search(t) for t in readings):
             loads = [p.resolve() for p in sorted(root.glob(KNOWN_DYNAMIC[rel]))] if rel in KNOWN_DYNAMIC else []
             stack.extend(loads)
             if not loads:
                 problems.append(f"{rel}: an import whose specifier is not a string literal can't be followed")
-        if ODD_IMPORT.search(text):
+        if any(ODD_IMPORT.search(t) for t in readings):
             problems.append(f"{rel}: an import joined from parts, a createRequire or a Worker can't be followed")
         if SPLIT.search(text):
             problems.append(f"{rel}: an import with a comment before its specifier can't be followed")
-        for m in SPEC.finditer(text):
+        for m in [m for t in readings for p in (SPEC, FLOOR_SPEC) for m in p.finditer(t)]:
             spec = m.group(2)
             if spec in LOADERS:
                 problems.append(f"{rel}: {spec!r} can load a file in a way that can't be followed")
@@ -420,7 +440,7 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
                 stack.append(r)
             elif r.suffix not in DATA:
                 problems.append(f"{rel}: import {spec!r} is neither code nor JSON, so it can't be followed")
-    return {f.relative_to(root).as_posix() for f in seen | rust}, problems
+    return {f.relative_to(root).as_posix() for f in seen | rust}, list(dict.fromkeys(problems))
 
 
 def _rules():

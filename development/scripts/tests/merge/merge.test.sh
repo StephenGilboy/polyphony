@@ -1779,6 +1779,43 @@ import { a } from "../../../edge/workers/demo/src/a.ts";'; do
         expect_out '^edge/workers/demo/src/a.ts$'
     done
 
+    for text in 'const m = names.map((n) => import(n)); await import(/* why */ "../../../edge/workers/demo/src/a.ts");' 'const m = names.map((n) => import(n)); await import(
+// why
+"../../../edge/workers/demo/src/a.ts");'; do
+        put development/live/lib/runner.mjs "$text"
+        put development/live/x/index.mjs ''
+        given "a comment inside a call, in a file that may import what isn't a literal: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the import is reached, and refused until the comment moves"
+        expect_rc 1
+        expect_out '^edge/workers/demo/src/a.ts$' 'development/live/lib/runner.mjs: an import with a comment before its specifier'
+    done
+    rm development/live/lib/runner.mjs
+
+    for text in 'run("cargo" /* a; b */, ["build", "-p", "demo"]);' 'run("cargo" /* a
+b */, ["build", "-p", "demo"]);' 'run("cargo", ["+stable", /* a[0]; b */ "build", "-p", "demo"]);' \
+        'run("cargo", ["--quiet", /* a[0]; b */ "build", "-p", "demo"]);' 'run(["cargo",
+  "build",
+  "-p", "demo"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "a comment or a line end inside a cargo call: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+
+    {
+        printf 'import { a } from '
+        printf '/* c */ %.0s' {1..60}
+        printf '"../../../edge/workers/demo/src/a.ts" x;\n'
+        printf 'from '
+        printf '/* c */ %.0s' {1..60}
+    } >development/live/x/index.mjs
+    given "sixty comments in a row"
+    capture timeout 10 python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the walk ends in time"
+    expect_out '^edge/workers/demo/src/a.ts$'
+
     for text in 'const open = "/*"; run("cargo", ["build", "-p", "demo"]); const close = "*/";' 'const text = `
 //`; run("cargo", ["build", "-p", "demo"]);'; do
         put development/live/x/index.mjs "$text"
@@ -2047,7 +2084,8 @@ security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crat
     done
 
     rm development/scripts/infra/x.sh
-    for text in 'run("cargo", args);' 'run("cargo", ["build", "-p", "demo", ...args]);' 'run("cargo", [...args]);' 'run("cargo", /* c */ ["build", "-p", "demo"]);'; do
+    for text in 'run("cargo", args);' 'run("cargo", ["build", "-p", "demo", ...args]);' 'run("cargo", [...args]);' 'run("cargo", /* c */ ["build", "-p", "demo"]);' \
+        'run("cargo", ["build", "-p", "demo", x[0], ";", "-p", "other"]);'; do
         put development/live/x/index.mjs "$text"
         given "an argument list that can't be read whole: $text"
         capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
