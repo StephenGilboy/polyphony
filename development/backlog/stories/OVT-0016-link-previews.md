@@ -21,7 +21,7 @@ paths:
   - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [OVT-0010]
-decisions: [D-80, D-86, D-88, D-104, D-382, D-383, D-384, D-402, D-425]
+decisions: [D-80, D-86, D-88, D-104, D-382, D-383, D-384, D-402, D-425, D-453]
 blocked_by_oq: []
 acceptance:
   - "Given any public page answered 200, when it is read, then its head has a title, one canonical address on the configured origin without a query string, and Open Graph's title, type, address and site name"
@@ -39,7 +39,7 @@ security:
   - "Given a request with another Host, a forwarding header or a query string, then no address in the head, the Link header or the structured data comes from it"
   - "Given a Panel the Viewer can't see, then the head is byte-identical to that of the page written without it"
   - "Given a draft, an unpublished Post or Page, or an older version, then no tag and no picture shows its title or words, except from a Copy within D-402's bounds, and its picture's address answers exactly as one that never existed"
-  - "Given a page that is 404 because its switch is off or Fugue isn't offered, then its picture is the same 404 and nothing is read; and no picture with a title may be reused by a browser or cache without asking again"
+  - "Given a page that is 404 because its switch is off or Fugue isn't offered, then its picture is the same 404 and nothing is drawn or taken from the picture cache, and with a switch off nothing is read; and no picture with a title may be reused by a browser or cache without asking again"
   - "Given Lockdown on or unknown, or Fugue Disabled, then no picture with a title is served, kept ones included"
   - "Given many requests for pictures of slugs that don't exist, then nothing is drawn or stored, and each costs at most the read a page costs"
 tasks:
