@@ -141,6 +141,8 @@ fn security_a_look_alike_of_a_known_site_is_close_to_it() {
         ("example-login.org", "example.com.au"),
         ("go-login.dev", "pkg.go.dev"),
         ("w3-login.org", "drafts.w3.org"),
+        // `gov` is part of the ending only under a country's.
+        ("gov-login.org", "data.gov.info"),
         // Digits read as letters, also inside a longer word.
         ("g1thub.com", "github.com"),
         ("myg1thub.com", "github.com"),
@@ -273,7 +275,7 @@ fn the_mark_asks_for_no_box_since_there_is_none_yet() {
 #[test]
 fn a_known_site_that_would_read_as_a_link_is_not_named_and_takes_no_place() {
     let text = framed(
-        &json!([{"link": "https://docs.example.org"}]),
+        &json!([{"link": "https://www-example-docs.org"}]),
         &[
             "www.www.example.org",
             "example.org",
