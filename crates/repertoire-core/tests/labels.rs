@@ -367,7 +367,14 @@ fn a_close_label_that_reads_as_a_link_is_left_out_of_the_form() {
         description.starts_with("Close to: Harbor map two. "),
         "{description}"
     );
-    let framed = framed_proposal(&ours(), &stored("Harbor map", "public"), &[], &[], &known);
+    let framed = framed_proposal(
+        &ours(),
+        &stored("Harbor map", "public"),
+        &[],
+        &[],
+        &known,
+        &[],
+    );
     assert!(framed.contains("(close to: Harbor map two)"));
 }
 
@@ -383,8 +390,10 @@ fn the_labels_change_nothing_that_is_confirmed() {
 fn the_framed_proposal_says_a_label_is_new_and_nothing_for_a_known_one() {
     let p = stored("Harbor map", "public");
     let known = labels(&["Harbor map"]);
-    assert!(framed_proposal(&ours(), &p, &[], &[], &[]).contains("\nNew Source, on no published"));
-    assert!(!framed_proposal(&ours(), &p, &[], &[], &known).contains("New Source"));
+    assert!(
+        framed_proposal(&ours(), &p, &[], &[], &[], &[]).contains("\nNew Source, on no published")
+    );
+    assert!(!framed_proposal(&ours(), &p, &[], &[], &known, &[]).contains("New Source"));
 }
 
 // ----------------------------------------------------------- the widening

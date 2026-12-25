@@ -11,7 +11,7 @@ mod owner_curation {
 
     /// Nothing in use, as an `InUseWire`.
     #[allow(dead_code)]
-    const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+    const IN_USE: &str = r#"{"themes":[],"labels":[],"sites":[]}"#;
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]
@@ -433,7 +433,7 @@ mod owner_curation {
             [r(5), ["merge-gates"], "Example project"],
         ])
         .to_string();
-        let used = json!({"themes": ["gate", "hosting"], "labels": []}).to_string();
+        let used = json!({"themes": ["gate", "hosting"], "labels": [], "sites": []}).to_string();
         let out = value(&proposal_summary(
             CONFIG, &s, "[]", "[]", &used, &beside, "local",
         ));
@@ -450,7 +450,7 @@ mod owner_curation {
         for words in ["flaky", "gates", "costs"] {
             assert!(!out.to_string().contains(words), "{words}");
         }
-        let known = json!({"themes": ["flaky-gates"], "labels": []}).to_string();
+        let known = json!({"themes": ["flaky-gates"], "labels": [], "sites": []}).to_string();
         let out = value(&proposal_summary(
             CONFIG, &s, "[]", "[]", &known, "[]", "local",
         ));
@@ -464,7 +464,7 @@ mod owner_curation {
         let l = lesson(Audience::Owner, false);
         let list = json!([s]).to_string();
         let invalid = |argument: &str, i: u64| json!({"type": "StoredInvalid", "detail": {"argument": argument, "index": i}});
-        let bad = r#"{"themes":["ok", "Not a slug"],"labels":[]}"#;
+        let bad = r#"{"themes":["ok", "Not a slug"],"labels":[],"sites":[]}"#;
         for (argument, out) in [
             (
                 "used",

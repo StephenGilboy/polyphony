@@ -10,7 +10,7 @@ mod support {
 
     /// Nothing in use, as an `InUseWire`.
     #[allow(dead_code)]
-    pub const IN_USE: &str = r#"{"themes":[],"labels":[]}"#;
+    pub const IN_USE: &str = r#"{"themes":[],"labels":[],"sites":[]}"#;
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]

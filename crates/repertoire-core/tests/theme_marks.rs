@@ -194,11 +194,11 @@ fn given_a_theme_known_since_the_form_was_made_then_the_stored_bytes_and_their_h
 #[test]
 fn given_a_new_theme_then_the_framed_proposal_marks_it_too() {
     let s = stored(&["flaky-tests"], "public", 1);
-    let text = framed_proposal(&ours(), &s, &[], &[], &[]);
+    let text = framed_proposal(&ours(), &s, &[], &[], &[], &[]);
     assert!(text.contains(&format!(
         "\nThemes: flaky-tests\nNew Theme: flaky-tests (close to: testing). Publishing this Lesson adds it to the list.{LIMIT}\nSource: "
     )), "{text}");
-    let known = framed_proposal(&ours(), &s, &[], &themes(&["flaky-tests"]), &[]);
+    let known = framed_proposal(&ours(), &s, &[], &themes(&["flaky-tests"]), &[], &[]);
     assert!(!known.contains("New Theme"));
 }
 
