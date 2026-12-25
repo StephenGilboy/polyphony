@@ -29,9 +29,9 @@ function message(code: ChatCode, connect: string): string {
     case "too_long":
       return "That question is too long. Shorten it and try again.";
     case "model":
-      return `That model can't be used here. Pick another, or connect your own agent${connect}.`;
+      return `That model can't be used here. Reload the page to see which can, or connect your own agent${connect}.`;
     case "cap":
-      return `Today's chat budget for this model is used up. Try another model or come back tomorrow, or connect your own agent${connect}.`;
+      return `Today's chat budget for this model is used up. Come back tomorrow, or connect your own agent${connect}.`;
     case "closed":
       return `The chat is paused right now. Connect your own agent${connect}, or try again later.`;
     case "unavailable":

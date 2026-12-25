@@ -1,0 +1,7 @@
+---
+id: FU-1037
+picked_up_by: "Its own fix PR, after a live run of the chat's evals on the candidates"
+status: open
+---
+
+FU-832 (2026-12-25): the public chat offers one model, Qwen 3.8 27B, and the Owner wants one other as its backup (D-454). Candidates from Cloudflare's catalogue, read 2026-12-25: Gemma 4 26B (`@cf/google/gemma-4-26b-a4b-it`) and DeepSeek V4.1 Flash (`@cf/deepseek-ai/deepseek-v4.1-flash-1214`). Before one can be called: confirm that its tokenizer keeps the cap's input bound and that `max_completion_tokens` bounds its output with thinking off, as `models.ts` records for each model, and run the chat's evals on it live, which needs the Owner's yes. The deployed CHAT needs a cap for the new model before the change that lists it merges. Done when a backup is listed and answers staging's Tool question, or when the Owner decides the chat stays with one model.

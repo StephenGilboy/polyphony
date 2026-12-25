@@ -1,4 +1,4 @@
-// The chat's model list (D-85, OVT-0005 PR 2). Pure, reviewed like code.
+// The chat's model list (D-85, D-454, OVT-0005 PR 2). Pure, reviewed like code.
 // Callable entries are Workers AI models with Tool calling; the others are
 // shown disabled and can never be chosen, so no call ever goes to another
 // provider. A visitor chooses by the model's id; anything not callable here
@@ -39,14 +39,6 @@ const OUTPUT = "Workers AI model page: max_completion_tokens is 'an upper bound 
 export const CHAT_MODELS: readonly ChatModel[] = [
   {
     callable: true,
-    id: "@cf/zai-org/glm-4.7-flash",
-    code: "glm-flash",
-    label: "GLM 4.7 Flash (fast)",
-    options: NO_THINKING,
-    confirmed: { tokenizer: "zai-org/GLM-4.7-Flash tokenizer.json: BPE, ByteLevel, no normalizer; chat_template.jinja reads enable_thinking", output: OUTPUT },
-  },
-  {
-    callable: true,
     id: "@cf/qwen/qwen3.8-27b",
     code: "qwen-27b",
     label: "Qwen 3.8 27B",
@@ -62,9 +54,18 @@ export const CHAT_MODELS: readonly ChatModel[] = [
  * Models taken off the list for now: not shown, never called. Each was
  * callable, so the deployed CHAT may still carry its cap; Overture accepts
  * and ignores that cap, so parking or unparking a model needs no config
- * change. Nemotron 3 Super ended every staging turn "failed" (FU-829).
+ * change. Nemotron 3 Super ended every staging turn "failed" (FU-829). GLM
+ * 4.7 Flash was the first default; the Owner chose Qwen instead (FU-832).
  */
 export const PARKED_MODELS: readonly CallableModel[] = [
+  {
+    callable: true,
+    id: "@cf/zai-org/glm-4.7-flash",
+    code: "glm-flash",
+    label: "GLM 4.7 Flash",
+    options: NO_THINKING,
+    confirmed: { tokenizer: "zai-org/GLM-4.7-Flash tokenizer.json: BPE, ByteLevel, no normalizer; chat_template.jinja reads enable_thinking", output: OUTPUT },
+  },
   {
     callable: true,
     id: "@cf/nvidia/nemotron-3-120b-a12b",
@@ -81,8 +82,8 @@ export const PARKED_MODELS: readonly CallableModel[] = [
 /** The parked models' code words: a cap for one is allowed in CHAT and ignored. */
 export const PARKED_CODES: readonly string[] = PARKED_MODELS.map((m) => m.code);
 
-/** The default choice: the fast model. */
-export const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
+/** The default choice: the model that did best in our own checks (D-454). */
+export const DEFAULT_MODEL = "@cf/qwen/qwen3.8-27b";
 
 /** The callable models' code words, each of which needs a cap in CHAT. */
 export const CALLABLE_CODES: readonly string[] = CHAT_MODELS.filter((m) => m.callable).map((m) => m.code);
