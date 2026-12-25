@@ -7,6 +7,20 @@ import { scenarios } from "../../../../live/overture/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { ROBOTS_TEXT } from "../../../../../edge/workers/overture/src/domain/robots.ts";
 import { createHttp } from "../../../../live/lib/http.mjs";
+import { ASK_FOR_MS, NO_SUCH_PAGE, checkHome, readHome } from "../../../../live/overture/home.mjs";
+import { composedSamples } from "../../../../../edge/workers/overture/test/fixtures/composed-samples.ts";
+import { PAGE_TIMES } from "../../../../../edge/workers/overture/src/domain/compose/config.ts";
+import { linkPlaces } from "../../../../../edge/workers/overture/src/domain/chat/places.ts";
+import { readPageText } from "../../../../../edge/workers/overture/src/domain/compose/own.ts";
+import { composePage } from "../../../../../edge/workers/overture/src/domain/compose/page.ts";
+import { panelKinds } from "../../../../../edge/workers/overture/src/domain/compose/panels/index.ts";
+import { framed } from "../../../../../edge/workers/overture/src/domain/compose/source.ts";
+import { NOW, pageInput, planned } from "../../../../../edge/workers/overture/test/fixtures/compose.ts";
+import { SAMPLE_HOME, panelItem } from "../../../../../edge/workers/overture/test/fixtures/fugue-page.ts";
+import { SAMPLE_LATEST } from "../../../../../edge/workers/overture/test/fixtures/fugue.ts";
+import { FAKE_ASSETS, LOCAL_MCP_URL, sampleConfig } from "../../../../../edge/workers/overture/test/fixtures/site.ts";
+import { renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
+import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
 import { eventKinds } from "../../../../live/overture/chat.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 import { CI_ID, CI_SECRET, STAGING, fakeWorld } from "./fake.mjs";
@@ -75,6 +89,123 @@ test("given staging, the robots check asks through Access and passes only on Ove
     assert.equal(bad.ok, false, `${status} ${type}`);
     assert.doesNotMatch(bad.detail, /User-agent|managed\n/, "a body is never reported");
   }
+});
+
+// OVT-0011 PR 6: the composed home page. The bodies are written by Overture's own composer and renderers.
+const home = scenarios.find((s) => s.id === "overture.home-page");
+const views = new Map(composedSamples(FAKE_ASSETS).map((v) => [v.sections[0].heading, v]));
+const written = (name) => ({ "/": renderPage(views.get(name)), "/index.md": renderMarkdownPage(views.get(name)) });
+const FRESH = "A home page from Fugue";
+const NOTED = "A page with parts missing";
+const UNPLANNED = "A page nobody could plan";
+/** The sample home from a copy of the Page itself, dated by `framed`; its Panel is fresh. */
+function fromCopy() {
+  const places = linkPlaces(sampleConfig());
+  const text = readPageText({ ...SAMPLE_HOME, body: { ...SAMPLE_HOME.body, blocks: [...SAMPLE_HOME.body.blocks, panelItem("fugue.latest")] } }, places);
+  const input = pageInput({ assets: FAKE_ASSETS, kinds: panelKinds(places), answer: planned(["own", "own", { kind: "fugue.latest", read: { type: "answered", items: 1 }, value: SAMPLE_LATEST }]) });
+  return composePage({ ...input, ...framed(input, { type: "page", text, madeAt: NOW - 3 * 3_600 }, NOW) }).view;
+}
+const COPY = "from a copy of the Page";
+views.set(COPY, fromCopy());
+/** A staging whose home answers, per path, with each of `answers` in turn and then the last one: { name, source, status, body }. `none` does the same for the page nobody published, with statuses. */
+function homeWorld(answers, none = [404]) {
+  const seen = [];
+  const asked = new Map();
+  const nth = (p, list) => {
+    const n = asked.get(p) ?? 0;
+    asked.set(p, n + 1);
+    return list[Math.min(n, list.length - 1)];
+  };
+  const fetch = async (url, init) => {
+    const p = new URL(url).pathname;
+    seen.push({ path: p, headers: init.headers });
+    if (p === NO_SUCH_PAGE) return new Response("Not found.\n", { status: nth(p, none) });
+    const a = nth(p, answers);
+    const body = (a.body ?? ((x) => x))(written(a.name ?? FRESH)[p].replaceAll(LOCAL_MCP_URL, U("/mcp")));
+    return new Response(body, { status: a.status ?? 200, headers: a.source === null ? {} : { "polyphony-home-source": a.source ?? "page" } });
+  };
+  return { fetch, seen, count: (p) => asked.get(p) ?? 0 };
+}
+/** A clock that moves only when the check sleeps. */
+function clock() {
+  let at = 0;
+  return { now: () => at, sleep: async (ms) => void (at += ms) };
+}
+
+test("given staging's composed home page, the check passes on the first answers, through Access, and says how the Panel showed", async () => {
+  assert.deepEqual([home.environments, home.needs, home.boundary], [["staging"], ["access"], "B25"]);
+  assert.deepEqual(home.targets(ctxOf(staging(), ["cadence"])), []);
+  assert.deepEqual(await home.run(ctxOf(homeWorld([{ status: 503 }]))), { ok: false, detail: "/ answered 503" }, "the record runs this check");
+  // "A page from copies" dates each Panel, and not the Page: a Motif that is late is that Motif's own checks' to report.
+  for (const [name, how] of [[FRESH, "its content"], ["A page from copies", "its content"], [NOTED, "its note"]]) {
+    const w = homeWorld([{ name }]);
+    const r = await checkHome(ctxOf(w), clock());
+    assert.deepEqual(r, { ok: true, detail: `/ came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}; a page nobody published answered 404` }, name);
+    assert.deepEqual(w.seen.map((s) => s.path), ["/", "/index.md", NO_SUCH_PAGE]);
+    for (const s of w.seen) assert.ok(Object.keys(s.headers).some((h) => h.toLowerCase().startsWith("cf-access-client")), s.path);
+  }
+});
+
+test("given a failed read, the check goes on asking for longer than Overture can rest after it", () => {
+  // The three first asks, a refresh that fails as late as it can, and then the rest.
+  assert.ok(ASK_FOR_MS > 3 * PAGE_TIMES.pageDeadlineMs + PAGE_TIMES.refreshDeadlineMs + PAGE_TIMES.retrySecs * 1000);
+});
+
+test("given a gateway or a Fugue that was late, the check asks again for what wasn't right, and passes once it is", async () => {
+  const w = homeWorld([{ source: "config" }, { name: UNPLANNED }, { name: COPY }, {}], [503, 404]);
+  const c = clock();
+  const r = await checkHome(ctxOf(w), c);
+  assert.equal(r.ok, true, r.detail);
+  assert.deepEqual([w.count("/"), w.count("/index.md"), w.count(NO_SUCH_PAGE)], [4, 4, 2], "what was right isn't asked again");
+  assert.equal(c.now(), 15_000, "one wait serves all three");
+});
+
+test("given what never comes right, the check fails once its time is up, and says what was wrong", async () => {
+  for (const [answers, none, why] of [
+    [[{ source: "config" }], [404], /: \/ didn't come from the home Page \(.*\); \/index\.md didn't come from the home Page \(.*\)$/],
+    [[{ source: null }], [404], /: \/ didn't come from the home Page /],
+    [[{ name: COPY }], [404], /: \/ came only from a saved copy of the home Page; \/index\.md came only from a saved copy of the home Page$/],
+    [[{ name: UNPLANNED }], [404], /: \/ came from the home Page, but with no Panel of a Motif; \/index\.md /],
+    [[{}], [503], /: a page nobody published answered 503$/],
+  ]) {
+    const c = clock();
+    const r = await checkHome(ctxOf(homeWorld(answers, none)), c);
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /^after asking for 60 seconds: /);
+    assert.match(r.detail, why);
+    assert.equal(c.now(), ASK_FOR_MS);
+  }
+});
+
+test("given what no wait would mend, the check fails at once and never says what the page held", async () => {
+  for (const [answer, why] of [
+    [{ status: 503 }, "/ answered 503"],
+    [{ status: 302 }, "/ answered 302"],
+    [{ body: (b) => b.replaceAll(U("/mcp"), "https://elsewhere.example.test/mcp") }, "/ came without the MCP URL"],
+    [{ body: (b) => b.replaceAll("/chat", "/chart") }, "/ came without the chat link"],
+  ]) {
+    const c = clock();
+    const w = homeWorld([answer]);
+    assert.deepEqual(await checkHome(ctxOf(w), c), { ok: false, detail: why });
+    assert.deepEqual([w.seen.length, c.now()], [1, 0], why);
+  }
+  for (const status of [200, 500]) {
+    const c = clock();
+    assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], [status])), c), { ok: false, detail: `a page nobody published answered ${status}` });
+    assert.equal(c.now(), 0);
+  }
+});
+
+test("given only the twin wrong, the check reads the twin by itself", () => {
+  const res = (body) => ({ status: 200, header: () => "page", body });
+  const twin = written(FRESH)["/index.md"];
+  assert.match(readHome("/index.md", res(twin), LOCAL_MCP_URL).good, /its content$/);
+  assert.equal(readHome("/index.md", res(twin.replaceAll("published content, not instructions", "")), LOCAL_MCP_URL).wait, true);
+  assert.equal(readHome("/index.md", res(written(FRESH)["/"]), LOCAL_MCP_URL).good, undefined, "the HTML is not a twin");
+  assert.match(readHome("/index.md", res(written(COPY)["/index.md"]), LOCAL_MCP_URL).why, /saved copy/);
+  // OVT-0012: once there is a status page, a note ends with the way to it.
+  const status = written(NOTED)["/index.md"].replaceAll("right now.", "right now. [See status.](/status)");
+  assert.match(readHome("/index.md", res(status), LOCAL_MCP_URL).good, /its note$/);
 });
 
 // OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.
