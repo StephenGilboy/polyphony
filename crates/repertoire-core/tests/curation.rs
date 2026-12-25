@@ -12,9 +12,8 @@ use repertoire_core::{
     FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal, ProposalRef,
     Record, RepertoireConfig, Rule, StoredProposal, ThemesInUse, WIDEN_FRAMING, WithdrawalReason,
     approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
-    index_row,
-    link_free, publish, read_record, read_stored_proposal, rewiden, split_closest, widen_form,
-    withdraw,
+    index_row, link_free, publish, read_record, read_stored_proposal, rewiden, split_closest,
+    widen_form, withdraw,
 };
 use serde_json::{Value, json};
 

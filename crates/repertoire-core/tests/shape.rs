@@ -361,7 +361,17 @@ mod config {
         assert!(without.is_ok(), "{without:?}");
         for key in OLD_NUMBERS {
             assert!(!CONFIG.contains(key), "{key}");
-            for value in ["180", "0", "-1", "1.5", "1e9", r#""many""#, "null", "[]", "{}"] {
+            for value in [
+                "180",
+                "0",
+                "-1",
+                "1.5",
+                "1e9",
+                r#""many""#,
+                "null",
+                "[]",
+                "{}",
+            ] {
                 let old = check_config(with(key, value).as_bytes());
                 assert_eq!(old, without, "{key}: {value}");
             }
@@ -370,11 +380,7 @@ mod config {
 
     #[test]
     fn given_an_old_number_twice_or_a_misspelled_one_then_the_config_is_still_refused() {
-        let twice = CONFIG.replacen(
-            '{',
-            r#"{"max_import_batch": 1, "max_import_batch": 2,"#,
-            1,
-        );
+        let twice = CONFIG.replacen('{', r#"{"max_import_batch": 1, "max_import_batch": 2,"#, 1);
         assert_eq!(
             rules(&twice),
             vec![("$.max_import_batch".into(), Rule::DuplicateKey)]

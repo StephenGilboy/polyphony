@@ -4,10 +4,6 @@
   "description": "The Library config. Only [`check_config`] makes one. Its `Debug` leaves\nout the private terms, so a log line never holds them.",
   "type": "object",
   "properties": {
-    "approval_expiry_minutes": {
-      "type": "integer",
-      "format": "int64"
-    },
     "content_licence": {
       "$ref": "#/$defs/Line200"
     },
@@ -16,14 +12,6 @@
       "items": {
         "$ref": "#/$defs/Host"
       }
-    },
-    "max_import_batch": {
-      "type": "integer",
-      "format": "int64"
-    },
-    "max_open_proposals": {
-      "type": "integer",
-      "format": "int64"
     },
     "private_terms": {
       "type": "array",
@@ -36,10 +24,6 @@
       "items": {
         "$ref": "#/$defs/Theme"
       }
-    },
-    "shelf_expiry_days": {
-      "type": "integer",
-      "format": "int64"
     },
     "source_labels": {
       "type": "array",
@@ -63,11 +47,7 @@
     "source_labels",
     "evidence_hosts",
     "private_terms",
-    "content_licence",
-    "shelf_expiry_days",
-    "max_open_proposals",
-    "max_import_batch",
-    "approval_expiry_minutes"
+    "content_licence"
   ],
   "$defs": {
     "Host": {

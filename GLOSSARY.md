@@ -362,7 +362,7 @@ Fugue's words (D-110 to D-119).
 | **Invite** | `Invite` | A single-use, expiring code the Owner makes for a Group; redeeming it with `repertoire.join` adds the caller's SubjectId. Only its hash is stored. |
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |
 | **Shelf** | `ShelfName` | A named private place for one project's Sketches. Every Shelf is the Owner's. |
-| **Sketch** | `Sketch`, `SketchRef` (`S-` and ten base32 characters) | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |
+| **Sketch** | `Sketch`, `SketchRef` (`S-` and ten base32 characters) | One private working note on a Shelf, up to 4 KiB; expires when unread for more than 180 days. (Not Fugue's Note, which is published.) |
 
 ## Recovery
 
