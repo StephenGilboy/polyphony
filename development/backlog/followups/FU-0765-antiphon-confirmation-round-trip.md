@@ -11,3 +11,5 @@ Antiphon's confirmation round trip (D-92; ANT-0003's plan, drift 1). Once FU-090
 - acceptance: "The elicitation form gives every Field a title from its label and, where its kind needs one, a description saying the format; choices are titled enums (oneOf with const and title); a refused answer names the Field by its label and says what is accepted (D-123, FU-190)"
 - security: "Given an elicitation response without the requestState the Worker issued, with a tampered or expired one, one issued to another Subject, or one already used, when received, then it is refused and nothing is stored, so a replay never stores twice"
 - security: "Given an accepted form whose content was edited into something invalid (refused characters, over a limit, unknown field), when received, then it is refused like a direct send"
+
+`development/threat-proofs.toml` has B13's "a request form is used once" as `unproven` under this follow-up. `antiphon-core`'s own test is told that the form was used, so it can't show that the Worker remembers it. Name the test that sends the same form twice through the Worker.

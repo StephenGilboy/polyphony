@@ -99,6 +99,7 @@ job_env() {
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_PAGE_LIMIT="$CADENCE_PAGE_LIMIT"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_HEALTH_POLICY="$CADENCE_HEALTH_POLICY"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
@@ -430,6 +431,7 @@ FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":25920
 FERMATA_SIGN_IN_LIMITS='{"per_email":{"count":4,"window_seconds":1200},"per_network":{"limit":37,"period":60}}'
 # Cadence's per-Grant limit as the staging environment's variable holds it, made-up numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
+CADENCE_PAGE_LIMIT='{"limit":47,"period":60}'
 CADENCE_HEALTH_POLICY='{"open_after_failures":3,"close_after_successes":2,"probe_timeout_ms":4321,"slow_probe_ms":1234,"isolate_open_after":3,"isolate_cool_down_secs":30,"snapshot_fresh_secs":10,"snapshot_max_age_secs":60}'
 FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
@@ -479,6 +481,8 @@ production_routes() {
     # FU-909: robots.txt, the exact text the live check compares.
     out+=",{\"url\":\"^$h/robots\\\\.txt(\\\\?.*)?$\",\"raw\":true,\"body\":$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { ROBOTS } = await import(pathToFileURL(process.argv[1])); process.stdout.write(JSON.stringify(ROBOTS))' "$ROOT/development/live/overture/robots.mjs"),\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    # OVT-0011: /pages alone names no Page, so Overture's own 404.
+    out+=",{\"url\":\"^$h/pages\",\"status\":404,\"raw\":true,\"body\":\"Not found.\\n\",\"headers\":{\"content-type\":\"text/plain\",\"x-content-type-options\":\"nosniff\"}}"
     # OVT-0007 PR 4: production's chat, released: the page with a real (non-test) sitekey and the chat CSP; no session, no turn; the dummy token refused.
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/turn$\",\"status\":401,\"body\":{\"error\":\"session\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/session$\",\"status\":403,\"body\":{\"error\":\"human\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
@@ -983,8 +987,8 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     [[ -s "$envlog" ]] || fail "the hook didn't run"
     if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
     if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -e "$OUTSIDE_KEY" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
-    # The seven private settings (D-428), by name: the one list is the guard's.
-    [[ "$(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.filter((n) => process.env[n]).length))' "$ROOT/development/scripts/environments/lib/guard.mjs")" == 7 ]] || fail "the job holds no private setting to keep from the hook"
+    # Every private setting (D-428), by name: the one list is the guard's.
+    [[ "$(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.length > 0 && PRIVATE_CONFIG.every((n) => process.env[n])))' "$ROOT/development/scripts/environments/lib/guard.mjs")" == true ]] || fail "the job doesn't hold every private setting to keep from the hook"
     if grep -E "^($(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.join("|")))' "$ROOT/development/scripts/environments/lib/guard.mjs"))=" "$envlog" >/dev/null; then fail "a private setting reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"

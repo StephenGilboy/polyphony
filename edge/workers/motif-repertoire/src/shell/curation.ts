@@ -226,7 +226,7 @@ async function audienceSetTool(ctx: ToolContext, id: string, audience: string, a
   const read = await ctx.store.record(id, audiences);
   if (read === undefined) return outcome(NO_LESSON, "not_found");
   // Only whether it narrows is read here; a widening form is made in approval.ts, with what public Lessons use.
-  const change = audienceChange(ctx.config, read, audience, { themes: [], labels: [] }, ctx.environment);
+  const change = audienceChange(ctx.config, read, audience, { themes: [], labels: [], sites: [] }, ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "narrows") return widenTool(ctx, id, audience, audiences, read);
   if (!change.value.changed) return audienceAnswer(id, audience, false);

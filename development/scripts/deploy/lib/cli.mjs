@@ -46,7 +46,7 @@ import { absentSettings, configFingerprint, fingerprintParts, fingerprintProblem
 import { ADD_KEY } from "../../backup/lib/outside-key.mjs";
 import { RECIPIENTS, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
-import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, PRIVATE_CONFIG, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, PAGE_LIMIT_VAR, PRIVATE_CONFIG, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -205,6 +205,7 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
       lifetimes: vars[LIFETIMES_VAR],
       signInLimits: vars[SIGN_IN_LIMITS_VAR],
       grantLimit: vars[GRANT_LIMIT_VAR],
+      pageLimit: vars[PAGE_LIMIT_VAR],
       healthPolicy: vars[HEALTH_POLICY_VAR],
       oauthLimit: vars[OAUTH_LIMIT_VAR],
       tonicFrame: vars[TONIC_FRAME_VAR],

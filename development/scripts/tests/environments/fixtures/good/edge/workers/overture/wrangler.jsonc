@@ -45,6 +45,7 @@
       "routes": [
         { "pattern": "{{host}}/connect/assets*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/pages*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },

@@ -3,13 +3,13 @@
 // Counterpoint's own planPage and panelOutcome.
 import { type MotifHealth, type PageBlock, type ReadResult, type Registry, planPage } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
-import type { PagesConfig } from "../../src/domain/compose/config.ts";
+import { PAGE_TIMES, type PagesConfig } from "../../src/domain/compose/config.ts";
 import { panelKinds } from "../../src/domain/compose/panels/index.ts";
 import { outcomesUnder, sourceKey } from "../../src/shell/pages/outcomes.ts";
 import { servePage } from "../../src/shell/pages/serve.ts";
 import type { PageLine } from "../../src/shell/pages/visit.ts";
 import { LIVE_CHAT_DEPS, handle } from "../../src/shell/handler.ts";
-import { type CADENCE_FAULTS, pagesVar } from "../fixtures/cadence.ts";
+import type { CADENCE_FAULTS } from "../fixtures/cadence.ts";
 import { own, pageInput } from "../fixtures/compose.ts";
 import { SAMPLE_LATEST } from "../fixtures/fugue.ts";
 import { SAMPLE_HOME } from "../fixtures/fugue-page.ts";
@@ -23,7 +23,7 @@ type Chat = { readonly readSource?: (...args: unknown[]) => unknown; readonly re
 let deploys = 0;
 
 /** A deploy with PAGES on and no Copies of its own yet; `chat` replaces its binding to Cadence. */
-const deploy = (chat?: unknown, times: Readonly<Record<string, number>> = {}) => envWith({ PAGES: pagesVar(times), POLYPHONY_ENVIRONMENT: "local", MCP_URL: `https://d${++deploys}.example.com/mcp`, ...(chat === undefined ? {} : { PUBLIC_CHAT: chat }) });
+const deploy = (chat?: unknown) => envWith({ PAGES: "on", POLYPHONY_ENVIRONMENT: "local", MCP_URL: `https://d${++deploys}.example.com/mcp`, ...(chat === undefined ? {} : { PUBLIC_CHAT: chat }) });
 
 async function ask(path: string, env: Record<string, unknown>, init: RequestInit = {}) {
   const { result, lines } = await captured(async () => {
@@ -143,10 +143,10 @@ describe("given what Cadence is asked (OVT-0011)", () => {
       ["page", JSON.stringify({ place: "home", blocks: [{ type: "own" }, { type: "panel", kind: "site.numbers", args: {} }, { type: "own" }] }), expect.any(Number), [], id],
     ]);
     const [forSource, forPanels] = [seen[0]?.[3] as number, seen[1]?.[2] as number];
-    expect(forSource).toBeLessThanOrEqual(700);
+    expect(forSource).toBeLessThanOrEqual(PAGE_TIMES.sourceDeadlineMs);
     expect(forSource).toBeGreaterThan(300);
-    expect(forPanels).toBeGreaterThan(750);
-    expect(forPanels).toBeLessThanOrEqual(1_500);
+    expect(forPanels).toBeGreaterThan(PAGE_TIMES.sourceDeadlineMs);
+    expect(forPanels).toBeLessThanOrEqual(PAGE_TIMES.readDeadlineMs);
   });
 
   it("then a path Page is asked for by its slug", async () => {
@@ -180,7 +180,7 @@ describe("security: given no usable word on the home Page (D-395)", () => {
     expect(p.logged).not.toContain("Ignore");
 
     const path = await ask("/pages/a.md", env);
-    expect([path.status, path.cache, new Headers(path.headers).get("retry-after")]).toEqual([503, "no-store", "45"]);
+    expect([path.status, path.cache, new Headers(path.headers).get("retry-after")]).toEqual([503, "no-store", String(PAGE_TIMES.retrySecs)]);
     expect(path.body).toContain(LINE);
     expect(path.body).toContain("/mcp");
     expect(path.lines).toEqual([expect.objectContaining({ outcome: "page_unavailable", status: 503, reason })]);
@@ -188,9 +188,9 @@ describe("security: given no usable word on the home Page (D-395)", () => {
 
   it("then a Cadence that never answers is waited for until the reads end, no longer", async () => {
     const from = Date.now();
-    const p = await ask("/index.md", deploy(bound("CADENCE_SILENT"), { page_deadline_ms: 500, read_deadline_ms: 400, source_deadline_ms: 200 }));
-    expect(Date.now() - from).toBeGreaterThanOrEqual(390);
-    expect(Date.now() - from).toBeLessThan(2_500);
+    const p = await ask("/index.md", deploy(bound("CADENCE_SILENT")));
+    expect(Date.now() - from).toBeGreaterThanOrEqual(PAGE_TIMES.readDeadlineMs - 10);
+    expect(Date.now() - from).toBeLessThan(PAGE_TIMES.readDeadlineMs + 2_000);
     expect(p.body).toContain(LINE);
     expect(p.lines[0]).toMatchObject({ outcome: "page_degraded", reason: "no_answer" });
   });

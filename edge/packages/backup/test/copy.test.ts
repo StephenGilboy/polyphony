@@ -103,10 +103,14 @@ describe("Security: given a store that fails with its own words", () => {
 
 describe("Security: given someone who can read the bucket", () => {
   it("then every part is age ciphertext, and nothing they see holds a value, a stored key or a secret", async () => {
-    const { files } = await tiny();
+    const { keys, files } = await tiny();
+    // A part's random base64 can spell "age1", so a public key is that and a run of its letters and digits.
+    const publicKey = /age1[0-9a-z]{16}/;
+    for (const r of keys.request.recipients) expect(r.recipient).toMatch(publicKey);
     for (const [path, bytes] of files) {
       if (path.endsWith(".age")) expect(text(bytes)).toMatch(/^age-encryption\.org\/v1\n/);
-      for (const secret of ["private note", "note:1", "a-generated-key", "TINY_KEY", "age1", "AGE-SECRET"]) expect(text(bytes)).not.toContain(secret);
+      for (const secret of ["private note", "note:1", "a-generated-key", "TINY_KEY", "AGE-SECRET"]) expect(text(bytes)).not.toContain(secret);
+      expect(text(bytes)).not.toMatch(publicKey);
     }
   });
 });

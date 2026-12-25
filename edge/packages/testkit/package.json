@@ -12,7 +12,11 @@
     "./fermata/client": "./src/fermata/client.ts",
     "./evals/cases": "./src/evals/cases.ts",
     "./evals/score": "./src/evals/score.ts",
-    "./evals/report": "./src/evals/report.ts"
+    "./evals/report": "./src/evals/report.ts",
+    "./evals/budget": "./src/evals/budget.ts",
+    "./evals/ask": "./src/evals/ask.ts",
+    "./evals/judge": "./src/evals/judge.ts",
+    "./evals/attacker": "./src/evals/attacker.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

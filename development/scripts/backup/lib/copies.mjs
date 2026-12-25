@@ -10,13 +10,11 @@
 // loads may need a build: the workflow installs packages and no more.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-
-const EDGE = new URL("../../../../edge/", import.meta.url);
-const { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } = await import(new URL("packages/backup/src/index.ts", EDGE).href);
-const { SOURCES } = await import(new URL("workers/backup/src/shell/night.ts", EDGE).href);
+import { chooseCopy, describeCopies, indexPath, missingPart, partPath, parseVerifiers, setTime, sha256, shrunkStores, verifyIndex, BackupError } from "../../../../edge/packages/backup/src/index.ts";
+import { SOURCES } from "../../../../edge/workers/backup/src/shell/night.ts";
 
 /** Each component the nightly run copies, as its own Worker declares it. */
-export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) => describeCopies((await import(new URL(`workers/${c}/src/shell/backup.ts`, EDGE).href)).backup)));
+export const COMPONENTS = await Promise.all(Object.keys(SOURCES).map(async (c) => describeCopies((await import(`../../../../edge/workers/${c}/src/shell/backup.ts`)).backup)));
 
 /** One night can fail and clear by itself (development/runbooks/restore.md); two in a row can't be ignored. */
 export const STALE_SECONDS = 2 * 24 * 60 * 60;
