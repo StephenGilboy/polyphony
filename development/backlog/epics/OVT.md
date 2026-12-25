@@ -33,6 +33,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0014 | The chat's attack and fair-question evals, scored by the worst of several tries (FU-839) | Site | top | OVT-0005, OVT-0006 |
 | OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0013, CAD-0014 |
 | OVT-0015 | Your Lessons: the page where the Owner reads and publishes Lessons | Site | top | FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010 |
+| OVT-0016 | Every public page says what it is to search engines and link previews | Site | top | OVT-0010; FUG-0010 for PRs 3 and 4 |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 
