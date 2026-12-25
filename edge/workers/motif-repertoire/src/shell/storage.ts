@@ -74,7 +74,12 @@ const SAME_OPEN_PROPOSAL = "state = 'open' AND json_extract(stored, '$.proposal'
 
 /** One RepertoireStore per env object, never a module-level variable. */
 export class RepertoireStore {
-  constructor(private readonly db: D1Database) {}
+  private readonly db: D1Database;
+
+  // Written out, not as a parameter property: Node runs this file as it is (evals/, REP-0006) and strips types only.
+  constructor(db: D1Database) {
+    this.db = db;
+  }
 
   /**
    * The stored Record of Lesson `id`, exactly as stored, when its Audience

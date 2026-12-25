@@ -28,13 +28,13 @@ describe("security: the production bundle", () => {
     assertNoTestMaterial(bundle.text);
   });
 
-  it("has no input from the testkits, or any test or fixture path", () => {
+  it("has no input from the testkits, or any test, fixture or evals path", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
     expect(inputs.length).toBeGreaterThan(0);
     const banned = [join(edge, "packages", "testkit") + sep, join(edge, "packages", "a11y-testkit") + sep];
     for (const input of inputs) {
       for (const b of banned) expect(input.startsWith(b), input).toBe(false);
-      expect(/[\\/](test|tests|fixtures)[\\/]/.test(input.slice(edge.length)), input).toBe(false);
+      expect(/[\\/](test|tests|fixtures|evals)[\\/]/.test(input.slice(edge.length)), input).toBe(false);
     }
   });
 });
