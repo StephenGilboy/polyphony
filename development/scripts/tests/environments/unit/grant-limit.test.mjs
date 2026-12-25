@@ -19,7 +19,7 @@ const LIMIT = JSON.stringify({ limit: 41, period: 10 });
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const STORAGE = { d1: {}, kv: {} };
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, grantLimit: LIMIT, serverName: "fixture-server", healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }), ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, grantLimit: LIMIT, pageLimit: JSON.stringify({ limit: 47, period: 60 }), serverName: "fixture-server", healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }), ...over });
 
 function cadence() {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/cadence/wrangler.jsonc"), "utf8"));
@@ -80,12 +80,25 @@ test("given readCadenceGrantLimit, a well-formed value reads as { limit, period 
 });
 
 test("given the guard, it carries POLYPHONY_CADENCE_GRANT_LIMIT to the fill only when set", () => {
-  const env = { POLYPHONY_STAGING_HOST: "staging.polyphony.example", POLYPHONY_STAGING_ZONE: "polyphony.example", POLYPHONY_PRODUCTION_HOST: "polyphony.example", POLYPHONY_PRODUCTION_ZONE: "polyphony.example" };
+  const base = {
+    POLYPHONY_STAGING_HOST: "staging.example.net",
+    POLYPHONY_STAGING_ZONE: "example.net",
+    POLYPHONY_PRODUCTION_HOST: "example.net",
+    POLYPHONY_PRODUCTION_ZONE: "example.net",
+    POLYPHONY_OWNER_DISPLAY_NAME: "Fixture Owner",
+    POLYPHONY_SITE_NAME: "Fixture Site",
+    POLYPHONY_OWNER_EMAIL: "owner@example.net",
+    POLYPHONY_OWNER_SUBJECT_ID: OWNER,
+    POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.net",
+    POLYPHONY_LICENCE_HOLDER: "Fixture Owner",
+    POLYPHONY_CONTENT_LICENCE: "Fixture licence",
+    POLYPHONY_LICENCE_REQUEST_POINTER: "Fixture pointer",
+  };
   assert.equal(GRANT_LIMIT_VAR, "POLYPHONY_CADENCE_GRANT_LIMIT");
-  const argv = ["deploy", "--env", "staging"];
-  const dir = { workerDir: "/x/edge/workers/cadence" };
-  const with_ = planWranglerCall(argv, { ...env, [GRANT_LIMIT_VAR]: LIMIT }, dir);
-  const without = planWranglerCall(argv, { ...env, [GRANT_LIMIT_VAR]: "" }, dir);
-  if (with_.ok) assert.equal(with_.grantLimit, LIMIT);
-  if (without.ok) assert.equal(without.grantLimit, undefined);
+  const plan = (value) => planWranglerCall(["deploy", "--env", "production"], { ...base, [GRANT_LIMIT_VAR]: value }, { workerDir: join(REPO, "edge/workers/cadence") });
+  const [set, unset] = [plan(LIMIT), plan("")];
+  assert.ok(set.ok, set.reason);
+  assert.ok(unset.ok, unset.reason);
+  assert.equal(set.grantLimit, LIMIT);
+  assert.equal(unset.grantLimit, undefined);
 });

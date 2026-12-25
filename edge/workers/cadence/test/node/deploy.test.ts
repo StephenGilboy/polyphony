@@ -40,6 +40,8 @@ const DEPLOY_CONFIG = {
 };
 // Made-up per-Grant limit numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 const GRANT_LIMIT = { limit: 41, period: 10 };
+// And the pages' (FU-852).
+const PAGE_LIMIT = { limit: 47, period: 60 };
 // A made-up server name (CAD-0005, D-367; the real ones are deploy config).
 const SERVER_NAME = "fixture-server";
 // A made-up Health policy (CAD-0006 PR 3, D-391; the real ones are deploy config, D-06).
@@ -48,6 +50,7 @@ const processEnv = {
   ...DEPLOY_CONFIG,
   ...ACCESS,
   POLYPHONY_CADENCE_GRANT_LIMIT: JSON.stringify(GRANT_LIMIT),
+  POLYPHONY_CADENCE_PAGE_LIMIT: JSON.stringify(PAGE_LIMIT),
   POLYPHONY_MCP_SERVER_NAME: SERVER_NAME,
   POLYPHONY_CADENCE_HEALTH_POLICY: HEALTH_POLICY,
 };
@@ -65,7 +68,7 @@ function raw(): Record<string, unknown> {
 function dryRun(env: Env, extra: string[] = []) {
   const plan = planWranglerCall(["deploy", "--env", env, "--dry-run"], processEnv, { workerDir: worker });
   if (!plan.ok) throw new Error(plan.reason);
-  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit, serverName: plan.serverName, healthPolicy: plan.healthPolicy });
+  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit, pageLimit: plan.pageLimit, serverName: plan.serverName, healthPolicy: plan.healthPolicy });
   if (!generated.ok) throw new Error(generated.reason);
   writeFileSync(plan.configPath, JSON.stringify(generated.value), { flag: "wx", mode: 0o600 });
   try {
@@ -147,10 +150,13 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
     expect(JSON.stringify(r.config)).not.toContain("{{");
   });
 
-  it("fills GRANT_LIMIT's numbers from POLYPHONY_CADENCE_GRANT_LIMIT, on this environment's own namespace (CAD-0004, D-327)", () => {
+  it("fills each limit's numbers from its own variable, on this environment's own namespaces (CAD-0004, D-327; FU-852)", () => {
     const limits = r.config.env[env].ratelimits as { name: string; namespace_id: string; simple: unknown }[];
-    expect(limits).toEqual([{ name: "GRANT_LIMIT", namespace_id: env === "staging" ? "7032002" : "7032001", simple: GRANT_LIMIT }]);
-    expect(reportedBindings(r.out)).toContain("GRANT_LIMIT");
+    expect(limits).toEqual([
+      { name: "GRANT_LIMIT", namespace_id: env === "staging" ? "7032002" : "7032001", simple: GRANT_LIMIT },
+      { name: "PAGE_LIMIT", namespace_id: env === "staging" ? "7032005" : "7032004", simple: PAGE_LIMIT },
+    ]);
+    expect(reportedBindings(r.out)).toEqual(expect.arrayContaining(["GRANT_LIMIT", "PAGE_LIMIT"]));
   });
 });
 
@@ -171,7 +177,7 @@ describe.each(["staging", "production"] as const)("the probe run's schedule and 
     const plan = planWranglerCall(["deploy", "--env", env, "--dry-run"], { ...processEnv, POLYPHONY_CADENCE_HEALTH_POLICY: "" }, { workerDir: worker });
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
-    const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit, serverName: plan.serverName, healthPolicy: plan.healthPolicy });
+    const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit, pageLimit: plan.pageLimit, serverName: plan.serverName, healthPolicy: plan.healthPolicy });
     expect(generated).toEqual({ ok: false, reason: expect.stringMatching(/POLYPHONY_CADENCE_HEALTH_POLICY/) });
   });
 });

@@ -19,7 +19,8 @@
 //      and one whose key Overture says it holds fresh isn't read at all. A
 //      key that matches no kept Panel changes nothing;
 //   6. at most MAX_PAGE_READS reads, in the Page's order;
-//   7. the page's own limit (one count, only when a read is left to make),
+//   7. the pages' own limit (one count, only when a read is left to make;
+//      the home page has one count, all other pages share another),
 //      then the claim keys: a refusal fails the reads, not the page;
 //   8. the reads, in parallel: chatCheckCall, the Motif, checkPanelAnswer;
 //   9. the values, in the Page's order, up to MAX_PAGE_ANSWER_BYTES.
@@ -37,6 +38,7 @@ import { MAX_PAGE_ANSWER_BYTES, MAX_PAGE_READS } from "../domain/limits.ts";
 import {
   type NotServed,
   PAGE_GRANT,
+  type PageCount,
   type PageReadAnswer,
   type PanelReadAnswer,
   type ReadEnd,
@@ -45,6 +47,8 @@ import {
   areFreshKeys,
   blocksRefused,
   capValues,
+  countOfBlocks,
+  countOfSource,
   isDeadline,
   lockdownAnswer,
   motifOfTool,
@@ -52,7 +56,7 @@ import {
 } from "../domain/page_read.ts";
 import { breakersFor, recordCall } from "./breakers.ts";
 import { sendCall } from "./call_motif.ts";
-import { checkGrantLimit } from "./grant_limit.ts";
+import { checkPageLimit } from "./grant_limit.ts";
 import { keysFor } from "./keys.ts";
 import { askLockdown } from "./lockdown.ts";
 import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
@@ -98,7 +102,7 @@ export function readPage(env: Env, ctx: WaitUntil, blocksText: unknown, request:
       return refuse({ lockdown: "off", problem: "unavailable" }, `plan:${plan.error.type}`, "internal");
     }
     const { kept, reads, motifs } = readsOf(plan.value, registry);
-    const outcomes = await readAll(page, config, reads, fresh, kept.map((k) => k.key), log);
+    const outcomes = await readAll(page, config, countOfBlocks(blocksText as string), reads, fresh, kept.map((k) => k.key), log);
     const panels = kept.map(({ section, key }, i): PanelReadAnswer => ({ section, key, ...(outcomes[i] as ReadOutcome) }));
     return { lockdown: "off", plan: plan.value, motifs, panels };
   });
@@ -117,7 +121,7 @@ export function readSource(env: Env, ctx: WaitUntil, kind: unknown, argsText: un
     if (!planned.ok) return refuse({ lockdown: "off", problem: "unavailable" }, `plan:${planned.error.type}`, "internal");
     if (planned.value === null) return refuse({ lockdown: "off", plan: "not_found" }, "not_found", "ok");
     const { key, read, state } = readOf(kind as string, planned.value, registry);
-    const [outcome] = await readAll(page, config, new Map([[key, read]]), fresh, [key], log);
+    const [outcome] = await readAll(page, config, countOfSource(argsText as string), new Map([[key, read]]), fresh, [key], log);
     return { lockdown: "off", state, key, ...(outcome as ReadOutcome) };
   });
 }
@@ -206,16 +210,16 @@ function readOf(kind: string, read: PanelRead, registry: Registry): { key: strin
 }
 
 /** Steps 5 to 9 for `reads`: the outcome of each of `keys`, in order. */
-async function readAll(page: Page, config: Config, reads: ReadonlyMap<string, Read>, fresh: ReadonlySet<string>, keys: readonly string[], log: RequestLog): Promise<ReadOutcome[]> {
-  const outcomes = await makeReads(page, config, new Map([...reads].filter(([key]) => !fresh.has(key))), log);
+async function readAll(page: Page, config: Config, count: PageCount, reads: ReadonlyMap<string, Read>, fresh: ReadonlySet<string>, keys: readonly string[], log: RequestLog): Promise<ReadOutcome[]> {
+  const outcomes = await makeReads(page, config, count, new Map([...reads].filter(([key]) => !fresh.has(key))), log);
   const [freshCopy, overCeiling] = [readResultOf({ end: "fresh_copy" }), readResultOf({ end: "over_ceiling" })];
   const capped = capValues(keys.map((key) => (fresh.has(key) ? freshCopy : (outcomes.get(key) ?? overCeiling))), MAX_PAGE_ANSWER_BYTES);
   if (capped.some((o) => o.code === "page_too_large")) log.reason = "page_too_large";
   return capped;
 }
 
-/** Makes the page's reads, up to its ceiling and behind its own limit: each one's outcome by Copy key. A key left out is past the ceiling. */
-async function makeReads(page: Page, config: Config, reads: ReadonlyMap<string, Read>, log: RequestLog): Promise<Map<string, ReadOutcome>> {
+/** Makes the page's reads, up to its ceiling and behind the pages' limit: each one's outcome by Copy key. A key left out is past the ceiling. */
+async function makeReads(page: Page, config: Config, count: PageCount, reads: ReadonlyMap<string, Read>, log: RequestLog): Promise<Map<string, ReadOutcome>> {
   const wanted = [...reads].slice(0, MAX_PAGE_READS);
   if (wanted.length === 0) return new Map();
   if (wanted.length < reads.size) log.reason = "over_ceiling";
@@ -226,10 +230,10 @@ async function makeReads(page: Page, config: Config, reads: ReadonlyMap<string, 
     return new Map(wanted.map(([key]) => [key, all]));
   };
   // One count for the page, before any Motif is contacted.
-  const limit = await within(checkGrantLimit(page.env, PAGE_GRANT), page.left(), "page limit").catch(() => null);
+  const limit = await within(checkPageLimit(page.env, count), page.left(), "page limit").catch(() => null);
   if (limit === null) return stopped("deadline", "limit_unavailable", "deadline");
-  if ("unavailable" in limit) return stopped("unavailable", "limit_unavailable", "grant_limit");
-  if (!limit.allowed) return stopped("limited", "limited", "grant_limit");
+  if ("unavailable" in limit) return stopped("unavailable", "limit_unavailable", "page_limit");
+  if (!limit.allowed) return stopped("limited", "limited", "page_limit");
   const keys = await keysFor(page.env, config);
   if (!keys.ok) return stopped("unavailable", "refused", keys.reason);
   const scopes = chatModelScopes();

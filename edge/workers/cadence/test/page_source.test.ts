@@ -85,7 +85,7 @@ describe("security: a fresh Copy of a Page still gets this request's state (D-38
     ["Disabled", [...ON, disable("fugue")]],
   ])("given Fugue %s and a fresh Copy, then the answer says so, nothing is counted and no Motif is contacted", async (state, steps) => {
     const counted: string[] = [];
-    const w = await pages({ GRANT_LIMIT: { limit: async (o: { key: string }) => (counted.push(o.key), { success: true }) } }, ...steps);
+    const w = await pages({ PAGE_LIMIT: { limit: async (o: { key: string }) => (counted.push(o.key), { success: true }) } }, ...steps);
     expect(await source(w, "fugue.page", ARGS, 1_000, [KEY])).toEqual({ lockdown: "off", state, key: KEY, read: { type: "not_read" }, code: "fresh_copy" });
     expect([w.calls(), counted]).toEqual([0, []]);
   });
@@ -154,9 +154,17 @@ describe("security: what isn't a source gives one answer", () => {
 describe("security: the source read shares the page's limit, breaker rule and logs", () => {
   it("given the page's limit is used up, then the read is failed and the state still comes back", async () => {
     const keys: string[] = [];
-    const w = await pages({ GRANT_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: false }) } });
+    const w = await pages({ PAGE_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: false }) } });
     expect(await source(w)).toEqual({ lockdown: "off", state: "Online", key: KEY, read: { type: "failed" }, code: "limited" });
-    expect([keys, w.calls()]).toEqual([["grant:page"], 0]);
+    expect([keys, w.calls()]).toEqual([["page:path"], 0]);
+  });
+
+  it("given made-up slugs have used up their count, then the home Page is still read", async () => {
+    const keys: string[] = [];
+    const w = await pages({ PAGE_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: o.key !== "page:path" }) } });
+    expect((await source(w, "fugue.page", JSON.stringify({ slug: "made-up" }))).code).toBe("limited");
+    expect((await source(w, "fugue.page", JSON.stringify({ slot: "home" }))).code).toBe("ok");
+    expect(keys).toEqual(["page:path", "page:home"]);
   });
 
   it("given a Fugue slower than the deadline, then no breaker opens; given it throws, then one is recorded each time", async () => {

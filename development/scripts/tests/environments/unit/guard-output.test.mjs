@@ -292,5 +292,5 @@ test("security: given a placeholder nobody has listed as public, its value is pr
   assert.deepEqual(standInConfig("staging", checked, filled), { name: "w", env: { staging: { vars: { NEW: "{{brand-new}}", NAME: "Fixture Site", PLAIN: "x" }, ratelimits: [{ name: "L", namespace_id: "1", simple: { limit: 1, period: 60 } }] } } });
   assert.equal(filled.env.staging.vars.NEW, "7349", "the filled config is untouched");
   for (const p of PUBLIC_PLACEHOLDERS) assert.ok(p in VAR_PLACEHOLDERS, `${p} is a placeholder the deploy fills`);
-  assert.equal(PRIVATE_CONFIG.length, 7);
+  assert.equal(PRIVATE_CONFIG.length, 8);
 });

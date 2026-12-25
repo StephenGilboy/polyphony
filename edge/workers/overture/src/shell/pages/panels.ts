@@ -53,8 +53,9 @@ export function askPanels(visit: Visit, input: Pick<PageInput, "place" | "tier" 
     const keep = () => {
       const after = afterRead({ results: resultsOf(read.answer), keys, held, holder, now: now() }, resting);
       settle(visit, after, keys, holder, askedMs, async (refreshed, times) => {
-        const again = JSON.stringify({ place: "path", blocks: blocksOf(read.answer, refreshed) satisfies PageBlock[] });
-        return resultsOf((await askCadence(visit.publicChat, { place: "path", blocksText: again, ...times, copyKeys: [], requestId: visit.requestId })).answer);
+        // From the page's own place, or the home page's would use up the other pages' count (D-442).
+        const again = JSON.stringify({ place: input.place, blocks: blocksOf(read.answer, refreshed) satisfies PageBlock[] });
+        return resultsOf((await askCadence(visit.publicChat, { place: input.place, blocksText: again, ...times, copyKeys: [], requestId: visit.requestId })).answer);
       });
     };
     return { read, copies, keep };

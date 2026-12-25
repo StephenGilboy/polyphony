@@ -46,6 +46,7 @@ export function privateSettings(set) {
   fugue.frame.about = n("Marked words of the first set.", "Other words, second set.");
   return {
     POLYPHONY_CADENCE_GRANT_LIMIT: JSON.stringify({ limit: n(7351, 8467), period: 10 }),
+    POLYPHONY_CADENCE_PAGE_LIMIT: JSON.stringify({ limit: n(7457, 8543), period: 60 }),
     POLYPHONY_CADENCE_HEALTH_POLICY: JSON.stringify({ open_after_failures: n(3, 4), close_after_successes: 2, probe_timeout_ms: n(7369, 8501), slow_probe_ms: n(1373, 1481), isolate_open_after: n(3, 4), isolate_cool_down_secs: n(31, 37), snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }),
     POLYPHONY_FERMATA_SIGN_IN_LIMITS: JSON.stringify({ per_email: { count: n(5, 6), window_seconds: n(7393, 8513) }, per_network: { limit: n(7411, 8521), period: 60 } }),
     POLYPHONY_FERMATA_OAUTH_LIMIT: JSON.stringify({ limit: n(7417, 8527), period: 60 }),
