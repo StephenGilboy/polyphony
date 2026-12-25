@@ -192,8 +192,8 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   const linked = await linkedRecords(ctx, stored, audiences);
   if (!linked.ok) return linked.out;
   const labels = await labelsInUse(ctx, audiences);
-  // Only the stored bytes' hash is read, which no Theme's becoming known changes, so none are passed.
-  const again = approvalForm(ctx.config, [stored], linked.records, { themes: [], labels: labels.used }, { themes: [], labels: labels.public }, ctx.environment);
+  // Only the stored bytes' hash is read, which no Theme's or site's becoming known changes, so none are passed.
+  const again = approvalForm(ctx.config, [stored], linked.records, { themes: [], labels: labels.used, sites: [] }, { themes: [], labels: labels.public, sites: [] }, ctx.environment);
   if (!again.ok || again.value.items[0]?.stored_sha256 !== item.stored_sha256) return "changed";
   const approved = approval(ctx.config, stored, audience, linked.records, labels, ctx.environment);
   if (!approved.ok) return failure(approved.error);

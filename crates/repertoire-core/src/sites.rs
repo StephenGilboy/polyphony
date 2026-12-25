@@ -1,0 +1,178 @@
+//! Which Evidence sites are known (D-451): those published Lessons link to
+//! and the config's. Worked out at every call, never stored, as Themes and
+//! Source labels are: publishing a Lesson makes the sites it links to known,
+//! and withdrawing the last Lesson with one makes it new again.
+//!
+//! A new site may be a look-alike of a known one, so [`close_sites`] names
+//! those it is close to. That is a hint for the person reading the name, not
+//! a guard: the rule has known misses (REP-0021's plan lists them).
+
+use std::collections::BTreeSet;
+
+use crate::config::{Host, RepertoireConfig};
+use crate::error::Rule;
+use crate::lesson::Evidence;
+use crate::limits::MAX_CLOSE_SITES;
+use crate::themes::{look_alike, same_word};
+use crate::url::HttpsUrl;
+
+/// The site an Evidence link goes to: its host, with one leading `www.`
+/// dropped when what is left still has a dot. A subdomain is a site of its
+/// own, since on a shared host each one is another person's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Site(String);
+
+impl Site {
+    /// The site's name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Checks a host name and reads it as a site; anything else is
+    /// `not_a_host`.
+    pub fn check(s: &str) -> Result<Self, Rule> {
+        Host::check(s).map(|h| Self::of(&h))
+    }
+
+    /// The site of a host the config names.
+    pub fn of(host: &Host) -> Self {
+        Self::named(host.as_str())
+    }
+
+    /// The site a link goes to.
+    pub fn of_link(link: &HttpsUrl) -> Self {
+        Self::named(link.host())
+    }
+
+    fn named(host: &str) -> Self {
+        let bare = host.strip_prefix("www.").filter(|rest| rest.contains('.'));
+        Self(bare.unwrap_or(host).to_owned())
+    }
+}
+
+/// The known sites: `used` in the order given, then the config's
+/// `evidence_hosts`, each once.
+pub fn known_sites(config: &RepertoireConfig, used: &[Site]) -> Vec<Site> {
+    let mut seen = BTreeSet::new();
+    used.iter()
+        .cloned()
+        .chain(config.evidence_hosts().iter().map(Site::of))
+        .filter(|s| seen.insert(s.clone()))
+        .collect()
+}
+
+/// A link to a site that is not known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSite {
+    /// The link's place among the Evidence, from 1.
+    pub position: usize,
+    /// Where it goes.
+    pub site: Site,
+    /// Up to three known sites close to it, best first.
+    pub close_to: Vec<Site>,
+}
+
+/// Those of `evidence`'s links that go to a site `known` ([`known_sites`])
+/// doesn't hold, in their order.
+pub fn new_sites(evidence: &[Evidence], known: &[Site]) -> Vec<NewSite> {
+    evidence
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            Evidence::Link(link) => Some((i + 1, Site::of_link(link))),
+            Evidence::Described(_) => None,
+        })
+        .filter(|(_, site)| !known.contains(site))
+        .map(|(position, site)| NewSite {
+            position,
+            close_to: close_sites(&site, known).into_iter().cloned().collect(),
+            site,
+        })
+        .collect()
+}
+
+/// Up to three of `others` close to `site`, best first; equally close ones
+/// keep their order. One still starting `www.` (that is dropped only once) is
+/// never among them: a form can't hold it, since it reads as a link there.
+pub fn close_sites<'a>(site: &Site, others: &'a [Site]) -> Vec<&'a Site> {
+    let name = Name::of(site);
+    let mut close: Vec<(Closeness, &Site)> = others
+        .iter()
+        .filter(|o| !o.0.starts_with("www."))
+        .filter_map(|o| Some((closeness(&name, &Name::of(o))?, o)))
+        .collect();
+    close.sort_by_key(|(c, _)| *c);
+    close.truncate(MAX_CLOSE_SITES);
+    close.into_iter().map(|(_, o)| o).collect()
+}
+
+/// How close two sites are, best first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Closeness {
+    /// The same words in any order: they differ in their last label at most.
+    SameWords,
+    /// One holds every word of the other.
+    Holds,
+    /// One holds every word of the other's main label.
+    HoldsMain,
+    /// One's letters contain the other's main label, both written as one.
+    Letters,
+}
+
+/// The fewest letters of a main label looked for inside a longer word: a
+/// shorter one is in many words by chance.
+const MIN_LETTERS: usize = 5;
+
+/// A second label under a country's ending that is part of the ending
+/// (`co.uk`). A few common ones, not a full list: a miss only means that a
+/// close site isn't named, or that one too many is.
+const SECOND_ENDINGS: [&str; 7] = ["ac", "co", "com", "edu", "gov", "net", "org"];
+
+/// A site's name as closeness reads it.
+struct Name<'a> {
+    /// The words of every label but the last.
+    words: Vec<&'a str>,
+    /// The words of the main label, the one before the ending: whose site it
+    /// is, whatever comes before.
+    main: Vec<&'a str>,
+}
+
+impl<'a> Name<'a> {
+    fn of(site: &'a Site) -> Self {
+        let labels: Vec<&str> = site.0.split('.').collect();
+        let (last, rest) = labels.split_last().map_or(("", &[][..]), |(l, r)| (*l, r));
+        let main = match rest {
+            [.., main, second] if last.len() == 2 && SECOND_ENDINGS.contains(second) => main,
+            [.., main] => main,
+            [] => "",
+        };
+        Self {
+            words: rest.iter().copied().flat_map(words).collect(),
+            main: words(main).collect(),
+        }
+    }
+}
+
+fn words(label: &str) -> impl Iterator<Item = &str> {
+    label.split('-').filter(|w| !w.is_empty())
+}
+
+fn closeness(a: &Name<'_>, b: &Name<'_>) -> Option<Closeness> {
+    let holds =
+        |all: &[&str], part: &[&str]| part.iter().all(|p| all.iter().any(|w| same_word(w, p)));
+    let letters = |all: &[&str], main: &[&str]| {
+        let main = main.concat();
+        main.len() >= MIN_LETTERS && look_alike(&all.concat()).contains(&look_alike(&main))
+    };
+    match (holds(&a.words, &b.words), holds(&b.words, &a.words)) {
+        (true, true) => Some(Closeness::SameWords),
+        (true, false) | (false, true) => Some(Closeness::Holds),
+        (false, false) if holds(&a.words, &b.main) || holds(&b.words, &a.main) => {
+            Some(Closeness::HoldsMain)
+        }
+        (false, false) if letters(&a.words, &b.main) || letters(&b.words, &a.main) => {
+            Some(Closeness::Letters)
+        }
+        (false, false) => None,
+    }
+}

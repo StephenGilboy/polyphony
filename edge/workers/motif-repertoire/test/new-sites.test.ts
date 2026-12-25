@@ -15,15 +15,15 @@ beforeEach(reset);
 /** What the Owner's client is given to read for one open Proposal. */
 const framed = async (reference: string) => body<{ text: string }>(await curate(TOOL_PROPOSAL, { reference })).text;
 
-const REEF = "https://reef.example.net/log";
+const REEF = "https://reef.harborlog.net/log";
 
 describe("reading a Proposal with a link to a new site", () => {
   it("security: given two new sites, then each is marked under its own link with the known sites close to it, and a known one isn't", async () => {
-    const [a = ""] = await openWithLinks(["https://github.com/a/b", "https://githib.com/a/b", "https://www.reef.example.net/log?x=1#y"]);
+    const [a = ""] = await openWithLinks(["https://github.com/a/b", "https://githib.com/a/b", "https://www.reef.harborlog.net/log?x=1#y"]);
     expect(await framed(a)).toContain(
       "\nEvidence (https link):\n  github.com/a/b" +
         "\nEvidence (https link):\n  githib.com/a/b\nNew site: githib.com (close to: github.com)" +
-        "\nEvidence (https link):\n  reef.example.net/log?x=1#y\nNew site: reef.example.net (none found spelled alike)",
+        "\nEvidence (https link):\n  reef.harborlog.net/log?x=1#y\nNew site: reef.harborlog.net (none found spelled alike)",
     );
   });
 
@@ -34,9 +34,9 @@ describe("reading a Proposal with a link to a new site", () => {
   });
 
   it("given a Lesson that links to the site is published, then it isn't new, with www. or without", async () => {
-    const [a = "", b = ""] = await openWithLinks([REEF], ["https://www.reef.example.net/other"]);
-    for (const r of [a, b]) expect(await framed(r)).toContain("New site: reef.example.net (");
-    await lesson({ n: 1, audience: "owner", links: ["https://www.reef.example.net/first"] });
+    const [a = "", b = ""] = await openWithLinks([REEF], ["https://www.reef.harborlog.net/other"]);
+    for (const r of [a, b]) expect(await framed(r)).toContain("New site: reef.harborlog.net (");
+    await lesson({ n: 1, audience: "owner", links: ["https://www.reef.harborlog.net/first"] });
     for (const r of [a, b]) expect(await framed(r)).not.toContain("New site");
   });
 
@@ -56,7 +56,7 @@ describe("reading a Proposal with a link to a new site", () => {
     await lesson({ n: 2, audience: "public", supersedes: [l] });
     expect(await framed(a)).not.toContain("New site");
     await withdrawn(l);
-    expect(await framed(a)).toContain("\nNew site: reef.example.net (");
+    expect(await framed(a)).toContain("\nNew site: reef.harborlog.net (");
   });
 
   it("security: given a new site, then repertoire.proposals never gives its name", async () => {
@@ -78,7 +78,7 @@ describe("the sites in use, as read from the store", () => {
 
   it("given Lessons with no links, or described Evidence, then none", async () => {
     const l = await lesson({ n: 1, audience: "public" });
-    await DB.prepare("UPDATE lessons SET record = json_set(record, '$.text.evidence', json('[{\"described\":\"https://reef.example.net\"}]')) WHERE id = ?1").bind(l.id).run();
+    await DB.prepare("UPDATE lessons SET record = json_set(record, '$.text.evidence', json('[{\"described\":\"https://reef.harborlog.net\"}]')) WHERE id = ?1").bind(l.id).run();
     expect(await store.usedSites("all")).toEqual([]);
   });
 
@@ -129,7 +129,7 @@ describe("the sites in use, as read from the store", () => {
 
   it("cuts the host out of a link exactly as the core does", async () => {
     const hosts = ["a.b", "github.com", "www.example.org", "www.www.example.org", "xn--bcher-kva.example.org", "1.2.3.4.example.org", `${"a".repeat(63)}.example.org`];
-    const rests = ["", "/", "?", "#", "/a?b#c", "?a/b#c", "#a?b/c", "?u=https://other.example.net/a", "#https://other.example.net", "/@other.example.net:443", "//other.example.net", "/%2F%3F%23"];
+    const rests = ["", "/", "?", "#", "/a?b#c", "?a/b#c", "#a?b/c", "?u=https://other.example.net/a", "#https://other.example.net", "/@other:443", "//other.example.net", "/%2F%3F%23"];
     const links = hosts.flatMap((h) => rests.map((r) => `https://${h}${r}`));
     for (const [i, link] of links.entries()) {
       const l = await lesson({ n: i + 1, audience: "public", links: [link] });
@@ -145,8 +145,7 @@ describe("the sites in use, as read from the store", () => {
       };
       expect(text([]), link).toContain("\nNew site: ");
       expect(text([cut]), link).not.toContain("New site");
-      await DB.prepare("DELETE FROM lessons WHERE id = ?1").bind(l.id).run();
-      await DB.prepare("DELETE FROM proposals").bind().run();
+      await reset();
     }
   });
 });

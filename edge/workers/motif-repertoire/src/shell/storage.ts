@@ -48,6 +48,12 @@ export const USED_THEMES_CAP = 512;
 /** The most Source labels in use one call takes: the core's MAX_USED_LABELS, which refuses more. */
 export const USED_LABELS_CAP = 512;
 
+/** The most Evidence sites in use one call takes: the core's MAX_USED_SITES, which refuses more. */
+export const USED_SITES_CAP = 512;
+
+/** The host of an Evidence link in SQL: what is between `https://` and the first `/`, `?` or `#`. The core reads it again as a site. */
+const LINK_HOST = "substr(k.link, 9, min(instr(substr(k.link, 9) || '/', '/'), instr(substr(k.link, 9) || '?', '?'), instr(substr(k.link, 9) || '#', '#')) - 1)";
+
 /**
  * The two full-text tables, by the name the core's search_scope gives.
  * The SQL names one of these constants, never text from anywhere else.
@@ -196,9 +202,26 @@ export class RepertoireStore {
     return results.flatMap((r) => (typeof r.label === "string" ? [r.label] : []));
   }
 
-  /** The Themes and Source labels on published Lessons whose Audience `audiences` names. */
+  /**
+   * The hosts that the Evidence links of published Lessons whose Audience
+   * `audiences` names go to (a superseded one included), those on most
+   * Lessons first, then by name, at most USED_SITES_CAP. The Audience filter
+   * is usedThemes': a hidden Lesson's row is never read for a caller who
+   * isn't the Owner. Read from each stored Record, as usedLabels.
+   */
+  async usedSites(audiences: Audiences): Promise<string[]> {
+    const from = audiences === "all" ? "lessons l" : "(SELECT DISTINCT value FROM json_each(?2)) a CROSS JOIN lessons l ON l.audience = a.value";
+    const links = `SELECT l.id AS id, json_extract(e.value, '$.link') AS link FROM ${from} CROSS JOIN json_each(l.record, '$.text.evidence') e WHERE l.state = 'published'`;
+    const { results } = await this.db
+      .prepare(`SELECT ${LINK_HOST} AS host FROM (${links}) k WHERE k.link IS NOT NULL GROUP BY host ORDER BY COUNT(DISTINCT k.id) DESC, host LIMIT ?1`)
+      .bind(USED_SITES_CAP, ...(audiences === "all" ? [] : [JSON.stringify(audiences)]))
+      .all<{ host: unknown }>();
+    return results.flatMap((r) => (typeof r.host === "string" ? [r.host] : []));
+  }
+
+  /** The Themes, Source labels and Evidence sites on published Lessons whose Audience `audiences` names. */
   async inUse(audiences: Audiences): Promise<InUseWire> {
-    return { themes: await this.usedThemes(audiences), labels: await this.usedLabels(audiences) };
+    return { themes: await this.usedThemes(audiences), labels: await this.usedLabels(audiences), sites: await this.usedSites(audiences) };
   }
 
   /** The same on public Lessons: what a form names a Theme or a Source label as "on no public Lesson yet" by. */

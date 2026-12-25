@@ -177,7 +177,7 @@ fn words(theme: &Theme) -> Vec<&str> {
 /// or both have six or more and are one typing slip apart. So are two whose
 /// letters look alike (`h0st`), and two with a slip in their ending, or one
 /// that cutting it off left too short to see ([`misspelt`]).
-fn same_word(a: &str, b: &str) -> bool {
+pub(crate) fn same_word(a: &str, b: &str) -> bool {
     if stem(&look_alike(a)) == stem(&look_alike(b)) || misspelt(a, b) {
         return true;
     }
@@ -245,7 +245,7 @@ fn misspelt(a: &str, b: &str) -> bool {
 /// `word` with characters that are easily read as another made one: `0` as
 /// `o`, `1` and `l` as `i`, `5` as `s`. A word with fewer than three letters
 /// is left alone: its digits are a number (`v10`, `s3`).
-fn look_alike(word: &str) -> String {
+pub(crate) fn look_alike(word: &str) -> String {
     if word.bytes().filter(u8::is_ascii_alphabetic).count() < 3 {
         return word.to_owned();
     }

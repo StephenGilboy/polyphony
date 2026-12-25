@@ -249,8 +249,8 @@ pub fn duplicate_words(stored: &str, environment: &str) -> String {
 /// A stored Proposal framed for a model ([`FramedProposal`]): the
 /// Proposal framing line first, then the security-change flag over
 /// `config` and `records`, the proposer's review note labelled as theirs,
-/// then the proposed text as labelled data (REP-0005), its new Themes and
-/// Source label marked (`used` is an [`InUseWire`]).
+/// then the proposed text as labelled data (REP-0005), its new Themes,
+/// Source label and Evidence sites marked (`used` is an [`InUseWire`]).
 #[wasm_bindgen]
 pub fn framed_proposal(
     config: &str,

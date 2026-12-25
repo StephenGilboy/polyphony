@@ -15,10 +15,10 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_LIKELY_DUPLICATES,
+    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_HOST_BYTES, MAX_IMPORT_BATCH, MAX_LIKELY_DUPLICATES,
     MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES,
     MAX_SOURCE_LABEL_CHARS, MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS,
-    MAX_THEMES, MAX_USED_LABELS, MAX_USED_THEMES,
+    MAX_THEMES, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -112,9 +112,15 @@ const USED_THEMES_BYTES: usize = 2 + MAX_USED_THEMES * (MAX_THEME_CHARS + 4);
 /// comma and a space.
 const USED_LABELS_BYTES: usize = 2 + MAX_USED_LABELS * (MAX_SOURCE_LABEL_CHARS * ESCAPED + 4);
 
-/// Themes and Source labels in use, as [`InUseWire`](crate::InUseWire).
-const IN_USE_BYTES: usize =
-    r#"{"themes": , "labels": }"#.len() + USED_THEMES_BYTES + USED_LABELS_BYTES;
+/// The Evidence sites in use: each quoted, with a comma and a space.
+const USED_SITES_BYTES: usize = 2 + MAX_USED_SITES * (MAX_HOST_BYTES + 4);
+
+/// Themes, Source labels and sites in use, as
+/// [`InUseWire`](crate::InUseWire).
+const IN_USE_BYTES: usize = r#"{"themes": , "labels": , "sites": }"#.len()
+    + USED_THEMES_BYTES
+    + USED_LABELS_BYTES
+    + USED_SITES_BYTES;
 
 /// Source labels in use and public ones, as [`LabelsWire`](crate::LabelsWire).
 const LABELS_BYTES: usize = r#"{"used": , "public": }"#.len() + 2 * USED_LABELS_BYTES;

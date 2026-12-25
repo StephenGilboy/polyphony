@@ -38,6 +38,7 @@ use crate::ids::{LessonId, ProposalRef};
 use crate::labels::{LabelsInUse, close_labels, known_labels, shown_publicly};
 use crate::lesson::{ApprovedText, Evidence, Record};
 use crate::limits::{MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_PROPOSALS, MAX_FORM_TITLE_CHARS};
+use crate::sites::{NewSite, Site, known_sites, new_sites};
 use crate::stored::StoredProposal;
 use crate::themes::{NewTheme, ThemesInUse, known_themes, new_themes};
 
@@ -188,14 +189,16 @@ pub fn rewiden(
 /// review note labelled as theirs, then the proposed text as labelled
 /// data. Every line of the proposer's words is indented, so none can pass
 /// for a header or for the framing. `used` are the Themes on published
-/// Lessons and `labels` the Source labels; any other the config doesn't name
-/// is marked as new.
+/// Lessons, `labels` the Source labels and `sites` the sites their Evidence
+/// links go to; any other the config doesn't name is marked as new, a site
+/// under its own link (D-451).
 pub fn framed_proposal(
     config: &RepertoireConfig,
     stored: &StoredProposal,
     records: &[&Record],
     used: &[Theme],
     labels: &[SourceLabel],
+    sites: &[Site],
 ) -> String {
     let mut out = String::from(PROPOSAL_FRAMING);
     let flag = security_change(stored.proposal().text(), config, records);
@@ -217,10 +220,15 @@ pub fn framed_proposal(
         &[],
     );
     let label = &stored.proposal().text().source_label;
+    let new_sites = new_sites(
+        &stored.proposal().text().evidence,
+        &known_sites(config, sites),
+    );
     let marks = Marks {
         themes: new_theme_lines(&new, flag),
         source: SourceMark::of_new(label, &known_labels(config, labels))
             .map_or_else(String::new, |m| m.line()),
+        sites: new_sites,
     };
     proposal_body(&mut out, stored, &marks);
     out
@@ -233,6 +241,8 @@ struct Marks {
     themes: String,
     /// Under the Source label.
     source: String,
+    /// The new sites, each marked under its own link.
+    sites: Vec<NewSite>,
 }
 
 /// Why a Source label gets its own box (D-450).
@@ -432,12 +442,27 @@ fn approved_text(out: &mut String, t: &ApprovedText, audience_label: &str, marks
     field(out, "What happened", t.what_happened.as_str());
     field(out, "What we learned", t.what_we_learned.as_str());
     field(out, "Applies when", t.applies_when.as_str());
-    for e in &t.evidence {
+    for (i, e) in t.evidence.iter().enumerate() {
         match e {
             Evidence::Link(u) => field(out, "Evidence (https link)", without_scheme(u.as_str())),
             Evidence::Described(d) => field(out, "Evidence", d.as_str()),
         }
+        if let Some(new) = marks.sites.iter().find(|s| s.position == i + 1) {
+            out.push_str(&new_site_line(new));
+        }
     }
+}
+
+/// The line under a link to a new site: its name, so that it can be read
+/// apart from the path, and the known ones close to it.
+fn new_site_line(new: &NewSite) -> String {
+    let close = if new.close_to.is_empty() {
+        "none found spelled alike".to_owned()
+    } else {
+        let names: Vec<&str> = new.close_to.iter().map(Site::as_str).collect();
+        format!("close to: {}", names.join(", "))
+    };
+    format!("\nNew site: {} ({close})", new.site.as_str())
 }
 
 /// An `https` link as host and path, a leading `www.` dropped: never
@@ -669,6 +694,7 @@ pub fn approval_form(
         source: source_mark
             .as_ref()
             .map_or_else(String::new, SourceMark::line),
+        ..Marks::default()
     };
     marks.themes.push_str(&not_public_line(
         config,
@@ -807,6 +833,7 @@ pub fn widen_form(
         } else {
             String::new()
         },
+        ..Marks::default()
     };
     approved_text(&mut message, &text, "Audience", &marks);
     if !link_free(&message) {
