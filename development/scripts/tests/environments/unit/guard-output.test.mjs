@@ -228,6 +228,30 @@ test("given an upload that writes more than a megabyte, the call isn't ended, an
   assert.deepEqual(fake.calls().map((c) => c.argv.includes("--dry-run")), [false, true]);
 });
 
+test("security: given an upload that fails, either kind, its text is held back and the dry run that follows is given stand-ins only", async () => {
+  for (const args of [DEPLOY, ["versions", "upload", "--env", "staging"]]) {
+    const t = tree();
+    const repeat = 'if (!argv.includes("--dry-run")) { const c = fs.readFileSync(argv[argv.indexOf("--config") + 1], "utf8"); fs.writeSync(1, c); fs.writeSync(2, c); process.exit(FAILS); }';
+    const passing = fakePnpm(t.root, repeat.replace("FAILS", "0"));
+    const passed = await guard(t, "cadence", args, jobEnv(A, undefined, { PATH: passing.path }));
+    assert.equal(passed.status, 0);
+    assert.deepEqual(shown(passed.out, A), [], args.join(" "));
+    assert.doesNotMatch(passed.out, /^(?!wrangler guard: ).+/m);
+    passing.clear();
+    const failing = fakePnpm(t.root, repeat.replace("FAILS", "1"));
+    const r = await guard(t, "cadence", args, jobEnv(A, undefined, { PATH: failing.path }));
+    assert.equal(r.status, 1);
+    assert.deepEqual(shown(r.out, A), [], args.join(" "));
+    assert.doesNotMatch(r.out, /^(?!wrangler guard: ).+/m);
+    const [upload, dry, ...more] = failing.calls();
+    assert.equal(more.length, 0);
+    assert.ok(shown(upload.config, A).length > 0, "the upload had the settings to repeat");
+    assert.ok(dry.argv.includes("--dry-run"));
+    assert.deepEqual(shown(dry.config, A), [], `the dry run after ${args.join(" ")}`);
+    assert.deepEqual(shown(JSON.stringify(dry.env), A), []);
+  }
+});
+
 // The guard's own words.
 
 test("given Wrangler's text, only the last code that ends a line counts, colour codes and all", () => {

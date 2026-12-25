@@ -113,7 +113,7 @@ FIX_ALLOWED_EXCEPT = (
     "edge/workers/overture/src/domain/config.ts",
     "edge/workers/overture/src/domain/legal/facts.ts",
     # The deploy reads POLYPHONY_FUGUE_CONFIG with Fugue's own loader
-    # (environments/lib/fugue.mjs, fugue-config-check.mjs; FUG-0011 PR 3).
+    # (environments/lib/fugue.mjs, private-config.mjs; FUG-0011 PR 3).
     "edge/packages/fugue/src/*",
     "edge/packages/wasm-runtime/src/*",
     # ...and so runs Fugue's WASM in that job: setup.sh --workers builds it

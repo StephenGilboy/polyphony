@@ -15,8 +15,8 @@ import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/
 import { parseChatConfig } from "../../../../../edge/workers/overture/src/domain/chat/config.ts";
 import { RATELIMIT_FILLS, UNFILLED_LIMIT, VAR_PLACEHOLDERS, deployConfigFor, isTurnstileTestKey } from "../../../environments/lib/rules.mjs";
 import { OVERTURE_CHAT_PLACEHOLDERS, OVERTURE_CHAT_VAR, overtureChatProblem, readOvertureChat } from "../../../environments/lib/overture.mjs";
-import { CONDITIONAL_VARS, PLAN_MIRRORED_VARS, checkJob, missingFor } from "../../../deploy/lib/config.mjs";
-import { OVERTURE_CHAT_VAR as GUARD_CHAT_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, planWranglerCall } from "../../../environments/lib/guard.mjs";
+import { CONDITIONAL_VARS, PLAN_MIRRORED_VARS, checkJob, missingFor, optionalSecretNames } from "../../../deploy/lib/config.mjs";
+import { OVERTURE_CHAT_VAR as GUARD_CHAT_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, PRIVATE_CONFIG, planWranglerCall } from "../../../environments/lib/guard.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -108,8 +108,9 @@ test("given the chat's placeholders, CHAT is filled only in staging and producti
   assert.deepEqual(OVERTURE_CHAT_PLACEHOLDERS, CONDITIONAL_VARS[OVERTURE_CHAT_VAR]);
   assert.equal(RATELIMIT_FILLS["overture:CHAT_IP_LIMIT"].placeholder, "{{overture-chat-network-limit}}");
   assert.equal(RATELIMIT_FILLS["overture:CHAT_SESSION_LIMIT"].placeholder, "{{overture-chat-session-limit}}");
-  // production-plan mirrors it (D-373), so its dry run can fill production's Overture.
-  assert.ok(PLAN_MIRRORED_VARS.includes(OVERTURE_CHAT_VAR));
+  // Private (D-428): production-plan holds its own copy as a secret, so its dry run can fill production's Overture.
+  assert.ok(PRIVATE_CONFIG.includes(OVERTURE_CHAT_VAR) && !PLAN_MIRRORED_VARS.includes(OVERTURE_CHAT_VAR));
+  assert.ok(optionalSecretNames("production-plan").includes(OVERTURE_CHAT_VAR));
 });
 
 for (const env of ["staging", "production"]) {

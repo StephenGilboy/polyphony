@@ -14,6 +14,7 @@ import { MCP_SERVER_NAME_VAR, VAR_PLACEHOLDERS, checkWorker, deployConfigFor, mc
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { checkTree } from "../../../environments/lib/tree.mjs";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
+import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 /** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
@@ -58,15 +59,16 @@ test("given a run that deploys Cadence, the job needs the server name and refuse
   }
 });
 
-test("given deploy.yml and the repo settings, staging and production pass and list the server name, and production its limit variables", () => {
+test("given deploy.yml and the repo settings, staging and production pass and list the server name, and production its limits as secrets (D-428)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   const production = ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"];
   for (const [name, next, names] of [["staging", "staging-live", ["POLYPHONY_MCP_SERVER_NAME"]], ["production", null, production]]) {
     for (const n of names) {
-      assert.match(job(name, next), new RegExp(`\\n {10}${n}: \\$\\{\\{ vars\\.${n} \\}\\}\\n`), `${name}: ${n}`);
-      assert.ok(settings.environments[name].variables.includes(n), `${name} settings: ${n}`);
+      const [from, list] = PRIVATE_CONFIG.includes(n) ? ["secrets", "secrets"] : ["vars", "variables"];
+      assert.match(job(name, next), new RegExp(`\\n {10}${n}: \\$\\{\\{ ${from}\\.${n} \\}\\}\\n`), `${name}: ${n}`);
+      assert.ok(settings.environments[name][list].includes(n), `${name} settings: ${n}`);
     }
   }
 });
