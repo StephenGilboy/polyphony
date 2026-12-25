@@ -1,6 +1,6 @@
 ---
 id: FU-852
-picked_up_by: "OVT-0011, before its PR 5 opens /pages* (its Owner step fits PR 5's bootstrap run)"
+picked_up_by: "OVT-0011, before its PR 5 opens /pages*"
 status: "done: this PR (D-442)"
 ---
 
