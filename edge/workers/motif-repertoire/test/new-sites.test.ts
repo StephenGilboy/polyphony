@@ -132,7 +132,7 @@ describe("the sites in use, as read from the store", () => {
     const rests = ["", "/", "?", "#", "/a?b#c", "?a/b#c", "#a?b/c", "?u=https://other.example.net/a", "#https://other.example.net", "/@other:443", "//other.example.net", "/%2F%3F%23"];
     const links = hosts.flatMap((h) => rests.map((r) => `https://${h}${r}`));
     for (const [i, link] of links.entries()) {
-      const l = await lesson({ n: i + 1, audience: "public", links: [link] });
+      await lesson({ n: i + 1, audience: "public", links: [link] });
       const [cut = "", ...more] = await store.usedSites("all");
       expect(more, link).toEqual([]);
       // With SQL's cut in use, the core finds nothing new in the same link; without it, it does.
