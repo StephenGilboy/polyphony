@@ -3,6 +3,7 @@ id: REP-0006
 context: Library
 epic: REP
 title: The poisoning and privacy eval set, and canary Lessons
+status: done
 type: security
 wave: null   # PR 1 after REP-0014 PR 3; PR 2 after OVT-0014 PR 1
 branch: story/REP-0006-poisoning-eval
