@@ -552,6 +552,14 @@ given_a_landed_prs_changes_round_when_the_next_pr_starts_at_round_1_then_only_th
     dry
     then_ "main's doesn't stand in for it"
     expect_refused 'is not its newest round'
+    g reset -q --hard HEAD~1
+    replace_last "$NOTES_REL" "### Round 2: CHANGES (mid tier, 2026-12-08)" ""
+    commit_all "docs(TST-0001): notes"
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "the branch's own CHANGES taken out, while the landed one stays"
+    dry
+    then_ "it is missed"
+    expect_refused 'no longer holds a review round it had \(Round 2: CHANGES'
 }
 
 security_given_a_label_with_a_number_the_script_cant_read_when_it_is_judged_then_it_is_refused() {

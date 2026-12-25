@@ -508,9 +508,13 @@ def _own_rounds(held: list[Verdict], on_main: list[str], section_of: Callable[[s
     so its own rounds are all about it, whatever their labels say (FU-1021)."""
     mains: Counter = Counter()
     for t in on_main:
-        mains |= Counter((verdict_key(v), v.word) for v in _verdicts(t, section_of))
-    here = Counter((verdict_key(v), v.word) for v in held)
+        mains |= _count(_verdicts(t, section_of))
+    here = _count(held)
     return [v for v in held if v.word != "APPROVE" and here[verdict_key(v), v.word] > mains[verdict_key(v), v.word]]
+
+
+def _count(verdicts: list[Verdict]) -> Counter:
+    return Counter((verdict_key(v), v.word) for v in verdicts)
 
 
 def _shown(v: Verdict) -> str:
@@ -641,8 +645,12 @@ def check_rounds_kept(
         for line in _stray_rounds(text_of(head), section_of):
             if line not in known:
                 problems[f"{rel} has a review round the script can't read ({line[:80]}); write it as `### Round <n>: ...` in the review section"] = None
+        kept = _count(_verdicts(text_of(head), section_of))
         for c in commits:
-            for v in _missing(text_of(c), text_of(head), section_of):
+            was = _verdicts(text_of(c), section_of)
+            fewer = _count(was) - kept
+            # One that reads like a round of main's is gone when there are fewer.
+            for v in _missing(text_of(c), text_of(head), section_of) + [v for v in _own_rounds(was, on_main, section_of) if fewer[verdict_key(v), v.word]]:
                 if v.word != "APPROVE":
                     problems[f"{rel} no longer holds a review round it had ({_shown(v)}); put it back, and ask for another round if it was answered"] = None
         held = _verdicts(text_of(head), section_of)
