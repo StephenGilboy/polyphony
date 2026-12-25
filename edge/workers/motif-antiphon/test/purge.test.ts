@@ -2,19 +2,19 @@
 // what it deletes on which day, that nothing goes a day early, and that what
 // is due is shown by no Tool while it is still stored.
 import { type RetentionCutoffs, deletionDay } from "@polyphony/antiphon";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { countWindows } from "../src/domain/limits.ts";
 import type { Env } from "../src/shell/motif.ts";
 import { purge } from "../src/shell/purge.ts";
 import { AntiphonStore, type D1Database } from "../src/shell/storage.ts";
+import { holdClock } from "./fixtures/clock.ts";
 import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
 import { type Seed, everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
 import { DB, OWNER, TABLES, body, call, reset } from "./fixtures/world.ts";
-import { nowSeconds } from "./helpers.ts";
 
 const DAY = 1440;
-const TODAY = Math.floor(nowSeconds() / 86_400);
+const TODAY = Math.floor(holdClock() / 86_400_000);
 /** The first minute of the day `days` before today, or its last. */
 const ago = (days: number, last = false) => (TODAY - days) * DAY + (last ? DAY - 1 : 0);
 /** A moment of the day `days` after today, in seconds. */
@@ -72,7 +72,6 @@ function breaking(bad: RegExp): Env {
 }
 
 beforeEach(() => reset());
-afterEach(() => vi.useRealTimers());
 
 describe("given Messages past the schedule, when the purge runs", () => {
   // Each is due on its day and not on the day before, at the last second.
@@ -456,7 +455,7 @@ describe("security: a sender can't tell what was judged Spam (D-447)", () => {
     const e = envWith({ limits });
     const text = (who: string) => ({ category: "speaking", request: `A talk from ${who}.`, name: "Sam", event: "Example Conf", date: "2027-03-14", format: "online" });
     const start = later(0, 43_200) * 1000;
-    vi.useFakeTimers({ now: start, toFake: ["Date"] });
+    vi.setSystemTime(start);
     const first: Record<string, string> = {};
     const send = async (who: string) => body<{ reference: string }>(await direct(e, "antiphon.send", text(who), { subject: who })).reference;
     for (const who of [spammer, other]) first[who] = await send(who);

@@ -58,6 +58,10 @@ Not yet: the bootstrap refuses to rotate them (FU-272). If one leaks, follow [a 
 
 If it may have leaked: on its own it opens nothing, because the sealed secret is in Fermata's D1, which the key's holder would also need. Re-enrol on the Grants page (a new secret, sealed afresh) and treat the D1 copy as exposed only if D1 or a backup of it leaked too. There is no planned rotation of this key: changing it safely needs a step that re-seals the Live enrolment under the new key, which doesn't exist.
 
+## The Backblaze keys
+
+`development/scripts/backup/outside-store.sh --rotate`, then a deploy of each environment: [the steps](restore.md#the-copy-at-backblaze). GitHub's secrets can't be edited one by one, because each key belongs to the bucket it was made for.
+
 ## The recovery keys and the backup signing root
 
 Not yet: `--rotate` refuses them until a later part of OPS-0005. They are described in [the bootstrap runbook](bootstrap.md#the-recovery-keys).
