@@ -9,7 +9,7 @@
 // (Counterpoint's formElicitationDeclared), else NO_FORMS. The core builds
 // the form, Counterpoint checks it, and an Approval request row (a random
 // 128-bit handle, the form's requestState) binds it to the Subject, Grant
-// and Tool, what it showed and an expiry from config.
+// and Tool, what it showed and an expiry (FORM_OPEN_MINUTES).
 //
 // Retry: readRetry, then the claim (one UPDATE ... RETURNING bound to the
 // same Subject, Grant and Tool, unused and unexpired), so a handle is used
@@ -19,7 +19,7 @@
 // those bytes, so a decline, a withdraw or a second form in between aborts
 // it and nothing is published twice.
 import { type ElicitResponse, type FormRequest, checkAnswers, checkInputRequired, formElicitationDeclared, readRetry } from "@polyphony/counterpoint";
-import { approval, approvalForm, audienceChange, checkConfig, indexRow, publish, rewiden } from "@polyphony/repertoire";
+import { approval, approvalForm, audienceChange, indexRow, publish, rewiden } from "@polyphony/repertoire";
 import {
   ANSWERS_INVALID,
   APPROVE_KEY,
@@ -43,6 +43,7 @@ import {
   storedRefs,
 } from "../domain/approval.ts";
 import { LESSON_CHANGED, NOT_OPEN, NO_LESSON, STORED_ROW, audienceAnswer, curationFailure } from "../domain/curation.ts";
+import { FORM_OPEN_MINUTES } from "../domain/limits.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET } from "../domain/manifest.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
 import { contextFor, labelsInUse, linkedRecords, randomHandle } from "./curation-context.ts";
@@ -67,12 +68,12 @@ function formsShown(ctx: ToolContext): boolean {
  * Counterpoint's checkInputRequired passes it, and opens its Approval
  * request. Nothing is stored for a form that fails the check.
  */
-async function ask(ctx: ToolContext, tool: string, key: string, form: FormRequest, refs: RequestRefs, minutes: number): Promise<ToolOutcome> {
+async function ask(ctx: ToolContext, tool: string, key: string, form: FormRequest, refs: RequestRefs): Promise<ToolOutcome> {
   const handle = randomHandle();
   const result = inputRequired(key, form, handle);
   const checked = checkInputRequired(JSON.stringify(result));
   if (!checked.ok) return formRefused(checked.error);
-  await ctx.store.openApprovalRequest(handle, ctx.who, tool, JSON.stringify(refs), ctx.now + minutes * 60, ctx.now, EXPIRED_SWEEP);
+  await ctx.store.openApprovalRequest(handle, ctx.who, tool, JSON.stringify(refs), ctx.now + FORM_OPEN_MINUTES * 60, ctx.now, EXPIRED_SWEEP);
   return outcome(result, "input_required");
 }
 
@@ -151,8 +152,6 @@ function useKnownLabel(reference: string, known: string): SkippedItem {
  */
 async function askApproval(ctx: ToolContext, references: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
   if (!formsShown(ctx)) return NO_FORMS;
-  const config = checkConfig(ctx.config, ctx.environment);
-  if (!config.ok) return failure(config.error);
   const labels = await labelsInUse(ctx, audiences);
   const stored: string[] = [];
   const respelled: SkippedItem[] = [];
@@ -172,7 +171,7 @@ async function askApproval(ctx: ToolContext, references: readonly string[], audi
   const form = approvalForm(ctx.config, stored, [...records], await ctx.store.inUse(audiences), await ctx.store.inPublic(), ctx.environment);
   if (!form.ok) return failure(form.error);
   const request = formRequest(form.value);
-  return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request }, config.value.approval_expiry_minutes);
+  return ask(ctx, TOOL_APPROVE, APPROVE_KEY, request, { kind: "approve", items: form.value.items, form: request });
 }
 
 /**
@@ -252,13 +251,11 @@ export async function widenTool(ctx: ToolContext, id: string, audience: string, 
 async function askWiden(ctx: ToolContext, id: string, audience: string, read: string | undefined): Promise<ToolOutcome> {
   if (read === undefined) return outcome(NO_LESSON, "not_found");
   if (!formsShown(ctx)) return NO_FORMS;
-  const config = checkConfig(ctx.config, ctx.environment);
-  if (!config.ok) return failure(config.error);
   const change = audienceChange(ctx.config, read, audience, await ctx.store.inPublic(), ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "widens") return LESSON_CHANGED;
   const f = change.value.form;
   const request = formRequest(f);
   const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, names_source: f.names_source, form: request };
-  return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs, config.value.approval_expiry_minutes);
+  return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs);
 }

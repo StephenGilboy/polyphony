@@ -6,7 +6,7 @@
 
 use proptest::prelude::*;
 
-use super::{J, array, int, object, parsed, read, string, word};
+use super::{J, array, object, parsed, read, string, word};
 use crate::error::{Problems, RepertoireError, Rule};
 use crate::limits::{MAX_DEPTH, MAX_PROBLEMS};
 
@@ -173,7 +173,7 @@ fn a_missing_field_is_named() {
 fn a_wrong_type_never_echoes_the_value() {
     let e = walk(&format!(r#"{{"title": ["{MARK}"]}}"#), |p, v| {
         if let J::Obj(pairs) = v {
-            let _ = int(p, &pairs[0].1, "$.title", 0, 10);
+            let _ = string(p, &pairs[0].1, "$.title");
         }
     });
     assert_eq!(rules(&e), vec![Rule::WrongType]);
@@ -187,22 +187,14 @@ fn a_wrong_type_never_echoes_the_value() {
 }
 
 #[test]
-fn numbers_out_of_range_or_not_whole_never_echo_the_number() {
-    let big = "918273645546";
-    let e = walk(&format!(r#"{{"title": {big}}}"#), |p, v| {
-        if let J::Obj(pairs) = v {
-            let _ = int(p, &pairs[0].1, "$.title", 0, 10);
-        }
-    });
-    assert_eq!(rules(&e), vec![Rule::OutOfRange]);
-    assert_no_echo(&e, big);
-    for text in ["918273.5", "-0", "9.18273e5", "18446744073709551616918"] {
+fn a_number_where_a_string_belongs_never_echoes_the_number() {
+    for text in ["918273645546", "918273.5", "-0", "9.18273e5"] {
         let e = walk(&format!(r#"{{"title": {text}}}"#), |p, v| {
             if let J::Obj(pairs) = v {
-                let _ = int(p, &pairs[0].1, "$.title", 0, 10);
+                let _ = string(p, &pairs[0].1, "$.title");
             }
         });
-        assert_eq!(rules(&e), vec![Rule::NotAnInteger], "{text}");
+        assert_eq!(rules(&e), vec![Rule::WrongType], "{text}");
         assert_no_echo(&e, text);
     }
 }
@@ -265,7 +257,7 @@ proptest! {
 fn a_wrong_type_string_or_bool_never_echoes_the_value() {
     let e = walk(&format!(r#"{{"title": "{MARK}"}}"#), |p, v| {
         if let J::Obj(pairs) = v {
-            let _ = int(p, &pairs[0].1, "$.title", 0, 10);
+            let _ = array(p, &pairs[0].1, "$.title", 10);
         }
     });
     assert_eq!(rules(&e), vec![Rule::WrongType]);
@@ -283,11 +275,11 @@ fn a_wrong_type_string_or_bool_never_echoes_the_value() {
 fn a_parsed_value_is_refused_by_the_parser_rule_without_echoing_it() {
     let e = walk(&format!(r#"{{"title": "{MARK}"}}"#), |p, v| {
         if let J::Obj(pairs) = v {
-            let got: Option<u8> = parsed(p, &pairs[0].1, "$.title", |_| Err(Rule::OutOfRange));
+            let got: Option<u8> = parsed(p, &pairs[0].1, "$.title", |_| Err(Rule::NotASlug));
             assert_eq!(got, None);
         }
     });
-    assert_eq!(rules(&e), vec![Rule::OutOfRange]);
+    assert_eq!(rules(&e), vec![Rule::NotASlug]);
     assert_no_echo(&e, MARK);
     let e = walk(r#"{"title": "7"}"#, |p, v| {
         if let J::Obj(pairs) = v {
@@ -326,8 +318,6 @@ fn each_rule_shows_the_same_name_it_serialises_to() {
         Rule::MissingField,
         Rule::WrongType,
         Rule::TooMany,
-        Rule::OutOfRange,
-        Rule::NotAnInteger,
         Rule::TooManyProblems,
         Rule::Empty,
         Rule::TooLong,

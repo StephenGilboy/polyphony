@@ -1,5 +1,5 @@
 //! REP-0005 PR 1: the Owner's curation in the core. Decline reasons, the
-//! Proposal caps in config, Audience changes on a published Lesson
+//! Audience changes on a published Lesson
 //! (narrow at once, widen only on the hash of the exact text), the framed
 //! Proposal a model may read, the words that find likely duplicates, and
 //! the Approval and widening forms: the exact text in the message, only
@@ -12,10 +12,8 @@ use repertoire_core::{
     FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal, ProposalRef,
     Record, RepertoireConfig, Rule, StoredProposal, ThemesInUse, WIDEN_FRAMING, WithdrawalReason,
     approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
-    index_row,
-    limits::{MAX_APPROVAL_EXPIRY_MINUTES, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS},
-    link_free, publish, read_record, read_stored_proposal, rewiden, split_closest, widen_form,
-    withdraw,
+    index_row, link_free, publish, read_record, read_stored_proposal, rewiden, split_closest,
+    widen_form, withdraw,
 };
 use serde_json::{Value, json};
 
@@ -128,64 +126,6 @@ mod decline {
         }
         for other in ["", "Wrong", "spam", "not now", "privacy"] {
             assert_eq!(DeclineReason::parse(other), Err(Rule::WrongType));
-        }
-    }
-}
-
-mod caps_in_config {
-    use super::*;
-
-    fn with_config(key: &str, value: Value) -> Result<RepertoireConfig, Vec<(String, Rule)>> {
-        let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
-        v[key] = value;
-        check_config(v.to_string().as_bytes())
-            .map_err(|e| e.into_iter().map(|e| (e.path, e.rule)).collect())
-    }
-
-    #[test]
-    fn the_open_proposal_and_import_batch_caps_are_the_owners_numbers_in_config() {
-        let c = config();
-        assert_eq!(c.max_open_proposals(), 200);
-        assert_eq!(c.max_import_batch(), 20);
-        assert_eq!(c.approval_expiry_minutes(), 15);
-        for key in [
-            "max_open_proposals",
-            "max_import_batch",
-            "approval_expiry_minutes",
-        ] {
-            let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
-            if let Some(o) = v.as_object_mut() {
-                o.remove(key);
-            }
-            let missing = check_config(v.to_string().as_bytes()).err();
-            assert_eq!(
-                missing.map(|e| e.into_iter().map(|e| (e.path, e.rule)).collect::<Vec<_>>()),
-                Some(vec![(format!("$.{key}"), Rule::MissingField)])
-            );
-        }
-    }
-
-    #[test]
-    fn each_cap_is_a_whole_number_from_one_to_its_ceiling() {
-        for (key, ceiling) in [
-            ("max_open_proposals", MAX_OPEN_PROPOSALS),
-            ("max_import_batch", MAX_IMPORT_BATCH),
-            ("approval_expiry_minutes", MAX_APPROVAL_EXPIRY_MINUTES),
-        ] {
-            assert!(with_config(key, json!(1)).is_ok());
-            assert!(with_config(key, json!(ceiling)).is_ok());
-            assert_eq!(
-                with_config(key, json!(0)).err(),
-                Some(vec![(format!("$.{key}"), Rule::OutOfRange)])
-            );
-            assert_eq!(
-                with_config(key, json!(ceiling + 1)).err(),
-                Some(vec![(format!("$.{key}"), Rule::OutOfRange)])
-            );
-            assert_eq!(
-                with_config(key, json!(2.5)).err(),
-                Some(vec![(format!("$.{key}"), Rule::NotAnInteger)])
-            );
         }
     }
 }

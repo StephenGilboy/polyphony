@@ -81,6 +81,22 @@ export function shortPrivateTerms(raw) {
   return v.private_terms.flatMap((t, i) => (typeof t === "string" && [...t].length < 3 ? [i] : []));
 }
 
+/**
+ * The numbers a Library config held before they were constants (REP-0021 PR
+ * 1, D-451): Repertoire takes them and reads none. FU-1006 refuses them.
+ */
+const UNREAD_MEMBERS = Object.freeze(["shelf_expiry_days", "max_open_proposals", "max_import_batch", "approval_expiry_minutes"]);
+
+/**
+ * The names of those a raw Library config still holds, so
+ * repertoire-config-set.sh can say that nothing reads them. Names only, never
+ * a value. Never throws.
+ */
+export function unreadMembers(raw) {
+  const v = set(raw) ? parseJson(raw) : undefined;
+  return isObject(v) ? UNREAD_MEMBERS.filter((name) => Object.hasOwn(v, name)) : [];
+}
+
 /** "$.themes[2]" -> "themes[2]". */
 const member = (path) => String(path ?? "").replace(/^\$\.?/, "") || "the config";
 
@@ -100,7 +116,7 @@ export function readRepertoireConfig(raw, sources = {}, environment = "staging")
   else {
     v = parseJson(raw);
     if (!isObject(v)) {
-      reasons.push(`${REPERTOIRE_CONFIG_VAR} must be a JSON object of Repertoire's Library config (themes, security_themes, source_labels, evidence_hosts, private_terms, the numbers)`);
+      reasons.push(`${REPERTOIRE_CONFIG_VAR} must be a JSON object of Repertoire's Library config (themes, security_themes, source_labels, evidence_hosts, private_terms)`);
       v = undefined;
     }
   }

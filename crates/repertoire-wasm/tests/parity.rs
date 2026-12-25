@@ -59,10 +59,20 @@ mod parity {
         v.to_string()
     }
 
+    /// A config from before REP-0021 PR 1, its four numbers unusable.
+    fn old_config() -> String {
+        let mut v: Value = serde_json::from_str(CONFIG).unwrap();
+        v["shelf_expiry_days"] = json!(-1);
+        v["max_open_proposals"] = json!(0);
+        v["max_import_batch"] = json!(1.5);
+        v["approval_expiry_minutes"] = json!("soon");
+        v.to_string()
+    }
+
     fn bad_config() -> String {
         let mut v: Value = serde_json::from_str(CONFIG).unwrap();
         v["themes"] = json!(["Not-A-Theme"]);
-        v["shelf_expiry_days"] = json!(-1);
+        v["evidence_hosts"] = json!(["not a host"]);
         v.to_string()
     }
 
@@ -256,6 +266,11 @@ mod parity {
                 "a deployed config in production",
                 "check_config",
                 vec![t(deployed_config()), t("production")],
+            ),
+            (
+                "a config that still holds the four numbers nothing reads",
+                "check_config",
+                vec![t(old_config()), t("staging")],
             ),
             (
                 "an invalid config",
@@ -657,17 +672,17 @@ mod parity {
             (
                 "a sketch read 180 days ago",
                 "sketch_expired",
-                vec![t("2026-06-24"), t(TODAY), t(CONFIG), t("local")],
+                vec![t("2026-06-24"), t(TODAY)],
             ),
             (
                 "a sketch read 181 days ago",
                 "sketch_expired",
-                vec![t("2026-06-23"), t(TODAY), t(CONFIG), t("local")],
+                vec![t("2026-06-23"), t(TODAY)],
             ),
             (
                 "sketch expiry on a day that doesn't exist",
                 "sketch_expired",
-                vec![t("2026-02-30"), t(TODAY), t(CONFIG), t("local")],
+                vec![t("2026-02-30"), t(TODAY)],
             ),
             (
                 "a proposal",
@@ -1401,7 +1416,7 @@ mod parity {
                 publish(s(c), s(st), s(a), s(h), s(r), s(k), s(x))
             }
             ("withdraw", [r, why, d, e]) => withdraw(s(r), s(why), s(d), s(e)),
-            ("sketch_expired", [l, d, c, e]) => sketch_expired(s(l), s(d), s(c), s(e)),
+            ("sketch_expired", [l, d]) => sketch_expired(s(l), s(d)),
             ("limits", []) => limits(),
             ("oversized", [e, arg]) => oversized(s(e), s(arg)),
             _ => panic!("no export {entry} with {} arguments", a.len()),

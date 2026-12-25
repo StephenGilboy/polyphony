@@ -10,10 +10,6 @@ export const LIBRARY = Object.freeze({
   source_labels: ["Sample project", "Fixture project"],
   evidence_hosts: ["example.org"],
   private_terms: [PLANTED, "Brightwater Ledger"],
-  shelf_expiry_days: 90,
-  max_open_proposals: 25,
-  max_import_batch: 10,
-  approval_expiry_minutes: 15,
 });
 
 /** LIBRARY with `over` merged in, as POLYPHONY_REPERTOIRE_CONFIG's text. */

@@ -121,7 +121,7 @@ const LABELS_BYTES: usize = r#"{"used": , "public": }"#.len() + 2 * USED_LABELS_
 
 /// The most Proposals one is compared with: the largest import batch, which
 /// is more than a list page holds.
-pub(crate) const MAX_BESIDE: usize = MAX_IMPORT_BATCH as usize;
+pub(crate) const MAX_BESIDE: usize = MAX_IMPORT_BATCH;
 
 /// The Proposals beside one: each its quoted reference (as long as a Lesson
 /// id), its quoted Themes and its Source label, two pairs of brackets, commas
@@ -163,7 +163,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 99] = [
+const CAPS: [Cap; 97] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -210,13 +210,6 @@ const CAPS: [Cap; 99] = [
     ),
     ("sketch_expired", "last_read", DAY_BYTES, Over::Date),
     ("sketch_expired", "today", DAY_BYTES, Over::Date),
-    ("sketch_expired", "config", MAX_CONFIG_BYTES, Over::Core),
-    (
-        "sketch_expired",
-        "environment",
-        ENVIRONMENT_BYTES,
-        Over::Environment,
-    ),
     ("propose", "config", MAX_CONFIG_BYTES, Over::Core),
     ("propose", "proposal", MAX_PROPOSAL_BYTES, Over::Core),
     ("propose", "records", RECORDS_BYTES, Over::List),

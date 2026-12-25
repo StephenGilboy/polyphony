@@ -87,16 +87,11 @@ pub const MAX_SEARCH_CHARS: usize = MAX_TITLE_CHARS;
 /// The most words a search for close matches uses (FU-894): the first ones
 /// that tell Lessons apart. Later ones are left out, not refused.
 pub const MAX_CLOSE_WORDS: usize = 8;
-/// The longest Shelf expiry, in days.
-pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
-/// The highest `max_open_proposals` a config may set (D-345: the number
-/// itself is the Owner's, in config).
-pub const MAX_OPEN_PROPOSALS: i64 = 10_000;
-/// The highest `max_import_batch` a config may set.
-pub const MAX_IMPORT_BATCH: i64 = 50;
-/// The longest an Approval request (one form's requestState) may stay
-/// open, in minutes (REP-0005 PR 3; MCP's "short expiry").
-pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
+/// Days a Sketch may stay unread before it expires (D-348, D-451).
+pub const SKETCH_EXPIRY_DAYS: i64 = 180;
+/// The most Proposals a caller may import at once. The Worker's own number is
+/// lower (D-451); this one sizes the lists the binding takes.
+pub const MAX_IMPORT_BATCH: usize = 50;
 /// The most Proposals one Approval form holds: one, so the few lines a
 /// client may show are about it alone (FU-895; D-345 allows up to ten).
 pub const MAX_FORM_PROPOSALS: usize = 1;

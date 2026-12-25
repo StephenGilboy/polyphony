@@ -96,7 +96,7 @@ mod acceptance {
     {
         let mut v = parse(CONFIG);
         v["source_labels"] = json!(["# not a label"]);
-        v["shelf_expiry_days"] = json!(-1);
+        v["evidence_hosts"] = json!(["not a host"]);
         let bad = v.to_string();
         let problems = core_problems(&bad);
         assert!(problems.len() >= 2, "{problems:?}");
@@ -536,10 +536,8 @@ mod security {
                 withdraw("{}", &s, "2026-12-21", "local"),
                 withdraw("{}", "privacy", &s, "local"),
                 withdraw("{}", "privacy", "2026-12-21", &s),
-                sketch_expired(&s, "2026-12-21", CONFIG, "local"),
-                sketch_expired("2026-12-21", &s, CONFIG, "local"),
-                sketch_expired("2026-12-21", "2026-12-21", &s, "local"),
-                sketch_expired("2026-12-21", "2026-12-21", CONFIG, &s),
+                sketch_expired(&s, "2026-12-21"),
+                sketch_expired("2026-12-21", &s),
             ] {
                 prop_assert!(envelope(&out), "{}", out);
             }

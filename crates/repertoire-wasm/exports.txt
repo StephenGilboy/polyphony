@@ -26,7 +26,7 @@ publish: config stored audience confirmed records labels context
 rewiden: record audience confirmed environment
 search_scope: caller
 search_words: words
-sketch_expired: last_read today config environment
+sketch_expired: last_read today
 sketches: sketches environment
 themes: config used environment
 withdraw: stored_record reason today environment

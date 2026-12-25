@@ -67,10 +67,10 @@ const ENTRIES: Record<string, Entry> = {
   },
   sketches: { names: ["sketches", "environment"], kinds: ["wire", "text"], good: "two sketches", call: (a) => repertoire.sketches(w(a[0]), e(a[1])) },
   sketch_expired: {
-    names: ["last_read", "today", "config", "environment"],
-    kinds: ["text", "text", "text", "text"],
+    names: ["last_read", "today"],
+    kinds: ["text", "text"],
     good: "a sketch read 181 days ago",
-    call: (a) => repertoire.sketchExpired(t(a[0]), t(a[1]), t(a[2]), e(a[3])),
+    call: (a) => repertoire.sketchExpired(t(a[0]), t(a[1])),
   },
   propose: {
     names: ["config", "proposal", "records", "labels", "context"],
@@ -297,7 +297,7 @@ describe("security: errors never echo what they were given", () => {
       repertoire.lessons(CHAT, [], RECORDS, marker, LOCAL),
       repertoire.lookup(CHAT, marker, RECORDS, LOCAL),
       repertoire.sketches([(SKETCHES[0] ?? "").replace("S-0000000001", marker)], LOCAL),
-      repertoire.sketchExpired(marker, TODAY, CONFIG, LOCAL),
+      repertoire.sketchExpired(marker, TODAY),
       repertoire.myProposal(STORED_PROPOSAL.replace('"P-000000007z"', `"${marker}"`), LOCAL),
       repertoire.proposalView(STORED_PROPOSAL.replace("{", `{"${marker}":1,`), LOCAL),
       repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LABELS, LOCAL),
