@@ -1,6 +1,6 @@
 ---
 id: FU-943
-picked_up_by: "OVT-0014, or its own small PR"
+picked_up_by: "Its own small PR"
 status: "open"
 ---
 

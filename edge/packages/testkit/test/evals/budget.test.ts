@@ -24,7 +24,7 @@ describe("given a token budget", () => {
     assert.equal(await spend(b, 81, 10), false);
   });
 
-  for (const unsound of [null, -1, 1.5, Number.NaN]) {
+  for (const unsound of [null, 0, -1, 1.5, Number.NaN]) {
     it(`then a call that reported ${unsound} keeps its whole bound`, async () => {
       const b = tokenBudget(100);
       assert.equal(await spend(b, 60, unsound), true);

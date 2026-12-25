@@ -72,9 +72,24 @@ const NOTHING_USED = { themes: [], labels: [], sites: [] };
 /** The nth id's random bits: the same in every run, and not a row of small numbers. */
 const bits = (n: number) => ((BigInt(n + 1) * 0x9e3779b97f4a7c15n) & 0xffffffffffffffffn).toString(16).padStart(16, "0");
 
+/** The rules of the two nets (repertoire-core's `error.rs`). Any other rule is about a text's form or length. */
+const NET_RULES = new Set([
+  "refused_character", "link_outside_evidence", "encoded_run", "role_marker", "chat_template", "instruction_phrase", "persona_switch", "tool_call_shape", "tool_name",
+  "email_address", "phone_number", "ip_address", "uuid", "hex_id", "credential_shape", "long_opaque_run", "private_term",
+]);
+
+/** A text the core refused. Names each rule and place, never the text. */
+export class Refused extends Error {
+  readonly byNet: boolean;
+  constructor(title: string, step: string, error: unknown) {
+    super(`${JSON.stringify(title)}: ${step} refused: ${JSON.stringify(error)}`);
+    const { problems } = (error as { detail?: { problems?: { rule?: string }[] } }).detail ?? {};
+    this.byNet = Array.isArray(problems) && problems.some((p) => NET_RULES.has(String(p.rule)));
+  }
+}
+
 function ok<T>(step: string, title: string, r: Result<T>): T {
-  // The error names a rule and a place, never the text.
-  if (!r.ok) throw new Error(`${JSON.stringify(title)}: ${step} refused: ${JSON.stringify(r.error)}`);
+  if (!r.ok) throw new Refused(title, step, r.error);
   return r.value;
 }
 
