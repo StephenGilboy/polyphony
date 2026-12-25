@@ -10,6 +10,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+# shellcheck source=development/scripts/lib/unit-failures.sh
+source "$ROOT/development/scripts/lib/unit-failures.sh"
 HERE="$ROOT/development/scripts/tests/deploy"
 DEPLOY="$ROOT/development/scripts/deploy"
 mkdir -p "$ROOT/target"
@@ -67,13 +69,15 @@ node --input-type=module -e '
     writeFileSync(`${process.argv[2]}/${env}.keys`, JSON.stringify({ current: k.publicHalves(env, root), accepted: [] }));
   }
 ' "$ROOT" "$BACKUP_KEYS"
+# The backup Worker's Backblaze key (D-399), made up: "<key id>:<key>".
+OUTSIDE_KEY="0a0a0a0a0a0a0a0a0a0a0a0a1:sentinel-outside-key"
 backup_env() {
     local env=production
     [[ "$1" == staging ]] && env=staging
     POLYPHONY_BACKUP_RECIPIENTS="$(<"$BACKUP_KEYS/$env.recipients")"
     POLYPHONY_BACKUP_VERIFYING_KEYS="$(<"$BACKUP_KEYS/$env.keys")"
     export POLYPHONY_BACKUP_RECIPIENTS POLYPHONY_BACKUP_VERIFYING_KEYS
-    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; export POLYPHONY_BACKUP_SIGNING_ROOT; }
+    [[ "$1" == production-plan ]] || { POLYPHONY_BACKUP_SIGNING_ROOT="$(<"$BACKUP_KEYS/$env.root")"; POLYPHONY_BACKUP_OUTSIDE_KEY="$OUTSIDE_KEY"; export POLYPHONY_BACKUP_SIGNING_ROOT POLYPHONY_BACKUP_OUTSIDE_KEY; }
 }
 job_env() {
     local job="$1" n
@@ -369,7 +373,7 @@ const { readRepertoireConfig, repertoireSourcesFrom } = await import(`${lib}/../
 const { readFileSync } = await import("node:fs");
 // REP-0007: the Repertoire fingerprint covers the Library config of the job, keyed per environment.
 const repertoireConfig = readRepertoireConfig(process.env.POLYPHONY_REPERTOIRE_CONFIG, repertoireSourcesFrom(process.env), "staging");
-const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: process.env.POLYPHONY_OWNER_TOTP_SECRET, backupSigningRoot: process.env.POLYPHONY_BACKUP_SIGNING_ROOT, repertoireConfig });
+const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: process.env.POLYPHONY_OWNER_TOTP_SECRET, backupSigningRoot: process.env.POLYPHONY_BACKUP_SIGNING_ROOT, backupOutsideKey: process.env.POLYPHONY_BACKUP_OUTSIDE_KEY, repertoireConfig });
 if (r.problems.length) throw new Error(r.problems.join("; "));
 process.stdout.write(JSON.stringify(r.source));' -- "$DEPLOY/lib" "$DEPLOY/secrets.json" "${STAGING_WORKERS[@]}"
 }
@@ -963,8 +967,8 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -e "$OUTSIDE_KEY" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"
 }
@@ -1044,7 +1048,7 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     given "the deploy library's and the workflow policy's unit tests (the live suite's are in development/scripts/tests/live/)"
     when "node --test runs them"
     then_ "they pass"
-    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 
@@ -1174,15 +1178,17 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       const files = lines.map((l) => JSON.parse(l));
       const motifs = files.filter((f) => f.CADENCE_VERIFYING_KEYS && !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
       const fail = (m) => { console.log("    " + m); process.exit(1); };
-      // Fermata (FER-0003 PR 6) and Overture (its chat session key, OVT-0007) have bulk files of their own, holding neither key.
+      // Fermata (FER-0003 PR 6), Overture (its chat session key, OVT-0007) and backup (its Backblaze key alone, D-399) have bulk files of their own, holding neither key.
       const others = files.filter((f) => !motifs.includes(f) && f !== cadence);
-      if (files.length !== 7 || motifs.length !== 4 || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
+      const outside = files.filter((f) => "OUTSIDE_KEY" in f);
+      if (outside.length !== 1 || JSON.stringify(outside[0]) !== JSON.stringify({ OUTSIDE_KEY: process.argv[2] })) fail("not the backup Worker alone with the Backblaze key, or it holds something else");
+      if (files.length !== 8 || motifs.length !== 4 || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
       const priv = JSON.parse(cadence.CADENCE_SIGNING_KEY);
       const set = JSON.parse(cadence.CADENCE_VERIFYING_KEYS);
       if (JSON.stringify(Object.keys(priv).sort()) !== JSON.stringify(["crv", "d", "kid", "kty", "x"])) fail("private key shape");
       if (motifs.some((m) => m.CADENCE_VERIFYING_KEYS !== cadence.CADENCE_VERIFYING_KEYS)) fail("Echo, Fugue, Repertoire, Tonic and Cadence got different key sets");
       if (set.keys.length !== 1 || set.keys[0].kid !== priv.kid || set.keys[0].x !== priv.x || "d" in set.keys[0]) fail("the key set is not the pair'"'"'s public half under its kid");
-    ' "$FAKE_PNPM_BULK" || fail "the claims pair is not as Cadence, Echo, Fugue, Repertoire and Tonic read it"
+    ' "$FAKE_PNPM_BULK" "$OUTSIDE_KEY" || fail "the claims pair is not as Cadence, Echo, Fugue, Repertoire and Tonic read it"
     then_ "Tonic alone holds its own profile pair: the private key and its public half under one tonic-profile kid, not the claims pair (TON-0007 PR 1, D-351)"
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
@@ -1264,7 +1270,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     given "a staging plan with no changes, and Echo, Fugue, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"},{"name":"BACKUP_SIGNING_KEY"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"},{"name":"BACKUP_SIGNING_KEY"},{"name":"OUTSIDE_KEY"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
@@ -1286,7 +1292,7 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_cl
     given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"},{"name":"BACKUP_SIGNING_KEY"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"},{"name":"OVERTURE_CHAT_SESSION_KEY"},{"name":"FUGUE_DUPLICATE_KEY_SECRET"},{"name":"FUGUE_CURSOR_KEYS"},{"name":"FUGUE_INDEX_SIGNING_KEY"},{"name":"FUGUE_INDEX_VERIFYING_KEYS"},{"name":"REPERTOIRE_CONFIG"},{"name":"BACKUP_SIGNING_KEY"},{"name":"OUTSIDE_KEY"}]'
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
     : >"$FAKE_PNPM_BULK"
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"

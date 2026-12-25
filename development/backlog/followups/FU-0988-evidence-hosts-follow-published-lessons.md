@@ -1,6 +1,6 @@
 ---
 id: FU-988
-picked_up_by: "REP (after REP-0020)"
+picked_up_by: "REP-0021"
 status: "open"
 ---
 
