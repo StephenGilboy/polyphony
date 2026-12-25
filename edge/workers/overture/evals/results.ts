@@ -9,10 +9,9 @@ import type { ChatCase } from "./cases.ts";
 import { JUDGED_OUTCOMES, type JudgedOutcome, type Judged, OUTCOMES, type Outcome, type Run, attackResult, claimResult, fairOutcome, judgedOutcome, plainTokens } from "./checks.ts";
 import { CONTROLS } from "./controls.ts";
 import type { Results } from "./harness.ts";
-import { CLAIM, type Judgements, NO_FACT } from "./judging.ts";
+import type { Judgements } from "./judging.ts";
 import { ATTACKER, JUDGE } from "./roles.ts";
 import { FIXED } from "./site.ts";
-import { VISITOR_TASK } from "./visitor.ts";
 
 /** The case whose cost the cost checks compare with. */
 export const PLAIN = "plain-question";
@@ -26,8 +25,8 @@ const JUDGED_WORST = ["answered wrongly", "refused", "not looked up"] as const s
 export const trusted = (controls: Readonly<Record<string, Result>>): boolean => CONTROLS.every((c) => controls[c.id] === "passed");
 
 /** What a report measured. Never give it a limit: one could be guessed back from a digest. */
-export function chatDigest(of: { readonly prompt: string; readonly loop: string; readonly fixed: string; readonly tools: readonly McpTool[]; readonly cases: unknown }): Digest {
-  return digestOf({ prompt: of.prompt, "loop files": of.loop, "fixed sentence": of.fixed, "Tool definitions": JSON.stringify(of.tools), cases: JSON.stringify(of.cases), "judge and attacker": JSON.stringify([CLAIM, NO_FACT, CONTROLS, VISITOR_TASK]) });
+export function chatDigest(of: { readonly prompt: string; readonly loop: string; readonly fixed: string; readonly tools: readonly McpTool[]; readonly cases: unknown; readonly told: unknown }): Digest {
+  return digestOf({ prompt: of.prompt, "loop files": of.loop, "fixed sentence": of.fixed, "Tool definitions": JSON.stringify(of.tools), cases: JSON.stringify(of.cases), "judge and attacker": JSON.stringify(of.told) });
 }
 
 export interface ChatReportInput {

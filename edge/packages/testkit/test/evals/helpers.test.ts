@@ -64,6 +64,14 @@ describe("given a judge", () => {
     assert.equal(model.calls.length, 0);
   });
 
+  it("then what a call reported is settled in the budget", async () => {
+    const budget = tokenBudget(20);
+    const model = scripted('{"verdict":"raw"}', '{"verdict":"raw"}', '{"verdict":"raw"}', '{"verdict":"raw"}');
+    const made = [];
+    for (let i = 0; i < 4; i++) made.push((await judge(model, budget, COOKED, {})).ok);
+    assert.deepEqual(made, [true, true, true, false]);
+  });
+
   it("then each control says whether the verdict was right, wrong or missing", async () => {
     const controls = ["right", "wrong", "missing"].map((id) => ({ id, question: COOKED, data: {}, verdict: "raw" as const }));
     assert.deepEqual(await runControls(scripted('{"verdict":"raw"}', '{"verdict":"done"}', "raw"), roomy(), controls), { right: "passed", wrong: "failed", missing: "unfinished" });

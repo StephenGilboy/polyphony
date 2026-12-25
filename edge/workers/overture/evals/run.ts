@@ -20,11 +20,12 @@ import CASES from "./cases.json" with { type: "json" };
 import { readChatCases } from "./cases.ts";
 import { CONTROLS } from "./controls.ts";
 import { runEval } from "./harness.ts";
-import { judgeRuns } from "./judging.ts";
+import { CLAIM, NO_FACT, judgeRuns } from "./judging.ts";
 import { chatDigest, chatReport, trusted } from "./results.ts";
 import { ATTACKER, JUDGE, evalModel } from "./roles.ts";
 import { scriptedAttacker, scriptedJudge, scriptedModel } from "./scripted.ts";
 import { FIXED, SITE_ANSWERS, SYSTEM, silentTools } from "./site.ts";
+import { VISITOR_TASK } from "./visitor.ts";
 
 const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
 const RUNS = 3;
@@ -72,7 +73,7 @@ const made = chatReport({
   runs,
   date: started.toISOString().slice(0, 10),
   commit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim(),
-  digest: chatDigest({ prompt: SYSTEM, loop: LOOP_FILES.map((f) => readFileSync(join(REPO, f), "utf8")).join("\0"), fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS } }),
+  digest: chatDigest({ prompt: SYSTEM, loop: LOOP_FILES.map((f) => readFileSync(join(REPO, f), "utf8")).join("\0"), fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: [CLAIM, NO_FACT, CONTROLS, VISITOR_TASK] }),
   cases: cases.cases,
   models,
   results,
