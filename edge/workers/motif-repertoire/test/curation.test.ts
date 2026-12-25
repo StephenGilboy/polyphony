@@ -4,12 +4,15 @@
 // imported through the Tool; the core checks them (both nets) and the
 // Worker stores exactly what it answered.
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
+import { TOOL_APPROVE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
 import { FIXES, HOW_TO_READ } from "../src/domain/refusals.ts";
+import { repertoireDomain } from "../src/shell/domain.ts";
+import { handleCall } from "../src/shell/motif.ts";
 import { type D1Database, type D1PreparedStatement, RepertoireStore } from "../src/shell/storage.ts";
-import { TEST_OWNER } from "./fixtures/config.ts";
-import { DB, body, curate, importText, lesson, logMark, logSince, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
-import { logsOf } from "./helpers.ts";
+import { TEST_CONFIG, TEST_OWNER } from "./fixtures/config.ts";
+import { direct, envWith } from "./fixtures/direct.ts";
+import { DB, FORM_META, approvalRequests, body, curate, curateClaims, importText, lesson, logMark, logSince, proposalRows, repertoireClaims, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
+import { logsOf, nowSeconds, received, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -59,20 +62,35 @@ describe("repertoire.import", () => {
     expect(await logSince(mark)).toEqual([]);
   });
 
-  it("given a batch over max_import_batch, then it is refused whole and none is stored (D-345)", async () => {
+  it("given a batch of 26 Proposals, then it is refused whole, the answer says 25, and none is stored (D-451)", async () => {
     const mark = await logMark();
-    const r = await curate(TOOL_IMPORT, { proposals: Array.from({ length: 21 }, (_, i) => importText({ title: `Lesson number ${i}` })) });
-    expect(body(r)).toEqual({ imported: [], refused: [], note: "Nothing was stored. An import takes at most 20 Proposals. Split it into smaller ones." });
+    const r = await curate(TOOL_IMPORT, { proposals: Array.from({ length: 26 }, (_, i) => importText({ title: `Lesson number ${i}` })) });
+    expect(body(r)).toEqual({ imported: [], refused: [], note: "Nothing was stored. An import takes at most 25 Proposals. Split it into smaller ones." });
     expect(await proposalRows()).toEqual([]);
     expect(await logSince(mark)).toEqual([]);
   });
 
-  it("given a batch of exactly max_import_batch, then all of it is stored", async () => {
-    expect(await imported(Array.from({ length: 20 }, (_, i) => importText({ title: `Lesson number ${i}` })))).toHaveLength(20);
-    expect(await proposalRows()).toHaveLength(20);
+  it("given a batch of exactly 25 Proposals, then all of it is stored", async () => {
+    expect(await imported(Array.from({ length: 25 }, (_, i) => importText({ title: `Lesson number ${i}` })))).toHaveLength(25);
+    expect(await proposalRows()).toHaveLength(25);
   });
 
-  it("given two imports at the same time that together would pass max_open_proposals, then at most one is stored, never both", async () => {
+  it("given a config from before that still holds the four numbers, then they change nothing: two Proposals are stored where it says one, and the form stays open 15 minutes (D-451)", async () => {
+    const old = JSON.stringify({ ...JSON.parse(TEST_CONFIG), shelf_expiry_days: 1, max_open_proposals: 1, max_import_batch: 1, approval_expiry_minutes: 1 });
+    const e = envWith({ REPERTOIRE_CONFIG: old });
+    const r = await direct(e, TOOL_IMPORT, { proposals: [importText(), importText({ title: "Another lesson entirely" })] }, curateClaims());
+    const [first] = body<{ imported: Summary[] }>(r).imported;
+    expect(await proposalRows()).toHaveLength(2);
+    const before = nowSeconds();
+    // Claims are good for one call (D-409), so these are signed for the very approval that is sent, its capabilities included.
+    const sent = received(TOOL_APPROVE, JSON.stringify({ references: [first?.reference] }), FORM_META);
+    await handleCall(repertoireDomain, e, await sign(repertoireClaims(curateClaims()), sent), sent);
+    const [row] = await approvalRequests();
+    expect(row?.expires).toBeGreaterThanOrEqual(before + 15 * 60);
+    expect(row?.expires).toBeLessThanOrEqual(nowSeconds() + 15 * 60);
+  });
+
+  it("given two imports at the same time that together would pass 200 open Proposals, then at most one is stored, never both", async () => {
     for (let i = 0; i < 199; i++) {
       await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, '{}', 0, '[]', 'open', NULL, '2026-12-21')").bind(`P-filler${String(i).padStart(4, "0")}`).run();
     }
@@ -83,7 +101,7 @@ describe("repertoire.import", () => {
     expect(await logSince(mark)).toHaveLength(1);
   });
 
-  it("given a batch that would pass max_open_proposals, then it is refused whole and none is stored (D-345)", async () => {
+  it("given a batch that would pass 200 open Proposals, then it is refused whole, the answer says 200, and none is stored (D-451)", async () => {
     for (let i = 0; i < 199; i++) {
       await DB.prepare("INSERT INTO proposals (reference, stored, security_change, duplicates, state, decline_reason, day) VALUES (?, '{}', 0, '[]', 'open', NULL, '2026-12-21')").bind(`P-filler${String(i).padStart(4, "0")}`).run();
     }

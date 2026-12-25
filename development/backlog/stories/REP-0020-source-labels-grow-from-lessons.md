@@ -3,6 +3,7 @@ id: REP-0020
 context: Library
 epic: REP
 title: Source labels grow from published Lessons
+status: done
 type: edge
 wave: null   # nothing waits for it; before agents propose (REP-0004)
 branch: story/REP-0020-source-labels-grow-from-lessons

@@ -645,6 +645,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 1.11.3
         version: 1.11.3(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)))
+      '@modelcontextprotocol/server':
+        specifier: 2.5.0
+        version: 2.5.0
       '@polyphony/backup':
         specifier: workspace:*
         version: link:../../packages/backup
@@ -721,6 +724,9 @@ importers:
       '@polyphony/a11y-testkit':
         specifier: workspace:*
         version: link:../../packages/a11y-testkit
+      '@polyphony/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

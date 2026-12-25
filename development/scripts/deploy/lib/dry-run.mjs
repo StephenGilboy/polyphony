@@ -50,10 +50,6 @@ export const SECRET_STAND_INS = Object.freeze({
     source_labels: ["Dry run stand-in"],
     evidence_hosts: ["dry-run.invalid"],
     private_terms: ["dry-run-stand-in-term"],
-    shelf_expiry_days: 90,
-    max_open_proposals: 25,
-    max_import_batch: 10,
-    approval_expiry_minutes: 15,
   }),
 });
 

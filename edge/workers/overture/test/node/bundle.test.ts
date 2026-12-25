@@ -28,13 +28,13 @@ const ROUTES = {
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
 describe("security: the production bundle", () => {
-  it("has no input from the testkits, or any test or fixture path, and no sample site config", () => {
+  it("has no input from the testkits, or any test, fixture or eval path, and no sample site config", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
     expect(inputs.length).toBeGreaterThan(0);
     const banned = [join(edge, "packages", "testkit") + sep, join(edge, "packages", "a11y-testkit") + sep];
     for (const input of inputs) {
       for (const b of banned) expect(input.startsWith(b), input).toBe(false);
-      expect(/[\\/](test|tests|fixtures)[\\/]/.test(input.slice(edge.length)), input).toBe(false);
+      expect(/[\\/](test|tests|fixtures|evals)[\\/]/.test(input.slice(edge.length)), input).toBe(false);
     }
     expect(bundle.text.length).toBeGreaterThan(0);
     expect(bundle.text).not.toContain("Example Owner");

@@ -84,27 +84,10 @@ pub(crate) fn sketches(stored: &str, env: &str) -> Result<SketchesAnswer, Bindin
     Ok(SketchesAnswer { sketches, text })
 }
 
-pub(crate) fn sketch_expired(
-    last_read: &str,
-    today: &str,
-    config: &str,
-    env: &str,
-) -> Result<bool, BindingError> {
+pub(crate) fn sketch_expired(last_read: &str, today: &str) -> Result<bool, BindingError> {
     fit(
         "sketch_expired",
-        &[
-            ("last_read", last_read),
-            ("today", today),
-            ("config", config),
-            ("environment", env),
-        ],
+        &[("last_read", last_read), ("today", today)],
     )?;
-    let last_read = day(last_read)?;
-    let today = day(today)?;
-    let config = read_config(config, environment(env)?)?;
-    Ok(core_sketch_expired(
-        last_read,
-        today,
-        config.shelf_expiry_days(),
-    ))
+    Ok(core_sketch_expired(day(last_read)?, day(today)?))
 }

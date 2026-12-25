@@ -4,9 +4,10 @@
 // Each refused Proposal is named by its place, and each problem by the
 // core's path and rule beside a fixed sentence. The core's problems carry
 // no sample, so nothing a Proposal said, and nothing from the Library
-// config but the limit that was passed, comes back. Pure, and imports no
+// config, comes back. Pure, and imports no
 // WASM package (the Rule list is a type).
 import type { RepertoireError } from "@polyphony/repertoire";
+import { MAX_IMPORT_PROPOSALS, MAX_OPEN_PROPOSALS } from "./limits.ts";
 import { type ToolOutcome, okAnswer, outcome, reasonOf } from "./tools.ts";
 
 export type Rule = RepertoireError["rule"];
@@ -38,8 +39,6 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   missing_field: "This field is required. Add it.",
   wrong_type: "This isn't the type, or one of the words, that the field takes. A basis is measured, observed or judgement; a supersedes kind is replaces, narrows or contradicts. Leave a field you don't need out instead of giving null.",
   too_many: "This list has too many entries, or this new Theme has more than three words. Use fewer.",
-  out_of_range: "This number is outside the allowed range. Use one inside it.",
-  not_an_integer: "This isn't a whole number written in digits. Use one.",
   too_many_problems: "There are more problems than one answer can list. Fix these and import again.",
   empty: "This is empty or holds only spaces. Write something.",
   too_long: "This is over the field's length limit. Shorten it.",
@@ -152,12 +151,12 @@ export function importRefused(refused: readonly [RefusedProposal, ...RefusedProp
   return nothingStored(entries, `Fix the refused Proposals, then import all of them again. ${HOW_TO_READ}`, refused[0].reason);
 }
 
-/** An import larger than the config's max_import_batch (D-345): refused whole, nothing read. */
-export function batchTooLarge(max: number): ToolOutcome {
-  return nothingStored([], `An import takes at most ${max} Proposals. Split it into smaller ones.`, "max_import_batch");
+/** An import of more than MAX_IMPORT_PROPOSALS: refused whole, nothing read. */
+export function batchTooLarge(): ToolOutcome {
+  return nothingStored([], `An import takes at most ${MAX_IMPORT_PROPOSALS} Proposals. Split it into smaller ones.`, "max_import_batch");
 }
 
-/** An import whose guard found it would pass max_open_proposals (D-345): nothing stored. */
-export function tooManyOpen(max: number): ToolOutcome {
-  return nothingStored([], `It would pass the most open Proposals, ${max}. Approve or decline some first, or import fewer.`, "max_open_proposals");
+/** An import whose guard found it would pass MAX_OPEN_PROPOSALS: nothing stored. */
+export function tooManyOpen(): ToolOutcome {
+  return nothingStored([], `It would pass the most open Proposals, ${MAX_OPEN_PROPOSALS}. Approve or decline some first, or import fewer.`, "max_open_proposals");
 }

@@ -11,10 +11,6 @@ export const TEST_CONFIG = JSON.stringify({
   evidence_hosts: ["github.com", "example.org"],
   private_terms: ["Project Placeholder"],
   content_licence: "Example licence 1.0",
-  shelf_expiry_days: 180,
-  max_open_proposals: 200,
-  max_import_batch: 20,
-  approval_expiry_minutes: 15,
   synthetic: true,
 });
 

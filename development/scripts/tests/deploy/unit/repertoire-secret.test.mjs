@@ -131,13 +131,13 @@ test("security: every other Worker's fingerprint is unchanged on both environmen
 test("given a staging run deploying Repertoire with no config, or one Repertoire refuses, it names each member and rule and plans nothing", () => {
   for (const [repertoireConfig, want] of [
     [undefined, /motif-repertoire\.REPERTOIRE_CONFIG: repertoire-config needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG secret/],
-    [config({ themes: ["Not A Slug"], max_import_batch: 0 }), /motif-repertoire\.REPERTOIRE_CONFIG: POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses themes\[0\] \(not_a_slug\)/],
+    [config({ themes: ["Not A Slug"], evidence_hosts: ["10.0.0.1"] }), /motif-repertoire\.REPERTOIRE_CONFIG: POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses themes\[0\] \(not_a_slug\)/],
   ]) {
     const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig, gen });
     assert.deepEqual(r.put, {});
     assert.ok(r.problems.some((p) => want.test(p)), r.problems.join("\n"));
   }
-  const refused = config({ themes: ["Not A Slug"], max_import_batch: 0 });
+  const refused = config({ themes: ["Not A Slug"], evidence_hosts: ["10.0.0.1"] });
   assert.equal(repertoireConfigProblems({ manifest: MANIFEST, env: "staging", deployed: ["motif-repertoire"], repertoireConfig: refused, passphrase: PASS }).length, refused.reasons.length, "one line per member and rule");
 });
 

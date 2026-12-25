@@ -242,23 +242,13 @@ mod behaviour {
         assert!(text.find("Gate timings").unwrap() < text.find("Merge notes").unwrap());
     }
 
-    /// Unread for more than the config's `shelf_expiry_days` (180).
+    /// Unread for more than 180 days (D-348, D-451).
     #[test]
-    fn given_a_sketch_unread_past_the_configs_days_then_expired_and_not_one_day_before() {
-        let at = |last: &str, today: &str| value(&sketch_expired(last, today, CONFIG, "local"));
+    fn given_a_sketch_unread_for_more_than_180_days_then_expired_and_not_one_day_before() {
+        let at = |last: &str, today: &str| value(&sketch_expired(last, today));
         assert_eq!(at("2026-06-01", "2026-11-28"), json!(false));
         assert_eq!(at("2026-06-01", "2026-11-29"), json!(true));
         assert_eq!(at("2026-06-01", "2026-06-01"), json!(false));
-        let deployed = deployed_config();
-        assert_eq!(
-            value(&sketch_expired(
-                "2026-06-01",
-                "2026-11-29",
-                &deployed,
-                "production"
-            )),
-            json!(true)
-        );
     }
 }
 
@@ -303,10 +293,6 @@ mod security {
             synthetic_rule("draft", "$")
         );
         assert_eq!(parse(&add(&deployed_config(), &draft(), &ctx))["ok"], true);
-        assert_eq!(
-            error(&sketch_expired(TODAY, TODAY, CONFIG, "production")),
-            synthetic_rule("config", "$")
-        );
     }
 
     #[test]
@@ -486,10 +472,7 @@ mod security {
     #[test]
     fn given_days_that_arent_yyyy_mm_dd_then_invalid_date() {
         for bad in ["", "2026-6-01", "2026-02-30", "2026-06-01T00:00", "zq"] {
-            for out in [
-                sketch_expired(bad, TODAY, CONFIG, "local"),
-                sketch_expired(TODAY, bad, CONFIG, "local"),
-            ] {
+            for out in [sketch_expired(bad, TODAY), sketch_expired(TODAY, bad)] {
                 assert_eq!(error(&out), json!({"type": "InvalidDate"}), "{bad}");
             }
         }
@@ -539,14 +522,10 @@ mod security {
                 "{name}"
             );
         }
-        let base = [TODAY, TODAY, CONFIG, "local"];
-        for (i, name) in ["last_read", "today", "config", "environment"]
-            .iter()
-            .enumerate()
-        {
-            let mut args = base.map(str::to_owned);
+        for (i, name) in ["last_read", "today"].iter().enumerate() {
+            let mut args = [TODAY, TODAY].map(str::to_owned);
             args[i] = " ".repeat(cap("sketch_expired", name) + 1);
-            let out = sketch_expired(&args[0], &args[1], &args[2], &args[3]);
+            let out = sketch_expired(&args[0], &args[1]);
             assert_eq!(out, oversized("sketch_expired", name), "{name}");
         }
         assert_eq!(cap("sketch_expired", "today"), TODAY.len());
