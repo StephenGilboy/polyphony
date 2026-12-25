@@ -591,6 +591,14 @@ if ((dry)); then
     exit 0
 fi
 
+# A fix PR was judged against what main's secret-holding jobs reach. If main
+# moved since, a story may have brought one of its files into reach (FU-817).
+if ((fix)); then
+    git fetch -q origin main 2>"$work/err" || refuse "cannot fetch main: $(cat "$work/err")"
+    now="$(git rev-parse FETCH_HEAD)"
+    [[ "$now" == "$base_tip" ]] || refuse "main moved from ${base_tip:0:7} to ${now:0:7} while this fix PR was checked; run again"
+fi
+
 # ------------------------------------------------- write to GitHub (only now)
 gh api -X PATCH "repos/$repo/pulls/$pr" --input "$work/out/patch.json" >/dev/null 2>"$work/err" ||
     refuse "GitHub would not update the PR: $(cat "$work/err")"

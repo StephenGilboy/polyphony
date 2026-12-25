@@ -939,17 +939,19 @@ import { t } from "../../../../edge/packages/testkit/src/t.ts";'
     put edge/workers/demo/src/domain/b.ts 'export const b = 1;'
     put edge/workers/demo/src/data.json '{}'
     put edge/workers/demo/src/commented.ts 'export {};'
+    put edge/workers/demo/src/other.ts 'export {};'
     put edge/packages/testkit/src/t.ts 'export const t = 1;'
     put development/live/x/index.mjs 'const m = await import(process.env.WHERE);
 import _ from "lodash";
 import { gone } from "./gone.mjs";
 import { readFileSync } from "node:fs";'
-    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file"
+    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file; a file nothing imports"
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
-    then_ "both allowed code files are named, and nothing else under edge/"
+    then_ "every allowed code file is named, the commented one too since comments are read like code (FU-817), and nothing else under edge/"
     expect_rc 1
-    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job'
-    expect_not_out 'data.json' 'commented.ts' 'testkit/src/t.ts'
+    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job' \
+        '^edge/workers/demo/src/commented.ts runs in a job'
+    expect_not_out 'data.json' 'other.ts' 'testkit/src/t.ts'
     then_ "a non-literal import, a bare import and a missing file are each refused"
     expect_out 'development/live/x/index.mjs: an import whose specifier is not a string literal' \
         "bare import 'lodash'" "import './gone.mjs' resolves to no file"
@@ -1039,6 +1041,16 @@ security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_t
     expect_rc 1
     expect_out '^edge/workers/demo/src/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/b.ts runs in a job that holds secrets'
     expect_not_out 'comment.mjs'
+
+    put development/scripts/deploy/z.sh "bash -c '
+# \$(node development/scripts/other/quoted.mjs)'"
+    put development/scripts/other/quoted.mjs 'import { c } from "../../../edge/workers/demo/src/c.ts";'
+    put edge/workers/demo/src/c.ts 'export const c = 1;'
+    given "a script named on a line inside a string that starts with #"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is followed, since the walk can't tell that line from a comment"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/c.ts runs in a job that holds secrets'
 
     rm development/scripts/other/x.mjs
     given "the script it starts is gone"
@@ -1729,6 +1741,481 @@ given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_w
     expect_refused "the story's paths count as of ${at:0:7}, on main"
 }
 
+# --------------------------------------------- hardening the reach (FU-817)
+
+security_given_code_that_comment_marks_seem_to_hide_when_reach_is_checked_then_it_is_followed_or_refused() {
+    local T="$SCRATCH/reach-hidden" text
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put crates/demo/src/lib.rs 'pub fn d() {}'
+    # shellcheck disable=SC2016 # the template literal's ${} is JavaScript
+    for text in 'const open = "/*";
+import { a } from "../../../edge/workers/demo/src/a.ts";
+const close = "*/";' '// every file in deploy/*.mjs
+import { a } from "../../../edge/workers/demo/src/a.ts";
+/* a real comment */' 'const text = `
+// ${await import("../../../edge/workers/demo/src/a.ts")}
+`;' 'const text = `
+//`; import { a } from "../../../edge/workers/demo/src/a.ts";' "const text = 'x\\
+//'; import { a } from \"../../../edge/workers/demo/src/a.ts\";" '/* A real comment: what this
+   check imports is below. */
+import { a } from "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "an import near comment marks: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "it is followed"
+        expect_rc 0
+        expect_out '^edge/workers/demo/src/a.ts$'
+    done
+
+    for text in '/* from "node: */ import { a } from "../../../edge/workers/demo/src/a.ts";' \
+        "const s = 'from \"node: '; import { a } from \"../../../edge/workers/demo/src/a.ts\";" \
+        '/* from "./gone.mjs */ import { a } from "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "a loose quote mark after from, before a real import: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the import is reached all the same"
+        expect_out '^edge/workers/demo/src/a.ts$'
+    done
+
+    for text in 'const m = names.map((n) => import(n)); await import(/* why */ "../../../edge/workers/demo/src/a.ts");' 'const m = names.map((n) => import(n)); await import(
+// why
+"../../../edge/workers/demo/src/a.ts");'; do
+        put development/live/lib/runner.mjs "$text"
+        put development/live/x/index.mjs ''
+        given "a comment inside a call, in a file that may import what isn't a literal: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the import is reached, and refused until the comment moves"
+        expect_rc 1
+        expect_out '^edge/workers/demo/src/a.ts$' 'development/live/lib/runner.mjs: an import with a comment before its specifier'
+    done
+    rm development/live/lib/runner.mjs
+
+    for text in 'run("cargo" /* a; b */, ["build", "-p", "demo"]);' 'run("cargo" /* a
+b */, ["build", "-p", "demo"]);' 'run("cargo", ["+stable", /* a[0]; b */ "build", "-p", "demo"]);' \
+        'run("cargo", ["--quiet", /* a[0]; b */ "build", "-p", "demo"]);' 'run(["cargo",
+  "build",
+  "-p", "demo"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "a comment or a line end inside a cargo call: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+
+    {
+        printf 'import { a } from '
+        printf '/* c */ %.0s' {1..60}
+        printf '"../../../edge/workers/demo/src/a.ts" x;\n'
+        printf 'from '
+        printf '/* c */ %.0s' {1..60}
+    } >development/live/x/index.mjs
+    given "sixty comments in a row"
+    capture timeout 10 python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the walk ends in time"
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    for text in 'const open = "/*"; run("cargo", ["build", "-p", "demo"]); const close = "*/";' 'const text = `
+//`; run("cargo", ["build", "-p", "demo"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "a cargo command near comment marks: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_rc 0
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+
+    for text in 'const open = "/*"; const m = await import(process.env.WHERE); const close = "*/";' \
+        'const open = "/*"; createRequire(import.meta.url)("../../../edge/workers/demo/src/a.ts"); const close = "*/";' \
+        'const open = "/*"; new Worker(where); const close = "*/";' \
+        'const open = "/*"; import { a } from /* why */ "../../../edge/workers/demo/src/a.ts";' \
+        '// every file in deploy/*.mjs
+import /* why */ "../../../edge/workers/demo/src/a.ts";' 'const a = require /* why */ ("../../../edge/workers/demo/src/a.ts");' \
+        'import { a } from
+// why
+"../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "code near comment marks that can't be followed: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/live/x/index.mjs: an import .* can't be followed"
+    done
+}
+
+security_given_an_import_in_an_unusual_shape_when_reach_is_checked_then_it_is_followed_or_refused() {
+    local T="$SCRATCH/reach-shape" text
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put development/live/x/index.mjs 'const x = 1;import"../../../edge/workers/demo/src/a.ts";'
+    given "an import with no space before its specifier"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    put development/live/x/index.mjs 'import { a } from // why
+    "../../../edge/workers/demo/src/a.ts";'
+    given "a line comment between from and the specifier"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out 'development/live/x/index.mjs: an import with a comment before its specifier'
+
+    for text in 'import("./b.mjs" + "/../../../../edge/workers/demo/src/a.ts");' 'createRequire(import.meta.url)("../../../edge/workers/demo/src/a.ts");' \
+        'createRequire(
+  import.meta.url,
+)("../../../edge/workers/demo/src/a.ts");' 'new Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));' \
+        'import.defer("./b.mjs" + where);' 'new threads.Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));'; do
+        put development/live/x/index.mjs "$text"
+        put development/live/x/b.mjs 'export const b = 1;'
+        given "code loaded another way: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out 'development/live/x/index.mjs: an import joined from parts, a createRequire or a Worker'
+    done
+
+    put development/live/x/index.mjs 'require?.("../../../edge/workers/demo/src/a.ts");'
+    put edge/workers/demo/src/it\'s.ts 'export const a = 1;'
+    put development/live/x/b.mjs 'const x = 1/*
+*/import"../../../edge/workers/demo/src/it'"'"'s.ts";'
+    given "an optional call, and an import right after a block comment of a name with a quote mark in it"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$' "^edge/workers/demo/src/it's.ts\$"
+
+    printf 'const a = 1\342\200\250import"../../../edge/workers/demo/src/a.ts";\n' >development/live/x/index.mjs
+    printf 'import\357\273\277"../../../edge/workers/demo/src/it'"'"'s.ts";\n' >development/live/x/b.mjs
+    given "an import after a U+2028 line end, and one with a U+FEFF for its space"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$' "^edge/workers/demo/src/it's.ts\$"
+
+    put development/live/x/b.mjs 'import * as m from "node:module";'
+    put development/live/x/index.mjs 'import { a } from "node:mod\u0075le";'
+    given "Node's own loader, by its name and written with an escape"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both are refused"
+    expect_rc 1
+    expect_out "development/live/x/b.mjs: 'node:module' can load a file" 'development/live/x/index.mjs: import .* holds an escape'
+    put development/live/x/index.mjs ''
+    put development/live/x/b.mjs ''
+
+    put development/live/x/index.mjs 'await import.defer("../../../edge/workers/demo/src/a.ts");'
+    given "an import with a phase"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    put edge/workers/demo/src/%61.ts 'export const decoy = 1;'
+    put development/live/x/index.mjs 'import "../../../edge/workers/demo/src/%61.ts";'
+    given "a percent escape in a name, beside a file of that very name"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused: Node loads a.ts"
+    expect_rc 1
+    expect_out 'development/live/x/index.mjs: import .* holds an escape'
+    put development/live/x/index.mjs ''
+
+    ln -s ../../edge/workers/demo/src development/live/y
+    given "a folder of a root that is a symlink"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out "development/live/y: a symlink can't be followed"
+}
+
+security_given_an_import_without_its_extension_when_reach_is_checked_then_it_is_refused() {
+    local T="$SCRATCH/reach-guess" spec
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put edge/workers/demo/src/dir/index.ts 'export const a = 1;'
+    for spec in a dir; do
+        put development/live/x/index.mjs "import { a } from \"../../../edge/workers/demo/src/$spec\";"
+        given "an import of $spec, which only a guess turns into a file"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused: Node would not load it"
+        expect_rc 1
+        expect_out "import '../../../edge/workers/demo/src/$spec' resolves to no file"
+    done
+}
+
+security_given_a_crate_that_compiles_files_from_elsewhere_when_reach_is_taken_then_they_are_reached() {
+    local T="$SCRATCH/reach-rust"
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/infra/x.sh 'cargo run --quiet -p demo'
+    put Cargo.toml '[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+shared = { path = "crates/shared" }
+serde = "1"'
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[dependencies]
+shared = { workspace = true }
+serde.workspace = true
+
+[target."cfg(unix)".dependencies]
+local = { path = "../local" }'
+    put crates/demo/src/lib.rs 'include!("../../other/src/code.rs");
+const D: &str = include_str!("../data/d.json");
+const B: &[u8] = include_bytes!(
+    r"../data/b.bin",
+);
+#[path = "../../other/src/module.rs"]
+mod module;'
+    put crates/demo/data/d.json '{}'
+    put crates/demo/data/b.bin 'b'
+    put crates/other/src/code.rs 'include!("nested.rs");'
+    put crates/other/src/nested.rs 'pub fn n() {}'
+    put crates/other/src/module.rs 'pub fn m() {}'
+    put crates/other/src/unused.rs 'pub fn u() {}'
+    put crates/shared/src/lib.rs 'pub fn s() {}'
+    put crates/local/src/lib.rs 'pub fn l() {}'
+    given "a crate a secret-holding job runs, which includes files of another folder and takes a dependency through the workspace"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "every file compiled into it is reached, and nothing else of the other folder"
+    expect_rc 0
+    expect_out '^crates/other/src/code.rs$' '^crates/other/src/nested.rs$' '^crates/other/src/module.rs$' '^crates/demo/data/d.json$' \
+        '^crates/demo/data/b.bin$' '^crates/shared/src/lib.rs$' '^crates/local/src/lib.rs$'
+    expect_not_out 'unused.rs'
+
+    put crates/demo/src/lib.rs 'include!(concat!(env!("OUT_DIR"), "/x.rs"));
+const D: &str = include_str!("../data/gone.json");'
+    printf '\n[build-dependencies]\nghost.workspace = true\n' >>crates/demo/Cargo.toml
+    given "an include whose path is worked out, one that names no file, and a workspace dependency the root doesn't list"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "each is refused"
+    expect_rc 1
+    expect_out 'crates/demo/src/lib.rs: an include or #\[path\] that is not a string literal' "crates/demo/src/lib.rs: '../data/gone.json' names no file" \
+        "crates/demo/Cargo.toml: workspace dependency 'ghost' is not in the root Cargo.toml"
+
+    put crates/demo/src/lib.rs 'include!("../../other/src/outer.rs");
+include!("../../other/src/table.in");'
+    put crates/other/src/outer.rs 'mod inner;'
+    put crates/other/src/table.in 'const T: &str = include_str !("t.txt");'
+    put crates/other/src/t.txt 't'
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[[bin]]
+name = "demo"
+path = "../other/src/unused.rs"'
+    printf '\n[patch.crates-io]\nserde = { path = "crates/patched" }\n' >>Cargo.toml
+    put crates/patched/src/lib.rs 'pub fn p() {}'
+    given "a module in a file of its own outside src/, code included from a file that isn't .rs, a target outside src/ and a patched crate"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "each is reached or refused"
+    expect_rc 1
+    expect_out 'crates/other/src/outer.rs: a module in a file of its own' '^crates/other/src/t.txt$' '^crates/patched/src/lib.rs$' \
+        "crates/demo/Cargo.toml: a target outside src/ \('../other/src/unused.rs'\)"
+
+    put crates/demo/src/lib.rs 'include!(/* why */ "../../other/src/code.rs");
+include_str!/* why */("../data/d.json");'
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[build_dependencies]
+late = { path = "../late" }'
+    put crates/late/src/lib.rs 'pub fn l() {}'
+    put crates/demo/build.rs '#[path = "../other/src/module.rs"] mod m; fn main() {}'
+    given "a build script, build dependencies in the older spelling, and an include with a comment in it"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the script and the include are refused, and the dependency is reached"
+    expect_rc 1
+    expect_out 'crates/demo/Cargo.toml: a build script runs with the build' '^crates/late/src/lib.rs$' 'crates/demo/src/lib.rs: an include or #\[path\] with a comment in it'
+
+    rm crates/demo/build.rs
+    put crates/demo/src/lib.rs ''
+    put crates/demo/Cargo.toml '[package]
+name = "other-name"
+build = "../other/src/module.rs"'
+    put development/scripts/infra/x.sh 'cargo build -p demo -p late'
+    put .cargo/config.toml 'paths = ["crates/other"]'
+    given "a build script outside the crate, a package not named after its folder, a second package in one command, and paths in cargo's config"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "each is refused, and the second package is reached"
+    expect_rc 1
+    expect_out 'crates/demo/Cargo.toml: a build script runs with the build' "crates/demo/Cargo.toml: the package is named 'other-name'" '^crates/late/src/lib.rs$' \
+        '^problem: \.cargo: cargo.s own configuration'
+
+    put crates/demo/Cargo.toml '[dependencies'
+    given "a manifest that can't be read"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    expect_rc 1
+    expect_out 'crates/demo/Cargo.toml: cannot be read'
+}
+
+security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crate_is_reached_or_it_is_refused() {
+    local T="$SCRATCH/reach-cargo" text
+    mkdir -p "$T"
+    cd "$T"
+    put crates/demo/src/lib.rs 'pub fn d() {}'
+    # shellcheck disable=SC2016 # the variables belong to the scripts under test
+    for text in 'cargo build -pdemo' 'cargo run --quiet --package=demo' 'cargo build \
+    -p demo'; do
+        put development/scripts/infra/x.sh "$text"
+        given "a shell line: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_rc 0
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+    # shellcheck disable=SC2016 # as above
+    for text in 'cargo build -p "$crate"' 'cargo build --manifest-path crates/demo/Cargo.toml' 'cargo build --workspace' 'cargo build' \
+        'cargo build -p demo --manifest-path crates/other/Cargo.toml' 'cargo build -p demo -qpother' \
+        'cargo "$@"' 'cargo $ARGS -p demo' 'cargo build -p demo "$@"' 'cargo run -p demo --example e' 'cargo test -p demo' 'cargo build -p demo --config x.toml' \
+        'cargo -C crates/other build -p demo'; do
+        put development/scripts/infra/x.sh "$text"
+        given "a shell line that doesn't write its packages out: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/scripts/infra/x.sh: a cargo command whose packages aren't written out"
+    done
+
+    rm development/scripts/infra/x.sh
+    for text in 'run("cargo", args);' 'run("cargo", ["build", "-p", "demo", ...args]);' 'run("cargo", [...args]);' 'run("cargo", /* c */ ["build", "-p", "demo"]);' \
+        'run("cargo", ["build", "-p", "demo", x[0], ";", "-p", "other"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "an argument list that can't be read whole: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/live/x/index.mjs: a cargo command whose packages aren't written out"
+    done
+    put development/live/x/index.mjs 'import "../../lib/build.mjs";'
+    for text in 'run("cargo", ["build", "-pdemo"]);' 'run("cargo", [
+  "build",
+  "-p",
+  "demo",
+]);'; do
+        put development/lib/build.mjs "$text"
+        given "an argument list in a file a root imports: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_rc 0
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+}
+
+security_given_a_crate_in_an_unusual_shape_when_reach_is_taken_then_it_is_followed_or_refused() {
+    local T="$SCRATCH/reach-crate" text
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/infra/x.sh 'cargo run -p demo'
+    put crates/other/src/code.rs 'pub fn c() {}'
+    for text in '#[path /* why */ = "../../other/src/code.rs"] mod c;' '# /* why */ [path = "../../other/src/code.rs"] mod c;' \
+        '#[path = /* why */ "../../other/src/code.rs"] mod c;' 'include /* why */ !("../../other/src/code.rs");'; do
+        put crates/demo/src/lib.rs "$text"
+        given "a comment inside an attribute or an include: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "crates/demo/src/lib.rs: an include or #\[path\] .* can't be followed"
+    done
+
+    put crates/demo/src/lib.rs '#[cfg_attr(all(any(), doc = "]"), path = "../../other/src/code.rs")] mod c;'
+    given "a ] before the path in a cfg_attr"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the file is reached"
+    expect_rc 0
+    expect_out '^crates/other/src/code.rs$'
+
+    put crates/other/src/code.in 'pub fn c() {}'
+    for text in '/* path = " */ #[path = "../../other/src/code.rs"] mod c;' '#[cfg_attr(all(any(), doc = "]"), path = "../../other/src/code.in")] mod c;'; do
+        put crates/demo/src/lib.rs "$text"
+        given "a path the pattern could read past: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the file is reached"
+        expect_out '^crates/other/src/code\.'
+    done
+
+    put crates/demo/src/lib.rs 'include!("../../other/src/code.rs");'
+    # shellcheck disable=SC2016 # $name is a macro's
+    for text in 'macro_rules! m { ($name:ident) => { mod $name; } }' 'mod /* why */ inner;' 'mod inner /* why */;'; do
+        put crates/other/src/code.rs "$text"
+        given "a module in a file of its own outside src/: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out 'crates/other/src/code.rs: a module in a file of its own'
+    done
+
+    put crates/demo/src/lib.rs ''
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[dev_dependencies]
+late = { path = "../late" }'
+    put crates/late/src/lib.rs 'pub fn l() {}'
+    given "dev dependencies in the older spelling"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the dependency is reached"
+    expect_rc 0
+    expect_out '^crates/late/src/lib.rs$'
+
+    put Cargo.toml '[replace]
+"serde:1.0.0" = { path = "crates/other" }'
+    ln -s ../../other/src/code.rs crates/demo/src/code.rs
+    given "a [replace] and a symlink in a crate's src/"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both are refused"
+    expect_rc 1
+    expect_out "Cargo.toml: a \[replace\] can't be followed" "crates/demo/src/code.rs: a symlink can't be followed"
+    rm Cargo.toml crates/demo/src/code.rs
+
+    for text in .cargo/config .cargo/config.toml crates/demo/.cargo/config.toml; do
+        put "$text" '[patch.crates-io]
+serde = { path = "crates/other" }'
+        given "cargo's own configuration in $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "\.cargo: cargo's own configuration"
+        rm "$text"
+        rmdir "$(dirname "$text")"
+    done
+}
+
+security_given_main_moves_while_a_fix_pr_is_judged_when_it_is_merged_then_it_is_refused_and_can_be_run_again() {
+    local real
+    fix_world fix-main-moves
+    PR_TITLE="$FIX_TITLE" publish 7
+    real="$(command -v git)"
+    # The second fetch of main finds a commit the first one didn't.
+    cat >"$BIN/git" <<SHIM
+#!/usr/bin/env bash
+if [[ "\$*" == "fetch -q origin main" ]]; then
+    if [[ -e "$WD/fetched" && ! -e "$WD/moved" ]]; then
+        touch "$WD/moved"
+        new="\$("$real" -C "$ORIGIN" -c user.name=x -c user.email=x@example.invalid commit-tree -p main -m "a story lands" "main^{tree}")"
+        "$real" -C "$ORIGIN" update-ref refs/heads/main "\$new"
+    fi
+    touch "$WD/fetched"
+fi
+exec "$real" "\$@"
+SHIM
+    chmod +x "$BIN/git"
+    given "a story that lands on main between the check of a fix PR and its merge"
+    run_merge 7
+    then_ "nothing is written, and the refusal says to run it again"
+    expect_refused 'main moved from [0-9a-f]{7} to [0-9a-f]{7} while this fix PR was checked; run again'
+    given "the same command again"
+    run_merge 7
+    then_ "it merges"
+    expect_rc 0
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -1800,6 +2287,13 @@ scenarios=(
     given_a_summary_that_says_the_findings_are_answered_when_it_names_verdict_words_then_it_is_not_a_verdict
     security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read
     given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read
+    security_given_code_that_comment_marks_seem_to_hide_when_reach_is_checked_then_it_is_followed_or_refused
+    security_given_an_import_in_an_unusual_shape_when_reach_is_checked_then_it_is_followed_or_refused
+    security_given_an_import_without_its_extension_when_reach_is_checked_then_it_is_refused
+    security_given_a_crate_that_compiles_files_from_elsewhere_when_reach_is_taken_then_they_are_reached
+    security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crate_is_reached_or_it_is_refused
+    security_given_a_crate_in_an_unusual_shape_when_reach_is_taken_then_it_is_followed_or_refused
+    security_given_main_moves_while_a_fix_pr_is_judged_when_it_is_merged_then_it_is_refused_and_can_be_run_again
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

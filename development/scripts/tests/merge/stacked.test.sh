@@ -230,7 +230,7 @@ scenario_a_caught_up_stacked_pr_merges_with_the_check_in_its_message() {
 
 # The base PR (PR 5) adds docs/** to the story after its first code commit,
 # and its review names the file. PR 7 grew from it, so its history holds the
-# story both without and with that path (FU-822, #404).
+# story both without and with that path (FU-822).
 scenario_a_path_an_earlier_chain_pr_landed_is_in_scope_for_the_next() {
     chain landed_path
     g checkout -q pr5
