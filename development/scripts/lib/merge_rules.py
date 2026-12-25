@@ -6,8 +6,9 @@ No IO and no clock in the rules: they take text and dataclasses and return
 problems (strings, one per finding; an empty list means the rule passes).
 The command line (`merge_rules.py check DIR ...`) only reads a facts folder
 that review-and-merge.sh gathered with git and gh, runs every rule, writes
-DIR/frozen-story.md (and, once a Code review approved, DIR/reviewed-story.md
-and DIR/late-files: what that review saw and allowed) and prints the problems. Python stdlib only, run as
+DIR/frozen-story.md and DIR/frozen-at, the commit it is from (and, once a
+Code review approved, DIR/reviewed-story.md and DIR/late-files: what that
+review saw and allowed) and prints the problems. Python stdlib only, run as
 `python3 -I`.
 
 Facts folder: pr.json, reviews.json and checks.json (GitHub's answers; paged
@@ -398,11 +399,11 @@ def check_order(
     notes_rel: str,
     base: Commit | None = None,
     main_plan: str | None = None,
-) -> tuple[list[str], str | None]:
-    """Problems with the order of work, and the story text frozen for the
-    scope check: the story as of the last commit before the first code commit
-    that follows the commit adding the latest APPROVE (the head's when there
-    is none). A code commit at or after the commit that adds the PR notes'
+) -> tuple[list[str], Commit | None]:
+    """Problems with the order of work, and the commit whose story is frozen
+    for the scope check (None when it has none): the last commit before the
+    first code commit that follows the commit adding the latest APPROVE (the
+    head when there is none). A code commit at or after the commit that adds the PR notes'
     latest Code review APPROVE is refused: it was never reviewed.
 
     `base` is main at the merge base, given only when main's plan already
@@ -445,14 +446,14 @@ def check_order(
                 f"commit {c.sha[:7]} changes {_first_code_file(c, paperwork)} before the plan's APPROVE "
                 f"(the plan's last verdict before it: {state})"
             )
-    frozen = head.story
+    frozen = head
     k = approval_index(verdicts)
     if base is not None and not new_plan_review(commits, [p for p in (base.plan, main_plan) if p is not None]):
-        frozen = base.story
+        frozen = base
     elif k is not None:
         for j in range(k + 1, len(commits)):
             if not all(f in paperwork for f in commits[j].files):
-                frozen = commits[j - 1].story
+                frozen = commits[j - 1]
                 break
     r = approval_index([_code_review_at(c) for c in commits])
     if r is not None:
@@ -462,8 +463,9 @@ def check_order(
                     f"commit {c.sha[:7]} changes {_first_code_file(c, paperwork)} after the Code review APPROVE "
                     f"(added in {commits[r].sha[:7]}); ask for another Code review round"
                 )
-    if frozen is None:
+    if frozen.story is None:
         problems.append(f"no story file at {story_rel}")
+        return problems, None
     return problems, frozen
 
 
@@ -1102,7 +1104,9 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
         added = [p for p in story_paths(commits[-1].story) if p not in story_paths(base.story)]
         (d / "added-paths").write_text("".join(f"{p}\n" for p in added), encoding="utf-8")
     if frozen is not None:
-        (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
+        (d / "frozen-story.md").write_text(frozen.story or "", encoding="utf-8")
+        where = ", on main" if base is not None and frozen.sha == base.sha else ""
+        (d / "frozen-at").write_text(f"{frozen.sha[:7]}{where}\n", encoding="utf-8")
     main_plans = [p for p in (_read(d / "base-plan.md"), main_plan) if p is not None]
     main_notes = _main_notes(d)
     paperwork = _paperwork(plan_rel, story_rel, notes_rel)
