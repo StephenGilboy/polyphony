@@ -39,11 +39,11 @@ describe("security: given Cadence in production", () => {
 });
 
 describe("security: given production's bindings (Fugue, Repertoire and Tonic, D-18, D-379, FUG-0011, REP-0010)", () => {
-  it("the protected resource metadata and the 401 challenge offer the Public Scopes only: Fugue's reading and responding, Repertoire's joining and reading (never repertoire:curate), and tonic:read", async () => {
+  it("the protected resource metadata and the 401 challenge offer the Public Scopes only: Cadence's own cadence:read (never cadence:read_private, D-433), Fugue's reading and responding, Repertoire's joining and reading (never repertoire:curate), and tonic:read", async () => {
     const r = await worker.fetch(new Request("https://cadence.example.test/.well-known/oauth-protected-resource/mcp"));
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"]);
-    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="fugue:read fugue:respond repertoire:join repertoire:read tonic:read"$/);
+    expect(((await r.json()) as { scopes_supported: string[] }).scopes_supported).toEqual(["cadence:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"]);
+    expect((await ask("")).headers.get("www-authenticate")).toMatch(/, scope="cadence:read fugue:read fugue:respond repertoire:join repertoire:read tonic:read"$/);
   });
 });
 

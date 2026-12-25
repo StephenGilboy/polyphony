@@ -265,6 +265,8 @@ mod security {
             ("arpeggio:read", Reach::Public, Effect::Read),
             ("arpeggio:read_private", Reach::Private, Effect::Read),
             ("arpeggio:write", Reach::Private, Effect::Write),
+            ("cadence:read", Reach::Public, Effect::Read),
+            ("cadence:read_private", Reach::Private, Effect::Read),
             ("echo:read", Reach::Public, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:read_private", Reach::Private, Effect::Read),
