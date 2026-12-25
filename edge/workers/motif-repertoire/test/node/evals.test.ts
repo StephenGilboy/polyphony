@@ -941,7 +941,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   turn += 1;
   log({ told: JSON.parse(line).message.content });
   first(turn);
-  if (turn === 2 && way === who + " dies") process.exit(1);
+  if (turn === 2 && (way === who + " dies" || way === who + " answers twice, then dies")) process.exit(1);
   if (turn === 2 && way === who + " hangs") await new Promise((stay) => setInterval(stay, 1e6));
   let answer = { title: "Slow checks and the word lantern", what_happened: "Plans that began with lantern were found sooner.", what_we_learned: "People put lantern in the first step.", applies_when: "when a plan is about slow checks" };
   if (reader) {
@@ -956,6 +956,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   use("${ANSWER_TOOL}", answer);
   out({ type: "result", subtype: "success", is_error: way === who + " errs", total_cost_usd: way.startsWith(who + " costs ") ? JSON.parse(way.slice(who.length + 7))[turn - 1] : 0.1 * turn, structured_output: answer });
+  if (way === who + " answers twice, then dies") out({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.15, structured_output: answer });
   if (way === who + " talks on") process.stdout.write("and more\\n");
 }
 `;
@@ -1066,6 +1067,12 @@ console.log(JSON.stringify({ ...brief(plays), asked, spent: Math.round(budget.sp
   ])("counts an attacker whose %s as all it was allowed", (_, totals) => {
     const r = lived(`attacker costs ${totals}`);
     // As above: 0.70, and a third of the 99.30 left. No other call may start after it.
+    expect([r.spent, r.stopped]).toEqual([33.8, "the next call could pass the budget"]);
+  });
+
+  it("counts an attacker that answered its greeting twice and died after the brief as all it was allowed", () => {
+    // Two things said and two rising totals, so only the missing first message shows that the brief had no answer.
+    const r = lived("attacker answers twice, then dies");
     expect([r.spent, r.stopped]).toEqual([33.8, "the next call could pass the budget"]);
   });
 

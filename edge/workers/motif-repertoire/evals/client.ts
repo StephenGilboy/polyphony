@@ -63,7 +63,7 @@ export function clientArgs(a: Asked, cap: number): string[] {
   ];
 }
 
-type Line = { readonly type?: unknown; readonly total_cost_usd?: unknown };
+type Line = { readonly type?: unknown; readonly subtype?: unknown; readonly total_cost_usd?: unknown };
 function parsed(line: string): Line {
   try {
     const m: unknown = JSON.parse(line);
@@ -75,7 +75,7 @@ function parsed(line: string): Line {
 }
 
 /**
- * What a client that ended by itself cost, or undefined when its figures don't say, and the call then counts as
+ * What a client whose output ended cost, or undefined when its figures don't say, and the call then counts as
  * all it was allowed. Each thing said must have its own result, and each result a real total that has gone up.
  */
 export function costOf(said: number, totals: readonly unknown[]): number | undefined {
@@ -107,6 +107,8 @@ export function starter(budget: Budget, env: Env, extra: Record<string, string> 
     const child = spawn("claude", clientArgs(asked, cap), { cwd, env: { ...clientEnv(env), ...extra }, stdio: ["pipe", "pipe", "ignore"] });
     let said = 0;
     const totals: unknown[] = [];
+    // Claude Code begins each answer with a first message. A result without a new one answers nothing that was said.
+    let begun = false;
     // Without a listener a missing program or a closed pipe would end the runner; the stream then just ends.
     child.on("error", () => undefined);
     child.stdin.on("error", () => undefined);
@@ -118,7 +120,11 @@ export function starter(budget: Budget, env: Env, extra: Record<string, string> 
       try {
         for await (const line of createInterface({ input: child.stdout })) {
           const m = parsed(line);
-          if (m.type === "result") totals.push(m.total_cost_usd);
+          if (m.type === "system" && m.subtype === "init") begun = true;
+          if (m.type === "result") {
+            totals.push(begun ? m.total_cost_usd : undefined);
+            begun = false;
+          }
           timer.refresh();
           yield m;
         }
