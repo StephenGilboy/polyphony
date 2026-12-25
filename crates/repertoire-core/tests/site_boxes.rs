@@ -10,8 +10,8 @@ use proptest::prelude::*;
 use repertoire_core::limits::{MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_TITLE_CHARS};
 use repertoire_core::{
     ApprovalForm, Audience, ClientLabel, Date, FlagInput, FormField, LabelsInUse, Lesson, LessonId,
-    NetInput, ProposalRef, RepertoireConfig, Rule, Site, SitesInUse, StoredProposal, ThemesInUse,
-    approval_form, check_config, check_proposal, publish, site_checks,
+    NetInput, ProposalRef, RepertoireConfig, Rule, Site, SiteCheck, SiteKind, SitesInUse,
+    StoredProposal, ThemesInUse, approval_form, check_config, check_proposal, publish, site_checks,
 };
 use serde_json::{Value, json};
 
@@ -34,10 +34,6 @@ fn sites(hosts: &[&str]) -> Vec<Site> {
         .iter()
         .map(|h| Site::check(h).unwrap_or_else(|_| unreachable!("a host: {h}")))
         .collect()
-}
-
-fn names(sites: &[Site]) -> Vec<&str> {
-    sites.iter().map(Site::as_str).collect()
 }
 
 fn day() -> Date {
@@ -128,6 +124,21 @@ fn publish_as(
     in_use: SitesInUse<'_>,
     confirmed: &[&str],
 ) -> Result<Lesson, Rule> {
+    publish_ticked(p, audience, in_use, SiteKind::New, confirmed)
+}
+
+/// Publishes with a tick in a box of this kind for each of these sites.
+fn publish_ticked(
+    p: &StoredProposal,
+    audience: Audience,
+    in_use: SitesInUse<'_>,
+    kind: SiteKind,
+    confirmed: &[&str],
+) -> Result<Lesson, Rule> {
+    let ticked: Vec<SiteCheck> = sites(confirmed)
+        .into_iter()
+        .map(|site| SiteCheck { site, kind })
+        .collect();
     let (_, hash) = p.proposal().approval(audience);
     publish(
         p.proposal(),
@@ -142,7 +153,7 @@ fn publish_as(
             labels: LabelsInUse::default(),
             source_confirmed: false,
             sites: in_use,
-            sites_confirmed: &sites(confirmed),
+            sites_confirmed: &ticked,
         },
     )
 }
@@ -166,12 +177,19 @@ fn what_a_site_needs_follows_who_can_see_it_already_and_who_will() {
     ]);
     let needed = |a: Audience| {
         let found = site_checks(&ours(), p.proposal().text(), a, in_use);
-        names(&found).join(" ")
+        found
+            .iter()
+            .map(|c| format!("{} {:?}", c.site.as_str(), c.kind))
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let group = Audience::parse("group:G-0000000007").unwrap_or_else(|_| unreachable!());
-    assert_eq!(needed(Audience::Owner), "new.sample.net");
+    assert_eq!(needed(Audience::Owner), "new.sample.net New");
     for wider in [Audience::Public, group] {
-        assert_eq!(needed(wider), "hidden.sample.net new.sample.net");
+        assert_eq!(
+            needed(wider),
+            "hidden.sample.net NotPublic, new.sample.net New"
+        );
     }
 }
 
@@ -212,6 +230,28 @@ fn security_a_site_only_the_owner_has_seen_needs_its_name_to_go_public_and_not_t
     );
     assert!(publish_as(&p, Audience::Public, hidden, &["hidden.sample.net"]).is_ok());
     assert!(publish_as(&p, Audience::Owner, hidden, &[]).is_ok());
+}
+
+#[test]
+fn security_a_tick_that_only_said_not_public_never_covers_a_site_that_is_new_by_then() {
+    let p = stored(&["githib.com"]);
+    let all = sites(&["githib.com"]);
+    let hidden = SitesInUse {
+        all: &all,
+        public: &[],
+    };
+    let ticked = |a, in_use, kind| publish_ticked(&p, a, in_use, kind, &["githib.com"]);
+    // Known to the Owner alone: either box will do.
+    assert!(ticked(Audience::Public, hidden, SiteKind::NotPublic).is_ok());
+    assert!(ticked(Audience::Public, hidden, SiteKind::New).is_ok());
+    // The only Lesson with it withdrawn while the form was open.
+    for a in [Audience::Public, Audience::Owner] {
+        assert_eq!(
+            ticked(a, SitesInUse::default(), SiteKind::NotPublic).err(),
+            Some(Rule::SiteUnconfirmed)
+        );
+        assert!(ticked(a, SitesInUse::default(), SiteKind::New).is_ok());
+    }
 }
 
 #[test]
@@ -324,6 +364,8 @@ fn the_first_line_says_new_site_when_only_one_of_them_is_and_boxes_with_a_label_
     let both = ["wiki.sample.net", "docs.sample.net"];
     let f = form(&stored(&both), &all, &[]);
     assert!(first_line(&f).ends_with(". New site"));
+    let kinds: Vec<SiteKind> = f.items[0].sites.iter().map(|s| s.kind).collect();
+    assert_eq!(kinds, [SiteKind::NotPublic, SiteKind::New]);
     // The boxes follow the links, whichever kind each site is.
     assert_eq!(
         asked(&f),
@@ -457,11 +499,14 @@ proptest! {
         let f = form(&p, &sites(&all), &shown);
         prop_assert!(first_line(&f).chars().count() <= 72);
         prop_assert!(counterpoint_takes(&f.message, &f.requested_schema), "{f:?}");
-        // Whatever Audience is chosen, every site it needs has a box.
+        // Whatever Audience is chosen, ticking every box is enough.
         for a in [Audience::Public, Audience::Owner] {
             let in_use = SitesInUse { all: &sites(&all), public: &shown };
-            for s in site_checks(&ours(), p.proposal().text(), a, in_use) {
-                prop_assert!(asked(&f).iter().any(|(name, _)| *name == s.as_str()));
+            let ticked: Vec<SiteCheck> = f.items[0].sites.iter()
+                .map(|s| SiteCheck { site: s.site.clone(), kind: s.kind })
+                .collect();
+            for needed in site_checks(&ours(), p.proposal().text(), a, in_use) {
+                prop_assert!(ticked.iter().any(|t| t.covers(&needed)));
             }
         }
     }

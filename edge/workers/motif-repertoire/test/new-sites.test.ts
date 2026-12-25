@@ -147,7 +147,7 @@ describe("a new site's own box (D-451)", () => {
 
   it("security: given a stored form whose sites aren't as the Worker writes them, then nothing is published", async () => {
     const [a = ""] = await openWithLinks([REEF]);
-    for (const sites of ["{}", "[1]", '[{"site":"reef.harborlog.net"}]', '[{"site":1,"field":"site_1"}]']) {
+    for (const sites of ["{}", "[1]", '[{"site":"reef.harborlog.net"}]', '[{"site":1,"field":"site_1","kind":"new"}]', '[{"site":"reef.harborlog.net","field":"site_1"}]', '[{"site":"reef.harborlog.net","field":"site_1","kind":"known"}]']) {
       const f = await ask(a);
       await refsOf(f.handle, `json_set(refs, '$.items[0].sites', json('${sites}'))`);
       expect((await answer(a, f.handle, { site_1: true })).kind, sites).toBe("err");
@@ -163,6 +163,30 @@ describe("a new site's own box (D-451)", () => {
     await curate(TOOL_WITHDRAW, { id: l.id, reason: "mistaken" });
     expect(body<Approved>(await answer(a, f.handle))).toEqual(unconfirmed(a));
     expect((await ask(a)).fields.site_1).toBeDefined();
+  });
+
+  it("security: given an If Public box ticked for a site that was withdrawn before the answer, then it is new, that tick doesn't cover it, and nothing is published", async () => {
+    const link = "https://githib.com/a";
+    const l = await lesson({ n: 1, audience: "owner", links: [link] });
+    const [a = ""] = await openWithLinks([link]);
+    const forms = [await ask(a), await ask(a)];
+    expect(forms[0]?.fields.site_1?.title).toBe('If Public, links to this site: "githib.com"');
+    await curate(TOOL_WITHDRAW, { id: l.id, reason: "mistaken" });
+    for (const [i, audience_1] of ["public", "owner"].entries()) {
+      expect(body<Approved>(await answer(a, forms[i]?.handle ?? "", { audience_1, site_1: true })), audience_1).toEqual(unconfirmed(a));
+    }
+    expect((await proposalRows())[0]?.state).toBe("open");
+    const next = await ask(a);
+    expect(next.fields.site_1?.title).toBe('Allow links to this new site: "githib.com"');
+    expect(next.fields.site_1?.description).toContain("Close to: github.com.");
+    expect(body<Approved>(await answer(a, next.handle, { site_1: true })).published).toHaveLength(1);
+  });
+
+  it("given a site that was new when its box was ticked and only the Owner's Lessons link to by then, then that tick covers it", async () => {
+    const [a = ""] = await openWithLinks([REEF]);
+    const f = await ask(a);
+    await lesson({ n: 1, audience: "owner", links: [REEF] });
+    expect(body<Approved>(await answer(a, f.handle, { site_1: true })).published).toHaveLength(1);
   });
 
   it("given a site that became public while a form naming it was open, then the unticked box no longer matters", async () => {

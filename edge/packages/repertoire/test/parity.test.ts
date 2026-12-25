@@ -174,8 +174,9 @@ describe("the Owner's ticks cross as their own booleans", () => {
 
   it("a publish with a new evidence site is refused without its name, and published with it", () => {
     const call = published("a publish with a new evidence site confirmed");
-    for (const sites of [[], ["github.com"]]) expect(JSON.stringify(call({ sites }))).toContain("site_unconfirmed");
-    expect(call({ sites: ["githib.com"] }).ok).toBe(true);
+    const site = "githib.com";
+    for (const sites of [[], [{ site: "github.com", kind: "new" }], [{ site, kind: "not_public" }]]) expect(JSON.stringify(call({ sites }))).toContain("site_unconfirmed");
+    expect(call({ sites: [{ site, kind: "new" }] }).ok).toBe(true);
   });
 
   it.each(["security", "source"])("refuses a %s tick that isn't a boolean", (tick) => {

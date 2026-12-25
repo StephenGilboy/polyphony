@@ -1391,7 +1391,30 @@ mod parity {
                         &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
                         false,
                     )
-                    .replace(r#""sites":[]"#, r#""sites":["github.com"]"#)),
+                    .replace(
+                        r#""sites":[]"#,
+                        r#""sites":[{"site":"github.com","kind":"new"}]"#,
+                    )),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a new evidence site confirmed as not public",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(
+                        r#""sites":[]"#,
+                        r#""sites":[{"site":"githib.com","kind":"not_public"}]"#,
+                    )),
                     t("[]"),
                     t(LABELS),
                     t(context("00000000000000ff", "local")),
@@ -1408,7 +1431,10 @@ mod parity {
                         &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
                         false,
                     )
-                    .replace(r#""sites":[]"#, r#""sites":["githib.com"]"#)),
+                    .replace(
+                        r#""sites":[]"#,
+                        r#""sites":[{"site":"githib.com","kind":"new"}]"#,
+                    )),
                     t("[]"),
                     t(LABELS),
                     t(context("00000000000000ff", "local")),

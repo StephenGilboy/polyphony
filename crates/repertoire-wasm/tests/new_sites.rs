@@ -144,6 +144,11 @@ fn in_use(used: &[&str], public: &[&str]) -> String {
     json!({ "used": [], "public": [], "used_sites": used, "public_sites": public }).to_string()
 }
 
+/// A site confirmed in a new site's box.
+fn new(site: &str) -> Value {
+    json!({ "site": site, "kind": "new" })
+}
+
 fn approved(host: &str, audience: &str, labels: &str) -> Value {
     let out = approval(CONFIG, &stored(host), audience, "[]", labels, "local");
     serde_json::from_str(&out).unwrap_or_default()
@@ -173,24 +178,6 @@ fn published(host: &str, labels: &str, sites: &Value) -> Value {
 }
 
 #[test]
-fn given_a_site_then_approval_names_it_when_it_needs_a_tick_under_that_audience() {
-    let needs = |audience: &str, labels: &str| {
-        approved("www.docs.example.net", audience, labels)["value"]["sites"].clone()
-    };
-    let docs = &["docs.example.net"][..];
-    for audience in ["public", "owner"] {
-        assert_eq!(needs(audience, &in_use(&[], &[])), json!(docs));
-        assert_eq!(needs(audience, &in_use(docs, docs)), json!([]));
-    }
-    assert_eq!(needs("public", &in_use(docs, &[])), json!(docs));
-    assert_eq!(needs("owner", &in_use(docs, &[])), json!([]));
-    assert_eq!(
-        approved("github.com", "public", &in_use(&[], &[]))["value"]["sites"],
-        json!([])
-    );
-}
-
-#[test]
 fn security_given_a_new_site_then_publish_refuses_without_its_name() {
     let refused = json!({
         "type": "Refused",
@@ -201,20 +188,34 @@ fn security_given_a_new_site_then_publish_refuses_without_its_name() {
     });
     let docs = &["docs.example.net"][..];
     for labels in [in_use(&[], &[]), in_use(docs, &[])] {
-        for sites in [json!([]), json!(["example.net"])] {
+        for sites in [json!([]), json!([new("example.net")])] {
             assert_eq!(
                 published("docs.example.net", &labels, &sites)["error"],
                 refused
             );
         }
         assert_eq!(
-            published("docs.example.net", &labels, &json!(docs))["ok"],
+            published(
+                "docs.example.net",
+                &labels,
+                &json!([new("docs.example.net")])
+            )["ok"],
             true
         );
     }
     assert_eq!(
         published("docs.example.net", &in_use(docs, docs), &json!([]))["ok"],
         true
+    );
+    // A tick that said only "not public" covers the site while it is known.
+    let ticked = json!([{ "site": "docs.example.net", "kind": "not_public" }]);
+    assert_eq!(
+        published("docs.example.net", &in_use(docs, &[]), &ticked)["ok"],
+        true
+    );
+    assert_eq!(
+        published("docs.example.net", &in_use(&[], &[]), &ticked)["error"],
+        refused
     );
 }
 
@@ -227,7 +228,7 @@ fn given_a_form_for_a_new_site_then_its_item_names_the_site_and_its_box() {
     };
     assert_eq!(
         form(r#"{"themes":[],"labels":[],"sites":[]}"#)["sites"],
-        json!([{ "site": "docs.example.net", "field": "site_1" }])
+        json!([{ "site": "docs.example.net", "field": "site_1", "kind": "new" }])
     );
     let known = form(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#);
     assert_eq!(known["publish"], "publish_1");
@@ -239,12 +240,18 @@ fn security_given_confirmed_sites_out_of_shape_then_refused_with_nothing_from_th
     let error =
         |sites: &Value| published("docs.example.net", &in_use(&[], &[]), sites)["error"].clone();
     let six: Vec<String> = (0..=MAX_EVIDENCE).map(|i| format!("s{i}.org")).collect();
+    let six: Vec<Value> = six.iter().map(|s| new(s)).collect();
     for bad in [
         json!(null),
         json!("docs.example.net"),
         json!([1]),
-        json!(["docs.example.net", "https://zqmark.org"]),
-        json!(["Docs.example.net"]),
+        json!(["docs.example.net"]),
+        json!([["docs.example.net", "new"]]),
+        json!([{ "site": "docs.example.net" }]),
+        json!([{ "site": "docs.example.net", "kind": "zqmark" }]),
+        json!([{ "site": "docs.example.net", "kind": "new", "field": "site_1" }]),
+        json!([new("docs.example.net"), new("https://zqmark.org")]),
+        json!([new("Docs.example.net")]),
         json!(six),
     ] {
         assert_eq!(
@@ -297,12 +304,12 @@ fn given_the_most_labels_and_sites_the_longest_each_then_labels_are_read() {
         true
     );
     // Five confirmed names, the longest each.
+    let five: Vec<Value> = sites[..MAX_EVIDENCE]
+        .iter()
+        .map(|s| json!({ "site": s, "kind": "not_public" }))
+        .collect();
     assert_eq!(
-        published(
-            "github.com",
-            &in_use(&[], &[]),
-            &json!(sites[..MAX_EVIDENCE])
-        )["ok"],
+        published("github.com", &in_use(&[], &[]), &json!(five))["ok"],
         true
     );
 }
