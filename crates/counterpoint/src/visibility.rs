@@ -2,13 +2,12 @@
 
 use crate::manifest::{ToolManifest, ToolSpec};
 use crate::scope::ScopeSet;
-use crate::version::CONTRACT_VERSION;
 
 /// The Tools whose required Scope `scopes` allows, from manifests whose
-/// Contract version is compatible with [`CONTRACT_VERSION`], sorted by Tool
-/// name. Duplicate names across manifests are not refused here; binding
-/// Motifs refuses them first (`BoundMotifs::accept_manifest` holds one
-/// manifest per Motif id).
+/// Contract version Cadence binds (the class, and the floor
+/// [`crate::NAMED_CALL_SINCE`]), sorted by Tool name. Duplicate names
+/// across manifests are not refused here; binding Motifs refuses them first
+/// (`BoundMotifs::accept_manifest` holds one manifest per Motif id).
 ///
 /// ```
 /// use counterpoint::{ScopeSet, ToolManifest, visible_tools};
@@ -37,7 +36,7 @@ pub(crate) fn visible_in<'a>(
 ) -> Vec<&'a ToolSpec> {
     let mut tools: Vec<&ToolSpec> = manifests
         .into_iter()
-        .filter(|m| m.contract().is_compatible_with(&CONTRACT_VERSION))
+        .filter(|m| m.contract().is_bindable())
         .flat_map(ToolManifest::tools)
         .filter(|t| scopes.allows(t.required_scope()))
         .collect();

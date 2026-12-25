@@ -17,7 +17,10 @@ paths:
   - crates/counterpoint/src/error.rs
   - crates/counterpoint/src/health/probe.rs
   - crates/counterpoint/src/lib.rs
+  - crates/counterpoint/src/own_tools.rs
   - crates/counterpoint/src/version.rs
+  - crates/counterpoint/src/view.rs
+  - crates/counterpoint/src/visibility.rs
   - crates/counterpoint/tests/**
   - crates/counterpoint/schema/**
   - crates/counterpoint-wasm/**
@@ -48,6 +51,7 @@ paths:
   - edge/workers/cadence/test/**
   - development/threat-model.md
   - development/runbooks/deploy.md
+  - development/runbooks/production-launch.md
   - development/backlog/epics/CTR.md
   - development/backlog/followups/**
   - GLOSSARY.md

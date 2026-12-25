@@ -391,6 +391,8 @@ export function lifetimesProblem(raw) {
 }
 /** The entrypoint through which a data Worker hands over its sealed copy (OPS-0005). */
 export const BACKUP_ENTRYPOINT = "Backup";
+/** Cadence's entrypoint for the Owner's Motif switch: reached with the Owner's own login, never from a Worker (CAD-0008, D-433). */
+export const OWNER_SWITCH_ENTRYPOINT = "OwnerSwitch";
 const COMMIT_RE = /^[0-9a-f]{40}$/;
 // What the deploy may fill an Access placeholder with: Access's team domain
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
@@ -532,6 +534,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
     // Only Cadence may call a Motif (TON-0005, security line 3): any other Worker binding a motif-* Worker is refused, at every level.
     if (kind === "services" && component !== "cadence" && !isCopy && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
       f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
+    }
+    // CAD-0008 (D-433): switching a Motif is the Owner's command alone, so no Worker holds a way to it, Cadence included.
+    if (kind === "services" && b.entrypoint === OWNER_SWITCH_ENTRYPOINT) {
+      f.add(`${at}.entrypoint`, "owner-switch", `${component} binds ${b.service}'s ${OWNER_SWITCH_ENTRYPOINT}: no Worker may; only the Owner's command reaches it`);
     }
     // CAD-0006 (security 3): no Worker reaches another Worker's Durable Object, so nothing but Cadence's own code reaches its registry.
     if (kind === "durable_objects" && has(b, "script_name")) {

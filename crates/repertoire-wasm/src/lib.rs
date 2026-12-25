@@ -175,16 +175,10 @@ pub fn sketches(sketches: &str, environment: &str) -> String {
 }
 
 /// Whether a Sketch last read on `last_read` has expired by `today`
-/// (`YYYY-MM-DD` each): unread for more than the config's
-/// `shelf_expiry_days` (D-348).
+/// (`YYYY-MM-DD` each): unread for more than 180 days (D-348).
 #[wasm_bindgen]
-pub fn sketch_expired(last_read: &str, today: &str, config: &str, environment: &str) -> String {
-    answer(shelves::sketch_expired(
-        last_read,
-        today,
-        config,
-        environment,
-    ))
+pub fn sketch_expired(last_read: &str, today: &str) -> String {
+    answer(shelves::sketch_expired(last_read, today))
 }
 
 /// Checks an agent's `proposal` against `config` (both nets, D-347) and

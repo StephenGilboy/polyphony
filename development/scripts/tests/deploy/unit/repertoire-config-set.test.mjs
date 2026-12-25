@@ -77,12 +77,12 @@ test("given --check, it judges and sets nothing", () => {
 
 test("given a config Repertoire's loader refuses, it names each member and rule and sets nothing", () => {
   for (const argv of [["staging", "config.json"], ["staging", "config.json", "--check"]]) {
-    const r = run({ argv, text: library({ themes: ["Not A Slug"], max_import_batch: 0 }) });
+    const r = run({ argv, text: library({ themes: ["Not A Slug"], evidence_hosts: ["10.0.0.1"] }) });
     assert.equal(r.code, 1);
     assert.deepEqual(sets(r.calls), []);
     const out = r.lines.join("\n");
     assert.match(out, /themes\[0\] \(not_a_slug\)/);
-    assert.match(out, /max_import_batch/);
+    assert.match(out, /evidence_hosts\[0\]/);
     assert.match(out, /nothing was set/);
   }
 });
@@ -150,6 +150,31 @@ test("given private terms under three characters, it warns by position and still
   assert.equal(sets(r.calls).length, 1);
   assert.match(r.lines.join("\n"), /private_terms\[1\] is under three characters/);
   assert.ok(!r.lines.join("\n").includes("qz"));
+});
+
+test("given a file that still holds the old numbers, it says by name that nothing reads each, with and without --check, and sets the file as it is", () => {
+  const old = { shelf_expiry_days: 4321, max_open_proposals: 4322, max_import_batch: 4323, approval_expiry_minutes: 4324 };
+  for (const env of ["staging", "production"]) {
+    for (const flags of [[], ["--check"]]) {
+      const r = run({ argv: [env, "config.json", ...flags], text: library(old) });
+      assert.equal(r.code, 0, r.lines.join("\n"));
+      for (const name of Object.keys(old)) assert.equal(r.lines.filter((l) => l.includes(`${name}: nothing reads it`)).length, 1, name);
+      assert.doesNotMatch(r.lines.join("\n"), /432\d/, "never a value");
+      assert.deepEqual(sets(r.calls).map((c) => c.input), flags.length ? [] : [library(old)]);
+    }
+  }
+  const one = run({ text: library({ max_import_batch: 5 }) });
+  assert.match(one.lines.join("\n"), /max_import_batch: nothing reads it/);
+  assert.doesNotMatch(one.lines.join("\n"), /shelf_expiry_days/);
+  assert.doesNotMatch(run().lines.join("\n"), /nothing reads it/);
+});
+
+test("given a refused file that holds an old number, it names the number too, and sets nothing", () => {
+  const r = run({ text: library({ themes: ["Not A Slug"], max_import_batch: 5 }) });
+  assert.equal(r.code, 1);
+  assert.match(r.lines.join("\n"), /themes\[0\] \(not_a_slug\)/);
+  assert.match(r.lines.join("\n"), /max_import_batch: nothing reads it/);
+  assert.deepEqual(sets(r.calls), []);
 });
 
 test("security: given a file inside a git checkout, it refuses for either environment, with and without --check, and never reads it", () => {

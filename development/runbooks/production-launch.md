@@ -45,5 +45,5 @@ Record each step's result in the PR notes' "Production launch" section.
 ## Rollback
 
 1. **Lockdown first** if anything is exposed: every Grant stops working and new ones are refused until it is cleared. Use the terminal command, which needs no authenticator or backup code (`lockdown.md`, "From the terminal").
-2. Then put the last good commit through the pipeline (revert on `main`; the next push run re-deploys it after its own approval).
+2. Then put the last good commit through the pipeline (revert on `main`; the next push run re-deploys it after its own approval). If that takes back a part of CTR-0011, go one step at a time: `deploy.md`, "Claims for one call", "Going back".
 3. If production must serve nothing: put `cadence`, `fermata` and `motif-tonic` back on `development/scripts/deploy/staging-only.json` and `overture` on `held.json`. A production run doesn't delete a deployed Worker, so also take their routes off in the same PR or delete the Workers by name through the guard, recorded in the PR.

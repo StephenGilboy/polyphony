@@ -50,7 +50,8 @@ export function envWith(b: Bindings = {}): Env {
 export async function direct(e: Env, tool: string, args: unknown, claims: Partial<TestClaims> = {}, later?: Promise<unknown>[]): Promise<ToolResult> {
   const text = typeof args === "string" ? args : JSON.stringify(args);
   const waits = later ?? [];
-  const answer = await handleCall(antiphonDomain, e, await sign(antiphonClaims(claims)), received(tool, text), (work) => void waits.push(work));
+  const sent = received(tool, text);
+  const answer = await handleCall(antiphonDomain, e, await sign(antiphonClaims(claims), sent), sent, (work) => void waits.push(work));
   if (later === undefined) await Promise.all(waits);
   return result(answer);
 }

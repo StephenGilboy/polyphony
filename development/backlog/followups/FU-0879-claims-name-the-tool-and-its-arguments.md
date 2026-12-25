@@ -1,7 +1,7 @@
 ---
 id: FU-879
 picked_up_by: "CTR-0011"
-status: "open"
+status: "done (CTR-0011 PRs 2 to 4: claims name one call, every Motif checks it, and claims that name none are refused)"
 ---
 
 Gate: this lands before any Motif from outside this repository can be bound or installed. No story for outside Motifs exists yet; the first one names this in its `depends_on` or as its release follow-up (D-371).

@@ -2,7 +2,7 @@
 // through a real AntiphonMotif over local D1. Every console method is
 // captured, so an error line is searched as well as an event line.
 import { beforeEach, describe, expect, it } from "vitest";
-import { REFUSED, result, sign } from "./helpers.ts";
+import { REFUSED, callAs, received, send, sign } from "./helpers.ts";
 import { DB, SAMPLE_VOCABULARY, antiphonClaims, motif, reset, written } from "./fixtures/world.ts";
 
 beforeEach(() => reset());
@@ -34,8 +34,8 @@ async function captured<T>(run: () => Promise<T>): Promise<{ value: T; lines: st
   }
 }
 
-async function callAs(tool: string, args: unknown, claims: Parameters<typeof antiphonClaims>[0] = {}) {
-  return captured(async () => result(await motif.call(await sign(antiphonClaims(claims)), tool, typeof args === "string" ? args : JSON.stringify(args))));
+async function callWith(tool: string, args: unknown, claims: Parameters<typeof antiphonClaims>[0] = {}) {
+  return captured(() => callAs(motif, antiphonClaims(claims), tool, typeof args === "string" ? args : JSON.stringify(args)));
 }
 
 function onlyLine(lines: string[]): Record<string, unknown> {
@@ -45,7 +45,7 @@ function onlyLine(lines: string[]): Record<string, unknown> {
 
 describe("the log line", () => {
   it("is one line of the template's fields plus count, the number of keys the caller sent, and never their values", async () => {
-    const { lines } = await callAs("antiphon.intake", MESSAGE);
+    const { lines } = await callWith("antiphon.intake", MESSAGE);
     const line = onlyLine(lines);
     expect(line).toMatchObject({ worker: "motif-antiphon", outcome: "ok", motif: "antiphon", tool: "antiphon.intake", reason: null, count: 6 });
     expect(Object.keys(line).every((k) => LINE_KEYS.includes(k))).toBe(true);
@@ -53,7 +53,7 @@ describe("the log line", () => {
   });
 
   it("counts the keys of a refused Message too, and gives the core's rule but never its sample", async () => {
-    const { value, lines } = await callAs("antiphon.intake", { ...MESSAGE, format: "by carrier pigeon" });
+    const { value, lines } = await callWith("antiphon.intake", { ...MESSAGE, format: "by carrier pigeon" });
     expect(value.kind === "err" && value.code).toBe("invalid_arguments");
     const line = onlyLine(lines);
     expect(line).toMatchObject({ outcome: "invalid_arguments", count: 7 });
@@ -65,7 +65,7 @@ describe("the log line", () => {
 describe("security: a call with the reserved chat Subject (drift 2, until FU-764)", () => {
   it("is refused by antiphon.send and antiphon.my_messages with the same fixed refusal, logged as refused_chat, with nothing stored", async () => {
     for (const [tool, args] of [["antiphon.send", MESSAGE], ["antiphon.my_messages", {}]] as const) {
-      const { value, lines } = await callAs(tool, args, { subject: "chat" });
+      const { value, lines } = await callWith(tool, args, { subject: "chat" });
       expect(value).toEqual(REFUSED);
       expect(onlyLine(lines)).toMatchObject({ outcome: "refused_chat", subject: "chat", tool, reason: "chat" });
     }
@@ -73,7 +73,7 @@ describe("security: a call with the reserved chat Subject (drift 2, until FU-764
   });
 
   it("is still answered by antiphon.intake, which stores nothing", async () => {
-    const { value, lines } = await callAs("antiphon.intake", { category: "speaking" }, { subject: "chat" });
+    const { value, lines } = await callWith("antiphon.intake", { category: "speaking" }, { subject: "chat" });
     expect(value.kind).toBe("ok");
     expect(onlyLine(lines)).toMatchObject({ outcome: "ok", subject: "chat" });
     expect(await written()).toBe(0);
@@ -85,7 +85,7 @@ describe("security: redaction (D-99, FU-098)", () => {
     const all: string[] = [];
     const errors: string[] = [];
     const run = async (tool: string, args: unknown, claims: Parameters<typeof antiphonClaims>[0] = {}) => {
-      const { value, lines } = await callAs(tool, args, claims);
+      const { value, lines } = await callWith(tool, args, claims);
       all.push(...lines);
       if (value.kind === "err") errors.push(value.message);
       return { value, lines };
@@ -104,7 +104,11 @@ describe("security: redaction (D-99, FU-098)", () => {
     await note(run("antiphon.send", MESSAGE, { subject: "chat" }));
     await note(run("antiphon.my_messages", { name: NAME }));
     await note(run("antiphon.send", MESSAGE, { scopes: ["antiphon:read"] }));
-    await note(run(`antiphon.${NAME}`, MESSAGE));
+    // A typed name can't be a Tool name, so no claims name it: it is sent with claims for another Tool.
+    const other = await sign(antiphonClaims(), received("antiphon.intake", "{}"));
+    const unlisted = await captured(() => send(motif, other, received(`antiphon.${NAME}`, JSON.stringify(MESSAGE))));
+    all.push(...unlisted.lines);
+    await note(Promise.resolve(unlisted));
     // An internal error: a stored Vocabulary antiphon-core refuses, holding the markers.
     await DB.prepare("UPDATE vocabulary_versions SET body = ? WHERE revision = 1").bind(JSON.stringify({ categories: [{ id: REPLY, label: NAME, closing: REQUEST }] })).run();
     await note(run("antiphon.intake", MESSAGE));
@@ -120,7 +124,7 @@ describe("security: redaction (D-99, FU-098)", () => {
   });
 
   it("keeps the sample Vocabulary's own text out of the log line", async () => {
-    const { lines } = await callAs("antiphon.intake", { category: "speaking" });
+    const { lines } = await callWith("antiphon.intake", { category: "speaking" });
     const vocabulary = JSON.parse(SAMPLE_VOCABULARY) as { categories: { label: string }[] };
     for (const c of vocabulary.categories) expect(lines[0]).not.toContain(c.label);
   });

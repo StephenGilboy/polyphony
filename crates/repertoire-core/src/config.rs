@@ -1,8 +1,10 @@
 //! The Owner's Library config (D-349, D-104): the starting Themes, if any, and
 //! which Themes touch security, the Source labels, the Evidence host allowlist,
-//! the private terms the shareable net refuses, the content licence, the
-//! Shelf expiry and the Proposal caps (D-345 "numbers in config"). Every field but
-//! `themes` is required, and nothing has a default that names anyone; the repository holds only synthetic samples.
+//! the private terms the shareable net refuses and the content licence. Only
+//! the two starting lists, `themes` and `source_labels`, may be left out, and
+//! nothing has a default that names anyone; the repository holds only
+//! synthetic samples. Its numbers are constants (D-451): a config from before
+//! may still hold them, and nothing reads them (`UNREAD`).
 
 use std::collections::BTreeSet;
 
@@ -10,11 +12,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::{Problems, RepertoireError, Rule, field, index};
-use crate::json::{J, array, int, object, read, string};
+use crate::json::{J, array, object, read, string};
 use crate::limits::{
-    MAX_APPROVAL_EXPIRY_MINUTES, MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES,
-    MAX_IMPORT_BATCH, MAX_LICENCE_CHARS, MAX_OPEN_PROPOSALS, MAX_PRIVATE_TERM_CHARS,
-    MAX_PRIVATE_TERMS, MAX_SHELF_EXPIRY_DAYS, MAX_SHELF_NAME_CHARS, MAX_SOURCE_LABEL_CHARS,
+    MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES, MAX_LICENCE_CHARS,
+    MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_NAME_CHARS, MAX_SOURCE_LABEL_CHARS,
     MAX_SOURCE_LABELS, MAX_THEME_CHARS, MAX_VOCABULARY,
 };
 use crate::synthetic::Synthetic;
@@ -125,10 +126,6 @@ pub struct RepertoireConfig {
     evidence_hosts: Vec<Host>,
     private_terms: Vec<PrivateTerm>,
     content_licence: Licence,
-    shelf_expiry_days: i64,
-    max_open_proposals: i64,
-    max_import_batch: i64,
-    approval_expiry_minutes: i64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
@@ -166,24 +163,6 @@ impl RepertoireConfig {
     pub fn content_licence(&self) -> &Licence {
         &self.content_licence
     }
-    /// Days unread before a Sketch expires (D-348).
-    pub fn shelf_expiry_days(&self) -> i64 {
-        self.shelf_expiry_days
-    }
-    /// The most Proposals open at once; `import` refuses a batch that would
-    /// pass it (D-345, REP-0005).
-    pub fn max_open_proposals(&self) -> i64 {
-        self.max_open_proposals
-    }
-    /// The most Proposals one `import` takes (REP-0005).
-    pub fn max_import_batch(&self) -> i64 {
-        self.max_import_batch
-    }
-    /// Minutes an Approval request (one approval or widening form) stays
-    /// open before its retry is refused (REP-0005 PR 3).
-    pub fn approval_expiry_minutes(&self) -> i64 {
-        self.approval_expiry_minutes
-    }
 }
 
 impl std::fmt::Debug for RepertoireConfig {
@@ -198,10 +177,6 @@ impl std::fmt::Debug for RepertoireConfig {
                 &format_args!("[{} hidden]", self.private_terms.len()),
             )
             .field("content_licence", &self.content_licence)
-            .field("shelf_expiry_days", &self.shelf_expiry_days)
-            .field("max_open_proposals", &self.max_open_proposals)
-            .field("max_import_batch", &self.max_import_batch)
-            .field("approval_expiry_minutes", &self.approval_expiry_minutes)
             .field("synthetic", &self.synthetic)
             .finish()
     }
@@ -218,12 +193,25 @@ const REQUIRED: &[&str] = &[
     "evidence_hosts",
     "private_terms",
     "content_licence",
+];
+/// The numbers a config held before they were constants (D-451). Taken, so
+/// that a stored config still works and older code can be rolled back to, and
+/// never read, whatever they hold. FU-1006 refuses them again.
+const UNREAD: [&str; 4] = [
     "shelf_expiry_days",
     "max_open_proposals",
     "max_import_batch",
     "approval_expiry_minutes",
 ];
-const OPTIONAL: &[&str] = &["themes", "source_labels", "synthetic"];
+const OPTIONAL: &[&str] = &[
+    "themes",
+    "source_labels",
+    "synthetic",
+    UNREAD[0],
+    UNREAD[1],
+    UNREAD[2],
+    UNREAD[3],
+];
 const KNOWN: &[&str] = &[
     "themes",
     "security_themes",
@@ -231,11 +219,11 @@ const KNOWN: &[&str] = &[
     "evidence_hosts",
     "private_terms",
     "content_licence",
-    "shelf_expiry_days",
-    "max_open_proposals",
-    "max_import_batch",
-    "approval_expiry_minutes",
     "synthetic",
+    UNREAD[0],
+    UNREAD[1],
+    UNREAD[2],
+    UNREAD[3],
 ];
 
 /// Reads the config from bytes: the strict reader, then every field. Every
@@ -287,24 +275,6 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
     let content_licence = obj
         .get("content_licence")
         .and_then(|v| one(p, v, "$.content_licence", Licence::check));
-    let shelf_expiry_days = obj
-        .get("shelf_expiry_days")
-        .and_then(|v| int(p, v, "$.shelf_expiry_days", 1, MAX_SHELF_EXPIRY_DAYS));
-    let max_open_proposals = obj
-        .get("max_open_proposals")
-        .and_then(|v| int(p, v, "$.max_open_proposals", 1, MAX_OPEN_PROPOSALS));
-    let max_import_batch = obj
-        .get("max_import_batch")
-        .and_then(|v| int(p, v, "$.max_import_batch", 1, MAX_IMPORT_BATCH));
-    let approval_expiry_minutes = obj.get("approval_expiry_minutes").and_then(|v| {
-        int(
-            p,
-            v,
-            "$.approval_expiry_minutes",
-            1,
-            MAX_APPROVAL_EXPIRY_MINUTES,
-        )
-    });
     let synthetic = match obj.get("synthetic") {
         None => false,
         Some(J::Bool(b)) => *b,
@@ -323,10 +293,6 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
         evidence_hosts: evidence_hosts?,
         private_terms: private_terms?,
         content_licence: content_licence?,
-        shelf_expiry_days: shelf_expiry_days?,
-        max_open_proposals: max_open_proposals?,
-        max_import_batch: max_import_batch?,
-        approval_expiry_minutes: approval_expiry_minutes?,
         synthetic,
     })
 }

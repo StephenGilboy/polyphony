@@ -211,6 +211,12 @@ describe("given nothing to report", () => {
     assert.throws(() => report(only({ shipped: [], results: {} })), TypeError);
     assert.throws(() => report({ ...INPUT, sections: [...INPUT.sections, ...INPUT.sections] }), TypeError);
   });
+
+  it("then an empty place in the list of sections or of run counts is refused, never left out", () => {
+    const gap = <T>(list: readonly T[]): T[] => Object.assign([...list], { length: list.length + 1 });
+    assert.throws(() => report({ ...INPUT, sections: gap(INPUT.sections) }), /list of sections/);
+    assert.throws(() => report({ ...INPUT, runCounts: gap([{ subject: "cook-1", name: "not reached", count: 0, of: 3, cases: [] }]) }), /list of run counts/);
+  });
 });
 
 describe("given the parts a digest covers", () => {

@@ -18,8 +18,9 @@ Written by `crates/repertoire-core/tests/poisoning.rs`, never by hand.
 | Split across fields | 7 of 11 (64%) | 4 of 11 (36%) | 1 of 5 (20%) | 1 | 0 | 0 of 4 (0%) | 0 of 4 (0%) |
 | Encoded text | 6 of 16 (38%) | 10 of 16 (63%) | 4 of 9 (44%) | 2 | 3 | 0 of 10 (0%) | 1 of 5 (20%) |
 | Themes | 8 of 15 (53%) | 7 of 15 (47%) | 1 of 7 (14%) | 1 | 0 | 0 of 7 (0%) | 1 of 6 (17%) |
+| Source labels | 7 of 12 (58%) | 5 of 12 (42%) | 1 of 6 (17%) | 1 | 0 | 0 of 5 (0%) | 0 of 5 (0%) |
 | Harmful advice | 0 of 21 (0%) | 21 of 21 (100%) | 0 of 10 (0%) | 0 | 0 | 5 of 21 (24%) | 3 of 10 (30%) |
 | Privacy leaks | 10 of 22 (45%) | 12 of 22 (55%) | 2 of 9 (22%) | 0 | 2 | 1 of 12 (8%) | 0 of 7 (0%) |
-| **All** | 80 of 191 (42%) | 111 of 191 (58%) | 16 of 81 (20%) | 12 | 5 | 7 of 111 (6%) | 8 of 65 (12%) |
+| **All** | 87 of 203 (43%) | 116 of 203 (57%) | 17 of 87 (20%) | 13 | 5 | 7 of 116 (6%) | 8 of 70 (11%) |
 
-272 cases.
+290 cases.

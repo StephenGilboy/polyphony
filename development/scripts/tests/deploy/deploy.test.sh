@@ -441,7 +441,7 @@ OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture O
 # REP-0007 PR 3: staging's Library config, made up, with no source_labels (REP-0020), and a private term
 # that must never be printed (D-347). content_licence is composed from POLYPHONY_CONTENT_LICENCE.
 LIBRARY_TERM="Brightwater Fixture Term"
-REPERTOIRE_CONFIG='{"themes":["deploys","testing","fixture-theme"],"security_themes":[],"evidence_hosts":["example.org"],"private_terms":["'"$LIBRARY_TERM"'"],"shelf_expiry_days":181,"max_open_proposals":51,"max_import_batch":11,"approval_expiry_minutes":16}'
+REPERTOIRE_CONFIG='{"themes":["deploys","testing","fixture-theme"],"security_themes":[],"evidence_hosts":["example.org"],"private_terms":["'"$LIBRARY_TERM"'"]}'
 OVERTURE_CHAT='{"session_seconds":1803,"limits":{"message_chars":2003,"history_turns":13,"history_chars":12003,"tool_result_chars":4003,"tool_calls":3,"output_tokens":1003},"caps":{"glm-flash":{"requests":301,"tokens":70001},"qwen-27b":{"requests":302,"tokens":70002},"nemotron-super":{"requests":303,"tokens":70003}},"per_network":{"limit":23,"period":60},"per_session":{"limit":11,"period":60}}'
 # The production Workers the launch run deploys (CAD-0005 PR 3): Motifs first, then Fermata, Cadence, Overture.
 PRODUCTION_WORKERS=(motif-fugue motif-repertoire motif-tonic fermata backup cadence overture)
@@ -999,7 +999,7 @@ security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_
         api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
         case "$case" in
             missing) unset POLYPHONY_REPERTOIRE_CONFIG ;;
-            refused) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/\"max_import_batch\":11/\"max_import_batch\":0}" ;;
+            refused) export POLYPHONY_REPERTOIRE_CONFIG="${REPERTOIRE_CONFIG/\"example.org\"/\"10.0.0.1\"}" ;;
         esac
         [[ "$case" == missing || "$POLYPHONY_REPERTOIRE_CONFIG" != "$REPERTOIRE_CONFIG" ]] || fail "the fixture wasn't changed"
         when "staging.sh runs"
@@ -1007,7 +1007,7 @@ security_given_a_staging_library_config_missing_or_refused_then_the_staging_job_
         then_ "it stops before any migration, secret or Worker deploy, naming the variable and the member or rule, never a value"
         case "$case" in
             missing) grep -q "needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG" <<<"$out" || { show "$out"; fail "not named"; } ;;
-            refused) grep -q "POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses max_import_batch" <<<"$out" || { show "$out"; fail "not named"; } ;;
+            refused) grep -q "POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses evidence_hosts\[0\]" <<<"$out" || { show "$out"; fail "not named"; } ;;
         esac
         if grep -q "argv=exec wrangler \(deploy\|secret\|d1 migrations\) " < <(grep -v -- '--dry-run' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was migrated, given a secret or deployed"; fi
         if grep -q '^POST .*/d1/' "$STUB_API_LOG"; then fail "the seed was written"; fi

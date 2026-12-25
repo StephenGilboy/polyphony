@@ -20,7 +20,7 @@ import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, TEST_NOW, namedCall, testClaims 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as raw from "../wasm/counterpoint_wasm.js";
 import { Live } from "../src/runtime";
-import { NO_TEXTS, ECHO, attackerKey, constructorsReachable, errorOf, keyEntry, manifestJson, reachable, received, signer, testKeys, value } from "./helpers";
+import { NO_TEXTS, ECHO, attackerKey, callClaims, constructorsReachable, errorOf, keyEntry, manifestJson, reachable, received, signer, testKeys, value } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -37,10 +37,10 @@ function flip(signed: string, segment: number): string {
 
 describe("security: a signature that verifies over a payload that fails a Counterpoint check", () => {
   it.each([
-    ["for another Motif", testClaims({ audience: "tonic", scopes: ["tonic:read"] }), "WrongAudience"],
-    ["expired", testClaims({ issued_at: TEST_NOW - 60, expires_at: TEST_NOW - 30 }), "Expired"],
-    ["issued in the future", testClaims({ issued_at: TEST_NOW + 60, expires_at: TEST_NOW + 90 }), "IssuedInFuture"],
-    ["from another issuer", testClaims({ issuer: "https://other.example.test/mcp" }), "WrongIssuer"],
+    ["for another Motif", callClaims({ audience: "tonic", scopes: ["tonic:read"] }, "tonic.say"), "WrongAudience"],
+    ["expired", callClaims({ issued_at: TEST_NOW - 60, expires_at: TEST_NOW - 30 }), "Expired"],
+    ["issued in the future", callClaims({ issued_at: TEST_NOW + 60, expires_at: TEST_NOW + 90 }), "IssuedInFuture"],
+    ["from another issuer", callClaims({ issuer: "https://other.example.test/mcp" }), "WrongIssuer"],
   ])("returns an error and never claims (%s)", async (_, claims, want) => {
     const keys = await testKeys();
     const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
@@ -52,17 +52,17 @@ describe("security: a signature that verifies over a payload that fails a Counte
 });
 
 describe("security: claims issued for a read Tool, sent to a write Tool of the same Motif", () => {
-  it("are refused, though the token held both Scopes (D-409)", async () => {
+  it("are refused, though the token held both Scopes, and hold only the read's (D-409)", async () => {
     const keys = await testKeys();
     const bound = new BoundMotifs();
-    // A Motif from before Contract 0.2.2: its claims name no call, so the Scope alone refuses.
-    value(bound.acceptManifest("MOTIF_ECHO", ECHO.replace(CONTRACT_VERSION, "0.2.1")));
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
     const ctx = { issuer: TEST_ISSUER, subject: testClaims().subject, grant: "grant-1", token_scopes: "echo:read echo:write", request: "req-1" };
     const claims = value(claimsFor(value(bound.claimsForCall(ctx, "echo.say", TEST_NOW)), NO_TEXTS));
     const verified = value(await verifyClaims(value(await signClaims(claims, await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
     const manifest = value(parseManifest(ECHO));
     expect(value(authorizeCall(manifest, received("echo.say"), verified))).toBeNull();
-    expect(errorOf(authorizeCall(manifest, received("echo.write"), verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
+    expect(verified.claims.scopes).toEqual(["echo:read"]);
+    expect(errorOf(authorizeCall(manifest, received("echo.write"), verified))).toEqual({ type: "WrongCall" });
   });
 });
 
@@ -70,9 +70,9 @@ describe("security: claims signed for one call (D-409)", () => {
   const manifest = () => value(parseManifest(ECHO));
   const full = received("echo.say", '{"text":"hé"}', '{"a":1}', "", "[]");
   const texts = { argsJson: '{"text":"hé"}', metaJson: '{"a":1}', requestState: "", inputResponsesJson: "[]" };
-  async function verified(call?: { sha256: string; tool: string }): Promise<VerifiedClaims> {
+  async function verified(call: { sha256: string; tool: string }): Promise<VerifiedClaims> {
     const keys = await testKeys();
-    const claims = call === undefined ? testClaims() : testClaims({ call });
+    const claims = { ...testClaims(), call };
     return value(await verifyClaims(value(await signClaims(claims, await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
   }
 
@@ -112,10 +112,17 @@ describe("security: claims signed for one call (D-409)", () => {
     expect(errorOf(authorizeCall(manifest(), { ...full, requestState: "\ud800" }, v))).toEqual({ type: "WrongCall" });
   });
 
-  it("in the form that names no call are judged as before, whatever arrived", async () => {
-    const v = await verified();
-    expect(v.claims.call).toBeUndefined();
-    for (const call of [full, { ...full, requestState: "\ud800" }, { ...full, metaJson: 7 }]) expect(value(authorizeCall(manifest(), call, v))).toBeNull();
+  it("can't be made without a call, and are refused in the old form that names none, though Cadence's key signed it", async () => {
+    const keys = await testKeys();
+    const s = await signer(TEST_KEY, keys);
+    for (const none of [testClaims(), { ...testClaims(), call: undefined }, { ...testClaims(), call: null }]) {
+      expect(errorOf(await signClaims(none as never, s)).type).toBe("MalformedClaims");
+    }
+    const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
+    const body = testClaims();
+    const input = `scope-claims-v1.${TEST_KEY.kid}.${b64(new TextEncoder().encode(JSON.stringify(body, Object.keys(body).sort())))}`;
+    const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", s.cryptoKey, new TextEncoder().encode(input)));
+    expect(errorOf(await verifyClaims(`${input}.${b64(signature)}`, keys, "echo", TEST_NOW))).toEqual({ type: "MalformedClaims", detail: "payload is not claims JSON" });
   });
 });
 
@@ -128,31 +135,31 @@ describe("security: a call Cadence's checks allowed (D-409)", () => {
     return value(bound.claimsForCall(ctx, "echo.say", TEST_NOW));
   }
 
-  it("gives claims that name it to a Motif from 0.2.2 on, and none to an older one", () => {
+  it("gives claims that name it to a Motif from 0.2.2 on; an older one isn't bound", () => {
     for (const contract of ["0.2.2", "0.2.10"]) {
       expect(value(claimsFor(allowed(contract), texts)).call).toEqual({ tool: "echo.say", sha256: "5b8088f53c878faedf2739dbcd2c824dc7b4adf1c9103a9a9717476ac2fd3cac" });
     }
-    for (const contract of ["0.2.0", "0.2.1"]) expect(Object.keys(value(claimsFor(allowed(contract), texts)))).not.toContain("call");
+    const bound = new BoundMotifs();
+    expect(errorOf(bound.acceptManifest("MOTIF_ECHO", ECHO.replace(CONTRACT_VERSION, "0.2.1")))).toMatchObject({ type: "IncompatibleContract", detail: { theirs: "0.2.1" } });
+    expect(errorOf(bound.claimsForCall(ctx, "echo.say", TEST_NOW)).type).toBe("UnknownTool");
   });
 
   it("can't be signed before its texts are known, and only the one Counterpoint gave gives claims", async () => {
     const s = await signer(TEST_KEY, await testKeys());
     const a = allowed();
     expect((await signClaims(a as never, s)).ok).toBe(false);
-    for (const forged of [{ ...a }, Object.create(a), null, "x", { claims: testClaims(), named: true, tool: "echo.write" }]) {
+    for (const forged of [{ ...a }, Object.create(a), null, "x", { audience: "echo", tool: "echo.write", expires_at: TEST_NOW + 30 }]) {
       expect(errorOf(claimsFor(forged as never, texts))).toEqual({ type: "MalformedInput" });
     }
     expect(Object.isFrozen(a)).toBe(true);
   });
 
-  it("is refused with texts that can't be hashed as they are, in either form", () => {
-    for (const contract of ["0.2.1", CONTRACT_VERSION]) {
-      const a = allowed(contract);
-      expect(errorOf(claimsFor(a, { ...texts, requestState: "\ud800" }))).toEqual({ type: "MalformedInput" });
-      expect(errorOf(claimsFor(a, { ...texts, argsJson: undefined }))).toEqual({ type: "MalformedInput" });
-      expect(errorOf(claimsFor(a, { ...texts, requestState: "a".repeat(2 * 1024 * 1024) })).type).toBe("CallTextsTooLarge");
-      expect(errorOf(claimsFor(a, null as never))).toEqual({ type: "MalformedInput" });
-    }
+  it("is refused with texts that can't be hashed as they are", () => {
+    const a = allowed();
+    expect(errorOf(claimsFor(a, { ...texts, requestState: "\ud800" }))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(claimsFor(a, { ...texts, argsJson: undefined }))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(claimsFor(a, { ...texts, requestState: "a".repeat(2 * 1024 * 1024) })).type).toBe("CallTextsTooLarge");
+    expect(errorOf(claimsFor(a, null as never))).toEqual({ type: "MalformedInput" });
   });
 });
 
@@ -160,20 +167,20 @@ describe("security: signed claims under the wrong key", () => {
   it("names a key the set doesn't hold: UnknownKey and no claims", async () => {
     const keys = await testKeys();
     const only = value(await createVerifyingKeys(TEST_ISSUER, [keyEntry(OTHER_TEST_KEY)]));
-    const signed = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    const signed = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
     expect(errorOf(await verifyClaims(signed, only, "echo", TEST_NOW))).toEqual({ type: "UnknownKey", detail: "test-1" });
   });
 
   it("is signed by another key in the set than its kid names: BadSignature", async () => {
     const keys = await testKeys();
-    const byOther = value(await signClaims(testClaims(), await signer(OTHER_TEST_KEY, keys)));
+    const byOther = value(await signClaims(callClaims(), await signer(OTHER_TEST_KEY, keys)));
     const relabelled = byOther.replace(".test-2.", ".test-1.");
     expect(errorOf(await verifyClaims(relabelled, keys, "echo", TEST_NOW)).type).toBe("BadSignature");
   });
 
   it("has one character changed in the payload or the signature: BadSignature or MalformedClaims", async () => {
     const keys = await testKeys();
-    const signed = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    const signed = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
     for (const segment of [2, 3]) {
       const t = errorOf(await verifyClaims(flip(signed, segment), keys, "echo", TEST_NOW)).type;
       expect(["BadSignature", "MalformedClaims"]).toContain(t);
@@ -260,7 +267,7 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
   it("are refused by authorizeCall, however they are shaped", async () => {
     const keys = await testKeys();
     const manifest = value(parseManifest(ECHO));
-    const real = value(await verifyClaims(value(await signClaims(testClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const real = value(await verifyClaims(value(await signClaims(callClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
     const forged = Object.freeze({ claims: { ...real.claims, scopes: ["echo:read", "echo:write"] } }) as unknown as VerifiedClaims;
     const copied = { ...real } as VerifiedClaims;
     const proto = Object.create(Object.getPrototypeOf(real)) as VerifiedClaims;
@@ -272,7 +279,7 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
 
   it("are refused by isVerifiedClaims, which accepts only what verifyClaims returned (what the shared logger keys on)", async () => {
     const keys = await testKeys();
-    const real = value(await verifyClaims(value(await signClaims(testClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const real = value(await verifyClaims(value(await signClaims(callClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
     const forged = Object.freeze({ claims: real.claims }) as unknown as VerifiedClaims;
     const copied = { ...real } as VerifiedClaims;
     const proto = Object.create(real) as VerifiedClaims;
@@ -283,11 +290,13 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
   it("can't be re-used with other claims or a later time: authorizeCall uses only what verifyClaims checked", async () => {
     const keys = await testKeys();
     const manifest = value(parseManifest(ECHO));
-    const verified = value(await verifyClaims(value(await signClaims(testClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const verified = value(await verifyClaims(value(await signClaims(callClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
     expect(Object.isFrozen(verified)).toBe(true);
     expect(Object.isFrozen(verified.claims)).toBe(true);
     expect(value(authorizeCall(manifest, received("echo.say"), verified))).toBeNull();
-    expect(errorOf(authorizeCall(manifest, received("echo.write"), verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
+    expect(errorOf(authorizeCall(manifest, received("echo.write"), verified))).toEqual({ type: "WrongCall" });
+    const forWrite = value(await verifyClaims(value(await signClaims(callClaims({}, "echo.write"), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    expect(errorOf(authorizeCall(manifest, received("echo.write"), forWrite))).toEqual({ type: "UnknownTool", detail: "echo.write" });
     expect(errorOf(authorizeCall(manifest, received("tonic.ask"), verified))).toEqual({ type: "UnknownTool", detail: "tonic.ask" });
   });
 });
@@ -337,7 +346,7 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
   it("can't change a key set so that it trusts the attacker's key", async () => {
     const keys = await testKeys();
     const attacker = await attackerKey();
-    const forged = value(await signClaims(testClaims(), attacker.signer));
+    const forged = value(await signClaims(callClaims(), attacker.signer));
     // Given claims signed by the attacker's key under the real set's kid,
     // when the attacker writes their own key into the real set's state,
     overwrite(keys, attacker.keys);
@@ -345,7 +354,7 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     // then the real set still refuses them, and still accepts honest claims.
     expect(errorOf(await verifyClaims(forged, keys, "echo", TEST_NOW)).type).toBe("BadSignature");
     expect(errorOf(await importSigningKey(attacker.jwk, TEST_KEY.kid, keys)).type).toBe("BadSignature");
-    const honest = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    const honest = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
     expect(value(await verifyClaims(honest, keys, "echo", TEST_NOW)).claims.scopes).toEqual(testClaims().scopes);
   });
 
@@ -353,15 +362,15 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     const entry = keyEntry(TEST_KEY);
     const keys = value(await createVerifyingKeys(TEST_ISSUER, [entry]));
     entry.publicKey.set((await attackerKey()).publicKey);
-    const honest = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    const honest = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
     expect(value(await verifyClaims(honest, keys, "echo", TEST_NOW)).claims.subject).toBe(testClaims().subject);
   });
 
   it("can't forge a key set with Object.create: verifyClaims and importSigningKey refuse it", async () => {
     const keys = await testKeys();
     const attacker = await attackerKey();
-    const forged = value(await signClaims(testClaims(), attacker.signer));
-    const honest = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    const forged = value(await signClaims(callClaims(), attacker.signer));
+    const honest = value(await signClaims(callClaims(), await signer(TEST_KEY, keys)));
     for (const fake of forgeries(keys, attacker.keys) as never[]) {
       expect(errorOf(await verifyClaims(forged, fake, "echo", TEST_NOW)).type).toBe("MalformedInput");
       expect(errorOf(await verifyClaims(honest, fake, "echo", TEST_NOW)).type).toBe("MalformedInput");
@@ -373,7 +382,7 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     const keys = await testKeys();
     const manifest = value(parseManifest(ECHO));
     const loose = value(parseManifest(manifestJson("echo", [["echo.write", "echo:read"]])));
-    const verified = value(await verifyClaims(value(await signClaims(testClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const verified = value(await verifyClaims(value(await signClaims(callClaims({}, "echo.write"), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
     for (const fake of forgeries(manifest, loose) as never[]) {
       expect(errorOf(authorizeCall(fake, received("echo.write"), verified)).type).toBe("MalformedInput");
     }
@@ -387,10 +396,10 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     const real = await signer(TEST_KEY, keys);
     const attacker = await attackerKey();
     for (const fake of forgeries(real, attacker.signer) as never[]) {
-      expect(errorOf(await signClaims(testClaims(), fake)).type).toBe("MalformedInput");
+      expect(errorOf(await signClaims(callClaims(), fake)).type).toBe("MalformedInput");
     }
     overwrite(real, attacker.signer);
-    const signed = value(await signClaims(testClaims(), real));
+    const signed = value(await signClaims(callClaims(), real));
     expect(value(await verifyClaims(signed, keys, "echo", TEST_NOW)).claims.subject).toBe(testClaims().subject);
   });
 
@@ -406,7 +415,7 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
     const keys = await testKeys();
     const s = await signer(TEST_KEY, keys);
     const manifest = value(parseManifest(ECHO));
-    const verified = value(await verifyClaims(value(await signClaims(testClaims(), s)), keys, "echo", TEST_NOW));
+    const verified = value(await verifyClaims(value(await signClaims(callClaims(), s)), keys, "echo", TEST_NOW));
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
     const all = [keys, s, manifest, verified, bound].flatMap((root) => reachable(root));
@@ -438,14 +447,14 @@ describe("security: an attacker who calls every constructor reachable from what 
     const keys = await testKeys();
     const real = await signer(TEST_KEY, keys);
     const manifest = value(parseManifest(ECHO));
-    const verified = value(await verifyClaims(value(await signClaims(testClaims(), real)), keys, "echo", TEST_NOW));
+    const verified = value(await verifyClaims(value(await signClaims(callClaims(), real)), keys, "echo", TEST_NOW));
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_ECHO", ECHO));
     const attacker = await attackerKey();
     const attackerVerify = attacker.keys.cryptoKeys()[0];
-    const wide = testClaims({ scopes: ["echo:read", "echo:write"] });
+    const wide = callClaims({ scopes: ["echo:read", "echo:write"] });
     const forgedClaims = value(await signClaims(wide, attacker.signer));
-    const honest = value(await signClaims(testClaims(), real));
+    const honest = value(await signClaims(callClaims(), real));
     const fakeLive = yesHandle(wide);
     const attackerMap = new Map([[TEST_KEY.kid, { bytes: attacker.publicKey, cryptoKey: attackerVerify }]]);
     const argLists: unknown[][] = [

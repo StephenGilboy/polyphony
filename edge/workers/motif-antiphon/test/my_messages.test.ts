@@ -124,20 +124,19 @@ describe("security: claims (B3)", () => {
     const spy = spyDb();
     const e = envWith({ db: spy.db });
     const now = nowSeconds();
-    const good = await sign(antiphonClaims());
-    const tampered = `${good.slice(0, -4)}${good.slice(-4) === "AAAA" ? "BBBB" : "AAAA"}`;
-    const cases = [
-      await sign(antiphonClaims({ audience: "tonic", scopes: ["tonic:read"] })),
-      "",
-      await sign(antiphonClaims({ issued_at: now - 60, expires_at: now - 30 })),
-      tampered,
-      await sign(antiphonClaims(), OTHER_TEST_KEY, "unknown-kid"),
-      await sign(antiphonClaims(), TEST_KEY, OTHER_TEST_KEY.kid),
-    ];
-    for (const signed of cases) {
-      for (const tool of ["antiphon.intake", "antiphon.send", "antiphon.my_messages"]) {
-        expect(result(await handleCall(antiphonDomain, e, signed, received(tool, JSON.stringify(tool === "antiphon.my_messages" ? {} : message())), () => undefined))).toEqual(REFUSED);
-      }
+    for (const tool of ["antiphon.intake", "antiphon.send", "antiphon.my_messages"]) {
+      const sent = received(tool, JSON.stringify(tool === "antiphon.my_messages" ? {} : message()));
+      const good = await sign(antiphonClaims(), sent);
+      const tampered = `${good.slice(0, -4)}${good.slice(-4) === "AAAA" ? "BBBB" : "AAAA"}`;
+      const cases = [
+        await sign(antiphonClaims({ audience: "tonic", scopes: ["tonic:read"] }), { ...sent, tool: "tonic.profile" }),
+        "",
+        await sign(antiphonClaims({ issued_at: now - 60, expires_at: now - 30 }), sent),
+        tampered,
+        await sign(antiphonClaims(), sent, OTHER_TEST_KEY, "unknown-kid"),
+        await sign(antiphonClaims(), sent, TEST_KEY, OTHER_TEST_KEY.kid),
+      ];
+      for (const signed of cases) expect(result(await handleCall(antiphonDomain, e, signed, sent, () => undefined))).toEqual(REFUSED);
     }
     expect(spy.calls).toEqual([]);
     expect(await written()).toBe(0);

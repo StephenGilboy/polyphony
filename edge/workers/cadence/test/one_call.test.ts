@@ -1,14 +1,13 @@
-// CTR-0011 PR 3 (D-409): Cadence signs claims for one call. Through each of
+// CTR-0011 (D-409): Cadence signs claims for one call. Through each of
 // its doors (/mcp, the chat's callTool, the page read) the claims name the
-// Tool it calls and carry the digest of exactly the texts it sends, for a
-// Motif whose manifest says it reads that; a Motif from before Contract
-// 0.2.2 gets the form it knows, so neither side has to be deployed first.
+// Tool it calls and carry the digest of exactly the texts it sends. A Motif
+// from before Contract 0.2.2, which can't read such claims, isn't bound.
 // The digest is worked out here by the test kit, not by Counterpoint.
-import { CONTRACT_VERSION, createVerifyingKeys, verifyClaims } from "@polyphony/counterpoint";
+import { CONTRACT_VERSION, type CounterpointError, createVerifyingKeys, verifyClaims } from "@polyphony/counterpoint";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { TEST_ISSUER, TEST_KEY, bytesOfHex, namedCall } from "@polyphony/testkit/claims";
 import { afterEach, describe, expect, it } from "vitest";
-import fixture from "../../../../crates/counterpoint/tests/fixtures/named_call_at_0_2_1.json";
+import { notSendableOutcome } from "../src/shell/call_motif.ts";
 import { createPublicChat } from "../src/shell/public_chat.ts";
 import { TEST_OWNER } from "../../motif-repertoire/test/fixtures/config.ts";
 import { CAPABILITIES, callWith, rpcAnswer } from "./elicitation/form_motif.ts";
@@ -18,7 +17,6 @@ import { FRESH_MS, advance, answered, probe, registryWith, resetClock, tool } fr
 
 const RID = "0b9f6c8e-1d2a-4c3b-9e8f-7a6b5c4d3e2f";
 const OK = JSON.stringify({ kind: "ok", content: [{ type: "text", text: "called" }] });
-const REFUSED = JSON.stringify({ kind: "err", code: "refused", message: "Refused." });
 const FAILED = { content: [{ type: "text", text: "The tool failed." }], isError: true };
 const DECLARING = { [CAPABILITIES]: { elicitation: {} } };
 const RESPONSES = { confirm: { action: "accept", content: { confirm: true, note: "hé" } } };
@@ -40,23 +38,16 @@ function forWhatArrived([, name, argsJson, metaJson, requestState, inputResponse
 
 const manifestAt = (contract: string) => JSON.stringify({ motif: "echo", contract, tools: [tool("echo.say", "echo:read")] });
 
-/** Echo as a plain object that answers every call and keeps what it was sent. */
-function current() {
+/** Echo as a plain object that answers every call and keeps what it was sent; its manifest says `contract`. */
+function current(contract = CONTRACT_VERSION) {
   const calls: Sent[] = [];
-  return { calls, manifest: async () => manifestAt(CONTRACT_VERSION), call: async (...sent: Sent) => (calls.push(sent), OK) };
+  return { calls, manifest: async () => manifestAt(contract), call: async (...sent: Sent) => (calls.push(sent), OK) };
 }
 
-/** What a Motif built with Counterpoint 0.2.1 does with claims: its strict decoder refuses any with a field it doesn't know. */
-function acceptedBefore(signed: string): boolean {
-  const payload = JSON.parse(atob((signed.split(".")[2] ?? "").replaceAll("-", "+").replaceAll("_", "/"))) as object;
-  const known = ["audience", "expires_at", "grant", "issued_at", "issuer", "request", "scopes", "subject"];
-  return Object.keys(payload).every((k) => known.includes(k));
-}
-
-/** Echo as it was before Contract 0.2.2. */
-function before() {
-  const calls: Sent[] = [];
-  return { calls, manifest: async () => manifestAt("0.2.1"), call: async (...sent: Sent) => (calls.push(sent), acceptedBefore(sent[0]) ? OK : REFUSED) };
+/** The same for Tonic, with one Tool. */
+function currentTonic() {
+  const manifest = JSON.stringify({ motif: "tonic", contract: CONTRACT_VERSION, tools: [tool("tonic.profile", "tonic:read")] });
+  return { ...current(), manifest: async () => manifest };
 }
 
 /** A tools/call for echo.say with every value a retried call carries. */
@@ -69,7 +60,7 @@ async function mcp(h: Harness, c = retried()) {
   return (await rpcAnswer(await post(h, c.body, c.headers))).result;
 }
 
-const chatSays = async (env: Record<string, unknown>, args = '{"text":"hé"}') => JSON.parse(await createPublicChat().callTool(env, "echo.say", args, RID)) as unknown;
+const chatSays = async (env: Record<string, unknown>, args = '{"text":"hé"}', name = "echo.say") => JSON.parse(await createPublicChat().callTool(env, name, args, RID)) as unknown;
 
 afterEach(resetClock);
 
@@ -132,27 +123,40 @@ describe("security: every door signs for the one call it sends (D-409)", () => {
     expect(echo.calls).toHaveLength(0);
     expect(records.find((x) => x["tool"] === "echo.say")).toMatchObject({ motif: "echo", outcome: "refused", reason: "tools-call:call_texts:MalformedInput" });
     expect(lines.join("\n")).not.toContain("state-marker");
-    // Nothing was wrong with the Motif, so its breaker counts nothing and the next call goes through.
+    // Nothing was wrong with the Motif, so its breaker counts none of these and the next call goes through.
+    for (let i = 0; i < 10; i++) await post(h, text, c.headers);
+    expect(echo.calls).toHaveLength(0);
     expect(await mcp(h)).toMatchObject({ content: [{ text: "called" }] });
+  });
+
+  it("given claims that can't be made, then the line says refused only for what a client's texts can cause, and internal for a fault of ours", () => {
+    expect(notSendableOutcome({ type: "MalformedInput" })).toBe("refused");
+    expect(notSendableOutcome({ type: "CallTextsTooLarge", detail: { len: 3_000_000 } })).toBe("refused");
+    for (const type of ["LifetimeTooLong", "NoScopes", "Internal"] as const) expect(notSendableOutcome({ type } as CounterpointError)).toBe("internal");
   });
 });
 
-describe("the change-over: either side may be deployed first (D-409)", () => {
-  it("the stand-in for a Motif from before refuses what the real 0.2.1 decoder refused", () => {
-    expect(fixture.contract_0_2_1_answers).toEqual({ type: "MalformedClaims", detail: "payload is not claims JSON" });
-    expect(acceptedBefore(fixture.signed)).toBe(false);
+describe("a Motif from before Contract 0.2.2, which can't read claims that name their call, isn't bound (D-409)", () => {
+  it("given one in a snapshot with Tonic, then neither door calls it, its Tool is as unknown as one nobody has, and Tonic answers", async () => {
+    const old = current("0.2.1");
+    const tonic = currentTonic();
+    const env = freshEnv({}, { MOTIF_ECHO: old, MOTIF_TONIC: tonic });
+    const both = { authorization: `Bearer ${testToken("both")}` };
+    const h = await harness(env, { authority: testAuthority({ both: { scopes: "echo:read tonic:read" } }) });
+    const call = async (name: string) => {
+      const c = callWith(DECLARING);
+      const body = { ...c.body, params: { ...c.body.params, name, arguments: {} } };
+      return rpcAnswer(await post(h, body, { ...c.headers, "mcp-name": name, ...both }));
+    };
+    const unknown = await call("echo.nobody_has_this");
+    expect(await call("echo.say")).toEqual(unknown);
+    expect(await chatSays(env)).toEqual(await chatSays(env, "{}", "echo.nobody_has_this"));
+    expect(old.calls).toHaveLength(0);
+    expect((await call("tonic.profile")).result).toMatchObject({ content: [{ text: "called" }] });
+    expect(tonic.calls).toHaveLength(1);
   });
 
-  it("given a Motif from before, then every door sends the form it reads and it answers", async () => {
-    const old = before();
-    const env = freshEnv({}, { MOTIF_ECHO: old });
-    expect(await mcp(await harness(env))).toMatchObject({ content: [{ text: "called" }] });
-    expect(await chatSays(env)).toMatchObject({ content: [{ text: "called" }] });
-    expect(old.calls).toHaveLength(2);
-    for (const [signed] of old.calls) expect(Object.keys(await claimsOf(signed))).not.toContain("call");
-  });
-
-  it("given a Motif deployed again with this version, then it gets the form without a call until a probe has seen it and the snapshot is read again, and the named one from then on, and answers both", async () => {
+  it("given it deployed again with this version, then it is called once a probe has seen it and the snapshot is read again, with claims that name the call", async () => {
     const echo = current();
     const env = freshEnv({}, { MOTIF_ECHO: echo });
     const sees = (contract: string) => probe({ MOTIF_ECHO: answered(manifestAt(contract)) });
@@ -162,14 +166,13 @@ describe("the change-over: either side may be deployed first (D-409)", () => {
     const seen = (await registryWith(env, ...old, sees(CONTRACT_VERSION))).ns;
     env["REGISTRY"] = { getByName: (name: string) => registry.getByName(name) };
     const h = await harness(env);
-    const named = async () => {
-      expect(await mcp(h)).toMatchObject({ content: [{ text: "called" }] });
-      return (await claimsOf((echo.calls.at(-1) as Sent)[0])).call !== undefined;
-    };
-    expect(await named()).toBe(false);
+    await mcp(h);
     registry = seen;
-    expect(await named()).toBe(false);
+    await mcp(h);
+    expect(echo.calls).toHaveLength(0);
     advance(FRESH_MS + 1);
-    expect(await named()).toBe(true);
+    expect(await mcp(h)).toMatchObject({ content: [{ text: "called" }] });
+    const [sent] = echo.calls as [Sent];
+    expect((await claimsOf(sent[0])).call).toEqual(await forWhatArrived(sent));
   });
 });

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, shortPrivateTerms } from "../../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, shortPrivateTerms, unreadMembers } from "../../../environments/lib/repertoire.mjs";
 import { checkConfig } from "../../../../../edge/packages/repertoire/src/node.ts";
 import { LIBRARY, PLANTED, LICENCE, library } from "./repertoire-fixture.mjs";
 
@@ -56,13 +56,24 @@ test("security: given production's config with an empty private_terms list, it i
 });
 
 test("given production's config with an empty private_terms list and another fault, every gap is named at once", () => {
-  const r = readRepertoireConfig(library({ private_terms: [], max_import_batch: 0 }), SOURCES, "production");
-  assert.match(r.reason, /max_import_batch/);
+  const r = readRepertoireConfig(library({ private_terms: [], themes: ["Not A Slug"] }), SOURCES, "production");
+  assert.match(r.reason, /themes\[0\]/);
   assert.match(r.reason, /private_terms is empty/);
 });
 
 test("security: given a private term that is blank, production refuses it, so a blank one can't stand for a list", () => {
   for (const t of ["", " ", "\u200b"]) assert.equal(readRepertoireConfig(library({ private_terms: [t] }), SOURCES, "production").ok, false, JSON.stringify(t));
+});
+
+test("given a stored config that still holds the four old numbers, or nonsense in them, it is read in both environments and they are named (D-451)", () => {
+  const old = { shelf_expiry_days: 90, max_open_proposals: 0, max_import_batch: "many", approval_expiry_minutes: null };
+  for (const env of ["staging", "production"]) {
+    assert.equal(readRepertoireConfig(library(old), SOURCES, env).ok, true, env);
+    assert.equal(readRepertoireConfig(library(), SOURCES, env).ok, true, `${env}, without them`);
+  }
+  assert.deepEqual(unreadMembers(library(old)).sort(), Object.keys(old).sort());
+  assert.deepEqual(unreadMembers(library({ max_import_batch: 1 })), ["max_import_batch"]);
+  for (const raw of [undefined, "", "not json", "[]", library()]) assert.deepEqual(unreadMembers(raw), [], String(raw));
 });
 
 test("given private terms under three characters, they are named by position only", () => {
@@ -90,10 +101,10 @@ test("given a config naming content_licence, or no POLYPHONY_CONTENT_LICENCE, it
 });
 
 test("given a config Repertoire's loader refuses, every member and rule is named, all at once", () => {
-  const r = readRepertoireConfig(library({ themes: ["Not A Slug"], max_import_batch: 0, evidence_hosts: ["10.0.0.1"] }), SOURCES, "staging");
+  const r = readRepertoireConfig(library({ themes: ["Not A Slug"], content_licences: "x", evidence_hosts: ["10.0.0.1"] }), SOURCES, "staging");
   assert.equal(r.ok, false);
   assert.ok(r.reasons.some((x) => /Repertoire refuses themes\[0\] \(not_a_slug\)/.test(x)), r.reason);
-  assert.ok(r.reasons.some((x) => /Repertoire refuses max_import_batch/.test(x)), r.reason);
+  assert.ok(r.reasons.some((x) => /\(unknown_field\)/.test(x)), r.reason);
   assert.ok(r.reasons.some((x) => /Repertoire refuses evidence_hosts\[0\]/.test(x)), r.reason);
   const missing = readRepertoireConfig(JSON.stringify({ themes: ["testing"] }), SOURCES, "staging");
   assert.equal(missing.ok, false);

@@ -23,7 +23,6 @@ use crate::error::CounterpointError;
 use crate::ids::{MotifId, is_name};
 use crate::manifest::{ToolManifest, is_clean_text, scan_nesting};
 use crate::scope::{Scope, ScopeSet};
-use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
 
 /// The longest UI resource [`check_ui_resource`] reads, in bytes (256 KiB).
@@ -423,8 +422,8 @@ impl JsonSchema for ViewSpec {
 // ------------------------------------------------------- reading a view
 
 /// The required Scopes of the Tools that name `view`, from manifests whose
-/// Contract version is compatible with [`CONTRACT_VERSION`] (the filter
-/// [`crate::visible_tools`] uses). A Scope set may read the view only if it
+/// Contract version Cadence binds (the filter [`crate::visible_tools`]
+/// uses). A Scope set may read the view only if it
 /// allows one of them.
 pub fn view_scopes<'a>(
     manifests: impl IntoIterator<Item = &'a ToolManifest>,
@@ -432,7 +431,7 @@ pub fn view_scopes<'a>(
 ) -> BTreeSet<&'a Scope> {
     manifests
         .into_iter()
-        .filter(|m| m.contract().is_compatible_with(&CONTRACT_VERSION))
+        .filter(|m| m.contract().is_bindable())
         .flat_map(ToolManifest::tools)
         .filter(|t| t.ui().is_some_and(|u| u.view() == view))
         .map(|t| t.required_scope())
@@ -440,7 +439,7 @@ pub fn view_scopes<'a>(
 }
 
 /// The view `uri` names, if `scopes` may read it: the view is listed in the
-/// compatible manifest of its own Motif, and `scopes` sees (the same filter
+/// bindable manifest of its own Motif, and `scopes` sees (the same filter
 /// as [`crate::visible_tools`]) a Tool in that manifest that names it.
 ///
 /// Every miss is the one refusal `UnknownView`, echoing nothing: a malformed
@@ -454,9 +453,7 @@ pub fn resolve_view<'a>(
 ) -> Result<&'a ViewSpec, CounterpointError> {
     let uri = ViewUri::try_from(uri).map_err(|_| CounterpointError::UnknownView)?;
     for manifest in manifests {
-        if manifest.motif() != uri.motif()
-            || !manifest.contract().is_compatible_with(&CONTRACT_VERSION)
-        {
+        if manifest.motif() != uri.motif() || !manifest.contract().is_bindable() {
             continue;
         }
         let Some(spec) = manifest.views().iter().find(|v| v.uri() == &uri) else {

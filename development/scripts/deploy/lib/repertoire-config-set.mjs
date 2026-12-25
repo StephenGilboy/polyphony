@@ -14,7 +14,9 @@
 // as the deploy composes it and judged by the same
 // readRepertoireConfig (Repertoire's own loader, staging's seed vocabulary,
 // production's need for private terms). A term under three characters gets a
-// warning, by position. Every problem names a member and a rule, never a value; the
+// warning, by position. A number that is a constant now (D-451) gets a note, by
+// name: nothing reads it, and it is stored as it is, since code from before
+// needs it. Every problem names a member and a rule, never a value; the
 // value goes to `gh secret set` on stdin only, never in an argument or a
 // line printed. --check judges and sets nothing.
 // Exit 0 when sound (and set, without --check), 1 on any gap, 2 on usage.
@@ -23,7 +25,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms } from "../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms, unreadMembers } from "../../environments/lib/repertoire.mjs";
 
 export const USAGE = "usage: repertoire-config-set.sh <staging|production> <file> [--check] [--repo <owner/name>]";
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -131,8 +133,12 @@ export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defa
   // The deploy composes content_licence in, so the check composes it here too.
   const raw = text.replace(/\r?\n$/, "");
   const r = readRepertoireConfig(raw, { contentLicence: licence }, env);
-  if (!r.ok) return report(r.reasons.map((g) => `${env}: ${g}`), "nothing was set");
-  const warnings = shortPrivateTerms(raw).map((i) => `repertoire-config-set: warning: private_terms[${i}] is under three characters; it would refuse most Lessons and turn every match in the deploy's log into ***. Prefer whole names`);
+  const notes = unreadMembers(raw).map((name) => `repertoire-config-set: note: ${name}: nothing reads it; the number is in Repertoire's code now (D-451). Take it out once you no longer expect to roll back past that change (development/runbooks/deploy.md)`);
+  if (!r.ok) {
+    const refused = report(r.reasons.map((g) => `${env}: ${g}`), "nothing was set");
+    return { ...refused, lines: [...refused.lines, ...notes] };
+  }
+  const warnings = shortPrivateTerms(raw).map((i) => `repertoire-config-set: warning: private_terms[${i}] is under three characters; it would refuse most Lessons and turn every match in the deploy's log into ***. Prefer whole names`).concat(notes);
   if (check) return { code: 0, lines: [...warnings, `repertoire-config-set: ${env}'s Library config is sound (--check: nothing set)`] };
   // Stored as one line: the deploy (like GitHub's runner) masks each line of a secret, so an indented file
   // would mask every `{` and `}` in the deploy's log (code review round 1). Judged sound above, so it parses.

@@ -57,10 +57,6 @@ pub enum Rule {
     WrongType,
     /// A list longer than its cap.
     TooMany,
-    /// A whole number outside its range.
-    OutOfRange,
-    /// A number that isn't whole (a fraction, an exponent, `-0`, past `u64`).
-    NotAnInteger,
     /// More problems than [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).
     TooManyProblems,
     /// Empty or only whitespace.
@@ -171,8 +167,6 @@ impl Rule {
             Self::MissingField => "missing_field",
             Self::WrongType => "wrong_type",
             Self::TooMany => "too_many",
-            Self::OutOfRange => "out_of_range",
-            Self::NotAnInteger => "not_an_integer",
             Self::TooManyProblems => "too_many_problems",
             Self::Empty => "empty",
             Self::TooLong => "too_long",
