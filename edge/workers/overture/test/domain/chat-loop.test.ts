@@ -78,6 +78,29 @@ describe("given the model asks for a Tool (acceptance 3)", () => {
   });
 });
 
+describe("given a model that writes a Tool call into its text (FU-1037)", () => {
+  const look = { toolCalls: [{ name: "tonic_profile", arguments: {} }] };
+
+  it.each([
+    ["DeepSeek's", '<｜DSML｜ calls>\n<｜DSML｜ invoke name="tonic_profile">\n\n</｜DSML｜ invoke>\n</｜DSML｜ calls>'],
+    ["Gemma's", "<|tool_call>call:tonic_profile{}<tool_call|>"],
+    ["Qwen's", '<tool_call>\n{"name": "tonic_profile", "arguments": {}}\n</tool_call>'],
+  ])("then %s markup is never shown, alone or after other words", async (_whose, markup) => {
+    expect((await drive([look, { text: markup }])).next).toEqual({ kind: "failed" });
+    expect((await drive([look, { text: `Let me look. ${markup}` }])).next).toEqual({ kind: "failed" });
+  });
+
+  it("then at the Tool limit, markup beside a real call isn't the answer, and the model is asked once more without Tools", async () => {
+    const { next, ai } = await drive([look, { ...look, text: "<｜DSML｜ calls>" }, { text: "The Owner builds things." }], 1);
+    expect(next).toEqual({ kind: "answer", text: "The Owner builds things." });
+    expect(ai.calls[2]?.input["tools"]).toBeUndefined();
+  });
+
+  it("then an answer with other angle brackets, or that only names a Tool call, is shown whole", async () => {
+    for (const text of ["Use a <b> tag, or x <| y in F#.", "A tool_call is how a model asks for a Tool."]) expect((await drive([look, { text }])).next).toEqual({ kind: "answer", text });
+  });
+});
+
 describe("given a model that answers without looking anything up (FU-828, FU-832)", () => {
   const look = { toolCalls: [{ name: "tonic_profile", arguments: {} }] };
 

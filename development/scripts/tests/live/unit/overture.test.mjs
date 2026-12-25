@@ -211,8 +211,9 @@ test("given only the twin wrong, the check reads the twin by itself", () => {
 // OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.
 const chat = (id) => scenarios.find((s) => s.id === id);
 const worldCtx = (world) => ({ env: "staging", host: STAGING, url: (p) => `https://${STAGING}${p}`, http: createHttp({ fetch: world.fetch, stagingHost: STAGING, access: { clientId: CI_ID, clientSecret: CI_SECRET } }), components: { deployed: ["overture"], stagingOnly: [], held: [] } });
-/** The same staging with a second callable model listed first, so the checks' two-model cases stay proved while the chat offers one (FU-832). */
-const twoModels = (misbehave) => ({ ...worldCtx(fakeWorld({ misbehave, chatModels: [SECOND, QWEN] })), chatModels: [SECOND, QWEN] });
+/** The same staging offering `chatModels`, so the checks' one-model and two-model cases stay proved whatever the chat offers today (FU-832). */
+const offering = (chatModels, misbehave) => ({ ...worldCtx(fakeWorld({ misbehave, chatModels })), chatModels });
+const twoModels = (misbehave) => offering([SECOND, QWEN], misbehave);
 const CHAT_IDS = ["overture.chat-page", "overture.chat-session", "overture.chat-tool-question", "overture.chat-refusals"];
 
 test("given staging with the chat wired, every chat check passes on one shared session, through Access", async () => {
@@ -280,7 +281,7 @@ test("given every model capped, or the only uncapped one answering without a Too
 });
 
 test("given the chat's only model capped, the Tool question passes with a WARNING, so a used-up cap never holds a deploy", async () => {
-  const r = await chat("overture.chat-tool-question").run(worldCtx(fakeWorld({ misbehave: "chat-all-capped" })));
+  const r = await chat("overture.chat-tool-question").run(offering([QWEN], "chat-all-capped"));
   assert.equal(r.ok, true, r.detail);
   assert.equal(r.detail, "WARNING: today's staging cap is used up for qwen-27b (429 cap), so that model didn't answer; WARNING: no Tool call was proved this run");
 });

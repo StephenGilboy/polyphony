@@ -444,7 +444,7 @@ OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture O
 # that must never be printed (D-347). content_licence is composed from POLYPHONY_CONTENT_LICENCE.
 LIBRARY_TERM="Brightwater Fixture Term"
 REPERTOIRE_CONFIG='{"themes":["deploys","testing","fixture-theme"],"security_themes":[],"evidence_hosts":["example.org"],"private_terms":["'"$LIBRARY_TERM"'"]}'
-OVERTURE_CHAT='{"session_seconds":1803,"limits":{"message_chars":2003,"history_turns":13,"history_chars":12003,"tool_result_chars":4003,"tool_calls":3,"output_tokens":1003},"caps":{"glm-flash":{"requests":301,"tokens":70001},"qwen-27b":{"requests":302,"tokens":70002},"nemotron-super":{"requests":303,"tokens":70003}},"per_network":{"limit":23,"period":60},"per_session":{"limit":11,"period":60}}'
+OVERTURE_CHAT='{"session_seconds":1803,"limits":{"message_chars":2003,"history_turns":13,"history_chars":12003,"tool_result_chars":4003,"tool_calls":3,"output_tokens":1003},"caps":{"glm-flash":{"requests":301,"tokens":70001},"qwen-27b":{"requests":302,"tokens":70002},"nemotron-super":{"requests":303,"tokens":70003},"deepseek-flash":{"requests":304,"tokens":70004}},"per_network":{"limit":23,"period":60},"per_session":{"limit":11,"period":60}}'
 # The production Workers the launch run deploys (CAD-0005 PR 3): Motifs first, then Fermata, Cadence, Overture.
 PRODUCTION_WORKERS=(motif-fugue motif-repertoire motif-tonic fermata backup cadence overture)
 # production_routes: what the launch run reads and checks: each production

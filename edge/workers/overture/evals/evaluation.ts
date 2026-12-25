@@ -31,7 +31,6 @@ const LOOP_FILES = [
   "edge/workers/overture/src/domain/chat/sse.ts",
   "edge/workers/overture/src/shell/chat/converse.ts",
   "edge/workers/overture/src/shell/chat/turn.ts",
-  "edge/workers/overture/evals/candidates.ts",
 ];
 /** The files that decide what the judge and the attacker are told, and how they are called. */
 const TOLD_FILES = [
