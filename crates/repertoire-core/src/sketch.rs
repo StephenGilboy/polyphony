@@ -13,7 +13,7 @@ use crate::ids::SketchRef;
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, object, parsed, read};
 use crate::lesson::{Date, NetInput, themes};
-use crate::limits::{MAX_SKETCH_BYTES, MAX_SKETCH_INPUT_BYTES};
+use crate::limits::{MAX_SKETCH_BYTES, MAX_SKETCH_INPUT_BYTES, SKETCH_EXPIRY_DAYS};
 use crate::shareable::shareable_net;
 use crate::synthetic::Synthetic;
 use crate::text::{Prose, SketchTitle};
@@ -193,8 +193,7 @@ fn draft(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<SketchDra
 }
 
 /// Whether a Sketch last read on `last_read` has expired by `today`: more
-/// than `expiry_days` days unread (D-348; the config's
-/// `shelf_expiry_days`).
-pub fn sketch_expired(last_read: Date, today: Date, expiry_days: i64) -> bool {
-    today.day_number() - last_read.day_number() > expiry_days
+/// than [`SKETCH_EXPIRY_DAYS`] days unread (D-348).
+pub fn sketch_expired(last_read: Date, today: Date) -> bool {
+    today.day_number() - last_read.day_number() > SKETCH_EXPIRY_DAYS
 }

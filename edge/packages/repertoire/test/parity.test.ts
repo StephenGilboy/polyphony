@@ -81,7 +81,7 @@ function packageCall(entry: string, a: string[]): unknown {
     case "sketches":
       return repertoire.sketches(obj(a[0]), env(a[1]));
     case "sketch_expired":
-      return repertoire.sketchExpired(str(a[0]), str(a[1]), str(a[2]), env(a[3]));
+      return repertoire.sketchExpired(str(a[0]), str(a[1]));
     case "propose":
       return repertoire.propose(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]), obj(a[4]));
     case "my_proposal":

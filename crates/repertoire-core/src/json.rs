@@ -29,8 +29,8 @@ pub(crate) const RESERVED_KEYS: [&str; 3] = ["__proto__", "constructor", "protot
 pub(crate) enum J {
     Null,
     Bool(bool),
-    Int(i128),
-    Float(f64),
+    /// Any number. No input holds one, so its value isn't kept.
+    Number,
     Str(String),
     Arr(Vec<J>),
     Obj(Vec<(String, J)>),
@@ -55,16 +55,16 @@ impl<'de> Visitor<'de> for JVisitor {
         Ok(J::Bool(v))
     }
 
-    fn visit_i64<E: de::Error>(self, v: i64) -> Result<J, E> {
-        Ok(J::Int(i128::from(v)))
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<J, E> {
+        Ok(J::Number)
     }
 
-    fn visit_u64<E: de::Error>(self, v: u64) -> Result<J, E> {
-        Ok(J::Int(i128::from(v)))
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<J, E> {
+        Ok(J::Number)
     }
 
-    fn visit_f64<E: de::Error>(self, v: f64) -> Result<J, E> {
-        Ok(J::Float(v))
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<J, E> {
+        Ok(J::Number)
     }
 
     fn visit_str<E: de::Error>(self, v: &str) -> Result<J, E> {
@@ -292,29 +292,6 @@ pub(crate) fn wrong_type(_v: &J, path: &str) -> RepertoireError {
     RepertoireError::new(path, Rule::WrongType)
 }
 
-/// A whole number in `min..=max`. A fraction, an exponent form, `-0` and
-/// anything past `u64` arrive as floats and are `not_an_integer`.
-pub(crate) fn int(p: &mut Problems, v: &J, path: &str, min: i64, max: i64) -> Option<i64> {
-    match v {
-        J::Int(i) => {
-            if (i128::from(min)..=i128::from(max)).contains(i) {
-                i64::try_from(*i).ok()
-            } else {
-                p.push(RepertoireError::new(path, Rule::OutOfRange));
-                None
-            }
-        }
-        J::Float(_) => {
-            p.push(RepertoireError::new(path, Rule::NotAnInteger));
-            None
-        }
-        _ => {
-            p.push(wrong_type(v, path));
-            None
-        }
-    }
-}
-
 /// A string.
 pub(crate) fn string<'a>(p: &mut Problems, v: &'a J, path: &str) -> Option<&'a str> {
     match v {
@@ -380,10 +357,10 @@ mod tests {
     }
 
     #[test]
-    fn serde_json_reads_minus_zero_and_huge_integers_as_floats() {
-        for text in ["-0", "1.0", "1e3", "18446744073709551616"] {
+    fn a_number_in_any_spelling_is_a_number_and_its_value_is_not_kept() {
+        for text in ["7", "-7", "-0", "1.0", "1e3", "18446744073709551616"] {
             let j: J = serde_json::from_str(text).unwrap();
-            assert!(matches!(j, J::Float(_)), "{text} read as {j:?}");
+            assert_eq!(j, J::Number, "{text}");
         }
     }
 }

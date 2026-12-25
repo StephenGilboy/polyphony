@@ -253,7 +253,6 @@ mod config {
         assert!(c.is_ok(), "{c:?}");
         if let Ok(c) = c {
             assert_eq!(c.themes().len(), 4);
-            assert_eq!(c.shelf_expiry_days(), 180);
         }
     }
 
@@ -315,12 +314,16 @@ mod config {
         fn a_config_from_before_is_still_taken(
             themes in prop::collection::btree_set("[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?", 1..=64),
             security in 0usize..=64,
+            numbers in prop::collection::vec(any::<i64>(), 4),
         ) {
             let themes: Vec<String> = themes.into_iter().collect();
             let security = &themes[..security.min(themes.len())];
             let mut v: serde_json::Value = serde_json::from_str(CONFIG).unwrap_or_default();
             v["themes"] = serde_json::json!(themes);
             v["security_themes"] = serde_json::json!(security);
+            for (key, n) in OLD_NUMBERS.iter().zip(&numbers) {
+                v[*key] = serde_json::json!(n);
+            }
             let Ok(c) = check_config(v.to_string().as_bytes()) else {
                 unreachable!("valid before")
             };
@@ -345,16 +348,44 @@ mod config {
         );
     }
 
+    const OLD_NUMBERS: [&str; 4] = [
+        "shelf_expiry_days",
+        "max_open_proposals",
+        "max_import_batch",
+        "approval_expiry_minutes",
+    ];
+
     #[test]
-    fn expiry_must_be_a_whole_number_of_days_in_range() {
+    fn given_the_four_old_numbers_or_nonsense_in_them_then_the_config_is_the_same_as_without() {
+        let without = check_config(CONFIG.as_bytes());
+        assert!(without.is_ok(), "{without:?}");
+        for key in OLD_NUMBERS {
+            assert!(!CONFIG.contains(key), "{key}");
+            for value in [
+                "180",
+                "0",
+                "-1",
+                "1.5",
+                "1e9",
+                r#""many""#,
+                "null",
+                "[]",
+                "{}",
+            ] {
+                let old = check_config(with(key, value).as_bytes());
+                assert_eq!(old, without, "{key}: {value}");
+            }
+        }
+    }
+
+    #[test]
+    fn given_an_old_number_twice_or_a_misspelled_one_then_the_config_is_still_refused() {
+        let twice = CONFIG.replacen('{', r#"{"max_import_batch": 1, "max_import_batch": 2,"#, 1);
         assert_eq!(
-            rules(&with("shelf_expiry_days", "0"))[0].1,
-            Rule::OutOfRange
+            rules(&twice),
+            vec![("$.max_import_batch".into(), Rule::DuplicateKey)]
         );
-        assert_eq!(
-            rules(&with("shelf_expiry_days", "1.5"))[0].1,
-            Rule::NotAnInteger
-        );
+        assert_eq!(rules(&with("max_import", "1"))[0].1, Rule::UnknownField);
     }
 
     #[test]

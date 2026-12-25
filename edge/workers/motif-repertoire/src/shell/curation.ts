@@ -16,7 +16,6 @@ import {
   type WithdrawalReason,
   approvalForm,
   audienceChange,
-  checkConfig,
   decline,
   duplicateWords,
   framedProposal,
@@ -43,6 +42,7 @@ import {
   storedDuplicates,
   withdrawnAnswer,
 } from "../domain/curation.ts";
+import { MAX_IMPORT_PROPOSALS, MAX_OPEN_PROPOSALS } from "../domain/limits.ts";
 import { TOOL_APPROVE, TOOL_AUDIENCE_SET, TOOL_DECLINE, TOOL_IMPORT, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../domain/manifest.ts";
 import { type RefusedProposal, batchTooLarge, importRefused, refusedByForm, refusedProposal, tooManyOpen } from "../domain/refusals.ts";
 import { INTERNAL, type ToolOutcome, failure, outcome } from "../domain/tools.ts";
@@ -76,9 +76,7 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
  * point at the references that are open and not at ones never stored.
  */
 async function importTool(ctx: ToolContext, texts: readonly string[], audiences: Audiences): Promise<ToolOutcome> {
-  const config = checkConfig(ctx.config, ctx.environment);
-  if (!config.ok) return failure(config.error);
-  if (texts.length > config.value.max_import_batch) return batchTooLarge(config.value.max_import_batch);
+  if (texts.length > MAX_IMPORT_PROPOSALS) return batchTooLarge();
   const batch: { stored: string; records: string[] }[] = [];
   const beside: ProposalBeside[] = [];
   const refused: RefusedProposal[] = [];
@@ -129,8 +127,8 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
     rows.push({ reference: summary.value.reference, stored, securityChange: summary.value.security_change, duplicates, day: dayOf(ctx.now) });
     summaries.push(summary.value);
   }
-  const written = await ctx.store.importProposals(rows, config.value.max_open_proposals, ctx.who);
-  if (written === "changed") return tooManyOpen(config.value.max_open_proposals);
+  const written = await ctx.store.importProposals(rows, MAX_OPEN_PROPOSALS, ctx.who);
+  if (written === "changed") return tooManyOpen();
   const isNew = (i: number): boolean => written[i] === rows[i]?.reference;
   const open = written.flatMap((reference, i) => (isNew(i) ? [] : [{ proposal: i + 1, reference }]));
   if (open.length === 0) return importAnswer(summaries, open, loaded);

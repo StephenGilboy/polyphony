@@ -284,16 +284,14 @@ export function sketches(stored: readonly string[], environment: EnvironmentWire
 }
 
 /** Whether a Sketch last read on `lastRead` has expired by `today` (`YYYY-MM-DD` each, D-348). */
-export function sketchExpired(lastRead: string, today: string, config: string, environment: EnvironmentWire): Result<boolean> {
+export function sketchExpired(lastRead: string, today: string): Result<boolean> {
   return run(
     "sketch_expired",
     [
       ["last_read", { text: lastRead }],
       ["today", { text: today }],
-      ["config", { text: config }],
-      ["environment", { text: environment }],
     ],
-    (v) => raw.sketch_expired(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.sketch_expired(s(v[0]), s(v[1])),
   );
 }
 

@@ -6,10 +6,12 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "evals": "node --import ./evals/wasm-hooks.ts evals/run.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.11.3",
+    "@modelcontextprotocol/server": "2.5.0",
     "@polyphony/backup": "workspace:*",
     "@polyphony/counterpoint": "workspace:*",
     "@polyphony/logging": "workspace:*",

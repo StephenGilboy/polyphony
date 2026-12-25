@@ -25,8 +25,6 @@ export interface RepertoireError {
     | "missing_field"
     | "wrong_type"
     | "too_many"
-    | "out_of_range"
-    | "not_an_integer"
     | "too_many_problems"
     | "empty"
     | "too_long"
