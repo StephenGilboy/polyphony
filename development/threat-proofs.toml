@@ -1490,7 +1490,7 @@ guard = "claims carry the one Scope the Tool requires"
 rust = "crates/counterpoint/tests/calls_behaviour.rs"
 name = "an_allowed_call_always_gives_claims_with_the_one_scope_the_tool_requires_and_names_it_to_a_motif_that_reads_that"
 
-# ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-398)
+# ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-399)
 
 [[B26]]
 guard = "every part of a copy is sealed"
@@ -1540,7 +1540,7 @@ name = "security: given one Owner key, each environment and each component signs
 [[B26]]
 guard = "the backup keys never reach a child process"
 test = "development/scripts/tests/deploy/unit/config.test.mjs"
-name = "security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397)"
+name = "security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397, D-399)"
 
 [[B26]]
 guard = "only the backup Worker binds a Backup entrypoint"
@@ -1582,6 +1582,11 @@ test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
 name = "when it is $name and the log can't be written, then it answers 503, says so once and changes nothing"
 
 [[B26]]
+guard = "a new authenticator isn't confirmed if the safety log can't be written"
+test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
+name = "when the log can't be written, then the old authenticator stays"
+
+[[B26]]
 guard = "the panic button never waits for the safety log"
 test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
 name = "when the log can't be written, then Lockdown is on all the same, and the next hourly run adds the entry"
@@ -1602,7 +1607,7 @@ test = "development/scripts/tests/deploy/unit/copies.test.mjs"
 name = "security: given a copy that was changed, signed by another component or environment, or lost a part, then it is never counted as good"
 
 [[B26]]
-guard = "the daily check holds the read-only token and public halves"
+guard = "the daily check holds the read-only token, public halves and the keys that only list at Backblaze"
 test = "development/scripts/tests/deploy/unit/copies.test.mjs"
 name = "given the drift workflow, then the copies are checked every day, after the nightly run, and the weekly jobs do nothing that day"
 
@@ -1618,9 +1623,87 @@ environment = "production"
 setting = "triggers.crons[41 8 * * *]"
 
 [[B26]]
+guard = "each Backblaze key is for one bucket and can do no more than its use needs"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given the keys it stored, then each is for one environment's bucket, the Worker's only adds, the daily check's never opens a file, and none is the master key"
+
+[[B26]]
+guard = "the setup stores the account's master key nowhere"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given the keys it stored, then each is for one environment's bucket, the Worker's only adds, the daily check's never opens a file, and none is the master key"
+
+[[B26]]
+guard = "the setup never prints a key"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "given nothing at Backblaze, then one run makes a private locked bucket and three tried keys for each environment, and stores them in GitHub"
+
+[[B26]]
+guard = "the account's master key isn't shown as it is typed"
+unproven = "FU-1014"
+
+[[B26]]
+guard = "the setup stores no key that is wider than asked or whose file isn't locked"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given new keys that fail their trial, then none is stored, they are deleted, and the ones in use still work"
+
+[[B26]]
+guard = "new Backblaze keys leave no older one alive"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given a --rotate that stops once the marks are gone, then it says older keys may work and how to finish, and the next run, with --rotate or without, leaves none of them alive"
+
+[[B26]]
+guard = "the bucket at Backblaze is private, under a lock nobody can lift"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "given nothing at Backblaze, then one run makes a private locked bucket and three tried keys for each environment, and stores them in GitHub"
+
+[[B26]]
+guard = "Backblaze's lock is as long as Cloudflare's"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "given the Cloudflare buckets' own locks, then Backblaze's are as long, and no copy can pass 90 days there"
+
+[[B26]]
+guard = "a loosened bucket at Backblaze is put right before it gets a key"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given a bucket someone loosened, then its lock, privacy and limit are put back before a key is made for it"
+
+[[B26]]
+guard = "no job reads the Backblaze key that opens copies"
+test = "development/scripts/tests/deploy/unit/config.test.mjs"
+name = "security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them"
+
+[[B26]]
+guard = "the deploy refuses the account's master key as the Worker's"
+test = "development/scripts/tests/deploy/unit/config.test.mjs"
+name = "security: given a deploying job whose Backblaze key is missing, half a key, the account's master key or the stand-in, the check refuses, naming the variable only"
+
+[[B26]]
+guard = "neither the Backblaze key nor Backblaze's words reach a log"
+test = "edge/workers/backup/test/outside.test.ts"
+name = "then no line logged holds the key, a token, an address or Backblaze's own words"
+
+[[B26]]
+guard = "a copy missing, old or not locked at Backblaze turns the daily check red"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "given one component missing at Backblaze, old, without a file, different or not locked, then each is named and the others aren't"
+
+[[B26]]
+guard = "junk under a real copy's names at Backblaze never counts as the copy"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "security: given junk under a real copy's names, the size kept, then it doesn't count as the copy"
+
+[[B26]]
+guard = "a file at Backblaze that Cloudflare doesn't hold turns the daily check red"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "security: given an index for each component in a set dated ahead, or one Cloudflare doesn't have, then no such set counts and the job is red"
+
+[[B26]]
 guard = "no Worker but Fermata binds the safety log"
 unproven = "FU-977"
 
 [[B26]]
-guard = "a restore refuses an altered, swapped or older copy, and treats a missing safety log as the worst case"
+guard = "a restore refuses an altered, swapped or older copy"
+unproven = "FU-977"
+
+[[B26]]
+guard = "a restore treats a missing safety log as the worst case"
 unproven = "FU-977"
