@@ -204,8 +204,8 @@ async function openAs(specs: readonly { label: string; links: readonly string[] 
   return rows.map((r) => r.reference);
 }
 
-/** No Source label in use: what the config names is known without. */
-const NO_LABELS = { used: [], public: [] };
+/** No Source label or site in use: what the config names is known without. */
+const NO_LABELS = { used: [], public: [], used_sites: [], public_sites: [] };
 
 /** A Lesson made through the binding (propose, approval, publish), stored with storeRecord: its id and stored Record. */
 export async function lesson(spec: LessonSpec): Promise<{ id: string; record: string }> {
@@ -226,7 +226,7 @@ export async function lesson(spec: LessonSpec): Promise<{ id: string; record: st
   const config = configNaming(spec.label ?? "Example project", spec.links);
   const proposed = ok(propose(config, proposal, linked, [], context(spec.n)));
   const approved = ok(approval(config, proposed.stored, spec.audience, linked, NO_LABELS, ENVIRONMENT));
-  const published = ok(publish(config, proposed.stored, spec.audience, { hash: approved.hash, security: approved.security_change, source: false }, linked, NO_LABELS, context(spec.n)));
+  const published = ok(publish(config, proposed.stored, spec.audience, { hash: approved.hash, security: approved.security_change, source: false, sites: [] }, linked, NO_LABELS, context(spec.n)));
   await put(published.stored_record);
   return { id: published.id, record: published.stored_record };
 }

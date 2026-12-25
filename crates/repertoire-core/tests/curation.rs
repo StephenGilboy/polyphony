@@ -77,6 +77,8 @@ fn lesson(v: &Value, audience: Audience) -> Record {
         security_confirmed: true,
         labels: repertoire_core::LabelsInUse::default(),
         source_confirmed: false,
+        sites: repertoire_core::SitesInUse::default(),
+        sites_confirmed: &[],
     };
     Record::Published(
         publish(
@@ -407,6 +409,8 @@ mod closeness {
             security_confirmed: true,
             labels: repertoire_core::LabelsInUse::default(),
             source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         };
         let day = date("2026-12-19");
         let id = LessonId::from_random(n);
@@ -565,6 +569,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) {
             Ok(form) => form.message,
             Err(e) => unreachable!("a form: {e:?}"),
@@ -610,6 +615,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -636,6 +642,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -678,6 +685,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -697,6 +705,7 @@ mod form {
                 &[&old],
                 ThemesInUse::default(),
                 repertoire_core::LabelsInUse::default(),
+                repertoire_core::SitesInUse::default(),
             ) else {
                 unreachable!("a form")
             };
@@ -725,6 +734,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -750,6 +760,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -767,6 +778,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -784,6 +796,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -807,6 +820,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -846,6 +860,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
@@ -862,6 +877,7 @@ mod form {
                 &[],
                 ThemesInUse::default(),
                 repertoire_core::LabelsInUse::default(),
+                repertoire_core::SitesInUse::default(),
             )
             .map(|_| ())
         };
@@ -967,6 +983,7 @@ mod form {
             &[],
             ThemesInUse::default(),
             repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         )
     }
 
@@ -1045,7 +1062,7 @@ mod form {
                 ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
                 date("2026-12-20"),
             );
-            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default(), repertoire_core::LabelsInUse::default());
+            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default(), repertoire_core::LabelsInUse::default(), repertoire_core::SitesInUse::default());
             prop_assert!(form.is_ok());
             let form = form.unwrap_or_else(|_| unreachable!());
             prop_assert!(form.message.starts_with("Audience: "));

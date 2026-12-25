@@ -100,7 +100,7 @@ describe("the package's public surface", () => {
       repertoire.audienceChange(CONFIG, STORED_RECORD, "owner", IN_USE, LOCAL),
       repertoire.proposalView(STORED_PROPOSAL, LOCAL),
       repertoire.approval(CONFIG, STORED_PROPOSAL, "public", [], LABELS, LOCAL),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH, security: false, source: false }, [], LABELS, CONTEXT),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH, security: false, source: false, sites: [] }, [], LABELS, CONTEXT),
       repertoire.withdraw(STORED_RECORD, "privacy", TODAY, LOCAL),
       repertoire.checkConfig(1 as unknown as string, LOCAL),
     ];

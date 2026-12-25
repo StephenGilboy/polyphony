@@ -26,12 +26,13 @@ mod parity {
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]
-    const LABELS: &str = r#"{"used":[],"public":[]}"#;
+    const LABELS: &str = r#"{"used":[],"public":[],"used_sites":[],"public_sites":[]}"#;
 
     /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
     #[allow(dead_code)]
     fn confirmed(hash: &str, security: bool) -> String {
-        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+        serde_json::json!({"hash": hash, "security": security, "source": false, "sites": []})
+            .to_string()
     }
     use std::path::PathBuf;
 
@@ -106,6 +107,8 @@ mod parity {
             security_confirmed: true,
             labels: repertoire_core::LabelsInUse::default(),
             source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = core_publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
@@ -1288,7 +1291,7 @@ mod parity {
                     t(with_label("Harbor map")),
                     t("public"),
                     t("[]"),
-                    t(r#"{"used":["harbor-map"],"public":[]}"#),
+                    t(r#"{"used":["harbor-map"],"public":[],"used_sites":[],"public_sites":[]}"#),
                     t("local"),
                 ],
             ),
@@ -1320,6 +1323,93 @@ mod parity {
                         false,
                     )
                     .replace(r#""source":false"#, r#""source":true"#)),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "an approval form with a new evidence site",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_link("https://www.githib.com/a?b#c")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with an evidence site on no public lesson",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_link("https://www.githib.com/a?b#c")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["githib.com"]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval with a new evidence site",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t("[]"),
+                    t(LABELS),
+                    t("local"),
+                ],
+            ),
+            (
+                "a publish with a new evidence site not confirmed",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(r#""sites":[]"#, r#""sites":[]"#)),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with another evidence site confirmed",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(r#""sites":[]"#, r#""sites":["github.com"]"#)),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a new evidence site confirmed",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(r#""sites":[]"#, r#""sites":["githib.com"]"#)),
                     t("[]"),
                     t(LABELS),
                     t(context("00000000000000ff", "local")),
