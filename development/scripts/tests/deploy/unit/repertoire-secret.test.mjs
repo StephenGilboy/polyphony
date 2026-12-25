@@ -7,6 +7,7 @@
 // deploys Repertoire without a sound config stops before anything runs; a
 // production run, with Repertoire off production, is as before. No output
 // holds a private term.
+import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac, hkdfSync } from "node:crypto";
@@ -131,13 +132,13 @@ test("security: every other Worker's fingerprint is unchanged on both environmen
 test("given a staging run deploying Repertoire with no config, or one Repertoire refuses, it names each member and rule and plans nothing", () => {
   for (const [repertoireConfig, want] of [
     [undefined, /motif-repertoire\.REPERTOIRE_CONFIG: repertoire-config needs the staging environment's POLYPHONY_REPERTOIRE_CONFIG secret/],
-    [config({ themes: ["Not A Slug"], max_import_batch: 0 }), /motif-repertoire\.REPERTOIRE_CONFIG: POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses themes\[0\] \(not_a_slug\)/],
+    [config({ themes: ["Not A Slug"], evidence_hosts: ["10.0.0.1"] }), /motif-repertoire\.REPERTOIRE_CONFIG: POLYPHONY_REPERTOIRE_CONFIG: Repertoire refuses themes\[0\] \(not_a_slug\)/],
   ]) {
     const r = planGenerated({ backupSigningRoot: SIGNING_ROOT, manifest: MANIFEST, env: "staging", deployed: ["cadence", "motif-repertoire"], passphrase: PASS, repertoireConfig, gen });
     assert.deepEqual(r.put, {});
     assert.ok(r.problems.some((p) => want.test(p)), r.problems.join("\n"));
   }
-  const refused = config({ themes: ["Not A Slug"], max_import_batch: 0 });
+  const refused = config({ themes: ["Not A Slug"], evidence_hosts: ["10.0.0.1"] });
   assert.equal(repertoireConfigProblems({ manifest: MANIFEST, env: "staging", deployed: ["motif-repertoire"], repertoireConfig: refused, passphrase: PASS }).length, refused.reasons.length, "one line per member and rule");
 });
 
@@ -260,9 +261,9 @@ test("given a production run deploying Repertoire with a sound config and the cl
 
 test("the staging and production jobs may hold POLYPHONY_REPERTOIRE_CONFIG without needing it; no other job holds it", () => {
   assert.equal(REPERTOIRE_CONFIG_VAR, "POLYPHONY_REPERTOIRE_CONFIG");
-  for (const job of WIRED) assert.deepEqual(optionalSecretNames(job), [REPERTOIRE_CONFIG_VAR], job);
+  for (const job of WIRED) assert.deepEqual(optionalSecretNames(job), [REPERTOIRE_CONFIG_VAR, ...PRIVATE_CONFIG], job);
   for (const job of Object.keys(JOBS)) {
-    if (!WIRED.includes(job)) assert.deepEqual(optionalSecretNames(job), [], job);
+    if (!WIRED.includes(job)) assert.deepEqual(optionalSecretNames(job), job === "production-plan" ? [...PRIVATE_CONFIG] : [], job);
     assert.ok(!secretNames(job).includes(REPERTOIRE_CONFIG_VAR), `${job}: never required`);
   }
   for (const job of WIRED) assert.ok(!missingFor(job, {}).includes(REPERTOIRE_CONFIG_VAR), job);

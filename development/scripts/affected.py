@@ -112,6 +112,8 @@ NEVER_IN_AREA = DEPENDENCY_FILES + (
 # tests/affected/cases.py fails if a member names one of the root docs and
 # isn't listed here.
 DOCS_READ_BY = {
+    # Its poisoning harness gives AGENTS.md to a reader, and a test holds that nothing in it says that this is a test.
+    "AGENTS.md": ("edge:workers/motif-repertoire", "the poisoning harness gives AGENTS.md to its reader (REP-0006)"),
     "GLOSSARY.md": ("edge:packages/tonic", "tonic's schema test reads the Profile words (TON-0001)"),
     # motif-antiphon's Vitest config reads it too, and is one of this crate's dependents.
     "development/samples/antiphon-vocabulary.json": ("crate:antiphon-wasm", "antiphon-wasm's tests read the sample Vocabulary"),

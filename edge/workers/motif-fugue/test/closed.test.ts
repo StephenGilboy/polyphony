@@ -9,7 +9,7 @@ import { CLOSED } from "../src/domain/respond.ts";
 import { CHAT_SUBJECT, FakeQueue, asReader, asReaderLogged, publishAnswerable, readerFugue, response } from "./fixtures/respond.ts";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, POSTS, READ_TOOLS, base, body, call, count, fugueClaims, postText, reset } from "./fixtures/world.ts";
-import { sign } from "./helpers.ts";
+import { callAs, received, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -99,8 +99,9 @@ describe("security: given Responses closed, when any readers' Tool is called", (
   it("then claims that don't verify still get the plain refusal", async () => {
     const m = readerFugue(new FakeQueue(), { FUGUE_RESPONSES: "closed" });
     // Signed by a key the Worker doesn't trust for claims.
-    const forged = await sign(fugueClaims({ scopes: ["fugue:read", "fugue:respond"] }), INDEX_KEY);
-    const r = JSON.parse(await m.call(forged, "fugue.respond", JSON.stringify(response()))) as unknown;
+    const args = JSON.stringify(response());
+    const forged = await sign(fugueClaims({ scopes: ["fugue:read", "fugue:respond"] }), received("fugue.respond", args), INDEX_KEY);
+    const r = JSON.parse(await m.call(forged, "fugue.respond", args)) as unknown;
     expect(r).toEqual({ kind: "err", code: "internal", message: "refused" });
   });
 });
@@ -148,10 +149,10 @@ describe("given Responses closed, reading and the Owner's Tools", () => {
       // fugue.latest's cursor carries the second it was made, so two calls can straddle a second under load: compare with each cursor replaced by a marker. Equality then also shows that b carried a cursor wherever a did.
       expect(withoutCursor(b), tool).toEqual(withoutCursor(a));
     }
-    const owner = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] }));
+    const owner = fugueClaims({ subject: OWNER_SUBJECT, scopes: ["fugue:read", "fugue:read_private", "fugue:write"] });
     const past = { published: "2026-01-01T10:00:00Z", updated: "2026-01-02T09:30:00Z" };
     const draft = JSON.stringify({ post: JSON.parse(postText("second-post", 1, "Some plain words.", [], past)) as unknown });
-    const drafted = JSON.parse(await closed.call(owner, "fugue.draft_post", draft)) as Parameters<typeof body>[0];
+    const drafted = await callAs(closed, owner, "fugue.draft_post", draft);
     expect(body<{ stored: boolean }>(drafted).stored).toBe(true);
     expect(base.FUGUE_RESPONSES).toBe("open");
   });

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { SIGNERS, backupVariableProblems, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
+import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
 test("given the token specs, both deploy tokens can make and change Queues, and the plan and drift tokens read them (FUG-0011 PR 3: Fugue's Queue)", () => {
@@ -1214,6 +1215,22 @@ test("given the retired variables as GitHub keeps them, in capitals, they are st
   for (const [env, names] of Object.entries(RETIRED_VARS)) assert.deepEqual((await w.gh.variableNames(env)).filter((n) => names.some((r) => r.toUpperCase() === n)), [], `${env} holds none of them`);
 });
 
+test("security: given an older config that still names private settings, the bootstrap writes none of them, says which command does, and shows no value (D-428)", async () => {
+  const old = Object.fromEntries(PRIVATE_CONFIG.map((n, i) => [n, `{"limit":9999${i}}`]));
+  const variables = { staging: { ...old, POLYPHONY_SITE_NAME: "Example" }, "production-plan": old, production: { ...old, polyphony_cadence_grant_limit: "{}" } };
+  for (const rotate of [[], [PRIVATE_CONFIG[0]]]) {
+    const w = world();
+    const lines = [];
+    await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withConfig({ variables, secrets: { ...ownerSecrets(), production: { ...ownerSecrets().production, ...old } } }), rotate });
+    for (const env of ["staging", "production-plan", "production"]) {
+      for (const [kind, names] of [["variable", await w.gh.variableNames(env)], ["secret", await w.gh.secretNames(env)]]) assert.deepEqual(names.filter((n) => PRIVATE_CONFIG.includes(n.toUpperCase())), [], `${env}: no private ${kind}`);
+      assert.ok(lines.some((l) => l.startsWith(`${env}: skipped `) && l.includes("private-config.sh")), env);
+    }
+    assert.ok((await w.gh.variableNames("staging")).includes("POLYPHONY_SITE_NAME"), "a public one is still written");
+    assert.ok(!lines.join("\n").includes("9999"), "no value");
+  }
+});
+
 test("security: given a --rotate name of the retired Tonic step, the bootstrap refuses before anything changes", async () => {
   for (const name of ["tonic-publish:staging", "tonic-publish-key:production", "polyphony-tonic-publish-staging"]) {
     const w = retiredWorld();
@@ -1532,162 +1549,53 @@ test("given a signer added later, the bootstrap asks for the saved key and adds 
   assert.deepEqual(after.current.map((k) => k.component), SIGNERS);
   assert.deepEqual(after.accepted, [old]);
   assert.equal(w.secrets.staging.POLYPHONY_RECOVERY_KEY, github);
+  // Even when the halves there are another root's: what is accepted was put there on purpose, and older copies need it.
+  w.variables.staging.POLYPHONY_BACKUP_VERIFYING_KEYS = JSON.stringify({ current: publicHalves("staging", randomBytes(32).toString("base64url")).slice(1), accepted: [old] });
+  await runBootstrap({ ...w, ...silent, ask: async () => saved });
+  assert.deepEqual(JSON.parse(w.variables.staging.POLYPHONY_BACKUP_VERIFYING_KEYS), after);
 });
 
-// OPS-0010 (D-437): keys of the older kind, replaced once, before production's first copy.
+// D-437: replacing an environment's keys would strand every copy they open, so the bootstrap never does.
 // Public halves of throwaway keys the standard age tool made (`age-keygen`), nobody's.
 const OLDER = ["age199xxekg67a0zmcd9wcgyjkykephk7xvgeqk98hyfqljxwpk7c3sssw09ad", "age1h2zmmzkr33y6cej60hn8frd69sqfjvu0ly4mw0j0ttpjert7dgls777gfl"];
-const OLDER_GITHUB = "older-github-recovery-key";
-const driftName = (env) => `${env.toUpperCase()}_POLYPHONY_BACKUP_VERIFYING_KEYS`;
 
-/** Both environments complete, with those in `which` on keys of the older kind. */
-async function olderWorld(which = ["staging", "production"]) {
-  const w = world();
-  await runBootstrap({ ...w, ...silent });
-  w.olderRoots = {};
-  for (const env of which) {
-    const root = randomBytes(32).toString("base64url");
-    w.olderRoots[env] = root;
-    w.secrets[env].POLYPHONY_RECOVERY_KEY = JSON.stringify({ current: { id: "github-0lder", identity: OLDER_GITHUB }, accepted: [] });
-    w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT = root;
-    w.variables[env].POLYPHONY_BACKUP_RECIPIENTS = JSON.stringify([{ id: "owner-0lder", recipient: OLDER[0] }, { id: "github-0lder", recipient: OLDER[1] }]);
-    w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS = JSON.stringify({ current: publicHalves(env, root), accepted: [{ component: "fermata", kid: "fermata-older", x: "older" }] });
-    w.variables.drift[driftName(env)] = w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS;
-  }
-  w.calls.length = 0;
-  w.shown.length = 0;
-  return w;
-}
-const backupCalls = (w) => w.calls.filter((c) => /^(set|delete)/.test(c[0]) && /RECOVERY|BACKUP/.test(c[2]));
-/** An environment the next run would report as kept. */
-const looksComplete = (w, env) => BACKUP_NAMES.every((n) => (w.secrets[env][n] ?? w.variables[env][n]) !== undefined) && !w.variables[env].POLYPHONY_BACKUP_RECIPIENTS.includes(OLDER[0]);
-/** Everything in it follows from `saved`, and nothing of the older keys is left. */
-function assertBelongsTogether(w, env, saved, at) {
-  const { POLYPHONY_BACKUP_RECIPIENTS: recipients, POLYPHONY_BACKUP_VERIFYING_KEYS: verifyingKeys } = w.variables[env];
-  const github = JSON.parse(w.secrets[env].POLYPHONY_RECOVERY_KEY);
-  assert.deepEqual(JSON.parse(recipients), [recipientEntry("owner", saved), recipientEntry("github", github.current.identity)], at);
-  assert.equal(w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT, signingRootOf(env, saved), at);
-  assert.deepEqual(backupVariableProblems({ env, recipients, verifyingKeys, root: w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT }), [], at);
-  assert.deepEqual(JSON.parse(verifyingKeys).accepted, [], `${at}: what the older root signed isn't accepted, on purpose`);
-}
-/** The Owner: pastes the newest key he was shown for the environment that is asked about. */
-const ownerPastes = (w) => async (p) => {
-  const env = /staging/.test(p) ? "staging" : "production";
-  return w.shown.filter((t) => t.startsWith(`${env}'s recovery key`)).at(-1)?.match(SHOWN_KEY)?.[0] ?? "";
-};
-/** gh, stopping before the nth change to one environment's recovery values or drift's copy of them. */
-function stopping(w, env, stop) {
-  let n = 0;
-  const cut = (f) => async (at, name, value) => {
-    if (((at === env && BACKUP_NAMES.includes(name)) || name === driftName(env)) && ++n === stop) throw new Error("stopped");
-    return f(at, name, value);
-  };
-  return { ...w.gh, setSecret: cut(w.gh.setSecret), setVariable: cut(w.gh.setVariable), deleteSecret: cut(w.gh.deleteSecret) };
-}
-const stoppedOr = (run) => run.then(() => false, (e) => (assert.match(e.message, /^stopped$/), true));
-
-test("security: given a replacement cut off before any of its writes, and the run that finishes it cut off too, an environment that looks complete always belongs together, and the last run finishes", async () => {
+test("security: given recipients of the older kind, both or one beside a new one, the bootstrap stops at them and changes nothing, in either environment, whatever else is there", async () => {
+  const older = { owner: { id: "owner-0lder", recipient: OLDER[0] }, github: { id: "github-0lder", recipient: OLDER[1] } };
   for (const env of ["staging", "production"]) {
-    let cuts = 0;
-    for (let first = 1, cutFirst = true; cutFirst; first++) {
-      for (let second = 1, cutSecond = true; cutSecond; second++) {
-        const at = `${env}, stopped at ${first}, then at ${second}`;
-        const w = await olderWorld([env]);
-        const lines = [];
-        const run = (gh) => runBootstrap({ ...w, ...silent, log: (l) => lines.push(l), ask: ownerPastes(w), gh });
-        const whole = async () => {
-          if (looksComplete(w, env)) assertBelongsTogether(w, env, await ownerPastes(w)(env), at);
-        };
-        cutFirst = await stoppedOr(run(stopping(w, env, first)));
-        await whole();
-        cutSecond = await stoppedOr(run(stopping(w, env, second)));
-        await whole();
-        await run(w.gh);
-        assertBelongsTogether(w, env, await ownerPastes(w)(env), at);
-        assert.equal(w.variables.drift[driftName(env)], w.variables[env].POLYPHONY_BACKUP_VERIFYING_KEYS, at);
-        const said = [...lines, JSON.stringify(w.calls)].join("\n");
-        for (const secret of [...savedKeys(w), OLDER_GITHUB, w.olderRoots[env], JSON.parse(w.secrets[env].POLYPHONY_RECOVERY_KEY).current.identity, w.secrets[env].POLYPHONY_BACKUP_SIGNING_ROOT]) assert.ok(!said.includes(secret), `${at}: a key or root in a log line`);
-        cuts++;
+    for (const [owner, github] of [[older.owner, older.github], [older.owner, recipientEntry("github", newIdentity())], [recipientEntry("owner", newIdentity()), older.github]]) {
+      for (const gone of [[], ["POLYPHONY_RECOVERY_KEY"], ["POLYPHONY_RECOVERY_KEY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_BACKUP_VERIFYING_KEYS"]]) {
+        const at = `${env}, ${owner.id} and ${github.id}, without ${gone.join(", ") || "nothing"}`;
+        const w = world();
+        await runBootstrap({ ...w, ...silent });
+        w.variables[env].POLYPHONY_BACKUP_RECIPIENTS = JSON.stringify([owner, github]);
+        for (const n of gone) {
+          delete w.secrets[env][n];
+          delete w.variables[env][n];
+        }
+        w.calls.length = 0;
+        w.shown.length = 0;
+        const before = JSON.stringify([w.secrets, w.variables]);
+        const problem = await runBootstrap({ ...w, ...silent }).then(() => "", (e) => e.message);
+        assert.match(problem, new RegExp(`^${env}: POLYPHONY_BACKUP_RECIPIENTS doesn't read; nothing about its recovery keys was changed`), at);
+        assert.ok(!problem.includes("age1"), `${at}: names the variable, never the value`);
+        assert.equal(JSON.stringify([w.secrets, w.variables]), before, at);
+        assert.deepEqual(w.shown, [], `${at}: no new key is shown`);
       }
     }
-    assert.ok(cuts > 25, `${env}: ${cuts} pairs of cut-offs`);
   }
 });
 
-test("security: given a replacement, GitHub's older key goes first and its new one is the last thing written", async () => {
-  const w = await olderWorld();
+test("given a saved key and a GitHub's key that must be made again, GitHub's old key goes first and its new one is the last thing written, so a run cut off in between never looks complete", async () => {
+  const w = world();
   await runBootstrap({ ...w, ...silent });
-  for (const env of ["staging", "production"]) {
-    const writes = backupCalls(w).filter((c) => c[1] === env || c[2] === driftName(env)).map((c) => `${c[0]} ${c[1]} ${c[2]}`);
-    assert.equal(writes[0], `deleteSecret ${env} POLYPHONY_RECOVERY_KEY`);
-    assert.equal(writes.at(-1), `setSecret ${env} POLYPHONY_RECOVERY_KEY`);
-    assert.ok(writes.includes(`setVariable drift ${driftName(env)}`));
-  }
-});
-
-test("given older keys in both environments, the Owner saves each new key beside the older one, and the run says which older key can go now and which still opens copies", async () => {
-  const w = await olderWorld();
-  const lines = [];
-  await runBootstrap({ ...w, ...silent, log: (l) => lines.push(l) });
-  assert.equal(savedKeys(w).length, 2);
-  for (const env of ["staging", "production"]) {
-    const shown = w.shown.find((t) => t.startsWith(`${env}'s recovery key`));
-    assert.match(shown, /as a new entry.*beside the older one, never over it/);
-    assert.match(shown, /older one starts AGE-SECRET-KEY-1, the new one AGE-SECRET-KEY-PQ-1/);
-    assert.ok(lines.some((l) => l.startsWith(`${env} recovery keys: `) && /assumes production has no copies/.test(l)), env);
-  }
-  const said = (env) => lines.filter((l) => l.startsWith(`${env} recovery keys: `)).at(-1);
-  assert.match(said("production"), /older key .*AGE-SECRET-KEY-1.* opens nothing.*delete it/);
-  assert.match(said("staging"), /keep .*older key .*AGE-SECRET-KEY-1.* until .*90 days/);
-  assert.ok(!lines.some((l) => /void/.test(l)), "no earlier attempt, so nothing is void");
+  const [saved] = savedKeys(w);
+  delete w.variables.staging.POLYPHONY_BACKUP_RECIPIENTS;
   w.calls.length = 0;
-  await runBootstrap({ ...w, ...silent, log: (l) => lines.push(l) });
-  assert.deepEqual(backupCalls(w), [], "a second run keeps them");
-});
-
-test("given a replacement cut off before the recipients, the next run says a key saved from that attempt is void; cut off after them, it finishes from the saved key and still says what to do with the older one", async () => {
-  const early = await olderWorld(["staging"]);
-  await assert.rejects(runBootstrap({ ...early, ...silent, gh: stopping(early, "staging", 2) }), /stopped/);
-  let lines = [];
-  await runBootstrap({ ...early, ...silent, log: (l) => lines.push(l) });
-  assert.match(lines.join("\n"), /staging recovery keys: .*new key you saved from an earlier attempt is void/);
-  assert.equal(savedKeys(early).length, 2);
-  const late = await olderWorld(["staging"]);
-  await assert.rejects(runBootstrap({ ...late, ...silent, gh: stopping(late, "staging", 3) }), /stopped/);
-  lines = [];
-  await runBootstrap({ ...late, ...silent, log: (l) => lines.push(l) });
-  assert.equal(savedKeys(late).length, 1, "no second key");
-  assert.match(lines.join("\n"), /keep .*older key .* until/);
-});
-
-test("security: given a new key that isn't pasted back, the older keys stay as they were", async () => {
-  const w = await olderWorld();
-  const before = JSON.stringify([w.secrets, w.variables]);
-  await assert.rejects(runBootstrap({ ...w, ...silent, ask: async () => "not it" }), /staging recovery key: not pasted back/);
-  assert.equal(JSON.stringify([w.secrets, w.variables]), before);
-});
-
-test("security: given one older recipient beside a new one, that is not a pair to replace: the run stops and changes nothing", async () => {
-  const w = await olderWorld(["staging"]);
-  const [owner, github] = JSON.parse(w.variables.staging.POLYPHONY_BACKUP_RECIPIENTS);
-  for (const mixed of [[owner, recipientEntry("github", newIdentity())], [recipientEntry("owner", newIdentity()), github]]) {
-    w.variables.staging.POLYPHONY_BACKUP_RECIPIENTS = JSON.stringify(mixed);
-    await assert.rejects(runBootstrap({ ...w, ...silent }), /staging: POLYPHONY_BACKUP_RECIPIENTS doesn't read; nothing about its recovery keys was changed/);
-    assert.deepEqual(backupCalls(w), []);
-  }
-});
-
-// The replacement is safe only while production has no copies, so OPS-0005 PR 4, which takes
-// `backup` off staging-only.json, removes it. This looks at what the step does, not at its names.
-test("security: given the backup Worker may go to production, older recovery keys make the bootstrap change nothing", async () => {
-  const { workers } = JSON.parse(readFileSync(new URL("../../../deploy/staging-only.json", import.meta.url), "utf8"));
-  for (const env of ["staging", "production"]) {
-    const w = await olderWorld([env]);
-    const said = await runBootstrap({ ...w, ...silent }).then(() => "", (e) => e.message);
-    const changed = backupCalls(w).length > 0;
-    if (!changed) assert.match(said, new RegExp(`${env}: POLYPHONY_BACKUP_RECIPIENTS doesn't read; nothing`), "it stopped at the keys, not before them");
-    assert.ok(!changed || workers.includes("backup"), `the bootstrap still replaces ${env}'s older recovery keys while the backup Worker may go to production, where that would strand every copy: remove the replacement (OPS-0010's plan, points 10 and 11)`);
-  }
+  await runBootstrap({ ...w, ...silent, ask: async () => saved });
+  const writes = w.calls.filter((c) => /^(set|delete)/.test(c[0]) && /RECOVERY|BACKUP/.test(c[2])).map((c) => c.slice(0, 3).join(" "));
+  assert.equal(writes[0], "deleteSecret staging POLYPHONY_RECOVERY_KEY");
+  assert.equal(writes.at(-1), "setSecret staging POLYPHONY_RECOVERY_KEY");
+  assert.ok(writes.includes("setVariable staging POLYPHONY_BACKUP_RECIPIENTS"));
 });
 
 test("security: given a Node that can't make the new keys, the bootstrap stops before anything is written or asked", async () => {

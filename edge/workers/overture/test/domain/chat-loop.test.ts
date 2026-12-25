@@ -181,16 +181,47 @@ describe("security: given a Tool result over its size limit (security 19)", () =
 
 describe("given Workers AI's answers", () => {
   it("then both answer shapes are read", () => {
-    expect(answerOf({ response: "hi", tool_calls: [{ name: "tonic_work", arguments: { year: 1 } }], usage: { total_tokens: 7 } })).toEqual({ text: "hi", toolCalls: [{ id: "call_0", name: "tonic_work", arguments: '{"year":1}' }], usage: 7 });
+    expect(answerOf({ response: "hi", tool_calls: [{ name: "tonic_work", arguments: { year: 1 } }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } })).toEqual({ text: "hi", toolCalls: [{ id: "call_0", name: "tonic_work", arguments: '{"year":1}' }], usage: 7 });
     expect(answerOf(null)).toEqual({ text: "", toolCalls: [], usage: null });
   });
 
-  it("then usage is the larger of total tokens and prompt plus completion, either alone, else not reported", () => {
-    expect(usageOf({ total_tokens: 9, prompt_tokens: 1, completion_tokens: 1 })).toBe(9);
-    expect(usageOf({ total_tokens: 3, prompt_tokens: 4, completion_tokens: 5 })).toBe(9);
-    expect(usageOf({ total_tokens: 3 })).toBe(3);
-    expect(usageOf({ prompt_tokens: 4, completion_tokens: 5 })).toBe(9);
-    for (const u of [undefined, {}, { total_tokens: -1 }, { prompt_tokens: 4 }, { total_tokens: "9" }]) expect(usageOf(u)).toBeNull();
+  it("then usage is the total, when the prompt and the completion are reported with it and add up to it", () => {
+    expect(usageOf({ prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 })).toBe(45);
+    expect(usageOf({ prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 })).toBe(2);
+    expect(usageOf({ prompt_tokens: 40, completion_tokens: 5, total_tokens: 45, prompt_tokens_details: { cached_tokens: 8 } })).toBe(45);
+  });
+
+  const MAX = Number.MAX_SAFE_INTEGER;
+  it.each<[string, unknown]>([
+    ["no usage", undefined],
+    ["null", null],
+    ["text", "45"],
+    ["a number", 45],
+    ["no figures", {}],
+    ["only a total", { total_tokens: 45 }],
+    ["only a prompt", { prompt_tokens: 40 }],
+    ["only a completion", { completion_tokens: 5 }],
+    ["no total", { prompt_tokens: 40, completion_tokens: 5 }],
+    ["no prompt", { completion_tokens: 5, total_tokens: 45 }],
+    ["no completion", { prompt_tokens: 40, total_tokens: 45 }],
+    ["a prompt of null", { prompt_tokens: null, completion_tokens: 45, total_tokens: 45 }],
+    ["a prompt of 0", { prompt_tokens: 0, completion_tokens: 45, total_tokens: 45 }],
+    ["a completion of 0", { prompt_tokens: 45, completion_tokens: 0, total_tokens: 45 }],
+    ["a total of 0", { prompt_tokens: 40, completion_tokens: 5, total_tokens: 0 }],
+    ["0 in every figure", { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }],
+    ["a negative figure that still adds up", { prompt_tokens: -5, completion_tokens: 50, total_tokens: 45 }],
+    ["fractions that still add up", { prompt_tokens: 40.5, completion_tokens: 4.5, total_tokens: 45 }],
+    ["figures as text", { prompt_tokens: "40", completion_tokens: "5", total_tokens: "45" }],
+    ["one figure as text", { prompt_tokens: 40, completion_tokens: 5, total_tokens: "45" }],
+    ["figures that aren't numbers", { prompt_tokens: Number.NaN, completion_tokens: 5, total_tokens: Number.NaN }],
+    ["endless figures", { prompt_tokens: Infinity, completion_tokens: 5, total_tokens: Infinity }],
+    ["a total below its prompt", { prompt_tokens: 40, completion_tokens: 5, total_tokens: 3 }],
+    ["a total below its completion", { prompt_tokens: 5, completion_tokens: 40, total_tokens: 6 }],
+    ["a total one below the sum", { prompt_tokens: 40, completion_tokens: 5, total_tokens: 44 }],
+    ["a total one above the sum", { prompt_tokens: 40, completion_tokens: 5, total_tokens: 46 }],
+    ["a sum past what a number holds exactly", { prompt_tokens: MAX, completion_tokens: 1, total_tokens: MAX + 1 }],
+  ])("security: then %s counts as not reported (security 23)", (_shape, usage) => {
+    expect(usageOf(usage)).toBeNull();
   });
 
   it("then a repeated call id is replaced, so each result pairs with one call", () => {

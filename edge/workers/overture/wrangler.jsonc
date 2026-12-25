@@ -1,6 +1,7 @@
 // Overture, the public site (D-80). Its routes are the route table's, on
 // the deploy's host and zone (D-44, D-260); production's are the home page,
-// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007) and /robots.txt (FU-909). The last route, /*, brings it the rest
+// the legal pages, /connect/assets (CAD-0005, D-369), /chat (OVT-0007), /pages (OVT-0011)
+// and /robots.txt (FU-909). The last route, /*, brings it the rest
 // of the host (D-425): an exact route misses any request with a query string,
 // and a path Overture doesn't own is its 404. Every request runs the Worker
 // first, so its one headers module answers everything, and the assets
@@ -30,6 +31,11 @@
 // dev, so local has none and the tests pass a fake AI (D-387, D-13). Local
 // has no CHAT, so `wrangler dev` shows the chat unavailable; the chat's
 // tests bind a sample CHAT and the secrets (test/fixtures/chat.ts).
+//
+// PAGES (OVT-0011) turns on the pages composed from Fugue's: `on` in staging
+// and production, and anything else is off. Their times are constants
+// (src/domain/compose/config.ts, D-452). The deploy counts SITE_NUMBERS
+// from the commit. Local has neither, so `/` is the config's home.
 //
 // HOME_COPY (OVT-0011, D-402) is a KV namespace of Overture's own, with one
 // key: the last good answer for the home Page. It is a cache of what is
@@ -76,6 +82,7 @@
       "routes": [
         { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/pages*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
@@ -104,6 +111,8 @@
         "CONTENT_LICENCE": "{{content-licence}}",
         "LICENCE_HOLDER": "{{licence-holder}}",
         "SHOWCASE": "{{showcase}}",
+        "PAGES": "on",
+        "SITE_NUMBERS": "{{site-numbers}}",
         "CHAT": "{{overture-chat}}",
         "CHAT_TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
       },
@@ -126,6 +135,7 @@
       "routes": [
         { "pattern": "{{host}}/connect/assets*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/pages*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
@@ -152,6 +162,8 @@
         "CONTENT_LICENCE": "{{content-licence}}",
         "LICENCE_HOLDER": "{{licence-holder}}",
         "SHOWCASE": "{{showcase}}",
+        "PAGES": "on",
+        "SITE_NUMBERS": "{{site-numbers}}",
         "CHAT": "{{overture-chat}}"
       },
       "durable_objects": { "bindings": [{ "name": "CHAT_GUARD", "class_name": "ChatGuard" }] },

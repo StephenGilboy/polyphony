@@ -202,6 +202,10 @@ relabel() { # relabel PR NEW_LABEL
     gh api -X POST "repos/$repo/issues/$1/labels" --input "$(body labels "{\"labels\":[\"$2\"]}")" >/dev/null 2>"$work/err" ||
         die "cannot label PR #$1: $(cat "$work/err")"
 }
+to_owner() { # to_owner PR FILES
+    "${LANE[@]}" owner-paths "$2" >"$work/detail"
+    relabel "$1" needs-owner; say_on "$1" owner "$work/detail"; owner+=("#$1")
+}
 block() { relabel "$1" merge-blocked; say_on "$@"; blocked+=("#$1"); }
 
 while read -r verdict n; do
@@ -209,8 +213,7 @@ while read -r verdict n; do
         wait) waiting+=("#$n"); continue ;;
         by-hand) by_hand+=("#$n"); continue ;;
         owner)
-            "${LANE[@]}" owner-paths "$work/q/$n.files" >"$work/detail"
-            relabel "$n" needs-owner; say_on "$n" owner "$work/detail"; owner+=("#$n"); continue ;;
+            to_owner "$n" "$work/q/$n.files"; continue ;;
         draft | base-gone | rebase) block "$n" "$verdict"; continue ;;
         merge) ;;
         *) die "unknown verdict $verdict for #$n" ;;
@@ -227,6 +230,14 @@ while read -r verdict n; do
         [[ -s "$work/mt" ]] || die "git merge-tree failed for PR #$n: $(cat "$work/err")"
         tail -n +2 "$work/mt" | sort -u >"$work/detail"
         block "$n" conflict "$work/detail"
+        continue
+    fi
+    # Where main moved a file the PR edits, the edit lands at the new path,
+    # which the queue's list doesn't hold (FU-946).
+    git diff -z --no-renames --name-only refs/merge-lane/main "$(head -n1 "$work/mt")" >"$work/lands" || die "cannot read what PR #$n changes on main"
+    "${LANE[@]}" owner-paths "$work/lands" >"$work/owned" || die "cannot tell whose paths PR #$n changes on main"
+    if grep -q . "$work/owned"; then
+        to_owner "$n" "$work/lands"
         continue
     fi
     if "$SCRIPTS/review-and-merge.sh" --repo "$repo" --expect-head "$head" "$n" </dev/null >"$work/detail" 2>&1; then

@@ -38,21 +38,45 @@ test("security: given a job whose run uses the grant limit, a bad shape refuses 
   assert.deepEqual(checkJob("staging-live", { ...base("staging-live"), [VAR]: JSON.stringify({ limit: 41, period: 60 }) }, { placeholders: uses }), []);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_CADENCE_GRANT_LIMIT from the environment's variables, and production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_CADENCE_GRANT_LIMIT from the environment's secrets (D-428), and production's too, production-plan's for its dry run (D-373), and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
-  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_CADENCE_GRANT_LIMIT: \$\{\{ vars\.POLYPHONY_CADENCE_GRANT_LIMIT \}\}\n/);
+  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_CADENCE_GRANT_LIMIT: \$\{\{ secrets\.POLYPHONY_CADENCE_GRANT_LIMIT \}\}\n/);
   // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
-  assert.match(job("production", null), /\n {10}POLYPHONY_CADENCE_GRANT_LIMIT: \$\{\{ vars\.POLYPHONY_CADENCE_GRANT_LIMIT \}\}\n/);
-  // D-373: production-plan holds production's variables for its dry run before the approval.
-  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_CADENCE_GRANT_LIMIT: \$\{\{ vars\.POLYPHONY_CADENCE_GRANT_LIMIT \}\}\n/);
+  assert.match(job("production", null), /\n {10}POLYPHONY_CADENCE_GRANT_LIMIT: \$\{\{ secrets\.POLYPHONY_CADENCE_GRANT_LIMIT \}\}\n/);
+  // D-373, D-428: production-plan holds production's private settings for its dry run before the approval.
+  assert.match(job("production-plan", "full-check"), /\n {10}POLYPHONY_CADENCE_GRANT_LIMIT: \$\{\{ secrets\.POLYPHONY_CADENCE_GRANT_LIMIT \}\}\n/);
   for (const [name, next] of [["staging-live", "production-plan"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /CADENCE_GRANT_LIMIT/, name);
 });
 
-test("given the repo settings, staging's and production's environments list the variable (CAD-0005)", () => {
+test("given the repo settings, staging's and production's environments list it as a secret, never a variable (CAD-0005, D-428)", () => {
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   const envs = settings.environments;
-  const vars = (name) => (Array.isArray(envs) ? envs.find((e) => e.name === name) : envs[name])?.variables ?? [];
-  assert.ok(vars("staging").includes(VAR));
-  assert.ok(vars("production").includes(VAR));
+  for (const name of ["staging", "production-plan", "production"]) {
+    assert.ok(envs[name].secrets.includes(VAR), name);
+    assert.ok(!envs[name].variables.includes(VAR), name);
+  }
+});
+
+// FU-852: the pages' own limit is a second private setting, asked for and passed exactly as the Grant limit is.
+test("given the pages' limit, a run that deploys Cadence needs it, refuses a bad shape by name, and the same three jobs and environments hold it", () => {
+  const PAGE = "POLYPHONY_CADENCE_PAGE_LIMIT";
+  const uses = new Set(["{{cadence-page-limit}}"]);
+  assert.deepEqual(CONDITIONAL_VARS[PAGE], [...uses]);
+  for (const env of ["staging", "production"]) assert.ok(placeholdersInRun(REPO, env).has("{{cadence-page-limit}}"), env);
+  for (const job of ["staging-live", "production"]) assert.ok(checkJob(job, base(job), { placeholders: uses }).some((x) => x.includes(`${PAGE} not set`)), job);
+  const p = checkJob("staging-live", { ...base("staging-live"), [PAGE]: JSON.stringify({ limit: 47, period: 30 }) }, { placeholders: uses });
+  assert.ok(p.some((x) => x.includes(PAGE)) && !p.join(" ").includes("47"), p.join("; "));
+  assert.deepEqual(checkJob("staging-live", { ...base("staging-live"), [PAGE]: JSON.stringify({ limit: 47, period: 60 }) }, { placeholders: uses }), []);
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  assert.equal(yml.split(`\n          ${PAGE}: \${{ secrets.${PAGE} }}\n`).length - 1, 3);
+  for (const name of ["staging", "production", "production-plan"]) {
+    const job = yml.slice(yml.indexOf(`\n  ${name}:\n`)).slice(1).split(/\n  [a-z-]+:\n/)[0];
+    assert.ok(job.includes(`${PAGE}: `), name);
+  }
+  const { environments } = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const name of ["staging", "production", "production-plan"]) {
+    assert.ok(environments[name].secrets.includes(PAGE), name);
+    assert.ok(!environments[name].variables.includes(PAGE), name);
+  }
 });

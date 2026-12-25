@@ -57,8 +57,8 @@ mod helpers {
         .unwrap()
     }
 
-    /// Claims for the echo Motif naming `call`, or none.
-    pub(crate) fn claims(call: Option<NamedCall>) -> Result<ScopeClaims, CounterpointError> {
+    /// Claims for the echo Motif naming `call`.
+    pub(crate) fn claims(call: NamedCall) -> Result<ScopeClaims, CounterpointError> {
         ScopeClaims::new(ClaimsFields {
             issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
             audience: motif("echo"),
@@ -97,7 +97,7 @@ mod helpers {
 
     /// Claims for `echo.say` with `texts`, as the Motif holds them once
     /// verified, by both verifiers.
-    pub(crate) fn received(call: Option<NamedCall>) -> VerifiedClaims {
+    pub(crate) fn received(call: NamedCall) -> VerifiedClaims {
         let signed = sign(&claims(call).unwrap(), &key());
         let native = verify(&signed, &keys(), &motif("echo"), secs(NOW)).unwrap();
         let parts = split(&signed).unwrap();
@@ -137,7 +137,7 @@ mod acceptance {
     #[test]
     fn given_claims_that_name_a_call_when_signed_then_the_payload_holds_it_between_audience_and_expiry()
      {
-        let json = serde_json::to_string(&claims(Some(named("echo.say", &PLAIN))).unwrap());
+        let json = serde_json::to_string(&claims(named("echo.say", &PLAIN)).unwrap());
         assert_eq!(
             json.unwrap(),
             format!(
@@ -156,7 +156,7 @@ mod acceptance {
     #[test]
     fn given_claims_for_a_call_when_the_motif_received_that_call_then_it_is_authorized() {
         for texts in [PLAIN, FULL] {
-            let verified = received(Some(named("echo.say", &texts)));
+            let verified = received(named("echo.say", &texts));
             assert_eq!(
                 sent_with(&verified, &spec("echo.say", "echo:read"), &texts),
                 Ok(())
@@ -164,25 +164,35 @@ mod acceptance {
         }
     }
 
-    // The change-over: claims from a Cadence before PR 3 name no call.
+    // "a Motif refuses claims that name no call": the old form, properly
+    // signed and in time, by both verifiers.
     #[test]
-    fn given_claims_that_name_no_call_when_authorized_then_whatever_arrived_is_not_compared() {
-        let verified = received(None);
-        assert_eq!(verified.claims().call(), None);
-        let say = spec("echo.say", "echo:read");
-        assert_eq!(sent_with(&verified, &say, &FULL), Ok(()));
-        assert_eq!(authorize_call(&say, &verified, None), Ok(()));
+    fn given_claims_that_name_no_call_when_verified_then_refused_whoever_signed_them() {
+        let old: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/claims_without_a_call.json")).unwrap();
+        let signed = SignedClaims::from_wire(old["signed"].as_str().unwrap().to_owned());
+        let refused = Err(CounterpointError::MalformedClaims(
+            "payload is not claims JSON",
+        ));
+        let echo = motif("echo");
+        assert_eq!(verify(&signed, &keys(), &echo, secs(NOW)), refused);
+        let parts = split(&signed).unwrap();
+        assert_eq!(
+            edge::check_signed_payload(&parts, &keys(), &echo, secs(NOW)),
+            refused
+        );
     }
 
     // A Motif from Contract 0.2.1 refuses the new field, which is why
-    // Cadence picks the form by the Motif's version. The fixture is what
-    // `main`'s decoder answered at 88e7670a, the last commit before 0.2.2,
-    // for these exact signed claims.
+    // Cadence doesn't bind one. The fixture is what `main`'s decoder
+    // answered at 88e7670a, the last commit before 0.2.2, for these exact
+    // signed claims. They are also what PR 3's Cadence signs, so this is
+    // the pair that runs while PR 4 is deployed: that Cadence, this Motif.
     #[test]
-    fn given_the_fixture_0_2_1_refused_when_verified_by_this_version_then_it_names_the_call() {
+    fn given_the_claims_pr_3_signs_when_this_version_receives_that_call_then_it_is_authorized() {
         let fixture: serde_json::Value =
             serde_json::from_str(include_str!("fixtures/named_call_at_0_2_1.json")).unwrap();
-        let signed = sign(&claims(Some(named("echo.say", &FULL))).unwrap(), &key());
+        let signed = sign(&claims(named("echo.say", &FULL)).unwrap(), &key());
         assert_eq!(fixture["signed"], signed.as_str());
         assert_eq!(
             fixture["contract_0_2_1_answers"],
@@ -191,7 +201,12 @@ mod acceptance {
             ))
             .unwrap()
         );
-        assert!(verify(&signed, &keys(), &motif("echo"), secs(NOW)).is_ok());
+        let from_pr_3 = SignedClaims::from_wire(fixture["signed"].as_str().unwrap().to_owned());
+        let verified = verify(&from_pr_3, &keys(), &motif("echo"), secs(NOW)).unwrap();
+        assert_eq!(
+            sent_with(&verified, &spec("echo.say", "echo:read"), &FULL),
+            Ok(())
+        );
     }
 }
 
@@ -230,7 +245,7 @@ mod allowed_call {
             for texts in [PLAIN, FULL] {
                 assert_eq!(
                     allowed(contract).claims_for(&texts),
-                    claims(Some(named("echo.say", &texts))),
+                    claims(named("echo.say", &texts)),
                     "{contract}"
                 );
             }
@@ -248,29 +263,16 @@ mod allowed_call {
     }
 
     #[test]
-    fn given_a_motif_from_before_0_2_2_when_its_texts_are_known_then_the_claims_have_the_form_it_reads()
-     {
-        for contract in ["0.2.0", "0.2.1"] {
-            let old = allowed(contract).claims_for(&FULL).unwrap();
-            assert_eq!(Ok(&old), claims(None).as_ref(), "{contract}");
-            assert!(!serde_json::to_string(&old).unwrap().contains("call"));
-        }
-    }
-
-    #[test]
-    fn given_texts_over_the_limit_when_finished_then_refused_in_either_form() {
+    fn given_texts_over_the_limit_when_finished_then_refused() {
         let long = "x".repeat(MAX_CALL_TEXT_BYTES + 1);
         let texts = CallTexts {
             arguments: &long,
             ..PLAIN
         };
-        for contract in ["0.2.1", "0.2.2"] {
-            assert_eq!(
-                allowed(contract).claims_for(&texts),
-                Err(CounterpointError::CallTextsTooLarge { len: long.len() }),
-                "{contract}"
-            );
-        }
+        assert_eq!(
+            allowed("0.2.2").claims_for(&texts),
+            Err(CounterpointError::CallTextsTooLarge { len: long.len() })
+        );
     }
 
     // The attacker's options stay closed at the Motif: what Cadence made for
@@ -310,7 +312,7 @@ mod security {
 
     #[test]
     fn given_captured_claims_when_sent_with_another_tool_needing_the_same_scope_then_wrong_call() {
-        let verified = received(Some(named("echo.say", &PLAIN)));
+        let verified = received(named("echo.say", &PLAIN));
         assert_eq!(
             sent_with(&verified, &spec("echo.hello", "echo:read"), &PLAIN),
             Err(CounterpointError::WrongCall)
@@ -325,7 +327,7 @@ mod security {
             f(&mut t);
             t
         };
-        let verified = received(Some(named("echo.say", &FULL)));
+        let verified = received(named("echo.say", &FULL));
         for changed in [
             with(|t| t.arguments = r#"{"text":"he"}"#),
             with(|t| t.arguments = ""),
@@ -346,7 +348,7 @@ mod security {
             );
         }
         // Added to a call that had none.
-        let verified = received(Some(named("echo.say", &PLAIN)));
+        let verified = received(named("echo.say", &PLAIN));
         assert_eq!(
             sent_with(&verified, &say, &FULL),
             Err(CounterpointError::WrongCall)
@@ -355,7 +357,7 @@ mod security {
 
     #[test]
     fn given_a_motif_that_could_not_hash_what_it_received_when_authorized_then_wrong_call() {
-        let verified = received(Some(named("echo.say", &PLAIN)));
+        let verified = received(named("echo.say", &PLAIN));
         assert_eq!(
             authorize_call(&spec("echo.say", "echo:read"), &verified, None),
             Err(CounterpointError::WrongCall)
@@ -364,7 +366,7 @@ mod security {
 
     #[test]
     fn given_claims_for_the_right_call_when_the_scope_is_missing_then_it_is_still_refused() {
-        let verified = received(Some(named("echo.say", &PLAIN)));
+        let verified = received(named("echo.say", &PLAIN));
         assert_eq!(
             sent_with(&verified, &spec("echo.say", "echo:write"), &PLAIN),
             Err(CounterpointError::UnknownTool(tool("echo.say")))
@@ -373,13 +375,9 @@ mod security {
 
     #[test]
     fn given_signed_claims_when_the_call_is_taken_out_or_changed_then_the_signature_fails() {
-        let good = sign(&claims(Some(named("echo.say", &PLAIN))).unwrap(), &key());
+        let good = sign(&claims(named("echo.say", &PLAIN)).unwrap(), &key());
         let (_, signature) = good.as_str().rsplit_once('.').unwrap();
-        for forged in [
-            None,
-            Some(named("echo.hello", &PLAIN)),
-            Some(named("echo.say", &FULL)),
-        ] {
+        for forged in [named("echo.hello", &PLAIN), named("echo.say", &FULL)] {
             let other = sign(&claims(forged).unwrap(), &key());
             let (input, _) = other.as_str().rsplit_once('.').unwrap();
             let forged = SignedClaims::from_wire(format!("{input}.{signature}"));
@@ -388,6 +386,15 @@ mod security {
                 Err(CounterpointError::BadSignature)
             );
         }
+        // Taken out: the old form's payload under the same signature.
+        let old: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/claims_without_a_call.json")).unwrap();
+        let (input, _) = old["signed"].as_str().unwrap().rsplit_once('.').unwrap();
+        let forged = SignedClaims::from_wire(format!("{input}.{signature}"));
+        assert_eq!(
+            verify(&forged, &keys(), &motif("echo"), secs(NOW)),
+            Err(CounterpointError::BadSignature)
+        );
     }
 
     #[test]
@@ -396,11 +403,8 @@ mod security {
             tool: tool("tonic.ask"),
             motif: motif("echo"),
         };
-        assert_eq!(
-            claims(Some(named("tonic.ask", &PLAIN))),
-            Err(refused.clone())
-        );
-        let mut json = serde_json::to_value(claims(Some(named("echo.say", &PLAIN))).unwrap());
+        assert_eq!(claims(named("tonic.ask", &PLAIN)), Err(refused.clone()));
+        let mut json = serde_json::to_value(claims(named("echo.say", &PLAIN)).unwrap());
         let json = json.as_mut().unwrap();
         json["call"]["tool"] = "tonic.ask".into();
         let e = serde_json::from_value::<ScopeClaims>(json.clone()).unwrap_err();
@@ -409,7 +413,7 @@ mod security {
 
     #[test]
     fn given_a_call_that_is_not_exactly_a_digest_and_a_tool_when_decoded_then_refused() {
-        let good = serde_json::to_value(claims(Some(named("echo.say", &PLAIN))).unwrap()).unwrap();
+        let good = serde_json::to_value(claims(named("echo.say", &PLAIN)).unwrap()).unwrap();
         let upper = PLAIN.digest().unwrap().as_str().to_uppercase();
         for bad in [
             serde_json::json!({}),
@@ -418,11 +422,15 @@ mod security {
             serde_json::json!({"sha256": "00", "tool": "echo.say"}),
             serde_json::json!({"sha256": good["call"]["sha256"], "tool": "echo.say", "x": 1}),
             serde_json::json!("echo.say"),
+            serde_json::Value::Null,
         ] {
             let mut json = good.clone();
             json["call"] = bad;
             assert!(serde_json::from_value::<ScopeClaims>(json).is_err());
         }
+        let mut without = good;
+        without.as_object_mut().unwrap().remove("call");
+        assert!(serde_json::from_value::<ScopeClaims>(without).is_err());
     }
 
     #[test]
@@ -454,7 +462,7 @@ mod security {
             ..PLAIN
         };
         let digest: CallDigest = texts.digest().unwrap();
-        let verified = received(Some(named("echo.say", &texts)));
+        let verified = received(named("echo.say", &texts));
         let e = sent_with(&verified, &spec("echo.say", "echo:read"), &PLAIN).unwrap_err();
         let shown = format!(
             "{e} {e:?} {} {texts:?} {digest:?} {verified:?}",

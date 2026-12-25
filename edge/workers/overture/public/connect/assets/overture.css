@@ -188,6 +188,11 @@ blockquote { margin: 1rem 0; padding: 0 1rem; border-left: 4px solid var(--borde
   background: var(--page);
   border: 1px solid var(--border);
 }
+/* A radio inside its label (FER-0017): the whole line is the 44 px target. Its focus ring is round, so it is 3 px wide to
+   change as much as the square ones do (2.4.13). */
+.field label:has(> input[type="radio"]) { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.field input[type="radio"] { flex: none; width: 1.5rem; height: 1.5rem; min-height: 0; margin: 0; }
+.field input[type="radio"]:focus-visible { outline-width: 3px; }
 .error-summary { margin: 1rem 0; padding: 0.5rem 1rem; border: 2px solid var(--accent); }
 .error-summary a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 

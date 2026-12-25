@@ -54,13 +54,13 @@ digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dige
 set +e
 deploy_root production-plan production "$DEPLOY_LIB/production-facts.sh" "$w/dry-turnstile.json" "$w/dry-storage.json" ||
     echo "production-plan: dry run: production's state facts were not read; the dry run says which it needs" >&2
-deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" --before-approval | tee "$w/dry-run.txt"
+deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" --before-approval | tee "$w/dry-run.txt"
 dry=${PIPESTATUS[0]}
 set -e
 rm -f "$w/dry-turnstile.json" "$w/dry-storage.json"
-config="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" config-fingerprint)"
+config="$(deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" config-fingerprint)"
 [[ "$config" =~ ^[g-v]{64}$ ]] || { echo "production-plan: no config fingerprint" >&2; exit 1; }
-parts="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" config-fingerprint --parts)"
+parts="$(deploy_root production-plan production --with-private node "$DEPLOY_LIB/cli.mjs" config-fingerprint --parts)"
 # Names only: the summary gets the dry run's own lines and the keyed parts, never a value.
 {
     echo
@@ -70,7 +70,7 @@ parts="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" confi
     grep '^dry-run: ' "$w/dry-run.txt" || true
     echo '```'
     echo
-    echo "Config fingerprint: \`$config\`. Production deploys only with variables that give this fingerprint (D-373). Its parts:"
+    echo "Config fingerprint: \`$config\`. Production deploys only with settings that give this fingerprint (D-373). Its parts:"
     echo
     echo '```'
     printf '%s\n' "$parts"

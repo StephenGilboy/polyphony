@@ -5,7 +5,7 @@
 // which checks it again. Audience filters are the core's search_scope,
 // bound as one JSON parameter (json_each), never compared here.
 
-import type { IndexRow, SearchScope } from "@polyphony/repertoire";
+import type { InUseWire, IndexRow, SearchScope } from "@polyphony/repertoire";
 import { MAX_DUPLICATES } from "../domain/curation.ts";
 import { recordSql } from "../domain/record-sql.ts";
 
@@ -45,6 +45,15 @@ export const SEARCH_INCOMING_CAP = 2;
 /** The most Themes in use one call lists: the core's MAX_USED_THEMES, which refuses more. */
 export const USED_THEMES_CAP = 512;
 
+/** The most Source labels in use one call takes: the core's MAX_USED_LABELS, which refuses more. */
+export const USED_LABELS_CAP = 512;
+
+/** The most Evidence sites in use one call takes: the core's MAX_USED_SITES, which refuses more. */
+export const USED_SITES_CAP = 512;
+
+/** The host of an Evidence link in SQL: what is between `https://` and the first `/`, `?` or `#`. The core reads it again as a site. */
+const LINK_HOST = "substr(k.link, 9, min(instr(substr(k.link, 9) || '/', '/'), instr(substr(k.link, 9) || '?', '?'), instr(substr(k.link, 9) || '#', '#')) - 1)";
+
 /**
  * The two full-text tables, by the name the core's search_scope gives.
  * The SQL names one of these constants, never text from anywhere else.
@@ -71,7 +80,12 @@ const SAME_OPEN_PROPOSAL = "state = 'open' AND json_extract(stored, '$.proposal'
 
 /** One RepertoireStore per env object, never a module-level variable. */
 export class RepertoireStore {
-  constructor(private readonly db: D1Database) {}
+  private readonly db: D1Database;
+
+  // Written out, not as a parameter property: Node runs this file as it is (evals/, REP-0006) and strips types only.
+  constructor(db: D1Database) {
+    this.db = db;
+  }
 
   /**
    * The stored Record of Lesson `id`, exactly as stored, when its Audience
@@ -171,9 +185,48 @@ export class RepertoireStore {
     return results.flatMap((r) => (typeof r.theme === "string" ? [r.theme] : []));
   }
 
-  /** The Themes on public Lessons, as usedThemes gives them: what a form names a Theme as "not on any public Lesson yet" by. */
-  async publicThemes(): Promise<string[]> {
-    return this.usedThemes(["public"]);
+  /**
+   * The Source labels on published Lessons whose Audience `audiences` names
+   * (a superseded one included), most used first, then by name, at most
+   * USED_LABELS_CAP. The Audience filter is usedThemes': a hidden Lesson's
+   * row is never read for a caller who isn't the Owner. The label is read
+   * from each Lesson's stored Record, which is fine for hundreds of Lessons;
+   * for thousands it needs a column of its own.
+   */
+  async usedLabels(audiences: Audiences): Promise<string[]> {
+    const from = audiences === "all" ? "lessons l" : "(SELECT DISTINCT value FROM json_each(?2)) a CROSS JOIN lessons l ON l.audience = a.value";
+    const { results } = await this.db
+      .prepare(`SELECT json_extract(l.record, '$.text.source_label') AS label FROM ${from} WHERE l.state = 'published' GROUP BY label ORDER BY COUNT(*) DESC, label LIMIT ?1`)
+      .bind(USED_LABELS_CAP, ...(audiences === "all" ? [] : [JSON.stringify(audiences)]))
+      .all<{ label: unknown }>();
+    return results.flatMap((r) => (typeof r.label === "string" ? [r.label] : []));
+  }
+
+  /**
+   * The hosts that the Evidence links of published Lessons whose Audience
+   * `audiences` names go to (a superseded one included), those on most
+   * Lessons first, then by name, at most USED_SITES_CAP. The Audience filter
+   * is usedThemes': a hidden Lesson's row is never read for a caller who
+   * isn't the Owner. Read from each stored Record, as usedLabels.
+   */
+  async usedSites(audiences: Audiences): Promise<string[]> {
+    const from = audiences === "all" ? "lessons l" : "(SELECT DISTINCT value FROM json_each(?2)) a CROSS JOIN lessons l ON l.audience = a.value";
+    const links = `SELECT l.id AS id, json_extract(e.value, '$.link') AS link FROM ${from} CROSS JOIN json_each(l.record, '$.text.evidence') e WHERE l.state = 'published'`;
+    const { results } = await this.db
+      .prepare(`SELECT ${LINK_HOST} AS host FROM (${links}) k WHERE k.link IS NOT NULL GROUP BY host ORDER BY COUNT(DISTINCT k.id) DESC, host LIMIT ?1`)
+      .bind(USED_SITES_CAP, ...(audiences === "all" ? [] : [JSON.stringify(audiences)]))
+      .all<{ host: unknown }>();
+    return results.flatMap((r) => (typeof r.host === "string" ? [r.host] : []));
+  }
+
+  /** The Themes, Source labels and Evidence sites on published Lessons whose Audience `audiences` names. */
+  async inUse(audiences: Audiences): Promise<InUseWire> {
+    return { themes: await this.usedThemes(audiences), labels: await this.usedLabels(audiences), sites: await this.usedSites(audiences) };
+  }
+
+  /** The same on public Lessons: what a form names a Theme or a Source label as "on no public Lesson yet" by. */
+  async inPublic(): Promise<InUseWire> {
+    return this.inUse(["public"]);
   }
 
   /**

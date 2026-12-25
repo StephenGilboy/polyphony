@@ -33,12 +33,18 @@ deploy_init() {
     node "$DEPLOY_LIB/config.mjs" check "$job"
 }
 
-# deploy_root <job> <root> <command> [args...]: the command with the root's
-# credentials mapped to the names the infra scripts read.
+# deploy_root <job> <root> [--with-private] <command> [args...]: the command
+# with the root's credentials mapped to the names the infra scripts read.
+# --with-private also gives it the private settings, for cli.mjs only (D-428).
 deploy_root() {
     local job="$1" root="$2"
     shift 2
-    node "$DEPLOY_LIB/config.mjs" exec "$job" "$root" -- "$@"
+    local with=()
+    if [[ "${1:-}" == --with-private ]]; then
+        with=(--with-private)
+        shift
+    fi
+    node "$DEPLOY_LIB/config.mjs" exec "$job" "$root" ${with[@]+"${with[@]}"} -- "$@"
 }
 
 # deploy_workdir: a new 0700 directory for plans and plan JSON (never printed).

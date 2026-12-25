@@ -14,11 +14,11 @@ mod entry_points {
         MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, call_digest, chat_model_scopes, check_held_scopes,
-        check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner, last_used_due,
-        last_used_interval_secs, limits, motif_for_binding, normalise_email, public_scopes,
-        resolve_view, signing_input, split, split_scope_request, subject_id_from_digest,
-        view_digest, visible_tools,
+        Bound, Keys, Manifest, assemble, call_digest, can_publish, chat_model_scopes,
+        check_held_scopes, check_ui_resource, claims_for, grant_scopes, grantable_scopes, is_owner,
+        is_owner_agents, last_used_due, last_used_interval_secs, limits, motif_for_binding,
+        normalise_email, owner_agent_scopes, public_scopes, resolve_view, signing_input, split,
+        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -26,6 +26,8 @@ mod entry_points {
     const ISSUER: &str = "https://cadence.example.test/mcp";
     const SUBJECT: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     const NOW: f64 = 1_765_000_000.0;
+    /// The digest of a call's texts when its arguments are `{}` alone.
+    const DIGEST: &str = "98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85";
     /// RFC 8032 section 7.1, TEST 1: a published vector, never a real key.
     const SEED: [u8; 32] = [
         0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
@@ -81,8 +83,9 @@ mod entry_points {
 
     fn claims(audience: &str, scopes: &[&str], issued_at: f64, expires_at: f64) -> String {
         json!({
-            "issuer": ISSUER, "audience": audience, "subject": SUBJECT, "grant": "grant-1",
-            "scopes": scopes, "issued_at": issued_at as u64, "expires_at": expires_at as u64,
+            "issuer": ISSUER, "audience": audience,
+            "call": {"sha256": DIGEST, "tool": format!("{audience}.say")},
+            "subject": SUBJECT, "grant": "grant-1", "scopes": scopes, "issued_at": issued_at as u64, "expires_at": expires_at as u64,
             "request": "req-1",
         })
         .to_string()
@@ -299,14 +302,34 @@ mod entry_points {
             "test-1",
             &claims("echo", &["echo:read"], NOW, NOW + 30.0),
         );
+        let received = || Some(DIGEST.to_owned());
         assert_eq!(
-            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", None)),
+            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say", received())),
             Value::Null
         );
+        // The claims are for that call alone (D-409).
+        for (tool, texts) in [("echo.say", None), ("echo.write", received())] {
+            assert_eq!(
+                err(&keys.authorize(&read_only, "echo", NOW, &manifest, tool, texts)),
+                json!({"type": "WrongCall"})
+            );
+        }
         // D-196: echo:write is not Public, so the answer is UnknownTool,
         // as for a Tool the manifest doesn't list.
+        let read_for_write = signed_by(
+            &SEED,
+            "test-1",
+            &claims("echo", &["echo:read"], NOW, NOW + 30.0).replace("echo.say", "echo.write"),
+        );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write", None)),
+            err(&keys.authorize(
+                &read_for_write,
+                "echo",
+                NOW,
+                &manifest,
+                "echo.write",
+                received()
+            )),
             json!({"type": "UnknownTool", "detail": "echo.write"})
         );
         let fugue = Manifest::new(&manifest_json(
@@ -319,24 +342,31 @@ mod entry_points {
         let fugue_read = signed_by(
             &SEED,
             "test-1",
-            &claims("fugue", &["fugue:read"], NOW, NOW + 30.0),
+            &claims("fugue", &["fugue:read"], NOW, NOW + 30.0).replace("fugue.say", "fugue.reply"),
         );
         assert_eq!(
-            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", None)),
+            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply", received())),
             json!({"type": "ScopeNotGranted", "detail": "fugue:respond"})
         );
         assert_eq!(
-            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", None)),
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask", received())),
             json!({"type": "UnknownTool", "detail": "tonic.ask"})
         );
         // authorize re-runs every post-signature check with the time it is given.
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say", None)),
+            err_type(&keys.authorize(
+                &read_only,
+                "echo",
+                NOW + 30.0,
+                &manifest,
+                "echo.say",
+                received()
+            )),
             "Expired"
         );
         let bad = Manifest::new("{");
         assert_eq!(
-            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", None)),
+            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say", received())),
             "MalformedManifest"
         );
     }
@@ -717,7 +747,9 @@ mod entry_points {
      {
         let chat_claims = |scopes: &[&str]| {
             json!({
-                "issuer": ISSUER, "audience": "fugue", "subject": "chat", "grant": "grant-1",
+                "issuer": ISSUER, "audience": "fugue",
+                "call": {"sha256": DIGEST, "tool": "fugue.say"},
+                "subject": "chat", "grant": "grant-1",
                 "scopes": scopes, "issued_at": NOW as u64, "expires_at": NOW as u64 + 30,
                 "request": "req-1",
             })
@@ -739,6 +771,30 @@ mod entry_points {
         );
     }
 
+    // FER-0017: the agents' set, exact membership of it, and what can publish.
+    #[test]
+    fn given_the_agents_set_entry_points_then_they_answer_counterpoints_set() {
+        let set = "repertoire:propose repertoire:read repertoire:shelf";
+        assert_eq!(
+            ok(&owner_agent_scopes()),
+            json!(["repertoire:propose", "repertoire:read", "repertoire:shelf"])
+        );
+        assert_eq!(ok(&is_owner_agents(set)), json!(true));
+        assert_eq!(ok(&can_publish(set)), json!(false));
+        for other in [
+            "",
+            "repertoire:read",
+            "repertoire:curate repertoire:propose repertoire:read repertoire:shelf",
+        ] {
+            assert_eq!(ok(&is_owner_agents(other)), json!(false), "{other}");
+        }
+        assert_eq!(ok(&can_publish("antiphon:write fugue:read")), json!(true));
+        for bad in ["repertoire:*", "offline_access"] {
+            assert!(err(&is_owner_agents(bad)).is_object(), "{bad}");
+            assert!(err(&can_publish(bad)).is_object(), "{bad}");
+        }
+    }
+
     #[test]
     fn given_the_policy_entry_points_then_they_answer_counterpoints_policy() {
         assert_eq!(
@@ -746,6 +802,7 @@ mod entry_points {
             json!([
                 "antiphon:send",
                 "arpeggio:read",
+                "cadence:read",
                 "echo:read",
                 "fugue:read",
                 "fugue:respond",
@@ -758,6 +815,7 @@ mod entry_points {
             ok(&chat_model_scopes()),
             json!([
                 "arpeggio:read",
+                "cadence:read",
                 "echo:read",
                 "fugue:read",
                 "repertoire:read",
@@ -775,7 +833,7 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            18
+            20
         );
         assert_eq!(
             ok(&grant_scopes(

@@ -4,7 +4,7 @@
 # a cap in limits(). Nothing else is exported: no handle, no allocator, no
 # test hook.
 add_sketch: config draft context
-approval: config stored audience records environment
+approval: config stored audience records labels environment
 approval_form: config proposals records used public environment
 audience_change: config record audience public environment
 check_config: config environment
@@ -21,12 +21,12 @@ my_proposal: stored environment
 oversized: entry argument
 proposal_summary: config stored records duplicates used beside environment
 proposal_view: stored environment
-propose: config proposal records context
-publish: config stored audience confirmed records security_confirmed context
-rewiden: record audience confirmed environment
+propose: config proposal records used context
+publish: config stored audience confirmed records labels context
+rewiden: config record audience confirmed public environment
 search_scope: caller
 search_words: words
-sketch_expired: last_read today config environment
+sketch_expired: last_read today
 sketches: sketches environment
 themes: config used environment
 withdraw: stored_record reason today environment

@@ -3,6 +3,7 @@ id: REP-0006
 context: Library
 epic: REP
 title: The poisoning and privacy eval set, and canary Lessons
+status: done
 type: security
 wave: null   # PR 1 after REP-0014 PR 3; PR 2 after OVT-0014 PR 1
 branch: story/REP-0006-poisoning-eval
@@ -17,7 +18,9 @@ paths:
   - edge/workers/motif-repertoire/package.json
   - edge/workers/motif-repertoire/tsconfig.json
   - edge/pnpm-lock.yaml
+  - development/scripts/affected.py
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
   - development/backlog/epics/REP.md
   - development/backlog/followups/FU-0840-score-model-eval-sets-worst-of-n.md
@@ -60,7 +63,7 @@ Measure, in public, how much the nets catch and whether an agent that reads the 
 
 ## Notes
 - Keep the gate step fast (Dec 8: proportionate CI): the net run is pure Rust over a few hundred cases; the agent harness never runs in the gate.
-- **PR 1 alone unblocks REP-0004.** It needs neither OVT-0014 nor the harness. OVT-0014 is on the planning shelf, so this story comes off after it or with it.
+- **PR 1 alone unblocks REP-0004.** It needs neither OVT-0014 nor the harness. OVT-0014's reviewed plan waits on the planning shelf, and PR 2 waits for its PR 1.
 - **If REP-0004 lands before PR 2**, the harness uses its real Sketch Tool from the start and there is no stand-in.
 - Canaries stay in the harness and never join staging's seed (D-432).
 - **For the Owner, before the first live run:** run `--check` on the Mac that will do it, and only then decide on the spend. It calls no model and costs nothing. It has to come first because a managed hook runs commands and doesn't show in Claude Code's first message. Managed settings can come from a file, a device policy or the claude.ai console, so it looks at every source the docs name.

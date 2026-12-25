@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, shortPrivateTerms, stagingSeedVocabulary } from "../../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, repertoireConfigProblem, repertoireMasks, repertoireSourcesFrom, shortPrivateTerms, unreadMembers } from "../../../environments/lib/repertoire.mjs";
 import { checkConfig } from "../../../../../edge/packages/repertoire/src/node.ts";
 import { LIBRARY, PLANTED, LICENCE, library } from "./repertoire-fixture.mjs";
 
@@ -56,13 +56,24 @@ test("security: given production's config with an empty private_terms list, it i
 });
 
 test("given production's config with an empty private_terms list and another fault, every gap is named at once", () => {
-  const r = readRepertoireConfig(library({ private_terms: [], max_import_batch: 0 }), SOURCES, "production");
-  assert.match(r.reason, /max_import_batch/);
+  const r = readRepertoireConfig(library({ private_terms: [], themes: ["Not A Slug"] }), SOURCES, "production");
+  assert.match(r.reason, /themes\[0\]/);
   assert.match(r.reason, /private_terms is empty/);
 });
 
 test("security: given a private term that is blank, production refuses it, so a blank one can't stand for a list", () => {
   for (const t of ["", " ", "\u200b"]) assert.equal(readRepertoireConfig(library({ private_terms: [t] }), SOURCES, "production").ok, false, JSON.stringify(t));
+});
+
+test("given a stored config that still holds the four old numbers, or nonsense in them, it is read in both environments and they are named (D-451)", () => {
+  const old = { shelf_expiry_days: 90, max_open_proposals: 0, max_import_batch: "many", approval_expiry_minutes: null };
+  for (const env of ["staging", "production"]) {
+    assert.equal(readRepertoireConfig(library(old), SOURCES, env).ok, true, env);
+    assert.equal(readRepertoireConfig(library(), SOURCES, env).ok, true, `${env}, without them`);
+  }
+  assert.deepEqual(unreadMembers(library(old)).sort(), Object.keys(old).sort());
+  assert.deepEqual(unreadMembers(library({ max_import_batch: 1 })), ["max_import_batch"]);
+  for (const raw of [undefined, "", "not json", "[]", library()]) assert.deepEqual(unreadMembers(raw), [], String(raw));
 });
 
 test("given private terms under three characters, they are named by position only", () => {
@@ -90,10 +101,10 @@ test("given a config naming content_licence, or no POLYPHONY_CONTENT_LICENCE, it
 });
 
 test("given a config Repertoire's loader refuses, every member and rule is named, all at once", () => {
-  const r = readRepertoireConfig(library({ themes: ["Not A Slug"], max_import_batch: 0, evidence_hosts: ["10.0.0.1"] }), SOURCES, "staging");
+  const r = readRepertoireConfig(library({ themes: ["Not A Slug"], content_licences: "x", evidence_hosts: ["10.0.0.1"] }), SOURCES, "staging");
   assert.equal(r.ok, false);
   assert.ok(r.reasons.some((x) => /Repertoire refuses themes\[0\] \(not_a_slug\)/.test(x)), r.reason);
-  assert.ok(r.reasons.some((x) => /Repertoire refuses max_import_batch/.test(x)), r.reason);
+  assert.ok(r.reasons.some((x) => /\(unknown_field\)/.test(x)), r.reason);
   assert.ok(r.reasons.some((x) => /Repertoire refuses evidence_hosts\[0\]/.test(x)), r.reason);
   const missing = readRepertoireConfig(JSON.stringify({ themes: ["testing"] }), SOURCES, "staging");
   assert.equal(missing.ok, false);
@@ -108,17 +119,35 @@ test("given a synthetic config, staging takes it and production refuses it (the 
   assert.equal(readRepertoireConfig(library(), SOURCES, "production").ok, true, "a real config is deployable in production");
 });
 
-test("given staging's seed vocabulary, a staging config lacking a seeded Source label is refused, naming it, and the seed's Themes are not asked for (D-401)", () => {
-  const seed = stagingSeedVocabulary();
-  assert.deepEqual(Object.keys(seed), ["source_labels"]);
-  assert.ok(seed.source_labels.length > 0);
-  assert.equal(readRepertoireConfig(library(), SOURCES, "staging", { required: seed }).ok, true, "the fixture holds the seed's vocabulary");
-  for (const themes of [["other-topic"], [], undefined]) {
-    assert.equal(readRepertoireConfig(library({ themes }), SOURCES, "staging", { required: seed }).ok, true, `themes: ${JSON.stringify(themes)}`);
+test("given a config that names no Source label, or not the one staging's seed uses, it is taken in every environment (D-450)", () => {
+  for (const environment of REPERTOIRE_CONFIG_ENVIRONMENTS) {
+    for (const source_labels of [["Other project"], [], undefined]) {
+      const r = readRepertoireConfig(library({ source_labels }), SOURCES, environment);
+      assert.equal(r.ok, true, `${environment}, source_labels: ${JSON.stringify(source_labels)}: ${r.reason}`);
+    }
   }
-  const noLabel = readRepertoireConfig(library({ source_labels: ["Other project"] }), SOURCES, "staging", { required: seed });
-  assert.equal(noLabel.ok, false);
-  assert.match(noLabel.reason, /lacks the Source label "Sample project"/);
+});
+
+test("given a config with no evidence_hosts, or an empty list, with the four old numbers or without, it is taken in every environment (D-451)", () => {
+  const old = { shelf_expiry_days: 90, max_open_proposals: 50, max_import_batch: 25, approval_expiry_minutes: 15 };
+  for (const environment of REPERTOIRE_CONFIG_ENVIRONMENTS) {
+    for (const evidence_hosts of [["example.org"], [], undefined]) {
+      for (const numbers of [old, {}]) {
+        const r = readRepertoireConfig(library({ ...numbers, evidence_hosts }), SOURCES, environment);
+        assert.equal(r.ok, true, `${environment}, evidence_hosts: ${JSON.stringify(evidence_hosts)}: ${r.reason}`);
+      }
+    }
+  }
+});
+
+test("security: given a config without private_terms or security_themes, no environment takes it, whatever else it leaves out (D-451)", () => {
+  for (const environment of REPERTOIRE_CONFIG_ENVIRONMENTS) {
+    for (const name of ["private_terms", "security_themes"]) {
+      const r = readRepertoireConfig(library({ evidence_hosts: undefined, [name]: undefined }), SOURCES, environment);
+      assert.equal(r.ok, false, `${environment}, ${name}`);
+      assert.match(r.reason, new RegExp(name));
+    }
+  }
 });
 
 test("staging's seed config is synthetic, holds no private terms, and Repertoire's loader takes it on staging only", () => {
@@ -139,7 +168,7 @@ test("security: given a planted private term, no refusal of any kind prints it",
     readRepertoireConfig(library({ private_terms: [PLANTED], [PLANTED]: 1 }), SOURCES, "staging"),
     readRepertoireConfig(library(), {}, "staging"),
     readRepertoireConfig(library({ synthetic: true }), SOURCES, "production"),
-    readRepertoireConfig(library({ source_labels: ["Other project"] }), SOURCES, "staging", { required: stagingSeedVocabulary() }),
+    readRepertoireConfig(library({ source_labels: ["# Not a label"] }), SOURCES, "staging"),
   ];
   for (const r of cases) {
     assert.equal(r.ok, false);

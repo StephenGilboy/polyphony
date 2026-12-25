@@ -45,14 +45,17 @@ export const PROBLEMS = [
   "owner_grant_read_failed",
   "owner_grant_release_failed",
   "owner_grant_locked",
+  "owner_totp_unavailable",
   "refresh_grant_read_failed",
   "refresh_record_failed",
   "refresh_retire_failed",
   "refresh_reuse_check_failed",
   "refresh_reuse_revoke_failed",
   "retention_failed",
+  "safety_log_failed",
   "sign_in_mail_failed",
   "sign_in_store_failed",
+  "sign_in_volume_failed",
   "subject_record_failed",
   "token_request_failed",
 ] as const;
@@ -99,6 +102,7 @@ export const EVENTS = [
   "sign_in_mail_sent",
   "sign_in_not_allowlisted",
   "sign_in_turnstile_failed",
+  "sign_in_volume_jumped",
 ] as const;
 
 export type FermataProblem = (typeof PROBLEMS)[number];

@@ -57,10 +57,6 @@ pub enum Rule {
     WrongType,
     /// A list longer than its cap.
     TooMany,
-    /// A whole number outside its range.
-    OutOfRange,
-    /// A number that isn't whole (a fraction, an exponent, `-0`, past `u64`).
-    NotAnInteger,
     /// More problems than [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).
     TooManyProblems,
     /// Empty or only whitespace.
@@ -87,8 +83,9 @@ pub enum Rule {
     NotASlug,
     /// Not a lowercase host name.
     NotAHost,
-    /// A Source label the config doesn't name.
-    NotInVocabulary,
+    /// Not a new Source label's shape: plain letters, digits, single spaces
+    /// and `. - & '`, with a letter or digit at both ends, and no `www.`.
+    LabelShape,
     /// The same entry twice in one list.
     DuplicateEntry,
     /// A synthetic fixture where it would be deployed.
@@ -99,8 +96,10 @@ pub enum Rule {
     InvalidDate,
     /// Not an `https` link with a plain host, no userinfo and no port.
     InvalidLink,
-    /// An Evidence link to a host off the allowlist.
-    HostNotAllowed,
+    /// An Evidence link to a new site whose name isn't in a new one's shape:
+    /// too long for its box, an `xn--` label, or an ending kept for special
+    /// use or common on private networks (D-451).
+    SiteShape,
     /// An Evidence item with both or neither of `link` and `described`.
     OneOf,
     /// The confirmed hash isn't the hash of the text being published.
@@ -108,6 +107,14 @@ pub enum Rule {
     /// The text touches a security control and the Owner's security tick
     /// wasn't given (REP-0005).
     SecurityUnconfirmed,
+    /// No public Lesson shows the Source label yet, or it is new, and the
+    /// Owner's box for it wasn't ticked (D-450).
+    SourceUnconfirmed,
+    /// An Evidence link goes to a new site, or to one no public Lesson links
+    /// to yet, and the Owner didn't confirm that site by name (D-451).
+    SiteUnconfirmed,
+    /// The Source label is a known one, spelled another way (D-450).
+    UseKnownLabel,
     /// A link (`://` or `www.`) anywhere but an Evidence link.
     LinkOutsideEvidence,
     /// A long base64 or hex run.
@@ -165,8 +172,6 @@ impl Rule {
             Self::MissingField => "missing_field",
             Self::WrongType => "wrong_type",
             Self::TooMany => "too_many",
-            Self::OutOfRange => "out_of_range",
-            Self::NotAnInteger => "not_an_integer",
             Self::TooManyProblems => "too_many_problems",
             Self::Empty => "empty",
             Self::TooLong => "too_long",
@@ -180,16 +185,19 @@ impl Rule {
             Self::InvalidId => "invalid_id",
             Self::NotASlug => "not_a_slug",
             Self::NotAHost => "not_a_host",
-            Self::NotInVocabulary => "not_in_vocabulary",
+            Self::LabelShape => "label_shape",
             Self::DuplicateEntry => "duplicate_entry",
             Self::SyntheticInDeployed => "synthetic_in_deployed",
             Self::InvalidAudience => "invalid_audience",
             Self::InvalidDate => "invalid_date",
             Self::InvalidLink => "invalid_link",
-            Self::HostNotAllowed => "host_not_allowed",
+            Self::SiteShape => "site_shape",
             Self::OneOf => "one_of",
             Self::HashMismatch => "hash_mismatch",
             Self::SecurityUnconfirmed => "security_unconfirmed",
+            Self::SourceUnconfirmed => "source_unconfirmed",
+            Self::SiteUnconfirmed => "site_unconfirmed",
+            Self::UseKnownLabel => "use_known_label",
             Self::LinkOutsideEvidence => "link_outside_evidence",
             Self::EncodedRun => "encoded_run",
             Self::RoleMarker => "role_marker",

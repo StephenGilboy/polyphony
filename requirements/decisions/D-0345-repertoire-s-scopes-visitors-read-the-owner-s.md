@@ -26,3 +26,4 @@ group: "2026-12-13 Repertoire"
 *Amended 2026-12-23 by D-420 (PROPOSED):* the daily cap and `repertoire.my_proposals` cover the Proposals made with `repertoire.propose` through any of the Owner's Grants.
 *Amended 2026-12-23 by D-435:* on the Owner's own page, one code approves a list of up to 50, and titles and full text show there, since no model reads it. Over MCP nothing changes.
 *Amended 2026-12-23 by D-450:* `repertoire.proposals` and `repertoire.import` say that a Source label is new and don't show it until it is published.
+*Amended 2026-12-24 by D-451:* the most open Proposals and the largest import are constants in code; caps per Grant stay in config. A new Evidence site is shown in lists by its place only.

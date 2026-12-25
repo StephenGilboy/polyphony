@@ -14,13 +14,14 @@ import { MCP_SERVER_NAME_VAR, VAR_PLACEHOLDERS, checkWorker, deployConfigFor, mc
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 import { checkTree } from "../../../environments/lib/tree.mjs";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
+import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 /** The Workers the deploy keeps off production: a binding to one may be left out there (REP-0007). */
 const STAGING_ONLY = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8")).workers;
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const GRANT = JSON.stringify({ limit: 41, period: 10 });
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, grantLimit: GRANT, serverName: "fixture-server", siteName: "Fixture Site", healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }), ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, grantLimit: GRANT, pageLimit: GRANT, serverName: "fixture-server", siteName: "Fixture Site", healthPolicy: JSON.stringify({ open_after_failures: 3, close_after_successes: 2, probe_timeout_ms: 4321, slow_probe_ms: 1234, isolate_open_after: 3, isolate_cool_down_secs: 30, snapshot_fresh_secs: 10, snapshot_max_age_secs: 60 }), ...over });
 const read = (component) => {
   const parsed = readJsonc(readFileSync(join(REPO, `edge/workers/${component}/wrangler.jsonc`), "utf8"));
   assert.ok(parsed.ok);
@@ -58,15 +59,16 @@ test("given a run that deploys Cadence, the job needs the server name and refuse
   }
 });
 
-test("given deploy.yml and the repo settings, staging and production pass and list the server name, and production its limit variables", () => {
+test("given deploy.yml and the repo settings, staging and production pass and list the server name, and production its limits as secrets (D-428)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
-  const production = ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"];
+  const production = ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_PAGE_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"];
   for (const [name, next, names] of [["staging", "staging-live", ["POLYPHONY_MCP_SERVER_NAME"]], ["production", null, production]]) {
     for (const n of names) {
-      assert.match(job(name, next), new RegExp(`\\n {10}${n}: \\$\\{\\{ vars\\.${n} \\}\\}\\n`), `${name}: ${n}`);
-      assert.ok(settings.environments[name].variables.includes(n), `${name} settings: ${n}`);
+      const [from, list] = PRIVATE_CONFIG.includes(n) ? ["secrets", "secrets"] : ["vars", "variables"];
+      assert.match(job(name, next), new RegExp(`\\n {10}${n}: \\$\\{\\{ ${from}\\.${n} \\}\\}\\n`), `${name}: ${n}`);
+      assert.ok(settings.environments[name][list].includes(n), `${name} settings: ${n}`);
     }
   }
 });

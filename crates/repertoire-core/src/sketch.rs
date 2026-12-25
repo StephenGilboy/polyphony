@@ -13,11 +13,11 @@ use crate::ids::SketchRef;
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, object, parsed, read};
 use crate::lesson::{Date, NetInput, themes};
-use crate::limits::{MAX_SKETCH_BYTES, MAX_SKETCH_INPUT_BYTES};
+use crate::limits::{MAX_SKETCH_BYTES, MAX_SKETCH_INPUT_BYTES, SKETCH_EXPIRY_DAYS};
 use crate::shareable::shareable_net;
 use crate::synthetic::Synthetic;
 use crate::text::{Prose, SketchTitle};
-use crate::theme_nets::theme_nets;
+use crate::theme_nets::name_nets;
 
 /// A Sketch's text: prose, at most [`MAX_SKETCH_BYTES`] bytes of UTF-8
 /// (checked after the character cap, which is never the tighter one).
@@ -147,7 +147,7 @@ pub fn check_sketch(
         if each_ok && let Err(rule) = joined_injection_net(&texts.map(|(_, t)| t), nets) {
             p.push(RepertoireError::new("$", rule));
         }
-        theme_nets(&mut p, &d.themes, d.title.as_str(), config, nets);
+        name_nets(&mut p, &d.themes, None, d.title.as_str(), config, nets);
     }
     match draft {
         Some(d) if p.is_empty() => Ok(d),
@@ -193,8 +193,7 @@ fn draft(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<SketchDra
 }
 
 /// Whether a Sketch last read on `last_read` has expired by `today`: more
-/// than `expiry_days` days unread (D-348; the config's
-/// `shelf_expiry_days`).
-pub fn sketch_expired(last_read: Date, today: Date, expiry_days: i64) -> bool {
-    today.day_number() - last_read.day_number() > expiry_days
+/// than [`SKETCH_EXPIRY_DAYS`] days unread (D-348).
+pub fn sketch_expired(last_read: Date, today: Date) -> bool {
+    today.day_number() - last_read.day_number() > SKETCH_EXPIRY_DAYS
 }

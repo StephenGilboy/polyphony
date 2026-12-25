@@ -5,7 +5,7 @@ import {
 } from "../src/index.ts";
 import { type Keys, KV, NOW, R2, SET, TINY, clear, collect, found, fugue, indexOf, makeKeys, openPart, request, tonic } from "./fixtures/world.ts";
 import { currentKey, draftKey, historyKey, versionKey } from "../../tonic/src/domain/index.ts";
-import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/shell/storage.ts";
+import { INDEX_KEY, PAGE_INDEX_KEY, pageKey, postKey } from "../../../workers/motif-fugue/src/domain/storage-keys.ts";
 
 beforeEach(clear);
 
@@ -103,10 +103,14 @@ describe("Security: given a store that fails with its own words", () => {
 
 describe("Security: given someone who can read the bucket", () => {
   it("then every part is age ciphertext, and nothing they see holds a value, a stored key or a secret", async () => {
-    const { files } = await tiny();
+    const { keys, files } = await tiny();
+    // A part's random base64 can spell "age1", so a public key is that and a run of its letters and digits.
+    const publicKey = /age1[0-9a-z]{16}/;
+    for (const r of keys.request.recipients) expect(r.recipient).toMatch(publicKey);
     for (const [path, bytes] of files) {
       if (path.endsWith(".age")) expect(text(bytes)).toMatch(/^age-encryption\.org\/v1\n/);
-      for (const secret of ["private note", "note:1", "a-generated-key", "TINY_KEY", "age1", "AGE-SECRET"]) expect(text(bytes)).not.toContain(secret);
+      for (const secret of ["private note", "note:1", "a-generated-key", "TINY_KEY", "AGE-SECRET"]) expect(text(bytes)).not.toContain(secret);
+      expect(text(bytes)).not.toMatch(publicKey);
     }
   });
 });
@@ -365,6 +369,10 @@ describe("Given Fugue's bucket", () => {
     let gets = 0;
     const huge = { get: async (key: string) => { gets += key.startsWith("posts/") ? 1 : 0; return null; }, list: async () => listed([{ key: "posts/x", size: READ_BYTES }]) } as unknown as R2Source;
     await expect(readR2(store, huge)).rejects.toThrow(/too large/);
+    // Tiny files too: each is a read, and a Worker may make 10,000 of them.
+    let page = 0;
+    const many = { get: async (key: string) => ({ key, size: 1, arrayBuffer: async () => new ArrayBuffer(1) }), list: async () => listed(Array.from({ length: 1000 }, (_, i) => ({ key: `posts/${page}-${i}`, size: 1 })), ++page < 9) } as unknown as R2Source;
+    await expect(readR2({ ...store, pointers: [] }, many)).rejects.toThrow(/too large/);
     expect(gets).toBe(0);
   });
 

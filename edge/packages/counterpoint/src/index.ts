@@ -240,14 +240,15 @@ export function lastUsedDue(lastWritten: number | undefined, now: number): Resul
  */
 export type AllowedCall = { readonly motif: string; readonly tool: string; readonly expiresAt: number };
 
-type AllowedState = { readonly claims: ScopeClaims; readonly named: boolean; readonly tool: string };
+/** What is read of an allowed call here; the rest is claimsFor's to hand back to Counterpoint. */
+type AllowedState = { readonly audience: string; readonly tool: string; readonly expires_at: number };
 /** Each allowed call as Counterpoint wrote it, for claimsFor. */
 const allowedCalls = new WeakMap<object, string>();
 
 function allowed(r: Result<AllowedState>): Result<AllowedCall> {
   if (!r.ok) return r;
-  const { claims, tool } = r.value;
-  const o: AllowedCall = Object.freeze({ motif: claims.audience, tool, expiresAt: claims.expires_at });
+  const { audience, tool, expires_at } = r.value;
+  const o: AllowedCall = Object.freeze({ motif: audience, tool, expiresAt: expires_at });
   allowedCalls.set(o, JSON.stringify(r.value));
   return ok(o);
 }
@@ -418,6 +419,48 @@ function gateText(gate: CallGate): string | undefined {
   });
 }
 
+// ------------------------------------------------------ Cadence's own Tools
+
+const ownTools = new WeakMap<object, string>();
+
+/** Cadence's own Tools (`parseOwnTools`): the Tools it answers itself, under the reserved Motif `cadence` (CAD-0008). */
+export type OwnTools = { readonly manifest: ToolManifest };
+
+/** Reads Cadence's own Tool manifest with Counterpoint's `OwnTools::from_json`, which refuses another Motif's. */
+export function parseOwnTools(manifestJson: string): Result<OwnTools> {
+  const problem = rt.check(manifestJson, "manifest");
+  if (problem) return fail(problem);
+  const r = rt.call<ToolManifest>(() => raw.own_tools(manifestJson));
+  if (!r.ok) return r;
+  const o: OwnTools = Object.freeze({ manifest: deepFreeze(r.value) });
+  ownTools.set(o, manifestJson);
+  return ok(o);
+}
+
+/** The own Tools that the OAuth scope string `scopes` allows, by the filter `visibleTools` uses. */
+export function ownToolsVisible(own: OwnTools, scopes: string): Result<ToolSpec[]> {
+  const text = stateOf(ownTools, own);
+  if (text === undefined) return fail(MALFORMED);
+  const problem = rt.check(scopes);
+  return problem ? fail(problem) : rt.call(() => raw.own_tools_visible(text, scopes));
+}
+
+/**
+ * The check on calling `toolName` as one of Cadence's own Tools, in
+ * `BoundMotifs.checkCall`'s order: the Tool's spec when it passes, or `null`
+ * when the Tool isn't Cadence's own, so `BoundMotifs.checkCall` must judge it.
+ * It gives no claims, since nothing is signed.
+ */
+export function checkOwnCall(own: OwnTools, ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ToolSpec | null> {
+  const text = stateOf(ownTools, own);
+  const ctxJson = objectText(ctx);
+  const gateJson = gateText(gate);
+  const policyJson = objectText(policy);
+  if (text === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+  const problem = rt.check(toolName);
+  return problem ? fail(problem) : rt.call(() => raw.own_tools_check_call(text, ctxJson, toolName, now, gateJson, policyJson));
+}
+
 /** How usable an isolate's registry snapshot read at `readAt` is at `now`, and whether a read is due, given the last read attempted at `lastAttemptAt` (CAD-0007). Pass null or undefined for a time there isn't. */
 export function snapshotUse(readAt: number | null | undefined, lastAttemptAt: number | null | undefined, now: number, policy: HealthPolicy): Result<SnapshotUse> {
   const p = objectText(policy);
@@ -586,6 +629,23 @@ export function publicScopes(): Result<ScopeSet> {
 /** The chat model's Scope set: the Public scope set minus every write Scope (D-91). */
 export function chatModelScopes(): Result<ScopeSet> {
   return rt.call(() => raw.chat_model_scopes());
+}
+
+/** The Scopes the Owner's agents hold: the one set the Owner can give an app in place of what it asked for (D-345, D-449). */
+export function ownerAgentScopes(): Result<ScopeSet> {
+  return rt.call(() => raw.owner_agent_scopes());
+}
+
+/** Whether `scope` (the OAuth scope string) is exactly the agents' set: one Scope more or one fewer is not. */
+export function isOwnerAgents(scope: string): Result<boolean> {
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.is_owner_agents(scope));
+}
+
+/** Whether `scope` (the OAuth scope string) holds a Scope that can publish in the Owner's name. */
+export function canPublish(scope: string): Result<boolean> {
+  const problem = rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.can_publish(scope));
 }
 
 /** The Scopes `subject` may be granted: Public, plus every Private Scope for the Owner. */
@@ -980,9 +1040,8 @@ function digestOf(call: CallTexts): string | undefined {
 
 /**
  * The Scope claims to sign for an allowed call sent with exactly these texts
- * (Counterpoint's `AllowedCall::claims_for`, D-409). They name the call for
- * every Motif that can read that; an older Motif gets the form without it.
- * Texts that can't be hashed are refused, whichever form the Motif reads.
+ * (Counterpoint's `AllowedCall::claims_for`, D-409). They name the call.
+ * Texts that can't be hashed are refused.
  */
 export function claimsFor(call: AllowedCall, texts: CallTexts): Result<ScopeClaims> {
   const state = stateOf(allowedCalls, call);
@@ -993,8 +1052,8 @@ export function claimsFor(call: AllowedCall, texts: CallTexts): Result<ScopeClai
 
 /**
  * Whether verified claims let their holder make this call (Counterpoint's
- * `authorize_call`): claims that name a call must name this Tool and these
- * texts (WrongCall), and allow the Scope the Motif's own manifest asks for
+ * `authorize_call`): the claims must name this Tool and these texts
+ * (WrongCall), and allow the Scope the Motif's own manifest asks for
  * it. Asked before the Motif parses any of the texts. Only claims
  * verifyClaims returned are accepted; Counterpoint re-derives them from the
  * exact signed text, keys, audience and time verifyClaims used.

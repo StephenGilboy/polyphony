@@ -13,7 +13,7 @@ import * as repertoire from "@polyphony/repertoire";
 import type { Result } from "@polyphony/repertoire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as raw from "../wasm/repertoire_wasm.js";
-import { CHAT, CONFIG, CONTEXT, HASH, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY, errorOf, text, value, wire } from "./helpers";
+import { CHAT, CONFIG, CONTEXT, HASH, IN_USE, LABELS, LOCAL, PROPOSAL, RECORDS, SKETCHES, STORED_PROPOSAL, STORED_RECORD, TODAY, errorOf, text, value, wire } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -21,7 +21,7 @@ afterEach(() => {
 
 const L = repertoire.limits();
 
-type Kind = "text" | "wire" | "flag";
+type Kind = "text" | "wire";
 type Entry = { names: string[]; kinds: Kind[]; good: string; call: (a: unknown[]) => Result<unknown> };
 
 const t = (v: unknown) => v as string;
@@ -67,16 +67,16 @@ const ENTRIES: Record<string, Entry> = {
   },
   sketches: { names: ["sketches", "environment"], kinds: ["wire", "text"], good: "two sketches", call: (a) => repertoire.sketches(w(a[0]), e(a[1])) },
   sketch_expired: {
-    names: ["last_read", "today", "config", "environment"],
-    kinds: ["text", "text", "text", "text"],
+    names: ["last_read", "today"],
+    kinds: ["text", "text"],
     good: "a sketch read 181 days ago",
-    call: (a) => repertoire.sketchExpired(t(a[0]), t(a[1]), t(a[2]), e(a[3])),
+    call: (a) => repertoire.sketchExpired(t(a[0]), t(a[1])),
   },
   propose: {
-    names: ["config", "proposal", "records", "context"],
-    kinds: ["text", "text", "wire", "wire"],
+    names: ["config", "proposal", "records", "used", "context"],
+    kinds: ["text", "text", "wire", "wire", "wire"],
     good: "a proposal",
-    call: (a) => repertoire.propose(t(a[0]), t(a[1]), w(a[2]), w(a[3])),
+    call: (a) => repertoire.propose(t(a[0]), t(a[1]), w(a[2]), w(a[3]), w(a[4])),
   },
   my_proposal: { names: ["stored", "environment"], kinds: ["text", "text"], good: "my proposal", call: (a) => repertoire.myProposal(t(a[0]), e(a[1])) },
   proposal_summary: {
@@ -116,23 +116,23 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => repertoire.audienceChange(t(a[0]), t(a[1]), t(a[2]), w(a[3]), e(a[4])),
   },
   rewiden: {
-    names: ["record", "audience", "confirmed", "environment"],
-    kinds: ["text", "text", "text", "text"],
+    names: ["config", "record", "audience", "confirmed", "public", "environment"],
+    kinds: ["text", "text", "text", "wire", "wire", "text"],
     good: "an owner lesson rewidened with the hash the owner saw",
-    call: (a) => repertoire.rewiden(t(a[0]), t(a[1]), t(a[2]), e(a[3])),
+    call: (a) => repertoire.rewiden(t(a[0]), t(a[1]), t(a[2]), w(a[3]), w(a[4]), e(a[5])),
   },
   proposal_view: { names: ["stored", "environment"], kinds: ["text", "text"], good: "a proposal view", call: (a) => repertoire.proposalView(t(a[0]), e(a[1])) },
   approval: {
-    names: ["config", "stored", "audience", "records", "environment"],
-    kinds: ["text", "text", "text", "wire", "text"],
+    names: ["config", "stored", "audience", "records", "labels", "environment"],
+    kinds: ["text", "text", "text", "wire", "wire", "text"],
     good: "an approval to the public",
-    call: (a) => repertoire.approval(t(a[0]), t(a[1]), t(a[2]), w(a[3]), e(a[4])),
+    call: (a) => repertoire.approval(t(a[0]), t(a[1]), t(a[2]), w(a[3]), w(a[4]), e(a[5])),
   },
   publish: {
-    names: ["config", "stored", "audience", "confirmed", "records", "security_confirmed", "context"],
-    kinds: ["text", "text", "text", "text", "wire", "flag", "wire"],
+    names: ["config", "stored", "audience", "confirmed", "records", "labels", "context"],
+    kinds: ["text", "text", "text", "wire", "wire", "wire", "wire"],
     good: "a publish with the hash the owner saw",
-    call: (a) => repertoire.publish(t(a[0]), t(a[1]), t(a[2]), t(a[3]), w(a[4]), a[5] as boolean, w(a[6])),
+    call: (a) => repertoire.publish(t(a[0]), t(a[1]), t(a[2]), w(a[3]), w(a[4]), w(a[5]), w(a[6])),
   },
   withdraw: {
     names: ["stored_record", "reason", "today", "environment"],
@@ -144,7 +144,7 @@ const ENTRIES: Record<string, Entry> = {
 
 /** The good case's arguments as the package takes them (wires parsed, the tick a boolean). */
 function goodArgs(entry: Entry): unknown[] {
-  return entry.kinds.map((k, i) => (k === "wire" ? wire(entry.good, i) : k === "flag" ? text(entry.good, i) === "true" : text(entry.good, i)));
+  return entry.kinds.map((k, i) => (k === "wire" ? wire(entry.good, i) : text(entry.good, i)));
 }
 
 /** Every string the glue's TextEncoder is handed while `f` runs. */
@@ -197,7 +197,6 @@ describe("security: every argument is checked before it is copied into WASM", ()
     let checked = 0;
     for (const [entry, x] of Object.entries(ENTRIES)) {
       x.kinds.forEach((kind, i) => {
-        if (kind === "flag") return;
         const argument = x.names[i] ?? "";
         const cap = L.bytes[entry]?.[argument] ?? 0;
         const args = goodArgs(x);
@@ -216,18 +215,18 @@ describe("security: every argument is checked before it is copied into WASM", ()
         checked += 1;
       });
     }
-    // Every cap but oversized's own and the tick's (a boolean can't be over).
+    // Every cap but oversized's own.
     const caps = Object.entries(L.bytes).reduce((m, [entry, c]) => m + (entry === "oversized" ? 0 : Object.keys(c).length), 0);
-    expect(checked).toBe(caps - 1);
+    expect(checked).toBe(caps);
   });
 
   it("counts a 4-byte character that crosses a cap as over it, and one that ends at the cap as within it", () => {
     const cap = L.bytes.propose?.proposal ?? 0;
     const crossing = `é${"x".repeat(cap - 5)}😀`; // 2 + (cap - 5) + 4 = cap + 1 bytes
     const ending = `é${"x".repeat(cap - 6)}😀`; // exactly cap bytes
-    const over = encoded(() => expect(errorOf(repertoire.propose(CONFIG, crossing, [], CONTEXT))).toEqual(rustOversized("propose", "proposal")));
+    const over = encoded(() => expect(errorOf(repertoire.propose(CONFIG, crossing, [], IN_USE, CONTEXT))).toEqual(rustOversized("propose", "proposal")));
     expect(over.some((s) => s.includes("😀"))).toBe(false);
-    const within = encoded(() => expect(errorOf(repertoire.propose(CONFIG, ending, [], CONTEXT)).type).toBe("Refused"));
+    const within = encoded(() => expect(errorOf(repertoire.propose(CONFIG, ending, [], IN_USE, CONTEXT)).type).toBe("Refused"));
     expect(within.some((s) => s.includes("😀"))).toBe(true);
   });
 });
@@ -238,8 +237,8 @@ describe("security: input that can't reach Rust unchanged is refused before any 
   it("refuses a lone surrogate in a text argument or in a wire's field: MalformedInput", () => {
     for (const bad of ["é\uD800", "\uDFFFé"]) {
       const seen = encoded(() => {
-        expect(errorOf(repertoire.propose(CONFIG, bad, [], CONTEXT))).toEqual({ type: "MalformedInput" });
-        expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], { ...CONTEXT, client_name: bad }))).toEqual({ type: "MalformedInput" });
+        expect(errorOf(repertoire.propose(CONFIG, bad, [], IN_USE, CONTEXT))).toEqual({ type: "MalformedInput" });
+        expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, { ...CONTEXT, client_name: bad }))).toEqual({ type: "MalformedInput" });
         expect(errorOf(repertoire.lessons({ visitor: { groups: [bad] } }, [], [], TODAY, LOCAL))).toEqual({ type: "MalformedInput" });
         expect(errorOf(repertoire.sketches([bad], LOCAL))).toEqual({ type: "MalformedInput" });
         expect(errorOf(repertoire.checkConfig(bad, LOCAL))).toEqual({ type: "MalformedInput" });
@@ -252,7 +251,6 @@ describe("security: input that can't reach Rust unchanged is refused before any 
     const wrong: Record<Kind, unknown[]> = {
       text: [undefined, null, 1, {}, ["x"], true],
       wire: [undefined, null, "{}", 1, true],
-      flag: [undefined, null, 0, "true", "false"],
     };
     let checked = 0;
     for (const [entry, x] of Object.entries(ENTRIES)) {
@@ -273,8 +271,8 @@ describe("security: input that can't reach Rust unchanged is refused before any 
   it("refuses a wire that JSON.stringify can't write (a cycle, a BigInt): MalformedInput", () => {
     const cycle: Record<string, unknown> = { ...CONTEXT };
     cycle.self = cycle;
-    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], cycle as never))).toEqual({ type: "MalformedInput" });
-    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], { ...CONTEXT, random: 1n } as never))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, cycle as never))).toEqual({ type: "MalformedInput" });
+    expect(errorOf(repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, { ...CONTEXT, random: 1n } as never))).toEqual({ type: "MalformedInput" });
   });
 });
 
@@ -288,10 +286,10 @@ describe("security: errors never echo what they were given", () => {
       repertoire.checkConfig(`{"${marker}":1}`, LOCAL),
       repertoire.checkConfig(CONFIG, marker as never),
       repertoire.checkConfig(`é${marker}`.repeat(L.bytes.check_config?.config ?? 0), LOCAL),
-      repertoire.propose(CONFIG, PROPOSAL.replace("{", `{"${marker}":1,`), [], CONTEXT),
-      repertoire.propose(CONFIG, PROPOSAL.replace("Baseline first", `Baseline first ${marker}\u0007`), [], CONTEXT),
-      repertoire.propose(CONFIG, PROPOSAL, [], { ...CONTEXT, [marker]: 1 } as never),
-      repertoire.propose(CONFIG, PROPOSAL, [`{"${marker}":1}`], CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL.replace("{", `{"${marker}":1,`), [], IN_USE, CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL.replace("Baseline first", `Baseline first ${marker}\u0007`), [], IN_USE, CONTEXT),
+      repertoire.propose(CONFIG, PROPOSAL, [], IN_USE, { ...CONTEXT, [marker]: 1 } as never),
+      repertoire.propose(CONFIG, PROPOSAL, [`{"${marker}":1}`], IN_USE, CONTEXT),
       repertoire.addSketch(CONFIG, `{"${marker}":1}`, CONTEXT),
       repertoire.addSketch(CONFIG, text("a sketch added locally", 1), { ...CONTEXT, random: marker }),
       repertoire.lessons({ visitor: { groups: [marker] } }, [], RECORDS, TODAY, LOCAL),
@@ -299,12 +297,12 @@ describe("security: errors never echo what they were given", () => {
       repertoire.lessons(CHAT, [], RECORDS, marker, LOCAL),
       repertoire.lookup(CHAT, marker, RECORDS, LOCAL),
       repertoire.sketches([(SKETCHES[0] ?? "").replace("S-0000000001", marker)], LOCAL),
-      repertoire.sketchExpired(marker, TODAY, CONFIG, LOCAL),
+      repertoire.sketchExpired(marker, TODAY),
       repertoire.myProposal(STORED_PROPOSAL.replace('"P-000000007z"', `"${marker}"`), LOCAL),
       repertoire.proposalView(STORED_PROPOSAL.replace("{", `{"${marker}":1,`), LOCAL),
-      repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LOCAL),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", marker, [], false, CONTEXT),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", HASH.replace(/^.{14}/, "0".repeat(14)), [], false, CONTEXT),
+      repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LABELS, LOCAL),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: marker, security: false, source: false, sites: [] }, [], LABELS, CONTEXT),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH.replace(/^.{14}/, "0".repeat(14)), security: false, source: false, sites: [] }, [], LABELS, CONTEXT),
       repertoire.withdraw(STORED_RECORD, marker as never, TODAY, LOCAL),
       repertoire.withdraw(STORED_RECORD.replace("Public lesson", marker), "privacy", TODAY, LOCAL),
     ];

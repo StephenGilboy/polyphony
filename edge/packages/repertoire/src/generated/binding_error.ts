@@ -4,8 +4,9 @@
  * Why the binding refused a call. Adjacently tagged, like the other
  * Motifs' bindings: `{"type": "Refused", "detail": {...}}`, or
  * `{"type": "InvalidEnvironment"}` for a variant that holds nothing.
- * Nothing from the input is in any variant: `Refused` carries the core's
- * paths and rules, which never hold a sample.
+ * Nothing refused is in any variant: `Refused` carries the core's paths
+ * and rules, which never hold a sample, and `UseKnownLabel` only a label
+ * that is known already.
  */
 export type BindingError =
   | {
@@ -77,6 +78,15 @@ export type BindingError =
       type: "TooLarge";
     }
   | {
+      detail: {
+        /**
+         * The spelling to use.
+         */
+        known: string;
+      };
+      type: "UseKnownLabel";
+    }
+  | {
       type: "Internal";
     };
 
@@ -105,8 +115,6 @@ export interface RepertoireError {
     | "missing_field"
     | "wrong_type"
     | "too_many"
-    | "out_of_range"
-    | "not_an_integer"
     | "too_many_problems"
     | "empty"
     | "too_long"
@@ -120,16 +128,19 @@ export interface RepertoireError {
     | "invalid_id"
     | "not_a_slug"
     | "not_a_host"
-    | "not_in_vocabulary"
+    | "label_shape"
     | "duplicate_entry"
     | "synthetic_in_deployed"
     | "invalid_audience"
     | "invalid_date"
     | "invalid_link"
-    | "host_not_allowed"
+    | "site_shape"
     | "one_of"
     | "hash_mismatch"
     | "security_unconfirmed"
+    | "source_unconfirmed"
+    | "site_unconfirmed"
+    | "use_known_label"
     | "link_outside_evidence"
     | "encoded_run"
     | "role_marker"

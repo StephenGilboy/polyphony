@@ -3,6 +3,7 @@ id: ANT-0006
 context: Contact
 epic: ANT
 title: The Owner's switchboard Tools and the Vocabulary
+status: done
 type: edge
 wave: null   # after ANT-0003 and CTR-0005
 branch: story/ANT-0006-owner-switchboard

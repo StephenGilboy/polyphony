@@ -20,12 +20,13 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
   const seen = [];
   // FUG-0011: with Fugue released, Cadence and Fermata offer its two Public scopes too (D-379).
   // REP-0010: with Repertoire released, its two Public scopes, never repertoire:curate.
-  const scopes = [...(fugue ? ["fugue:read", "fugue:respond"] : []), ...(repertoire ? ["repertoire:join", "repertoire:read"] : []), "tonic:read"];
+  // CAD-0008: Cadence's own cadence:read always (D-433).
+  const scopes = ["cadence:read", ...(fugue ? ["fugue:read", "fugue:respond"] : []), ...(repertoire ? ["repertoire:join", "repertoire:read"] : []), "tonic:read"];
   const fetch = async (url, init) => {
     const u = new URL(url);
     seen.push({ path: u.pathname, headers: init.headers, body: init.body });
     const p = u.pathname;
-    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", ...scopes] : wrong === "cadence-no-respond" ? scopes.filter((x) => x !== "fugue:respond") : wrong === "cadence-curate" ? [...scopes, "repertoire:curate"] : scopes }, { "x-content-type-options": "nosniff" });
+    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")], scopes_supported: wrong === "cadence-dormant-scope" ? ["antiphon:send", ...scopes] : wrong === "cadence-no-respond" ? scopes.filter((x) => x !== "fugue:respond") : wrong === "cadence-curate" ? [...scopes, "repertoire:curate"] : wrong === "cadence-own-missing" ? scopes.filter((x) => x !== "cadence:read") : wrong === "cadence-own-private" ? [...scopes, "cadence:read_private"] : scopes }, { "x-content-type-options": "nosniff" });
     if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token"), scopes_supported: wrong === "fermata-dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : wrong === "fermata-no-tonic" ? ["offline_access"] : [...scopes, "offline_access"] });
     if (p === "/mcp") return wrong === "no-challenge" ? json(200, { jsonrpc: "2.0", id: 1, result: {} }) : json(401, { error: "no_token" }, { "www-authenticate": `Bearer resource_metadata="${U(METADATA_PATH)}"` });
     if (p.startsWith("/mcp")) return wrong === "mcpx-served" ? json(200, {}) : json(404, { error: "not_found" });
@@ -44,6 +45,8 @@ function production(wrong = null, { fugue = false, repertoire = false } = {}) {
       return new Response(body, { status: 200, headers: { "content-type": wrong === "robots-html" ? "text/html" : "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } });
     }
     if (p === "/connect" && wrong === "connect-served") return text(200);
+    // The Pages (OVT-0011): Overture answers its own 404 for the bare path.
+    if (p.startsWith("/pages")) return new Response("Not found.\n", { status: 404, headers: { "content-type": "text/plain", "x-content-type-options": "nosniff" } });
     // The chat (OVT-0007 PR 4): the configured page with production's widget; no session, no turn; the dummy token refused.
     const nosniff = { "x-content-type-options": "nosniff" };
     if (p === "/chat") {
@@ -88,6 +91,8 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["issuer", "production.metadata", /issuer is not this host's \/oauth/],
     ["http-url", "production.metadata", /not https/],
     ["cadence-dormant-scope", "production.metadata", /Cadence's scopes_supported is not exactly/],
+    ["cadence-own-missing", "production.metadata", /Cadence's scopes_supported is not exactly/],
+    ["cadence-own-private", "production.metadata", /Cadence's scopes_supported is not exactly/],
     ["fermata-dormant-scope", "production.metadata", /Fermata's scopes_supported is not exactly/],
     ["fermata-no-tonic", "production.metadata", /Fermata's scopes_supported is not exactly/],
     ["no-challenge", "production.mcp-challenge", /answered 200, no Bearer challenge/],

@@ -55,11 +55,32 @@ pub const MAX_USED_THEMES: usize = 512;
 /// The most close Themes, and the most other Proposals, named beside one new
 /// Theme (D-401).
 pub const MAX_CLOSE_THEMES: usize = 3;
+/// The most Source labels in use one call takes (D-450), as
+/// [`MAX_USED_THEMES`]. Past it a rarely used label reads as new.
+pub const MAX_USED_LABELS: usize = 512;
+/// The most close labels, and the most other Proposals, named beside a new
+/// Source label (D-450).
+pub const MAX_CLOSE_LABELS: usize = 3;
+/// The most Evidence sites in use one call takes (D-451), as
+/// [`MAX_USED_THEMES`]. Past it a rarely used site reads as new.
+pub const MAX_USED_SITES: usize = 512;
+/// The longest name of a new Evidence site: what fits with our words in its
+/// box's title ([`MAX_FORM_TITLE_CHARS`], D-451).
+pub const MAX_NEW_SITE_CHARS: usize = 48;
+/// The most close sites named beside a new Evidence site (D-451).
+pub const MAX_CLOSE_SITES: usize = 3;
+/// The longest title of a form's field, Counterpoint's own cap (CTR-0010).
+pub const MAX_FORM_TITLE_CHARS: usize = 80;
+/// The longest description of a form's field, Counterpoint's own cap.
+pub const MAX_FORM_DESCRIPTION_CHARS: usize = 300;
 /// Source labels in config.
 pub const MAX_SOURCE_LABELS: usize = 32;
 /// One Source label.
 pub const MAX_SOURCE_LABEL_CHARS: usize = 60;
-/// Hosts on the Evidence allowlist (config).
+/// The longest new Source label: what fits with our words in its box's title
+/// ([`MAX_FORM_TITLE_CHARS`]).
+pub const MAX_NEW_LABEL_CHARS: usize = 36;
+/// Starting Evidence sites in config.
 pub const MAX_EVIDENCE_HOSTS: usize = 64;
 /// One host name, in bytes (DNS).
 pub const MAX_HOST_BYTES: usize = 253;
@@ -74,16 +95,11 @@ pub const MAX_SEARCH_CHARS: usize = MAX_TITLE_CHARS;
 /// The most words a search for close matches uses (FU-894): the first ones
 /// that tell Lessons apart. Later ones are left out, not refused.
 pub const MAX_CLOSE_WORDS: usize = 8;
-/// The longest Shelf expiry, in days.
-pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
-/// The highest `max_open_proposals` a config may set (D-345: the number
-/// itself is the Owner's, in config).
-pub const MAX_OPEN_PROPOSALS: i64 = 10_000;
-/// The highest `max_import_batch` a config may set.
-pub const MAX_IMPORT_BATCH: i64 = 50;
-/// The longest an Approval request (one form's requestState) may stay
-/// open, in minutes (REP-0005 PR 3; MCP's "short expiry").
-pub const MAX_APPROVAL_EXPIRY_MINUTES: i64 = 60;
+/// Days a Sketch may stay unread before it expires (D-348, D-451).
+pub const SKETCH_EXPIRY_DAYS: i64 = 180;
+/// The most Proposals a caller may import at once. The Worker's own number is
+/// lower (D-451); this one sizes the lists the binding takes.
+pub const MAX_IMPORT_BATCH: usize = 50;
 /// The most Proposals one Approval form holds: one, so the few lines a
 /// client may show are about it alone (FU-895; D-345 allows up to ten).
 pub const MAX_FORM_PROPOSALS: usize = 1;

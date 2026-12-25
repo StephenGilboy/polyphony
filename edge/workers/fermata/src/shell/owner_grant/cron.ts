@@ -15,6 +15,8 @@ import type { Fermata } from "../startup.ts";
 import { type D1Database, appendAudit, claimDueOwnerDigests, endStalePendingOwnerGrants, unclaimOwnerDigest } from "../storage/index.ts";
 import { mailOwner } from "./alert.ts";
 import { alertLockdown } from "../lockdown/alert.ts";
+import { refill } from "../safety_log/index.ts";
+import { alertVolume } from "./volume.ts";
 
 async function sendDigests(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, db: D1Database, now: number): Promise<void> {
   const since = alertWindowStart(now);
@@ -47,10 +49,14 @@ async function endStale(f: Pick<Fermata, "log">, db: D1Database, now: number): P
   }
 }
 
-/** One hourly run: due digests, then stale pendings. Each part's failure is logged and doesn't stop the other. */
+/** One hourly run: due digests, stale pendings, Lockdown alerts, the safety log, then a look at how much Sign-in mail went out. Each part's failure is logged and doesn't stop the others. */
 export async function ownerCron(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, db: D1Database, now: number): Promise<void> {
   await sendDigests(env, f, db, now).catch(() => logFermata(f.log, "owner_alert_failed"));
   await endStale(f, db, now).catch(() => logFermata(f.log, "owner_grant_end_failed"));
   // Any Lockdown row whose alert hasn't gone out: a terminal switch, or a web one whose mail failed (FER-0009).
   await alertLockdown(env, f, db, now).catch(() => logFermata(f.log, "lockdown_alert_failed"));
+  // Whatever the safety log lacks: a terminal switch, or a web one whose entry failed (OPS-0005).
+  await refill(env, f.log, db, now);
+  // A jump in Sign-in mail over the last hour (threat model B18).
+  await alertVolume(env, f, db, now).catch(() => logFermata(f.log, "sign_in_volume_failed"));
 }

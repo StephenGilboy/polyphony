@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfirmedWire",
+  "description": "What the Owner confirmed in the form: the hash of the text they saw, and\ntheir own answers to its extra boxes, `false` for one it didn't have.",
+  "type": "object",
+  "properties": {
+    "hash": {
+      "description": "The hash `approval` answered.",
+      "type": "string"
+    },
+    "security": {
+      "description": "Whether the security box was ticked.",
+      "type": "boolean"
+    },
+    "sites": {
+      "description": "The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ConfirmedSiteWire"
+      }
+    },
+    "source": {
+      "description": "Whether the Source label's box was ticked.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "hash",
+    "security",
+    "source",
+    "sites"
+  ],
+  "$defs": {
+    "ConfirmedSiteWire": {
+      "description": "One site whose own box the Owner ticked.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What its box said of it, as the form's item gave it.",
+          "$ref": "#/$defs/SiteKind"
+        },
+        "site": {
+          "description": "Its name, as the form's item gave it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "site",
+        "kind"
+      ]
+    },
+    "SiteKind": {
+      "description": "Why a site needs the Owner's own box, which is also what a tick in that\nbox says yes to.",
+      "oneOf": [
+        {
+          "description": "It is not known.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It is known, but nothing public shows it.",
+          "type": "string",
+          "const": "not_public"
+        }
+      ]
+    }
+  }
+}

@@ -22,7 +22,7 @@ import {
   registryApply,
 } from "@polyphony/counterpoint";
 import { DurableObject } from "cloudflare:workers";
-import { policyUnusableLine, skippedBindingLine } from "../../domain/registry/log.ts";
+import { policyUnusableLine, skippedBindingLine, transitionLine } from "../../domain/registry/log.ts";
 import { POLICY_SETTING, readPolicy } from "../../domain/registry/policy.ts";
 import { cadenceLog, logCadence } from "../log.ts";
 
@@ -104,7 +104,14 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
     return { ok: true, transitions };
   }
 
-  /** The Owner's Disable or Enable (D-61; reached by no code yet, FU-572), for a Motif that is bound or already in the registry. */
+  /**
+   * The Owner's Disable or Enable (D-61, D-433; reached through OwnerSwitch
+   * only), for a Motif that is bound or already in the registry. The change
+   * is logged here, where it is made, so an answer lost on its way back
+   * can't lose the line. The line comes after the write, but before
+   * Cloudflare confirms it: rarely it can name a change that was then
+   * lost. The status, not the log, says what the registry holds.
+   */
   ownerAction(motif: unknown, action: unknown, via: unknown): OwnerResult {
     if (typeof motif !== "string" || typeof action !== "string" || typeof via !== "string" || !ACTIONS.has(action) || !VIAS.has(via)) return REFUSED;
     const policy = this.#policy();
@@ -115,7 +122,12 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
     const applied = registryApply(before, motif, event, nowSecs(), policy);
     if (!applied.ok) return applied.error.type === "InvalidHealthPolicy" ? this.#policyRefused() : REFUSED;
     if (applied.value.registry.version !== before.version) this.#write(applied.value.registry);
-    return { ok: true, transition: applied.value.transition };
+    const { transition } = applied.value;
+    if (transition !== null) {
+      const l = transitionLine(motif, transition);
+      cadenceLog(this.env, [motif]).event(l.outcome, { motif: l.motif, reason: l.reason });
+    }
+    return { ok: true, transition };
   }
 
   #read(): Registry {

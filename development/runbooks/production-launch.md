@@ -10,7 +10,7 @@ Each line is the Owner's, unless it says an agent does it.
 
 1. **FER-0006's blocking findings are closed** (the security review's report), or accepted in a decision.
 2. **The legal pages are read on staging** (`/privacy`, `/terms`, OVT-0009's Q1 to Q6). Production serves the same text.
-3. **Production's deploy config is set** (`deploy.md`): `POLYPHONY_MCP_SERVER_NAME` (`stephen-gilboy`; staging keeps `polyphony-staging`), `POLYPHONY_FERMATA_LIFETIMES`, `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, `POLYPHONY_FERMATA_OAUTH_LIMIT`, `POLYPHONY_CADENCE_GRANT_LIMIT`, `POLYPHONY_CADENCE_HEALTH_POLICY` (CAD-0006, D-391), `POLYPHONY_TONIC_FRAME` and `POLYPHONY_OVERTURE_SITE` (FU-480), in the bootstrap config's `variables.production`, written by a bootstrap run. Values are never in the repo. A run without one refuses at its start, naming it.
+3. **Production's deploy config is set** (`deploy.md`): `POLYPHONY_MCP_SERVER_NAME` (`stephen-gilboy`; staging keeps `polyphony-staging`), `POLYPHONY_TONIC_FRAME` and `POLYPHONY_OVERTURE_SITE` (FU-480), in the bootstrap config's `variables.production`, written by a bootstrap run; and the private settings (D-428), stored from your own file by `development/scripts/deploy/private-config.sh` (`deploy.md`, "The private settings"). Values are never in the repo. A run without one refuses at its start, naming it.
 4. **The bootstrap has run** after the config change, and production's Owner TOTP secret is enrolled in your authenticator (it was shown once).
 5. **Production's sign-in mail is onboarded**: `bootstrap.sh --config <file> --onboard-production-mail` (`bootstrap.md`), and it said your MX, SPF and DMARC are unchanged.
 6. **Read the run's plan** in the `production-plan` job's summary: the changes are what you expect (on the first launch run, at most the host record, the Turnstile widget and anything an earlier infra run didn't apply).
@@ -45,5 +45,5 @@ Record each step's result in the PR notes' "Production launch" section.
 ## Rollback
 
 1. **Lockdown first** if anything is exposed: every Grant stops working and new ones are refused until it is cleared. Use the terminal command, which needs no authenticator or backup code (`lockdown.md`, "From the terminal").
-2. Then put the last good commit through the pipeline (revert on `main`; the next push run re-deploys it after its own approval).
+2. Then put the last good commit through the pipeline (revert on `main`; the next push run re-deploys it after its own approval). If that takes back a part of CTR-0011, go one step at a time: `deploy.md`, "Claims for one call", "Going back".
 3. If production must serve nothing: put `cadence`, `fermata` and `motif-tonic` back on `development/scripts/deploy/staging-only.json` and `overture` on `held.json`. A production run doesn't delete a deployed Worker, so also take their routes off in the same PR or delete the Workers by name through the guard, recorded in the PR.

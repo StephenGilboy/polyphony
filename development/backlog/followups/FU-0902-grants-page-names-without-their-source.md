@@ -1,6 +1,6 @@
 ---
 id: FU-902
-picked_up_by: "The next change to Fermata's Grants page"
+picked_up_by: "The next change to Fermata's Grants page after FER-0017"
 status: "open"
 ---
 

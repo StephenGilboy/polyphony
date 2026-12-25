@@ -166,10 +166,10 @@ test("given the schema can't be read, the check fails saying so", async () => {
 test("given the workflow and repo settings, POLYPHONY_FUGUE_CONFIG reaches the staging, production-plan and production jobs only, and self-hosting documents it", () => {
   const wf = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const jobs = wf.split(/\n  (?=[a-z-]+:\n)/).map((block) => [block.match(/^([a-z-]+):/)?.[1], block]);
-  const passing = jobs.filter(([, b]) => /POLYPHONY_FUGUE_CONFIG: \$\{\{ vars\.POLYPHONY_FUGUE_CONFIG \}\}/.test(b)).map(([name]) => name).sort();
+  const passing = jobs.filter(([, b]) => /POLYPHONY_FUGUE_CONFIG: \$\{\{ secrets\.POLYPHONY_FUGUE_CONFIG \}\}/.test(b)).map(([name]) => name).sort();
   assert.deepEqual(passing, ["production", "production-plan", "staging"]);
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
-  for (const env of ["staging", "production", "production-plan"]) assert.ok(settings.environments[env].variables.includes("POLYPHONY_FUGUE_CONFIG"), env);
-  for (const env of ["staging-live", "drift"]) assert.ok(!(settings.environments[env]?.variables ?? []).includes("POLYPHONY_FUGUE_CONFIG"), env);
-  assert.match(readFileSync(join(REPO, "development/self-hosting.md"), "utf8"), /^\| `POLYPHONY_FUGUE_CONFIG` \|.*\| variable in `staging`, `production` \|$/m);
+  for (const env of ["staging", "production", "production-plan"]) assert.ok(settings.environments[env].secrets.includes("POLYPHONY_FUGUE_CONFIG") && !settings.environments[env].variables.includes("POLYPHONY_FUGUE_CONFIG"), env);
+  for (const env of ["staging-live", "drift"]) for (const k of ["variables", "secrets"]) assert.ok(!(settings.environments[env]?.[k] ?? []).includes("POLYPHONY_FUGUE_CONFIG"), env);
+  assert.match(readFileSync(join(REPO, "development/self-hosting.md"), "utf8"), /^\| `POLYPHONY_FUGUE_CONFIG` \|.*\| secret in `staging`, `production-plan`, `production` \|$/m);
 });

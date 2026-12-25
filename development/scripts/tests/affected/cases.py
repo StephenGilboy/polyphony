@@ -925,9 +925,12 @@ def security_given_this_repository_when_a_folder_or_copy_its_suites_read_changes
 MEMBER_MESSAGES = {
     ("edge/packages/a11y-testkit/src/browser/preflight.ts", "run development/scripts/check.sh --only tools"),
     ("edge/packages/a11y-testkit/src/snapshot.ts", "SNAPSHOT_HELP = `development/backlog/stories/"),
+    ("edge/workers/fermata/src/domain/sign_in/volume.ts", 'follow "Sign-in emails" in development/runbooks/alerts.md'),
+    ("edge/workers/fermata/test/oauth/sign_in_volume_mail.test.ts", 'follow "Sign-in emails" in development/runbooks/alerts.md'),
 }
 # The same for lines a suite reaches that name an area.
 SUITE_MESSAGES = {
+    ("development/scripts/backup/copies.mjs", 'WAY_OUT = "See development/runbooks/restore.md'),
     ("development/scripts/backup/lib/recovery-keys.mjs", 'WAY_OUT = "see development/runbooks/bootstrap.md'),
     ("development/scripts/lib/workflow-policy.mjs", "wrangler is named in a workflow; it runs only through the guard"),
     ("development/scripts/lib/workflow-policy.mjs", "run: may only call development/scripts/deploy/*.sh"),
@@ -1023,6 +1026,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/edge/bundle.mjs", "readdirSync(out)"): "a build it just made",
     ("development/scripts/edge/console-check.mjs", "readdirSync(dir)"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/edge/console-check.mjs", "readdirSync(top)"): "the edge-lint step, which always checks the whole of edge/",
+    ("development/scripts/edge/test-limit-check.mjs", "readdirSync(dir, { withFileTypes: true })"): "the edge-lint step, which always checks the whole of edge/",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(dir, { withFileTypes: true })"): "counts the Rust tests for the home page; any number will do",
     ("development/scripts/environments/lib/overture.mjs", "readdirSync(join(root, \"requirements/decisions\"))"): "counts the decisions for the home page; any number will do",
     ("development/scripts/environments/lib/parity.mjs", "readdirSync(dirs[m[1]])"): "whether a decision or follow-up exists; review-and-merge.sh refuses a change that loses one",
@@ -1045,6 +1049,7 @@ LISTINGS: dict[tuple[str, str], str | tuple[int, str]] = {
     ("development/scripts/tests/backlog-lint/proof_cases.py", "copytree(HERE / \"fixtures/base\""): "the suite's own fixtures; a change there runs everything",
     ("development/scripts/tests/deploy/unit/fermata.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/deploy/unit/fugue.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
+    ("development/scripts/tests/deploy/unit/private-config.test.mjs", "readdirSync(s.dir)"): (2, "the test's own scratch folder, not the repository"),
     ("development/scripts/tests/deploy/unit/repertoire-storage.test.mjs", 'readdirSync(join(REPO, "edge/workers"))'): "the Workers; adding or removing one runs everything",
     ("development/scripts/tests/environments/unit/assets.test.mjs", "cpSync(GOOD, t"): "the suite's own fixtures",
     ("development/scripts/tests/gate/gate.test.sh", "glob.glob(os.path.join(root, pat))"): "the crates' folders; adding or removing one changes Cargo.lock, which runs everything",

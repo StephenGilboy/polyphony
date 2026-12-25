@@ -16,9 +16,11 @@ mod table;
 pub use email::{MAX_EMAIL_BYTES, NormalisedEmail, normalise_email};
 pub use request::{MAX_SCOPE_REQUEST_BYTES, OAUTH_LEVEL_TOKENS, ScopeRequest, split_scope_request};
 pub use table::SCOPE_POLICY;
+use table::{OWNER_AGENT_SCOPES, PUBLISHING_SCOPES};
 
 use std::fmt;
 
+use crate::calls::CADENCE;
 use crate::error::CounterpointError;
 use crate::ids::{MotifId, Subject, SubjectId};
 use crate::scope::{Scope, ScopeSet};
@@ -93,6 +95,22 @@ impl ScopeSet {
     /// Scope (D-91).
     pub fn chat_model() -> ScopeSet {
         policy_scopes(|reach, effect| reach == Reach::Public && effect == Effect::Read)
+    }
+
+    /// The Scopes the Owner's agents hold: exactly `repertoire:read`,
+    /// `repertoire:shelf` and `repertoire:propose` (D-345, D-449). Never
+    /// `repertoire:curate`, so they can propose and not publish.
+    pub fn owner_agents() -> ScopeSet {
+        OWNER_AGENT_SCOPES
+            .iter()
+            .filter_map(|name| Scope::try_from(*name).ok())
+            .collect()
+    }
+
+    /// Whether this set holds a Scope that can publish in the Owner's name.
+    pub fn can_publish(&self) -> bool {
+        self.iter()
+            .any(|scope| PUBLISHING_SCOPES.contains(&scope.as_str()))
     }
 
     /// Whether every Scope of this set is in `of` (exact membership).
@@ -184,31 +202,55 @@ pub fn check_held_scopes(
     }
 }
 
+/// Whether `scopes` is exactly the agents' set ([`ScopeSet::owner_agents`]):
+/// one Scope more or one fewer is not.
+///
+/// ```
+/// use counterpoint::{ScopeSet, is_owner_agents};
+///
+/// assert!(is_owner_agents(&ScopeSet::owner_agents()));
+/// assert!(!is_owner_agents(&ScopeSet::public()));
+/// ```
+pub fn is_owner_agents(scopes: &ScopeSet) -> bool {
+    *scopes == ScopeSet::owner_agents()
+}
+
 /// The Scopes of `scopes` whose Motif is live in this environment (D-379,
 /// FU-746): what Fermata offers and grants, and what Cadence offers. A Scope
 /// of a Motif that isn't live reaches nothing today, and a Grant holding one
 /// would gain its power, with no new consent, the day that Motif goes live.
+/// `cadence`, Cadence's own reserved id, always counts as live (D-433).
 ///
 /// ```
 /// use counterpoint::{MotifId, ScopeSet, live_scopes};
 ///
 /// let tonic = [MotifId::try_from("tonic").unwrap()];
 /// let live = live_scopes(&ScopeSet::public(), &tonic);
-/// assert_eq!(live, ScopeSet::parse_oauth_string("tonic:read").unwrap());
+/// assert_eq!(
+///     live,
+///     ScopeSet::parse_oauth_string("cadence:read tonic:read").unwrap()
+/// );
 /// ```
 pub fn live_scopes(scopes: &ScopeSet, live: &[MotifId]) -> ScopeSet {
     scopes
         .iter()
-        .filter(|scope| live.contains(scope.motif()))
+        .filter(|scope| is_live(scope, live))
         .cloned()
         .collect()
+}
+
+/// Whether `scope` can reach something here: its Motif is in `live`, or it
+/// is one of Cadence's own, since whoever asks is talking to Cadence
+/// (D-433). `site`, the other reserved id, has no Scopes and no exception.
+fn is_live(scope: &Scope, live: &[MotifId]) -> bool {
+    scope.motif().as_str() == CADENCE || live.contains(scope.motif())
 }
 
 /// Refuses held Scopes of a Motif that isn't live (D-379), naming the first
 /// (`ScopesNotGrantable`): a Grant made before its Motif went live, or while
 /// every Public Scope was granted, is never accepted with it.
 pub fn check_live_scopes(held: &ScopeSet, live: &[MotifId]) -> Result<(), CounterpointError> {
-    match held.iter().find(|scope| !live.contains(scope.motif())) {
+    match held.iter().find(|scope| !is_live(scope, live)) {
         Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
         None => Ok(()),
     }

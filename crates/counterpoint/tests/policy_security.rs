@@ -6,10 +6,10 @@
 //! and TypeScript entry points repeat the edge-facing ones.
 
 use counterpoint::{
-    CallContext, ClaimsFields, CounterpointError, Effect, GrantId, Issuer, MAX_SCOPE_REQUEST_BYTES,
-    OAUTH_LEVEL_TOKENS, OwnerSubject, Reach, RequestId, SCOPE_POLICY, Scope, ScopeClaims, ScopeSet,
-    Subject, SubjectId, grant_scopes, grantable_scopes, is_owner, normalise_email,
-    split_scope_request,
+    CallContext, CallDigest, ClaimsFields, CounterpointError, Effect, GrantId, Issuer,
+    MAX_SCOPE_REQUEST_BYTES, NamedCall, OAUTH_LEVEL_TOKENS, OwnerSubject, Reach, RequestId,
+    SCOPE_POLICY, Scope, ScopeClaims, ScopeSet, Subject, SubjectId, ToolName, grant_scopes,
+    grantable_scopes, is_owner, normalise_email, split_scope_request,
 };
 
 #[cfg(test)]
@@ -265,6 +265,8 @@ mod security {
             ("arpeggio:read", Reach::Public, Effect::Read),
             ("arpeggio:read_private", Reach::Private, Effect::Read),
             ("arpeggio:write", Reach::Private, Effect::Write),
+            ("cadence:read", Reach::Public, Effect::Read),
+            ("cadence:read_private", Reach::Private, Effect::Read),
             ("echo:read", Reach::Public, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:read_private", Reach::Private, Effect::Read),
@@ -384,7 +386,8 @@ mod security {
         // In claims JSON too: only exactly "chat" is the chat Subject.
         let claims_with = |sub: &str| {
             serde_json::json!({
-                "audience": "fugue", "expires_at": 1_765_000_030_u64, "grant": "grant-1",
+                "audience": "fugue", "call": {"sha256": "0".repeat(64), "tool": "fugue.latest"},
+                "expires_at": 1_765_000_030_u64, "grant": "grant-1",
                 "issued_at": 1_765_000_000_u64, "issuer": "https://example.test/mcp",
                 "request": "req-1", "scopes": ["fugue:read"], "subject": sub,
             })
@@ -528,7 +531,10 @@ mod security {
         let fields = |audience: &str, held: &[&str]| ClaimsFields {
             issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
             audience: counterpoint::MotifId::try_from(audience).unwrap(),
-            call: None,
+            call: NamedCall {
+                sha256: CallDigest::try_from("0".repeat(64)).unwrap(),
+                tool: ToolName::try_from(format!("{audience}.x")).unwrap(),
+            },
             subject: Subject::chat(),
             grant: GrantId::try_from("grant-1").unwrap(),
             scopes: scopes(held),
@@ -538,7 +544,9 @@ mod security {
         };
         let json = |audience: &str, held: &[&str]| {
             serde_json::json!({
-                "audience": audience, "expires_at": 1_765_000_030_u64, "grant": "grant-1",
+                "audience": audience,
+                "call": {"sha256": "0".repeat(64), "tool": format!("{audience}.x")},
+                "expires_at": 1_765_000_030_u64, "grant": "grant-1",
                 "issued_at": 1_765_000_000_u64, "issuer": "https://example.test/mcp",
                 "request": "req-1", "scopes": held, "subject": "chat",
             })

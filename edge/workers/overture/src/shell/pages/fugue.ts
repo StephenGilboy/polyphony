@@ -34,8 +34,8 @@ export interface FuguePage extends Asked {
 
 /** The page as a Response's parts, or null when there is no such Page for the Viewer. */
 export async function serveFuguePage(publicChat: unknown, page: FuguePage, log: PageLog, deps: PageDeps = {}): Promise<ServedPage | null> {
-  const visit = openVisit(publicChat, page, log, deps);
   const place = "slot" in page.name ? "home" : "path";
+  const visit = openVisit(publicChat, place, page, log, deps);
   const frame: PageFrame = { ...page.home, place };
   const outcomeOf = outcomesUnder(page.pages);
   const seconds = () => Math.floor(visit.now() / 1000);

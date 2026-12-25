@@ -33,8 +33,8 @@ function failed(r: Result<unknown> & { ok: false }): ToolOutcome {
 }
 
 /** antiphon.triage_set: the Owner's own Priority, Category or Tags, over Triage's and over an earlier Correction. */
-async function triageSetTool(reference: string, change: string, by: By, { store }: ToolContext): Promise<ToolOutcome> {
-  const row = await store.message(reference);
+async function triageSetTool(reference: string, change: string, by: By, { store, cutoffs }: ToolContext): Promise<ToolOutcome> {
+  const row = await store.message(reference, cutoffs);
   if (row === null) return notFound();
   const before = inEffect(row.stored, row.triage, row.correction);
   if (!before.ok) return failed(before);
@@ -49,13 +49,13 @@ async function triageSetTool(reference: string, change: string, by: By, { store 
   const correction = next.value.stored_correction;
   const after = inEffect(row.stored, row.triage, correction);
   if (!after.ok) return failed(after);
-  await store.setCorrection(reference, row, correction, copiesOf(after.value), correctionChanges(before.value, after.value), by);
+  await store.setCorrection(reference, row, before.value.priority.value === "spam", correction, copiesOf(after.value), correctionChanges(before.value, after.value), by);
   return corrected(reference, after.value);
 }
 
 /** antiphon.state_set: received, read or handled, which the sender sees. Needs none of the Message's records. */
-async function stateSetTool(reference: string, state: State, by: By, { store }: ToolContext): Promise<ToolOutcome> {
-  const row = await store.message(reference);
+async function stateSetTool(reference: string, state: State, by: By, { store, cutoffs }: ToolContext): Promise<ToolOutcome> {
+  const row = await store.message(reference, cutoffs);
   if (row === null) return notFound();
   if (row.state !== state) await store.setState(reference, row.state, state, by);
   return stateSet(reference, state);
@@ -66,8 +66,8 @@ async function stateSetTool(reference: string, state: State, by: By, { store }: 
  * Message. The Mark's own reference comes first, so it can be taken back
  * once the Message is gone or can't be read.
  */
-async function senderSetTool(reference: string, mark: MarkName, by: By, { store }: ToolContext): Promise<ToolOutcome> {
-  const target = await store.markTarget(reference);
+async function senderSetTool(reference: string, mark: MarkName, by: By, { store, cutoffs }: ToolContext): Promise<ToolOutcome> {
+  const target = await store.markTarget(reference, cutoffs);
   let { subject } = target;
   if (subject === null) {
     if (target.stored === null) return notFound();

@@ -21,6 +21,7 @@ import { r2Client } from "./s3.mjs";
 import { CLAIMS_SEED, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { PLAN_MIRRORED_VARS, RETIRED } from "../../deploy/lib/config.mjs";
+import { PRIVATE_CONFIG } from "../../environments/lib/guard.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
 import { hybridKeyProblem } from "../../backup/lib/recovery-keys.mjs";
 import { recoveryFindings, runRecoveryKeys } from "./recovery.mjs";
@@ -587,7 +588,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, ask, 
       await put(env, "TF_VAR_zone_id", inputs.zoneId);
     }
     // The Owner email has one writer: the Subject pepper step, below.
-    for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) if (n !== OWNER_EMAIL) await put(env, n, v);
+    // The private settings have one too: private-config.sh (D-428).
+    for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) if (n !== OWNER_EMAIL && !PRIVATE_CONFIG.includes(githubName(n))) await put(env, n, v);
   }
   // A retired secret goes once its replacement is in that environment
   // (OPS-0004: TF_VAR_access_alert_emails became TF_VAR_alert_emails), so
@@ -604,7 +606,11 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, ask, 
   const vars = inputs.config?.variables ?? {};
   for (const env of [...ENVIRONMENTS, "repo"]) {
     const existing = new Set((await gh.variableNames(env === "repo" ? null : env)).map(githubName));
+    // D-428: a private setting is never written from this config, whatever an older one says.
+    const isPrivate = Object.keys({ ...vars[env], ...inputs.config?.secrets?.[env] }).filter((n) => PRIVATE_CONFIG.includes(githubName(n)));
+    if (isPrivate.length) log(`${env}: skipped ${isPrivate.map(githubName).join(", ")} in your config: development/scripts/deploy/private-config.sh stores the private settings (D-428); remove them from your config`);
     for (const [n, v] of Object.entries(vars[env] ?? {})) {
+      if (PRIVATE_CONFIG.includes(githubName(n))) continue;
       if (githubName(n) === OWNER_SUBJECT || existing.has(githubName(n)) || v === undefined || v === "") continue;
       // D-373: production-plan's copy of production's variables comes only from production (the mirror step, below).
       if (env === "production-plan" && PLAN_MIRRORED_VARS.includes(githubName(n))) continue;
@@ -925,7 +931,7 @@ export function stagingStateRun(rotate, abort) {
 }
 
 /** Asks for a value without echoing it (a resume's stored values, a saved recovery key). */
-async function askHidden(prompt) {
+export async function askHidden(prompt) {
   const r = spawnSync("bash", ["-c", 'read -r -s -p "$1: " v </dev/tty; echo >/dev/tty; printf "%s" "$v"', "ask", prompt], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
   if (r.status !== 0) throw new Error("couldn't read from the terminal");
   return r.stdout;
@@ -947,7 +953,7 @@ function dryRun() {
     `delete production's retired ${RETIRED_BACKUP_CODES} if it is still there (Fermata makes backup codes, D-355)`,
     "generate staging's and production's Owner TOTP secret once each (random; never derived); show each once; --rotate owner-totp-staging or owner-totp replaces one (D-374)",
     `make production's ${CLAIMS_SEED} once (32 random bytes; production only; never shown); --rotate claims replaces it, and the next approved production run writes the new claims pair (D-388)`,
-    "make staging's and production's recovery keys once each, or replace a pair of the older kind (D-397, D-437): yours is shown once and must be pasted back before anything is stored; GitHub's and the backup signing root go to that environment's secrets, never shown, and their public halves to variables (drift gets a copy)",
+    "make staging's and production's recovery keys once each (D-397): yours is shown once and must be pasted back before anything is stored; GitHub's and the backup signing root go to that environment's secrets, never shown, and their public halves to variables (drift gets a copy)",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
     `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,

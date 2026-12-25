@@ -874,7 +874,8 @@ fix_changes() {
 
 security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_merged_then_it_is_refused() {
     local path n=0
-    for path in requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
+    for path in AGENTS.md development/review/checklist.md development/scripts/affected.py development/scripts/numbers.sh \
+        development/scripts/lockdown/lockdown.sh requirements/decisions.md .github/workflows/check.yml development/scripts/review-and-merge.sh infra/x.tf \
         edge/workers/demo/wrangler.jsonc edge/packages/testkit/src/environments.ts; do
         n=$((n + 1))
         fix_changes "fix-owner-$n" "$path"
@@ -887,16 +888,16 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
     # review rules, the gate's helpers and settings, manifests and toolchains,
     # the merge tests, docs, another PR's notes, the testkits.
     for path in "$PLAN_REL" "$STORY_REL" development/backlog/readiness.md development/backlog/epics/TST.md \
-        AGENTS.md development/review/checklist.md development/scripts/review-map.py development/scripts/lib/review_map/x.py \
+        development/scripts/review-map.py development/scripts/lib/review_map/x.py \
         development/scripts/lib/lanes.sh development/scripts/lib/gitleaks-rules.py development/scripts/advisories/ignores.toml \
-        development/scripts/owner-name-allowlist.txt development/scripts/affected.py development/scripts/edge/x.sh \
+        development/scripts/owner-name-allowlist.txt development/scripts/edge/x.sh \
         development/scripts/local-gate.sh development/scripts/runbook-check.py development/scripts/backlog-lint.py \
-        development/scripts/numbers.sh development/scripts/lockdown/lockdown.sh \
         development/scripts/tests/merge/merge.test.sh development/scripts/tests/merge-lane/merge-lane.test.sh \
         Cargo.toml Cargo.lock clippy.toml rustfmt.toml rust-toolchain.toml .node-version crates/demo/Cargo.toml crates/demo/build.rs \
         edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
         edge/workers/demo/package.json edge/workers/demo/tsconfig.json edge/workers/demo/vitest.config.ts \
         edge/workers/demo/playwright.config.ts edge/packages/a11y-testkit/src/judge.ts edge/packages/testkit/test/x.test.ts \
+        edge/workers/demo/src/shell/backup.ts edge/packages/demo/src/package.json edge/workers/demo/src/node_modules/x/index.js edge/workers/demo/src/node_modules \
         edge/packages/tonic/src/domain/frame.ts edge/workers/cadence/src/domain/limits.ts edge/workers/overture/src/domain/config.ts \
         development/runbooks/x.md README.md development/backlog/pr-notes/FU-900.md development/backlog/followups.md; do
         n=$((n + 1))
@@ -917,7 +918,8 @@ given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_me
         put "$path" "changed"
     done
     commit_all "fix(FU-801): source, tests and assets"
-    put_fix_notes "### Round 2: APPROVE (2026-12-19, head abc1235)"
+    put_fix_notes "### Round 1: APPROVE (2026-12-19, head abc1234)
+### Round 2: APPROVE (2026-12-19, head abc1235)"
     commit_all "docs(FU-801): round 2"
     given "a reviewed fix PR changing only allowed paths, its follow-up and its notes"
     fix_dry
@@ -937,17 +939,19 @@ import { t } from "../../../../edge/packages/testkit/src/t.ts";'
     put edge/workers/demo/src/domain/b.ts 'export const b = 1;'
     put edge/workers/demo/src/data.json '{}'
     put edge/workers/demo/src/commented.ts 'export {};'
+    put edge/workers/demo/src/other.ts 'export {};'
     put edge/packages/testkit/src/t.ts 'export const t = 1;'
     put development/live/x/index.mjs 'const m = await import(process.env.WHERE);
 import _ from "lodash";
 import { gone } from "./gone.mjs";
 import { readFileSync } from "node:fs";'
-    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file"
+    given "a deploy script importing an allowed edge file, which imports another; a JSON file; a commented import; a testkit file; a file nothing imports"
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
-    then_ "both allowed code files are named, and nothing else under edge/"
+    then_ "every allowed code file is named, the commented one too since comments are read like code (FU-817), and nothing else under edge/"
     expect_rc 1
-    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job'
-    expect_not_out 'data.json' 'commented.ts' 'testkit/src/t.ts'
+    expect_out '^edge/workers/demo/src/domain/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/domain/b.ts runs in a job' \
+        '^edge/workers/demo/src/commented.ts runs in a job'
+    expect_not_out 'data.json' 'other.ts' 'testkit/src/t.ts'
     then_ "a non-literal import, a bare import and a missing file are each refused"
     expect_out 'development/live/x/index.mjs: an import whose specifier is not a string literal' \
         "bare import 'lodash'" "import './gone.mjs' resolves to no file"
@@ -1020,6 +1024,95 @@ fugue-core = { path = "../fugue-core" }'
     expect_not_out 'resolves to no file' 'crates/fugue-core/tests/t.rs' 'fugue_wasm.js'
 }
 
+security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_then_the_script_is_followed() {
+    local T="$SCRATCH/reach-started"
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/deploy/x.sh "# see development/scripts/other/comment.mjs
+[[ -n 1 ]] && node development/scripts/other/first.mjs && exec node \"\$REPO/development/scripts/other/x.mjs\" --now"
+    put development/scripts/other/first.mjs 'export {};'
+    put development/scripts/other/x.mjs 'import { a } from "../../../edge/workers/demo/src/a.ts";'
+    put development/scripts/backup/y.mjs 'import { b } from "../../../edge/workers/demo/src/b.ts";'
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put edge/workers/demo/src/b.ts 'export const b = 1;'
+    given "a deploy script that starts a script outside the roots, and a backup script"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "what each imports is named, and a script only a comment names is not looked for"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/b.ts runs in a job that holds secrets'
+    expect_not_out 'comment.mjs'
+
+    put development/scripts/deploy/z.sh "bash -c '
+# \$(node development/scripts/other/quoted.mjs)'"
+    put development/scripts/other/quoted.mjs 'import { c } from "../../../edge/workers/demo/src/c.ts";'
+    put edge/workers/demo/src/c.ts 'export const c = 1;'
+    given "a script named on a line inside a string that starts with #"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is followed, since the walk can't tell that line from a comment"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/c.ts runs in a job that holds secrets'
+
+    rm development/scripts/other/x.mjs
+    given "the script it starts is gone"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    expect_rc 1
+    expect_out 'development/scripts/deploy/x.sh: development/scripts/other/x.mjs is not a file'
+}
+
+security_given_the_backups_daily_check_when_reach_is_taken_then_every_components_declaration_is_followed() {
+    local T="$SCRATCH/reach-declared" check=development/scripts/backup/lib/copies.mjs
+    mkdir -p "$T"
+    cd "$T"
+    put "$check" 'const all = names.map((c) => import(declarationOf(c)));'
+    given "the check, and no Worker with a declaration"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out "$check: an import whose specifier is not a string literal can't be followed"
+
+    put edge/workers/one/src/shell/backup.ts 'import { k } from "../keys.ts";'
+    put edge/workers/one/src/keys.ts 'export const k = 1;'
+    put edge/workers/two/src/shell/backup.ts 'export const backup = 2;'
+    given "two Workers that declare their backups"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are reached, and what they import"
+    expect_rc 0
+    expect_out '^edge/workers/one/src/shell/backup.ts$' '^edge/workers/one/src/keys.ts$' '^edge/workers/two/src/shell/backup.ts$'
+}
+
+security_given_an_import_of_types_only_when_reach_is_taken_then_it_is_followed() {
+    local T="$SCRATCH/reach-types"
+    mkdir -p "$T"
+    cd "$T"
+    put development/live/x/index.mjs 'import type { A } from "../../../edge/workers/demo/src/a.ts";
+export type { B } from "../../../edge/workers/demo/src/b.ts";'
+    put edge/workers/demo/src/a.ts 'export type A = 1;'
+    put edge/workers/demo/src/b.ts 'export type B = 1;'
+    given "a live check that imports only types from two files"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are reached: telling such an import from a real one is not worth a mistake"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$' '^edge/workers/demo/src/b.ts$'
+}
+
+security_given_a_package_from_the_registry_when_reach_is_taken_then_only_the_named_file_may_import_it() {
+    local T="$SCRATCH/reach-package"
+    mkdir -p "$T"
+    cd "$T"
+    put development/live/x/index.mjs 'import { s } from "../../../edge/packages/backup/src/shell/seal.ts";
+const words = ["from", "has"];'
+    put edge/packages/backup/src/shell/seal.ts 'import { Encrypter } from "age-encryption";'
+    given "the backups' sealing importing the package it is allowed, and a list of words with \"from\" in it"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    expect_rc 0
+    put development/live/x/index.mjs 'import { Encrypter } from "age-encryption";'
+    given "another file importing that package"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out "development/live/x/index.mjs: bare import 'age-encryption'"
+}
+
 security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused() {
     new_world fix-reach
     put_followup open
@@ -1053,6 +1146,123 @@ security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reac
     fix_dry
     then_ "no fix PR merges until it can"
     expect_refused "can't be followed, so no fix PR merges until it can" "bare import 'lodash'"
+}
+
+# moved_by_main <world> <old path> <new path> [deploy script]: a fix PR edits
+# <old path>, and before it merges main moves that file to <new path>, with
+# that deploy script when one is given.
+moved_by_main() {
+    new_world "$1"
+    put_followup open
+    put "$2" "$(printf 'export const line%s = 1;\n' 1 2 3 4 5 6 7 8)"
+    commit_all "feat: the file"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$2" "$(printf 'export const line%s = 1;\n' 1 2 3 4 5 6 7; echo 'export const line8 = 2;')"
+    commit_all "fix(FU-801): change the file"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    mkdir -p "$(dirname "$3")"
+    g rm -q --cached "$2"
+    mv "$2" "$3"
+    [[ -z "${4:-}" ]] || put development/scripts/deploy/lib/cli.mjs "$4"
+    commit_all "refactor: move the file"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+}
+
+security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too() {
+    moved_by_main moved-reach edge/workers/demo/src/domain/a.ts edge/workers/demo/src/deploy/helper.ts \
+        'import { line1 } from "../../../../edge/workers/demo/src/deploy/helper.ts";'
+    given "a reviewed fix PR that edits a file which main has since moved to a path the deploy job imports"
+    fix_dry
+    then_ "the edit would land at the new path, so it is refused"
+    expect_refused 'may not change what the jobs that hold secrets run' 'edge/workers/demo/src/deploy/helper.ts'
+
+    moved_by_main moved-owner edge/workers/demo/src/domain/a.ts development/scripts/deploy/lib/a.ts
+    given "the same, moved to an owner path"
+    fix_dry
+    then_ "it needs the Owner"
+    expect_refused 'changes an owner path' 'development/scripts/deploy/lib/a.ts'
+
+    moved_by_main moved-open edge/workers/demo/src/domain/a.ts edge/workers/demo/src/domain/b.ts
+    given "the same, moved to a path a fix PR may change"
+    fix_dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+security_given_main_starts_to_build_a_crate_a_fix_pr_adds_a_file_to_when_it_is_merged_then_it_is_refused() {
+    new_world merged-reach
+    put_followup open
+    put crates/demo/Cargo.toml '[package]'
+    put crates/demo/src/lib.rs 'pub fn f() {}'
+    commit_all "feat: a crate no deploy job builds"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put crates/demo/src/extra.rs 'pub fn g() {}'
+    commit_all "fix(FU-801): a new file in the crate"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    put development/scripts/infra/x.sh 'cargo run --package demo'
+    commit_all "feat: the deploy builds the crate"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+    given "a new file in a crate that main has since started to build in the deploy job, so neither side has both"
+    fix_dry
+    then_ "the tree after the merge has both, and it is refused"
+    expect_refused 'may not change what the jobs that hold secrets run' 'crates/demo/src/extra.rs'
+}
+
+given_a_branch_that_conflicts_with_main_when_it_is_judged_then_it_is_refused() {
+    new_world conflict
+    put_followup open
+    put "$FIX_CODE" "a"
+    commit_all "chore: the follow-up"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    local branch
+    branch="$(g branch --show-current)"
+    g checkout -q main
+    put "$FIX_CODE" "c"
+    commit_all "feat: another change to the same line"
+    g push -q origin main 2>/dev/null
+    g checkout -q "$branch"
+    given "a reviewed fix PR and main that changed the same line"
+    fix_dry
+    then_ "nothing can say what the merge changes, so it is refused"
+    expect_refused 'does not merge into main without a conflict'
+}
+
+security_given_a_fix_pr_that_adds_git_attributes_when_it_is_merged_then_it_is_refused() {
+    new_world fix-attributes
+    put_followup open
+    commit_all "chore: the follow-up"
+    g push -q origin main 2>/dev/null
+    start_branch
+    put "$FIX_CODE" "b"
+    put edge/workers/demo/src/domain/.gitattributes "*.ts ident"
+    commit_all "fix(FU-801): the fix"
+    put_followup "done: this PR"
+    put_fix_notes
+    commit_all "docs(FU-801): notes"
+    given "a reviewed fix PR that also says how git checks out a source folder"
+    fix_dry
+    then_ "it is refused, naming the file"
+    expect_refused 'a fix PR may change only source' 'edge/workers/demo/src/domain/.gitattributes'
 }
 
 security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused() {
@@ -1231,6 +1441,781 @@ given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then
     expect_refused 'no story file for FU-0801'
 }
 
+# ------------------------------ a merge of main keeps main's changes (FU-946)
+
+# main_moves_on <world>: a reviewed branch, and main since changed src/a.txt.
+main_moves_on() {
+    new_world "$1"
+    put src/a.txt "$(seq 9)"
+    commit_all "nine lines"
+    g push -q origin main 2>/dev/null
+    good_branch
+    [[ -z "${2:-}" ]] || g reset -q --hard HEAD~1
+    [[ -z "${2:-}" ]] || { put src/a.txt "$(seq 9 | sed "$2")"; commit_all "feat(TST-0001): more"; step_notes; }
+    g checkout -q main
+    put src/a.txt "$(seq 9 | sed 's/^9$/nine/')"
+    put other/o.txt "main's"
+    commit_all "main moves on"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+}
+
+security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused() {
+    local side
+    main_moves_on keeps_main
+    g merge -q --no-commit main
+    g checkout HEAD -- src/a.txt
+    commit_all "Merge main"
+    given "a merge of main after the Code review APPROVE that lacks one of main's changes"
+    dry
+    then_ "the file counts as changed after the review"
+    expect_refused 'changes src/a\.txt after the Code review APPROVE'
+
+    for side in ours theirs; do
+        main_moves_on "resolved_$side" 's/^9$/neun/'
+        g merge -q --no-commit main >/dev/null 2>&1 || true
+        g checkout -q "--$side" -- src/a.txt
+        commit_all "Merge main"
+        given "a conflict with main resolved by taking one side whole ($side)"
+        dry
+        then_ "it counts as changed after the review too"
+        expect_refused 'changes src/a\.txt after the Code review APPROVE'
+    done
+}
+
+given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes() {
+    main_moves_on own_merge 's/^1$/one/'
+    g merge -q --no-edit main
+    [[ "$(git show HEAD:src/a.txt | sed -n '1p;9p' | paste -sd' ')" == "one nine" ]] || fail "the merge does not hold both sides"
+    given "a merge of main that git made by itself, combining both sides' edits to one file"
+    dry
+    then_ "it adds nothing of its own, and passes"
+    expect_rc 0
+}
+
+# conflict_without_marks <kind> <directory>: main and the branch change one
+# thing in <directory> in ways git can't settle, and git leaves no marks in any
+# file: it keeps the branch's side whole. The branch's part is its last commit.
+conflict_without_marks() {
+    local kind="$1" d="$2" i
+    g checkout -q main
+    mkdir -p "$d/dir"
+    seq 30 >"$d/k.txt"
+    printf 'a\0b' >"$d/bin.dat"
+    for i in 1 2 3 4; do seq "$((i * 100))" "$((i * 100 + 20))" >"$d/dir/$i.txt"; done
+    commit_all "chore: files to change"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    case "$kind" in
+        deleted) seq 31 >"$d/k.txt" ;;
+        binary) printf 'a\0branch' >"$d/bin.dat" ;;
+        renamed) g mv "$d/k.txt" "$d/branch.txt" ;;
+        split) echo new >"$d/dir/new.txt" ;;
+    esac
+    commit_all "feat: the branch's side"
+}
+
+# keep_the_branchs_side <kind> <directory>: main's side lands, and the branch
+# merges it, keeping what git left in place.
+keep_the_branchs_side() {
+    local kind="$1" d="$2" left
+    g checkout -q main
+    put other/z.txt "main's"
+    case "$kind" in
+        deleted) g rm -q "$d/k.txt" ;;
+        binary) printf 'a\0main' >"$d/bin.dat" ;;
+        renamed) g mv "$d/k.txt" "$d/main.txt" ;;
+        split)
+            mkdir -p "$d/x" "$d/y"
+            g mv "$d/dir/1.txt" "$d/dir/2.txt" "$d/x"
+            g mv "$d/dir/3.txt" "$d/dir/4.txt" "$d/y"
+            ;;
+    esac
+    commit_all "main: its side"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    ! g merge -q --no-edit main >/dev/null 2>&1 || fail "git settled it by itself ($kind)"
+    commit_all "Merge main"
+    left="$(g merge-tree --write-tree --no-messages HEAD^1 HEAD^2 | head -n1)" || true
+    [[ "$left" == "$(g rev-parse 'HEAD^{tree}')" ]] || fail "the merge isn't what git left in place ($kind)"
+}
+
+security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed() {
+    local kind
+    for kind in deleted binary renamed split; do
+        new_world "marks_$kind"
+        start_branch
+        step_plan
+        step_approve
+        step_tests
+        conflict_without_marks "$kind" src
+        step_notes
+        keep_the_branchs_side "$kind" src
+        given "a conflict git leaves no marks for ($kind), settled after the APPROVE by keeping the branch's side"
+        dry
+        then_ "it counts as changed after the review"
+        expect_refused 'changes src/[a-z./]+ after the Code review APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+
+        fix_world "marks_fix_$kind"
+        g reset -q --hard HEAD~1
+        conflict_without_marks "$kind" edge/workers/demo/src
+        put_fix_notes
+        commit_all "docs(FU-801): notes and code review"
+        keep_the_branchs_side "$kind" edge/workers/demo/src
+        given "the same on a fix PR ($kind)"
+        fix_dry
+        expect_refused 'changes edge/workers/demo/src/[a-z./]+ after the Code review APPROVE'
+        cd "$SCRATCH" && rm -rf "$WD"
+    done
+}
+
+security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing() {
+    main_moves_on union 's/^9$/neun/'
+    g reset -q --hard HEAD~1
+    put .gitattributes "src/a.txt merge=union"
+    commit_all "feat(TST-0001): attributes"
+    step_notes
+    g merge -q --no-edit main
+    given "a branch whose own attributes make git keep both sides of a conflict"
+    dry
+    then_ "the file still counts as changed after the review"
+    expect_refused 'changes src/a\.txt after the Code review APPROVE'
+
+    # main moves a whole folder, and the branch adds a file to it.
+    new_world folder_setting
+    put src/dir/a.txt "$(seq 20)"
+    commit_all "chore: a folder"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/dir/new.txt "new"
+    commit_all "feat(TST-0001): a file"
+    step_notes
+    g checkout -q main
+    g mv src/dir src/moved
+    commit_all "main: moves the folder"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    ! g merge -q --no-edit main >/dev/null 2>&1 || fail "git settled the moved folder by itself"
+    mkdir -p src/dir
+    mv src/moved/new.txt src/dir/new.txt
+    commit_all "Merge main"
+    g config merge.directoryRenames false
+    given "a file put back in a folder main moved, and a local setting that ignores moved folders"
+    dry
+    expect_refused 'changes src/[a-z./]+ after the Code review APPROVE'
+
+    new_world rename_setting
+    put src/k.txt "$(seq 30)"
+    commit_all "chore: k"
+    g push -q origin main 2>/dev/null
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put src/k.txt "$(seq 31)"
+    commit_all "feat(TST-0001): k"
+    step_notes
+    g checkout -q main
+    g mv src/k.txt src/moved.txt
+    commit_all "main: moves k"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main
+    g config merge.renames false
+    given "git's own merge over a moved file, and a local setting that turns renames off"
+    dry
+    then_ "it still adds nothing of its own, and passes"
+    expect_rc 0
+}
+
+security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused() {
+    new_world submodule
+    good_branch
+    put .gitmodules "[submodule \"s\"]
+	path = other/s
+	url = ./s
+	ignore = all"
+    g add .gitmodules
+    g update-index --add --cacheinfo "160000,$(head_sha),other/s"
+    g commit -q -m "feat(TST-0001): a submodule"
+    given "a submodule that the branch's own settings hide from git diff"
+    dry
+    then_ "it is refused by name"
+    expect_refused 'holds a submodule.*other/s'
+}
+
+# ------------------------------------------- prose about a round (FU-760)
+
+given_a_summary_that_says_the_findings_are_answered_when_it_names_verdict_words_then_it_is_not_a_verdict() {
+    local prose="Round 1's five findings are answered: two gaps are left. This is the second CHANGES round, so round 3 is APPROVE or ESCALATE (AGENTS.md)."
+    new_world prose
+    start_branch
+    step_plan
+    put_plan "$GOOD_APPROVE" "" "$prose"
+    commit_all "plan(TST-0001): plan review round 1 - APPROVE"
+    step_tests
+    step_code
+    put_notes
+    # shellcheck disable=SC1112 # the curly apostrophe is the case
+    printf '\n%s\n\nRound 1’s findings are answered. The reviewer can APPROVE or ESCALATE.\n' "$prose" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): pr notes"
+    put_plan "$GOOD_APPROVE"
+    commit_all "plan(TST-0001): reword the summary"
+    given "prose under each APPROVE that says a round's findings are answered and holds verdict words, in the plan only in older commits"
+    dry
+    then_ "the verdict lines still count, in every commit"
+    expect_rc 0
+}
+
+security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read() {
+    local line
+    new_world not_prose
+    good_branch
+    while IFS= read -r line; do
+        printf '\n%s\n' "$line" >>"$NOTES_REL"
+        commit_all "docs(TST-0001): code review"
+        given "a later round written as: $line"
+        dry
+        then_ "it is refused"
+        expect_refused 'Code review'
+        g reset -q --hard HEAD~1
+    done <<'LINES'
+### Round 2: CHANGES (mid tier, 2026-12-08)
+Round 2, CHANGES, mid tier
+Round 2 follow-up: CHANGES
+Round 2: ESCALATE
+### Round 2: APPROVE or CHANGES
+Round 2 follow-up: CHANGES, not APPROVE
+### Round 2's verdict is CHANGES
+### Round 2's CHANGES (mid tier, 2026-12-08)
+### Code review, round 2's verdict is CHANGES
+### Round 2's review, CHANGES (mid tier, 2026-12-08)
+### Round 2's review CHANGES (mid tier, 2026-12-08)
+### Round 2's review (PR 2) CHANGES (mid tier, 2026-12-08)
+Round 2's review found two problems, so CHANGES.
+Round 2's review ends in ESCALATE (mid tier, 2026-12-08)
+Round 2's review found a hole. Verdict: CHANGES
+Round 2's review: again CHANGES
+Round 2's findings are answered, verdict: CHANGES
+Round 2's findings are answered, but CHANGES: one more hole, then APPROVE or ESCALATE.
+Round 2's findings are answered. This is the second CHANGES round.
+### Round 2's findings are answered. This is the second CHANGES round, so the next is APPROVE or ESCALATE.
+LINES
+}
+
+# --------------------------------------- where the paths were read (FU-822)
+
+given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read() {
+    local at
+    new_world frozen_at
+    start_branch
+    step_plan
+    step_approve
+    at="$(head_sha)"
+    step_tests
+    widen_story 'docs/**'
+    put docs/x.md "late"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a story widened after its first code commit"
+    dry
+    then_ "the refusal names the commit before that one"
+    expect_refused "the story's paths count as of ${at:0:7}"
+
+    new_world frozen_at_main
+    plan_on_main "$GOOD_APPROVE"
+    at="$(head_sha)"
+    start_branch
+    widen_story 'docs/**'
+    put docs/x.md "wide"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a chain PR that widens its story"
+    dry
+    then_ "the refusal names main's commit"
+    expect_refused "the story's paths count as of ${at:0:7}, on main"
+}
+
+# --------------------------------------------- hardening the reach (FU-817)
+
+security_given_code_that_comment_marks_seem_to_hide_when_reach_is_checked_then_it_is_followed_or_refused() {
+    local T="$SCRATCH/reach-hidden" text
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put crates/demo/src/lib.rs 'pub fn d() {}'
+    # shellcheck disable=SC2016 # the template literal's ${} is JavaScript
+    for text in 'const open = "/*";
+import { a } from "../../../edge/workers/demo/src/a.ts";
+const close = "*/";' '// every file in deploy/*.mjs
+import { a } from "../../../edge/workers/demo/src/a.ts";
+/* a real comment */' 'const text = `
+// ${await import("../../../edge/workers/demo/src/a.ts")}
+`;' 'const text = `
+//`; import { a } from "../../../edge/workers/demo/src/a.ts";' "const text = 'x\\
+//'; import { a } from \"../../../edge/workers/demo/src/a.ts\";" '/* A real comment: what this
+   check imports is below. */
+import { a } from "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "an import near comment marks: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "it is followed"
+        expect_rc 0
+        expect_out '^edge/workers/demo/src/a.ts$'
+    done
+
+    for text in '/* from "node: */ import { a } from "../../../edge/workers/demo/src/a.ts";' \
+        "const s = 'from \"node: '; import { a } from \"../../../edge/workers/demo/src/a.ts\";" \
+        '/* from "./gone.mjs */ import { a } from "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "a loose quote mark after from, before a real import: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the import is reached all the same"
+        expect_out '^edge/workers/demo/src/a.ts$'
+    done
+
+    for text in 'const m = names.map((n) => import(n)); await import(/* why */ "../../../edge/workers/demo/src/a.ts");' 'const m = names.map((n) => import(n)); await import(
+// why
+"../../../edge/workers/demo/src/a.ts");'; do
+        put development/live/lib/runner.mjs "$text"
+        put development/live/x/index.mjs ''
+        given "a comment inside a call, in a file that may import what isn't a literal: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the import is reached, and refused until the comment moves"
+        expect_rc 1
+        expect_out '^edge/workers/demo/src/a.ts$' 'development/live/lib/runner.mjs: an import with a comment before its specifier'
+    done
+    rm development/live/lib/runner.mjs
+
+    for text in 'run("cargo" /* a; b */, ["build", "-p", "demo"]);' 'run("cargo" /* a
+b */, ["build", "-p", "demo"]);' 'run("cargo", ["+stable", /* a[0]; b */ "build", "-p", "demo"]);' \
+        'run("cargo", ["--quiet", /* a[0]; b */ "build", "-p", "demo"]);' 'run(["cargo",
+  "build",
+  "-p", "demo"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "a comment or a line end inside a cargo call: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+
+    {
+        printf 'import { a } from '
+        printf '/* c */ %.0s' {1..60}
+        printf '"../../../edge/workers/demo/src/a.ts" x;\n'
+        printf 'from '
+        printf '/* c */ %.0s' {1..60}
+    } >development/live/x/index.mjs
+    given "sixty comments in a row"
+    capture timeout 10 python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the walk ends in time"
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    for text in 'const open = "/*"; run("cargo", ["build", "-p", "demo"]); const close = "*/";' 'const text = `
+//`; run("cargo", ["build", "-p", "demo"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "a cargo command near comment marks: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_rc 0
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+
+    for text in 'const open = "/*"; const m = await import(process.env.WHERE); const close = "*/";' \
+        'const open = "/*"; createRequire(import.meta.url)("../../../edge/workers/demo/src/a.ts"); const close = "*/";' \
+        'const open = "/*"; new Worker(where); const close = "*/";' \
+        'const open = "/*"; import { a } from /* why */ "../../../edge/workers/demo/src/a.ts";' \
+        '// every file in deploy/*.mjs
+import /* why */ "../../../edge/workers/demo/src/a.ts";' 'const a = require /* why */ ("../../../edge/workers/demo/src/a.ts");' \
+        'import { a } from
+// why
+"../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "code near comment marks that can't be followed: $(head -n2 <<<"$text")"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/live/x/index.mjs: an import .* can't be followed"
+    done
+}
+
+security_given_an_import_in_an_unusual_shape_when_reach_is_checked_then_it_is_followed_or_refused() {
+    local T="$SCRATCH/reach-shape" text
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put development/live/x/index.mjs 'const x = 1;import"../../../edge/workers/demo/src/a.ts";'
+    given "an import with no space before its specifier"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    put development/live/x/index.mjs 'import { a } from // why
+    "../../../edge/workers/demo/src/a.ts";'
+    given "a line comment between from and the specifier"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out 'development/live/x/index.mjs: an import with a comment before its specifier'
+
+    for text in 'import("./b.mjs" + "/../../../../edge/workers/demo/src/a.ts");' 'createRequire(import.meta.url)("../../../edge/workers/demo/src/a.ts");' \
+        'createRequire(
+  import.meta.url,
+)("../../../edge/workers/demo/src/a.ts");' 'new Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));' \
+        'import.defer("./b.mjs" + where);' 'new threads.Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));'; do
+        put development/live/x/index.mjs "$text"
+        put development/live/x/b.mjs 'export const b = 1;'
+        given "code loaded another way: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out 'development/live/x/index.mjs: an import joined from parts, a createRequire or a Worker'
+    done
+
+    put development/live/x/index.mjs 'require?.("../../../edge/workers/demo/src/a.ts");'
+    put edge/workers/demo/src/it\'s.ts 'export const a = 1;'
+    put development/live/x/b.mjs 'const x = 1/*
+*/import"../../../edge/workers/demo/src/it'"'"'s.ts";'
+    given "an optional call, and an import right after a block comment of a name with a quote mark in it"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$' "^edge/workers/demo/src/it's.ts\$"
+
+    printf 'const a = 1\342\200\250import"../../../edge/workers/demo/src/a.ts";\n' >development/live/x/index.mjs
+    printf 'import\357\273\277"../../../edge/workers/demo/src/it'"'"'s.ts";\n' >development/live/x/b.mjs
+    given "an import after a U+2028 line end, and one with a U+FEFF for its space"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "both are followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$' "^edge/workers/demo/src/it's.ts\$"
+
+    put development/live/x/b.mjs 'import * as m from "node:module";'
+    put development/live/x/index.mjs 'import { a } from "node:mod\u0075le";'
+    given "Node's own loader, by its name and written with an escape"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both are refused"
+    expect_rc 1
+    expect_out "development/live/x/b.mjs: 'node:module' can load a file" 'development/live/x/index.mjs: import .* holds an escape'
+    put development/live/x/index.mjs ''
+    put development/live/x/b.mjs ''
+
+    put development/live/x/index.mjs 'await import.defer("../../../edge/workers/demo/src/a.ts");'
+    given "an import with a phase"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    put edge/workers/demo/src/%61.ts 'export const decoy = 1;'
+    put development/live/x/index.mjs 'import "../../../edge/workers/demo/src/%61.ts";'
+    given "a percent escape in a name, beside a file of that very name"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused: Node loads a.ts"
+    expect_rc 1
+    expect_out 'development/live/x/index.mjs: import .* holds an escape'
+    put development/live/x/index.mjs ''
+
+    ln -s ../../edge/workers/demo/src development/live/y
+    given "a folder of a root that is a symlink"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused"
+    expect_rc 1
+    expect_out "development/live/y: a symlink can't be followed"
+}
+
+security_given_an_import_without_its_extension_when_reach_is_checked_then_it_is_refused() {
+    local T="$SCRATCH/reach-guess" spec
+    mkdir -p "$T"
+    cd "$T"
+    put edge/workers/demo/src/a.ts 'export const a = 1;'
+    put edge/workers/demo/src/dir/index.ts 'export const a = 1;'
+    for spec in a dir; do
+        put development/live/x/index.mjs "import { a } from \"../../../edge/workers/demo/src/$spec\";"
+        given "an import of $spec, which only a guess turns into a file"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused: Node would not load it"
+        expect_rc 1
+        expect_out "import '../../../edge/workers/demo/src/$spec' resolves to no file"
+    done
+}
+
+security_given_a_crate_that_compiles_files_from_elsewhere_when_reach_is_taken_then_they_are_reached() {
+    local T="$SCRATCH/reach-rust"
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/infra/x.sh 'cargo run --quiet -p demo'
+    put Cargo.toml '[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+shared = { path = "crates/shared" }
+serde = "1"'
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[dependencies]
+shared = { workspace = true }
+serde.workspace = true
+
+[target."cfg(unix)".dependencies]
+local = { path = "../local" }'
+    put crates/demo/src/lib.rs 'include!("../../other/src/code.rs");
+const D: &str = include_str!("../data/d.json");
+const B: &[u8] = include_bytes!(
+    r"../data/b.bin",
+);
+#[path = "../../other/src/module.rs"]
+mod module;'
+    put crates/demo/data/d.json '{}'
+    put crates/demo/data/b.bin 'b'
+    put crates/other/src/code.rs 'include!("nested.rs");'
+    put crates/other/src/nested.rs 'pub fn n() {}'
+    put crates/other/src/module.rs 'pub fn m() {}'
+    put crates/other/src/unused.rs 'pub fn u() {}'
+    put crates/shared/src/lib.rs 'pub fn s() {}'
+    put crates/local/src/lib.rs 'pub fn l() {}'
+    given "a crate a secret-holding job runs, which includes files of another folder and takes a dependency through the workspace"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "every file compiled into it is reached, and nothing else of the other folder"
+    expect_rc 0
+    expect_out '^crates/other/src/code.rs$' '^crates/other/src/nested.rs$' '^crates/other/src/module.rs$' '^crates/demo/data/d.json$' \
+        '^crates/demo/data/b.bin$' '^crates/shared/src/lib.rs$' '^crates/local/src/lib.rs$'
+    expect_not_out 'unused.rs'
+
+    put crates/demo/src/lib.rs 'include!(concat!(env!("OUT_DIR"), "/x.rs"));
+const D: &str = include_str!("../data/gone.json");'
+    printf '\n[build-dependencies]\nghost.workspace = true\n' >>crates/demo/Cargo.toml
+    given "an include whose path is worked out, one that names no file, and a workspace dependency the root doesn't list"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "each is refused"
+    expect_rc 1
+    expect_out 'crates/demo/src/lib.rs: an include or #\[path\] that is not a string literal' "crates/demo/src/lib.rs: '../data/gone.json' names no file" \
+        "crates/demo/Cargo.toml: workspace dependency 'ghost' is not in the root Cargo.toml"
+
+    put crates/demo/src/lib.rs 'include!("../../other/src/outer.rs");
+include!("../../other/src/table.in");'
+    put crates/other/src/outer.rs 'mod inner;'
+    put crates/other/src/table.in 'const T: &str = include_str !("t.txt");'
+    put crates/other/src/t.txt 't'
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[[bin]]
+name = "demo"
+path = "../other/src/unused.rs"'
+    printf '\n[patch.crates-io]\nserde = { path = "crates/patched" }\n' >>Cargo.toml
+    put crates/patched/src/lib.rs 'pub fn p() {}'
+    given "a module in a file of its own outside src/, code included from a file that isn't .rs, a target outside src/ and a patched crate"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "each is reached or refused"
+    expect_rc 1
+    expect_out 'crates/other/src/outer.rs: a module in a file of its own' '^crates/other/src/t.txt$' '^crates/patched/src/lib.rs$' \
+        "crates/demo/Cargo.toml: a target outside src/ \('../other/src/unused.rs'\)"
+
+    put crates/demo/src/lib.rs 'include!(/* why */ "../../other/src/code.rs");
+include_str!/* why */("../data/d.json");'
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[build_dependencies]
+late = { path = "../late" }'
+    put crates/late/src/lib.rs 'pub fn l() {}'
+    put crates/demo/build.rs '#[path = "../other/src/module.rs"] mod m; fn main() {}'
+    given "a build script, build dependencies in the older spelling, and an include with a comment in it"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the script and the include are refused, and the dependency is reached"
+    expect_rc 1
+    expect_out 'crates/demo/Cargo.toml: a build script runs with the build' '^crates/late/src/lib.rs$' 'crates/demo/src/lib.rs: an include or #\[path\] with a comment in it'
+
+    rm crates/demo/build.rs
+    put crates/demo/src/lib.rs ''
+    put crates/demo/Cargo.toml '[package]
+name = "other-name"
+build = "../other/src/module.rs"'
+    put development/scripts/infra/x.sh 'cargo build -p demo -p late'
+    put .cargo/config.toml 'paths = ["crates/other"]'
+    given "a build script outside the crate, a package not named after its folder, a second package in one command, and paths in cargo's config"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "each is refused, and the second package is reached"
+    expect_rc 1
+    expect_out 'crates/demo/Cargo.toml: a build script runs with the build' "crates/demo/Cargo.toml: the package is named 'other-name'" '^crates/late/src/lib.rs$' \
+        '^problem: \.cargo: cargo.s own configuration'
+
+    put crates/demo/Cargo.toml '[dependencies'
+    given "a manifest that can't be read"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    expect_rc 1
+    expect_out 'crates/demo/Cargo.toml: cannot be read'
+}
+
+security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crate_is_reached_or_it_is_refused() {
+    local T="$SCRATCH/reach-cargo" text
+    mkdir -p "$T"
+    cd "$T"
+    put crates/demo/src/lib.rs 'pub fn d() {}'
+    # shellcheck disable=SC2016 # the variables belong to the scripts under test
+    for text in 'cargo build -pdemo' 'cargo run --quiet --package=demo' 'cargo build \
+    -p demo'; do
+        put development/scripts/infra/x.sh "$text"
+        given "a shell line: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_rc 0
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+    # shellcheck disable=SC2016 # as above
+    for text in 'cargo build -p "$crate"' 'cargo build --manifest-path crates/demo/Cargo.toml' 'cargo build --workspace' 'cargo build' \
+        'cargo build -p demo --manifest-path crates/other/Cargo.toml' 'cargo build -p demo -qpother' \
+        'cargo "$@"' 'cargo $ARGS -p demo' 'cargo build -p demo "$@"' 'cargo run -p demo --example e' 'cargo test -p demo' 'cargo build -p demo --config x.toml' \
+        'cargo -C crates/other build -p demo'; do
+        put development/scripts/infra/x.sh "$text"
+        given "a shell line that doesn't write its packages out: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/scripts/infra/x.sh: a cargo command whose packages aren't written out"
+    done
+
+    rm development/scripts/infra/x.sh
+    for text in 'run("cargo", args);' 'run("cargo", ["build", "-p", "demo", ...args]);' 'run("cargo", [...args]);' 'run("cargo", /* c */ ["build", "-p", "demo"]);' \
+        'run("cargo", ["build", "-p", "demo", x[0], ";", "-p", "other"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "an argument list that can't be read whole: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/live/x/index.mjs: a cargo command whose packages aren't written out"
+    done
+    put development/live/x/index.mjs 'import "../../lib/build.mjs";'
+    for text in 'run("cargo", ["build", "-pdemo"]);' 'run("cargo", [
+  "build",
+  "-p",
+  "demo",
+]);'; do
+        put development/lib/build.mjs "$text"
+        given "an argument list in a file a root imports: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "its crate is reached"
+        expect_rc 0
+        expect_out '^crates/demo/src/lib.rs$'
+    done
+}
+
+security_given_a_crate_in_an_unusual_shape_when_reach_is_taken_then_it_is_followed_or_refused() {
+    local T="$SCRATCH/reach-crate" text
+    mkdir -p "$T"
+    cd "$T"
+    put development/scripts/infra/x.sh 'cargo run -p demo'
+    put crates/other/src/code.rs 'pub fn c() {}'
+    for text in '#[path /* why */ = "../../other/src/code.rs"] mod c;' '# /* why */ [path = "../../other/src/code.rs"] mod c;' \
+        '#[path = /* why */ "../../other/src/code.rs"] mod c;' 'include /* why */ !("../../other/src/code.rs");'; do
+        put crates/demo/src/lib.rs "$text"
+        given "a comment inside an attribute or an include: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "crates/demo/src/lib.rs: an include or #\[path\] .* can't be followed"
+    done
+
+    put crates/demo/src/lib.rs '#[cfg_attr(all(any(), doc = "]"), path = "../../other/src/code.rs")] mod c;'
+    given "a ] before the path in a cfg_attr"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the file is reached"
+    expect_rc 0
+    expect_out '^crates/other/src/code.rs$'
+
+    put crates/other/src/code.in 'pub fn c() {}'
+    for text in '/* path = " */ #[path = "../../other/src/code.rs"] mod c;' '#[cfg_attr(all(any(), doc = "]"), path = "../../other/src/code.in")] mod c;'; do
+        put crates/demo/src/lib.rs "$text"
+        given "a path the pattern could read past: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the file is reached"
+        expect_out '^crates/other/src/code\.'
+    done
+
+    put crates/demo/src/lib.rs 'include!("../../other/src/code.rs");'
+    # shellcheck disable=SC2016 # $name is a macro's
+    for text in 'macro_rules! m { ($name:ident) => { mod $name; } }' 'mod /* why */ inner;' 'mod inner /* why */;'; do
+        put crates/other/src/code.rs "$text"
+        given "a module in a file of its own outside src/: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out 'crates/other/src/code.rs: a module in a file of its own'
+    done
+
+    put crates/demo/src/lib.rs ''
+    put crates/demo/Cargo.toml '[package]
+name = "demo"
+
+[dev_dependencies]
+late = { path = "../late" }'
+    put crates/late/src/lib.rs 'pub fn l() {}'
+    given "dev dependencies in the older spelling"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "the dependency is reached"
+    expect_rc 0
+    expect_out '^crates/late/src/lib.rs$'
+
+    put Cargo.toml '[replace]
+"serde:1.0.0" = { path = "crates/other" }'
+    ln -s ../../other/src/code.rs crates/demo/src/code.rs
+    given "a [replace] and a symlink in a crate's src/"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "both are refused"
+    expect_rc 1
+    expect_out "Cargo.toml: a \[replace\] can't be followed" "crates/demo/src/code.rs: a symlink can't be followed"
+    rm Cargo.toml crates/demo/src/code.rs
+
+    for text in .cargo/config .cargo/config.toml crates/demo/.cargo/config.toml; do
+        put "$text" '[patch.crates-io]
+serde = { path = "crates/other" }'
+        given "cargo's own configuration in $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "\.cargo: cargo's own configuration"
+        rm "$text"
+        rmdir "$(dirname "$text")"
+    done
+}
+
+security_given_main_moves_while_a_fix_pr_is_judged_when_it_is_merged_then_it_is_refused_and_can_be_run_again() {
+    local real
+    fix_world fix-main-moves
+    PR_TITLE="$FIX_TITLE" publish 7
+    real="$(command -v git)"
+    # The second fetch of main finds a commit the first one didn't.
+    cat >"$BIN/git" <<SHIM
+#!/usr/bin/env bash
+if [[ "\$*" == "fetch -q origin main" ]]; then
+    if [[ -e "$WD/fetched" && ! -e "$WD/moved" ]]; then
+        touch "$WD/moved"
+        new="\$("$real" -C "$ORIGIN" -c user.name=x -c user.email=x@example.invalid commit-tree -p main -m "a story lands" "main^{tree}")"
+        "$real" -C "$ORIGIN" update-ref refs/heads/main "\$new"
+    fi
+    touch "$WD/fetched"
+fi
+exec "$real" "\$@"
+SHIM
+    chmod +x "$BIN/git"
+    given "a story that lands on main between the check of a fix PR and its merge"
+    run_merge 7
+    then_ "nothing is written, and the refusal says to run it again"
+    expect_refused 'main moved from [0-9a-f]{7} to [0-9a-f]{7} while this fix PR was checked; run again'
+    given "the same command again"
+    run_merge 7
+    then_ "it merges"
+    expect_rc 0
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -1277,8 +2262,16 @@ scenarios=(
     given_a_fix_pr_that_changes_only_source_tests_assets_and_paperwork_when_it_is_merged_then_it_passes
     security_given_a_secret_holding_job_that_imports_an_allowed_file_when_reach_is_checked_then_it_is_named
     security_given_a_git_archive_tree_without_the_wasm_build_when_reach_is_taken_then_the_glue_import_reaches_its_crates
+    security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_then_the_script_is_followed
+    security_given_the_backups_daily_check_when_reach_is_taken_then_every_components_declaration_is_followed
+    security_given_an_import_of_types_only_when_reach_is_taken_then_it_is_followed
+    security_given_a_package_from_the_registry_when_reach_is_taken_then_only_the_named_file_may_import_it
     security_given_a_fix_pr_with_two_files_for_its_follow_up_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_changing_a_file_a_story_pr_brought_into_the_deploys_reach_when_it_is_merged_then_it_is_refused
+    security_given_main_moved_a_file_a_pr_edits_when_it_is_merged_then_the_new_path_is_judged_too
+    security_given_a_fix_pr_that_adds_git_attributes_when_it_is_merged_then_it_is_refused
+    security_given_main_starts_to_build_a_crate_a_fix_pr_adds_a_file_to_when_it_is_merged_then_it_is_refused
+    given_a_branch_that_conflicts_with_main_when_it_is_judged_then_it_is_refused
     security_given_attributes_that_leave_a_deploy_file_out_of_archives_when_a_fix_pr_changes_what_it_imports_then_it_is_refused
     security_given_a_merge_rule_or_the_message_builder_that_crashes_when_it_is_merged_then_it_is_refused
     security_given_code_after_a_fix_prs_code_review_approve_when_it_is_merged_then_it_is_refused
@@ -1286,6 +2279,21 @@ scenarios=(
     security_given_a_fix_pr_that_does_not_change_its_notes_when_it_is_merged_then_it_is_refused
     security_given_a_fix_pr_with_red_ci_or_a_bad_notes_title_when_it_is_merged_then_it_is_refused
     given_a_follow_up_title_that_is_not_fix_or_is_zero_padded_when_it_is_merged_then_it_is_refused
+    security_given_a_merge_of_main_that_differs_from_gits_own_when_it_follows_the_approve_then_it_is_refused
+    given_gits_own_merge_of_main_when_it_follows_the_approve_then_it_passes
+    security_given_a_conflict_that_leaves_no_marks_when_the_merge_keeps_the_branchs_side_then_it_counts_as_changed
+    security_given_merge_settings_in_the_checkout_when_a_merge_is_redone_then_they_change_nothing
+    security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused
+    given_a_summary_that_says_the_findings_are_answered_when_it_names_verdict_words_then_it_is_not_a_verdict
+    security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read
+    given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read
+    security_given_code_that_comment_marks_seem_to_hide_when_reach_is_checked_then_it_is_followed_or_refused
+    security_given_an_import_in_an_unusual_shape_when_reach_is_checked_then_it_is_followed_or_refused
+    security_given_an_import_without_its_extension_when_reach_is_checked_then_it_is_refused
+    security_given_a_crate_that_compiles_files_from_elsewhere_when_reach_is_taken_then_they_are_reached
+    security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crate_is_reached_or_it_is_refused
+    security_given_a_crate_in_an_unusual_shape_when_reach_is_taken_then_it_is_followed_or_refused
+    security_given_main_moves_while_a_fix_pr_is_judged_when_it_is_merged_then_it_is_refused_and_can_be_run_again
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

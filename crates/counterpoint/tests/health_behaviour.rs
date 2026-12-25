@@ -474,17 +474,17 @@ mod acceptance {
     }
 
     // Given a probe whose manifest is malformed, names another Motif or has
-    // an incompatible Contract version, then it counts as a failed probe
-    // with that reason.
+    // an incompatible Contract version, or one below the floor inside the
+    // class (CTR-0011, D-409), then it counts as a failed probe with that
+    // reason.
     #[test]
     fn given_probe_answers_when_judged_then_each_refusal_has_its_reason_code() {
         let p = policy();
         let echo_id = motif("echo");
-        let incompatible = manifest_at(
-            "echo",
-            ContractVersion::try_from("999.0.0").unwrap(),
-            &[("echo.say", "echo:read")],
-        );
+        let at = |contract: &str| {
+            let contract = ContractVersion::try_from(contract).unwrap();
+            manifest_at("echo", contract, &[("echo.say", "echo:read")])
+        };
         let too_large = format!(
             "{{\"pad\":\"{}\"}}",
             "x".repeat(counterpoint::MAX_MANIFEST_BYTES)
@@ -521,8 +521,19 @@ mod acceptance {
                 ProbeOutcome::Refused(Reason::ManifestWrongMotif),
             ),
             (
-                answered(&incompatible, 10),
+                answered(&at("999.0.0"), 10),
                 ProbeOutcome::Refused(Reason::IncompatibleContract),
+            ),
+            (
+                answered(&at("0.2.1"), 10),
+                ProbeOutcome::Refused(Reason::IncompatibleContract),
+            ),
+            (
+                answered(&at("0.2.2"), 10),
+                ProbeOutcome::Accepted {
+                    digest: digest_of(&at("0.2.2")),
+                    latency_ms: 10,
+                },
             ),
         ];
         for (answer, want) in cases {
@@ -708,8 +719,8 @@ mod acceptance {
     }
 
     // motif_status_for returns only Motifs whose Tools the Scope set can
-    // see; a set holding cadence:admin sees every Motif in the registry with
-    // reasons, digests and history.
+    // see; a set holding cadence:read_private sees every Motif in the
+    // registry with reasons, digests and history.
     #[test]
     fn given_a_visitor_when_status_is_asked_then_only_motifs_with_a_visible_tool_and_no_detail() {
         let r = registry(&[
@@ -726,14 +737,14 @@ mod acceptance {
     }
 
     #[test]
-    fn given_cadence_admin_when_status_is_asked_then_every_motif_in_the_registry_with_detail_sorted_by_id()
+    fn given_the_owners_scope_when_status_is_asked_then_every_motif_in_the_registry_with_detail_sorted_by_id()
      {
         let r = registry(&[
             ("fugue", MotifState::Online),
             ("arpeggio", MotifState::Offline),
             ("echo", MotifState::Disabled),
         ]);
-        let status = motif_status_for(&r, &[echo()], &scopes(&["cadence:admin"]));
+        let status = motif_status_for(&r, &[echo()], &scopes(&["cadence:read_private"]));
         let ids: Vec<&str> = status.iter().map(|s| s.motif().as_str()).collect();
         assert_eq!(ids, ["arpeggio", "echo", "fugue"]);
         for s in &status {
@@ -749,11 +760,14 @@ mod acceptance {
         );
     }
 
+    // `cadence:admin` was this Scope's name until D-433: it opens nothing.
     #[test]
-    fn given_cadence_read_only_when_status_is_asked_then_it_is_not_the_admin_answer() {
+    fn given_any_other_cadence_scope_when_status_is_asked_then_it_is_not_the_owners_answer() {
         let r = registry(&[("echo", MotifState::Online)]);
-        let status = motif_status_for(&r, &[echo()], &scopes(&["cadence:read"]));
-        assert!(status.is_empty());
+        for held in ["cadence:read", "cadence:admin", "cadence:write"] {
+            let status = motif_status_for(&r, &[echo()], &scopes(&[held]));
+            assert!(status.is_empty(), "{held}");
+        }
     }
 
     // The registry's history keeps at most its fixed number of transitions,
@@ -1639,7 +1653,7 @@ mod properties {
     fn any_token() -> impl Strategy<Value = ScopeSet> {
         proptest::sample::subsequence(
             vec![
-                "cadence:admin",
+                "cadence:read_private",
                 "echo:read",
                 "echo:write",
                 "fugue:read",
@@ -1745,7 +1759,7 @@ mod properties {
                     prop_assert!(routable(r.motif(t.motif()).unwrap().state()));
                 }
             }
-            let admin = token.allows(&scope("cadence:admin"));
+            let admin = token.allows(&scope("cadence:read_private"));
             for s in motif_status_for(&r, &ms, token) {
                 prop_assert_eq!(s.detail().is_some(), admin);
                 if !admin {

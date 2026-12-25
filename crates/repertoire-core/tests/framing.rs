@@ -68,6 +68,10 @@ fn lesson_with(v: &Value, audience: Audience, n: u64, stored: &[&Record]) -> Rec
         config: &config,
         published: stored,
         security_confirmed: true,
+        labels: repertoire_core::LabelsInUse::default(),
+        source_confirmed: false,
+        sites: repertoire_core::SitesInUse::default(),
+        sites_confirmed: &[],
     };
     Record::Published(
         publish(&p, audience, &hash, id(n), date("2026-12-16"), flags)
@@ -446,15 +450,13 @@ mod sketches {
     }
 
     #[test]
-    fn a_sketch_expires_after_the_configured_days_unread() {
-        let days = config().shelf_expiry_days();
-        assert_eq!(days, 180);
+    fn a_sketch_expires_after_180_days_unread() {
         let read = date("2026-06-01");
-        assert!(!sketch_expired(read, date("2026-11-28"), days));
-        assert!(sketch_expired(read, date("2026-11-29"), days));
-        // 2028 is a leap year: two days.
-        assert!(!sketch_expired(date("2028-02-28"), date("2028-03-01"), 2));
-        assert!(sketch_expired(date("2028-02-28"), date("2028-03-01"), 1));
+        assert!(!sketch_expired(read, date("2026-11-28")));
+        assert!(sketch_expired(read, date("2026-11-29")));
+        // 2028 is a leap year: one day more in it.
+        assert!(!sketch_expired(date("2028-01-01"), date("2028-06-29")));
+        assert!(sketch_expired(date("2028-01-01"), date("2028-06-30")));
     }
 
     proptest! {

@@ -9,7 +9,7 @@ import { env } from "cloudflare:workers";
 import { fugueManifest } from "../../src/domain/manifest.ts";
 import { FugueMotif } from "../../src/index.ts";
 import type { Env } from "../../src/shell/motif.ts";
-import { type MotifRpc, binding, claimsNow, logsOf, sign } from "../helpers.ts";
+import { type MotifRpc, binding, callAs, claimsNow, logsOf, received, sign } from "../helpers.ts";
 import { INDEX_KEY } from "./config.ts";
 
 export const base = env as unknown as Env & Record<string, unknown>;
@@ -33,8 +33,9 @@ export function fugueClaims(over: Partial<TestClaims> = {}): TestClaims {
   return claimsNow({ audience: "fugue", scopes: ["fugue:read"], ...over });
 }
 
-export async function signedClaims(over: Partial<TestClaims> = {}): Promise<string> {
-  return sign(fugueClaims(over));
+/** Fugue's claims signed for `tool` with `argsJson`. */
+export async function signedClaims(tool: string, argsJson: string, over: Partial<TestClaims> = {}): Promise<string> {
+  return sign(fugueClaims(over), received(tool, argsJson));
 }
 
 /** Fugue over a real service binding. */
@@ -56,7 +57,7 @@ export type ToolResult = { kind: "ok"; content: { type: string; text: string }[]
 
 /** Calls `tool` with `args` through `m`, with valid claims; the ToolResult. */
 export async function call(m: { call(s: string, t: string, a: string): Promise<string> }, tool: string, args: unknown = {}): Promise<ToolResult> {
-  return JSON.parse(await m.call(await signedClaims(), tool, JSON.stringify(args))) as ToolResult;
+  return callAs(m, fugueClaims(), tool, JSON.stringify(args));
 }
 
 /** The JSON answer inside an ok ToolResult. */
@@ -68,7 +69,7 @@ export function body<T = Record<string, unknown>>(r: ToolResult): T {
 /** Calls and gives the call's one log line, parsed. */
 export async function callLogged(m: { call(s: string, t: string, a: string): Promise<string> }, tool: string, args: unknown = {}) {
   let r: ToolResult | undefined;
-  const signed = await signedClaims();
+  const signed = await signedClaims(tool, JSON.stringify(args));
   const lines = await logsOf(async () => {
     r = JSON.parse(await m.call(signed, tool, JSON.stringify(args))) as ToolResult;
   });

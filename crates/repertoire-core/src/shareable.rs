@@ -12,14 +12,44 @@
 //! terms: its hex and opaque runs are a link's own (a commit permalink
 //! holds a 40-hex SHA).
 
+use std::collections::BTreeSet;
+
 use crate::credentials::{self, Shape};
 use crate::error::Rule;
 use crate::fold::fold;
 use crate::pii::{contains_email_address, contains_phone_number};
 use crate::themes::runs;
 
+/// The Owner's private terms, folded once for every text of a call.
+pub(crate) struct Terms {
+    /// Each as whole words, a space at both ends.
+    spaced: Vec<String>,
+    /// Each with the spaces and marks dropped.
+    whole: BTreeSet<String>,
+}
+
+impl Terms {
+    pub(crate) fn new(private_terms: &[&str]) -> Self {
+        let folded: Vec<String> = private_terms.iter().map(|t| fold(t)).collect();
+        let words: Vec<Vec<&str>> = folded
+            .iter()
+            .map(|t| words_of(t))
+            .filter(|w| !w.is_empty())
+            .collect();
+        Self {
+            spaced: words.iter().map(|w| format!(" {} ", w.join(" "))).collect(),
+            whole: words.iter().map(|w| w.concat()).collect(),
+        }
+    }
+}
+
 /// Checks one text, naming the first rule it breaks.
 pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
+    shareable_text(text, &Terms::new(private_terms))
+}
+
+/// [`shareable_net`] with the terms already folded.
+pub(crate) fn shareable_text(text: &str, terms: &Terms) -> Result<(), Rule> {
     let folded = fold(text);
     // The id and address checks ignore case, so they run over the fold
     // too: full-width digits and dots read as ASCII there.
@@ -42,40 +72,51 @@ pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
     if contains_phone_number(&folded) || contains_phone_number(text) {
         return Err(Rule::PhoneNumber);
     }
-    private(&folded, private_terms)
+    private(&folded, terms)
 }
 
-/// Checks a Theme, or several joined by spaces (D-401): [`shareable_net`]
-/// with the hyphens read as spaces, so an honest long Theme is no opaque
-/// run; a Theme with a digit in it is one as written too, so a secret cut up
-/// by hyphens is caught; and a private term written as one word, since a Theme
-/// can't hold a space.
-pub(crate) fn shareable_theme(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
-    let spaced = text.replace('-', " ");
+/// Checks a Theme or a Source label, or several joined by spaces, or a site's
+/// name (D-401, D-450, D-451): [`shareable_net`] as written and with the marks read as spaces, so
+/// an honest long name is no opaque run; a name with a digit in it is one as
+/// written too, so a secret cut up by hyphens is caught; and a private term
+/// written as one word, whatever its capitals, since a Theme can't hold a
+/// space.
+pub(crate) fn shareable_name(text: &str, terms: &Terms) -> Result<(), Rule> {
+    let spaced = marks_as_spaces(text);
     let digits = |t: &str| t.bytes().any(|b| b.is_ascii_digit());
     let cut_up = |t: &str| digits(t) && credentials::long_opaque_run(t);
-    match shareable_net(text, private_terms) {
-        Err(Rule::LongOpaqueRun) if !text.split(' ').any(cut_up) => {}
+    match shareable_text(text, terms) {
+        Err(Rule::LongOpaqueRun) if spaced != text && !text.split(' ').any(cut_up) => {}
         other => other?,
     }
-    shareable_net(&spaced, private_terms)?;
-    let words: Vec<&str> = spaced.split_whitespace().collect();
-    let whole: Vec<String> = private_terms
-        .iter()
-        .map(|t| words_of(&fold(t)).concat())
-        .collect();
-    if runs(&words).any(|run| whole.contains(&run.concat())) {
+    if spaced != text {
+        shareable_text(&spaced, terms)?;
+    }
+    let folded = fold(&spaced);
+    if runs(&words_of(&folded)).any(|run| terms.whole.contains(&run.concat())) {
         Err(Rule::PrivateTerm)
     } else {
         Ok(())
     }
 }
 
+/// `text` with everything but letters and digits as a space.
+pub(crate) fn marks_as_spaces(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect()
+}
+
 /// Checks an Evidence link, percent-decoded: the named credential shapes,
 /// email addresses and the private terms only. A version pinned with `@`
 /// in a path (`pkg@1.2.0`) reads as an email address: a known false
-/// positive, rare on allowlisted hosts.
+/// positive, whose sentence tells the Owner to describe such a link in words.
 pub fn shareable_link(url: &str, private_terms: &[&str]) -> Result<(), Rule> {
+    shareable_link_with(url, &Terms::new(private_terms))
+}
+
+/// [`shareable_link`] with the terms already folded.
+pub(crate) fn shareable_link_with(url: &str, terms: &Terms) -> Result<(), Rule> {
     // Decoding is repeated (at most four times) so `%2520` can't hide a
     // space behind a second layer.
     let mut decoded = url.to_owned();
@@ -95,7 +136,7 @@ pub fn shareable_link(url: &str, private_terms: &[&str]) -> Result<(), Rule> {
     if contains_email_address(&folded) || contains_email_address(&decoded) {
         return Err(Rule::EmailAddress);
     }
-    private(&folded, private_terms)
+    private(&folded, terms)
 }
 
 /// `%XX` escapes decoded (invalid UTF-8 becomes U+FFFD), so
@@ -128,21 +169,18 @@ fn credential_rule(shape: Shape) -> Rule {
     }
 }
 
-fn private(folded: &str, terms: &[&str]) -> Result<(), Rule> {
-    let text = format!(" {} ", words(folded));
-    let hit = terms.iter().any(|t| {
-        let t = words(&fold(t));
-        !t.is_empty() && text.contains(&format!(" {t} "))
-    });
-    if hit { Err(Rule::PrivateTerm) } else { Ok(()) }
-}
-
-/// The words of a folded text, one space between each: `Project-Placeholder`,
+/// Whether the text holds a private term as whole words: `Project-Placeholder`,
 /// `project_placeholder` and `project  placeholder` read alike.
-fn words(folded: &str) -> String {
-    words_of(folded).join(" ")
+fn private(folded: &str, terms: &Terms) -> Result<(), Rule> {
+    let text = format!(" {} ", words_of(folded).join(" "));
+    if terms.spaced.iter().any(|t| text.contains(t.as_str())) {
+        Err(Rule::PrivateTerm)
+    } else {
+        Ok(())
+    }
 }
 
+/// The words of a folded text.
 fn words_of(folded: &str) -> Vec<&str> {
     folded
         .split(|c: char| !c.is_alphanumeric())

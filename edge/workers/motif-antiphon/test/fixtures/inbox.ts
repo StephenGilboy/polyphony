@@ -10,6 +10,9 @@ import { DB, SAMPLE_VOCABULARY, body } from "./world.ts";
 export const store = () => new AntiphonStore(DB as unknown as D1Database);
 const LIMITS = JSON.stringify({ burst_per_minute: 1000, per_hour: 1000, per_day: 1000, global_per_day: 1000, duplicate_window_minutes: 60 });
 
+/** A minute five days ago: Messages the tests give a time of their own count from it, so none is past its date (ANT-0007). */
+export const RECENT = Math.floor(Date.now() / 60_000) - 5 * 1440;
+
 let n = 0;
 /** A made-up SubjectId, a new one each time. */
 export function someone(): string {

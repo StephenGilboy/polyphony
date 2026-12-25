@@ -33,7 +33,6 @@ export const SIGNERS = Object.freeze(["fermata", "motif-fugue", "motif-repertoir
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const SECRET_HRP = "age-secret-key-pq-";
 const PUBLIC_HRP = "age1pq";
-const OLDER_PUBLIC_HRP = "age";
 const SEED_BYTES = 32;
 const ML_KEM_PUBLIC_BYTES = 1184;
 const X25519_BYTES = 32;
@@ -177,23 +176,20 @@ export function parseVerifyingKeys(text) {
   return isList(v?.current) && isList(v?.accepted) ? { current: v.current, accepted: v.accepted } : null;
 }
 
-/** [{ id, recipient }], one for the Owner's key and one for GitHub's, both well formed under `hrp`; null otherwise. */
-function recipientPair(text, hrp, size) {
+/**
+ * POLYPHONY_BACKUP_RECIPIENTS: [{ id, recipient }], one for the Owner's key and one for GitHub's; null when it
+ * doesn't read, or holds a key of the older kind: a copy sealed to both kinds is only as strong as the older (D-437).
+ */
+export function parseRecipients(text) {
   let v;
   try {
     v = JSON.parse(text);
   } catch {
     return null;
   }
-  const holds = (holder) => v.filter((r) => typeof r?.id === "string" && r.id.startsWith(`${holder}-`) && typeof r.recipient === "string" && decode(hrp, r.recipient, size) !== null).length === 1;
+  const holds = (holder) => v.filter((r) => typeof r?.id === "string" && r.id.startsWith(`${holder}-`) && typeof r.recipient === "string" && decode(PUBLIC_HRP, r.recipient, ML_KEM_PUBLIC_BYTES + X25519_BYTES) !== null).length === 1;
   return Array.isArray(v) && v.length === 2 && holds("owner") && holds("github") ? v : null;
 }
-
-/** POLYPHONY_BACKUP_RECIPIENTS; null when it doesn't read, or holds a key of the older kind: a copy sealed to both kinds is only as strong as the older (D-437). */
-export const parseRecipients = (text) => recipientPair(text, PUBLIC_HRP, ML_KEM_PUBLIC_BYTES + X25519_BYTES);
-
-/** Whether both are of the older kind, which the bootstrap replaces once. OPS-0005 PR 4 removes this with the replacement (D-437). */
-export const hasOlderKeys = (text) => recipientPair(text, OLDER_PUBLIC_HRP, X25519_BYTES) !== null;
 
 // The bootstrap alone keeps values that are there, so these need the runbook first.
 const WAY_OUT = "see development/runbooks/bootstrap.md, The recovery keys (D-397)";

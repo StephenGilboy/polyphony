@@ -1331,6 +1331,23 @@ mod security {
         }
     }
 
+    /// The name check reads more look-alikes than the fold does. The duplicate
+    /// key reads the fold, so keys already stored still match.
+    #[test]
+    fn given_a_look_alike_only_the_name_check_reads_when_a_duplicate_key_is_made_then_the_key_is_as_before()
+     {
+        let key = |s: &str| {
+            let text = check(&response_json(s)).unwrap().text().clone();
+            let k = duplicate_key(&verified(), &text, &DuplicateKeyKey::from([2u8; 32]));
+            k.as_str().to_owned()
+        };
+        assert_eq!(
+            key("\u{432}\u{3ad}\u{442}"),
+            "904f74f5f126831890a6d818071d7ce61bb57bfe187bbe22e8b2a65db7fbffd8"
+        );
+        assert_ne!(key("\u{432}\u{3ad}\u{442}"), key("bet"));
+    }
+
     // -- Impersonation (D-115).
 
     #[test]
@@ -1348,6 +1365,18 @@ mod security {
             "The real Example Owner",
             "Ex\u{e1}mple 0wner",
             "\u{ff25}xample Site",
+            "Exa\u{43c}ple Owner",
+            "Example Ow\u{3b7}er",
+            "\u{388}xample Owner",
+            "Exampl\u{1f72} Si\u{442}e",
+            // A letter after the name doesn't join its last one.
+            "Example Ownern",
+            "Example Owner\u{3b7}",
+            "Example Owner\u{3ae}",
+            "Exarnple Owner\u{3b7}",
+            "Exarnple Ownern",
+            "A Reader\u{3b7}",
+            "a reader\u{1f22}",
             "a reader",
             "A Reader",
             "a-reader",

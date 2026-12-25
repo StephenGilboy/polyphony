@@ -9,7 +9,7 @@ import type { TestClaims } from "@polyphony/testkit/claims";
 import { env } from "cloudflare:workers";
 import { repertoireManifest } from "../../src/domain/manifest.ts";
 import { type D1Database, RepertoireStore } from "../../src/shell/storage.ts";
-import { type MotifRpc, binding, claimsNow, logsOf, result, sign } from "../helpers.ts";
+import { type MotifRpc, binding, callAs, claimsNow, logsOf, received, type result, sign } from "../helpers.ts";
 import { TEST_CONFIG, TEST_OWNER, TEST_VISITOR } from "./config.ts";
 
 export const DB = (env as unknown as { DB: D1Database }).DB;
@@ -38,7 +38,7 @@ export const motif: MotifRpc = binding("RepertoireMotif");
 /** Calls `tool` with fresh repertoire:read claims (a Visitor's, or `claims`) and `args` (a value, or text as given). */
 export async function call(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
   const text = typeof args === "string" ? args : JSON.stringify(args);
-  return result(await motif.call(await sign(repertoireClaims(claims)), tool, text));
+  return await callAs(motif, repertoireClaims(claims), tool, text);
 }
 
 /** The same call, with the log lines it wrote. */
@@ -149,9 +149,16 @@ export type LessonSpec = {
   readonly title?: string;
   readonly learned?: string;
   readonly themes?: readonly string[];
+  /** Its Source label; one TEST_CONFIG doesn't name is made with a config that does. */
+  readonly label?: string;
+  /** Its Evidence links, at most five; made the same way when TEST_CONFIG doesn't name a host. */
+  readonly links?: readonly string[];
   /** Stored Records of the Lessons it supersedes. */
   readonly supersedes?: readonly { id: string; record: string }[];
 };
+
+/** Nothing on published Lessons: what the config names is known without. */
+const NOTHING_USED = { themes: [], labels: [], sites: [] };
 
 /** A Proposal's stored text, made through the binding's propose (never stored by the Worker: for tamper tests). */
 export function proposal(n: number, title: string): string {
@@ -168,8 +175,40 @@ export function proposal(n: number, title: string): string {
     supersedes: [],
     review_note: "Worth a look.",
   });
-  return ok(propose(TEST_CONFIG, text, [], context(n))).stored;
+  return ok(propose(TEST_CONFIG, text, [], NOTHING_USED, context(n))).stored;
 }
+
+/** TEST_CONFIG with `label` among its Source labels and each link's host among its Evidence hosts: how a stored text gets one the Worker's config doesn't name. */
+export function configNaming(label: string, links: readonly string[] = []): string {
+  const config = JSON.parse(TEST_CONFIG) as { source_labels: string[]; evidence_hosts: string[] };
+  const hosts = links.map((l) => new URL(l).host);
+  return JSON.stringify({ ...config, source_labels: [...new Set([...config.source_labels, label])], evidence_hosts: [...new Set([...config.evidence_hosts, ...hosts])] });
+}
+
+/** Puts open Proposals with these Source labels in the store, from when the config named each: their references, in order. */
+export async function openWithLabels(...labels: readonly string[]): Promise<string[]> {
+  return openAs(labels.map((label) => ({ label, links: [] })));
+}
+
+/** The same for Proposals with these Evidence links, one list for each. */
+export async function openWithLinks(...links: readonly (readonly string[])[]): Promise<string[]> {
+  return openAs(links.map((l) => ({ label: "Example project", links: l })));
+}
+
+async function openAs(specs: readonly { label: string; links: readonly string[] }[]): Promise<string[]> {
+  const rows = specs.map(({ label, links }, i) => {
+    const evidence = links.map((link) => ({ link }));
+    const text = JSON.stringify({ ...(JSON.parse(importText({ title: `Lesson number ${i}`, evidence })) as object), source_label: label });
+    const made = ok(propose(configNaming(label, links), text, [], NOTHING_USED, context(0xabc0 + i)));
+    return { reference: made.reference, stored: made.stored, securityChange: false, duplicates: [], day: TODAY };
+  });
+  const written = await store.importProposals(rows, 200, { subject: TEST_OWNER, grant: "g-owner", request: "req-open" });
+  if (written === "changed") throw new Error("not stored");
+  return rows.map((r) => r.reference);
+}
+
+/** No Source label or site in use: what the config names is known without. */
+const NO_LABELS = { used: [], public: [], used_sites: [], public_sites: [] };
 
 /** A Lesson made through the binding (propose, approval, publish), stored with storeRecord: its id and stored Record. */
 export async function lesson(spec: LessonSpec): Promise<{ id: string; record: string }> {
@@ -181,15 +220,16 @@ export async function lesson(spec: LessonSpec): Promise<{ id: string; record: st
     applies_when: "when a check is about to be removed",
     themes: spec.themes ?? ["ci"],
     basis: "measured",
-    evidence: [],
-    source_label: "Example project",
+    evidence: (spec.links ?? []).map((link) => ({ link })),
+    source_label: spec.label ?? "Example project",
     happened: "2026-12",
     supersedes: (spec.supersedes ?? []).map((s) => ({ id: s.id, kind: "replaces" })),
     review_note: "Worth a look.",
   });
-  const proposed = ok(propose(TEST_CONFIG, proposal, linked, context(spec.n)));
-  const approved = ok(approval(TEST_CONFIG, proposed.stored, spec.audience, linked, ENVIRONMENT));
-  const published = ok(publish(TEST_CONFIG, proposed.stored, spec.audience, approved.hash, linked, approved.security_change, context(spec.n)));
+  const config = configNaming(spec.label ?? "Example project", spec.links);
+  const proposed = ok(propose(config, proposal, linked, NOTHING_USED, context(spec.n)));
+  const approved = ok(approval(config, proposed.stored, spec.audience, linked, NO_LABELS, ENVIRONMENT));
+  const published = ok(publish(config, proposed.stored, spec.audience, { hash: approved.hash, security: approved.security_change, source: false, sites: [] }, linked, NO_LABELS, context(spec.n)));
   await put(published.stored_record);
   return { id: published.id, record: published.stored_record };
 }
@@ -221,8 +261,9 @@ export type AnyResult = ToolResult | { kind: "input_required"; request_state: st
 /** Calls a curation Tool as the Owner (or `claims`) with the call's extra input, over the real binding. */
 export async function curateWith(tool: string, args: unknown, extra: CallExtra, claims: Partial<TestClaims> = {}): Promise<AnyResult> {
   const rpc = motif as unknown as { call(...a: unknown[]): Promise<string> };
-  const signed = await sign(repertoireClaims(curateClaims(claims)));
-  return JSON.parse(await rpc.call(signed, tool, JSON.stringify(args), extra.meta ?? null, extra.requestState ?? null, extra.inputResponses ?? null)) as AnyResult;
+  const sent = received(tool, JSON.stringify(args), extra.meta ?? null, extra.requestState ?? null, extra.inputResponses ?? null);
+  const signed = await sign(repertoireClaims(curateClaims(claims)), sent);
+  return JSON.parse(await rpc.call(signed, sent.tool, sent.argsJson, sent.metaJson, sent.requestState, sent.inputResponsesJson)) as AnyResult;
 }
 
 /** The Approval requests stored now. */

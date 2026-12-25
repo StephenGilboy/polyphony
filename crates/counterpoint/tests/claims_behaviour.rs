@@ -9,10 +9,10 @@
 
 use counterpoint::edge::check_signed_payload;
 use counterpoint::{
-    ClaimsFields, CounterpointError, GrantId, Issuer, KeyId, MAX_SIGNED_CLAIMS_BYTES, MotifId,
-    RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, Subject, SubjectId,
-    ToolSpec, UnixSeconds, VerifiedClaims, VerifyingKeySet, assemble, authorize_call, sign,
-    signing_input, split, verify,
+    CallDigest, CallTexts, ClaimsFields, CounterpointError, GrantId, Issuer, KeyId,
+    MAX_SIGNED_CLAIMS_BYTES, MotifId, NamedCall, RequestId, Scope, ScopeClaims, ScopeSet,
+    SignedClaims, SigningKey, Subject, SubjectId, ToolName, ToolSpec, UnixSeconds, VerifiedClaims,
+    VerifyingKeySet, assemble, authorize_call, sign, signing_input, split, verify,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -59,7 +59,62 @@ mod helpers {
         items.iter().map(|s| scope(s)).collect()
     }
 
-    /// Claims as `ScopeClaims::new` judges them.
+    /// The digest of the texts every call in this file is sent with:
+    /// arguments `{}` alone (`named_call.rs` has the cases that differ).
+    pub(crate) fn digest() -> CallDigest {
+        CallTexts {
+            arguments: "{}",
+            capabilities: None,
+            request_state: None,
+            input_responses: None,
+        }
+        .digest()
+        .unwrap()
+    }
+
+    pub(crate) fn call_to(tool: &str) -> NamedCall {
+        NamedCall {
+            sha256: digest(),
+            tool: ToolName::try_from(tool).unwrap(),
+        }
+    }
+
+    /// `authorize_call` for a Motif that received the texts of [`digest`].
+    pub(crate) fn authorized(
+        name: &str,
+        required: &str,
+        verified: &VerifiedClaims,
+    ) -> Result<(), CounterpointError> {
+        authorize_call(&tool(name, required), verified, Some(&digest()))
+    }
+
+    /// Verified claims for a call to `name`, with `scope_items`, from the
+    /// fixture's key at NOW.
+    pub(crate) fn verified_call(name: &str, scope_items: &[&str]) -> VerifiedClaims {
+        let audience = ToolName::try_from(name).unwrap().motif().clone();
+        let claims = ScopeClaims::new(ClaimsFields {
+            issuer: issuer(ISSUER),
+            audience: audience.clone(),
+            call: call_to(name),
+            subject: Subject::Verified(SubjectId::try_from(SUBJECT).unwrap()),
+            grant: GrantId::try_from(GRANT).unwrap(),
+            scopes: scopes(scope_items),
+            issued_at: secs(NOW),
+            expires_at: secs(NOW + 30),
+            request: RequestId::try_from(REQUEST).unwrap(),
+        })
+        .unwrap();
+        verify(
+            &sign(&claims, &key("k1", 1)),
+            fixture_set(),
+            &audience,
+            secs(NOW),
+        )
+        .unwrap()
+    }
+
+    /// Claims as `ScopeClaims::new` judges them, for a call to the
+    /// audience's Tool `say`.
     pub(crate) fn try_claims(
         issuer_url: &str,
         audience: &str,
@@ -71,7 +126,7 @@ mod helpers {
         ScopeClaims::new(ClaimsFields {
             issuer: issuer(issuer_url),
             audience: motif(audience),
-            call: None,
+            call: call_to(&format!("{audience}.say")),
             subject: Subject::Verified(SubjectId::try_from(SUBJECT).unwrap()),
             grant: GrantId::try_from(GRANT).unwrap(),
             scopes: scopes(scope_items),
@@ -568,13 +623,15 @@ mod acceptance {
     fn given_the_fixture_claims_when_signed_then_the_payload_and_signing_input_match_the_pinned_bytes()
      {
         let payload = concat!(
-            r#"{"audience":"echo","expires_at":1765000030,"grant":"grant-1","#,
+            r#"{"audience":"echo","call":{"#,
+            r#""sha256":"98ee13bce9750b748b4eaaab06540232aa660a25a3115128502d235c3b05ef85","#,
+            r#""tool":"echo.say"},"expires_at":1765000030,"grant":"grant-1","#,
             r#""issued_at":1765000000,"issuer":"https://example.test/mcp","#,
             r#""request":"req-1","scopes":["echo:read"],"#,
             r#""subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#
         );
         // base64url of `payload`, computed outside Rust.
-        let encoded = "eyJhdWRpZW5jZSI6ImVjaG8iLCJleHBpcmVzX2F0IjoxNzY1MDAwMDMwLCJncmFudCI6ImdyYW50LTEiLCJpc3N1ZWRfYXQiOjE3NjUwMDAwMDAsImlzc3VlciI6Imh0dHBzOi8vZXhhbXBsZS50ZXN0L21jcCIsInJlcXVlc3QiOiJyZXEtMSIsInNjb3BlcyI6WyJlY2hvOnJlYWQiXSwic3ViamVjdCI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEifQ";
+        let encoded = "eyJhdWRpZW5jZSI6ImVjaG8iLCJjYWxsIjp7InNoYTI1NiI6Ijk4ZWUxM2JjZTk3NTBiNzQ4YjRlYWFhYjA2NTQwMjMyYWE2NjBhMjVhMzExNTEyODUwMmQyMzVjM2IwNWVmODUiLCJ0b29sIjoiZWNoby5zYXkifSwiZXhwaXJlc19hdCI6MTc2NTAwMDAzMCwiZ3JhbnQiOiJncmFudC0xIiwiaXNzdWVkX2F0IjoxNzY1MDAwMDAwLCJpc3N1ZXIiOiJodHRwczovL2V4YW1wbGUudGVzdC9tY3AiLCJyZXF1ZXN0IjoicmVxLTEiLCJzY29wZXMiOlsiZWNobzpyZWFkIl0sInN1YmplY3QiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIn0";
         assert_eq!(b64(payload.as_bytes()), encoded);
         let input = format!("scope-claims-v1.k1.{encoded}");
         assert_eq!(
@@ -596,26 +653,16 @@ mod acceptance {
     #[test]
     fn given_verified_claims_allowing_the_tools_scope_when_authorized_then_ok() {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
-        assert_eq!(
-            authorize_call(&tool("echo.say", "echo:read"), &verified, None),
-            Ok(())
-        );
+        assert_eq!(authorized("echo.say", "echo:read", &verified), Ok(()));
     }
 
     // ... naming the Scope when it is Public (D-196) ...
     #[test]
     fn given_verified_claims_without_the_tools_public_scope_when_authorized_then_scope_not_granted()
     {
-        let fugue = claims_at("fugue", &["fugue:read"], NOW);
-        let verified = verify(
-            &sign(&fugue, &key("k1", 1)),
-            fixture_set(),
-            &motif("fugue"),
-            secs(NOW),
-        )
-        .unwrap();
+        let verified = verified_call("fugue.reply", &["fugue:read"]);
         assert_eq!(
-            authorize_call(&tool("fugue.reply", "fugue:respond"), &verified, None),
+            authorized("fugue.reply", "fugue:respond", &verified),
             Err(CounterpointError::ScopeNotGranted(scope("fugue:respond")))
         );
     }
@@ -629,27 +676,20 @@ mod acceptance {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
         for required in ["echo:write", "echo:read_all", "echo:rea"] {
             assert_eq!(
-                authorize_call(&tool("echo.say", required), &verified, None),
+                authorized("echo.say", required, &verified),
                 Err(CounterpointError::UnknownTool(
                     counterpoint::ToolName::try_from("echo.say").unwrap()
                 )),
                 "{required}"
             );
         }
-        let fugue = claims_at("fugue", &["fugue:read", "fugue:respond"], NOW);
-        let verified = verify(
-            &sign(&fugue, &key("k1", 1)),
-            fixture_set(),
-            &motif("fugue"),
-            secs(NOW),
-        )
-        .unwrap();
         for (name, required) in [
             ("fugue.edit", "fugue:write"),
             ("fugue.inbox", "fugue:read_private"),
         ] {
+            let verified = verified_call(name, &["fugue:read", "fugue:respond"]);
             assert_eq!(
-                authorize_call(&tool(name, required), &verified, None),
+                authorized(name, required, &verified),
                 Err(CounterpointError::UnknownTool(
                     counterpoint::ToolName::try_from(name).unwrap()
                 )),
@@ -665,7 +705,7 @@ mod acceptance {
         let chat = ScopeClaims::new(ClaimsFields {
             issuer: issuer(ISSUER),
             audience: motif("echo"),
-            call: None,
+            call: call_to("echo.say"),
             subject: Subject::chat(),
             grant: GrantId::try_from(GRANT).unwrap(),
             scopes: scopes(&["echo:read"]),
@@ -699,6 +739,7 @@ mod acceptance {
         ] {
             let mut v = payload_value();
             v.insert("audience".into(), audience.into());
+            v["call"]["tool"] = format!("{audience}.say").into();
             v.insert("scopes".into(), serde_json::json!(held));
             v.insert("subject".into(), "chat".into());
             let text = serde_json::to_string(&v).unwrap();
@@ -723,7 +764,7 @@ mod acceptance {
      {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
         assert_eq!(
-            authorize_call(&tool("tonic.read", "tonic:read"), &verified, None),
+            authorized("tonic.read", "tonic:read", &verified),
             Err(CounterpointError::WrongAudience {
                 expected: motif("tonic"),
                 got: motif("echo"),
@@ -1179,9 +1220,11 @@ mod security {
     #[test]
     fn given_non_zero_trailing_bits_in_the_payload_when_verified_then_rejected_even_if_validly_signed()
      {
-        let signed = sign(&claims(), &key("k1", 1));
+        let request = "req-100";
+        let claims = try_claims(ISSUER, "echo", &["echo:read"], NOW, NOW + 30, request).unwrap();
+        let signed = sign(&claims, &key("k1", 1));
         let encoded = signed.as_str().split('.').nth(2).unwrap().to_owned();
-        // 217 bytes: the last character carries 2 data bits and 4 spare bits.
+        // 322 bytes: the last character carries 2 data bits and 4 spare bits.
         let last = encoded.chars().last().unwrap();
         assert_eq!(last, 'Q');
         let mut changed = encoded.clone();
@@ -1599,7 +1642,7 @@ mod properties {
                 ScopeClaims::new(ClaimsFields {
                     issuer: Issuer::try_from(iss.as_str()).unwrap(),
                     audience,
-                    call: None,
+                    call: call_to(&format!("{aud}.say")),
                     subject: Subject::Verified(SubjectId::try_from(sub.as_str()).unwrap()),
                     grant: GrantId::try_from(grant.as_str()).unwrap(),
                     scopes: set,

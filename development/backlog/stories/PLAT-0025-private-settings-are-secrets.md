@@ -3,6 +3,7 @@ id: PLAT-0025
 context: Platform
 epic: PLAT
 title: Private settings are environment secrets, and the deploy prints names only
+status: done
 type: security
 wave: 10
 branch: story/PLAT-0025-private-settings-are-secrets
@@ -18,6 +19,10 @@ paths:
   - development/scripts/deploy/lib/cli.mjs
   - development/scripts/deploy/lib/private-config.mjs
   - development/scripts/deploy/private-config.sh
+  - development/scripts/deploy/lib/common.sh
+  - development/scripts/deploy/lib/config-fingerprint.mjs
+  - development/scripts/deploy/production-plan.sh
+  - development/scripts/deploy/production.sh
   - development/scripts/deploy/lib/repertoire-config-set.mjs
   - development/scripts/deploy/lib/chat-config-check.mjs
   - development/scripts/deploy/chat-config-check.sh
@@ -27,8 +32,11 @@ paths:
   - development/scripts/repo-settings/settings.json
   - development/scripts/lib/workflow-policy.mjs
   - development/scripts/lib/merge_rules.py
+  - development/scripts/lib/merge_lane.py
+  - development/review/risk-paths.toml
   - development/scripts/tests/environments/**
   - development/scripts/tests/deploy/**
+  - development/scripts/tests/affected/cases.py
   - development/scripts/tests/bootstrap/**
   - development/scripts/tests/repo-settings/**
   - development/scripts/tests/workflow-policy/**

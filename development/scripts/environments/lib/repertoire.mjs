@@ -22,7 +22,6 @@
 // can't disagree. The loader is WASM, built by the gate's edge-wasm step
 // (deploy/setup.sh --workers builds it in every job that deploys Workers);
 // without it, the check says so and refuses.
-import { readFileSync } from "node:fs";
 
 const repertoire = await import("../../../../edge/packages/repertoire/src/node.ts").catch(() => null);
 
@@ -33,15 +32,6 @@ export const REPERTOIRE_SOURCES = Object.freeze({ contentLicence: "POLYPHONY_CON
 
 /** The environments whose Library config is wired: staging's (REP-0007) and production's (REP-0010, D-400). */
 export const REPERTOIRE_CONFIG_ENVIRONMENTS = Object.freeze(["staging", "production"]);
-
-/** Staging's seed Library config (synthetic, committed): its Source labels must be in staging's own config. */
-export const STAGING_SEED_CONFIG = new URL("../../../live/repertoire/staging-seed/config.json", import.meta.url);
-
-/** The Source labels staging's seed uses, for readRepertoireConfig's `required`. Its Themes need no config: they come from its Lessons (D-401). */
-export function stagingSeedVocabulary(file = STAGING_SEED_CONFIG) {
-  const v = JSON.parse(readFileSync(file, "utf8"));
-  return { source_labels: [...v.source_labels] };
-}
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const set = (v) => typeof v === "string" && v !== "";
@@ -91,6 +81,22 @@ export function shortPrivateTerms(raw) {
   return v.private_terms.flatMap((t, i) => (typeof t === "string" && [...t].length < 3 ? [i] : []));
 }
 
+/**
+ * The numbers a Library config held before they were constants (REP-0021 PR
+ * 1, D-451): Repertoire takes them and reads none. FU-1006 refuses them.
+ */
+const UNREAD_MEMBERS = Object.freeze(["shelf_expiry_days", "max_open_proposals", "max_import_batch", "approval_expiry_minutes"]);
+
+/**
+ * The names of those a raw Library config still holds, so
+ * repertoire-config-set.sh can say that nothing reads them. Names only, never
+ * a value. Never throws.
+ */
+export function unreadMembers(raw) {
+  const v = set(raw) ? parseJson(raw) : undefined;
+  return isObject(v) ? UNREAD_MEMBERS.filter((name) => Object.hasOwn(v, name)) : [];
+}
+
 /** "$.themes[2]" -> "themes[2]". */
 const member = (path) => String(path ?? "").replace(/^\$\.?/, "") || "the config";
 
@@ -98,12 +104,11 @@ const member = (path) => String(path ?? "").replace(/^\$\.?/, "") || "the config
  * POLYPHONY_REPERTOIRE_CONFIG composed with its sources and judged by
  * Repertoire's loader for `environment`: { ok: true, value } (REPERTOIRE_CONFIG's
  * text) or { ok: false, reason, reasons } with every gap. Never echoes a value.
- * required: the Source labels the config must hold (staging's seed
- * vocabulary), named when missing. Production refuses an empty private_terms
+ * Production refuses an empty private_terms
  * list, which the loader accepts: it would go live with no private-term check
  * (D-400).
  */
-export function readRepertoireConfig(raw, sources = {}, environment = "staging", { required } = {}) {
+export function readRepertoireConfig(raw, sources = {}, environment = "staging") {
   const fail = (reasons) => ({ ok: false, reason: reasons.join("; "), reasons });
   const reasons = [];
   let v;
@@ -111,7 +116,7 @@ export function readRepertoireConfig(raw, sources = {}, environment = "staging",
   else {
     v = parseJson(raw);
     if (!isObject(v)) {
-      reasons.push(`${REPERTOIRE_CONFIG_VAR} must be a JSON object of Repertoire's Library config (themes, security_themes, source_labels, evidence_hosts, private_terms, the numbers)`);
+      reasons.push(`${REPERTOIRE_CONFIG_VAR} must be a JSON object of Repertoire's Library config (themes, security_themes, source_labels, evidence_hosts, private_terms)`);
       v = undefined;
     }
   }
@@ -134,16 +139,11 @@ export function readRepertoireConfig(raw, sources = {}, environment = "staging",
     return fail([`${REPERTOIRE_CONFIG_VAR}: Repertoire refuses it in ${environment} (${rule})`, ...noTerms]);
   }
   if (noTerms.length) return fail(noTerms);
-  const have = new Set(v.source_labels);
-  const missing = (required?.source_labels ?? [])
-    .filter((want) => !have.has(want))
-    .map((want) => `${REPERTOIRE_CONFIG_VAR} lacks the Source label ${JSON.stringify(want)}, which staging's seed uses (development/live/repertoire/staging-seed/config.json); add it`);
-  if (missing.length) return fail(missing);
   return { ok: true, value: composed };
 }
 
 /** What is wrong with POLYPHONY_REPERTOIRE_CONFIG and its sources in a process environment (every gap, joined), or null. */
-export function repertoireConfigProblem(raw, env, environment = "staging", options = {}) {
-  const r = readRepertoireConfig(raw, repertoireSourcesFrom(env), environment, options);
+export function repertoireConfigProblem(raw, env, environment = "staging") {
+  const r = readRepertoireConfig(raw, repertoireSourcesFrom(env), environment);
   return r.ok ? null : r.reason;
 }

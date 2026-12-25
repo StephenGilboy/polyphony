@@ -1,5 +1,5 @@
 //! REP-0005 PR 1: the Owner's curation in the core. Decline reasons, the
-//! Proposal caps in config, Audience changes on a published Lesson
+//! Audience changes on a published Lesson
 //! (narrow at once, widen only on the hash of the exact text), the framed
 //! Proposal a model may read, the words that find likely duplicates, and
 //! the Approval and widening forms: the exact text in the message, only
@@ -12,10 +12,8 @@ use repertoire_core::{
     FormField, FormRefusal, GroupId, LessonId, NetInput, PROPOSAL_FRAMING, Proposal, ProposalRef,
     Record, RepertoireConfig, Rule, StoredProposal, ThemesInUse, WIDEN_FRAMING, WithdrawalReason,
     approval_form, audience_change, check_config, check_proposal, duplicate_words, framed_proposal,
-    index_row,
-    limits::{MAX_APPROVAL_EXPIRY_MINUTES, MAX_IMPORT_BATCH, MAX_OPEN_PROPOSALS},
-    link_free, publish, read_record, read_stored_proposal, rewiden, split_closest, widen_form,
-    withdraw,
+    index_row, link_free, publish, read_record, read_stored_proposal, rewiden, split_closest,
+    widen_form, withdraw,
 };
 use serde_json::{Value, json};
 
@@ -77,6 +75,10 @@ fn lesson(v: &Value, audience: Audience) -> Record {
         config: &config,
         published: &[],
         security_confirmed: true,
+        labels: repertoire_core::LabelsInUse::default(),
+        source_confirmed: false,
+        sites: repertoire_core::SitesInUse::default(),
+        sites_confirmed: &[],
     };
     Record::Published(
         publish(
@@ -126,64 +128,6 @@ mod decline {
         }
         for other in ["", "Wrong", "spam", "not now", "privacy"] {
             assert_eq!(DeclineReason::parse(other), Err(Rule::WrongType));
-        }
-    }
-}
-
-mod caps_in_config {
-    use super::*;
-
-    fn with_config(key: &str, value: Value) -> Result<RepertoireConfig, Vec<(String, Rule)>> {
-        let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
-        v[key] = value;
-        check_config(v.to_string().as_bytes())
-            .map_err(|e| e.into_iter().map(|e| (e.path, e.rule)).collect())
-    }
-
-    #[test]
-    fn the_open_proposal_and_import_batch_caps_are_the_owners_numbers_in_config() {
-        let c = config();
-        assert_eq!(c.max_open_proposals(), 200);
-        assert_eq!(c.max_import_batch(), 20);
-        assert_eq!(c.approval_expiry_minutes(), 15);
-        for key in [
-            "max_open_proposals",
-            "max_import_batch",
-            "approval_expiry_minutes",
-        ] {
-            let mut v: Value = serde_json::from_str(CONFIG).unwrap_or_default();
-            if let Some(o) = v.as_object_mut() {
-                o.remove(key);
-            }
-            let missing = check_config(v.to_string().as_bytes()).err();
-            assert_eq!(
-                missing.map(|e| e.into_iter().map(|e| (e.path, e.rule)).collect::<Vec<_>>()),
-                Some(vec![(format!("$.{key}"), Rule::MissingField)])
-            );
-        }
-    }
-
-    #[test]
-    fn each_cap_is_a_whole_number_from_one_to_its_ceiling() {
-        for (key, ceiling) in [
-            ("max_open_proposals", MAX_OPEN_PROPOSALS),
-            ("max_import_batch", MAX_IMPORT_BATCH),
-            ("approval_expiry_minutes", MAX_APPROVAL_EXPIRY_MINUTES),
-        ] {
-            assert!(with_config(key, json!(1)).is_ok());
-            assert!(with_config(key, json!(ceiling)).is_ok());
-            assert_eq!(
-                with_config(key, json!(0)).err(),
-                Some(vec![(format!("$.{key}"), Rule::OutOfRange)])
-            );
-            assert_eq!(
-                with_config(key, json!(ceiling + 1)).err(),
-                Some(vec![(format!("$.{key}"), Rule::OutOfRange)])
-            );
-            assert_eq!(
-                with_config(key, json!(2.5)).err(),
-                Some(vec![(format!("$.{key}"), Rule::NotAnInteger)])
-            );
         }
     }
 }
@@ -239,7 +183,7 @@ mod audience {
         else {
             unreachable!("widens")
         };
-        let Ok(widened) = rewiden(&owner, Audience::Public, &hash) else {
+        let Ok(widened) = rewiden(&config(), &owner, Audience::Public, &hash, &[], &[]) else {
             unreachable!("confirmed")
         };
         assert_eq!(*widened.audience(), Audience::Public);
@@ -250,7 +194,7 @@ mod audience {
         // refused.
         let other = proposal(&sample()).approval(Audience::Owner).1;
         assert_eq!(
-            rewiden(&owner, Audience::Public, &other),
+            rewiden(&config(), &owner, Audience::Public, &other, &[], &[]),
             Err(Rule::HashMismatch)
         );
     }
@@ -268,11 +212,11 @@ mod audience {
             Err(Rule::AlreadyWithdrawn)
         );
         assert_eq!(
-            rewiden(&t, Audience::Public, &hash),
+            rewiden(&config(), &t, Audience::Public, &hash, &[], &[]),
             Err(Rule::AlreadyWithdrawn)
         );
         assert_eq!(
-            widen_form(&config(), &t, Audience::Public, &[]),
+            widen_form(&config(), &t, Audience::Public, &[], &[], &[]),
             Err(Rule::AlreadyWithdrawn)
         );
     }
@@ -284,7 +228,14 @@ mod audience {
         for a in [group(), person] {
             assert_eq!(audience_change(&r, a), Err(Rule::AudienceNotOffered));
             assert_eq!(
-                rewiden(&r, a, &proposal(&sample()).approval(a).1),
+                rewiden(
+                    &config(),
+                    &r,
+                    a,
+                    &proposal(&sample()).approval(a).1,
+                    &[],
+                    &[]
+                ),
                 Err(Rule::AudienceNotOffered)
             );
         }
@@ -300,7 +251,7 @@ mod framing {
 
     #[test]
     fn a_proposal_for_a_model_opens_with_the_framing_then_the_flag_then_the_note_then_the_text() {
-        let text = framed_proposal(&config(), &stored(&sample()), &[], &[]);
+        let text = framed_proposal(&config(), &stored(&sample()), &[], &[], &[], &[]);
         assert!(text.starts_with(PROPOSAL_FRAMING));
         let at = |s: &str| {
             text.find(s)
@@ -316,7 +267,7 @@ mod framing {
             ProposalRef::from_random(7)
         )));
         assert!(text.contains("\nWhat happened:\n  The local gate took 40 minutes.\n  We cut"));
-        let flagged = framed_proposal(&config(), &stored(&flagged()), &[], &[]);
+        let flagged = framed_proposal(&config(), &stored(&flagged()), &[], &[], &[], &[]);
         assert!(flagged.contains("\nSecurity change: yes."));
     }
 
@@ -326,7 +277,7 @@ mod framing {
         if let Some(o) = v.as_object_mut() {
             o.remove("review_note");
         }
-        let text = framed_proposal(&config(), &stored(&v), &[], &[]);
+        let text = framed_proposal(&config(), &stored(&v), &[], &[], &[], &[]);
         assert!(!text.contains("Review note"));
     }
 
@@ -347,7 +298,7 @@ mod framing {
                 ClientLabel::from_name(None, "client-1", &NetInput::default()),
                 date("2026-12-20"),
             );
-            let text = framed_proposal(&config(), &s, &[], &[]);
+            let text = framed_proposal(&config(), &s, &[], &[], &[], &[]);
             prop_assert!(text.starts_with(PROPOSAL_FRAMING));
             // Only the renderer writes at the margin; every proposed line is
             // indented under its label.
@@ -463,6 +414,10 @@ mod closeness {
             config: &config,
             published: &[],
             security_confirmed: true,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         };
         let day = date("2026-12-19");
         let id = LessonId::from_random(n);
@@ -620,6 +575,8 @@ mod form {
             &[&stored_n(v, 1)],
             &[],
             ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) {
             Ok(form) => form.message,
             Err(e) => unreachable!("a form: {e:?}"),
@@ -664,11 +621,13 @@ mod form {
             &[&stored_n(&long, 1)],
             &[],
             ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
         ) else {
             unreachable!("a form")
         };
         let owner = lesson(&long, Audience::Owner);
-        let Ok(Some(widen)) = widen_form(&config(), &owner, Audience::Public, &[]) else {
+        let Ok(Some(widen)) = widen_form(&config(), &owner, Audience::Public, &[], &[], &[]) else {
             unreachable!("a widening form")
         };
         for message in [&form.message, &widen.message] {
@@ -684,7 +643,14 @@ mod form {
     #[test]
     fn the_form_shows_the_proposals_exact_text_and_asks_only_for_choices() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert!(form.message.contains(&format!(
@@ -720,7 +686,14 @@ mod form {
             json!({"type": "string", "title": "Who may read it once published", "oneOf": [{"const": "public", "title": "Public"}, {"const": "owner", "title": "Only me"}], "default": "public"})
         );
         let b = stored_n(&with("audience", json!("owner")), 2);
-        let Ok(form) = approval_form(&config(), &[&b], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&b],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert!(
@@ -729,9 +702,47 @@ mod form {
     }
 
     #[test]
+    fn the_form_names_each_lesson_a_proposal_would_supersede_and_how() {
+        let old = lesson(&sample(), Audience::Public);
+        let id = LessonId::from_random(1);
+        let message = |p: &StoredProposal| {
+            let Ok(form) = approval_form(
+                &config(),
+                &[p],
+                &[&old],
+                ThemesInUse::default(),
+                repertoire_core::LabelsInUse::default(),
+                repertoire_core::SitesInUse::default(),
+            ) else {
+                unreachable!("a form")
+            };
+            form.message
+        };
+        let plain = message(&stored_n(&sample(), 1));
+        assert!(!plain.contains("Supersedes"), "{plain}");
+        for kind in ["replaces", "narrows", "contradicts"] {
+            let linked = message(&stored_n(
+                &with("supersedes", json!([{"id": id, "kind": kind}])),
+                2,
+            ));
+            assert!(
+                linked.contains(&format!("\nSupersedes: {id} ({kind})\n")),
+                "{linked}"
+            );
+        }
+    }
+
+    #[test]
     fn publish_and_security_choices_default_to_false() {
         let a = stored_n(&flagged(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert!(matches!(
@@ -750,7 +761,14 @@ mod form {
     #[test]
     fn a_proposal_that_touches_no_security_control_has_no_security_box() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert_eq!(form.items[0].security, None);
@@ -761,7 +779,14 @@ mod form {
     #[test]
     fn a_suggested_group_defaults_to_the_owner() {
         let a = stored_n(&with("audience", json!(group().to_string())), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert!(
@@ -772,7 +797,14 @@ mod form {
     #[test]
     fn each_item_binds_the_exact_stored_bytes_the_form_was_made_from() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         let bytes = a.to_bytes();
@@ -789,7 +821,14 @@ mod form {
     #[test]
     fn evidence_links_are_shown_as_host_and_path_without_a_scheme() {
         let a = stored_n(&sample(), 1);
-        let Ok(form) = approval_form(&config(), &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config(),
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert!(
@@ -822,7 +861,14 @@ mod form {
             ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
             date("2026-12-20"),
         );
-        let Ok(form) = approval_form(&config, &[&a], &[], ThemesInUse::default()) else {
+        let Ok(form) = approval_form(
+            &config,
+            &[&a],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        ) else {
             unreachable!("a form")
         };
         assert!(form.message.contains("\n  example.org/notes"));
@@ -832,7 +878,15 @@ mod form {
     #[test]
     fn a_form_holds_exactly_one_proposal() {
         let form = |list: &[&StoredProposal]| {
-            approval_form(&config(), list, &[], ThemesInUse::default()).map(|_| ())
+            approval_form(
+                &config(),
+                list,
+                &[],
+                ThemesInUse::default(),
+                repertoire_core::LabelsInUse::default(),
+                repertoire_core::SitesInUse::default(),
+            )
+            .map(|_| ())
         };
         let (a, b) = (stored_n(&sample(), 1), stored_n(&sample(), 2));
         assert_eq!(form(&[]), Err(Rule::TooFew.into()));
@@ -844,7 +898,7 @@ mod form {
     #[test]
     fn a_widening_form_shows_the_lessons_exact_text_under_the_new_audience() {
         let owner = lesson(&sample(), Audience::Owner);
-        let Ok(Some(form)) = widen_form(&config(), &owner, Audience::Public, &[]) else {
+        let Ok(Some(form)) = widen_form(&config(), &owner, Audience::Public, &[], &[], &[]) else {
             unreachable!("a widening form")
         };
         assert_eq!(
@@ -870,7 +924,8 @@ mod form {
             counterpoint::Sha256Digest::of(&owner.to_bytes())
         );
         assert_eq!(
-            rewiden(&owner, Audience::Public, &form.hash).map(|r| *r.audience()),
+            rewiden(&config(), &owner, Audience::Public, &form.hash, &[], &[])
+                .map(|r| *r.audience()),
             Ok(Audience::Public)
         );
         let fields = form.requested_schema.properties.fields();
@@ -880,12 +935,12 @@ mod form {
         );
         // Narrowing or no change needs no form.
         assert_eq!(
-            widen_form(&config(), &owner, Audience::Owner, &[]),
+            widen_form(&config(), &owner, Audience::Owner, &[], &[], &[]),
             Ok(None)
         );
         let public = lesson(&sample(), Audience::Public);
         assert_eq!(
-            widen_form(&config(), &public, Audience::Owner, &[]),
+            widen_form(&config(), &public, Audience::Owner, &[], &[], &[]),
             Ok(None)
         );
     }
@@ -930,7 +985,14 @@ mod form {
     }
 
     fn form_of(odd: &Value) -> Result<repertoire_core::ApprovalForm, FormRefusal> {
-        approval_form(&config(), &[&stored_n(odd, 2)], &[], ThemesInUse::default())
+        approval_form(
+            &config(),
+            &[&stored_n(odd, 2)],
+            &[],
+            ThemesInUse::default(),
+            repertoire_core::LabelsInUse::default(),
+            repertoire_core::SitesInUse::default(),
+        )
     }
 
     const REFUSED: Result<(), FormRefusal> = Err(FormRefusal {
@@ -986,7 +1048,7 @@ mod form {
             Audience::Owner,
         );
         assert_eq!(
-            widen_form(&config(), &l, Audience::Public, &[]),
+            widen_form(&config(), &l, Audience::Public, &[], &[], &[]),
             Err(Rule::LinkOutsideEvidence)
         );
     }
@@ -1008,7 +1070,7 @@ mod form {
                 ClientLabel::from_name(Some("Claude Code"), "client-1", &NetInput::default()),
                 date("2026-12-20"),
             );
-            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default());
+            let form = approval_form(&config(), &[&stored], &[], ThemesInUse::default(), repertoire_core::LabelsInUse::default(), repertoire_core::SitesInUse::default());
             prop_assert!(form.is_ok());
             let form = form.unwrap_or_else(|_| unreachable!());
             prop_assert!(form.message.starts_with("Audience: "));

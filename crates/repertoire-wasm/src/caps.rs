@@ -15,9 +15,10 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_IMPORT_BATCH, MAX_LIKELY_DUPLICATES,
-    MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES,
-    MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_THEMES,
+    MAX_CONFIG_BYTES, MAX_EVIDENCE, MAX_FORM_PROPOSALS, MAX_HOST_BYTES, MAX_IMPORT_BATCH,
+    MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS,
+    MAX_SKETCH_INPUT_BYTES, MAX_SOURCE_LABEL_CHARS, MAX_STORED_PROPOSAL_BYTES,
+    MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_THEMES, MAX_USED_LABELS, MAX_USED_SITES,
     MAX_USED_THEMES,
 };
 use schemars::JsonSchema;
@@ -91,8 +92,20 @@ const AUDIENCE_BYTES: usize = "person:".len() + ID_CHARS;
 /// A SHA-256 digest, 64 lower-case hex characters.
 const HASH_BYTES: usize = 64;
 
-/// The security tick, `true` or `false`.
-const TICK_BYTES: usize = "false".len();
+/// What the Owner confirmed, as [`ConfirmedWire`](crate::ConfirmedWire).
+const CONFIRMED_BYTES: usize = r#"{"hash": "", "security": false, "source": false, "sites": []}"#
+    .len()
+    + HASH_BYTES
+    + CONFIRMED_SITES_BYTES;
+
+/// The sites whose boxes were ticked, each an object with a comma and a space.
+const CONFIRMED_SITES_BYTES: usize =
+    MAX_EVIDENCE * (r#"{"site": "", "kind": "not_public"}, "#.len() + MAX_HOST_BYTES);
+
+/// What the Owner confirmed when widening, as
+/// [`WideningWire`](crate::WideningWire).
+const WIDENING_BYTES: usize =
+    r#"{"hash": "", "sites": []}"#.len() + HASH_BYTES + CONFIRMED_SITES_BYTES;
 
 /// The longest Withdrawal reason, `duplicate`.
 const REASON_BYTES: usize = "duplicate".len();
@@ -107,14 +120,40 @@ const DUPLICATES_BYTES: usize = 2 + MAX_LIKELY_DUPLICATES * (2 * MAX_RECORD_BYTE
 /// The Themes in use: each quoted, with a comma and a space.
 const USED_THEMES_BYTES: usize = 2 + MAX_USED_THEMES * (MAX_THEME_CHARS + 4);
 
+/// The Source labels in use: each quoted, every character escaped, with a
+/// comma and a space.
+const USED_LABELS_BYTES: usize = 2 + MAX_USED_LABELS * (MAX_SOURCE_LABEL_CHARS * ESCAPED + 4);
+
+/// The Evidence sites in use: each quoted, with a comma and a space.
+const USED_SITES_BYTES: usize = 2 + MAX_USED_SITES * (MAX_HOST_BYTES + 4);
+
+/// Themes, Source labels and sites in use, as
+/// [`InUseWire`](crate::InUseWire).
+const IN_USE_BYTES: usize = r#"{"themes": , "labels": , "sites": }"#.len()
+    + USED_THEMES_BYTES
+    + USED_LABELS_BYTES
+    + USED_SITES_BYTES;
+
+/// Source labels and sites in use and public ones, as
+/// [`LabelsWire`](crate::LabelsWire).
+const LABELS_BYTES: usize = r#"{"used": , "public": , "used_sites": , "public_sites": }"#.len()
+    + 2 * USED_LABELS_BYTES
+    + 2 * USED_SITES_BYTES;
+
 /// The most Proposals one is compared with: the largest import batch, which
 /// is more than a list page holds.
-pub(crate) const MAX_BESIDE: usize = MAX_IMPORT_BATCH as usize;
+pub(crate) const MAX_BESIDE: usize = MAX_IMPORT_BATCH;
 
 /// The Proposals beside one: each its quoted reference (as long as a Lesson
-/// id) and its quoted Themes, two pairs of brackets, commas and spaces.
-const BESIDE_BYTES: usize =
-    2 + MAX_BESIDE * (ID_CHARS + 4 + MAX_THEMES * (MAX_THEME_CHARS + 4) + 6);
+/// id), its quoted Themes and its Source label, two pairs of brackets, commas
+/// and spaces.
+const BESIDE_BYTES: usize = 2 + MAX_BESIDE
+    * (ID_CHARS
+        + 4
+        + MAX_THEMES * (MAX_THEME_CHARS + 4)
+        + MAX_SOURCE_LABEL_CHARS * ESCAPED
+        + 4
+        + 6);
 
 /// A list of stored Proposals for one form, as [`RECORDS_BYTES`] for
 /// Records, at most [`MAX_FORM_PROPOSALS`].
@@ -145,7 +184,7 @@ enum Over {
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 97] = [
+const CAPS: [Cap; 99] = [
     ("check_config", "config", MAX_CONFIG_BYTES, Over::Core),
     (
         "check_config",
@@ -192,16 +231,10 @@ const CAPS: [Cap; 97] = [
     ),
     ("sketch_expired", "last_read", DAY_BYTES, Over::Date),
     ("sketch_expired", "today", DAY_BYTES, Over::Date),
-    ("sketch_expired", "config", MAX_CONFIG_BYTES, Over::Core),
-    (
-        "sketch_expired",
-        "environment",
-        ENVIRONMENT_BYTES,
-        Over::Environment,
-    ),
     ("propose", "config", MAX_CONFIG_BYTES, Over::Core),
     ("propose", "proposal", MAX_PROPOSAL_BYTES, Over::Core),
     ("propose", "records", RECORDS_BYTES, Over::List),
+    ("propose", "used", IN_USE_BYTES, Over::List),
     ("propose", "context", CONTEXT_BYTES, Over::Wire),
     (
         "my_proposal",
@@ -229,7 +262,7 @@ const CAPS: [Cap; 97] = [
         DUPLICATES_BYTES,
         Over::List,
     ),
-    ("proposal_summary", "used", USED_THEMES_BYTES, Over::List),
+    ("proposal_summary", "used", IN_USE_BYTES, Over::List),
     ("proposal_summary", "beside", BESIDE_BYTES, Over::List),
     (
         "proposal_summary",
@@ -258,6 +291,7 @@ const CAPS: [Cap; 97] = [
     ),
     ("approval", "audience", AUDIENCE_BYTES, Over::Audience),
     ("approval", "records", RECORDS_BYTES, Over::List),
+    ("approval", "labels", LABELS_BYTES, Over::List),
     (
         "approval",
         "environment",
@@ -267,9 +301,9 @@ const CAPS: [Cap; 97] = [
     ("publish", "config", MAX_CONFIG_BYTES, Over::Core),
     ("publish", "stored", MAX_STORED_PROPOSAL_BYTES, Over::Stored),
     ("publish", "audience", AUDIENCE_BYTES, Over::Audience),
-    ("publish", "confirmed", HASH_BYTES, Over::Wire),
+    ("publish", "confirmed", CONFIRMED_BYTES, Over::Wire),
     ("publish", "records", RECORDS_BYTES, Over::List),
-    ("publish", "security_confirmed", TICK_BYTES, Over::Wire),
+    ("publish", "labels", LABELS_BYTES, Over::List),
     ("publish", "context", CONTEXT_BYTES, Over::Wire),
     ("withdraw", "stored_record", MAX_RECORD_BYTES, Over::Stored),
     ("withdraw", "reason", REASON_BYTES, Over::Wire),
@@ -331,7 +365,7 @@ const CAPS: [Cap; 97] = [
         Over::Stored,
     ),
     ("framed_proposal", "records", RECORDS_BYTES, Over::List),
-    ("framed_proposal", "used", USED_THEMES_BYTES, Over::List),
+    ("framed_proposal", "used", IN_USE_BYTES, Over::List),
     (
         "framed_proposal",
         "environment",
@@ -354,8 +388,8 @@ const CAPS: [Cap; 97] = [
         Over::List,
     ),
     ("approval_form", "records", RECORDS_BYTES, Over::List),
-    ("approval_form", "used", USED_THEMES_BYTES, Over::List),
-    ("approval_form", "public", USED_THEMES_BYTES, Over::List),
+    ("approval_form", "used", IN_USE_BYTES, Over::List),
+    ("approval_form", "public", IN_USE_BYTES, Over::List),
     (
         "approval_form",
         "environment",
@@ -370,16 +404,18 @@ const CAPS: [Cap; 97] = [
         AUDIENCE_BYTES,
         Over::Audience,
     ),
-    ("audience_change", "public", USED_THEMES_BYTES, Over::List),
+    ("audience_change", "public", IN_USE_BYTES, Over::List),
     (
         "audience_change",
         "environment",
         ENVIRONMENT_BYTES,
         Over::Environment,
     ),
+    ("rewiden", "config", MAX_CONFIG_BYTES, Over::Core),
     ("rewiden", "record", MAX_RECORD_BYTES, Over::Stored),
     ("rewiden", "audience", AUDIENCE_BYTES, Over::Audience),
-    ("rewiden", "confirmed", HASH_BYTES, Over::Wire),
+    ("rewiden", "confirmed", WIDENING_BYTES, Over::Wire),
+    ("rewiden", "public", IN_USE_BYTES, Over::List),
     (
         "rewiden",
         "environment",
@@ -391,7 +427,7 @@ const CAPS: [Cap; 97] = [
 ];
 
 /// The longest entry point or argument name, `oversized`'s own cap.
-const NAME_BYTES: usize = "security_confirmed".len();
+const NAME_BYTES: usize = "proposal_summary".len();
 
 const _: () = {
     let mut i = 0;

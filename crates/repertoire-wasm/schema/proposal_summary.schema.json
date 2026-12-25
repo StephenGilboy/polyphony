@@ -26,6 +26,24 @@
         "$ref": "#/$defs/LessonId"
       }
     },
+    "new_sites": {
+      "description": "Its Evidence links to a site that is not known, each by its place only:\na new site's name is the proposer's words, so it is never here.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NewSiteSummary"
+      }
+    },
+    "new_source_label": {
+      "description": "What its Source label is close to, when it is new.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NewLabelSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "new_themes": {
       "description": "Its Themes that are not known, each by its place only.",
       "type": "array",
@@ -46,8 +64,15 @@
       "type": "boolean"
     },
     "source_label": {
-      "description": "Its Source label, as checked when proposed.",
-      "$ref": "#/$defs/Line60"
+      "description": "Its Source label, when known: on a published Lesson, or in the\nconfig. A new one's words are the proposer's, so they are never here.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Line60"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "themes": {
       "description": "Its known Themes: on a published Lesson, or in the config. A new\none's own words are the proposer's, so they are never here (D-401).",
@@ -62,7 +87,7 @@
     "themes",
     "new_themes",
     "basis",
-    "source_label",
+    "new_sites",
     "client",
     "proposed",
     "security_change",
@@ -145,6 +170,60 @@
       "maxLength": 60,
       "minLength": 1
     },
+    "NewLabelSummary": {
+      "description": "A new Source label on a Proposal, without its words (D-450).",
+      "type": "object",
+      "properties": {
+        "also_new_on": {
+          "description": "Up to three of the Proposals beside it with the same new label or a\nclose new one, best first, by reference only.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProposalRef"
+          }
+        },
+        "also_new_on_more": {
+          "description": "How many more of them do.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "close_to": {
+          "description": "Up to three known labels close to it, best first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Line60"
+          }
+        }
+      },
+      "required": [
+        "close_to",
+        "also_new_on",
+        "also_new_on_more"
+      ]
+    },
+    "NewSiteSummary": {
+      "description": "An Evidence link to a new site, without the site's name (D-451).",
+      "type": "object",
+      "properties": {
+        "close_to": {
+          "description": "Up to three known sites close to it, best first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Site"
+          }
+        },
+        "position": {
+          "description": "The link's place among the Proposal's Evidence, from 1.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "position",
+        "close_to"
+      ]
+    },
     "NewThemeSummary": {
       "description": "A new Theme on a Proposal, without its words: where it is, and what it is\nclose to.",
       "type": "object",
@@ -186,6 +265,10 @@
     "ProposalRef": {
       "type": "string",
       "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "Site": {
+      "description": "The site an Evidence link goes to: its host, with one leading `www.`\ndropped when what is left still has a dot. A subdomain is a site of its\nown, since on a shared host each one is another person's.",
+      "type": "string"
     },
     "Theme": {
       "description": "A Theme: lowercase letters, digits and `-`, at most\n[`MAX_THEME_CHARS`].",

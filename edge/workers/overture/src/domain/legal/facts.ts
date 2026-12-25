@@ -21,7 +21,7 @@ export interface RetentionRow {
 export const NEVER_LISTED = ["mail-capture"] as const;
 
 /** The components the page can list: every Worker under edge/workers/ but NEVER_LISTED (a test keeps this true). */
-export const COMPONENTS = ["fermata", "cadence", "overture", "motif-echo", "motif-tonic", "motif-fugue", "motif-antiphon", "motif-repertoire"] as const;
+export const COMPONENTS = ["fermata", "cadence", "overture", "motif-echo", "motif-tonic", "motif-fugue", "motif-antiphon", "motif-repertoire", "backup"] as const;
 export type Component = (typeof COMPONENTS)[number];
 
 export interface ComponentFacts {
@@ -36,6 +36,12 @@ export interface ComponentFacts {
   readonly kept: readonly string[];
   readonly processors: string;
 }
+
+/** How long a sealed copy lasts (OPS-0005, D-396): the nightly run deletes it after the first, and the bucket's own rule by the second at the latest (infra/roots; a test holds them equal). */
+export const COPY_DAYS = 30;
+export const COPY_DAYS_MOST = 90;
+/** How long the safety log keeps an entry (D-398): as long as the oldest copy. */
+export const SAFETY_LOG_DAYS = COPY_DAYS_MOST;
 
 const CLOUDFLARE = "Cloudflare, which hosts and stores everything this site runs on.";
 const NOTHING = "Nothing about you is stored.";
@@ -57,6 +63,7 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     kept: [
       "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots.",
       "Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.",
+      `If you use Forget me, your SubjectId and the time are kept for ${SAFETY_LOG_DAYS} days, and up to ${COPY_DAYS_MOST} more inside a sealed copy, so that putting back an older copy of the site removes you again.`,
       "A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.",
     ],
     processors: `${CLOUDFLARE} Sign-in emails are sent through Cloudflare's email service.`,
@@ -120,8 +127,15 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     why: "To pass your Message to the Owner, who reads every one, and to keep the service from being flooded.",
     retention: [],
     kept: [
-      "A Message is kept only as long as its retention schedule allows, then deleted.",
-      "Counters used to slow down too many Messages, keyed by your SubjectId, are kept only for a short window.",
+      // The periods are antiphon-core's schedule (crates/antiphon-core/data/retention.json); a test holds these words to it.
+      "A Message is deleted 180 days after the Owner has dealt with it, or a year after it arrived if not. One the Owner dealt with and then reopened may stay until 180 days after it was last dealt with, if that is later. One judged to be spam is deleted 30 days after it was judged, or sooner if it was already due. The labels, priority and short machine summary made for it go with it.",
+      "Each time you send, a record of your SubjectId, the time and a fingerprint of the text is kept for 30 days, or for as long as the Message is kept if that is longer, to list what you sent and to spot repeats.",
+      "The Owner can mark a sender as known or blocked. The mark is kept with your SubjectId until the Owner removes it, and a record of the change for a year. What a blocked sender writes is not stored.",
+      // Until Fermata sends Forget requests (FU-093), whose PR replaces this and FORGET_ME_MISSES_MESSAGES.
+      "Forget me doesn't yet reach anything kept here: not your Messages, the records of what you sent, or a mark. Messages and records go on the dates above. A mark stays until the Owner removes it.",
+      "Counters used to slow down too many Messages are deleted within two days.",
+      "Deleted rows can still be brought back for up to 30 days, only by restoring the whole database after a fault.",
+      "Emails already sent to the Owner about your Message are outside this service.",
     ],
     processors: CLOUDFLARE,
   },
@@ -133,7 +147,19 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     kept: [NOTHING],
     processors: CLOUDFLARE,
   },
+  // The nightly copies (OPS-0005, D-396, D-398): what Fermata's declaration copies is what these words name.
+  backup: {
+    name: "Nightly copies (Backup)",
+    collects: ["a sealed copy, made each night, of what this site keeps: your email address and SubjectId and the Audit log are in it. Your Grants, tokens, sign-in links and sessions are not"],
+    why: "To put this site back if what it keeps is ever lost.",
+    retention: [],
+    kept: [`A sealed copy lasts up to ${COPY_DAYS} days, and ${COPY_DAYS_MOST} at the most. It can't be changed in that time, so nothing is taken out of it early.`, "The same sealed copy is kept with a second company, Backblaze, so that losing one account doesn't lose both. It is deleted there within about three days of the first, and inside the same limit.", "A copy is encrypted before it is stored, and only the Owner's recovery keys open it."],
+    processors: `${CLOUDFLARE} Backblaze stores the second copy, and has no key that opens it.`,
+  },
 };
+
+/** Said beside Forget me while Antiphon is live and no Forget request reaches it (FU-093). */
+export const FORGET_ME_MISSES_MESSAGES = "It doesn't yet reach anything kept about Messages to the Owner.";
 
 /** Cloudflare's Workers Logs keep request logs for up to 7 days (developers.cloudflare.com/workers/observability/logs/workers-logs/, read 2026-12-12). */
 export const REQUEST_LOG_DAYS = 7;

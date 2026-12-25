@@ -7,6 +7,7 @@
 // the shell read: the row (if any), its state from Counterpoint, and
 // whether this request carries the asking browser's cookie.
 import type { LinkState } from "@polyphony/counterpoint";
+import type { Choice } from "../oauth/index.ts";
 
 export const LINK_PREFIX = "/oauth/link/";
 export const BROWSER_COOKIE = "__Host-fermata-sign-in";
@@ -71,8 +72,30 @@ export function sameOrigin(origin: string, originHeader: string | null, fetchSit
   return fetchSite === "same-origin";
 }
 
-/** The decision a consent form posts, or null. */
-export function decisionOf(form: string): "approve" | "deny" | null {
-  const values = new URLSearchParams(form).getAll("decision");
-  return values.length === 1 && (values[0] === "approve" || values[0] === "deny") ? values[0] : null;
+/**
+ * What a consent form says (FER-0017). An approval carries the page it came
+ * from, null when the form doesn't say, and the answer to the question about
+ * agents, null when there is none.
+ */
+export type ConsentAnswer = { readonly kind: "deny" } | { readonly kind: "approve"; readonly page: "question" | "plain" | null; readonly choice: Choice | null };
+
+/**
+ * The one reading of a consent form, or null when it says nothing usable: a
+ * repeated field, an unknown value, or an answer from the page that doesn't
+ * ask. Deny needs nothing else, because it can only refuse. A Scope in the
+ * form is never read.
+ */
+export function consentOf(form: string): ConsentAnswer | null {
+  const fields = new URLSearchParams(form);
+  const [decision, ...moreDecisions] = fields.getAll("decision");
+  if (moreDecisions.length > 0) return null;
+  if (decision === "deny") return { kind: "deny" };
+  const pages = fields.getAll("page");
+  const answers = fields.getAll("agents");
+  if (decision !== "approve" || pages.length > 1 || answers.length > 1) return null;
+  const [page = null] = pages;
+  const [answer = null] = answers;
+  if (page !== null && page !== "question" && page !== "plain") return null;
+  if (answer !== null && ((answer !== "yes" && answer !== "no") || page === "plain")) return null;
+  return { kind: "approve", page, choice: answer === null ? null : answer === "yes" ? "agents" : "asked" };
 }

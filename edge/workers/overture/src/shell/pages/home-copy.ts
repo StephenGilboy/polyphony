@@ -34,7 +34,8 @@ const isKeyValue = (v: unknown): v is KeyValue => typeof v === "object" && v !==
 export function homeCopy(binding: unknown, staleSecs: number): HomeCopy | null {
   if (!isKeyValue(binding)) return null;
   let seen: Promise<string | null> | undefined;
-  const text = () => (seen ??= binding.get(HOME_COPY_KEY));
+  // async, so a binding that throws at once is a failed lookup too.
+  const text = async () => (seen ??= binding.get(HOME_COPY_KEY));
   return {
     find: () => text().then((t) => copyOf(t ?? undefined), () => null),
     async put(copy, now) {

@@ -12,7 +12,7 @@ const FORM = '<form method="post"><input id="email" name="email" type="email"><d
 const GRANTS_FORM = '<form method="post" action="/oauth/grants"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k" data-action="grants"></div></form>';
 
 /** The fake Fermata on `host`: (Request) -> Response. */
-export function honestFermata({ host, bad = null, mark = "body-or-header-secret-text", scopes = ["echo:read", "tonic:read"] }) {
+export function honestFermata({ host, bad = null, mark = "body-or-header-secret-text", scopes = ["cadence:read", "echo:read", "tonic:read"] }) {
   const ORIGIN = `https://${host}`;
   const ISSUER = `${ORIGIN}/oauth`;
   const HOST = host;
@@ -69,7 +69,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
         client_id_metadata_document_supported: true,
         authorization_response_iss_parameter_supported: true,
-        // Staging offers its deployed Motifs' Public scopes, by default Echo's and Tonic's (D-379); "dormant-scope" offers one of a Motif not deployed.
+        // Staging offers its deployed Motifs' Public scopes, by default Echo's and Tonic's (D-379), and Cadence's own (D-433); "dormant-scope" offers one of a Motif not deployed.
         scopes_supported: bad === "private-scope" ? [...scopes, "fugue:write", "offline_access"] : bad === "dormant-scope" ? ["antiphon:send", ...scopes, "offline_access"] : [...scopes, "offline_access"],
       };
       return json(200, doc);
@@ -102,8 +102,10 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       const sameBrowser = l !== undefined && (req.headers.get("cookie") ?? "") === l.cookie;
       if (!sameBrowser) return new Response("start again", { status: 404 });
       const consentHeaders = { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
-      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p><button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
+      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><p>This app chose its own name, and nobody has checked it.</p>${bad === "consent-asks-visitor" ? '<input type="radio" name="agents" value="yes">' : ""}<button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
       if (l.used && bad !== "replay-reusable") return new Response("used", { status: 410 });
+      // FER-0017: an approval says which page it came from, and this Visitor's page asks nothing.
+      if (new URLSearchParams(await req.text()).get("page") !== "plain") return new Response("This page has changed.", { status: 409, headers: consentHeaders });
       l.used = true;
       const code = `${tok("C")}:${SECRET_MARK}`;
       codes.set(code, l.query);

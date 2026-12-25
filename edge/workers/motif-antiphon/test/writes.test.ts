@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { D1Database } from "../src/shell/storage.ts";
 import { TEST_OWNER } from "./fixtures/config.ts";
 import { direct, envWith } from "./fixtures/direct.ts";
-import { everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
+import { RECENT, everything, mark, seed, someone, store } from "./fixtures/inbox.ts";
 import { DB, OWNER, SAMPLE_VOCABULARY, TABLES, body, call, reset } from "./fixtures/world.ts";
 import { logsOf, nowSeconds } from "./helpers.ts";
 
@@ -189,6 +189,14 @@ describe("antiphon.sender_set", () => {
     const by = { sender_key: who, grant_id: "owner-grant" };
     expect(await markChanges()).toEqual([{ ...by, previous: "none", next: "known" }, { ...by, previous: "known", next: "blocked" }, { ...by, previous: "blocked", next: "none" }]);
     expect((await rows("SELECT minute FROM mark_changes")).every((r) => isNow(r.minute))).toBe(true);
+  });
+
+  it("given a different Mark, counts since when from the new one", async () => {
+    const reference = await seed();
+    await senderSet(reference, "known");
+    await run("UPDATE senders SET marked_minute = 100");
+    await senderSet(reference, "blocked");
+    expect(isNow((await rows("SELECT marked_minute AS m FROM senders"))[0]?.m)).toBe(true);
   });
 
   it("given the Mark they already have, also through another Message, answers done and changes nothing", async () => {
@@ -374,9 +382,9 @@ describe("security: a steered agent can't erase the inbox", () => {
   it("another Correction to a Message already Spam doesn't move its date, and Spam again starts anew", async () => {
     const reference = await seed();
     await triageSet(reference, { priority: "spam" });
-    await run("UPDATE messages SET spam_minute = 5");
+    await run("UPDATE messages SET spam_minute = ?", RECENT);
     await triageSet(reference, { tags: [TAG] });
-    expect((await minutes(reference)).spam).toBe(5);
+    expect((await minutes(reference)).spam).toBe(RECENT);
     await triageSet(reference, { priority: "low" });
     await triageSet(reference, { priority: "spam" });
     expect(isNow((await minutes(reference)).spam)).toBe(true);
@@ -391,21 +399,42 @@ describe("security: a steered agent can't erase the inbox", () => {
     await triageSet(reference, { tags: [TAG] });
     expect(isNow((await minutes(reference)).spam)).toBe(true);
     const other = await seed();
-    await run("UPDATE messages SET priority = 0, spam_minute = 5 WHERE reference = ?", other);
+    await run("UPDATE messages SET priority = 0, spam_minute = ? WHERE reference = ?", RECENT, other);
     await refs();
     expect((await minutes(other)).spam).toBeNull();
   });
 
+  it("security: a Correction to Spam starts the 30 days when the records didn't say Spam, though the copy did", async () => {
+    const reference = await seed({ suggestion: { priority: "high" } });
+    const early = now() - 29 * 1440;
+    const other = await seed({ correction: { priority: "spam" } });
+    await run("UPDATE messages SET priority = 0, spam_minute = ?", early);
+    await triageSet(reference, { priority: "spam" });
+    expect((await minutes(other)).spam).toBe(early);
+    expect(isNow((await minutes(reference)).spam)).toBe(true);
+    // Spam by its records now, so a later Correction keeps this start.
+    await run("UPDATE messages SET spam_minute = ? WHERE reference = ?", early, reference);
+    await triageSet(reference, { priority: "spam", tags: [TAG] });
+    expect((await minutes(reference)).spam).toBe(early);
+  });
+
+  it("security: a start left beside a copy that doesn't say Spam never shortens the 30 days", async () => {
+    const reference = await seed();
+    await run("UPDATE messages SET spam_minute = ? WHERE reference = ?", now() - 11 * MONTH, reference);
+    await triageSet(reference, { priority: "spam" });
+    expect(isNow((await minutes(reference)).spam)).toBe(true);
+  });
+
   it("taking a Message out of handled keeps when it was handled, handled twice doesn't restart it, and handled again does", async () => {
-    const reference = await seed({ minute: now() - 13 * MONTH });
+    const reference = await seed({ minute: now() - 11 * MONTH });
     await stateSet(reference, "handled");
     expect(isNow((await minutes(reference)).handled)).toBe(true);
-    await run("UPDATE messages SET handled_minute = 5");
+    await run("UPDATE messages SET handled_minute = ?", RECENT);
     await stateSet(reference, "handled");
-    expect((await minutes(reference)).handled).toBe(5);
+    expect((await minutes(reference)).handled).toBe(RECENT);
     for (const state of ["read", "received"]) {
       await stateSet(reference, state);
-      expect((await minutes(reference)).handled).toBe(5);
+      expect((await minutes(reference)).handled).toBe(RECENT);
     }
     await stateSet(reference, "handled");
     expect(isNow((await minutes(reference)).handled)).toBe(true);

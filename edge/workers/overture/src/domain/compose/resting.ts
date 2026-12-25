@@ -2,7 +2,9 @@
 // again yet, and which request is the one trying. Pure but for its own
 // table: every time comes in as a value, in milliseconds. A key rests after
 // a failed read, and while a request holds it, so a flood of requests while
-// a Motif is down makes one refresh per key.
+// a Motif is down makes one refresh per key. The home page and the other
+// pages rest apart (D-442): a read may fail because its own count is used
+// up, which says nothing about the other's.
 
 /** A request, as the one that may hold a key. */
 export type Holder = symbol;
@@ -75,3 +77,8 @@ export class RestingKeys {
     return true;
   }
 }
+
+/** An isolate's Resting tables: the home page's, and the one every other page shares. */
+export type RestingTables = Readonly<Record<"home" | "path", RestingKeys>>;
+
+export const restingTables = (times: ConstructorParameters<typeof RestingKeys>[0]): RestingTables => ({ home: new RestingKeys(times), path: new RestingKeys(times) });

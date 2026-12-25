@@ -1,7 +1,7 @@
 ---
 id: FU-817
 picked_up_by: "later"
-status: "open"
+status: "done: fix(FU-817)"
 ---
 
 FU-804's round 5 review (APPROVE) left four hardening ideas for `development/scripts/lib/merge_reach.py` and the fix-PR merge, none reachable today:

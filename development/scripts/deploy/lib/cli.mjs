@@ -8,8 +8,8 @@
 //   cli.mjs summary <root> <plan.json>         addresses and actions
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs digest-parts <production.json> <shared.json> [indent]   the digest's keyed parts (FU-665)
-//   cli.mjs config-fingerprint [--parts [indent]]   D-373: the mirrored variables' keyed fingerprint (TF_VAR_state_passphrase: production's)
-//   cli.mjs config-check                        D-373: refuses unless the variables give EXPECTED_CONFIG (and names those differing from EXPECTED_CONFIG_PARTS)
+//   cli.mjs config-fingerprint [--parts [indent]]   D-373, D-428: the mirrored variables' and the private settings' keyed fingerprint (TF_VAR_state_passphrase: production's)
+//   cli.mjs config-check                        D-373: refuses unless they give EXPECTED_CONFIG (and names those differing from EXPECTED_CONFIG_PARTS)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
 //   cli.mjs notifications-readable              fails unless the job's token can list notification
 //                                               policies (OPS-0004; run through deploy_root <job> shared)
@@ -41,17 +41,18 @@ import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoC
 import { CLAIMS_SEED, readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { TURNSTILE_COMPONENTS, turnstileOutputs } from "./production-facts.mjs";
-import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
+import { absentSettings, configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
+import { ADD_KEY } from "../../backup/lib/outside-key.mjs";
 import { RECIPIENTS, SIGNING_ROOT, VERIFYING_KEYS } from "../../backup/lib/recovery-keys.mjs";
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv, maskLines } from "./config.mjs";
-import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, FUGUE_CONFIG_VAR, GRANT_LIMIT_VAR, HEALTH_POLICY_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, PAGE_LIMIT_VAR, PRIVATE_CONFIG, SIGN_IN_LIMITS_VAR, OVERTURE_CHAT_VAR, OVERTURE_SITE_VAR, OVERTURE_TURNSTILE_SITEKEY_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 import { runFugueD1Check } from "../checks/fugue-d1.mjs";
 import { runRepertoireD1Check } from "../checks/repertoire-d1.mjs";
-import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom, stagingSeedVocabulary } from "../../environments/lib/repertoire.mjs";
+import { REPERTOIRE_CONFIG_VAR, readRepertoireConfig, repertoireMasks, repertoireSourcesFrom } from "../../environments/lib/repertoire.mjs";
 
 // The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
 const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
@@ -171,8 +172,10 @@ function accessFacts(file) {
 
 function runWith(extra, argv) {
   if (argv[0] !== "--" || !argv[1]) throw new Error("expected -- <command...>");
-  // The live hook and anything it starts never get the held-back secrets.
-  const r = spawnSync(argv[1], argv.slice(2), { env: { ...childEnv(process.env), ...extra }, stdio: "inherit" });
+  // The live hook and anything it starts never get the held-back secrets or a private setting (D-428).
+  const env = childEnv(process.env);
+  for (const n of PRIVATE_CONFIG) delete env[n];
+  const r = spawnSync(argv[1], argv.slice(2), { env: { ...env, ...extra }, stdio: "inherit" });
   return r.status ?? 1;
 }
 
@@ -202,6 +205,7 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
       lifetimes: vars[LIFETIMES_VAR],
       signInLimits: vars[SIGN_IN_LIMITS_VAR],
       grantLimit: vars[GRANT_LIMIT_VAR],
+      pageLimit: vars[PAGE_LIMIT_VAR],
       healthPolicy: vars[HEALTH_POLICY_VAR],
       oauthLimit: vars[OAUTH_LIMIT_VAR],
       tonicFrame: vars[TONIC_FRAME_VAR],
@@ -232,8 +236,15 @@ function fillerFor({ env, genv, configs, live, vars = process.env }) {
 function libraryConfig(vars, env) {
   const raw = vars[REPERTOIRE_CONFIG_VAR];
   if (typeof raw !== "string" || raw === "") return undefined;
-  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env, env === "staging" ? { required: stagingSeedVocabulary() } : {});
+  return readRepertoireConfig(raw, repertoireSourcesFrom(vars), env);
 }
+
+// What the fingerprint covers (D-373, D-428), and the refusal for a private setting this process wasn't given.
+const FINGERPRINTED = [...PLAN_MIRRORED_VARS, ...PRIVATE_CONFIG];
+const absentReason = () => {
+  const absent = absentSettings(PRIVATE_CONFIG, process.env);
+  return absent.length ? `${absent.join(", ")} not set, so the config fingerprint would cover less than it says (D-428)` : null;
+};
 
 const commands = {
   summary([root, file]) {
@@ -249,19 +260,26 @@ const commands = {
     return 0;
   },
   "config-fingerprint"([flag, indent = ""]) {
+    const absent = absentReason();
+    if (absent !== null) throw new Error(absent);
     if (flag === "--parts") {
-      for (const l of fingerprintParts(PLAN_MIRRORED_VARS, process.env, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
+      for (const l of fingerprintParts(FINGERPRINTED, process.env, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
       return 0;
     }
     if (flag !== undefined) throw new Error("usage: config-fingerprint [--parts [indent]]");
-    console.log(configFingerprint(PLAN_MIRRORED_VARS, process.env, process.env.TF_VAR_state_passphrase));
+    console.log(configFingerprint(FINGERPRINTED, process.env, process.env.TF_VAR_state_passphrase));
     return 0;
   },
   "config-check"() {
+    const absent = absentReason();
+    if (absent !== null) {
+      console.error(`production: refused: ${absent}`);
+      return 1;
+    }
     const approvedParts = (process.env.EXPECTED_CONFIG_PARTS ?? "").split(";").map((l) => l.trim()).filter(Boolean);
-    const p = fingerprintProblem({ names: PLAN_MIRRORED_VARS, env: process.env, passphrase: process.env.TF_VAR_state_passphrase, approved: process.env.EXPECTED_CONFIG, approvedParts });
+    const p = fingerprintProblem({ names: FINGERPRINTED, privateNames: PRIVATE_CONFIG, env: process.env, passphrase: process.env.TF_VAR_state_passphrase, approved: process.env.EXPECTED_CONFIG, approvedParts });
     if (p === null) {
-      console.log("production: its variables match the ones checked before the approval (D-373)");
+      console.log("production: its settings match the ones checked before the approval (D-373)");
       return 0;
     }
     for (const l of p) console.error(`production: refused: ${l}`);
@@ -375,7 +393,7 @@ const commands = {
     // private terms are masked one by one (deploy_init did so first; again here), then it is judged.
     for (const t of repertoireMasks(process.env[REPERTOIRE_CONFIG_VAR])) mask(t);
     const repertoireConfig = libraryConfig(process.env, env);
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, claimsSeed, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecrets: turnstileSecrets(turnstile), repertoireConfig, backupSigningRoot: process.env[SIGNING_ROOT], backupOutsideKey: process.env[ADD_KEY], checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), seeded: env === "staging" ? Object.keys(STAGING_SEEDS) : [], seedStorage, mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -425,7 +443,7 @@ const commands = {
     // The real Library config after the approval, masked first; before it, the stand-in, which is never masked (D-400).
     if (!beforeApproval) for (const t of repertoireMasks(vars[REPERTOIRE_CONFIG_VAR])) mask(t);
     // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
-    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT] };
+    const secretsFor = { claimsSeed: vars[CLAIMS_SEED], subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecrets: turnstileSecrets(facts.turnstile), repertoireConfig: libraryConfig(vars, "production"), backupSigningRoot: vars[SIGNING_ROOT], backupOutsideKey: vars[ADD_KEY] };
     const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
     const problems = [...before.problems, ...facts.problems, ...r.problems];
     for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);

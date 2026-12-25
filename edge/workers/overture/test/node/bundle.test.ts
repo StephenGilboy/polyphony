@@ -21,20 +21,20 @@ beforeAll(() => {
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 const ROUTES = {
-  staging: ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
+  staging: ["/connect*", "/chat*", "/pages*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
   // CAD-0005, D-369: production serves the home page, the legal pages, the page shell's assets and (OVT-0007) the chat.
-  production: ["/connect/assets*", "/chat*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
+  production: ["/connect/assets*", "/chat*", "/pages*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"],
 };
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
 describe("security: the production bundle", () => {
-  it("has no input from the testkits, or any test or fixture path, and no sample site config", () => {
+  it("has no input from the testkits, or any test, fixture or eval path, and no sample site config", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
     expect(inputs.length).toBeGreaterThan(0);
     const banned = [join(edge, "packages", "testkit") + sep, join(edge, "packages", "a11y-testkit") + sep];
     for (const input of inputs) {
       for (const b of banned) expect(input.startsWith(b), input).toBe(false);
-      expect(/[\\/](test|tests|fixtures)[\\/]/.test(input.slice(edge.length)), input).toBe(false);
+      expect(/[\\/](test|tests|fixtures|evals)[\\/]/.test(input.slice(edge.length)), input).toBe(false);
     }
     expect(bundle.text.length).toBeGreaterThan(0);
     expect(bundle.text).not.toContain("Example Owner");
@@ -104,6 +104,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
         LICENCE_HOLDER: "{{licence-holder}}",
         SHOWCASE: "{{showcase}}",
         CHAT: "{{overture-chat}}",
+        PAGES: "on",
+        SITE_NUMBERS: "{{site-numbers}}",
         ...(env === "staging" ? { CHAT_TURNSTILE_SECRET: TEST_SECRET } : {}),
       });
     }

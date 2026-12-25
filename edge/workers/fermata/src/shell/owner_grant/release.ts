@@ -28,10 +28,11 @@ import { redirectTo, unavailableNow } from "../oauth/respond.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, lockdownRead, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
+import { record, spendFacts } from "../safety_log/index.ts";
 import { alertOwner } from "./alert.ts";
 import { ownerBackupKeyFrom } from "./backup.ts";
 import { checkOwnerCode } from "./check.ts";
-import { ownerTotpKeyFor } from "./totp.ts";
+import { ownerTotpFor } from "./totp.ts";
 
 const MAX_FORM_BYTES = 1024;
 
@@ -90,9 +91,15 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     logFermata(f.log, "owner_grant_cross_site");
     return new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
-  const key = await ownerTotpKeyFor(env, db, f.ownerSubjectId);
   const value = ownerGrantCookieOf(request.headers.get("cookie"));
-  if (key === null || value === null) return ended(p, "gone");
+  if (value === null) return ended(p, "gone");
+  const totp = await ownerTotpFor(env, db, f.ownerSubjectId);
+  // Not known for now: the request and its cookie are kept for another try (FER-0017).
+  if (totp.kind === "Unavailable") {
+    logFermata(f.log, "owner_totp_unavailable");
+    return unavailableNow();
+  }
+  if (totp.kind === "None") return ended(p, "gone");
   const cookieHash = await keyedHash(p.key, ownerGrantHashInput(value));
   const read = await readPendingOwnerGrant(db, cookieHash);
   if (!read.ok) {
@@ -128,7 +135,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   const code = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "").getAll("code");
   const typed = code.length === 1 ? (code[0] ?? "") : "";
   const id = guessId();
-  const outcome = await checkOwnerCode(db, { key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
+  const outcome = await checkOwnerCode(db, { key: totp.key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
   const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
   // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
@@ -145,6 +152,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     return ended(p, "denied");
   }
 
+  if (!(await record(env, f.log, spendFacts(outcome.spend, id)))) return unavailableNow();
   const released = await releasePendingOwnerGrant(db, { cookieHash, owner: pending.ownerSubject, spend: outcome.spend, guessId: id, now, lifetime: PENDING_LIFETIME_SECS });
   if (!released.ok) {
     logFermata(f.log, "owner_grant_release_failed");

@@ -3,6 +3,7 @@ id: FER-0014
 context: Access
 epic: FER
 title: Consent pages say where an app's name comes from and warn when access goes to this device; Fermata checks staging's Access
+status: done
 type: security
 wave: null
 branch: story/FER-0014-consent-page-identity

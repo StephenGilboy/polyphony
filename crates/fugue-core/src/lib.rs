@@ -63,6 +63,7 @@ pub mod limits;
 mod listing;
 mod markdown;
 mod moderation;
+mod name_letters;
 pub mod net;
 mod note;
 mod owner;

@@ -77,16 +77,6 @@
           "const": "too_many"
         },
         {
-          "description": "A whole number outside its range.",
-          "type": "string",
-          "const": "out_of_range"
-        },
-        {
-          "description": "A number that isn't whole (a fraction, an exponent, `-0`, past `u64`).",
-          "type": "string",
-          "const": "not_an_integer"
-        },
-        {
           "description": "More problems than [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).",
           "type": "string",
           "const": "too_many_problems"
@@ -152,9 +142,9 @@
           "const": "not_a_host"
         },
         {
-          "description": "A Source label the config doesn't name.",
+          "description": "Not a new Source label's shape: plain letters, digits, single spaces\nand `. - & '`, with a letter or digit at both ends, and no `www.`.",
           "type": "string",
-          "const": "not_in_vocabulary"
+          "const": "label_shape"
         },
         {
           "description": "The same entry twice in one list.",
@@ -182,9 +172,9 @@
           "const": "invalid_link"
         },
         {
-          "description": "An Evidence link to a host off the allowlist.",
+          "description": "An Evidence link to a new site whose name isn't in a new one's shape:\ntoo long for its box, an `xn--` label, or an ending kept for special\nuse or common on private networks (D-451).",
           "type": "string",
-          "const": "host_not_allowed"
+          "const": "site_shape"
         },
         {
           "description": "An Evidence item with both or neither of `link` and `described`.",
@@ -200,6 +190,21 @@
           "description": "The text touches a security control and the Owner's security tick\nwasn't given (REP-0005).",
           "type": "string",
           "const": "security_unconfirmed"
+        },
+        {
+          "description": "No public Lesson shows the Source label yet, or it is new, and the\nOwner's box for it wasn't ticked (D-450).",
+          "type": "string",
+          "const": "source_unconfirmed"
+        },
+        {
+          "description": "An Evidence link goes to a new site, or to one no public Lesson links\nto yet, and the Owner didn't confirm that site by name (D-451).",
+          "type": "string",
+          "const": "site_unconfirmed"
+        },
+        {
+          "description": "The Source label is a known one, spelled another way (D-450).",
+          "type": "string",
+          "const": "use_known_label"
         },
         {
           "description": "A link (`://` or `www.`) anywhere but an Evidence link.",

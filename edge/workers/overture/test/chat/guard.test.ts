@@ -103,8 +103,8 @@ describe("given ChatGuard's daily cap (acceptance 7)", () => {
 
   it("security: then a model answer with no usage keeps the full reservation (security 23)", async () => {
     const g = fresh();
-    for (const used of [null, undefined, -5, 1.5, "10"]) await g.settle(await reserveOk(g, 100, "qwen-27b", DAY, { requests: 10, tokens: 1000 }), used);
-    expect(await g.usedOn("qwen-27b", DAY)).toEqual({ requests: 5, tokens: 500 });
+    for (const used of [null, undefined, 0, -5, 1.5, "10"]) await g.settle(await reserveOk(g, 100, "qwen-27b", DAY, { requests: 10, tokens: 1000 }), used);
+    expect(await g.usedOn("qwen-27b", DAY)).toEqual({ requests: 6, tokens: 600 });
   });
 
   it("security: then many concurrent reservations never pass the cap (security 22)", async () => {

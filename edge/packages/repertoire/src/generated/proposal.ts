@@ -3,7 +3,7 @@
 export type SketchRef = string;
 export type Prose600 = string;
 /**
- * One Evidence item: a link to an allowlisted host, or one sentence
+ * One Evidence item: a link to an Evidence site (D-451), or one sentence
  * describing private evidence without identifying it (D-344).
  */
 export type Evidence =

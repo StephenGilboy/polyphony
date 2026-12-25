@@ -4,7 +4,7 @@
 // refusal here, is what keeps a Worker out (FU-401).
 import { describe, expect, it } from "vitest";
 import { UNAVAILABLE, call, motif, publish, putPointer, putVersion, canonical, docVariant, sampleDoc, servedVersion } from "../fixtures/world.ts";
-import { REFUSED, claimsNow, sign } from "../helpers.ts";
+import { REFUSED, claimsNow, received, send, sign } from "../helpers.ts";
 
 describe("given the Worker running in production", () => {
   it("serves valid claims from a version and pointer signed for production", async () => {
@@ -19,6 +19,7 @@ describe("given the Worker running in production", () => {
   });
 
   it("answers a Tool nobody lists, with invalid claims, with the fixed refusal, not not_found", async () => {
-    expect(JSON.parse(await motif.call(await sign(claimsNow({ audience: "echo" })), "nobody.lists_this", "{}"))).toEqual(REFUSED);
+    const signed = await sign(claimsNow({ audience: "echo" }), received("echo.hello", "{}"));
+    expect(await send(motif, signed, received("tonic.nobody_lists_this", "{}"))).toEqual(REFUSED);
   });
 });

@@ -107,10 +107,10 @@ pub fn close_themes<'a>(theme: &Theme, others: &'a [Theme]) -> Vec<&'a Theme> {
     close.into_iter().map(|(_, o)| o).collect()
 }
 
-/// How close two Themes are, best first.
+/// How close two Themes, or two Source labels, are, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Closeness {
-    /// The very same Theme.
+pub(crate) enum Closeness {
+    /// The very same one.
     Same,
     /// The same words in any order, or the same letters without hyphens.
     SameWords,
@@ -124,7 +124,11 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
     if a == b {
         return Some(Closeness::Same);
     }
-    let (x, y) = (words(a), words(b));
+    words_close(&words(a), &words(b))
+}
+
+/// How close two lists of lower-case words are; never [`Closeness::Same`].
+pub(crate) fn words_close(x: &[&str], y: &[&str]) -> Option<Closeness> {
     let holds =
         |all: &[&str], part: &[&str]| part.iter().all(|p| all.iter().any(|w| same_word(w, p)));
     let shares = || {
@@ -133,7 +137,7 @@ fn closeness(a: &Theme, b: &Theme) -> Option<Closeness> {
                 .any(|v| w.len().min(v.len()) >= 3 && same_word(w, v))
         })
     };
-    match (holds(&x, &y), holds(&y, &x)) {
+    match (holds(x, y), holds(y, x)) {
         (true, true) => Some(Closeness::SameWords),
         // Written as one word, only the whole counts: by its first letters
         // `contextlimits` would be the same Theme as `context`.
@@ -173,7 +177,7 @@ fn words(theme: &Theme) -> Vec<&str> {
 /// or both have six or more and are one typing slip apart. So are two whose
 /// letters look alike (`h0st`), and two with a slip in their ending, or one
 /// that cutting it off left too short to see ([`misspelt`]).
-fn same_word(a: &str, b: &str) -> bool {
+pub(crate) fn same_word(a: &str, b: &str) -> bool {
     if stem(&look_alike(a)) == stem(&look_alike(b)) || misspelt(a, b) {
         return true;
     }
@@ -241,7 +245,7 @@ fn misspelt(a: &str, b: &str) -> bool {
 /// `word` with characters that are easily read as another made one: `0` as
 /// `o`, `1` and `l` as `i`, `5` as `s`. A word with fewer than three letters
 /// is left alone: its digits are a number (`v10`, `s3`).
-fn look_alike(word: &str) -> String {
+pub(crate) fn look_alike(word: &str) -> String {
     if word.bytes().filter(u8::is_ascii_alphabetic).count() < 3 {
         return word.to_owned();
     }
@@ -257,7 +261,7 @@ fn look_alike(word: &str) -> String {
 
 /// Whether one letter added, dropped, changed or swapped with its neighbour
 /// turns `short` into `long` (`short` is not the longer).
-fn one_slip(short: &[u8], long: &[u8]) -> bool {
+pub(crate) fn one_slip(short: &[u8], long: &[u8]) -> bool {
     let same = short.iter().zip(long).take_while(|(a, b)| a == b).count();
     let (s, l) = (&short[same..], &long[same..]);
     match long.len() - short.len() {

@@ -42,7 +42,7 @@ async function mint(f: Fermata, clientId: string, o: { email?: string; scope?: s
 }
 
 const open = (f: Fermata, path: string, cookie?: string) => f.send(new Request(`${f.origin}${path}`, { headers: cookie === undefined ? {} : { cookie }, redirect: "manual" }));
-const decide = (f: Fermata, path: string, decision: string, o: { cookie?: string; origin?: string | null; site?: string } = {}) =>
+const decide = (f: Fermata, path: string, decision: string, o: { cookie?: string; origin?: string | null; site?: string; page?: string } = {}) =>
   f.send(
     new Request(`${f.origin}${path}`, {
       method: "POST",
@@ -53,7 +53,7 @@ const decide = (f: Fermata, path: string, decision: string, o: { cookie?: string
         ...(o.site === undefined ? {} : { "sec-fetch-site": o.site }),
         ...(o.cookie === undefined ? {} : { cookie: o.cookie }),
       },
-      body: `decision=${decision}`,
+      body: `${o.page ?? "page=plain"}&decision=${decision}`,
     }),
   );
 const usedAt = async () => (await rows("sign_in_links")).map((r) => r["used_at"]);
@@ -240,7 +240,7 @@ describe("security: a consent post larger than its form", () => {
         method: "POST",
         redirect: "manual",
         headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie: l.cookie },
-        body: `decision=approve&pad=${"x".repeat(1100)}`,
+        body: `page=plain&decision=approve&pad=${"x".repeat(1100)}`,
       }),
     );
     expect(r.status).toBe(404);
@@ -334,7 +334,7 @@ describe("FER-0007: given the Owner's Sign-in link for a request with a Private 
   it("when the Owner approves, then the Owner-grant cookie is set, one pending is held, and the client gets no code", async () => {
     const f = fermataFor({ over: { OWNER_TOTP_SECRET: secret } });
     const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
-    const r = await decide(f, l.path, "approve", { cookie: l.cookie });
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie, page: "page=question&agents=no" });
     expect(r.status).toBe(200);
     expect(r.headers.get("location")).toBeNull();
     expect(ownerGrantCookie(r)).toMatch(/; SameSite=Strict; Path=\/$/);

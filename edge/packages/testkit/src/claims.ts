@@ -62,7 +62,7 @@ export function bytesOfHex(hex: string): Uint8Array<ArrayBuffer> {
 export type TestClaims = {
   issuer: string;
   audience: string;
-  /** The one call they are for (CTR-0011); absent in the form from before Contract 0.2.2. */
+  /** The one call they are for (CTR-0011): whoever signs them adds it, and none can be signed without it. */
   call?: { sha256: string; tool: string };
   subject: string;
   grant: string;
@@ -74,7 +74,8 @@ export type TestClaims = {
 
 /**
  * Valid claims for `audience` (default echo, Scope echo:read), issued at
- * TEST_NOW for 30 seconds, with any field overridden. The request id,
+ * TEST_NOW for 30 seconds, with any field overridden, but for the call they
+ * are for (namedCall makes it). The request id,
  * "testkit-synthetic", is part of TESTKIT_MARKER, so built claims are
  * recognisable in a bundle.
  */

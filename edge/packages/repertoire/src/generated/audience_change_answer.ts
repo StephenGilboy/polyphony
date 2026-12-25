@@ -30,6 +30,10 @@ export type FormField =
        */
       default: boolean;
       /**
+       * More about it, which a client may not show.
+       */
+      description?: string | null;
+      /**
        * What the box says.
        */
       title: string;
@@ -70,14 +74,26 @@ export interface WidenForm {
    */
   message: string;
   /**
+   * Whether the box names the Source label, because no public Lesson
+   * shows it. The retry asks for the form again: when it says so now and
+   * the form the Owner answered didn't, nothing is widened (D-450).
+   */
+  names_source: boolean;
+  /**
    * The SHA-256 of the stored Record's exact bytes as read for the form;
    * the retry writes only over bytes with this hash.
    */
   record_sha256: string;
   requested_schema: FormSchema;
+  /**
+   * Each Evidence site with a box of its own, because no public Lesson
+   * links to it (D-451). [`rewiden`] takes back the ones ticked, by the
+   * names and kinds kept here.
+   */
+  sites: FormSite[];
 }
 /**
- * One box, `widen`, default `false`.
+ * The box `widen`, then one for each site in `sites`, all default `false`.
  */
 export interface FormSchema {
   /**
@@ -107,4 +123,21 @@ export interface FormChoice {
    * What the Owner reads.
    */
   title: string;
+}
+/**
+ * One Evidence site's box in an [`ApprovalForm`] or a [`WidenForm`].
+ */
+export interface FormSite {
+  /**
+   * The box's name, `site_1` to `site_5`.
+   */
+  field: string;
+  /**
+   * What the box said of the site, which is all a tick in it confirms.
+   */
+  kind: "new" | "not_public";
+  /**
+   * The site, whole, however its box's title had to cut it.
+   */
+  site: string;
 }

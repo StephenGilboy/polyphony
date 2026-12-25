@@ -27,3 +27,4 @@ group: "2026-12-13 Repertoire"
 *Amended 2026-12-22 by D-401:* a Theme no longer has to be in a configured vocabulary; a new one is marked and joins the list when its Lesson is published.
 *Amended 2026-12-23 by D-412:* a combined Lesson may also hold what it draws on and what speaks for and against its advice.
 *Amended 2026-12-23 by D-450:* a Source label no longer has to be in config; a new one is confirmed by its own box in the approval form and is known once its Lesson is published.
+*Amended 2026-12-24 by D-451:* an Evidence link's host no longer has to be in config; a new site is confirmed by its own box and is known once a published Lesson links to it.

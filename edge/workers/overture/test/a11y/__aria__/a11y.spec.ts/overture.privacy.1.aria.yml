@@ -53,6 +53,7 @@
         - text: a hash of each refresh token that was replaced, with its Grant's id and when it was replaced, so an old token used again is noticed and ends the Grant.
       - listitem: "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots."
       - listitem: Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.
+      - listitem: If you use Forget me, your SubjectId and the time are kept for 90 days, and up to 90 more inside a sealed copy, so that putting back an older copy of the site removes you again.
       - listitem: A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.
     - paragraph:
       - strong: "Lifetimes:"
@@ -142,8 +143,13 @@
       - text: To pass your Message to the Owner, who reads every one, and to keep the service from being flooded.
     - paragraph: "How long it is kept:"
     - list:
-      - listitem: A Message is kept only as long as its retention schedule allows, then deleted.
-      - listitem: Counters used to slow down too many Messages, keyed by your SubjectId, are kept only for a short window.
+      - listitem: A Message is deleted 180 days after the Owner has dealt with it, or a year after it arrived if not. One the Owner dealt with and then reopened may stay until 180 days after it was last dealt with, if that is later. One judged to be spam is deleted 30 days after it was judged, or sooner if it was already due. The labels, priority and short machine summary made for it go with it.
+      - listitem: Each time you send, a record of your SubjectId, the time and a fingerprint of the text is kept for 30 days, or for as long as the Message is kept if that is longer, to list what you sent and to spot repeats.
+      - listitem: The Owner can mark a sender as known or blocked. The mark is kept with your SubjectId until the Owner removes it, and a record of the change for a year. What a blocked sender writes is not stored.
+      - listitem: "Forget me doesn't yet reach anything kept here: not your Messages, the records of what you sent, or a mark. Messages and records go on the dates above. A mark stays until the Owner removes it."
+      - listitem: Counters used to slow down too many Messages are deleted within two days.
+      - listitem: Deleted rows can still be brought back for up to 30 days, only by restoring the whole database after a fault.
+      - listitem: Emails already sent to the Owner about your Message are outside this service.
     - paragraph:
       - strong: "Who processes it:"
       - text: Cloudflare, which hosts and stores everything this site runs on.
@@ -158,6 +164,22 @@
     - paragraph:
       - strong: "Who processes it:"
       - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "Nightly copies (Backup)":
+    - heading "Nightly copies (Backup)" [level=2]
+    - paragraph: "What it collects:"
+    - list:
+      - listitem: "a sealed copy, made each night, of what this site keeps: your email address and SubjectId and the Audit log are in it. Your Grants, tokens, sign-in links and sessions are not"
+    - paragraph:
+      - strong: "Why:"
+      - text: To put this site back if what it keeps is ever lost.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem: A sealed copy lasts up to 30 days, and 90 at the most. It can't be changed in that time, so nothing is taken out of it early.
+      - listitem: The same sealed copy is kept with a second company, Backblaze, so that losing one account doesn't lose both. It is deleted there within about three days of the first, and inside the same limit.
+      - listitem: A copy is encrypted before it is stored, and only the Owner's recovery keys open it.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on. Backblaze stores the second copy, and has no key that opens it.
   - region "Request logs":
     - heading "Request logs" [level=2]
     - paragraph: "Each part of this site writes a line for each request: what kind of request it was and how it ended, and for a call from your agent, your SubjectId, the Grant's id and the name of the Tool called. A line never holds your network address, your email address or what you asked. Cloudflare keeps these lines for up to 7 days."
@@ -169,7 +191,8 @@
       - text: To remove your data now, sign in to the
       - link "Grants page":
         - /url: https://example.com/oauth/grants
-      - text: "and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out."
+      - text: "and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out. It doesn't yet reach anything kept about Messages to the Owner."
+    - paragraph: Sealed copies made before you pressed it still hold your address until they are deleted, up to about 30 days later (90 at the most). If a copy is ever put back, everyone who has used Forget me since it was made is removed again. If this site ever lost everything at once, the record of those requests included, a request made since the last good copy may need making again.
   - region "Contact":
     - heading "Contact" [level=2]
     - paragraph:

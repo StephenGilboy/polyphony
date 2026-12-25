@@ -65,8 +65,11 @@ test("security: given the environments, the read-only ones hold no write credent
   }
   assert.ok(!desired().environments["staging-live"].secrets.some((s) => /API_TOKEN/.test(s)));
   assert.ok(!Object.values(desired().environments).some((e) => e.secrets.includes("CF_ACCESS_CLIENT_SECRET")), "D-150: never a GitHub secret");
+  // drift's two Backblaze keys list the copies there and can't open or add one (D-399).
+  const listing = ["PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY", "STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY"];
+  assert.deepEqual(Object.entries(desired().environments).flatMap(([n, e]) => e.secrets.filter((s) => /OUTSIDE_LIST/.test(s)).map((s) => `${n}/${s}`)).sort(), listing.map((s) => `drift/${s}`));
   for (const name of ["staging-live", "production-plan", "drift"]) {
-    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP|RECOVERY/.test(s)), `the live checks, the plan and drift hold no Owner TOTP secret and no recovery key or signing root (${name}; D-374, D-397)`);
+    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP|RECOVERY/.test(s) && !listing.includes(s)), `the live checks, the plan and drift hold no Owner TOTP secret and no recovery key or signing root (${name}; D-374, D-397)`);
   }
   for (const name of ["staging", "production"]) {
     assert.deepEqual(desired().environments[name].secrets.filter((s) => /TOTP|BACKUP_CODE/.test(s)).sort(), ["POLYPHONY_OWNER_TOTP_SECRET"], `${name}'s TOTP secret is random, from the bootstrap (D-374); backup codes are Fermata's alone (D-355)`);
@@ -102,8 +105,8 @@ test("security: given a repository or Dependabot secret, or an unexpected enviro
   o.dependabot_secrets.push("NPM_TOKEN");
   o.environments.staging.secrets.push("EXTRA");
   const d = diffSettings(desired(), o).join("\n");
-  assert.match(d, /secrets/);
-  assert.match(d, /dependabot_secrets/);
+  assert.match(d, /^secrets/m);
+  assert.match(d, /^dependabot_secrets/m);
   assert.match(d, /environments\.staging\.secrets/);
 });
 
@@ -166,8 +169,11 @@ test("given the deploy jobs' credential map, each environment's expected secret 
   for (const [name, e] of Object.entries(desired().environments)) {
     if (name === "production-gate") { assert.deepEqual(e.secrets, [], name); continue; }
     // A job's optional secrets (REP-0007: staging's Library config) are listed too, so the drift check expects them.
-    // GitHub's recovery key (OPS-0005, D-397) is in the environment for a restore; no job reads it until one does.
-    const unread = ["staging", "production"].includes(name) ? ["POLYPHONY_RECOVERY_KEY"] : [];
+    // GitHub's recovery key (OPS-0005, D-397) is in the environment for a restore; no job reads it until one does,
+    // and the same goes for the Backblaze key that opens the copies there (D-399).
+    const unread = ["staging", "production"].includes(name) ? ["POLYPHONY_RECOVERY_KEY", "POLYPHONY_BACKUP_OUTSIDE_READ_KEY"] : [];
+    // drift's daily check of the copies is a job of its own, with its own two keys (D-399).
+    if (name === "drift") unread.push("STAGING_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY", "PRODUCTION_POLYPHONY_BACKUP_OUTSIDE_LIST_KEY");
     const want = [...unread, ...secretNames(name), ...optionalSecretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
     assert.deepEqual([...e.secrets].sort(), want, name);
   }

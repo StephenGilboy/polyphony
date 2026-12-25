@@ -65,7 +65,7 @@ describe("Given a Worker asked for its copy", () => {
 describe("Given what a Worker says about its copies", () => {
   it("then each store is named with whether it may be empty, and nothing else about it", () => {
     expect(describeCopies(TINY)).toEqual({ component: "tiny", stores: [{ store: "notes", mayBeEmpty: false }, { store: "words", mayBeEmpty: false }] });
-    expect(describeCopies(fermata).stores.filter((s) => s.mayBeEmpty)).toEqual([{ store: "clients", mayBeEmpty: true }]);
+    expect(describeCopies(fermata).stores.filter((s) => s.mayBeEmpty)).toEqual([{ store: "clients", mayBeEmpty: true }, { store: "safety", mayBeEmpty: true }]);
   });
 });
 

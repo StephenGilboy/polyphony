@@ -42,8 +42,10 @@ export const READ_BYTES = 8 * 1024 * 1024;
 export const WARN_BYTES = READ_BYTES / 2;
 /** What one value costs in memory beyond its own bytes, in the same measure: many small rows weigh more than their text. */
 export const CELL_BYTES = 32;
-/** The same for one KV key or R2 object, whose metadata comes with it. */
+/** The same for one KV key, whose metadata comes with it. */
 const ENTRY_BYTES = 256;
+/** An R2 object costs a read of its own, and a Worker may make 10,000 in one run: this many bytes each stops a copy short of that. */
+const OBJECT_BYTES = 1024;
 const KV_AT_ONCE = 100;
 const R2_AT_ONCE = 6;
 
@@ -155,7 +157,7 @@ export async function readR2(store: KeyedStore, bucket: R2Source): Promise<Read<
   do {
     const page = await bucket.list(cursor === undefined ? {} : { cursor });
     const copied = page.objects.filter((o) => isCopied(store, o.key));
-    for (const o of copied) size.add(o.size + ENTRY_BYTES);
+    for (const o of copied) size.add(o.size + OBJECT_BYTES);
     for (let i = 0; i < copied.length; i += R2_AT_ONCE) {
       const read = await Promise.all(copied.slice(i, i + R2_AT_ONCE).map((o) => text(o.key)));
       for (const r of read) {

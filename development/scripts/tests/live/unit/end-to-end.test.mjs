@@ -28,11 +28,10 @@ test("given the honest world on a run that may send a Sign-in mail, the end-to-e
   const r = await run(w);
   assert.equal(r.code, 0, r.text);
   assert.match(r.text, new RegExp(`^live-check: ok ${ID.replace(".", "\\.")}: `, "m"));
-  const calls = w.seen.filter((q) => q.url === "https://staging.example.test/mcp" && q.headers.authorization?.startsWith("Bearer body-or-header"));
+  const calls = w.seen.filter((q) => q.url === "https://staging.example.test/mcp" && q.headers.authorization?.startsWith("Bearer body-or-header") && q.headers["mcp-name"] === "echo.say");
   assert.equal(calls.length, 2, "one call with the token, one with it altered");
   assert.equal(calls[0].headers.authorization, `Bearer ${TOKEN}`);
   assert.equal(calls[0].headers["mcp-method"], "tools/call");
-  assert.equal(calls[0].headers["mcp-name"], "echo.say");
 });
 
 test("given Echo answering as one server-sent event, the check still reads Polo", async () => {

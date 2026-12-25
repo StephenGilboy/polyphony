@@ -12,6 +12,7 @@ import { runLive } from "../../../../live/lib/main.mjs";
 import { FUGUE_PUBLIC_TOOLS, OWNER_TOOL, PUBLIC_TOOLS, REPERTOIRE_PUBLIC_TOOLS, TONIC_TOOLS } from "../../../../live/tonic/index.mjs";
 import { PUBLIC_SCOPES } from "../../../../live/fermata/scenarios.mjs";
 import { OWNER_TOOLS, TONIC_TOOLS as MANIFEST_TONIC_TOOLS } from "../../../../../edge/packages/tonic/src/domain/tools.ts";
+import { ownManifest } from "../../../../../edge/workers/cadence/src/domain/own_tools/manifest.ts";
 import { echoManifest } from "../../../../../edge/workers/motif-echo/src/domain/manifest.ts";
 import { repertoireManifest } from "../../../../../edge/workers/motif-repertoire/src/domain/manifest.ts";
 import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, TONIC_ANSWER_MARK, fugueTools } from "./fake.mjs";
@@ -29,14 +30,14 @@ async function run(world, { over = MAIL, components = DEPLOYED, select = "compon
 const line = (text, id) => text.split("\n").find((l) => l.startsWith(`live-check: ok ${id}:`) || l.startsWith(`live-check: FAIL ${id}:`)) ?? "";
 const ok = (text, id) => line(text, id).startsWith(`live-check: ok ${id}:`);
 
-test("given the Tool lists, Tonic's are its manifest's and the Public set is Echo's, Tonic's, Fugue's and Repertoire's Public Tools (FUG-0011, REP-0007)", () => {
+test("given the Tool lists, Tonic's are its manifest's and the Public set is Cadence's own, Echo's, Tonic's, Fugue's and Repertoire's Public Tools (FUG-0011, REP-0007)", () => {
   assert.deepEqual([...TONIC_TOOLS].sort(), [...MANIFEST_TONIC_TOOLS].sort());
   const echo = echoManifest("0.0.0").tools.map((t) => t.name);
   const fugue = fugueTools().filter((t) => PUBLIC_SCOPES.includes(t.scope)).map((t) => t.name);
   assert.deepEqual([...FUGUE_PUBLIC_TOOLS].sort(), fugue.sort());
   const repertoire = repertoireManifest("0.0.0").tools.filter((t) => PUBLIC_SCOPES.includes(t.required_scope)).map((t) => t.name);
   assert.deepEqual([...REPERTOIRE_PUBLIC_TOOLS].sort(), repertoire.sort());
-  assert.deepEqual([...PUBLIC_TOOLS].sort(), [...echo, ...TONIC_TOOLS, ...fugue, ...repertoire].sort());
+  assert.deepEqual([...PUBLIC_TOOLS].sort(), [...ownManifest("0.0.0").tools.map((t) => t.name), ...echo, ...TONIC_TOOLS, ...fugue, ...repertoire].sort());
   assert.ok(OWNER_TOOLS.includes(OWNER_TOOL));
 });
 

@@ -15,7 +15,7 @@
 //! retention table (D-39, OVT-0009), and the Panel rules (the closed list
 //! of Panel kinds and the checks on a Page's Panel Blocks; CTR-0009), and
 //! the input-required Tool result: form elicitation requests and their
-//! checks (CTR-0010).
+//! checks (CTR-0010), and Cadence's own Tools (CAD-0008).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -33,6 +33,7 @@ mod ids;
 mod lifetime;
 mod lockdown;
 mod manifest;
+mod own_tools;
 mod owner_backup;
 mod owner_totp;
 mod panels;
@@ -94,6 +95,7 @@ pub use lockdown::{
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
 };
+pub use own_tools::OwnTools;
 pub use owner_backup::{
     BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
     accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
@@ -115,8 +117,8 @@ pub use panels::{
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,
     OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, check_live_scopes,
-    grant_scopes, grantable_scopes, is_owner, live_scopes, normalise_email, scope_policy,
-    split_scope_request, subject_from_digest,
+    grant_scopes, grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email,
+    scope_policy, split_scope_request, subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use retention::{

@@ -8,6 +8,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+# shellcheck source=development/scripts/lib/unit-failures.sh
+source "$ROOT/development/scripts/lib/unit-failures.sh"
 HERE="$ROOT/development/scripts/tests/live"
 HOOK="$ROOT/development/live/hook/run.sh"
 mkdir -p "$ROOT/target"
@@ -196,7 +198,7 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     given "the runner's, the report's, http.mjs's and every scenario's unit tests, against the fake"
     when "node --test runs them"
     then_ "they pass"
-    (cd "$ROOT" && node --test 'development/scripts/tests/live/**/*.test.mjs' >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test 'development/scripts/tests/live/**/*.test.mjs' >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 

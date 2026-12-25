@@ -35,7 +35,7 @@ Every function returns `Result<T>`: `{ ok: true, value }` or `{ ok: false, error
 
 **What a new Vocabulary publishes** (D-446): `publicChanges(previous, vocabulary)` checks the new one and answers `published`, everything `intake` shows that changed with its old and new text, and `forms`, each Category's form revision.
 
-**Retention** (ANT-0007): `retention(stored, triage, arrived, handled, today)`.
+**Retention** (ANT-0007): `retentionCutoffs(today)` gives the minutes SQL deletes and hides by, and `deletionDay(arrived, handled, isHandled, spam)` the day one Message is due. Both take minutes the Worker stored, never a record, and are one schedule.
 
 ## Rules for the Worker
 

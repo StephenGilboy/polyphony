@@ -3,6 +3,7 @@ id: CAD-0008
 context: Gateway
 epic: CAD
 title: Motif status as a Tool, and the Owner's switch from the command line
+status: done
 type: security
 wave: null   # PR 1 can start at once; PRs 2 to 4 after CTR-0011's PR 3, which edits the same Cadence files (plan)
 branch: story/CAD-0008-motif-status
@@ -13,6 +14,7 @@ paths:
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/tests/policy_*.rs
   - crates/counterpoint/src/policy.rs
+  - crates/counterpoint/src/calls.rs
   - crates/counterpoint/src/own_tools.rs
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint/src/health/view.rs
@@ -34,8 +36,10 @@ paths:
   - development/scripts/environments/**
   - development/scripts/tests/environments/**
   - development/scripts/tests/live/**
+  - development/scripts/tests/deploy/deploy.test.sh
   - development/live/**
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
   - development/runbooks/motif-switch.md
   - development/runbooks/owner-sign-in.md

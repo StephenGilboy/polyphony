@@ -17,8 +17,8 @@
 // - Every string is checked before it is copied in: type, lone surrogates,
 //   and its UTF-8 length against the cap Rust gives. Over a cap, the answer
 //   is Rust's own (`oversized`), and the raw export is never called.
-// - The Owner's security tick is a JS boolean, sent as the word `true` or
-//   `false`; the core's `publish` decides whether it was needed.
+// - The Owner's ticks are JS booleans in the confirmed wire; the core's
+//   `publish` decides whether each was needed.
 // - Values come back deep-frozen; nothing here logs.
 import * as raw from "../wasm/repertoire_wasm.js";
 import type { AddedSketch } from "./generated/added_sketch.ts";
@@ -26,12 +26,15 @@ import type { Approval } from "./generated/approval.ts";
 import type { ApprovalForm } from "./generated/approval_form.ts";
 import type { AudienceChangeAnswer } from "./generated/audience_change_answer.ts";
 import type { CallerWire } from "./generated/caller_wire.ts";
+import type { ConfirmedSiteWire, ConfirmedWire } from "./generated/confirmed_wire.ts";
 import type { ContextWire } from "./generated/context_wire.ts";
 import type { Declined } from "./generated/declined.ts";
 import type { EnvironmentWire } from "./generated/environment_wire.ts";
 import type { FramedLookup } from "./generated/framed_lookup.ts";
 import type { FramedProposal } from "./generated/framed_proposal.ts";
+import type { InUseWire } from "./generated/in_use_wire.ts";
 import type { IndexRow } from "./generated/index_row.ts";
+import type { LabelsWire } from "./generated/labels_wire.ts";
 import type { LessonSearch } from "./generated/lesson_search.ts";
 import type { LessonsAnswer } from "./generated/lessons_answer.ts";
 import type { Limits } from "./generated/limits.ts";
@@ -49,12 +52,13 @@ import type { SearchWordsAnswer } from "./generated/search_words_answer.ts";
 import type { SketchesAnswer } from "./generated/sketches_answer.ts";
 import type { ThemesAnswer } from "./generated/themes_answer.ts";
 import type { ViewerWire } from "./generated/viewer_wire.ts";
+import type { WideningWire } from "./generated/widening_wire.ts";
 import type { WithdrawnRecord } from "./generated/withdrawn_record.ts";
 import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
-export type { CallerWire, FramedLookup, IndexRow, LessonSearch, SearchScope, SearchWordsAnswer };
+export type { CallerWire, ConfirmedSiteWire, ConfirmedWire, FramedLookup, InUseWire, IndexRow, LabelsWire, LessonSearch, SearchScope, SearchWordsAnswer, WideningWire };
 export type { ApprovalForm, AudienceChangeAnswer, Declined, FramedProposal, Rewidened };
 export type { BindingError, Result } from "./runtime.ts";
 
@@ -81,8 +85,8 @@ function json(value: unknown): string | undefined {
   return bad || typeof text !== "string" ? undefined : text;
 }
 
-/** An argument as it is copied in: text, a wire value, or a flag sent as a word. */
-type Arg = { text: unknown } | { wire: unknown } | { flag: unknown };
+/** An argument as it is copied in: text or a wire value. */
+type Arg = { text: unknown } | { wire: unknown };
 
 /**
  * Checks `args` (named as `exports.txt` names them) in order and runs
@@ -95,13 +99,10 @@ function run<T>(entry: string, args: readonly (readonly [string, Arg])[], call: 
     let text: unknown;
     if ("text" in a) {
       text = a.text;
-    } else if ("wire" in a) {
+    } else {
       if (a.wire === null || typeof a.wire !== "object") return fail(MALFORMED);
       text = json(a.wire);
       if (text === undefined) return fail(MALFORMED);
-    } else {
-      if (typeof a.flag !== "boolean") return fail(MALFORMED);
-      text = a.flag ? "true" : "false";
     }
     const problem = rt.check(text, entry, argument);
     if (problem) return fail(problem);
@@ -284,16 +285,14 @@ export function sketches(stored: readonly string[], environment: EnvironmentWire
 }
 
 /** Whether a Sketch last read on `lastRead` has expired by `today` (`YYYY-MM-DD` each, D-348). */
-export function sketchExpired(lastRead: string, today: string, config: string, environment: EnvironmentWire): Result<boolean> {
+export function sketchExpired(lastRead: string, today: string): Result<boolean> {
   return run(
     "sketch_expired",
     [
       ["last_read", { text: lastRead }],
       ["today", { text: today }],
-      ["config", { text: config }],
-      ["environment", { text: environment }],
     ],
-    (v) => raw.sketch_expired(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.sketch_expired(s(v[0]), s(v[1])),
   );
 }
 
@@ -302,18 +301,22 @@ export function sketchExpired(lastRead: string, today: string, config: string, e
 /**
  * Checks an agent's `proposal` (both nets) and stores it: the bytes to
  * store exactly, its reference and the core's security-change flag over
- * `records`.
+ * `records`. `used` is what published Lessons the caller may see use. A
+ * Source label that is new must fit D-450's shape, and one of theirs or the
+ * config's spelled another way is `UseKnownLabel`, naming the known spelling.
+ * An Evidence link to a new site must fit D-451's shape.
  */
-export function propose(config: string, proposal: string, records: readonly string[], context: ContextWire): Result<Proposed> {
+export function propose(config: string, proposal: string, records: readonly string[], used: InUseWire, context: ContextWire): Result<Proposed> {
   return run(
     "propose",
     [
       ["config", { text: config }],
       ["proposal", { text: proposal }],
       ["records", { wire: records }],
+      ["used", { wire: used }],
       ["context", { wire: context }],
     ],
-    (v) => raw.propose(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.propose(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
   );
 }
 
@@ -329,25 +332,26 @@ export function myProposal(stored: string, environment: EnvironmentWire): Result
   );
 }
 
-/** Another Proposal in the same import batch or list page: its reference and its Themes, as `proposalView` gave them. */
-export type ProposalBeside = readonly [reference: string, themes: readonly string[]];
+/** Another Proposal in the same import batch or list page: its reference, its Themes and its Source label, as `proposalView` gave them. */
+export type ProposalBeside = readonly [reference: string, themes: readonly string[], sourceLabel: string];
 
 /**
  * A stored Proposal as the Owner's list shows it: no title, text or review
  * note. `duplicates` are the stored Records of up to three Lessons the
  * Worker found with `duplicateWords`, each once, in the order found; the
- * core splits them into likely duplicates and closest Lessons. `used` is what
- * `themes` takes: a Theme neither it nor the config holds is new, and only
- * its place is answered, with the known ones close to it and the Proposals of
- * `beside` (the others in the same import batch or list page) it is new on too
- * (D-401).
+ * core splits them into likely duplicates and closest Lessons. `used` holds
+ * the Themes and Source labels on published Lessons, most used first: a Theme
+ * neither it nor the config holds is new, and only its place is answered,
+ * with the known ones close to it and the Proposals of `beside` (the others
+ * in the same import batch or list page) it is new on too (D-401). A new
+ * Source label is `new_source_label`, never its words (D-450).
  */
 export function proposalSummary(
   config: string,
   stored: string,
   records: readonly string[],
   duplicates: readonly string[],
-  used: readonly string[],
+  used: InUseWire,
   beside: readonly ProposalBeside[],
   environment: EnvironmentWire,
 ): Result<ProposalSummary> {
@@ -401,14 +405,14 @@ export function proposalView(stored: string, environment: EnvironmentWire): Resu
  * A stored Proposal framed for a model: the Proposal framing line first,
  * then the security-change flag over `records`, the proposer's review note
  * labelled as theirs, then the proposed text as labelled data, its new Themes
- * marked (`used` as `themes` takes it). Give a model
- * this `text`, never `proposalView`.
+ * and its Source label, if new, marked (`used` as `proposalSummary` takes
+ * it). Give a model this `text`, never `proposalView`.
  */
 export function framedProposal(
   config: string,
   stored: string,
   records: readonly string[],
-  used: readonly string[],
+  used: InUseWire,
   environment: EnvironmentWire,
 ): Result<FramedProposal> {
   return run(
@@ -440,18 +444,19 @@ export function decline(stored: string, reason: DeclineReason, environment: Envi
 /**
  * The Approval form for one stored Proposal (more is refused): its exact text
  * in `message`, after three lines that say what matters where a client cuts
- * it short, only choices in `requested_schema` (publish and security
- * boxes default to false), and in its item the SHA-256 of the stored bytes the
+ * it short, only choices in `requested_schema` (every box
+ * defaults to false), and in its item the SHA-256 of the stored bytes the
  * form was made from, for the Worker's approval row. The message marks each
- * Theme that is new (`used` as `themes` takes it) and each that is on no
- * public Lesson yet (`publicThemes`, the same for public Lessons alone).
+ * Theme that is new (`used` as `proposalSummary` takes it) and each that is
+ * on no public Lesson yet (`inPublic`, the same for public Lessons alone). A
+ * Source label like that has its own box too, which the item names.
  */
 export function approvalForm(
   config: string,
   proposals: readonly string[],
   records: readonly string[],
-  used: readonly string[],
-  publicThemes: readonly string[],
+  used: InUseWire,
+  inPublic: InUseWire,
   environment: EnvironmentWire,
 ): Result<ApprovalForm> {
   return run(
@@ -461,7 +466,7 @@ export function approvalForm(
       ["proposals", { wire: proposals }],
       ["records", { wire: records }],
       ["used", { wire: used }],
-      ["public", { wire: publicThemes }],
+      ["public", { wire: inPublic }],
       ["environment", { text: environment }],
     ],
     (v) => raw.approval_form(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
@@ -473,13 +478,14 @@ export function approvalForm(
  * `narrows` (store `stored_record` at once; `changed` is false when nothing
  * changes) or `widens` (ask the Owner with `form`; only `rewiden` with its
  * hash writes). A tombstone is `AlreadyWithdrawn`. The form names the
- * Lesson's Themes that neither `publicThemes` nor the config hold.
+ * Lesson's Themes, and its Source label, that neither `inPublic` nor the
+ * config hold, and has a box for each such Evidence site (D-451).
  */
 export function audienceChange(
   config: string,
   storedRecord: string,
   audience: string,
-  publicThemes: readonly string[],
+  inPublic: InUseWire,
   environment: EnvironmentWire,
 ): Result<AudienceChangeAnswer> {
   return run(
@@ -488,35 +494,58 @@ export function audienceChange(
       ["config", { text: config }],
       ["record", { text: storedRecord }],
       ["audience", { text: audience }],
-      ["public", { wire: publicThemes }],
+      ["public", { wire: inPublic }],
       ["environment", { text: environment }],
     ],
     (v) => raw.audience_change(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
   );
 }
 
-/** Writes a published Lesson under the wider `audience` only with the hash its widening form carried; else `hash_mismatch`. */
-export function rewiden(storedRecord: string, audience: string, confirmed: string, environment: EnvironmentWire): Result<Rewidened> {
+/**
+ * Writes a published Lesson under the wider `audience` only with the hash its
+ * widening form carried in `confirmed`; else `hash_mismatch`. Each Evidence
+ * site that neither `inPublic`, read again now, nor the config holds must be
+ * among the ones ticked, as the form gave them; else `site_unconfirmed` (D-451).
+ */
+export function rewiden(
+  config: string,
+  storedRecord: string,
+  audience: string,
+  confirmed: WideningWire,
+  inPublic: InUseWire,
+  environment: EnvironmentWire,
+): Result<Rewidened> {
   return run(
     "rewiden",
     [
+      ["config", { text: config }],
       ["record", { text: storedRecord }],
       ["audience", { text: audience }],
-      ["confirmed", { text: confirmed }],
+      ["confirmed", { wire: confirmed }],
+      ["public", { wire: inPublic }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.rewiden(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.rewiden(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
   );
 }
 
 /**
  * What the Owner confirms at Approval: the text under `audience`, its hash,
- * and whether the form asks for the security tick. An `audience` that isn't
+ * whether the form asks for the security tick, what its Source label needs
+ * beside `labels` (`known`; `confirm`, its own tick; or `same_as` a known
+ * one, which `publish` refuses). An `audience` that isn't
  * one is `invalid_audience` (off its spelling or over its cap) or
  * `invalid_id` (`group:` or `person:` with a bad id): both mean "not an
  * Audience".
  */
-export function approval(config: string, stored: string, audience: string, records: readonly string[], environment: EnvironmentWire): Result<Approval> {
+export function approval(
+  config: string,
+  stored: string,
+  audience: string,
+  records: readonly string[],
+  labels: LabelsWire,
+  environment: EnvironmentWire,
+): Result<Approval> {
   return run(
     "approval",
     [
@@ -524,25 +553,30 @@ export function approval(config: string, stored: string, audience: string, recor
       ["stored", { text: stored }],
       ["audience", { text: audience }],
       ["records", { wire: records }],
+      ["labels", { wire: labels }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.approval(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4])),
+    (v) => raw.approval(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
   );
 }
 
 /**
- * Publishes a stored Proposal under `audience` if `confirmed` is the hash
+ * Publishes a stored Proposal under `audience` if `confirmed` holds the hash
  * the Owner saw: the Record's bytes to store exactly and its id. Pass the
- * Owner's own tick from the form as `securityConfirmed`, never a constant:
- * the core refuses a flagged Lesson without it (`security_unconfirmed`).
+ * Owner's own ticks from the form in it, never a constant: the core refuses
+ * a flagged Lesson without the security one (`security_unconfirmed`) and one
+ * whose Source label is new beside `labels` without the source one
+ * (`source_unconfirmed`). `confirmed.sites` holds the sites whose boxes were
+ * ticked, each with the name and kind the form's item gave it: when a site
+ * needs its box now and no ticked one said as much, it is `site_unconfirmed`.
  */
 export function publish(
   config: string,
   stored: string,
   audience: string,
-  confirmed: string,
+  confirmed: ConfirmedWire,
   records: readonly string[],
-  securityConfirmed: boolean,
+  labels: LabelsWire,
   context: ContextWire,
 ): Result<Published> {
   return run(
@@ -551,9 +585,9 @@ export function publish(
       ["config", { text: config }],
       ["stored", { text: stored }],
       ["audience", { text: audience }],
-      ["confirmed", { text: confirmed }],
+      ["confirmed", { wire: confirmed }],
       ["records", { wire: records }],
-      ["security_confirmed", { flag: securityConfirmed }],
+      ["labels", { wire: labels }],
       ["context", { wire: context }],
     ],
     (v) => raw.publish(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5]), s(v[6])),

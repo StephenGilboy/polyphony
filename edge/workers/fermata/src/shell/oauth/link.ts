@@ -1,6 +1,7 @@
 // /oauth/link/<token> (FER-0003 PR 2, D-240, D-266). GET shows the link's
 // page and never consumes: mail scanners fetch links. POST (Approve or
 // Deny, same origin only) consumes the link from the browser that asked,
+// once an approval fits the page as it is now (FER-0017),
 // then resumes the authorization the link keeps through FER-0004's
 // authorize(), which re-validates the client, its redirect URI and PKCE.
 // A Grants link (FER-0005, D-325) shows Open instead, and its POST starts
@@ -8,8 +9,10 @@
 // Nothing here logs the token, the cookie, the email or the stored query.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { signInLinkState } from "@polyphony/counterpoint";
-import { type LinkView, browserTokenOf, decisionOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
+import { type LinkView, browserTokenOf, consentOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
+import type { AgentsOffer } from "../../domain/oauth/agents_offer.ts";
 import { clientIdentity } from "../../domain/oauth/client_identity.ts";
+import type { ConsentProblem } from "../../domain/pages/agents_question.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { GRANTS_PATH, openDecisionOf } from "../../domain/grants_view/grants_view.ts";
 import { renderOpenGrants } from "../../domain/pages/grants.ts";
@@ -21,12 +24,12 @@ import { startSession } from "../grants_view/session.ts";
 import { lockdownGate } from "../lockdown/gate.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
-import { ownerTotpKeyFor } from "../owner_grant/totp.ts";
+import { type OwnerTotp, ownerTotpFor } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { logFermata } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
 import { random32 } from "./sign_in/email.ts";
-import type { SignIn, WaitUntil } from "./sign_in/index.ts";
+import type { Preview, SignIn, SignInResult, WaitUntil } from "./sign_in/index.ts";
 
 const MAX_FORM_BYTES = 1024;
 
@@ -137,36 +140,69 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const authQuery = found.request.authQuery;
 
-  if (request.method === "GET") {
-    // The consent screen, from the Scopes Counterpoint would grant this address; nothing is written or consumed.
-    const consent: SignIn = {
-      async run(_request, authRequest, clientLabel, preview) {
-        const pv = await preview(found.email);
-        // FER-0007: a Held preview shows its Scopes and says a code follows, once the TOTP secret is configured.
-        const held = pv.kind === "Held" && (await ownerTotpKeyFor(env, db, f.ownerSubjectId)) !== null;
-        if (pv.kind !== "Granted" && !held) return { kind: "Denied" };
+  /**
+   * The consent page as it is now, or null when nothing could be granted.
+   * Whether the Owner's authenticator is set up decides two things: whether a
+   * Held preview can go on, and whether the Owner is asked about agents. It is
+   * read only for those, so a Visitor's sign-in never reads it, and a read
+   * that fails never hides the question (FER-0017).
+   */
+  const consentNow = async (pv: Preview): Promise<{ readonly scopes: readonly string[]; readonly ownerCode: boolean; readonly question?: AgentsOffer; readonly totp?: OwnerTotp } | "unavailable" | null> => {
+    if (pv.kind === "Refused") return null;
+    const { scopes, offer } = pv;
+    const ownerCode = pv.kind === "Held";
+    if (!ownerCode && offer === undefined) return { scopes, ownerCode };
+    const totp = await ownerTotpFor(env, db, f.ownerSubjectId);
+    if (totp.kind === "Unavailable") {
+      logFermata(f.log, "owner_totp_unavailable");
+      return "unavailable";
+    }
+    if (totp.kind === "None") return ownerCode ? null : { scopes, ownerCode, totp };
+    return { scopes, ownerCode, totp, ...(offer === undefined ? {} : { question: offer }) };
+  };
+
+  // GET shows the consent page, from the Scopes Counterpoint would grant this address, and writes nothing. An approval
+  // starts from the same page, and spends the link last, once its answer fits that page and nothing that can be tried
+  // again stands in the way (FER-0017).
+  const answered = request.method === "GET" ? null : consentOf((await formOf(request)) ?? "");
+  if (request.method === "POST" && answered === null) return endPage("start-again", p, null, 0);
+  /** Spends the link: the address it signs in, or the page to answer with. */
+  const spend = async (): Promise<string | Response> => {
+    const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
+    if (!consumed.ok) {
+      logFermata(f.log, "link_consume_failed");
+      return unavailableNow();
+    }
+    // Another request consumed it first.
+    return consumed.value === null ? endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f)) : consumed.value.email;
+  };
+  if (answered?.kind === "deny") {
+    const email = await spend();
+    if (email instanceof Response) return email;
+    return authorize(resumed(url.origin, authQuery), f, api, db, { run: async () => ({ kind: "Denied" }) }, env, waitUntil);
+  }
+  const consent: SignIn = {
+    async run(_request, authRequest, clientLabel, preview) {
+      const shown = await consentNow(await preview(found.email));
+      if (shown === "unavailable") return { kind: "Response", response: unavailableNow() };
+      if (shown === null) return { kind: "Denied" };
+      const { totp, ...model } = shown;
+      const showPage = (status: number, problem?: ConsentProblem): SignInResult => {
         const { clientId, redirectUri } = authRequest as { readonly clientId?: unknown; readonly redirectUri?: unknown };
         const redirectHost = hostOf(redirectUri);
         const identity = clientIdentity(typeof clientId === "string" ? clientId : "", redirectHost);
-        const scopes = pv.kind === "Granted" || pv.kind === "Held" ? pv.scopes : [];
-        return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, identity, scopes, action: url.pathname, ownerCode: held }), p) };
-      },
-    };
-    return authorize(resumed(url.origin, authQuery), f, api, db, consent, env, waitUntil);
-  }
-
-  const decision = decisionOf((await formOf(request)) ?? "");
-  if (decision === null) return endPage("start-again", p, null, 0);
-  const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
-  if (!consumed.ok) {
-    logFermata(f.log, "link_consume_failed");
-    return unavailableNow();
-  }
-  // Another request consumed it first.
-  if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
-  const email = consumed.value.email;
-  const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
-  return authorize(resumed(url.origin, authQuery), f, api, db, decided, env, waitUntil);
+        const body = renderConsent({ ...p.shell, clientLabel, redirectHost, identity, action: url.pathname, ...model, ...(problem === undefined ? {} : { problem }) });
+        return { kind: "Response", response: html(body, p, status) };
+      };
+      if (answered === null) return showPage(200);
+      if (answered.page !== (model.question === undefined ? "plain" : "question")) return showPage(409, "changed");
+      if (model.question !== undefined && answered.choice === null) return showPage(400, "no-answer");
+      const email = await spend();
+      if (email instanceof Response) return { kind: "Response", response: email };
+      return { kind: "Signed", email, choice: answered.choice ?? "asked", ...(totp === undefined ? {} : { totp }) };
+    },
+  };
+  return authorize(resumed(url.origin, authQuery), f, api, db, consent, env, waitUntil);
 }
 
 /**

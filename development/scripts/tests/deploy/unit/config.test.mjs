@@ -2,11 +2,14 @@
 // names the infra scripts read, per root, and refuses a missing one by name.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, maskLines, missingFor, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { CLAIMS_SEED_STAND_IN, CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, PUBLIC_VARS, checkJob, childEnv, maskLines, missingFor, optionalSecretNames, requiredNames, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
+import { PRIVATE_CONFIG } from "../../../environments/lib/guard.mjs";
 import { OVERTURE_SITE_PLACEHOLDERS } from "../../../environments/lib/overture.mjs";
+import { ADD_KEY, OUTSIDE_KEY_STAND_IN, READ_KEY } from "../../../backup/lib/outside-key.mjs";
 import { SIGNING_ROOT_STAND_IN, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../backup/lib/recovery-keys.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
@@ -43,7 +46,7 @@ test("security: given production's variables in settings.json, production-plan m
   const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
   assert.deepEqual([...PLAN_MIRRORED_VARS].sort(), [...settings.environments.production.variables].sort());
   assert.deepEqual([...settings.environments["production-plan"].variables].sort(), [...PLAN_MIRRORED_VARS].sort(), "settings.json gives production-plan the same names");
-  for (const n of Object.keys(CONDITIONAL_VARS)) assert.ok(PLAN_MIRRORED_VARS.includes(n), `${n} is mirrored`);
+  for (const n of Object.keys(CONDITIONAL_VARS)) assert.equal(PLAN_MIRRORED_VARS.includes(n), !PRIVATE_CONFIG.includes(n), `${n} is mirrored unless it is private`);
   for (const env of Object.values(settings.environments)) for (const s of env.secrets ?? []) assert.ok(!PLAN_MIRRORED_VARS.includes(s), `${s} is a secret`);
   for (const n of ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY", ...HELD_BACK]) {
     assert.ok(!PLAN_MIRRORED_VARS.includes(n), `${n} isn't mirrored`);
@@ -51,9 +54,9 @@ test("security: given production's variables in settings.json, production-plan m
   }
 });
 
-test("security: given settings.json, production-plan's environment holds exactly the secrets its read-only job spec lists (D-373)", () => {
+test("security: given settings.json, production-plan's environment holds exactly the read-only credentials and private settings its job spec lists (D-373, D-428)", () => {
   const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
-  assert.deepEqual([...settings.environments["production-plan"].secrets].sort(), [...secretNames("production-plan")].sort());
+  assert.deepEqual([...settings.environments["production-plan"].secrets].sort(), [...secretNames("production-plan"), ...PRIVATE_CONFIG].sort());
 });
 
 test("security: given the production-plan job, its token and every state root are read-only (D-373: no write credential before the approval)", () => {
@@ -171,9 +174,11 @@ const FIXTURE = {
 const SEED = Buffer.alloc(32, 0x11).toString("base64url");
 // The backup keys (OPS-0005, D-397), made here too.
 const OWNER_KEYS = { staging: newIdentity(), production: newIdentity() };
+// The Backblaze key (D-399), made up.
+const OUTSIDE_KEY = `${"0a".repeat(12)}1:${SENTINEL}-outside`;
 const backup = (env) => {
   const root = signingRootOf(env, OWNER_KEYS[env]);
-  return { POLYPHONY_BACKUP_SIGNING_ROOT: root, POLYPHONY_BACKUP_RECIPIENTS: JSON.stringify([recipientEntry("owner", OWNER_KEYS[env]), recipientEntry("github", newIdentity())]), POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves(env, root), accepted: [] }) };
+  return { POLYPHONY_BACKUP_SIGNING_ROOT: root, POLYPHONY_BACKUP_RECIPIENTS: JSON.stringify([recipientEntry("owner", OWNER_KEYS[env]), recipientEntry("github", newIdentity())]), POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves(env, root), accepted: [] }), POLYPHONY_BACKUP_OUTSIDE_KEY: OUTSIDE_KEY };
 };
 const agreeing = (job) => ({ ...full(job), ...FIXTURE, ...backup(job === "staging" ? "staging" : "production"), POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id, ...(job === "production" ? { POLYPHONY_CLAIMS_SEED: SEED } : {}) });
 
@@ -203,8 +208,8 @@ test("security: given a root's command, the Subject pepper and the Owner TOTP se
   }
 });
 
-test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397)", () => {
-  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_RECOVERY_KEY", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
+test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397, D-399)", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_BACKUP_OUTSIDE_KEY", "POLYPHONY_BACKUP_OUTSIDE_READ_KEY", "POLYPHONY_BACKUP_SIGNING_ROOT", "POLYPHONY_CLAIMS_SEED", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_RECOVERY_KEY", "POLYPHONY_REPERTOIRE_CONFIG", "POLYPHONY_SUBJECT_PEPPER"]);
   const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t" };
   const out = childEnv(env);
   for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
@@ -270,7 +275,7 @@ test("security: given production's launch release lists, the production job refu
   const run = componentsFor("production", listComponents(join(ROOT, "edge/workers")), { workers: ["motif-echo", "mail-capture"] }, { workers: ["motif-fugue"] });
   const placeholders = placeholdersOf(ROOT, "production", run);
   const needed = Object.entries(CONDITIONAL_VARS).filter(([, ps]) => ps.some((p) => placeholders.has(p))).map(([n]) => n);
-  for (const n of ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"]) {
+  for (const n of ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT", "POLYPHONY_CADENCE_PAGE_LIMIT", "POLYPHONY_CADENCE_HEALTH_POLICY"]) {
     assert.ok(needed.includes(n), `${n} is not asked for by the launch run`);
     const env = agreeing("production");
     for (const m of needed) delete env[m];
@@ -379,4 +384,132 @@ test("given production-plan with public halves that lack a component, the gap sh
   assert.deepEqual(checkJob("production-plan", good), []);
   const v = JSON.parse(good.POLYPHONY_BACKUP_VERIFYING_KEYS);
   assert.match(checkJob("production-plan", { ...good, POLYPHONY_BACKUP_VERIFYING_KEYS: JSON.stringify({ ...v, current: v.current.slice(1) }) }).join("\n"), /no key for fermata; run the bootstrap/);
+});
+
+// OPS-0005 PR 5 (D-399): the backup Worker's Backblaze key in the deploy.
+test("security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them", () => {
+  for (const job of Object.keys(JOBS)) {
+    assert.equal(secretNames(job).includes(ADD_KEY), ["staging", "production"].includes(job), job);
+    assert.ok(!requiredNames(job).includes(READ_KEY), job);
+  }
+  assert.ok(!readFileSync(join(ROOT, ".github/workflows/deploy.yml"), "utf8").includes(READ_KEY));
+  for (const n of [ADD_KEY, READ_KEY]) assert.ok(!PLAN_MIRRORED_VARS.includes(n), n);
+});
+
+test("security: given a deploying job whose Backblaze key is missing, half a key, the account's master key or the stand-in, the check refuses, naming the variable only", () => {
+  for (const job of ["staging", "production"]) {
+    const good = agreeing(job);
+    assert.deepEqual(checkJob(job, good), []);
+    const check = (v) => checkJob(job, { ...good, [ADD_KEY]: v }).join("\n");
+    assert.match(check(""), /POLYPHONY_BACKUP_OUTSIDE_KEY not set/);
+    for (const v of ["half-a-key", "0a0a0a0a0a0a0a0a0a0a0a0a1:", "0a0a0a0a0a0a:the-master-key"]) {
+      assert.match(check(v), /POLYPHONY_BACKUP_OUTSIDE_KEY isn't a Backblaze application key/, v);
+      assert.ok(!check(v).includes(v), v);
+    }
+    assert.match(check(OUTSIDE_KEY_STAND_IN), /public stand-in/);
+    assert.ok(!check(OUTSIDE_KEY_STAND_IN).includes(OUTSIDE_KEY_STAND_IN));
+  }
+});
+
+// PLAT-0025 PR 2 (D-428): private settings are secrets.
+const SETTINGS = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
+const NEEDS_PRIVATE = ["staging", "production-plan", "production"];
+
+/** The names in settings.json's variables, everywhere, that nobody listed as public. */
+const unlisted = (settings) => [...new Set([...settings.variables, ...Object.values(settings.environments).flatMap((e) => e.variables)])].filter((n) => !PUBLIC_VARS.includes(n));
+
+test("security: given settings.json, every variable of every environment and the repository is on the public list, and one nobody listed is found", () => {
+  assert.deepEqual(unlisted(SETTINGS), []);
+  const more = structuredClone(SETTINGS);
+  more.environments.drift.variables.push("POLYPHONY_NEW_LIMIT");
+  assert.deepEqual(unlisted(more), ["POLYPHONY_NEW_LIMIT"]);
+});
+
+test("security: given the two lists, no setting is on both, and every setting a placeholder needs is on exactly one", () => {
+  assert.deepEqual(PRIVATE_CONFIG.filter((n) => PUBLIC_VARS.includes(n)), []);
+  for (const n of Object.keys(CONDITIONAL_VARS)) assert.equal([PRIVATE_CONFIG, PUBLIC_VARS].filter((l) => l.includes(n)).length, 1, n);
+  for (const n of PRIVATE_CONFIG) assert.ok(Object.hasOwn(CONDITIONAL_VARS, n), `${n} is judged at a job's start`);
+});
+
+test("security: given settings.json and the jobs, the private settings are secrets of the three jobs that fill a Worker's config, masked there first, and of no other", () => {
+  for (const [env, e] of Object.entries(SETTINGS.environments)) assert.deepEqual(PRIVATE_CONFIG.filter((n) => e.secrets.includes(n)), NEEDS_PRIVATE.includes(env) ? [...PRIVATE_CONFIG] : [], env);
+  for (const job of Object.keys(JOBS)) assert.deepEqual(optionalSecretNames(job).filter((n) => PRIVATE_CONFIG.includes(n)), NEEDS_PRIVATE.includes(job) ? [...PRIVATE_CONFIG] : [], job);
+});
+
+test("security: given a private setting that is missing or of more than one line, each of the three jobs refuses at its start, naming it and never its value", () => {
+  for (const job of NEEDS_PRIVATE) {
+    for (const n of PRIVATE_CONFIG) {
+      const placeholders = new Set([CONDITIONAL_VARS[n][0]]);
+      assert.match(checkJob(job, full(job), { placeholders }).join("\n"), new RegExp(`${n} not set`), `${job}: ${n}`);
+      for (const eol of ["\n", "\r", "\r\n"]) {
+        const p = checkJob(job, { ...full(job), [n]: `{${eol}"${SENTINEL}": 1}` });
+        assert.match(p.join("\n"), new RegExp(`${n} has more than one line`), `${job}: ${n}`);
+        assert.ok(!p.join("\n").includes(SENTINEL), p.join("\n"));
+      }
+    }
+  }
+});
+
+const CONFIG_MJS = fileURLToPath(new URL("../../../deploy/lib/config.mjs", import.meta.url));
+const CLI_MJS = fileURLToPath(new URL("../../../deploy/lib/cli.mjs", import.meta.url));
+const PASS = "a-made-up-passphrase-of-some-length";
+const privateValues = Object.fromEntries(PRIVATE_CONFIG.map((n, i) => [n, `{"${SENTINEL}":${i}}`]));
+/** Runs the real `config.mjs exec` for a job, as deploy_root does. */
+function exec(job, args, env = {}) {
+  return spawnSync(process.execPath, [CONFIG_MJS, "exec", job, "production", ...args], { encoding: "utf8", env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ...full(job), TF_STATE_PASSPHRASE: PASS, ...privateValues, ...env } });
+}
+
+test("security: given any root's command in any job, its environment holds no private setting, under its name or as a value", () => {
+  for (const job of NEEDS_PRIVATE) {
+    for (const root of Object.keys(JOBS[job].roots)) {
+      const r = rootEnv(job, root, { ...full(job), ...privateValues });
+      assert.ok(r.ok, r.reason);
+      for (const n of PRIVATE_CONFIG) assert.equal(r.env[n], undefined, `${job}/${root}: ${n}`);
+      for (const v of Object.values(privateValues)) assert.ok(!Object.values(r.env).includes(v), `${job}/${root}`);
+    }
+  }
+  const seen = exec("production", ["--", "env"]);
+  assert.equal(seen.status, 0, seen.stderr);
+  for (const n of PRIVATE_CONFIG) assert.ok(!seen.stdout.includes(n), n);
+});
+
+test("security: given --with-private, only this deploy's own cli.mjs is run, and any other command is refused before it starts", () => {
+  for (const command of [["env"], ["node", "-p", "process.env"], ["node", "/tmp/cli.mjs"], [CLI_MJS, "x"], ["bash", CLI_MJS], ["node", "--import=/tmp/x.mjs", CLI_MJS]]) {
+    const r = exec("production", ["--with-private", "--", ...command]);
+    assert.equal(r.status, 1, command.join(" "));
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /--with-private is only for/);
+  }
+});
+
+test("security: given the approved fingerprint, production refuses a private setting that differs or is absent, naming it and the command that stores it, and never a value (D-373)", () => {
+  const cli = (job, args, env) => exec(job, ["--with-private", "--", "node", CLI_MJS, ...args], env);
+  // The variables are the same in both jobs; only what production-plan's copy of the settings says can differ.
+  const same = Object.fromEntries(PLAN_MIRRORED_VARS.map((n) => [n, `same-${n}`]));
+  const plan = cli("production-plan", ["config-fingerprint"], same);
+  const parts = cli("production-plan", ["config-fingerprint", "--parts"], same);
+  assert.equal(plan.status, 0, plan.stderr);
+  const approved = { ...same, EXPECTED_CONFIG: plan.stdout.trim(), EXPECTED_CONFIG_PARTS: parts.stdout.trim().split("\n").join(";") };
+  assert.equal(cli("production", ["config-check"], approved).status, 0);
+  for (const n of PRIVATE_CONFIG) {
+    const differs = cli("production", ["config-check"], { ...approved, [n]: `{"${SENTINEL}":"other"}` });
+    assert.equal(differs.status, 1, n);
+    assert.match(differs.stderr, new RegExp(`production's settings differ .*: ${n}\n`));
+    assert.match(differs.stderr, /run private-config\.sh again/);
+    assert.doesNotMatch(differs.stderr, /run the bootstrap/, "the bootstrap can't mend a private setting");
+    const absent = cli("production", ["config-check"], { ...approved, [n]: "" });
+    assert.equal(absent.status, 1);
+    assert.match(absent.stderr, new RegExp(`refused: ${n} not set`));
+    for (const args of [["config-fingerprint"], ["config-fingerprint", "--parts"]]) {
+      const none = cli("production-plan", args, { ...same, [n]: "" });
+      assert.equal(none.status, 1, `${n}: production-plan gives no fingerprint without it`);
+      assert.equal(none.stdout, "");
+      assert.match(none.stderr, new RegExp(`${n} not set`));
+    }
+    for (const r of [differs, absent]) assert.ok(!`${r.stdout}${r.stderr}`.includes(SENTINEL), "no value");
+  }
+  const variable = cli("production", ["config-check"], { ...approved, POLYPHONY_SITE_NAME: "another" });
+  assert.match(variable.stderr, /: POLYPHONY_SITE_NAME\n/);
+  assert.match(variable.stderr, /run the bootstrap/);
+  assert.doesNotMatch(variable.stderr, /private-config\.sh/);
 });

@@ -103,7 +103,7 @@ export function parseArgs(tool: string, argsJson: string, caps: ArgCaps): Parsed
     }
     case TOOL_IMPORT: {
       const proposals = args["proposals"];
-      // The batch's size against max_import_batch is the config's (the shell); here only that it is a non-empty list.
+      // The batch's size is the shell's to judge, so that the answer can say the most it takes; here only that it is a non-empty list.
       return members(args, ["proposals"], ["proposals"]) && stringList(proposals, 1, Number.MAX_SAFE_INTEGER, caps.proposal, false) ? { ok: true, value: { tool, proposals } } : { ok: false };
     }
     case TOOL_APPROVE: {

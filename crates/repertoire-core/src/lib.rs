@@ -55,11 +55,14 @@ mod framing;
 mod ids;
 mod injection;
 mod json;
+mod labels;
 mod lesson;
 pub mod limits;
 mod pii;
 mod reading;
 mod shareable;
+mod site_rules;
+mod sites;
 mod sketch;
 mod stored;
 mod synthetic;
@@ -75,9 +78,9 @@ pub use config::{
 };
 pub use curation::{
     APPROVAL_FRAMING, ApprovalForm, AudienceChange, DeclineReason, FormChoice, FormField, FormItem,
-    FormProperties, FormRefusal, FormSchema, NEW_THEME_LIMIT, ObjectWord, PROPOSAL_FRAMING,
-    WIDEN_FRAMING, WidenForm, approval_form, audience_change, framed_proposal, link_free, rewiden,
-    widen_form,
+    FormProperties, FormRefusal, FormSchema, FormSite, NEW_THEME_LIMIT, ObjectWord,
+    PROPOSAL_FRAMING, SOURCE_RULE, WIDEN_FRAMING, WidenForm, approval_form, audience_change,
+    framed_proposal, link_free, rewiden, widen_form,
 };
 pub use error::{RepertoireError, Rule};
 pub use flags::{SECURITY_WORDS, security_change, touches};
@@ -85,6 +88,10 @@ pub use fold::fold;
 pub use framing::{LIBRARY_FRAMING, SKETCH_FRAMING, render_lessons, render_sketches};
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use injection::{injection_net, joined_injection_net};
+pub use labels::{
+    LabelCheck, LabelRefusal, LabelsInUse, NewLabel, close_labels, known_labels, label_check,
+    new_label, new_label_fits,
+};
 pub use lesson::{
     ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,
     Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, read_record,
@@ -96,6 +103,11 @@ pub use reading::{
     search_words, split_closest, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
+pub use site_rules::new_sites_fit;
+pub use sites::{
+    NewSite, Site, SiteCheck, SiteKind, SitesInUse, close_sites, known_sites, new_sites,
+    site_checks, widen_checks,
+};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
 pub use stored::{StoredProposal, read_sketch, read_stored_proposal};
 pub use synthetic::{Environment, Synthetic, deployable};

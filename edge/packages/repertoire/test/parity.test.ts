@@ -47,11 +47,6 @@ function obj<T>(v: unknown): T {
   return value as T;
 }
 /** The tick as the package takes it. */
-function flag(v: unknown): boolean {
-  if (v === "true") return true;
-  if (v === "false") return false;
-  throw new NotAValue();
-}
 
 /** The raw export's envelope (or limits()'s plain JSON). */
 function rawCall(entry: string, a: string[]): string {
@@ -86,9 +81,9 @@ function packageCall(entry: string, a: string[]): unknown {
     case "sketches":
       return repertoire.sketches(obj(a[0]), env(a[1]));
     case "sketch_expired":
-      return repertoire.sketchExpired(str(a[0]), str(a[1]), str(a[2]), env(a[3]));
+      return repertoire.sketchExpired(str(a[0]), str(a[1]));
     case "propose":
-      return repertoire.propose(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]));
+      return repertoire.propose(str(a[0]), str(a[1]), obj(a[2]), obj(a[3]), obj(a[4]));
     case "my_proposal":
       return repertoire.myProposal(str(a[0]), env(a[1]));
     case "proposal_summary":
@@ -104,13 +99,13 @@ function packageCall(entry: string, a: string[]): unknown {
     case "audience_change":
       return repertoire.audienceChange(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), env(a[4]));
     case "rewiden":
-      return repertoire.rewiden(str(a[0]), str(a[1]), str(a[2]), env(a[3]));
+      return repertoire.rewiden(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), obj(a[4]), env(a[5]));
     case "proposal_view":
       return repertoire.proposalView(str(a[0]), env(a[1]));
     case "approval":
-      return repertoire.approval(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), env(a[4]));
+      return repertoire.approval(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), obj(a[4]), env(a[5]));
     case "publish":
-      return repertoire.publish(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), flag(a[5]), obj(a[6]));
+      return repertoire.publish(str(a[0]), str(a[1]), str(a[2]), obj(a[3]), obj(a[4]), obj(a[5]), obj(a[6]));
     case "withdraw":
       return repertoire.withdraw(str(a[0]), str(a[1]) as repertoire.WithdrawalReason, str(a[2]), env(a[3]));
     default:
@@ -157,25 +152,37 @@ describe("parity with repertoire-wasm's shared fixture", () => {
   });
 });
 
-describe("the security tick crosses as the Owner's own boolean", () => {
-  it("refuses a flagged Lesson published with false, and publishes it with true", () => {
-    const withTick = cases.find((c) => c.name === "a flagged publish with the tick");
-    if (withTick === undefined) throw new Error("no fixture case");
-    const a = withTick.args.map(resolve);
-    const call = (tick: boolean) => repertoire.publish(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), tick, obj(a[6]));
-    const refused = call(false);
+describe("the Owner's ticks cross as their own booleans", () => {
+  function published(name: string) {
+    const c = cases.find((c) => c.name === name);
+    if (c === undefined) throw new Error("no fixture case");
+    const a = c.args.map(resolve);
+    const confirmed = obj<repertoire.ConfirmedWire>(a[3]);
+    return (ticks: object) => repertoire.publish(str(a[0]), str(a[1]), str(a[2]), { ...confirmed, ...ticks }, obj(a[4]), obj(a[5]), obj(a[6]));
+  }
+
+  it.each([
+    ["a flagged publish with the tick", "security", "security_unconfirmed"],
+    ["a publish with a new source label and its tick", "source", "source_unconfirmed"],
+  ])("%s is refused with false, and published with true", (name, tick, rule) => {
+    const call = published(name);
+    const refused = call({ [tick]: false });
     expect(refused.ok).toBe(false);
-    expect(JSON.stringify(refused)).toContain("security_unconfirmed");
-    expect(call(true).ok).toBe(true);
+    expect(JSON.stringify(refused)).toContain(rule);
+    expect(call({ [tick]: true }).ok).toBe(true);
   });
 
-  it("refuses a tick that isn't a boolean before anything is copied in", () => {
-    const withTick = cases.find((c) => c.name === "a flagged publish with the tick");
-    if (withTick === undefined) throw new Error("no fixture case");
-    const a = withTick.args.map(resolve);
-    for (const tick of ["true", 1, null, undefined]) {
-      const r = repertoire.publish(str(a[0]), str(a[1]), str(a[2]), str(a[3]), obj(a[4]), tick as unknown as boolean, obj(a[6]));
-      expect(r).toEqual({ ok: false, error: { type: "MalformedInput" } });
+  it("a publish with a new evidence site is refused without its name, and published with it", () => {
+    const call = published("a publish with a new evidence site confirmed");
+    const site = "githib.com";
+    for (const sites of [[], [{ site: "github.com", kind: "new" }], [{ site, kind: "not_public" }]]) expect(JSON.stringify(call({ sites }))).toContain("site_unconfirmed");
+    expect(call({ sites: [{ site, kind: "new" }] }).ok).toBe(true);
+  });
+
+  it.each(["security", "source"])("refuses a %s tick that isn't a boolean", (tick) => {
+    const call = published("a publish with a new source label and its tick");
+    for (const value of ["true", 1, null, undefined]) {
+      expect(call({ [tick]: value })).toMatchObject({ ok: false, error: { detail: { argument: "confirmed" } } });
     }
   });
 });

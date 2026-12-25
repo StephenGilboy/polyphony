@@ -33,6 +33,8 @@ export interface OwnerAlert {
   readonly pending: { readonly clientName: string; readonly redirectHost: string; readonly scopes: string } | null;
   /** totp_enrolled only: the backup set was replaced in the same commit. */
   readonly backupReplaced?: boolean;
+  /** The Grants page only: the session had already passed the Owner's code step, so it could see everyone's Grants. */
+  readonly pastCodeStep?: boolean;
 }
 
 function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
@@ -100,6 +102,7 @@ async function run(a: OwnerAlert): Promise<void> {
     browser: browserFamily(a.request.headers.get("user-agent")),
     ...(a.pending === null ? { place: "grants" as const } : {}),
     ...(a.backupReplaced === true ? { backupReplaced: true } : {}),
+    ...(a.pastCodeStep === true ? { pastCodeStep: true } : {}),
   };
   if (a.kind === "locked") return addLine(a.db, a.f.log, facts, since);
   if (BACKUP_KINDS.includes(a.kind)) {

@@ -40,7 +40,7 @@ const TOOLS = { jsonrpc: "2.0", id: 1, result: { tools: [{ name: "echo.say", inp
 const TONIC = ["tonic.contact", "tonic.profile", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.skills", "tonic.work_history"];
 const FUGUE = ["fugue.latest", "fugue.my_responses", "fugue.page", "fugue.react", "fugue.read", "fugue.respond", "fugue.search", "fugue.vote", "fugue.withdraw"];
 /** Each Motif's Public scopes (Counterpoint's policy), for the metadata a fake staging offers (D-379). */
-const MOTIF_SCOPES = { echo: ["echo:read"], tonic: ["tonic:read"], fugue: ["fugue:read", "fugue:respond"], repertoire: ["repertoire:join", "repertoire:read"] };
+const MOTIF_SCOPES = { cadence: ["cadence:read"], echo: ["echo:read"], tonic: ["tonic:read"], fugue: ["fugue:read", "fugue:respond"], repertoire: ["repertoire:join", "repertoire:read"] };
 const REPERTOIRE = ["repertoire.read", "repertoire.search", "repertoire.themes"];
 /** The staging seed's Lesson ids (development/live/repertoire/staging-seed): public, Owner-only, public. */
 const SEEDED = { superseded: "L-00000002g1", ownerOnly: "L-00000002g2", current: "L-00000002g3" };
@@ -76,7 +76,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
-  const scopes = motifs.flatMap((id) => MOTIF_SCOPES[id] ?? [`${id}:read`]);
+  const scopes = ["cadence", ...motifs].flatMap((id) => MOTIF_SCOPES[id] ?? [`${id}:read`]);
   const fermata = honestFermata({ host: STAGING, scopes: m("fugue-scope-unlisted") ? scopes.filter((s) => s !== "fugue:respond") : m("repertoire-scope-unlisted") ? scopes.filter((s) => s !== "repertoire:read") : scopes });
   // FUG-0011 PR 4: Fugue behind Cadence, its Posts (`fuguePosts`: { slug, poll }) and the Responses each sender sent.
   const responses = [];
@@ -164,7 +164,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const doc = {
       resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
       authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
-      // Cadence offers its bound Motifs' Public scopes (D-379): `motifs`, Echo and Tonic as staging binds them.
+      // Cadence offers its own Public scope (D-433) and its bound Motifs' (D-379): `motifs`, Echo and Tonic as staging binds them.
       scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : m("metadata-dormant-scope") ? ["antiphon:send", ...scopes] : scopes,
       bearer_methods_supported: ["header"],
     };
@@ -187,6 +187,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (call?.method === "tools/call" && motifs.includes("fugue") && typeof name === "string" && name.startsWith("fugue.")) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, ...fugue(name, call.params.arguments ?? {}) });
     if (call?.method === "tools/call" && motifs.includes("repertoire") && typeof name === "string" && name.startsWith("repertoire.")) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, ...repertoire(name, call.params.arguments ?? {}) });
     if (call?.method === "tools/call" && (TONIC.includes(name) || (m("unknown-tool-answered") && name === "tonic.no_such_tool") || (m("owner-tool-answered") && name === "tonic.profile_versions"))) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: tonicResult() });
+    if (call?.method === "tools/call" && name === "cadence.motifs") return cj(200, { jsonrpc: "2.0", id: call.id ?? null, ...motifStatus() });
     const said = call?.params?.arguments?.text;
     const reply = m("echo-wrong-answer") ? said : said === "Marco" ? "Polo" : said;
     const rpc = { jsonrpc: "2.0", id: call?.id ?? null, result: { content: [{ type: "text", text: reply }] } };
@@ -195,11 +196,22 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     return cj(200, rpc);
   }
 
+  // CAD-0008: Cadence's own status answer, for a Visitor: each bound Motif, Online.
+  function motifStatus() {
+    if (m("status-refused")) return { error: { code: -32602, message: "Unknown tool" } };
+    const at = "2026-12-22T10:00:00Z";
+    const line = (motif) => ({ motif, state: "Online", last_change_at: at, ...(m("status-detail-shown") ? { detail: { reason: "ProbeRecovered", digest: null, history: [] } } : {}) });
+    const list = motifs.filter((id) => !(m("status-echo-missing") && id === "echo")).map(line);
+    if (m("status-echo-offline")) list.find((l) => l.motif === "echo").state = "Offline";
+    if (m("status-other-motif")) list.push(line("vault"));
+    return { result: { content: [{ type: "text", text: JSON.stringify({ motifs: list }) }] } };
+  }
+
   function listed() {
     const tonic = m("tonic-tools-missing") ? TONIC.slice(1) : TONIC;
     const fugueTools = motifs.includes("fugue") ? [...(m("fugue-tools-missing") ? FUGUE.slice(1) : FUGUE), ...(m("fugue-owner-listed") ? ["fugue.drafts"] : [])] : [];
     const repertoireTools = motifs.includes("repertoire") ? [...(m("repertoire-tools-missing") ? REPERTOIRE.slice(1) : REPERTOIRE), ...(m("repertoire-curation-listed") ? ["repertoire.proposals"] : [])] : [];
-    return ["echo.hello", "echo.say", ...tonic, ...fugueTools, ...repertoireTools, ...(m("private-tool-listed") ? ["fugue.write_post"] : [])];
+    return ["cadence.motifs", "echo.hello", "echo.say", ...tonic, ...fugueTools, ...repertoireTools, ...(m("private-tool-listed") ? ["fugue.write_post"] : [])];
   }
 
   // REP-0007 PR 3: Repertoire's answers as Cadence passes them on: the core's JSON text, Cadence's errors.
@@ -339,7 +351,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
     const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };
     if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : withAccessCookie(await chat(url, init, h, overture), access);
-    if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
+    if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || url.pathname.startsWith("/pages") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
     }

@@ -7,18 +7,31 @@
 // Production's seam is the email sign-in (./email.ts, FER-0003 PR 4), which
 // src/index.ts passes to the app. Tests bring their own sign-in through the
 // test entry (test/oauth/harness.ts), never through config.
+import type { AgentsOffer } from "../../../domain/oauth/agents_offer.ts";
+import type { Choice } from "../../../domain/oauth/index.ts";
+import type { OwnerTotp } from "../../owner_grant/totp.ts";
 import type { Fermata } from "../../startup.ts";
 import type { D1Database } from "../../storage/index.ts";
 
-/** What signing in an address would grant, decided before anything is written. */
+/**
+ * What signing in an address would grant, decided before anything is
+ * written. `offer` is there when the Owner could give the app the agents'
+ * Scopes instead (FER-0017), once an authenticator is known to be set up.
+ */
 export type Preview =
-  | { readonly kind: "Granted"; readonly scopes: readonly string[] }
-  | { readonly kind: "Held"; readonly scopes: readonly string[] }
+  | { readonly kind: "Granted"; readonly scopes: readonly string[]; readonly offer?: AgentsOffer }
+  | { readonly kind: "Held"; readonly scopes: readonly string[]; readonly offer?: AgentsOffer }
   | { readonly kind: "Refused"; readonly error: "invalid_scope" | "address_refused" };
 
-/** What the seam answers: a signed-in address, a refusal by the person, or a response to send as it is. */
+/**
+ * What the seam answers: a signed-in address, a refusal by the person, or a
+ * response to send as it is. A seam that had to know whether the Owner's
+ * authenticator is set up before it signed anyone in passes its answer on
+ * as `totp`, so it is read once (FER-0017). `choice` is the Owner's answer
+ * about agents, "asked" where the page didn't ask; a seam has to say which.
+ */
 export type SignInResult =
-  | { readonly kind: "Signed"; readonly email: string }
+  | { readonly kind: "Signed"; readonly email: string; readonly totp?: OwnerTotp; readonly choice: Choice }
   | { readonly kind: "Denied" }
   | { readonly kind: "Response"; readonly response: Response };
 

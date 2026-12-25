@@ -5,7 +5,7 @@
 // how many Panels Cadence left out.
 import type { PagesConfig } from "../../domain/compose/config.ts";
 import type { ComposedPage, Copy } from "../../domain/compose/page.ts";
-import { RestingKeys } from "../../domain/compose/resting.ts";
+import { type RestingKeys, type RestingTables, restingTables } from "../../domain/compose/resting.ts";
 import { type HomeSource, composedHeaders } from "../../domain/headers.ts";
 import type { Format } from "../../domain/negotiate.ts";
 import { renderPage } from "../../domain/render-html.ts";
@@ -39,11 +39,11 @@ export interface Asked {
   readonly startedMs: number;
 }
 
-/** What a page takes from outside: the request's waitUntil, and in tests the clock (milliseconds) and the Resting table. */
+/** What a page takes from outside: the request's waitUntil, and in tests the clock (milliseconds) and the Resting tables. */
 export interface PageDeps {
   readonly waitUntil?: ((p: Promise<unknown>) => void) | undefined;
   readonly now?: () => number;
-  readonly resting?: RestingKeys;
+  readonly resting?: RestingTables;
 }
 
 export interface ServedPage {
@@ -58,13 +58,19 @@ const MAX_REASONS = 3;
 /** The longest wait, after the response, for the Copies already kept. */
 const KEPT_LOOKUP_MS = 1_000;
 
-/** This isolate's Resting table: made once, since a deploy's times don't change. */
-let isolateResting: RestingKeys | undefined;
+/**
+ * This isolate's Resting tables: made once, since a deploy's times don't
+ * change. They are all that one page's visit leaves in the isolate for
+ * another's. Anything added beside them that can stop a read is kept for
+ * each place too, or a flood on one count reaches the other (D-442).
+ */
+let isolateResting: RestingTables | undefined;
 
 export interface Visit {
   readonly publicChat: unknown;
   readonly pages: PagesConfig;
   readonly requestId: string;
+  /** The Resting table of the page's place. */
   readonly resting: RestingKeys;
   /** Now, in milliseconds. */
   readonly now: () => number;
@@ -84,7 +90,7 @@ export interface Visit {
   readonly serve: (page: Extract<ComposedPage, { view: unknown }>, reason: string | null, homeSource?: HomeSource) => ServedPage;
 }
 
-export function openVisit(publicChat: unknown, asked: Asked, log: PageLog, deps: PageDeps): Visit {
+export function openVisit(publicChat: unknown, place: "home" | "path", asked: Asked, log: PageLog, deps: PageDeps): Visit {
   const { pages, format, hsts, startedMs } = asked;
   const now = deps.now ?? Date.now;
   const requestId = crypto.randomUUID();
@@ -101,7 +107,7 @@ export function openVisit(publicChat: unknown, asked: Asked, log: PageLog, deps:
     publicChat,
     pages,
     requestId,
-    resting: deps.resting ?? (isolateResting ??= new RestingKeys(pages)),
+    resting: (deps.resting ?? (isolateResting ??= restingTables(pages)))[place],
     now,
     left,
     readLeft: () => until(pages.readDeadlineMs),

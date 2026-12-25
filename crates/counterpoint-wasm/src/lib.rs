@@ -27,6 +27,7 @@ mod health;
 mod lifetime;
 mod lockdown;
 mod manifest;
+mod own_tools;
 mod owner_backup;
 mod owner_totp;
 mod panels;
@@ -55,6 +56,7 @@ pub use lockdown::{
     grant_alive, lockdown_allows, lockdown_mark, lockdown_state, may_grant, switch_lockdown,
 };
 pub use manifest::{Manifest, visible_tools};
+pub use own_tools::{own_tools, own_tools_check_call, own_tools_visible};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
@@ -64,9 +66,9 @@ pub use panels::{
     check_page_blocks, check_panel_answer, copy_key, panel_outcome, plan_page, plan_page_source,
 };
 pub use policy::{
-    chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes, grantable_scopes,
-    is_owner, live_scopes, normalise_email, owner_subject, public_scopes, split_scope_request,
-    subject_id_from_digest, subject_kind,
+    can_publish, chat_model_scopes, check_held_scopes, check_live_scopes, grant_scopes,
+    grantable_scopes, is_owner, is_owner_agents, live_scopes, normalise_email, owner_agent_scopes,
+    owner_subject, public_scopes, split_scope_request, subject_id_from_digest, subject_kind,
 };
 pub use retention::{
     forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,

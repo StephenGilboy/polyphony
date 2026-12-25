@@ -2,6 +2,7 @@
 // shape and the refusal words (D-32 scenarios, D-123).
 import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
+import schedule from "../../../../crates/antiphon-core/data/retention.json" with { type: "json" };
 import { parseArgs } from "../src/domain/args.ts";
 import { antiphonManifest } from "../src/domain/manifest.ts";
 import { isPublicTool } from "../src/domain/owner.ts";
@@ -39,10 +40,11 @@ describe("the Tool manifest is built in the domain from code", () => {
     expect(m.tools.find((t) => t.name === "antiphon.vocabulary_set")?.description).toMatch(/Publishes .* at once.*Anyone can read .* nothing private/);
   });
 
-  it("says that a Blocked sender's Messages aren't kept, and that Spam is deleted after 30 days (D-444, D-448)", () => {
+  it("says that a Blocked sender's Messages aren't kept, and when a Message corrected to Spam or handled is deleted (D-444, D-448)", () => {
     const says = (name: string) => m.tools.find((t) => t.name === name)?.description;
     expect(says("antiphon.sender_set")).toMatch(/Blocked sender .* isn't kept/);
-    expect(says("antiphon.triage_set")).toMatch(/Spam is deleted after 30 days/);
+    expect(says("antiphon.triage_set")).toContain(`corrected to Spam is deleted after ${schedule.spam_days} days, or on the date it already had if that is sooner`);
+    expect(says("antiphon.state_set")).toContain(`deleted ${schedule.handled_days} days after it was handled, or sooner if it is Spam`);
   });
 
   it("gives no Tool an argument that names a Subject or a sender, and no public Tool one that names a Message reference", () => {

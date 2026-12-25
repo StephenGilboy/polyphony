@@ -3,6 +3,7 @@
 import {
   authorizeCall,
   BoundMotifs,
+  canPublish,
   chatModelScopes,
   checkHeldScopes,
   checkLiveScopes,
@@ -10,8 +11,10 @@ import {
   grantableScopes,
   grantScopes,
   isOwner,
+  isOwnerAgents,
   liveScopes,
   normaliseEmail,
+  ownerAgentScopes,
   parseManifest,
   publicScopes,
   type ScopeRequest,
@@ -21,14 +24,14 @@ import {
   subjectIdFromDigest,
   verifyClaims,
 } from "@polyphony/counterpoint";
-import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
+import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { NO_TEXTS, errorOf, manifestJson, received, signer, testKeys, value } from "./helpers";
+import { NO_TEXTS, callClaims, errorOf, manifestJson, received, signer, testKeys, value } from "./helpers";
 
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
 const VISITOR = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
-const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"];
+const PUBLIC = ["antiphon:send", "arpeggio:read", "cadence:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"];
 const FUGUE_TOOLS: [string, string][] = [
   ["fugue.ask", "fugue:read"],
   ["fugue.edit", "fugue:write"],
@@ -71,11 +74,14 @@ describe("security: scope escalation", () => {
 });
 
 describe("live Motifs' Scopes (D-379, FU-746)", () => {
-  it("narrows the Public scope set to the live Motifs: Tonic alone on production, Echo and Tonic on staging", () => {
-    expect(value(liveScopes(PUBLIC.join(" "), ["tonic"]))).toEqual(["tonic:read"]);
-    expect(value(liveScopes(PUBLIC.join(" "), ["echo", "tonic"]))).toEqual(["echo:read", "tonic:read"]);
-    expect(value(liveScopes(PUBLIC.join(" "), []))).toEqual([]);
+  it("narrows the Public scope set to the live Motifs: Tonic alone, or Echo and Tonic, each beside Cadence's own", () => {
+    expect(value(liveScopes(PUBLIC.join(" "), ["tonic"]))).toEqual(["cadence:read", "tonic:read"]);
+    expect(value(liveScopes(PUBLIC.join(" "), ["echo", "tonic"]))).toEqual(["cadence:read", "echo:read", "tonic:read"]);
+    expect(value(liveScopes(PUBLIC.join(" "), []))).toEqual(["cadence:read"]);
     expect(value(liveScopes("", ["tonic"]))).toEqual([]);
+    // Cadence's own Scopes are live wherever Cadence runs (D-433).
+    expect(value(liveScopes("cadence:read echo:read", []))).toEqual(["cadence:read"]);
+    expect(value(checkLiveScopes("cadence:read", []))).toBeNull();
   });
 
   it("refuses held Scopes of a Motif that isn't live, naming the first, and accepts live ones", () => {
@@ -128,7 +134,7 @@ describe("security: identity confusion", () => {
 describe("security: chat claims (code review round 1)", () => {
   it("refuses to sign claims whose Subject is chat and that hold a Scope beyond the Public scope set", async () => {
     const s = await signer(TEST_KEY, await testKeys());
-    const chat = (scopes: string[]) => ({ ...testClaims(), audience: "fugue", subject: "chat", scopes });
+    const chat = (scopes: string[]) => callClaims({ audience: "fugue", subject: "chat", scopes }, "fugue.ask");
     for (const extra of ["fugue:read_private", "fugue:write"]) {
       const r = await signClaims(chat(["fugue:read", extra].sort()), s);
       expect(r.ok).toBe(false);
@@ -143,8 +149,7 @@ describe("security: chat claims (code review round 1)", () => {
 describe("security: enumeration (D-196)", () => {
   it("answers a Tool behind a non-Public Scope as unknown, at Cadence and at the Motif", async () => {
     const bound = new BoundMotifs();
-    // From before Contract 0.2.2, so its claims name no call and the Scope alone answers at the Motif.
-    value(bound.acceptManifest("MOTIF_FUGUE", manifestJson("fugue", FUGUE_TOOLS, "0.2.1")));
+    value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
     const ctx = (token_scopes: string) => ({ issuer: TEST_ISSUER, subject: TEST_SUBJECT, grant: "grant-1", token_scopes, request: "req-1" });
     // The same answer as a Tool the manifest doesn't list, naming only the Tool asked for.
     expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.gone", TEST_NOW))).toEqual({ type: "UnknownTool", detail: "fugue.gone" });
@@ -153,11 +158,14 @@ describe("security: enumeration (D-196)", () => {
 
     const keys = await testKeys();
     const claims = value(claimsFor(value(bound.claimsForCall(ctx("fugue:read"), "fugue.ask", TEST_NOW)), NO_TEXTS));
-    const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
-    const verified = value(await verifyClaims(signed, keys, "fugue", TEST_NOW));
     const manifest = value(parseManifest(FUGUE));
-    expect(errorOf(authorizeCall(manifest, received("fugue.edit"), verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
-    expect(errorOf(authorizeCall(manifest, received("fugue.reply"), verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
+    // Claims for that very Tool, with a Scope that doesn't allow it: the Motif answers as Cadence did.
+    const asked = async (tool: string) => {
+      const signed = value(await signClaims({ ...claims, call: { ...claims.call, tool } }, await signer(TEST_KEY, keys)));
+      return errorOf(authorizeCall(manifest, received(tool), value(await verifyClaims(signed, keys, "fugue", TEST_NOW))));
+    };
+    expect(await asked("fugue.edit")).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
+    expect(await asked("fugue.reply")).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
   });
 });
 
@@ -193,14 +201,28 @@ describe("security: oversized and malformed input", () => {
 describe("the access policy", () => {
   it("gives the Public scope set and the chat model's set, both from WASM", () => {
     expect(value(publicScopes())).toEqual(PUBLIC);
-    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read", "repertoire:read", "tonic:read"]);
+    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "cadence:read", "echo:read", "fugue:read", "repertoire:read", "tonic:read"]);
     expectTypeOf(publicScopes()).toEqualTypeOf<import("@polyphony/counterpoint").Result<ScopeSet>>();
   });
 
   it("grants the Owner every Private scope and a Visitor the Public ones", () => {
     expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
-    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(18);
+    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(20);
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
+  });
+
+  it("gives the agents' set, knows it exactly and in any order, and says what can publish (FER-0017)", () => {
+    expect(value(ownerAgentScopes())).toEqual(["repertoire:propose", "repertoire:read", "repertoire:shelf"]);
+    expect(value(isOwnerAgents("repertoire:shelf repertoire:read repertoire:propose"))).toBe(true);
+    for (const other of ["", "repertoire:read", "repertoire:read repertoire:shelf", "repertoire:read repertoire:shelf repertoire:propose repertoire:curate"]) {
+      expect(value(isOwnerAgents(other)), other).toBe(false);
+    }
+    expect(value(canPublish(value(ownerAgentScopes()).join(" ")))).toBe(false);
+    expect(value(canPublish("fugue:read antiphon:write"))).toBe(true);
+    for (const bad of [undefined, 7, "repertoire:*"] as unknown as string[]) {
+      expect(isOwnerAgents(bad).ok).toBe(false);
+      expect(canPublish(bad).ok).toBe(false);
+    }
   });
 
   it("splits offline_access out of a scope request and defaults an empty one to the Public scope set", () => {

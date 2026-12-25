@@ -3,12 +3,16 @@
 
 use std::collections::BTreeSet;
 
-use counterpoint::{OwnerSubject, Subject, ToolName};
-use repertoire_core::{Date, Environment, GroupId, LessonId, NetInput, Viewer, viewer_for};
+use counterpoint::{OwnerSubject, Sha256Digest, Subject, ToolName};
+use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES};
+use repertoire_core::{
+    Date, Environment, GroupId, LabelsInUse, LessonId, NetInput, Site, SiteCheck, SiteKind,
+    SitesInUse, SourceLabel, Theme, Viewer, viewer_for,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::envelope::{BindingError, invalid_wire, too_large};
+use crate::envelope::{BindingError, invalid_wire, stored_invalid, too_large};
 use crate::reading::MAX_RECORDS_PER_CALL;
 
 /// Where the call runs, as the Worker passes it: the word itself (not JSON
@@ -174,6 +178,228 @@ pub struct ContextWire {
     pub today: String,
     /// The Worker's own environment word (D-349).
     pub environment: String,
+}
+
+/// What published Lessons use, as the Worker read it from D1 (D-401, D-450,
+/// D-451): their Themes, their Source labels and the sites their Evidence
+/// links go to, most used first.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InUseWire {
+    /// The Themes, at most `MAX_USED_THEMES`.
+    pub themes: Vec<String>,
+    /// The Source labels, at most `MAX_USED_LABELS`.
+    pub labels: Vec<String>,
+    /// The links' hosts, at most `MAX_USED_SITES`, with or without `www.`.
+    pub sites: Vec<String>,
+}
+
+/// The Source labels on published Lessons and the sites they link to, for the
+/// rules on a label's and a site's own box (D-450, D-451).
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LabelsWire {
+    /// The labels on any Lesson the caller may see.
+    pub used: Vec<String>,
+    /// The labels on public Lessons.
+    pub public: Vec<String>,
+    /// The links' hosts of any Lesson the caller may see.
+    pub used_sites: Vec<String>,
+    /// The links' hosts of public Lessons.
+    pub public_sites: Vec<String>,
+}
+
+/// One site whose own box the Owner ticked.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmedSiteWire {
+    /// Its name, as the form's item gave it.
+    pub site: String,
+    /// What its box said of it, as the form's item gave it.
+    pub kind: SiteKind,
+}
+
+/// What the Owner confirmed in the form: the hash of the text they saw, and
+/// their own answers to its extra boxes, `false` for one it didn't have.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmedWire {
+    /// The hash `approval` answered.
+    pub hash: String,
+    /// Whether the security box was ticked.
+    pub security: bool,
+    /// Whether the Source label's box was ticked.
+    pub source: bool,
+    /// The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.
+    pub sites: Vec<ConfirmedSiteWire>,
+}
+
+/// What the Owner confirmed in a widening form: the hash it carried, and the
+/// sites whose own boxes were ticked.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WideningWire {
+    /// The hash `audience_change` answered in the form.
+    pub hash: String,
+    /// The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.
+    pub sites: Vec<ConfirmedSiteWire>,
+}
+
+/// `text` as a wire object of type `T`; any other shape is `InvalidWire`
+/// naming `argument`.
+fn wire_object<T: serde::de::DeserializeOwned>(
+    text: &str,
+    argument: &str,
+) -> Result<T, BindingError> {
+    if !text.trim_start().starts_with('{') {
+        return Err(invalid_wire(argument));
+    }
+    serde_json::from_str(text).map_err(|_| invalid_wire(argument))
+}
+
+/// Themes the Worker read from D1, at most [`MAX_USED_THEMES`]. One the core
+/// couldn't have written is a tampered row: `StoredInvalid` with its place,
+/// nothing from it.
+pub(crate) fn stored_themes(list: &[String], argument: &str) -> Result<Vec<Theme>, BindingError> {
+    stored_words(list, argument, MAX_USED_THEMES, |t| Theme::check(t).ok())
+}
+
+/// Source labels, as [`stored_themes`], at most [`MAX_USED_LABELS`].
+fn stored_labels(list: &[String], argument: &str) -> Result<Vec<SourceLabel>, BindingError> {
+    stored_words(list, argument, MAX_USED_LABELS, |l| {
+        SourceLabel::check(l).ok()
+    })
+}
+
+/// The hosts of links as sites, as [`stored_themes`], at most
+/// [`MAX_USED_SITES`].
+fn stored_sites(list: &[String], argument: &str) -> Result<Vec<Site>, BindingError> {
+    stored_words(list, argument, MAX_USED_SITES, |s| Site::check(s).ok())
+}
+
+fn stored_words<T>(
+    list: &[String],
+    argument: &str,
+    most: usize,
+    check: impl Fn(&str) -> Option<T>,
+) -> Result<Vec<T>, BindingError> {
+    if list.len() > most {
+        return Err(too_large(argument));
+    }
+    list.iter()
+        .enumerate()
+        .map(|(i, w)| check(w).ok_or_else(|| stored_invalid(argument, i)))
+        .collect()
+}
+
+/// An [`InUseWire`] read and checked.
+pub(crate) struct InUse {
+    pub(crate) themes: Vec<Theme>,
+    pub(crate) labels: Vec<SourceLabel>,
+    pub(crate) sites: Vec<Site>,
+}
+
+/// An [`InUseWire`], each list as [`stored_themes`].
+pub(crate) fn in_use(text: &str, argument: &str) -> Result<InUse, BindingError> {
+    let wire: InUseWire = wire_object(text, argument)?;
+    Ok(InUse {
+        themes: stored_themes(&wire.themes, argument)?,
+        labels: stored_labels(&wire.labels, argument)?,
+        sites: stored_sites(&wire.sites, argument)?,
+    })
+}
+
+/// A [`LabelsWire`] read and checked.
+pub(crate) struct Labels {
+    used: Vec<SourceLabel>,
+    public: Vec<SourceLabel>,
+    used_sites: Vec<Site>,
+    public_sites: Vec<Site>,
+}
+
+impl Labels {
+    /// The Source labels, as the core takes them.
+    pub(crate) fn labels(&self) -> LabelsInUse<'_> {
+        LabelsInUse {
+            all: &self.used,
+            public: &self.public,
+        }
+    }
+
+    /// The sites, as the core takes them.
+    pub(crate) fn sites(&self) -> SitesInUse<'_> {
+        SitesInUse {
+            all: &self.used_sites,
+            public: &self.public_sites,
+        }
+    }
+}
+
+/// A [`LabelsWire`], each list as [`stored_themes`].
+pub(crate) fn labels(text: &str) -> Result<Labels, BindingError> {
+    let wire: LabelsWire = wire_object(text, "labels")?;
+    Ok(Labels {
+        used: stored_labels(&wire.used, "labels")?,
+        public: stored_labels(&wire.public, "labels")?,
+        used_sites: stored_sites(&wire.used_sites, "labels")?,
+        public_sites: stored_sites(&wire.public_sites, "labels")?,
+    })
+}
+
+/// A [`ConfirmedWire`] read and checked.
+pub(crate) struct Confirmed {
+    pub(crate) hash: Sha256Digest,
+    pub(crate) security: bool,
+    pub(crate) source: bool,
+    pub(crate) sites: Vec<SiteCheck>,
+}
+
+/// The hash and the ticked sites in `text`, the `confirmed` argument they were
+/// read from. A hash or a site off its spelling, or more sites than a Lesson
+/// has links, is `InvalidWire`.
+fn hash_and_sites(
+    text: &str,
+    hash: &str,
+    sites: &[ConfirmedSiteWire],
+) -> Result<(Sha256Digest, Vec<SiteCheck>), BindingError> {
+    let invalid = || invalid_wire("confirmed");
+    // serde also reads a struct from an array; each site is an object.
+    let objects = serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| {
+        v["sites"]
+            .as_array()
+            .is_some_and(|l| l.iter().all(serde_json::Value::is_object))
+    });
+    if !objects || sites.len() > MAX_EVIDENCE {
+        return Err(invalid());
+    }
+    let sites = sites
+        .iter()
+        .map(|s| {
+            Ok(SiteCheck {
+                site: Site::check(&s.site).map_err(|_| invalid())?,
+                kind: s.kind,
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((Sha256Digest::try_from(hash).map_err(|_| invalid())?, sites))
+}
+
+/// A [`ConfirmedWire`], as [`hash_and_sites`] reads it.
+pub(crate) fn confirmed(text: &str) -> Result<Confirmed, BindingError> {
+    let wire: ConfirmedWire = wire_object(text, "confirmed")?;
+    let (hash, sites) = hash_and_sites(text, &wire.hash, &wire.sites)?;
+    Ok(Confirmed {
+        hash,
+        security: wire.security,
+        source: wire.source,
+        sites,
+    })
+}
+
+/// A [`WideningWire`], as [`hash_and_sites`] reads it.
+pub(crate) fn widening(text: &str) -> Result<(Sha256Digest, Vec<SiteCheck>), BindingError> {
+    let wire: WideningWire = wire_object(text, "confirmed")?;
+    hash_and_sites(text, &wire.hash, &wire.sites)
 }
 
 /// A context read and checked.

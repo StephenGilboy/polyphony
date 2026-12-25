@@ -87,7 +87,6 @@ function post(f: F, cookie: string, code: string): Promise<Response> {
 }
 
 const released = (f: F, r: Response) => f.client.codeFrom(r) !== null;
-const denied = (r: Response) => r.status === 302 && new URL(r.headers.get("location") ?? "").searchParams.get("error") === "access_denied";
 
 describe("given no Authenticator enrolment", () => {
   it("when an Owner code is checked, then the deploy's OWNER_TOTP_SECRET checks it exactly as before", async () => {
@@ -128,10 +127,10 @@ describe("given a Live enrolment over the current deploy secret that can't be un
     ["OWNER_TOTP_KEY is malformed", { OWNER_TOTP_SECRET: DEPLOY_SECRET, OWNER_TOTP_KEY: "short" }],
     ["OWNER_TOTP_KEY is another key", { OWNER_TOTP_SECRET: DEPLOY_SECRET, OWNER_TOTP_KEY: OTHER_SEAL_KEY }],
   ] as const) {
-    it(`when ${what}, then Private scopes are refused and nothing is held`, async () => {
+    it(`when ${what}, then the answer is to try again and nothing is held (FER-0017)`, async () => {
       await liveEnrolment({ over: DEPLOY_SECRET });
       const { r, cookie } = await ask(owner(over));
-      expect(denied(r)).toBe(true);
+      expect(r.status).toBe(503);
       expect(cookie).toBeNull();
       expect(await rows("pending_owner_grants")).toEqual([]);
     });

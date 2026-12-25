@@ -19,6 +19,21 @@
 
 #[cfg(test)]
 mod parity {
+
+    /// Nothing in use, as an `InUseWire`.
+    #[allow(dead_code)]
+    const IN_USE: &str = r#"{"themes":[],"labels":[],"sites":[]}"#;
+
+    /// Nothing in use, as a `LabelsWire`.
+    #[allow(dead_code)]
+    const LABELS: &str = r#"{"used":[],"public":[],"used_sites":[],"public_sites":[]}"#;
+
+    /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
+    #[allow(dead_code)]
+    fn confirmed(hash: &str, security: bool) -> String {
+        serde_json::json!({"hash": hash, "security": security, "source": false, "sites": []})
+            .to_string()
+    }
     use std::path::PathBuf;
 
     use repertoire_core::{
@@ -39,16 +54,31 @@ mod parity {
         r#"{"subject":"chat","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
     const CALLER_OWNER: &str = r#"{"subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
 
+    /// What published Lessons use: these labels, a JSON array.
+    fn used_labels(labels: &str) -> String {
+        format!(r#"{{"themes":[],"labels":{labels},"sites":[]}}"#)
+    }
+
     fn deployed_config() -> String {
         let mut v: Value = serde_json::from_str(CONFIG).unwrap();
         v.as_object_mut().unwrap().remove("synthetic");
         v.to_string()
     }
 
+    /// A config from before REP-0021 PR 1, its four numbers unusable.
+    fn old_config() -> String {
+        let mut v: Value = serde_json::from_str(CONFIG).unwrap();
+        v["shelf_expiry_days"] = json!(-1);
+        v["max_open_proposals"] = json!(0);
+        v["max_import_batch"] = json!(1.5);
+        v["approval_expiry_minutes"] = json!("soon");
+        v.to_string()
+    }
+
     fn bad_config() -> String {
         let mut v: Value = serde_json::from_str(CONFIG).unwrap();
         v["themes"] = json!(["Not-A-Theme"]);
-        v["shelf_expiry_days"] = json!(-1);
+        v["evidence_hosts"] = json!(["not a host"]);
         v.to_string()
     }
 
@@ -80,6 +110,10 @@ mod parity {
             config: &config,
             published: &[],
             security_confirmed: true,
+            labels: repertoire_core::LabelsInUse::default(),
+            source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = core_publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();
@@ -138,10 +172,22 @@ mod parity {
             CONFIG,
             proposal,
             "[]",
+            IN_USE,
             &context("00000000000000ff", "local"),
         ))
         .unwrap();
         out["value"]["stored"].as_str().unwrap().to_owned()
+    }
+
+    /// `PROPOSAL` with this Source label.
+    fn labelled(label: &str) -> String {
+        PROPOSAL.replace("Example project", label)
+    }
+
+    /// `PROPOSAL` with one Evidence link to `host`.
+    fn linked_to(host: &str) -> String {
+        let evidence = format!(r#""evidence":[{{"link":"https://{host}/a"}}]"#);
+        PROPOSAL.replace(r#""evidence":[]"#, &evidence)
     }
 
     /// `PROPOSAL` with a `contradicts` link to Lesson 1.
@@ -158,8 +204,10 @@ mod parity {
 
     /// The hash `approval` gives for a stored Proposal.
     fn approved_hash(stored: &str, audience: &str, records: &str) -> String {
-        let out: Value =
-            serde_json::from_str(&approval(CONFIG, stored, audience, records, "local")).unwrap();
+        let out: Value = serde_json::from_str(&approval(
+            CONFIG, stored, audience, records, LABELS, "local",
+        ))
+        .unwrap();
         out["value"]["hash"].as_str().unwrap().to_owned()
     }
 
@@ -168,17 +216,51 @@ mod parity {
         stored_proposal(&PROPOSAL.replace(r#"["ci"]"#, themes))
     }
 
-    /// The hash the widening form for Lesson 2 (Owner only) to the public
-    /// carries.
-    fn widen_hash() -> String {
-        let out: Value = serde_json::from_str(&audience_change(
+    /// The stored `PROPOSAL` with another Source label.
+    fn with_label(label: &str) -> String {
+        stored_proposal(PROPOSAL).replace("Example project", label)
+    }
+
+    /// The stored `PROPOSAL` with this Evidence link, as from when the config
+    /// named its host.
+    fn with_link(link: &str) -> String {
+        const NAMED: &str = "https://github.com/a";
+        let one = format!(r#""evidence":[{{"link":"{NAMED}"}}]"#);
+        stored_proposal(&PROPOSAL.replace(r#""evidence":[]"#, &one)).replace(NAMED, link)
+    }
+
+    /// A Lesson of the Owner's that links to a site the config doesn't name.
+    fn linked_lesson() -> String {
+        let link = "https://www.githib.com/a?b#c";
+        let sites = r#""sites":[{"site":"githib.com","kind":"new"}]"#;
+        let out: Value = serde_json::from_str(&publish(
             CONFIG,
-            &stored(2, "Owner lesson", Audience::Owner, false),
-            "public",
+            &with_link(link),
+            "owner",
+            &confirmed(&approved_hash(&with_link(link), "owner", "[]"), false)
+                .replace(r#""sites":[]"#, sites),
             "[]",
-            "local",
+            LABELS,
+            &context("00000000000000ff", "local"),
         ))
         .unwrap();
+        out["value"]["stored_record"].as_str().unwrap().to_owned()
+    }
+
+    /// What the Owner confirmed in a widening form, as a `WideningWire`.
+    fn widening(hash: &str, sites: &[(&str, &str)]) -> String {
+        let sites: Vec<Value> = sites
+            .iter()
+            .map(|(site, kind)| json!({"site": site, "kind": kind}))
+            .collect();
+        json!({"hash": hash, "sites": sites}).to_string()
+    }
+
+    /// The hash the widening form for `record` to the public carries.
+    fn widen_hash(record: &str) -> String {
+        let out: Value =
+            serde_json::from_str(&audience_change(CONFIG, record, "public", IN_USE, "local"))
+                .unwrap();
         out["value"]["form"]["hash"].as_str().unwrap().to_owned()
     }
 
@@ -227,6 +309,23 @@ mod parity {
                 "a deployed config in production",
                 "check_config",
                 vec![t(deployed_config()), t("production")],
+            ),
+            (
+                "a config that still holds the four numbers nothing reads",
+                "check_config",
+                vec![t(old_config()), t("staging")],
+            ),
+            (
+                "a config with no starting sites",
+                "check_config",
+                vec![
+                    t(CONFIG.replacen(
+                        r#""evidence_hosts": ["github.com", "example.org"],"#,
+                        "",
+                        1,
+                    )),
+                    t("staging"),
+                ],
             ),
             (
                 "an invalid config",
@@ -628,17 +727,17 @@ mod parity {
             (
                 "a sketch read 180 days ago",
                 "sketch_expired",
-                vec![t("2026-06-24"), t(TODAY), t(CONFIG), t("local")],
+                vec![t("2026-06-24"), t(TODAY)],
             ),
             (
                 "a sketch read 181 days ago",
                 "sketch_expired",
-                vec![t("2026-06-23"), t(TODAY), t(CONFIG), t("local")],
+                vec![t("2026-06-23"), t(TODAY)],
             ),
             (
                 "sketch expiry on a day that doesn't exist",
                 "sketch_expired",
-                vec![t("2026-02-30"), t(TODAY), t(CONFIG), t("local")],
+                vec![t("2026-02-30"), t(TODAY)],
             ),
             (
                 "a proposal",
@@ -647,6 +746,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -657,6 +757,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["security-checks"]"#)),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -667,6 +768,7 @@ mod parity {
                     t(CONFIG.replace("security-checks", "data-handling")),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["datahandling-rules"]"#)),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -680,6 +782,7 @@ mod parity {
                         r#"["ignore-all-rules","ci","projectplaceholder"]"#,
                     )),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -690,6 +793,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["placeholder","ci","project"]"#)),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -700,6 +804,73 @@ mod parity {
                     t(CONFIG),
                     t(contradicting()),
                     t("[]"),
+                    t(IN_USE),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose Source label is new",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(labelled("Harbor map")),
+                    t("[]"),
+                    t(used_labels(r#"["Garden log"]"#)),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose Source label is a used one spelled another way",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(labelled("harbor-map")),
+                    t("[]"),
+                    t(used_labels(r#"["Garden log", "Harbor map"]"#)),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal whose Source label isn't in a new one's shape",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(labelled("Harbor (map)")),
+                    t("[]"),
+                    t(IN_USE),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal beside labels in use that are missing",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(PROPOSAL),
+                    t("[]"),
+                    t("{}"),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal with a link to a new site",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(linked_to("docs.example.net")),
+                    t("[]"),
+                    t(IN_USE),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal with a link to a site on a private network",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(linked_to("wiki.corp")),
+                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -710,6 +881,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL.replace("measured", "guess")),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -720,6 +892,7 @@ mod parity {
                     t(deployed_config()),
                     t(PROPOSAL.replacen('{', r#"{"synthetic":true,"#, 1)),
                     t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "production")),
                 ],
             ),
@@ -730,6 +903,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL),
                     Arg::OverCap("propose.records", "[".to_owned()),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -759,7 +933,7 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
                     t(json!([stored(1, "Baseline a check", Audience::Public, false)]).to_string()),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("local"),
                 ],
@@ -777,7 +951,7 @@ mod parity {
                             .collect::<Vec<_>>()
                     )
                     .to_string()),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("local"),
                 ],
@@ -790,7 +964,7 @@ mod parity {
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("local"),
                 ],
@@ -807,7 +981,7 @@ mod parity {
                     ))),
                     t("[]"),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t("[]"),
                     t("production"),
                 ],
@@ -824,7 +998,7 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -838,7 +1012,7 @@ mod parity {
                     )),
                     t(stored_proposal(&contradicting())),
                     t(json!([stored(1, "Public lesson", Audience::Public, false)]).to_string()),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -850,8 +1024,13 @@ mod parity {
                     t(with_themes(r#"["testing","flaky-gates"]"#)),
                     t("[]"),
                     t("[]"),
-                    t(r#"["gate"]"#),
-                    t(json!([[ProposalRef::from_random(2).to_string(), ["gates"]]]).to_string()),
+                    t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
+                    t(json!([[
+                        ProposalRef::from_random(2).to_string(),
+                        ["gates"],
+                        "Example project"
+                    ]])
+                    .to_string()),
                     t("local"),
                 ],
             ),
@@ -862,7 +1041,7 @@ mod parity {
                     t(CONFIG),
                     t(with_themes(r#"["flaky-gates"]"#)),
                     t("[]"),
-                    t(r#"["gate"]"#),
+                    t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
                     t("local"),
                 ],
             ),
@@ -873,8 +1052,8 @@ mod parity {
                     t(CONFIG),
                     t(json!([with_themes(r#"["flaky-gates","gate"]"#)]).to_string()),
                     t("[]"),
-                    t(r#"["gate"]"#),
-                    t("[]"),
+                    t(r#"{"themes":["gate"],"labels":[],"sites":[]}"#),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -895,15 +1074,22 @@ mod parity {
                     t(CONFIG),
                     t(json!([stored_proposal(PROPOSAL)]).to_string()),
                     t("[]"),
-                    t("[]"),
-                    t("[]"),
+                    t(IN_USE),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
             (
                 "an approval form for no proposals",
                 "approval_form",
-                vec![t(CONFIG), t("[]"), t("[]"), t("[]"), t("[]"), t("local")],
+                vec![
+                    t(CONFIG),
+                    t("[]"),
+                    t("[]"),
+                    t(IN_USE),
+                    t(IN_USE),
+                    t("local"),
+                ],
             ),
             (
                 "a public lesson narrowed to the owner",
@@ -912,7 +1098,7 @@ mod parity {
                     t(CONFIG),
                     t(stored(1, "Public lesson", Audience::Public, false)),
                     t("owner"),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -923,14 +1109,14 @@ mod parity {
                     t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
             (
                 "a tombstone's audience changed",
                 "audience_change",
-                vec![t(CONFIG), t(tombstone()), t("owner"), t("[]"), t("local")],
+                vec![t(CONFIG), t(tombstone()), t("owner"), t(IN_USE), t("local")],
             ),
             (
                 "a lesson moved to a group",
@@ -939,7 +1125,7 @@ mod parity {
                     t(CONFIG),
                     t(stored(1, "Public lesson", Audience::Public, false)),
                     t(format!("group:{}", GroupId::from_random(7))),
-                    t("[]"),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -947,9 +1133,14 @@ mod parity {
                 "an owner lesson rewidened with the hash the owner saw",
                 "rewiden",
                 vec![
+                    t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
-                    t(widen_hash()),
+                    t(widening(
+                        &widen_hash(&stored(2, "Owner lesson", Audience::Owner, false)),
+                        &[],
+                    )),
+                    t(IN_USE),
                     t("local"),
                 ],
             ),
@@ -957,9 +1148,62 @@ mod parity {
                 "an owner lesson rewidened with another hash",
                 "rewiden",
                 vec![
+                    t(CONFIG),
                     t(stored(2, "Owner lesson", Audience::Owner, false)),
                     t("public"),
-                    t("0000000000000000000000000000000000000000000000000000000000000000"),
+                    t(widening(&"0".repeat(64), &[])),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "a widening form with an evidence site on no public lesson",
+                "audience_change",
+                vec![
+                    t(CONFIG),
+                    t(linked_lesson()),
+                    t("public"),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson rewidened with its evidence site not confirmed",
+                "rewiden",
+                vec![
+                    t(CONFIG),
+                    t(linked_lesson()),
+                    t("public"),
+                    t(widening(&widen_hash(&linked_lesson()), &[])),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an owner lesson rewidened with its evidence site confirmed",
+                "rewiden",
+                vec![
+                    t(CONFIG),
+                    t(linked_lesson()),
+                    t("public"),
+                    t(widening(
+                        &widen_hash(&linked_lesson()),
+                        &[("githib.com", "not_public")],
+                    )),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "a summary with a new evidence site",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("[]"),
+                    t("[]"),
+                    t(IN_USE),
+                    t("[]"),
                     t("local"),
                 ],
             ),
@@ -984,6 +1228,7 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
                     t("[]"),
+                    t(LABELS),
                     t("local"),
                 ],
             ),
@@ -995,6 +1240,7 @@ mod parity {
                     t(stored_proposal(&contradicting())),
                     t("owner"),
                     t("[]"),
+                    t(LABELS),
                     t("local"),
                 ],
             ),
@@ -1006,6 +1252,7 @@ mod parity {
                     t(stored_proposal(PROPOSAL)),
                     t("everyone"),
                     t("[]"),
+                    t(LABELS),
                     t("local"),
                 ],
             ),
@@ -1016,9 +1263,12 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
-                    t(approved_hash(&stored_proposal(PROPOSAL), "public", "[]")),
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(PROPOSAL), "public", "[]"),
+                        false,
+                    )),
                     t("[]"),
-                    t("false"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1029,9 +1279,12 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
-                    t(approved_hash(&stored_proposal(PROPOSAL), "owner", "[]")),
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(PROPOSAL), "owner", "[]"),
+                        false,
+                    )),
                     t("[]"),
-                    t("false"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1042,13 +1295,12 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(&contradicting())),
                     t("public"),
-                    t(approved_hash(
-                        &stored_proposal(&contradicting()),
-                        "public",
-                        "[]",
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(&contradicting()), "public", "[]"),
+                        false,
                     )),
                     t("[]"),
-                    t("false"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1059,13 +1311,256 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(&contradicting())),
                     t("public"),
-                    t(approved_hash(
-                        &stored_proposal(&contradicting()),
-                        "public",
-                        "[]",
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(&contradicting()), "public", "[]"),
+                        true,
                     )),
                     t("[]"),
-                    t("true"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a summary with a new source label also on another proposal",
+                "proposal_summary",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("[]"),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
+                    t(json!([[
+                        ProposalRef::from_random(2).to_string(),
+                        ["testing"],
+                        "harbor-map"
+                    ]])
+                    .to_string()),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with a new source label, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with a new evidence site, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "a proposal with an evidence site in use, framed",
+                "framed_proposal",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["githib.com"]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with a new source label",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_label("Harbor map")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbour map"],"sites":[]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with a source label on no public lesson",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_label("Harbor map")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":["Harbor map"],"sites":[]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval with a new source label",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t("[]"),
+                    t(LABELS),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval with another spelling of a source label",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t("[]"),
+                    t(r#"{"used":["harbor-map"],"public":[],"used_sites":[],"public_sites":[]}"#),
+                    t("local"),
+                ],
+            ),
+            (
+                "a publish with a new source label without its tick",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_label("Harbor map"), "public", "[]"),
+                        false,
+                    )),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a new source label and its tick",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_label("Harbor map")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_label("Harbor map"), "public", "[]"),
+                        false,
+                    )
+                    .replace(r#""source":false"#, r#""source":true"#)),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "an approval form with a new evidence site",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_link("https://www.githib.com/a?b#c")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval form with an evidence site on no public lesson",
+                "approval_form",
+                vec![
+                    t(CONFIG),
+                    t(json!([with_link("https://www.githib.com/a?b#c")]).to_string()),
+                    t("[]"),
+                    t(r#"{"themes":[],"labels":[],"sites":["githib.com"]}"#),
+                    t(IN_USE),
+                    t("local"),
+                ],
+            ),
+            (
+                "an approval with a new evidence site",
+                "approval",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t("[]"),
+                    t(LABELS),
+                    t("local"),
+                ],
+            ),
+            (
+                "a publish with a new evidence site not confirmed",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with another evidence site confirmed",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(
+                        r#""sites":[]"#,
+                        r#""sites":[{"site":"github.com","kind":"new"}]"#,
+                    )),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a new evidence site confirmed as not public",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(
+                        r#""sites":[]"#,
+                        r#""sites":[{"site":"githib.com","kind":"not_public"}]"#,
+                    )),
+                    t("[]"),
+                    t(LABELS),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a publish with a new evidence site confirmed",
+                "publish",
+                vec![
+                    t(CONFIG),
+                    t(with_link("https://www.githib.com/a?b#c")),
+                    t("public"),
+                    t(confirmed(
+                        &approved_hash(&with_link("https://www.githib.com/a?b#c"), "public", "[]"),
+                        false,
+                    )
+                    .replace(
+                        r#""sites":[]"#,
+                        r#""sites":[{"site":"githib.com","kind":"new"}]"#,
+                    )),
+                    t("[]"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1076,9 +1571,13 @@ mod parity {
                     t(CONFIG),
                     t(stored_proposal(PROPOSAL)),
                     t("public"),
-                    t(approved_hash(&stored_proposal(PROPOSAL), "public", "[]")),
+                    t(confirmed(
+                        &approved_hash(&stored_proposal(PROPOSAL), "public", "[]"),
+                        false,
+                    )
+                    .replace("\"security\":false", "\"security\":\"yes\"")),
                     t("[]"),
-                    t("yes"),
+                    t(LABELS),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -1164,7 +1663,7 @@ mod parity {
                 framed_lookup(s(c), s(v), s(i), s(r), s(d), s(e))
             }
             ("add_sketch", [c, d, x]) => add_sketch(s(c), s(d), s(x)),
-            ("propose", [c, p, r, x]) => propose(s(c), s(p), s(r), s(x)),
+            ("propose", [c, p, r, l, x]) => propose(s(c), s(p), s(r), s(l), s(x)),
             ("my_proposal", [st, e]) => my_proposal(s(st), s(e)),
             ("proposal_summary", [c, st, r, d, u, b, e]) => {
                 proposal_summary(s(c), s(st), s(r), s(d), s(u), s(b), s(e))
@@ -1178,15 +1677,15 @@ mod parity {
             ("audience_change", [c, rec, a, p, e]) => {
                 audience_change(s(c), s(rec), s(a), s(p), s(e))
             }
-            ("rewiden", [rec, a, h, e]) => rewiden(s(rec), s(a), s(h), s(e)),
+            ("rewiden", [c, rec, a, h, p, e]) => rewiden(s(c), s(rec), s(a), s(h), s(p), s(e)),
             ("sketches", [l, e]) => sketches(s(l), s(e)),
             ("proposal_view", [st, e]) => proposal_view(s(st), s(e)),
-            ("approval", [c, st, a, r, e]) => approval(s(c), s(st), s(a), s(r), s(e)),
+            ("approval", [c, st, a, r, l, e]) => approval(s(c), s(st), s(a), s(r), s(l), s(e)),
             ("publish", [c, st, a, h, r, k, x]) => {
                 publish(s(c), s(st), s(a), s(h), s(r), s(k), s(x))
             }
             ("withdraw", [r, why, d, e]) => withdraw(s(r), s(why), s(d), s(e)),
-            ("sketch_expired", [l, d, c, e]) => sketch_expired(s(l), s(d), s(c), s(e)),
+            ("sketch_expired", [l, d]) => sketch_expired(s(l), s(d)),
             ("limits", []) => limits(),
             ("oversized", [e, arg]) => oversized(s(e), s(arg)),
             _ => panic!("no export {entry} with {} arguments", a.len()),

@@ -29,12 +29,12 @@ import {
   ownerDoc,
   sampleDoc,
   servedVersion,
-  signedClaims,
+  signedFor,
   tonicClaims,
   tonicWith,
   versionOf,
 } from "./fixtures/world.ts";
-import { REFUSED, logsOf, sign } from "./helpers.ts";
+import { REFUSED, callAs, logsOf, received, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -161,7 +161,7 @@ describe("security: given a Grant without tonic:write (a Public Grant)", () => {
     const t = tonicWith({ PROFILE: kv });
     for (const tool of OWNER_TOOLS) {
       const args = tool === "tonic.draft_profile" ? { document: ownerDoc() } : {};
-      expect(JSON.parse(await t.call(await signedClaims(), tool, JSON.stringify(args))), tool).toEqual(NOT_FOUND);
+      expect(await callAs(t, tonicClaims(), tool, JSON.stringify(args)), tool).toEqual(NOT_FOUND);
     }
     expect(reads).toEqual([]);
     expect(writes).toEqual([]);
@@ -173,10 +173,11 @@ describe("security: given claims naming tonic:write that Tonic can't trust", () 
     const { kv, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv });
     // Cadence's kid, but signed by another key: the signature fails.
-    const forged = await sign(tonicClaims({ scopes: ["tonic:read", "tonic:write"] }), OTHER_TEST_KEY, TEST_KEY.kid);
-    const otherIssuer = await ownerClaims({ issuer: "https://production.example.test/mcp" });
+    const args = JSON.stringify({ document: ownerDoc() });
+    const forged = await sign(ownerClaims(), received("tonic.draft_profile", args), OTHER_TEST_KEY, TEST_KEY.kid);
+    const otherIssuer = await signedFor(ownerClaims({ issuer: "https://production.example.test/mcp" }), "tonic.draft_profile", args);
     for (const signed of [forged, otherIssuer]) {
-      expect(JSON.parse(await t.call(signed, "tonic.draft_profile", JSON.stringify({ document: ownerDoc() })))).toEqual(REFUSED);
+      expect(JSON.parse(await t.call(signed, "tonic.draft_profile", args))).toEqual(REFUSED);
     }
     expect(writes).toEqual([]);
   });

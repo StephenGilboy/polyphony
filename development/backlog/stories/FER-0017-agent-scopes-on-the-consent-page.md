@@ -3,6 +3,7 @@ id: FER-0017
 context: Access
 epic: FER
 title: On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for
+status: done
 type: security
 wave: null   # after FER-0014
 branch: story/FER-0017-agent-scopes-on-the-consent-page
@@ -13,12 +14,18 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/fermata/src/**
   - edge/workers/fermata/test/**
+  - edge/workers/overture/public/connect/assets/overture.css
+  - edge/packages/site-shell/asset-manifest.json
+  - edge/packages/site-shell/README.md
   - development/live/attack/**
+  - development/live/fermata/**
+  - development/scripts/tests/live/**
   - development/runbooks/owner-sign-in.md
   - development/threat-model.md
+  - development/threat-proofs.toml
   - GLOSSARY.md
 depends_on: [FER-0004, FER-0007, FER-0014]
-decisions: [D-10, D-34, D-195, D-345, D-357, D-379, D-449]
+decisions: [D-10, D-34, D-195, D-345, D-357, D-379, D-446, D-449]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner and an app that asked for Public Scopes only, when the consent page is shown, then the page asks whether any of his agents will use the app. \"Yes, even if I use it too\" comes first and \"No, only me\" second, each answer lists the Scopes it gives, and neither answer is selected when the page opens"
@@ -28,7 +35,7 @@ acceptance:
   - "Given the app asked for fewer Scopes than the agents' set, then the page marks each Scope it would add as not asked for"
   - "Given the request already comes to exactly the agents' set, then there is no question and the request is held for a code, as today"
   - "Given the Owner presses Deny, then no answer is needed and the app gets access_denied"
-  - "Given a request held after either answer, then the code page, the waiting and ended pages, the Owner alert and its digest line say what the app would get, never that the app asked for it"
+  - "Given a request held after either answer, then the code page, the waiting and ended pages, the Owner alert and its digest line say what the app would get, never that the app asked for it, and each mail still names its environment"
   - "Given a Grant that holds exactly the agents' Scopes, when it is refreshed naming other Scopes, then the new token holds the Grant's three and the answer names them"
   - "Given the Grants page, when a Grant holds exactly the agents' Scopes, then it says the Grant is for the Owner's agents"
   - "Given Repertoire isn't live in the environment, or no authenticator is set up, then the choice isn't offered"
@@ -50,7 +57,7 @@ tasks:
 ---
 
 ## Intent
-A connector on claude.ai can't say which Scopes it wants, so the Owner has no way to give his agents only what they need. He should be able to choose that himself, once, on the page where he approves the app.
+A chat app's connector can't say which Scopes it wants, so the Owner has no way to give his agents only what they need. He should be able to choose that himself, once, on the page where he approves the app.
 
 ## Notes
 - From REP-0008's plan, step 3. Picks up FU-326. REP-0008's PR 2 tries it with a real connector.

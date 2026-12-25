@@ -7,7 +7,7 @@
 // callable model uses a byte-level BPE tokenizer (models.ts), where each
 // token covers at least one byte, so the bound holds whatever the language.
 // A reservation that doesn't fit is refused; after the call it is settled
-// to the usage reported, or kept whole when none is reported.
+// to the usage reported, or kept whole when no usable figure is reported.
 import type { Cap } from "./limits.ts";
 
 /** Tokens allowed for the chat template's text around one message (role markers, separators). */
@@ -45,9 +45,9 @@ export function settleDelta(reserved: number, used: number | null): number {
   return used === null ? 0 : used - reserved;
 }
 
-/** Whether a reported usage is sound: a whole number of tokens, not negative. Anything else counts as not reported. */
+/** The reported usage when it is usable: a whole number of tokens, 1 or more. Anything else, 0 included, counts as not reported. */
 export function reportedUsage(v: unknown): number | null {
-  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
 }
 
 /** The UTC day of Unix second `now`, as YYYY-MM-DD: the cap's day. */

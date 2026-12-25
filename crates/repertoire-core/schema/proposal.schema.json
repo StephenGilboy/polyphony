@@ -137,10 +137,10 @@
       "minLength": 1
     },
     "Evidence": {
-      "description": "One Evidence item: a link to an allowlisted host, or one sentence\ndescribing private evidence without identifying it (D-344).",
+      "description": "One Evidence item: a link to an Evidence site (D-451), or one sentence\ndescribing private evidence without identifying it (D-344).",
       "oneOf": [
         {
-          "description": "An `https` link whose host is on the allowlist.",
+          "description": "An `https` link. A Proposal's goes to a known site or to a new one in\nthe shape [`crate::new_sites_fit`] asks for.",
           "type": "object",
           "properties": {
             "link": {

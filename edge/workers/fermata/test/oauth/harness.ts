@@ -32,7 +32,28 @@ beforeEach(async () => {
     for (const k of page.keys) await kv.delete(k.name);
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor !== undefined);
+  // So does local R2: every test starts with an empty safety log.
+  const log = workerEnv["SAFETY_LOG"] as R2Like;
+  for (const o of (await log.list()).objects) await log.delete(o.key);
 });
+
+export type R2Like = {
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  put(key: string, value: string): Promise<unknown>;
+  delete(key: string): Promise<void>;
+  list(): Promise<{ objects: { key: string }[] }>;
+};
+
+/** Every entry in the safety log, by key. */
+export async function safetyLog(): Promise<Record<string, Record<string, unknown>>> {
+  const log = workerEnv["SAFETY_LOG"] as R2Like;
+  const all: Record<string, Record<string, unknown>> = {};
+  for (const o of (await log.list()).objects) all[o.key] = JSON.parse((await (await log.get(o.key))?.text()) ?? "null") as Record<string, unknown>;
+  return all;
+}
+
+/** A safety log whose bucket refuses every write. */
+export const FULL_LOG = { put: () => Promise.reject(new Error("r2 down")), list: () => Promise.reject(new Error("r2 down")) };
 
 /**
  * Holds the clock still from the start of each test in the calling file, at
@@ -63,12 +84,22 @@ export function recordingMail(failWith?: { code?: string; message?: string }) {
   };
 }
 
+/** The testkit's sign-in, which asks nothing about agents: an approval through it gets what the app asked for (FER-0017). */
+export function signInAs(email: string, decision: "approve" | "deny" = "approve") {
+  const seam = testSignIn(email, decision);
+  const run: Parameters<typeof fermataApp>[0]["run"] = async (request, authRequest, clientLabel, preview) => {
+    const signed = await seam.run(request, authRequest, clientLabel, preview);
+    return signed.kind === "Signed" ? { ...signed, choice: "asked" } : signed;
+  };
+  return { calls: seam.calls, run };
+}
+
 /** A Fermata to talk to: its env, the app with a test sign-in for `email`, a client, and the TokenAuthority. */
 export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0]; grants?: Parameters<typeof fermataApp>[2]; fetchCerts?: Parameters<typeof fermataApp>[1] } = {}) {
   const which = opts.env ?? "staging";
   const mail = recordingMail();
   const env = envWith({ SIGN_IN_MAIL: mail, ...opts.over });
-  const signIn: Parameters<typeof fermataApp>[0] & { readonly calls?: { readonly label: string }[] } = opts.signIn ?? testSignIn(opts.email ?? VISITOR_EMAIL);
+  const signIn: Parameters<typeof fermataApp>[0] & { readonly calls?: { readonly label: string }[] } = opts.signIn ?? signInAs(opts.email ?? VISITOR_EMAIL);
   // The run's own certs, not the real fetch: some tests replace the global fetch. Tests of the default Worker cover the real one.
   const app = fermataApp(signIn, opts.fetchCerts ?? (async () => (await accessRunKey()).jwksJson), opts.grants);
   const send = async (request: Request): Promise<Response> => {
