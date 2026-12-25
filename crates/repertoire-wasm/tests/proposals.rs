@@ -15,12 +15,13 @@ mod support {
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]
-    pub const LABELS: &str = r#"{"used":[],"public":[]}"#;
+    pub const LABELS: &str = r#"{"used":[],"public":[],"used_sites":[],"public_sites":[]}"#;
 
     /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
     #[allow(dead_code)]
     pub fn confirmed(hash: &str, security: bool) -> String {
-        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+        serde_json::json!({"hash": hash, "security": security, "source": false, "sites": []})
+            .to_string()
     }
     pub use repertoire_core::{
         Audience, ClientLabel, Date, FlagInput, LessonId, NetInput, ProposalRef, Record,
@@ -144,6 +145,8 @@ mod support {
             security_confirmed: true,
             labels: repertoire_core::LabelsInUse::default(),
             source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = publish(

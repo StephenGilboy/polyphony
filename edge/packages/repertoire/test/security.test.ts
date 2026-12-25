@@ -301,8 +301,8 @@ describe("security: errors never echo what they were given", () => {
       repertoire.myProposal(STORED_PROPOSAL.replace('"P-000000007z"', `"${marker}"`), LOCAL),
       repertoire.proposalView(STORED_PROPOSAL.replace("{", `{"${marker}":1,`), LOCAL),
       repertoire.approval(CONFIG, STORED_PROPOSAL, marker, [], LABELS, LOCAL),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: marker, security: false, source: false }, [], LABELS, CONTEXT),
-      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH.replace(/^.{14}/, "0".repeat(14)), security: false, source: false }, [], LABELS, CONTEXT),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: marker, security: false, source: false, sites: [] }, [], LABELS, CONTEXT),
+      repertoire.publish(CONFIG, STORED_PROPOSAL, "public", { hash: HASH.replace(/^.{14}/, "0".repeat(14)), security: false, source: false, sites: [] }, [], LABELS, CONTEXT),
       repertoire.withdraw(STORED_RECORD, marker as never, TODAY, LOCAL),
       repertoire.withdraw(STORED_RECORD.replace("Public lesson", marker), "privacy", TODAY, LOCAL),
     ];

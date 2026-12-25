@@ -137,6 +137,13 @@
           "description": "The core's `security_change` when the form was made.",
           "type": "boolean"
         },
+        "sites": {
+          "description": "Each site with a box of its own, new or on no public Lesson (D-451).\nThe retry confirms the ones ticked by the names and kinds kept here.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FormSite"
+          }
+        },
         "source": {
           "description": "The Source label's box, `source_<n>`, only when the label is new or\non no public Lesson (D-450).",
           "type": [
@@ -154,7 +161,8 @@
         "stored_sha256",
         "security_change",
         "publish",
-        "audience"
+        "audience",
+        "sites"
       ]
     },
     "FormProperties": {
@@ -190,6 +198,29 @@
         "required"
       ]
     },
+    "FormSite": {
+      "description": "One Evidence site's box in an [`ApprovalForm`].",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The box's name, `site_1` to `site_5`.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What the box said of the site, which is all a tick in it confirms.",
+          "$ref": "#/$defs/SiteKind"
+        },
+        "site": {
+          "description": "The site, whole, however its box's title had to cut it.",
+          "$ref": "#/$defs/Site"
+        }
+      },
+      "required": [
+        "site",
+        "field",
+        "kind"
+      ]
+    },
     "ObjectWord": {
       "description": "The type word of a form schema: always `object`.",
       "oneOf": [
@@ -210,6 +241,25 @@
       "maxLength": 64,
       "minLength": 64,
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "Site": {
+      "description": "The site an Evidence link goes to: its host, with one leading `www.`\ndropped when what is left still has a dot. A subdomain is a site of its\nown, since on a shared host each one is another person's.",
+      "type": "string"
+    },
+    "SiteKind": {
+      "description": "Why a site needs the Owner's own box, which is also what a tick in that\nbox says yes to.",
+      "oneOf": [
+        {
+          "description": "It is not known.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It is known, but nothing public shows it.",
+          "type": "string",
+          "const": "not_public"
+        }
+      ]
     }
   }
 }

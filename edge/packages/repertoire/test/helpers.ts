@@ -48,6 +48,6 @@ export const CHAT = { chat: {} } as const;
 export const CALLER = wire<import("@polyphony/repertoire").CallerWire>("framed lessons for the chat", 1);
 /** No published Lesson: nothing in use. */
 export const IN_USE = { themes: [], labels: [], sites: [] };
-export const LABELS = { used: [], public: [] };
+export const LABELS = { used: [], public: [], used_sites: [], public_sites: [] };
 export const TODAY = "2026-12-21";
 export const LOCAL = "local" as const;

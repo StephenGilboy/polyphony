@@ -13,7 +13,7 @@ use repertoire_core::limits::MAX_STORED_PROPOSAL_BYTES;
 use repertoire_core::{
     ApprovalForm, ApprovedText, Audience, AudienceChange, DeclineReason, Environment, FlagInput,
     FormRefusal, LabelCheck, LabelsInUse, LessonId, ProposalRef, Record, RepertoireError, Rule,
-    SourceLabel, StoredProposal, ThemesInUse, WidenForm, WithdrawalReason,
+    SitesInUse, SourceLabel, StoredProposal, ThemesInUse, WidenForm, WithdrawalReason,
     approval_form as core_approval_form, audience_change as core_audience_change, deployable,
     duplicate_words as core_duplicate_words, framed_proposal as core_framed_proposal, label_check,
     publish as core_publish, read_record, read_stored_proposal, rewiden as core_rewiden,
@@ -140,14 +140,10 @@ pub(crate) fn approval(
     let chosen = audience(chosen)?;
     let records = records(stored_records, env)?;
     let refs: Vec<&Record> = records.iter().collect();
-    let (used, public) = labels(in_use)?;
-    let in_use = LabelsInUse {
-        all: &used,
-        public: &public,
-    };
+    let in_use = labels(in_use)?;
     let (text, hash) = stored.proposal().approval(chosen);
     let flag = security_change(&text, &config, &refs);
-    let source = label_check(&config, &text.source_label, chosen, in_use).into();
+    let source = label_check(&config, &text.source_label, chosen, in_use.labels()).into();
     Ok(Approval {
         text,
         hash,
@@ -181,24 +177,23 @@ pub(crate) fn publish(
     let config = read_config(config, ctx.environment)?;
     let stored = stored_proposal(stored, ctx.environment)?;
     let chosen = audience(chosen)?;
-    let (hash, security_confirmed, source_confirmed) = confirmed(owner_confirmed)?;
+    let confirmed = confirmed(owner_confirmed)?;
     let records = records(stored_records, ctx.environment)?;
     let refs: Vec<&Record> = records.iter().collect();
-    let (used, public) = labels(in_use)?;
+    let in_use = labels(in_use)?;
     let flags = FlagInput {
         config: &config,
         published: &refs,
-        security_confirmed,
-        labels: LabelsInUse {
-            all: &used,
-            public: &public,
-        },
-        source_confirmed,
+        security_confirmed: confirmed.security,
+        labels: in_use.labels(),
+        source_confirmed: confirmed.source,
+        sites: in_use.sites(),
+        sites_confirmed: &confirmed.sites,
     };
     let lesson = core_publish(
         stored.proposal(),
         chosen,
-        &hash,
+        &confirmed.hash,
         LessonId::from_random(ctx.random),
         ctx.today,
         flags,
@@ -414,9 +409,13 @@ pub(crate) fn approval_form(
         all: &used.labels,
         public: &public.labels,
     };
+    let sites = SitesInUse {
+        all: &used.sites,
+        public: &public.sites,
+    };
     let refs: Vec<&Record> = records.iter().collect();
     let list: Vec<&StoredProposal> = proposals.iter().collect();
-    core_approval_form(&config, &list, &refs, themes, labels).map_err(form_refusal)
+    core_approval_form(&config, &list, &refs, themes, labels, sites).map_err(form_refusal)
 }
 
 /// The core's form refusal under `proposals`: at `$[i]` when one Proposal

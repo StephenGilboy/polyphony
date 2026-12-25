@@ -26,7 +26,7 @@ import type { Approval } from "./generated/approval.ts";
 import type { ApprovalForm } from "./generated/approval_form.ts";
 import type { AudienceChangeAnswer } from "./generated/audience_change_answer.ts";
 import type { CallerWire } from "./generated/caller_wire.ts";
-import type { ConfirmedWire } from "./generated/confirmed_wire.ts";
+import type { ConfirmedSiteWire, ConfirmedWire } from "./generated/confirmed_wire.ts";
 import type { ContextWire } from "./generated/context_wire.ts";
 import type { Declined } from "./generated/declined.ts";
 import type { EnvironmentWire } from "./generated/environment_wire.ts";
@@ -57,7 +57,7 @@ import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
-export type { CallerWire, ConfirmedWire, FramedLookup, InUseWire, IndexRow, LabelsWire, LessonSearch, SearchScope, SearchWordsAnswer };
+export type { CallerWire, ConfirmedSiteWire, ConfirmedWire, FramedLookup, InUseWire, IndexRow, LabelsWire, LessonSearch, SearchScope, SearchWordsAnswer };
 export type { ApprovalForm, AudienceChangeAnswer, Declined, FramedProposal, Rewidened };
 export type { BindingError, Result } from "./runtime.ts";
 
@@ -515,9 +515,9 @@ export function rewiden(storedRecord: string, audience: string, confirmed: strin
 
 /**
  * What the Owner confirms at Approval: the text under `audience`, its hash,
- * whether the form asks for the security tick, and what its Source label
- * needs beside `labels` (`known`; `confirm`, its own tick; or `same_as` a
- * known one, which `publish` refuses). An `audience` that isn't
+ * whether the form asks for the security tick, what its Source label needs
+ * beside `labels` (`known`; `confirm`, its own tick; or `same_as` a known
+ * one, which `publish` refuses). An `audience` that isn't
  * one is `invalid_audience` (off its spelling or over its cap) or
  * `invalid_id` (`group:` or `person:` with a bad id): both mean "not an
  * Audience".
@@ -550,7 +550,9 @@ export function approval(
  * Owner's own ticks from the form in it, never a constant: the core refuses
  * a flagged Lesson without the security one (`security_unconfirmed`) and one
  * whose Source label is new beside `labels` without the source one
- * (`source_unconfirmed`).
+ * (`source_unconfirmed`). `confirmed.sites` holds the sites whose boxes were
+ * ticked, each with the name and kind the form's item gave it: when a site
+ * needs its box now and no ticked one said as much, it is `site_unconfirmed`.
  */
 export function publish(
   config: string,

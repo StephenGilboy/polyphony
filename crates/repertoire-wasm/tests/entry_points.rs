@@ -14,12 +14,13 @@ mod support {
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]
-    pub const LABELS: &str = r#"{"used":[],"public":[]}"#;
+    pub const LABELS: &str = r#"{"used":[],"public":[],"used_sites":[],"public_sites":[]}"#;
 
     /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
     #[allow(dead_code)]
     pub fn confirmed(hash: &str, security: bool) -> String {
-        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+        serde_json::json!({"hash": hash, "security": security, "source": false, "sites": []})
+            .to_string()
     }
     pub use repertoire_core::{RepertoireError, Rule};
     pub use serde_json::{Value, json};

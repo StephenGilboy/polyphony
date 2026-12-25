@@ -70,6 +70,8 @@ fn lesson_with(v: &Value, audience: Audience, n: u64, stored: &[&Record]) -> Rec
         security_confirmed: true,
         labels: repertoire_core::LabelsInUse::default(),
         source_confirmed: false,
+        sites: repertoire_core::SitesInUse::default(),
+        sites_confirmed: &[],
     };
     Record::Published(
         publish(&p, audience, &hash, id(n), date("2026-12-16"), flags)

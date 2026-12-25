@@ -139,6 +139,7 @@ export interface RepertoireError {
     | "hash_mismatch"
     | "security_unconfirmed"
     | "source_unconfirmed"
+    | "site_unconfirmed"
     | "use_known_label"
     | "link_outside_evidence"
     | "encoded_run"
