@@ -1,6 +1,6 @@
 # OVT: Overture
 
-The Site context (D-31): the home page, the connection page and the public chat on `stephengilboy.com`. Agents are first class: the home page's first job is getting a visitor's own agent connected, and the chat is the fallback for people without one (D-80).
+The Site context (D-31): the home page, the connection page and the public chat on `stephengilboy.com`. Agents are first class, and AI is an invitation: the home page offers the chat, a visitor's own AI app, and plain pages to read (D-455, which amends D-80).
 
 ## Shape (D-80 to D-89)
 
@@ -34,6 +34,8 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | OVT-0013 | The Owner's own view on the web (D-386 decided) | Site | top | OVT-0012, FER-0013, CAD-0014 |
 | OVT-0015 | Your Lessons: the page where the Owner reads and publishes Lessons | Site | top | FER-0013, FER-0019, CAD-0014, REP-0015, OVT-0010 |
 | OVT-0016 | Every public page says what it is to search engines and link previews | Site | top | OVT-0010; FUG-0010 for PRs 3 and 4 |
+| OVT-0017 | The home page welcomes newcomers, with three ways in (D-455) | Site | top | OVT-0010, FUG-0014 |
+| OVT-0018 | Visitors find every page from a plain menu, and see what is new (not planned yet) | Site | top | OVT-0002, OVT-0017, FUG-0010 |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 
