@@ -29,7 +29,7 @@ const [LATEST_KEY, PROFILE_KEY] = [keyOf(LATEST), keyOf(PROFILE)];
 type Got = { readonly read: ReadResult; readonly code: string; readonly value?: unknown };
 const answered = (...lines: string[]): Got => ({ read: { type: "answered", items: lines.length }, code: "ok", value: { lines } });
 const failed = (code: string): Got => ({ read: { type: "failed" }, code });
-type Call = { readonly deadlineMs: number; readonly kinds: string[]; readonly read: string[] };
+type Call = { readonly place: string; readonly deadlineMs: number; readonly kinds: string[]; readonly read: string[] };
 
 const never = () => new Promise<never>(() => undefined);
 
@@ -45,6 +45,7 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
     live: ["fugue", "tonic"],
     state: "Online" as MotifState,
     tier: "public" as ViewerTier,
+    place: "home" as "home" | "path",
     /** What a read of each kind gets, given the deadline: a page's own, or a refresh's. */
     reads: { "fugue.latest": () => answered("post one"), "tonic.profile": () => answered("a role") } as Record<string, (refresh: boolean) => Got>,
     /** Replaces Cadence whole when set. */
@@ -57,7 +58,8 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
     pass: (secs: number) => void (w.ms += secs * 1000),
     async readPage(text: string, deadlineMs: number, skip: readonly string[]) {
       const refresh = deadlineMs === PAGES.refreshDeadlineMs;
-      const call: Call = { deadlineMs, kinds: (JSON.parse(text) as { blocks: PageBlock[] }).blocks.flatMap((b) => (b.type === "panel" ? [b.kind] : [])), read: [] };
+      const { place, blocks } = JSON.parse(text) as { place: string; blocks: PageBlock[] };
+      const call: Call = { place, deadlineMs, kinds: blocks.flatMap((b) => (b.type === "panel" ? [b.kind] : [])), read: [] };
       w.calls.push(call);
       if (w.cadence !== null) return (await w.cadence(refresh)) as Uint8Array;
       const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
@@ -78,7 +80,7 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
       const work: Promise<unknown>[] = [];
       const page = await servePage(
         w,
-        { input: pageInput({ kinds: KINDS, tier: w.tier, own: w.blocks.filter((b) => b.type === "own").map((_b, i) => own("motif", `o${i}`)) }), blocksText: JSON.stringify({ place: "home", blocks: w.blocks }), pages: PAGES, environment, origin: "https://site.example", format: "markdown", hsts: true, startedMs: w.ms },
+        { input: pageInput({ place: w.place, kinds: KINDS, tier: w.tier, own: w.blocks.filter((b) => b.type === "own").map((_b, i) => own("motif", `o${i}`)) }), blocksText: JSON.stringify({ place: w.place, blocks: w.blocks }), pages: PAGES, environment, origin: "https://site.example", format: "markdown", hsts: true, startedMs: w.ms },
         (outcome, line) => w.logged.push({ outcome, line }),
         { waitUntil: (p) => work.push(p), now: () => w.ms, resting: w.resting },
       );
@@ -108,6 +110,16 @@ describe("given a Panel with no Copy", () => {
     w.reads["fugue.latest"] = (refresh) => (refresh ? answered("slow post") : failed("deadline"));
     await w.ask();
     expect(w.calls.map((c) => c.kinds)).toEqual([["fugue.latest", "fugue.latest"], ["fugue.latest"]]);
+  });
+
+  // Cadence counts the home page's reads apart from every other page's, by their place (D-442).
+  it.each(["home", "path"] as const)("security: then a late Panel's refresh is asked for from the page's own place, %s", async (place) => {
+    const w = world();
+    w.place = place;
+    w.reads["fugue.latest"] = (refresh) => (refresh ? answered("slow post") : failed("deadline"));
+    await w.ask();
+    expect(w.calls.map((c) => c.place)).toEqual([place, place]);
+    expect(await w.copies()).toMatchObject({ latest: { value: { lines: ["slow post"] } } });
   });
 
   it.each(["transport", "motif_unavailable", "limited", "too_large"])("then a read that failed as %s stores nothing, isn't refreshed, and rests", async (code) => {
