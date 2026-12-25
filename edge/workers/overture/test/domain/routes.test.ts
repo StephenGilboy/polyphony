@@ -2,6 +2,7 @@
 // Overture's own paths; everything else is 404.
 import { describe, expect, it } from "vitest";
 import { ASSET_NAMES, route } from "../../src/domain/routes.ts";
+import { OWNED_PATHS, namedIn } from "../fixtures/owned.ts";
 
 const ORIGIN = "https://example.com";
 const at = (path: string, method = "GET", scheme = "https:") => {
@@ -49,6 +50,14 @@ describe("given a request on https", () => {
       expect(at("/", m)).toEqual({ kind: "method-not-allowed" });
       expect(at("/index.md", m)).toEqual({ kind: "method-not-allowed" });
     }
+  });
+});
+
+// FU-945: a page with no row would be served on both hosts (D-425), and no live check would ask for it.
+describe("security: given a path Overture owns", () => {
+  it.each(OWNED_PATHS)("%s has a named row in the route table, on staging at least", (path) => {
+    expect(at(path).kind).not.toBe("not-found");
+    expect(namedIn("staging", path), `${path} needs a row in ROUTE_TABLE (testkit's environments.ts)`).toBe(true);
   });
 });
 

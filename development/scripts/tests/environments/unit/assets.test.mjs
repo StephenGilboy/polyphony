@@ -16,7 +16,7 @@ const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: tru
 const route = (p) => ({ pattern: `{{host}}${p}`, zone_name: "{{zone}}" });
 // Production's are the home page, the legal pages, the page shell's assets (CAD-0005, D-369) and the chat (OVT-0007).
 const ROUTES = {
-  staging: ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"].map(route),
+  staging: ["/connect*", "/chat*", "/pages*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"].map(route),
   production: ["/connect/assets*", "/chat*", "/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt", "/*"].map(route),
 };
 

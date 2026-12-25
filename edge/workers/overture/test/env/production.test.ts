@@ -8,7 +8,10 @@ import { siteverifyWith } from "../../src/shell/chat/siteverify.ts";
 import { handle } from "../../src/shell/handler.ts";
 import { REAL_SHAPED_SECRET, REAL_SHAPED_SITEKEY, TEST_SECRET, TEST_SITEKEY, chatVar } from "../fixtures/chat.ts";
 import { LOCAL_MCP_URL, PRODUCTION_MCP_URL, STAGING_MCP_URL } from "../fixtures/site.ts";
-import { get } from "../helpers.ts";
+import { pagesVar } from "../fixtures/cadence.ts";
+import { SAMPLE_HOME } from "../fixtures/fugue-page.ts";
+import { OWNED_PATHS, namedIn, unroutedRows } from "../fixtures/owned.ts";
+import { envWith, get } from "../helpers.ts";
 
 describe("given production's site config", () => {
   it("then the page and its twin show production's MCP URL, not staging's or local's", async () => {
@@ -21,19 +24,46 @@ describe("given production's site config", () => {
   });
 });
 
+/** Cadence with a published Page to read: a Page's 404 on production must come from production's config, not from there being no Page. */
+const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+const withAPage = {
+  PUBLIC_CHAT: {
+    readSource: () => bytes({ lockdown: "off", state: "Online", key: "k", read: { type: "answered", items: 1 }, code: "ok", value: SAMPLE_HOME }),
+    readPage: (blocksText: string) => {
+      let [own, section] = [0, 0];
+      const items = (JSON.parse(blocksText) as { blocks: { type: string }[] }).blocks.map((x) => (x.type === "own" ? { type: "own", own: own++ } : { ...x, section: ++section }));
+      return bytes({ lockdown: "off", plan: { type: "page", items }, motifs: {}, panels: [] });
+    },
+  },
+};
+/** Every switch that opens a page, on. A page behind a new switch needs it here, or the control below fails. */
+const SWITCHES = { PAGES: pagesVar() };
+/** The switches production's config names, each on whatever its sample value is: the deploy fills the real one, so an empty sample must not hide a page. */
+const DECLARED = Object.fromEntries(Object.entries(SWITCHES).filter(([k]) => Object.hasOwn(workerEnv, k)));
+
 // FU-921 (D-425): the catch-all route brings every path to Overture, so its
 // own routing, not the route table, keeps a staging-only page off production.
+// FU-945: the paths come from the route table and from Overture's own list.
 describe("security: given a path only staging routes, or none does", () => {
-  // The route table's staging-only rows, then paths nothing routes by name. The live route checks take theirs from the table itself.
-  const unserved = ["/connect", "/llms.txt", "/.well-known/ai-catalog.json", "/_mail-capture", "/x", "/wp-login.php", "/MCP", "/.well-known/oauth-protected-resource"];
+  const ownedUnrouted = OWNED_PATHS.filter((p) => !namedIn("production", p));
+  const unserved = [...new Set([...unroutedRows("production"), ...ownedUnrouted, "/x", "/wp-login.php", "/MCP", "/.well-known/oauth-protected-resource"])];
 
   it("then production answers Overture's 404, with or without a query string, and reads nothing", async () => {
     for (const path of unserved.flatMap((p) => [p, `${p}?fbclid=1`])) {
-      const r = await get(path);
-      expect(r.status, path).toBe(404);
+      const r = await get(path, { env: envWith({ ...withAPage, ...DECLARED }) });
+      expect(r.status, `${path}: production serves it, and no named production row routes it`).toBe(404);
       expect(await r.text(), path).toBe("Not found.\n");
       expect(r.headers.get("x-content-type-options"), path).toBe("nosniff");
     }
+  });
+
+  it("then every path Overture owns does answer once its switch is on, so a 404 above is production's config at work", async () => {
+    for (const path of OWNED_PATHS) expect((await get(path, { env: envWith({ ...withAPage, ...SWITCHES }) })).status, path).not.toBe(404);
+  });
+
+  it("then these tests have a sample for every value the deploy fills in production, none left as its placeholder", () => {
+    const unfilled = Object.entries(workerEnv as Record<string, unknown>).filter(([, v]) => typeof v === "string" && v.includes("{{"));
+    expect(unfilled.map(([k]) => k)).toEqual([]);
   });
 
   it("then the pages it does serve answer the same with a query string as without", async () => {
