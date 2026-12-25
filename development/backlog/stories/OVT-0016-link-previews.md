@@ -25,7 +25,7 @@ decisions: [D-80, D-86, D-88, D-104, D-382, D-383, D-384, D-402, D-425, D-453]
 blocked_by_oq: []
 acceptance:
   - "Given any public page answered 200, when it is read, then its head has a title, one canonical address on the configured origin without a query string, and Open Graph's title, type, address and site name"
-  - "Given a page whose intro has a paragraph of words, then its description is that paragraph as plain text, cut at a sentence or a word when it is long; given none, as on /posts or on / with none of the Owner's words, then the page has no description tag at all"
+  - "Given a page whose intro has a paragraph of words, then its description is that paragraph as plain text, cut at a sentence or a word when it is long; given none, as on / with none of the Owner's words, then the page has no description tag at all"
   - "Given a home Page in Slot home, then / takes its title from the Page, never from its headline; given none, then from the site config"
   - "Given the Page in Slot home is read at /pages/<slug>, then its canonical address is /"
   - "Given a Markdown twin, then a Link header names the HTML page as canonical"
@@ -33,6 +33,7 @@ acceptance:
   - "Given any public page answered 200, then it names a preview picture of 1200 by 630, with its type, size and words for people who can't see it, and the picture answers as a PNG of that size"
   - "Given a published Post, then its description is its summary, its type is article with its dates, and structured data names its title, dates and author, and its picture only when that shows the Post's own title"
   - "Given a published Post or Page whose title the font can draw, then its picture shows that title, and an edited title has a picture at a new address; given any other title, then the page names the site's picture"
+  - "Given another Owner's config, then every name and host on a picture is that config's, and no picture in the repository holds one"
   - "Given nothing published, then /, /chat, /privacy and /terms still have every tag above from Overture's own words, except that / has a description only while it shows the site config's sentence"
 security:
   - "Given a title, summary or paragraph with quotes, markup, a closing script tag or a line break, when a page is made, then every tag and the structured data hold it as text and nothing in the head becomes active"
