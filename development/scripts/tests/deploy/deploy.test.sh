@@ -481,6 +481,8 @@ production_routes() {
     # FU-909: robots.txt, the exact text the live check compares.
     out+=",{\"url\":\"^$h/robots\\\\.txt(\\\\?.*)?$\",\"raw\":true,\"body\":$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { ROBOTS } = await import(pathToFileURL(process.argv[1])); process.stdout.write(JSON.stringify(ROBOTS))' "$ROOT/development/live/overture/robots.mjs"),\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    # OVT-0011: /pages alone names no Page, so Overture's own 404.
+    out+=",{\"url\":\"^$h/pages\",\"status\":404,\"raw\":true,\"body\":\"Not found.\\n\",\"headers\":{\"content-type\":\"text/plain\",\"x-content-type-options\":\"nosniff\"}}"
     # OVT-0007 PR 4: production's chat, released: the page with a real (non-test) sitekey and the chat CSP; no session, no turn; the dummy token refused.
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/turn$\",\"status\":401,\"body\":{\"error\":\"session\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/chat/session$\",\"status\":403,\"body\":{\"error\":\"human\"},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"

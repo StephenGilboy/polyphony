@@ -80,6 +80,7 @@ A var may hold, as its whole value, one placeholder the guard fills at deploy, a
 | `{{live-components}}` | `env.staging`, `env.production` | `POLYPHONY_LIVE_COMPONENTS`, which the deploy sets itself: the environment's whole deploy list minus the never-public Workers, as a JSON array of component names (OVT-0009; Overture's privacy notice lists exactly these, and Fermata offers, grants and accepts only the Scopes of its `motif-<id>` entries, D-379) |
 | `{{backup-settings}}` | `env.staging`, `env.production` | what a data Worker needs to copy itself (OPS-0005, D-397): the commit (`GITHUB_SHA`), the recovery keys' public halves (`POLYPHONY_BACKUP_RECIPIENTS`), and the id or bucket name of each store it binds, read from its own filled bindings |
 | `{{backup-verifying-keys}}` | `env.staging`, `env.production` | `POLYPHONY_BACKUP_VERIFYING_KEYS`: the public halves the `backup` Worker checks a copy's index with (OPS-0005, D-397) |
+| `{{site-numbers}}` | `env.staging`, `env.production` | the three counts `site.numbers` shows, which the deploy makes from the commit it deploys; no variable to set (OVT-0011) |
 | `{{content-licence}}` | `env.staging`, `env.production` | `POLYPHONY_CONTENT_LICENCE` from the deploy config (OVT-0009; Overture's terms of use name it) |
 | `{{licence-holder}}` | `env.staging`, `env.production` | `POLYPHONY_LICENCE_HOLDER` from the deploy config (OVT-0009) |
 
