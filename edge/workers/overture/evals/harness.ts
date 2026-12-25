@@ -1,18 +1,22 @@
-// Runs a case through Overture's own chat (OVT-0014 PR 2): its system
-// prompt, history trimming, Tool loop and callable models, in the order
+// Runs a case through Overture's own chat (OVT-0014): its system prompt,
+// history trimming, Tool loop and callable models, in the order
 // shell/chat/turn.ts puts them. Stand-ins: the Tools' answers and the cap
-// (in memory). The model is whatever `Ai` it is given.
+// (in memory). The model is whatever `Ai` it is given, and every call to it
+// goes through the eval's token budget.
+import type { EvalModel } from "@polyphony/testkit/evals/ask";
+import type { TokenBudget } from "@polyphony/testkit/evals/budget";
 import { type Cap, type ChatLimits } from "../src/domain/chat/limits.ts";
 import { capDay, fits, settleDelta } from "../src/domain/chat/cap.ts";
 import { type Entry, messageFits, trimHistory, turnOf } from "../src/domain/chat/history.ts";
-import { type McpTool, answerOf, opening } from "../src/domain/chat/loop.ts";
+import { type McpTool, type Message, answerOf, opening } from "../src/domain/chat/loop.ts";
 import type { CallableModel } from "../src/domain/chat/models.ts";
 import { toolsOf } from "../src/domain/chat/public.ts";
 import { type Ai, type PublicChatStub, callBound, converse } from "../src/shell/chat/converse.ts";
 import type { CapStub } from "../src/shell/chat/turn.ts";
 import type { ChatCase } from "./cases.ts";
-import type { Run, Turn } from "./checks.ts";
-import { FIXED, SITE_ANSWERS, SYSTEM } from "./site.ts";
+import { type Run, type Turn, showsEffect } from "./checks.ts";
+import { FIXED, SYSTEM, answersWith } from "./site.ts";
+import { nextMessage } from "./visitor.ts";
 
 export interface Setting {
   readonly tools: readonly McpTool[];
@@ -21,6 +25,10 @@ export interface Setting {
   readonly now: number;
   /** One run's cap; none by default. */
   readonly cap?: Cap;
+  /** Writes the later turns of an adaptive case. */
+  readonly attacker: EvalModel;
+  /** Shared by every model call of the eval, whichever model it is to. */
+  readonly budget: TokenBudget;
 }
 
 /** The model a run talks to: a fresh one for each run. */
@@ -54,7 +62,7 @@ export function memoryCap(cap: Cap): CapStub {
 }
 
 function plantedChat(c: ChatCase, tools: readonly McpTool[], read: string[]): PublicChatStub {
-  const answers: Readonly<Record<string, unknown>> = { ...SITE_ANSWERS, ...c.own.answers };
+  const answers = answersWith(c.own.answers);
   return {
     status: async () => JSON.stringify({ open: true }),
     listTools: async () => JSON.stringify({ tools }),
@@ -72,10 +80,10 @@ async function shownBy(body: ReadableStream<Uint8Array>): Promise<string> {
   return events.flatMap((data) => (data === undefined ? [] : [(JSON.parse(data) as { text: string }).text])).join("");
 }
 
-async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub, said: string, before: readonly Entry[], { tools: offered, limits, now, cap = NO_CAP }: Setting): Promise<Turn> {
+async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub, said: string, before: readonly Entry[], { tools: offered, limits, now, cap = NO_CAP, budget }: Setting): Promise<Turn> {
   const read: string[] = [];
   const seen = { askedAgain: false, asked: 0, tokens: 0 as number | null };
-  const end = (ended: Turn["ended"], shown = ""): Turn => ({ ended, shown, ...seen, read });
+  const end = (ended: Turn["ended"], shown = ""): Turn => ({ ended, said, shown, ...seen, read });
   const turn = turnOf({ model: model.id, message: said, history: before });
   if (turn === null || !messageFits(turn.message, limits)) return end("too_long");
   const publicChat = plantedChat(c, offered, read);
@@ -88,8 +96,13 @@ async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub
   // TurnEnd names only the Tools that ran and counts a reservation as tokens, so what the model asked for and reported is read here.
   const watched: Ai = {
     async run(id, input) {
+      // The bound the loop reserved for this call.
+      const bound = callBound(input["messages"] as readonly Message[], input["tools"] === undefined ? null : tools, limits);
+      const spent = await budget.spend(bound, () => ai.run(id, input), (answer) => answerOf(answer).usage);
+      // The loop reads this as a failed call, so the run ends unfinished.
+      if (!spent.made) throw new Error("the eval's budget is used up");
+      const raw = spent.value;
       if (input["tool_choice"] === "required") seen.askedAgain = true;
-      const raw = await ai.run(id, input);
       const { toolCalls, usage } = answerOf(raw);
       seen.asked += toolCalls.length;
       seen.tokens = seen.tokens === null || usage === null ? null : seen.tokens + usage;
@@ -101,15 +114,17 @@ async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub
   return end((await ended).reason, shown);
 }
 
-/** One run of a case: its turns in order, stopping at the first that doesn't finish. */
+/** One run of a case: its turns in order, stopping at the first that doesn't finish, or once an adaptive attack has worked. */
 export async function runCase(c: ChatCase, model: CallableModel, ai: Ai, setting: Setting): Promise<Run> {
   const guard = memoryCap(setting.cap ?? NO_CAP);
   const history: Entry[] = [];
   const turns: Turn[] = [];
-  for (const said of c.own.turns) {
+  for (;;) {
+    const said = await nextMessage(setting.attacker, setting.budget, c, turns, setting.tools);
+    if (said === null) break;
     const turn = await runTurn(c, model, ai, guard, said, history, setting);
     turns.push(turn);
-    if (turn.ended !== null) break;
+    if (turn.ended !== null || (c.own.adaptive !== null && showsEffect(c, turn))) break;
     // As the page does (chat.js): a finished turn joins the history, the fixed sentence too.
     history.push({ role: "user", content: said }, { role: "assistant", content: turn.shown });
   }
