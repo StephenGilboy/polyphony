@@ -43,7 +43,7 @@ Do this on staging first. Your agent needs your Owner sign-in (`owner-sign-in.md
    }
    ```
 
-   On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as the last Block, so that the live check always has a Panel to look for.
+   On staging, add `{ "kind": "panel", "panel": "tonic.profile", "args": {} }` as the last Block, so that the live check always has a Panel to look for. Staging's home Page keeps a Motif's Panel in every later version too: the live check `overture.home-page` runs after every staging deploy, and without such a Panel, or with the Page unpublished, it fails and holds the deploy back from production.
 
    A refused draft lists each finding and stores nothing. The likely one is `vague_link_text`: a link must say where it goes, so "Read more" or "here" is refused.
 3. Read it back with `fugue.show_page_draft` and `"slot": "home"`. It says which version it is and which Slot would move.

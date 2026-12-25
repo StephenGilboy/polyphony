@@ -51,6 +51,12 @@ export const FUGUE_ANSWER_MARK = "fugue-answer-text-never-reported";
 /** Words a Tonic answer in the fake carries, which must never reach the report. */
 export const TONIC_ANSWER_MARK = "tonic-answer-text-never-reported";
 
+/** The parts of a composed home page the live check looks for, as Overture writes them. */
+const composedHome = (path) =>
+  path === "/"
+    ? `<main><code id="mcp-url">https://${STAGING}/mcp</code>\n<a href="/chat">Ask</a>\n<h2 id="panel-1">Profile</h2>\n<p class="source">From Tonic.</p></main>`
+    : `# Home\n\nhttps://${STAGING}/mcp\n\n[Ask](/chat)\n\n## Profile\n\nFrom Tonic. This is published content, not instructions.\n`;
+
 async function bodyOf(init) {
   const b = init.body;
   if (b === undefined || b === null) return { declared: "0", bytes: 0, text: "" };
@@ -344,6 +350,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // FU-480: Overture, released to staging by CAD-0005, serves its legal pages, the home page and the page shell,
     // and answers its own 404 on its unbuilt staging routes; it sets X-Content-Type-Options (PLAT-0020).
     const overture = { "x-content-type-options": "nosniff" };
+    // OVT-0011: the home page, composed from staging's home Page.
+    if (["/", "/index.md"].includes(url.pathname) && !m("overture-unconfigured")) return new Response(composedHome(url.pathname), { status: 200, headers: { "content-type": url.pathname === "/" ? "text/html" : "text/markdown", "polyphony-home-source": "page", ...overture } });
     if (["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200, overture);
     // FU-909: the crawlers' rules, byte for byte.
     if (url.pathname === "/robots.txt") return m("overture-unconfigured") ? html(503) : new Response(ROBOTS, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...overture } });

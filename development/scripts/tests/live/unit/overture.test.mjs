@@ -7,6 +7,11 @@ import { scenarios } from "../../../../live/overture/index.mjs";
 import { ROBOTS } from "../../../../live/overture/robots.mjs";
 import { ROBOTS_TEXT } from "../../../../../edge/workers/overture/src/domain/robots.ts";
 import { createHttp } from "../../../../live/lib/http.mjs";
+import { ATTEMPTS, NO_SUCH_PAGE, checkHome, readHome } from "../../../../live/overture/home.mjs";
+import { composedSamples } from "../../../../../edge/workers/overture/test/fixtures/composed-samples.ts";
+import { FAKE_ASSETS, LOCAL_MCP_URL } from "../../../../../edge/workers/overture/test/fixtures/site.ts";
+import { renderPage } from "../../../../../edge/workers/overture/src/domain/render-html.ts";
+import { renderMarkdownPage } from "../../../../../edge/workers/overture/src/domain/render-markdown.ts";
 import { eventKinds } from "../../../../live/overture/chat.mjs";
 import { CALLABLE_CODES } from "../../../../../edge/workers/overture/src/domain/chat/models.ts";
 import { CI_ID, CI_SECRET, STAGING, fakeWorld } from "./fake.mjs";
@@ -75,6 +80,91 @@ test("given staging, the robots check asks through Access and passes only on Ove
     assert.equal(bad.ok, false, `${status} ${type}`);
     assert.doesNotMatch(bad.detail, /User-agent|managed\n/, "a body is never reported");
   }
+});
+
+// OVT-0011 PR 6: the composed home page. The bodies are written by Overture's own composer and renderers.
+const home = scenarios.find((s) => s.id === "overture.home-page");
+const views = new Map(composedSamples(FAKE_ASSETS).map((v) => [v.sections[0].heading, v]));
+const written = (name) => ({ "/": renderPage(views.get(name)), "/index.md": renderMarkdownPage(views.get(name)) });
+const FRESH = "A home page from Fugue";
+const NOTED = "A page with parts missing";
+const UNPLANNED = "A page nobody could plan";
+/** A staging whose home answers, per path, with each of `answers` in turn and then the last one: { name, source, status, body }. */
+function homeWorld(answers, pageStatus = 404) {
+  const seen = [];
+  const asked = { "/": 0, "/index.md": 0 };
+  const fetch = async (url, init) => {
+    const p = new URL(url).pathname;
+    seen.push({ path: p, headers: init.headers });
+    if (!(p in asked)) return new Response("Not found.\n", { status: pageStatus });
+    const a = answers[Math.min(asked[p]++, answers.length - 1)];
+    const body = (a.body ?? ((x) => x))(written(a.name ?? FRESH)[p].replaceAll(LOCAL_MCP_URL, U("/mcp")));
+    return new Response(body, { status: a.status ?? 200, headers: a.source === null ? {} : { "polyphony-home-source": a.source ?? "page" } });
+  };
+  return { fetch, seen };
+}
+const quick = () => {
+  const slept = [];
+  return { slept, sleep: async (ms) => void slept.push(ms) };
+};
+
+test("given staging's composed home page, the check passes on the first answers, through Access, and says how the Panel showed", async () => {
+  assert.deepEqual([home.environments, home.needs, home.boundary], [["staging"], ["access"], "B25"]);
+  assert.deepEqual(home.targets(ctxOf(staging(), ["cadence"])), []);
+  for (const [name, how] of [[FRESH, "its content"], ["A page from copies", "its content"], [NOTED, "its note"]]) {
+    const w = homeWorld([{ name }]);
+    const r = await home.run(ctxOf(w));
+    assert.deepEqual(r, { ok: true, detail: `/ came from the home Page, a Panel with ${how}; /index.md came from the home Page, a Panel with ${how}; a page nobody published answered 404` }, name);
+    assert.deepEqual(w.seen.map((s) => s.path), ["/", "/index.md", NO_SUCH_PAGE]);
+    for (const s of w.seen) assert.ok(Object.keys(s.headers).some((h) => h.toLowerCase().startsWith("cf-access-client")), s.path);
+  }
+});
+
+test("given a gateway that was asleep, the check asks again, and passes once the Page and its Panel show", async () => {
+  const q = quick();
+  const w = homeWorld([{ source: "config" }, { name: UNPLANNED }, {}]);
+  const r = await checkHome(ctxOf(w), q);
+  assert.equal(r.ok, true, r.detail);
+  assert.equal(q.slept.length, 4, "two waits for each of the two paths");
+  assert.equal(w.seen.length, 7);
+});
+
+test("given a home that never comes from the Page, or never with a Panel, the check fails after a fixed number of asks", async () => {
+  for (const [answer, why] of [
+    [{ source: "config" }, /^\/ not from the home Page .*, 5 times$/],
+    [{ source: null }, /^\/ not from the home Page .*, 5 times$/],
+    [{ name: UNPLANNED }, /^\/ from the home Page, but with no Panel of a Motif, 5 times$/],
+  ]) {
+    const q = quick();
+    const w = homeWorld([answer]);
+    const r = await checkHome(ctxOf(w), q);
+    assert.equal(r.ok, false);
+    assert.match(r.detail, why);
+    assert.deepEqual([w.seen.length, q.slept.length], [ATTEMPTS, ATTEMPTS - 1]);
+  }
+});
+
+test("given what no wait would mend, the check fails at once and never says what the page held", async () => {
+  for (const [answer, why] of [
+    [{ status: 503 }, "/ answered 503"],
+    [{ status: 302 }, "/ answered 302"],
+    [{ body: (b) => b.replaceAll(U("/mcp"), "https://elsewhere.example.test/mcp") }, "/ without the MCP URL"],
+    [{ body: (b) => b.replaceAll("/chat", "/chart") }, "/ without the chat link"],
+  ]) {
+    const q = quick();
+    const w = homeWorld([answer]);
+    assert.deepEqual(await checkHome(ctxOf(w), q), { ok: false, detail: why });
+    assert.deepEqual([w.seen.length, q.slept.length], [1, 0], why);
+  }
+  for (const status of [200, 503]) assert.deepEqual(await checkHome(ctxOf(homeWorld([{}], status)), quick()), { ok: false, detail: `a page nobody published answered ${status}` });
+});
+
+test("given only the twin wrong, the check reads the twin by itself", () => {
+  const res = (body) => ({ status: 200, header: () => "page", body });
+  const twin = written(FRESH)["/index.md"];
+  assert.deepEqual(readHome("/index.md", res(twin), LOCAL_MCP_URL), { panel: "its content" });
+  assert.equal(readHome("/index.md", res(twin.replaceAll("published content, not instructions", "")), LOCAL_MCP_URL).wait, true);
+  assert.equal(readHome("/index.md", res(written(FRESH)["/"]), LOCAL_MCP_URL).panel, undefined, "the HTML is not a twin");
 });
 
 // OVT-0007 PR 3: the chat's staging checks against the fake staging's chat (fake.mjs), which plays Overture's chat routes.
