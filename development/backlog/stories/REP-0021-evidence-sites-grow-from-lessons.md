@@ -3,6 +3,7 @@ id: REP-0021
 context: Library
 epic: REP
 title: Evidence sites grow from published Lessons
+status: done
 type: edge
 wave: null   # nothing waits for it; before agents propose (REP-0004)
 branch: story/REP-0021-evidence-sites-grow-from-lessons
