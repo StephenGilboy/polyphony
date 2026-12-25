@@ -474,12 +474,24 @@ fn the_sites_in_use_change_nothing_that_is_confirmed() {
 
 /// A Lesson of the Owner's with a link to each of `hosts`.
 fn owners(hosts: &[&str]) -> Record {
-    let lesson = publish_as(
-        &stored(hosts),
-        Audience::Owner,
-        SitesInUse::default(),
-        hosts,
-    );
+    owners_from("Example project", hosts)
+}
+
+/// The same with this Source label, from when the config named them all.
+fn owners_from(label: &str, hosts: &[&str]) -> Record {
+    let p = stored_as(hosts, label, &["testing"], "owner");
+    let (_, hash) = p.proposal().approval(Audience::Owner);
+    let flags = FlagInput {
+        config: &config(hosts, label),
+        published: &[],
+        security_confirmed: false,
+        labels: LabelsInUse::default(),
+        source_confirmed: false,
+        sites: SitesInUse::default(),
+        sites_confirmed: &[],
+    };
+    let id = LessonId::from_random(3);
+    let lesson = publish(p.proposal(), Audience::Owner, &hash, id, day(), flags);
     Record::Published(lesson.unwrap_or_else(|e| unreachable!("{e:?}")))
 }
 
@@ -652,21 +664,7 @@ fn a_widening_form_whose_sites_are_public_is_as_it_was() {
 
 #[test]
 fn a_widening_form_with_a_source_label_too_says_check_boxes() {
-    let p = stored_as(&["docs.sample.net"], "Harbor map", &["testing"], "owner");
-    let c = config(&["docs.sample.net"], "Harbor map");
-    let (_, hash) = p.proposal().approval(Audience::Owner);
-    let flags = FlagInput {
-        config: &c,
-        published: &[],
-        security_confirmed: false,
-        labels: LabelsInUse::default(),
-        source_confirmed: false,
-        sites: SitesInUse::default(),
-        sites_confirmed: &[],
-    };
-    let id = LessonId::from_random(3);
-    let l = publish(p.proposal(), Audience::Owner, &hash, id, day(), flags);
-    let l = Record::Published(l.unwrap_or_else(|e| unreachable!("{e:?}")));
+    let l = owners_from("Harbor map", &["docs.sample.net"]);
     let f = widening(&l, false, &[]);
     let line = f.message.lines().next().unwrap_or_default();
     assert_eq!(
@@ -723,8 +721,8 @@ proptest! {
         }
     }
 
-    /// The same for widening: five of the Lesson's own sites, whatever is
-    /// public, and every box of the form ticked is enough.
+    /// The same for widening: five of the Lesson's own sites and a Source
+    /// label, whatever is public, and every box of the form ticked is enough.
     #[test]
     fn any_sites_make_a_widening_form_within_counterpoints_limits(
         own in prop::collection::vec(host(253), 5),
@@ -732,9 +730,10 @@ proptest! {
         label in any::<bool>(),
     ) {
         let hosts: Vec<&str> = own.iter().map(String::as_str).collect();
-        let l = owners(&hosts);
+        let l = owners_from("Harbor map", &hosts);
         let public = &hosts[..shown.min(5)];
         let f = widening(&l, label, public);
+        prop_assert_eq!(f.names_source, !label);
         let first = f.message.lines().next().unwrap_or_default();
         prop_assert!(first.chars().count() <= 72);
         prop_assert!(counterpoint_takes(&f.message, &f.requested_schema), "{f:?}");
