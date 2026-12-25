@@ -18,7 +18,7 @@ describe("security: claims signed for one call", () => {
     const { signed } = await oneCall(call, "tonic.skills", tonicClaims());
     expect((await send(motif, signed, call)).kind).toBe("ok");
     const plain = received(call.tool, call.argsJson);
-    const alone = await sign({ ...tonicClaims(), call: await namedCall(call.tool, { argsJson: call.argsJson }) });
+    const alone = await sign(tonicClaims(), received(call.tool, call.argsJson));
     expect((await send(motif, alone, plain)).kind).toBe("ok");
     expect(await send(motif, alone, call)).toEqual(REFUSED);
   });
@@ -26,6 +26,13 @@ describe("security: claims signed for one call", () => {
   it("are refused with any one value changed, dropped or moved, with the fixed refusal", async () => {
     const { signed, others } = await oneCall(call, "tonic.skills", tonicClaims());
     for (const [what, other] of others) expect(await send(motif, signed, other), what).toEqual(REFUSED);
+  });
+
+  it("for a call to another Motif are refused as that, not only as the wrong call", async () => {
+    // Counterpoint signs none that name one Motif as audience and another's Tool, so these name that Motif's own.
+    const signed = await sign(tonicClaims({ audience: "other", scopes: ["other:read"] }), { ...call, tool: "other.tool" });
+    const lines = await logsOf(async () => expect(await send(motif, signed, call)).toEqual(REFUSED));
+    expect(JSON.parse(lines[0] ?? "")).toMatchObject({ outcome: "refused", reason: "WrongAudience" });
   });
 
   it("leave neither the arguments nor the digest in the log when refused", async () => {

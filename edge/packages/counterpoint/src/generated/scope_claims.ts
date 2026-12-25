@@ -17,10 +17,7 @@ export interface ScopeClaims {
    * The Motif the claims are meant for.
    */
   audience: string;
-  /**
-   * The one call the claims are for; absent when they name none.
-   */
-  call?: NamedCall | null;
+  call: NamedCall;
   /**
    * When the claims expire; refused at and after this time.
    */
@@ -48,8 +45,7 @@ export interface ScopeClaims {
   subject: SubjectId | "chat";
 }
 /**
- * The one call the claims are for (D-409): its Tool, and one SHA-256 over
- * the texts sent beside the claims.
+ * The one call the claims are for.
  */
 export interface NamedCall {
   /**

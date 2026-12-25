@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INDEX_KEY, OWNER_SUBJECT } from "./fixtures/config.ts";
 import { DB, POSTS, type ToolResult, body, call, callLogged, fugueClaims, fugueWith, reset, sha256, signIndex } from "./fixtures/world.ts";
-import { sign } from "./helpers.ts";
+import { callAs } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -23,8 +23,7 @@ function fugue(over: Record<string, unknown> = {}) {
 }
 
 async function asOwner(m: Caller, tool: string, args: unknown): Promise<ToolResult> {
-  const signed = await sign(fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }));
-  return JSON.parse(await m.call(signed, tool, JSON.stringify(args))) as ToolResult;
+  return callAs(m, fugueClaims({ subject: OWNER_SUBJECT, scopes: OWNER_SCOPES }), tool, JSON.stringify(args));
 }
 
 function page(slug: string, words = "Build things that leave power with people.", revision = 1): Record<string, unknown> {

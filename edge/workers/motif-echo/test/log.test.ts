@@ -5,7 +5,7 @@ import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { EchoMotif } from "../src/index.ts";
-import { type MotifRpc, REFUSED, claimsNow, keySet, logsOf, result, sign, text } from "./helpers.ts";
+import { type MotifRpc, REFUSED, callAs, claimsNow, keySet, logsOf, received, result, sign, text } from "./helpers.ts";
 
 type Env = { POLYPHONY_ENVIRONMENT?: string; CADENCE_ISSUER?: string; CADENCE_VERIFYING_KEYS?: string };
 
@@ -38,9 +38,10 @@ describe("the Worker logs one JSON line per call", () => {
   it("with request_id, subject, grant_id, motif, tool, outcome and duration_ms on success", async () => {
     // Cadence's request ids are UUIDs (crypto.randomUUID), the only kind the log writes.
     const claims = claimsNow({ request: "123e4567-e89b-42d3-a456-426614174000" });
-    const signed = await sign(claims);
+    const args = JSON.stringify({ text: "a secret-ish sentence" });
+    const signed = await sign(claims, received("echo.say", args));
     const echo = echoWith();
-    const { line, raw } = await oneLine(() => echo.call(signed, "echo.say", JSON.stringify({ text: "a secret-ish sentence" })));
+    const { line, raw } = await oneLine(() => echo.call(signed, "echo.say", args));
     expect(Object.keys(line).sort()).toEqual([...FIELDS].sort());
     expect(line).toMatchObject({
       request_id: claims.request,
@@ -60,12 +61,12 @@ describe("the Worker logs one JSON line per call", () => {
   });
 
   it("with \"invalid\" for a verified request id that isn't a UUID", async () => {
-    const { line } = await oneLine(async () => echoWith().call(await sign(claimsNow({ request: "not-a-uuid" })), "echo.say", JSON.stringify({ text: "hi" })));
+    const { line } = await oneLine(() => callAs(echoWith(), claimsNow({ request: "not-a-uuid" }), "echo.say", JSON.stringify({ text: "hi" })));
     expect(line).toMatchObject({ request_id: "invalid", outcome: "ok" });
   });
 
   it("with the reason on a refusal, and never the claims string", async () => {
-    const signed = await sign(claimsNow({ scopes: ["echo:write"] }));
+    const signed = await sign(claimsNow({ scopes: ["echo:write"] }), received("echo.hello", "{}"));
     const { line, raw } = await oneLine(() => echoWith().call(signed, "echo.hello", "{}"));
     expect(line).toMatchObject({ outcome: "refused", reason: "ScopeNotGranted", tool: "echo.hello" });
     expect(raw).not.toContain(signed);
@@ -85,7 +86,7 @@ describe("the Worker logs one JSON line per call", () => {
 
 describe("security: claims with an unknown key id", () => {
   it("are refused and the log line holds the key id but not the claims string", async () => {
-    const signed = await sign(claimsNow(), OTHER_TEST_KEY);
+    const signed = await sign(claimsNow(), received("echo.hello", "{}"), OTHER_TEST_KEY);
     const { line, raw } = await oneLine(async () => {
       expect(result(await echoWith().call(signed, "echo.hello", "{}"))).toEqual(REFUSED);
     });
@@ -94,7 +95,7 @@ describe("security: claims with an unknown key id", () => {
   });
 
   it("logs a kid only on UnknownKey", async () => {
-    const signed = await sign(claimsNow(), OTHER_TEST_KEY, TEST_KEY.kid);
+    const signed = await sign(claimsNow(), received("echo.hello", "{}"), OTHER_TEST_KEY, TEST_KEY.kid);
     const { line } = await oneLine(() => echoWith().call(signed, "echo.hello", "{}"));
     expect(line).toMatchObject({ reason: "BadSignature", kid: null });
   });
@@ -103,9 +104,8 @@ describe("security: claims with an unknown key id", () => {
 describe("security: Tool arguments containing HTML, script tags or control characters", () => {
   it("never reach the log line, which stays one escaped JSON line", async () => {
     const hostile = '<script>alert(1)</script>\u0000\u001b[2J\r\n{"outcome":"ok"}';
-    const signed = await sign(claimsNow());
     const { raw } = await oneLine(async () => {
-      expect(result(await echoWith().call(signed, "echo.say", JSON.stringify({ text: hostile })))).toEqual(text(hostile));
+      expect(await callAs(echoWith(), claimsNow(), "echo.say", JSON.stringify({ text: hostile }))).toEqual(text(hostile));
     });
     expect(raw).not.toContain("<script>");
     expect([...raw].some((c) => c.charCodeAt(0) < 0x20)).toBe(false);
@@ -125,10 +125,9 @@ describe("given no issuer or no verifying keys configured, or a key set Counterp
 
   it.each(cases)("with %s, every call is refused and the log names the problem, never the value", async (_name, over, reason) => {
     const echo = echoWith(over);
-    const signed = await sign(claimsNow());
     for (const tool of ["echo.hello", "echo.say", "echo.nothing"]) {
       const { line, raw } = await oneLine(async () => {
-        expect(result(await echo.call(signed, tool, '{"text":"x"}'))).toEqual(REFUSED);
+        expect(await callAs(echo, claimsNow(), tool, '{"text":"x"}')).toEqual(REFUSED);
       });
       expect(String(line["reason"])).toMatch(new RegExp(`^${reason}`));
       for (const v of Object.values(over)) if (v) expect(raw).not.toContain(v);
@@ -144,7 +143,7 @@ describe("security: a verifying-key configuration holding a private key member o
   ])("(%s) loads no keys, refuses every call, and the log never holds the value", async (_name, keys, reason) => {
     const echo = echoWith({ CADENCE_VERIFYING_KEYS: keys });
     const { line, raw } = await oneLine(async () => {
-      expect(result(await echo.call(await sign(claimsNow()), "echo.hello", "{}"))).toEqual(REFUSED);
+      expect(await callAs(echo, claimsNow(), "echo.hello", "{}")).toEqual(REFUSED);
     });
     expect(line["reason"]).toBe(reason);
     expect(raw).not.toContain(TEST_KEY.jwk.d);
@@ -158,7 +157,7 @@ describe("security: a verifying-key configuration that lists the same kid twice"
     const echo = echoWith({ CADENCE_VERIFYING_KEYS: keys });
     for (const key of [TEST_KEY, OTHER_TEST_KEY]) {
       const { line } = await oneLine(async () => {
-        expect(result(await echo.call(await sign(claimsNow(), key, TEST_KEY.kid), "echo.hello", "{}"))).toEqual(REFUSED);
+        expect(result(await echo.call(await sign(claimsNow(), received("echo.hello", "{}"), key, TEST_KEY.kid), "echo.hello", "{}"))).toEqual(REFUSED);
       });
       expect(line["reason"]).toBe("config:duplicate-kid");
     }
@@ -170,7 +169,7 @@ describe("security: Echo's key set comes only from its configuration", () => {
     // Configured with OTHER_TEST_KEY only: TEST_KEY's claims are refused.
     const echo = echoWith({ CADENCE_VERIFYING_KEYS: keySet({ kid: OTHER_TEST_KEY.kid, x: OTHER_TEST_KEY.jwk.x }) });
     const { line } = await oneLine(async () => {
-      expect(result(await echo.call(await sign(claimsNow()), "echo.hello", "{}"))).toEqual(REFUSED);
+      expect(await callAs(echo, claimsNow(), "echo.hello", "{}")).toEqual(REFUSED);
     });
     expect(line).toMatchObject({ reason: "UnknownKey", kid: TEST_KEY.kid });
     expect(base.CADENCE_VERIFYING_KEYS).toBe(GOOD_KEYS);
@@ -183,7 +182,7 @@ describe("security: Echo running in production, or anywhere but exactly local or
     async (environment) => {
       const echo = echoWith({ POLYPHONY_ENVIRONMENT: environment });
       const { line } = await oneLine(async () => {
-        expect(result(await echo.call(await sign(claimsNow()), "echo.hello", "{}"))).toEqual(REFUSED);
+        expect(await callAs(echo, claimsNow(), "echo.hello", "{}")).toEqual(REFUSED);
       });
       expect(line).toMatchObject({ outcome: "refused", reason: "environment", subject: null });
     },
@@ -191,7 +190,7 @@ describe("security: Echo running in production, or anywhere but exactly local or
 
   it("serves local and staging", async () => {
     for (const environment of ["local", "staging"]) {
-      expect(result(await echoWith({ POLYPHONY_ENVIRONMENT: environment }).call(await sign(claimsNow()), "echo.hello", "{}"))).toEqual(text("Hello, World!"));
+      expect(await callAs(echoWith({ POLYPHONY_ENVIRONMENT: environment }), claimsNow(), "echo.hello", "{}")).toEqual(text("Hello, World!"));
     }
   });
 });

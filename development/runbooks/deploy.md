@@ -247,18 +247,26 @@ To undo one bad write instead, see `development/runbooks/repertoire-restore.md`.
 
 ## Claims for one call (CTR-0011)
 
-CTR-0011 PR 3 has Cadence sign claims that name their call. Cadence chooses the form for each Motif from the Contract version in its manifest, so PRs 1 to 3 may reach production in any grouping, and a run that stops halfway leaves calls working. A deploy's own live checks never sign in, so they can't show that Cadence and the Motifs agree on what is signed.
+CTR-0011 PR 3 has Cadence sign claims that name their call. Cadence then chooses the form for each Motif from the Contract version in its manifest, so PRs 1 to 3 may reach production in any grouping, and a run that stops halfway leaves calls working. PR 4 retires the old form: a Motif refuses claims that name no call, and Cadence doesn't bind a Motif from before Contract 0.2.2. So PR 4 merges only once production runs PR 3: Motifs deploy before Cadence, and a Motif with PR 4 refuses a Cadence without PR 3. A deploy's own live checks never sign in, so they can't show that Cadence and the Motifs agree on what is signed.
 
-**Before you approve the first production run that contains PR 3** (FU-899). Once `staging-live` has passed, and at least five minutes later so Cadence has read the new manifests, the agent starts `live-nightly` by hand: Actions, `live-nightly`, "Run workflow" on `main`. Approve only when that run is green on the commit you are approving, with these lines in its log:
+**Before you approve the first production run that contains PR 3** (#591, FU-899). Once `staging-live` has passed, and at least five minutes later so Cadence has read the new manifests, the agent starts `live-nightly` by hand: Actions, `live-nightly`, "Run workflow" on `main`. Approve only when that run is green on the commit you are approving, with these lines in its log:
 
 - `ok cadence.echo-end-to-end`
 - `ok tonic.profile-version`, ending in "staging Profile version" and a number. This check also passes on "The tool failed.", which is what a refused call looks like, so `ok` alone isn't enough.
 - `ok fugue.latest` and `ok fugue.responses`
 - `ok repertoire.read-public` and `ok repertoire.search-lessons`
 
+A green run proves the two sides agree only if Cadence was naming calls by then, which the run itself doesn't show. So the agent also finds, in Cadence's staging logs from before the run, a `motif_transition` line with `manifest_changed` for each of Echo, Tonic, Fugue and Repertoire, from when PR 2 (#580) reached staging. Closing FU-899 moves `main`, so the run is repeated on the commit then waiting for approval.
+
 The agent puts the run's link and those lines in a comment on PR 3. They go in the PR notes only after the production run, since a merge would move `main` under it. Antiphon is deployed nowhere yet, so only its own tests cover it.
 
-**Going back** is one step at a time, the last step first, each deployed before the next: PR 3, then PR 2. Reverting PR 2 while PR 3 is live leaves the Motifs refusing Cadence's calls until a probe has seen their older manifests.
+**Before you approve the first production run that contains PR 4** (FU-990). The same `live-nightly` run, at least five minutes after `staging-live`, green on the commit you are approving, with the same lines. The agent puts its link and those lines in a comment on PR 4.
+
+That run says nothing about production's registry. A Motif whose stored manifest there is from before 0.2.2 would be signed for in the old form, and would refuse every call from its deploy until a probe has seen its new manifest. That is checked: Cadence's production logs have a `motif_transition` line with `manifest_changed` for each of Tonic, Fugue and Repertoire at 2026-12-24 23:43:03 UTC, in the run that brought PR 3 to production (07d09d5c). Echo is never on production. If production is rolled back past that commit before PR 4's run, look for the lines again.
+
+A run that stops halfway leaves calls working: the Motifs deploy first, and they take the form PR 3's Cadence already signs.
+
+**Going back** is one step at a time, the last step first, each deployed before the next: PR 4, then PR 3, then PR 2. Reverting PR 4 alone is always safe. Reverting PR 3 while PR 4 is live leaves the Motifs refusing every call for the rest of that run or longer. Reverting PR 2 while PR 3 is live leaves the Motifs refusing Cadence's calls until a probe has seen their older manifests.
 
 ## Fugue's release (FUG-0011)
 

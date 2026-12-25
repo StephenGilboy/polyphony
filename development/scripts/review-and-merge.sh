@@ -558,7 +558,12 @@ if [[ -f "$facts/frozen-story.md" ]]; then
     scope_out="$("${PY[@]}" "$SCRIPTS/changed-scope.py" "${scope_args[@]}" <"$facts/changed")" && rc=0 || rc=$?
     ((rc <= 1)) || refuse "the scope check failed to run"
     ((rc == 0)) || [[ -n "$scope_out" ]] || refuse "the scope check failed without naming a problem"
-    [[ -z "$scope_out" ]] || printf '%s\n' "$scope_out" >>"$work/problems"
+    if [[ -n "$scope_out" ]]; then
+        printf '%s\n' "$scope_out" >>"$work/problems"
+        # Other scope problems (a name that can't be read) don't turn on it.
+        [[ "$scope_out" != *"story's paths"* ]] ||
+            problem "for the files above, the story's paths count as of $(cat "$facts/frozen-at")"
+    fi
 fi
 
 msg_out="$("${PY[@]}" "$SCRIPTS/build-merge-message.py" --dir "$facts" --out "$work/out" "${co_authors[@]}")" && rc=0 || rc=$?

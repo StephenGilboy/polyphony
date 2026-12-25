@@ -6,7 +6,7 @@ import type { TestClaims } from "@polyphony/testkit/claims";
 import { env } from "cloudflare:workers";
 import { antiphonManifest } from "../../src/domain/manifest.ts";
 import { TEST_OWNER } from "./config.ts";
-import { type MotifRpc, binding, claimsNow, logsOf, result, sign } from "../helpers.ts";
+import { type MotifRpc, binding, callAs, claimsNow, logsOf, type result } from "../helpers.ts";
 
 type Db = {
   prepare(sql: string): {
@@ -35,7 +35,7 @@ export const motif: MotifRpc = binding("AntiphonMotif");
 /** Calls `tool` with fresh antiphon:send claims (or `claims`) and `args` (a value, or text as given). */
 export async function call(tool: string, args: unknown = {}, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
   const text = typeof args === "string" ? args : JSON.stringify(args);
-  return result(await motif.call(await sign(antiphonClaims(claims)), tool, text));
+  return await callAs(motif, antiphonClaims(claims), tool, text);
 }
 
 /** The same call, with the log lines it wrote. */

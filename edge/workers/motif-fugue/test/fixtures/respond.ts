@@ -5,7 +5,7 @@ import type { TestClaims } from "@polyphony/testkit/claims";
 import { TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { CONFIG } from "./config.ts";
 import { DB, PROMPT_AND_POLL, type ToolResult, fugueClaims, fugueWith, postText, publish } from "./world.ts";
-import { logsOf, sign } from "../helpers.ts";
+import { callAs, logsOf } from "../helpers.ts";
 
 /** A Queue producer that records each body, or throws when `failing`. */
 export class FakeQueue {
@@ -44,15 +44,14 @@ export function readerFugue(queue: FakeQueue, over: Record<string, unknown> = {}
 
 /** Calls `tool` as a reader (or with `claims`). */
 export async function asReader(m: { call(s: string, t: string, a: string): Promise<string> }, tool: string, args: unknown, claims: Partial<TestClaims> = {}): Promise<ToolResult> {
-  return JSON.parse(await m.call(await sign(readerClaims(claims)), tool, typeof args === "string" ? args : JSON.stringify(args))) as ToolResult;
+  return callAs(m, readerClaims(claims), tool, typeof args === "string" ? args : JSON.stringify(args));
 }
 
 /** Calls as a reader and gives the one log line too. */
 export async function asReaderLogged(m: { call(s: string, t: string, a: string): Promise<string> }, tool: string, args: unknown, claims: Partial<TestClaims> = {}) {
-  const signed = await sign(readerClaims(claims));
   let r: ToolResult | undefined;
   const lines = await logsOf(async () => {
-    r = JSON.parse(await m.call(signed, tool, JSON.stringify(args))) as ToolResult;
+    r = await callAs(m, readerClaims(claims), tool, JSON.stringify(args));
   });
   if (lines.length !== 1) throw new Error(`expected one log line, got ${lines.length}`);
   return { result: r as ToolResult, line: JSON.parse(lines[0] ?? "") as Record<string, unknown>, raw: lines[0] ?? "" };

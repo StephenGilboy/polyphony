@@ -1616,6 +1616,39 @@ Round 2's findings are answered. This is the second CHANGES round.
 LINES
 }
 
+# --------------------------------------- where the paths were read (FU-822)
+
+given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read() {
+    local at
+    new_world frozen_at
+    start_branch
+    step_plan
+    step_approve
+    at="$(head_sha)"
+    step_tests
+    widen_story 'docs/**'
+    put docs/x.md "late"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a story widened after its first code commit"
+    dry
+    then_ "the refusal names the commit before that one"
+    expect_refused "the story's paths count as of ${at:0:7}"
+
+    new_world frozen_at_main
+    plan_on_main "$GOOD_APPROVE"
+    at="$(head_sha)"
+    start_branch
+    widen_story 'docs/**'
+    put docs/x.md "wide"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a chain PR that widens its story"
+    dry
+    then_ "the refusal names main's commit"
+    expect_refused "the story's paths count as of ${at:0:7}, on main"
+}
+
 scenarios=(
     security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
     security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
@@ -1682,6 +1715,7 @@ scenarios=(
     security_given_a_branch_with_a_submodule_when_it_is_judged_then_it_is_refused
     given_a_summary_that_says_the_findings_are_answered_when_it_names_verdict_words_then_it_is_not_a_verdict
     security_given_a_verdict_that_is_not_a_plain_approve_when_it_follows_one_then_it_is_still_read
+    given_a_file_outside_the_frozen_paths_when_it_is_refused_then_the_refusal_says_where_the_paths_were_read
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"

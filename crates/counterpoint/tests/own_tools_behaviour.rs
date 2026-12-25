@@ -371,6 +371,28 @@ mod security {
         ));
     }
 
+    // CTR-0011: Cadence's own manifest is held to the floor a Motif's is.
+    #[test]
+    fn given_a_contract_below_the_named_call_floor_when_read_then_refused() {
+        for (version, accepted) in [
+            ("0.2.0", false),
+            ("0.2.1", false),
+            ("0.2.2", true),
+            ("0.2.10", true),
+        ] {
+            let text = manifest("cadence", version, &[("cadence.motifs", "cadence:read")]);
+            let read = OwnTools::from_json(&text);
+            if accepted {
+                assert!(read.is_ok(), "{version}");
+            } else {
+                assert!(
+                    matches!(read, Err(CounterpointError::IncompatibleContract { .. })),
+                    "{version}"
+                );
+            }
+        }
+    }
+
     // "Given a Motif bound under the name cadence, when Cadence starts,
     // then the binding is refused and Cadence's own Tools are unaffected"
     #[test]

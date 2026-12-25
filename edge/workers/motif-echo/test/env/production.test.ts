@@ -6,7 +6,7 @@
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { echoManifest } from "../../src/domain/manifest.ts";
-import { REFUSED, binding, claimsNow, logsOf, result, sign } from "../helpers.ts";
+import { REFUSED, binding, callAs, claimsNow, logsOf } from "../helpers.ts";
 
 const motif = binding("EchoMotif");
 const manifest = echoManifest(CONTRACT_VERSION);
@@ -15,15 +15,14 @@ const claims = () => claimsNow({ audience: manifest.motif, scopes: [...new Set(m
 
 describe("security: given the Worker running in production", () => {
   it("refuses every call with otherwise valid claims, and the log says why", async () => {
-    const signed = await sign(claims());
     for (const tool of tools) {
-      expect(result(await motif.call(signed, tool, "{}"))).toEqual(REFUSED);
+      expect(await callAs(motif, claims(), tool, "{}")).toEqual(REFUSED);
     }
-    const lines = await logsOf(() => motif.call(signed, tools[0] ?? "", "{}"));
+    const lines = await logsOf(() => callAs(motif, claims(), tools[0] ?? "", "{}"));
     expect(lines.map((l) => JSON.parse(l).reason)).toEqual(["environment"]);
   });
 
   it("answers a Tool nobody lists with the same refusal, not not_found", async () => {
-    expect(result(await motif.call(await sign(claims()), "nobody.lists_this", "{}"))).toEqual(REFUSED);
+    expect(await callAs(motif, claims(), `${manifest.motif}.nobody_lists_this`, "{}")).toEqual(REFUSED);
   });
 });

@@ -31,7 +31,7 @@ import {
   seedNote,
   signIndex,
 } from "./fixtures/world.ts";
-import { REFUSED, logsOf, sign } from "./helpers.ts";
+import { REFUSED, callAs, logsOf, received, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
@@ -115,18 +115,18 @@ describe("security: given claims that don't verify, when each Tool is called", (
     const reads = { n: 0 };
     const m = fugueWith({ DB: counting(DB, reads), POSTS: counting(POSTS, reads) });
     const t = now();
-    const bad = [
-      await sign(fugueClaims({ audience: "echo", scopes: ["echo:read"] })),
-      "",
-      await sign(fugueClaims({ issued_at: t - 60, expires_at: t - 30 })),
-      (await sign(fugueClaims())).replace(/.$/, (c) => (c === "A" ? "Q" : "A")),
-      await sign(fugueClaims(), TEST_KEY, "unknown-kid"),
-      await sign(fugueClaims(), OTHER_TEST_KEY, TEST_KEY.kid),
-    ];
-    for (const signed of bad) {
-      for (const tool of TOOLS) {
-        expect(JSON.parse(await m.call(signed, tool, JSON.stringify(ARGS[tool])))).toEqual(REFUSED);
-      }
+    for (const tool of TOOLS) {
+      const args = JSON.stringify(ARGS[tool]);
+      const sent = received(tool, args);
+      const bad = [
+        await sign(fugueClaims({ audience: "echo", scopes: ["echo:read"] }), { ...sent, tool: "echo.hello" }),
+        "",
+        await sign(fugueClaims({ issued_at: t - 60, expires_at: t - 30 }), sent),
+        (await sign(fugueClaims(), sent)).replace(/.$/, (c) => (c === "A" ? "Q" : "A")),
+        await sign(fugueClaims(), sent, TEST_KEY, "unknown-kid"),
+        await sign(fugueClaims(), sent, OTHER_TEST_KEY, TEST_KEY.kid),
+      ];
+      for (const signed of bad) expect(JSON.parse(await m.call(signed, tool, args))).toEqual(REFUSED);
     }
     expect(reads.n).toBe(0);
   });
@@ -136,9 +136,12 @@ describe("security: given claims that don't verify, when each Tool is called", (
   });
 
   it("given only fugue:read, then every other Tool name is not_found, the same as for a name nobody lists", async () => {
-    for (const tool of ["fugue.response", "fugue.publish_note", "echo.say", "fugue.Latest", "fugue.nope"]) {
-      expect(JSON.parse(await motif.call(await sign(fugueClaims()), tool, "{}"))).toEqual(NOT_FOUND);
+    for (const tool of ["fugue.response", "fugue.publish_note", "fugue.nope"]) {
+      expect(await callAs(motif, fugueClaims(), tool, "{}")).toEqual(NOT_FOUND);
     }
+    // Counterpoint signs no claims for Fugue that name these (another Motif's; not a Tool name), so they are sent with claims for fugue.latest.
+    const other = await sign(fugueClaims(), received("fugue.latest", "{}"));
+    for (const tool of ["echo.say", "fugue.Latest"]) expect(JSON.parse(await motif.call(other, tool, "{}"))).toEqual(NOT_FOUND);
   });
 });
 
@@ -146,7 +149,6 @@ describe("security: given arguments the schemas refuse", () => {
   it("then invalid_arguments, and nothing is read", async () => {
     const reads = { n: 0 };
     const m = fugueWith({ DB: counting(DB, reads), POSTS: counting(POSTS, reads) });
-    const signed = await sign(fugueClaims());
     const cases: [string, string][] = [
       ["fugue.search", JSON.stringify({ words: "a".repeat(100_000) })],
       ["fugue.read", JSON.stringify({ slug: "a".repeat(100_000) })],
@@ -159,7 +161,7 @@ describe("security: given arguments the schemas refuse", () => {
       ["fugue.latest", JSON.stringify({ cursor: 1 })],
       ["fugue.read", "[]"],
     ];
-    for (const [tool, args] of cases) expect(JSON.parse(await m.call(signed, tool, args))).toEqual(INVALID);
+    for (const [tool, args] of cases) expect(await callAs(m, fugueClaims(), tool, args)).toEqual(INVALID);
     expect(reads.n).toBe(0);
   });
 });
@@ -192,7 +194,7 @@ describe("security: given a stored index that doesn't verify, when fugue.read is
 
   it("given a Cadence claims token signed by a key that is also an index key, stored as the index, then nothing is served", async () => {
     await publish(1, [{ text: FIRST, slug: "first-post", revision: 1 }]);
-    await putIndex(await sign(fugueClaims(), INDEX_KEY));
+    await putIndex(await sign(fugueClaims(), received("fugue.latest", "{}"), INDEX_KEY));
     await expectNothingServed();
   });
 });

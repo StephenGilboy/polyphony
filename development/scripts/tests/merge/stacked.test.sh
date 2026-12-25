@@ -228,6 +228,33 @@ scenario_a_caught_up_stacked_pr_merges_with_the_check_in_its_message() {
         { show "$(cat "$GH_LOG".* 2>/dev/null)"; fail "the merge message lacks the stacked line"; }
 }
 
+# The base PR (PR 5) adds docs/** to the story after its first code commit,
+# and its review names the file. PR 7 grew from it, so its history holds the
+# story both without and with that path (FU-822, #404).
+scenario_a_path_an_earlier_chain_pr_landed_is_in_scope_for_the_next() {
+    chain landed_path
+    g checkout -q pr5
+    replace_in "$STORY_REL" "  - tools/*.txt" "  - tools/*.txt
+  - docs/**"
+    put docs/b.md "b"
+    commit_all "feat(TST-0001): b's page (PR 1)"
+    BH="$(head_sha)"
+    g checkout -q pr7
+    g reset -q --hard "$BH"
+    plan_change 2
+    put docs/c.md "c"
+    commit_all "feat(TST-0001): c's page (PR 2)"
+    squash_base
+    g checkout -q pr7
+    g merge -q -s ours --no-edit -m "merge #5's squash" "$S"
+    notes_with "### Round 1 (PR 1): APPROVE (mid tier, $REVIEW_DAY, base ${MAIN0:0:7})" \
+        "### Round 1 (PR 2): APPROVE (mid tier, $REVIEW_DAY, base ${S:0:7})"
+    commit_all "docs(TST-0001): PR 2 review, after catching up"
+    publish7
+    run_merge --dry-run 7
+    expect_rc 0
+}
+
 scenario_a_later_base_push_is_kept_and_nothing_reverted() {
     chain later
     local reviewed="$BH"
@@ -305,6 +332,7 @@ scenarios=(
     scenario_security_a_file_the_base_dropped_after_review_does_not_come_back
     scenario_a_caught_up_stacked_pr_merges_with_the_check_in_its_message
     scenario_a_later_base_push_is_kept_and_nothing_reverted
+    scenario_a_path_an_earlier_chain_pr_landed_is_in_scope_for_the_next
     scenario_a_later_base_push_that_conflicts_refuses
     scenario_a_stacked_pr_not_caught_up_past_the_squash_is_refused
 )
