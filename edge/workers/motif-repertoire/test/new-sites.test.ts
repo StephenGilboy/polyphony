@@ -76,6 +76,13 @@ describe("the sites in use, as read from the store", () => {
     expect(await store.usedSites([])).toEqual([]);
   });
 
+  it("security: given a Lesson whose state alone says withdrawn, then its links count for nothing", async () => {
+    const l = await lesson({ n: 1, audience: "public", links: [REEF] });
+    await DB.prepare("UPDATE lessons SET state = 'withdrawn' WHERE id = ?1").bind(l.id).run();
+    expect(await store.usedSites("all")).toEqual([]);
+    expect(await store.usedSites(["public"])).toEqual([]);
+  });
+
   it("given Lessons with no links, or described Evidence, then none", async () => {
     const l = await lesson({ n: 1, audience: "public" });
     await DB.prepare("UPDATE lessons SET record = json_set(record, '$.text.evidence', json('[{\"described\":\"https://reef.harborlog.net\"}]')) WHERE id = ?1").bind(l.id).run();

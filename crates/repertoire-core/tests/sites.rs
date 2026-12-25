@@ -146,6 +146,16 @@ fn security_a_look_alike_of_a_known_site_is_close_to_it() {
         // Digits read as letters, also inside a longer word.
         ("g1thub.com", "github.com"),
         ("myg1thub.com", "github.com"),
+        // One wrong letter, also where a Theme's word would lose its ending.
+        ("goagle.com", "google.com"),
+        ("apacke.org", "apache.org"),
+        ("modejs.org", "nodejs.org"),
+        ("orakle.com", "docs.oracle.com"),
+        // A dropped letter leaves five.
+        ("githb.com", "github.com"),
+        // A slip in a short word of a longer name.
+        ("rust-lamg.org", "doc.rust-lang.org"),
+        ("rustlamg.org", "rust-lang.org"),
         // A main label of two words, whole or written as one.
         ("rust-lang-docs.org", "doc.rust-lang.org"),
         ("therustlang.org", "doc.rust-lang.org"),
@@ -175,6 +185,7 @@ fn the_known_misses_stay_the_ones_the_plan_lists() {
     for (new, known) in [
         // A slip in a name under six letters.
         ("rnust.org", "rust.org"),
+        ("rediz.io", "redis.io"),
         // A slip inside a longer word.
         ("mygithib.com", "github.com"),
         // A main name under five letters written into a longer word.
@@ -314,6 +325,32 @@ proptest! {
         for o in &others {
             close(&a, o.as_str());
         }
+    }
+
+    /// One letter added, dropped, changed or swapped with its neighbour, in
+    /// a name of six letters or more, with or without a hyphen.
+    #[test]
+    fn security_one_slip_in_a_known_sites_name_is_close(
+        main in "[a-z]{6,10}|[a-z]{2,5}-[a-z]{4,6}",
+        sub in "([a-z]{1,8}\\.)?",
+        at in any::<prop::sample::Index>(),
+        letter in prop::char::ranges(vec!['a'..='z', '0'..='9'].into()),
+        kind in 0..4,
+    ) {
+        let mut slipped: Vec<char> = main.chars().collect();
+        let i = at.index(slipped.len());
+        match kind {
+            0 => slipped.insert(i, letter),
+            1 => drop(slipped.remove(i)),
+            2 => slipped[i] = letter,
+            _ => slipped.swap(i, (i + 1) % main.len()),
+        }
+        // The last letter's neighbour is the one before it, not the first.
+        prop_assume!(kind != 3 || i + 1 < main.len());
+        let new = format!("{}.com", slipped.iter().collect::<String>());
+        prop_assume!(Site::check(&new).is_ok());
+        let known = format!("{sub}{main}.org");
+        prop_assert!(close(&new, &known), "{} beside {}", new, known);
     }
 
     /// A known site with words added at either end is always close to it.
