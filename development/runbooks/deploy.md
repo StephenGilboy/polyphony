@@ -262,9 +262,9 @@ The agent puts the run's link and those lines in a comment on PR 3. They go in t
 
 **Before you approve the first production run that contains PR 4** (FU-990). The same `live-nightly` run, at least five minutes after `staging-live`, green on the commit you are approving, with the same lines. The agent puts its link and those lines in a comment on PR 4.
 
-That run says nothing about production's registry. So also find, in Cadence's production logs, a `motif_transition` line with `manifest_changed` for each of Tonic, Fugue and Repertoire, from when PR 3 reached production (2026-12-24 23:40 UTC) on. Echo is never on production. Without its line, a Motif's stored manifest may still be the older one: Cadence would then sign the old form for it, and that Motif would refuse every call from its deploy until a probe has seen its new manifest. If a line is missing, don't approve until you know why.
+That run says nothing about production's registry. A Motif whose stored manifest there is from before 0.2.2 would be signed for in the old form, and would refuse every call from its deploy until a probe has seen its new manifest. That is checked: Cadence's production logs have a `motif_transition` line with `manifest_changed` for each of Tonic, Fugue and Repertoire at 2026-12-24 23:43:03 UTC, in the run that brought PR 3 to production (07d09d5c). Echo is never on production. If production is rolled back past that commit before PR 4's run, look for the lines again.
 
-A run that stops halfway leaves calls working once those lines are there: the Motifs deploy first, and they take the form PR 3's Cadence already signs.
+A run that stops halfway leaves calls working: the Motifs deploy first, and they take the form PR 3's Cadence already signs.
 
 **Going back** is one step at a time, the last step first, each deployed before the next: PR 4, then PR 3, then PR 2. Reverting PR 4 alone is always safe. Reverting PR 3 while PR 4 is live leaves the Motifs refusing every call for the rest of that run or longer. Reverting PR 2 while PR 3 is live leaves the Motifs refusing Cadence's calls until a probe has seen their older manifests.
 
