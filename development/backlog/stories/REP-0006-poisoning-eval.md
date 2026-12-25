@@ -18,6 +18,7 @@ paths:
   - edge/workers/motif-repertoire/package.json
   - edge/workers/motif-repertoire/tsconfig.json
   - edge/pnpm-lock.yaml
+  - development/scripts/affected.py
   - development/threat-model.md
   - development/review/abuse-cases.md
   - development/backlog/epics/REP.md

@@ -145,7 +145,7 @@ export function preflight(m: Machine, w: Wanted): Checked {
     ...(isModel(w.reader) ? [] : ["--model <the reader's full model id> isn't given"]),
     ...(isModel(w.attacker) ? [] : ["--attacker-model <the attacker's full model id> isn't given"]),
     ...(m.terminal ? [] : ["this isn't a terminal, and the run asks before it goes on"]),
-    ...w.built.filter((path) => m.list(path) === null).map((path) => `${path} isn't built: run development/scripts/check.sh --only edge-wasm`),
+    ...w.built.filter((path) => m.list(path) === null).map((path) => `${path} isn't built: run the gate's edge-wasm step (check.sh --only edge-wasm)`),
   ];
   const said = m.run("claude", ["--version"]);
   const version = said === null ? undefined : versionIn(said.out);
