@@ -159,28 +159,35 @@ describe("only live Motifs' Scopes (D-379, FU-746)", () => {
     return r.value.scopesSupported;
   };
 
-  it("Given production with Tonic alone live, when the metadata is built, then it offers tonic:read and offline_access only", () => {
-    expect(optionsFor(TONIC_ONLY)).toEqual(["tonic:read", "offline_access"]);
-    expect(livePublicScopes(TONIC_ONLY)).toEqual({ ok: true, value: ["tonic:read"] });
+  it("Given production with Tonic alone live, when the metadata is built, then it offers tonic:read, Cadence's own cadence:read (D-433) and offline_access only", () => {
+    expect(optionsFor(TONIC_ONLY)).toEqual(["cadence:read", "tonic:read", "offline_access"]);
+    expect(livePublicScopes(TONIC_ONLY)).toEqual({ ok: true, value: ["cadence:read", "tonic:read"] });
   });
 
-  it("Given staging with Echo and Tonic live, when the metadata is built, then it offers their Public Scopes", () => {
-    expect(optionsFor(ECHO_TONIC)).toEqual(["echo:read", "tonic:read", "offline_access"]);
+  it("Given staging with Echo and Tonic live, when the metadata is built, then it offers their Public Scopes and Cadence's own", () => {
+    expect(optionsFor(ECHO_TONIC)).toEqual(["cadence:read", "echo:read", "tonic:read", "offline_access"]);
   });
 
-  it("Given a Visitor asking for no Scope on production, when authorized, then the Grant holds tonic:read only, never antiphon:send or fugue:respond", () => {
-    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
+  it("Given a Visitor asking for no Scope on production, when authorized, then the Grant holds cadence:read and tonic:read only, never antiphon:send or fugue:respond", () => {
+    expect(decideAuthorization(visitor, undefined, owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["cadence:read", "tonic:read"] });
   });
 
   it("Given a Visitor naming a Scope of a Motif that isn't live, when authorized, then it is left out, and a request naming only such Scopes is refused invalid_scope", () => {
     expect(decideAuthorization(visitor, "tonic:read antiphon:send", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["tonic:read"] });
     expect(decideAuthorization(visitor, "fugue:read fugue:respond", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
-    expect(decideAuthorization(visitor, undefined, owner, [], "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+    // With no Motif live, only Cadence's own Scope is left to grant (D-433).
+    expect(decideAuthorization(visitor, undefined, owner, [], "asked")).toEqual({ kind: "Complete", scopes: ["cadence:read"] });
   });
 
   it("Given the Owner asking for Private Scopes, when authorized, then only the live Motif's are held for the TOTP step", () => {
     expect(decideAuthorization(ownerSubject, "tonic:write fugue:write antiphon:write", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Held", scopes: ["tonic:write"] });
     expect(decideAuthorization(ownerSubject, "fugue:write", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+
+  it("security: Given a Visitor naming cadence:read_private, when authorized, then it is left out, and the Owner naming it is held for the TOTP step (CAD-0008)", () => {
+    expect(decideAuthorization(visitor, "cadence:read cadence:read_private", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Complete", scopes: ["cadence:read"] });
+    expect(decideAuthorization(visitor, "cadence:read_private", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(ownerSubject, "cadence:read cadence:read_private", owner, TONIC_ONLY, "asked")).toEqual({ kind: "Held", scopes: ["cadence:read", "cadence:read_private"] });
   });
 
   it("Given a Grant made when every Public Scope was granted, when its token is checked, then it is refused, and one holding only live Scopes is answered", () => {

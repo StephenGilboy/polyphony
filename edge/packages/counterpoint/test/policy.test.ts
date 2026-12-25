@@ -31,7 +31,7 @@ import { NO_TEXTS, callClaims, errorOf, manifestJson, received, signer, testKeys
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
 const VISITOR = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
-const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"];
+const PUBLIC = ["antiphon:send", "arpeggio:read", "cadence:read", "echo:read", "fugue:read", "fugue:respond", "repertoire:join", "repertoire:read", "tonic:read"];
 const FUGUE_TOOLS: [string, string][] = [
   ["fugue.ask", "fugue:read"],
   ["fugue.edit", "fugue:write"],
@@ -74,10 +74,10 @@ describe("security: scope escalation", () => {
 });
 
 describe("live Motifs' Scopes (D-379, FU-746)", () => {
-  it("narrows the Public scope set to the live Motifs: Tonic alone on production, Echo and Tonic on staging", () => {
-    expect(value(liveScopes(PUBLIC.join(" "), ["tonic"]))).toEqual(["tonic:read"]);
-    expect(value(liveScopes(PUBLIC.join(" "), ["echo", "tonic"]))).toEqual(["echo:read", "tonic:read"]);
-    expect(value(liveScopes(PUBLIC.join(" "), []))).toEqual([]);
+  it("narrows the Public scope set to the live Motifs: Tonic alone, or Echo and Tonic, each beside Cadence's own", () => {
+    expect(value(liveScopes(PUBLIC.join(" "), ["tonic"]))).toEqual(["cadence:read", "tonic:read"]);
+    expect(value(liveScopes(PUBLIC.join(" "), ["echo", "tonic"]))).toEqual(["cadence:read", "echo:read", "tonic:read"]);
+    expect(value(liveScopes(PUBLIC.join(" "), []))).toEqual(["cadence:read"]);
     expect(value(liveScopes("", ["tonic"]))).toEqual([]);
     // Cadence's own Scopes are live wherever Cadence runs (D-433).
     expect(value(liveScopes("cadence:read echo:read", []))).toEqual(["cadence:read"]);
@@ -201,13 +201,13 @@ describe("security: oversized and malformed input", () => {
 describe("the access policy", () => {
   it("gives the Public scope set and the chat model's set, both from WASM", () => {
     expect(value(publicScopes())).toEqual(PUBLIC);
-    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read", "repertoire:read", "tonic:read"]);
+    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "cadence:read", "echo:read", "fugue:read", "repertoire:read", "tonic:read"]);
     expectTypeOf(publicScopes()).toEqualTypeOf<import("@polyphony/counterpoint").Result<ScopeSet>>();
   });
 
   it("grants the Owner every Private scope and a Visitor the Public ones", () => {
     expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
-    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(18);
+    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(20);
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
   });
 

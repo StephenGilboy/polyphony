@@ -20,6 +20,10 @@ export const GRANTS = {
   other: { scopes: "tonic:read" },
   fugue: { scopes: "fugue:read fugue:respond" },
   repertoire: { scopes: "repertoire:read" },
+  visitor: { scopes: "cadence:read echo:read" },
+  status: { scopes: "cadence:read" },
+  owner: { scopes: "cadence:read cadence:read_private echo:read" },
+  private: { scopes: "cadence:read_private" },
   all: { scopes: "echo:read flaky:read hanging:read inspect:read throwing:read vault:read" },
 } as const;
 

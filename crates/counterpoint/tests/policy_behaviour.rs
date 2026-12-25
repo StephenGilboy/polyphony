@@ -28,6 +28,7 @@ mod helpers {
     pub(crate) const PUBLIC: &[&str] = &[
         "antiphon:send",
         "arpeggio:read",
+        "cadence:read",
         "echo:read",
         "fugue:read",
         "fugue:respond",
@@ -40,6 +41,7 @@ mod helpers {
         "antiphon:write",
         "arpeggio:read_private",
         "arpeggio:write",
+        "cadence:read_private",
         "fugue:read_private",
         "fugue:write",
         "repertoire:curate",
@@ -220,6 +222,7 @@ mod acceptance {
             ScopeSet::chat_model(),
             scopes(&[
                 "arpeggio:read",
+                "cadence:read",
                 "echo:read",
                 "fugue:read",
                 "repertoire:read",
@@ -272,6 +275,8 @@ mod acceptance {
         assert_eq!(grant_scopes(&asked, &subject(OWNER), Some(&owner())), asked);
     }
 
+    // CAD-0008: "cadence:read is in the Public scope set and
+    // cadence:read_private is a Private scope" (D-433).
     // "Given the policy, then arpeggio:read, antiphon:send, echo:read,
     // fugue:read, fugue:respond and tonic:read are Public; antiphon:send and fugue:respond
     // are writes; echo:read is a read; arpeggio:read_private, arpeggio:write,
@@ -282,6 +287,7 @@ mod acceptance {
         let want = [
             ("antiphon:send", Reach::Public, Effect::Write),
             ("arpeggio:read", Reach::Public, Effect::Read),
+            ("cadence:read", Reach::Public, Effect::Read),
             ("echo:read", Reach::Public, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
@@ -292,6 +298,7 @@ mod acceptance {
             ("antiphon:write", Reach::Private, Effect::Write),
             ("arpeggio:read_private", Reach::Private, Effect::Read),
             ("arpeggio:write", Reach::Private, Effect::Write),
+            ("cadence:read_private", Reach::Private, Effect::Read),
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:write", Reach::Private, Effect::Write),
             ("repertoire:shelf", Reach::Private, Effect::Write),
@@ -714,40 +721,53 @@ mod live {
     }
 
     // "Given production, where only Tonic is live, when the Public scope set
-    // is narrowed to the live Motifs, then only tonic:read is left"
+    // is narrowed to the live Motifs, then only tonic:read is left", beside
+    // Cadence's own, which is always live (D-433).
     #[test]
-    fn given_only_tonic_live_when_public_scopes_are_narrowed_then_only_tonic_read_is_left() {
+    fn given_only_tonic_live_when_public_scopes_are_narrowed_then_only_tonic_read_and_cadences_own_are_left()
+     {
         assert_eq!(
             live_scopes(&ScopeSet::public(), &motifs(&["tonic"])),
-            scopes(&["tonic:read"])
+            scopes(&["cadence:read", "tonic:read"])
         );
     }
 
     // "Given staging, where Echo and Tonic are live, when the Public scope
-    // set is narrowed, then echo:read and tonic:read are left"
+    // set is narrowed, then echo:read and tonic:read are left", beside
+    // Cadence's own.
     #[test]
     fn given_echo_and_tonic_live_when_public_scopes_are_narrowed_then_both_reads_are_left() {
         assert_eq!(
             live_scopes(&ScopeSet::public(), &motifs(&["echo", "tonic"])),
-            scopes(&["echo:read", "tonic:read"])
+            scopes(&["cadence:read", "echo:read", "tonic:read"])
         );
     }
 
     // "Given the Owner's grantable Scopes, when narrowed to Tonic, then the
-    // Private Scopes of Motifs that aren't live are gone too"
+    // Private Scopes of Motifs that aren't live are gone too". Cadence's own
+    // stay.
     #[test]
     fn given_the_owners_scopes_when_narrowed_then_private_scopes_of_other_motifs_are_gone() {
         let all = grantable_scopes(&subject(OWNER), Some(&owner()));
         assert_eq!(
             live_scopes(&all, &motifs(&["tonic"])),
-            scopes(&["tonic:read", "tonic:write"])
+            scopes(&[
+                "cadence:read",
+                "cadence:read_private",
+                "tonic:read",
+                "tonic:write"
+            ])
         );
     }
 
     // "Given no live Motif, when anything is narrowed, then nothing is left"
+    // of any Motif's: only Cadence's own.
     #[test]
-    fn given_no_live_motif_when_narrowed_then_nothing_is_left() {
-        assert_eq!(live_scopes(&ScopeSet::public(), &[]), ScopeSet::empty());
+    fn given_no_live_motif_when_narrowed_then_only_cadences_own_is_left() {
+        assert_eq!(
+            live_scopes(&ScopeSet::public(), &[]),
+            scopes(&["cadence:read"])
+        );
     }
 
     // "Given a Grant holding a Scope of a Motif that isn't live, when its

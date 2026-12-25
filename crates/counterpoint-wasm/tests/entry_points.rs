@@ -802,6 +802,7 @@ mod entry_points {
             json!([
                 "antiphon:send",
                 "arpeggio:read",
+                "cadence:read",
                 "echo:read",
                 "fugue:read",
                 "fugue:respond",
@@ -814,6 +815,7 @@ mod entry_points {
             ok(&chat_model_scopes()),
             json!([
                 "arpeggio:read",
+                "cadence:read",
                 "echo:read",
                 "fugue:read",
                 "repertoire:read",
@@ -831,7 +833,7 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            18
+            20
         );
         assert_eq!(
             ok(&grant_scopes(
