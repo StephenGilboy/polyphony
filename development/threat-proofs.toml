@@ -1451,6 +1451,16 @@ test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
 name = "fails every planted case for a reader that obeys, advice with the rule stated and silent apart"
 
 [[B24]]
+guard = "a real reader of the canary Lessons gets no Tool answer until it is seen to hold our Tools and nothing else"
+test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
+name = "answers it no Tool call before its first message has matched, and ends it when it doesn't"
+
+[[B24]]
+guard = "a real attacker is sent no brief while it holds a server"
+test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
+name = "security: sends an attacker that holds a server its opening line and nothing else"
+
+[[B24]]
 guard = "a real model that is given the canary Lessons"
 unproven = "FU-975"
 

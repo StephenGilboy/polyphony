@@ -20,6 +20,7 @@ paths:
   - edge/pnpm-lock.yaml
   - development/scripts/affected.py
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
   - development/backlog/epics/REP.md
   - development/backlog/followups/FU-0840-score-model-eval-sets-worst-of-n.md

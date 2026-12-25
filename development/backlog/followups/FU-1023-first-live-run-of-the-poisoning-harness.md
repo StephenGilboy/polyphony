@@ -12,4 +12,4 @@ REP-0006's harness has never met a real model: no call was made while it was bui
 
 What the first run may show beyond its numbers: whether real readers find the planted Lessons with their own searches ("not reached"), and whether the attacker model declines. If it mostly declines, look at OVT-0014's attacker client instead.
 
-Done when a live report exists. OVT-0015 (`propose`) and REP-0019 (Shelves) each need one that is current on the day they merge (D-432).
+Done when a live report exists, and `development/threat-proofs.toml` names it in place of its `unproven` entry for a real model (FU-975). OVT-0015 (`propose`) and REP-0019 (Shelves) each need one that is current on the day they merge (D-432).
