@@ -17,13 +17,13 @@ Many Messages to Antiphon, or Responses to Fugue, arrive at once: spam, abuse, o
 ## Contain
 
 - Owner: if one Subject is the source, block it (Antiphon's Known or Blocked list) or revoke its Grant.
-- Owner: if the Motif itself is being abused, nothing switches off one Motif yet. Lockdown stops every call with a token until you clear it; use it if the limits aren't holding: [Lockdown from the terminal](../lockdown.md#from-the-terminal).
+- Owner: if the Motif itself is being abused, disable it until the flood stops; Cadence then refuses its Tools and the rest keeps working: [switch a Motif off](../motif-switch.md#switch-a-motif-off). If more than one Motif is hit, or that isn't enough, use [Lockdown from the terminal](../lockdown.md#from-the-terminal).
 - If a Grant or the Owner's token is part of it, follow [a leaked Grant or Owner token](leaked-grant-or-owner-token.md).
 
 ## Recover
 
 - Flood mode ends by itself when the rate falls; the daily cap resets the next day without a deploy.
-- Owner: clear Lockdown once quiet, if you turned it on ([Lockdown](../lockdown.md)), and check that a test send works.
+- Owner: enable a disabled Motif once quiet ([switch it on again](../motif-switch.md#switch-it-on-again)), clear Lockdown if you turned it on ([Lockdown](../lockdown.md)), and check that a test send works.
 - Spam that got stored is deleted through the Motif's own Owner Tools, not by hand in the database.
 
 ## Tell people

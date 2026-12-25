@@ -319,7 +319,7 @@ describe("security: the registry Durable Object", () => {
     }
   });
 
-  it("leaves the previous snapshot whole when a write fails partway", async () => {
+  it("leaves the previous snapshot whole when a write fails partway, and logs no change that wasn't stored", async () => {
     const outcome = await runInDurableObject(fresh(), async (_i: MotifRegistry, state) => {
       const env = { ...policyEnv, MOTIF_ECHO: {}, MOTIF_FUGUE: {} };
       const good = new MotifRegistry(state, env);
@@ -340,18 +340,19 @@ describe("security: the registry Durable Object", () => {
         }
       };
       kv.put = failing;
-      let threw: boolean[];
+      let failed: { result: boolean[]; lines: string[] };
       try {
-        threw = [
+        failed = await logsOf(async () => [
           throws(() => good.recordProbeRun({ MOTIF_ECHO: "TimedOut", MOTIF_FUGUE: answered(manifest("fugue")) })),
           throws(() => good.ownerAction("echo", "Enable", "Tool")),
-        ];
+        ]);
       } finally {
         kv.put = original;
       }
-      return { threw, before, after: good.snapshot().registry };
+      return { threw: failed.result, lines: failed.lines, before, after: good.snapshot().registry };
     });
     expect(outcome.threw).toEqual([true, true]);
+    expect(outcome.lines.join("\n")).not.toContain("motif_transition");
     expect(outcome.after).toEqual(outcome.before);
   });
 
