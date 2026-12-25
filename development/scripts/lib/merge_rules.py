@@ -382,8 +382,8 @@ def approval_index(verdicts: list[Verdict | None]) -> int | None:
 ROUND_LABEL = re.compile(r"^\s*#*\s*Round\s+(\d+)\s*(\([^)]*\))?")
 
 
-# "PR2" in a label, but not in "of PR2": a total names no PR (PR_NUMBER).
-TIGHT_PR = re.compile(r"(?<!\bof )\b(PRs?)(?=\d)")
+# "PR2" anywhere in a label, so it reads as with the space (FU-1018).
+TIGHT_PR = re.compile(r"\b(PRs?)(?=\d)")
 
 
 def verdict_key(v: Verdict) -> tuple[int, str | None]:

@@ -476,7 +476,8 @@ security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same
     g push -q origin main 2>/dev/null
     g checkout -q -
     g merge -q --no-edit main
-    for line in "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" "### Round 1 (PR3): APPROVE (mid tier, 2026-12-08)"; do
+    for line in "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" "### Round 1 (PR3): APPROVE (mid tier, 2026-12-08)" \
+        "### Round 1 (PR 3 of 3): APPROVE (mid tier, 2026-12-08)" "### Round 1 (PR3 of 3): APPROVE (mid tier, 2026-12-08)"; do
         late_verdict "$line" ""
         given "two landed PRs labelled (PR1) and (PR2), and the third reviewed as: $line"
         dry
@@ -485,7 +486,9 @@ security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same
         g reset -q --hard HEAD~1
     done
     for line in "### Round 1 (PR 2): APPROVE" "### Round 2 (PR 2): APPROVE" "### Round 2 (PR2): APPROVE" "### Round 2 (PR1 + PR3): APPROVE" \
-        "### Round 1 (PR4): APPROVE" "### Round 1 (PRO3): APPROVE"; do
+        "### Round 1 (PR4): APPROVE" "### Round 1 (PRO3): APPROVE" \
+        "### Round 1 (PR 3 of PR 2): APPROVE" "### Round 1 (PR3 of PR2): APPROVE" "### Round 1 (PR 3 of PR2): APPROVE" "### Round 1 (PR3 of PR 4): APPROVE" \
+        "### Round 1 (PR3 of PR4): APPROVE"; do
         late_verdict "$line (mid tier, 2026-12-08)" ""
         given "the third PR reviewed as: $line"
         dry
