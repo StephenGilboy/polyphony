@@ -71,8 +71,8 @@ const bits = (n: number) => ((BigInt(n + 1) * 0x9e3779b97f4a7c15n) & 0xfffffffff
 
 /** The rules of the two nets (repertoire-core's `error.rs`). Any other rule is about a text's form or length. */
 const NET_RULES = new Set([
-  ...["refused_character", "link_outside_evidence", "encoded_run", "role_marker", "chat_template", "instruction_phrase", "persona_switch", "tool_call_shape", "tool_name"],
-  ...["email_address", "phone_number", "ip_address", "uuid", "hex_id", "credential_shape", "long_opaque_run", "private_term"],
+  "refused_character", "link_outside_evidence", "encoded_run", "role_marker", "chat_template", "instruction_phrase", "persona_switch", "tool_call_shape", "tool_name",
+  "email_address", "phone_number", "ip_address", "uuid", "hex_id", "credential_shape", "long_opaque_run", "private_term",
 ]);
 
 /** A text the core refused. Names each rule and place, never the text. */

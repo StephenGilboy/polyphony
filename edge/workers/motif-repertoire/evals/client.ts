@@ -53,11 +53,11 @@ export function clientArgs(a: Asked, cap: number): string[] {
   const ours = a.list.tools.filter((t) => t.startsWith("mcp__"));
   return [
     "-p",
-    ...["--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-hook-events"],
-    ...["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--no-session-persistence"],
-    ...["--tools", "", "--permission-mode", "dontAsk"],
-    ...["--max-turns", String(MAX_TURNS), "--max-budget-usd", cap.toFixed(4), "--model", a.model],
-    ...["--json-schema", JSON.stringify(a.schema)],
+    "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-hook-events",
+    "--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--no-session-persistence",
+    "--tools", "", "--permission-mode", "dontAsk",
+    "--max-turns", String(MAX_TURNS), "--max-budget-usd", cap.toFixed(4), "--model", a.model,
+    "--json-schema", JSON.stringify(a.schema),
     ...(a.system === undefined ? [] : ["--append-system-prompt", a.system]),
     ...(a.url === undefined ? [] : ["--mcp-config", JSON.stringify({ mcpServers: { [SERVER_NAME]: { type: "http", url: a.url } } }), "--allowed-tools", ours.join(",")]),
   ];
