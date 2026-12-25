@@ -1656,6 +1656,7 @@ security_given_an_import_hidden_between_comment_marks_when_reach_is_checked_then
     mkdir -p "$T"
     cd "$T"
     put edge/workers/demo/src/a.ts 'export const a = 1;'
+    # shellcheck disable=SC2016 # the template literal's ${} is JavaScript
     for text in 'const open = "/*";
 import { a } from "../../../edge/workers/demo/src/a.ts";
 const close = "*/";' '// every file in deploy/*.mjs
