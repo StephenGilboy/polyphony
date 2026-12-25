@@ -261,7 +261,7 @@ pub(crate) fn look_alike(word: &str) -> String {
 
 /// Whether one letter added, dropped, changed or swapped with its neighbour
 /// turns `short` into `long` (`short` is not the longer).
-fn one_slip(short: &[u8], long: &[u8]) -> bool {
+pub(crate) fn one_slip(short: &[u8], long: &[u8]) -> bool {
     let same = short.iter().zip(long).take_while(|(a, b)| a == b).count();
     let (s, l) = (&short[same..], &long[same..]);
     match long.len() - short.len() {

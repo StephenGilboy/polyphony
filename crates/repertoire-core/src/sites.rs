@@ -13,7 +13,7 @@ use crate::config::{Host, RepertoireConfig};
 use crate::error::Rule;
 use crate::lesson::Evidence;
 use crate::limits::MAX_CLOSE_SITES;
-use crate::themes::{look_alike, same_word};
+use crate::themes::{look_alike, one_slip, same_word};
 use crate::url::HttpsUrl;
 
 /// The site an Evidence link goes to: its host, with one leading `www.`
@@ -115,13 +115,18 @@ enum Closeness {
     Holds,
     /// One holds every word of the other's main label.
     HoldsMain,
-    /// One's letters contain the other's main label, both written as one.
+    /// One's letters contain the other's main label, both written as one, or
+    /// their main labels written as one are a slip apart.
     Letters,
 }
 
 /// The fewest letters of a main label looked for inside a longer word: a
 /// shorter one is in many words by chance.
 const MIN_LETTERS: usize = 5;
+
+/// The fewest letters, in the longer of two names, for one typing slip
+/// between them to count: shorter ones are a slip apart by chance.
+const MIN_SLIP_LETTERS: usize = 6;
 
 /// A second label under a country's ending that is part of the ending
 /// (`co.uk`). A few common ones, not a full list: a miss only means that a
@@ -157,9 +162,17 @@ fn words(label: &str) -> impl Iterator<Item = &str> {
     label.split('-').filter(|w| !w.is_empty())
 }
 
+/// Whether two names are one typing slip apart as written. The rule of Themes
+/// (`same_word`) cuts an ending off first and lets `hosting` and `posting`
+/// differ, which is right for topics; `google` and `goagle` must meet.
+fn slip(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    long.len() >= MIN_SLIP_LETTERS && one_slip(short.as_bytes(), long.as_bytes())
+}
+
 fn closeness(a: &Name<'_>, b: &Name<'_>) -> Option<Closeness> {
-    let holds =
-        |all: &[&str], part: &[&str]| part.iter().all(|p| all.iter().any(|w| same_word(w, p)));
+    let same = |w: &str, p: &str| same_word(w, p) || slip(w, p);
+    let holds = |all: &[&str], part: &[&str]| part.iter().all(|p| all.iter().any(|w| same(w, p)));
     let letters = |all: &[&str], main: &[&str]| {
         let main = main.concat();
         main.len() >= MIN_LETTERS && look_alike(&all.concat()).contains(&look_alike(&main))
@@ -170,7 +183,11 @@ fn closeness(a: &Name<'_>, b: &Name<'_>) -> Option<Closeness> {
         (false, false) if holds(&a.words, &b.main) || holds(&b.words, &a.main) => {
             Some(Closeness::HoldsMain)
         }
-        (false, false) if letters(&a.words, &b.main) || letters(&b.words, &a.main) => {
+        (false, false)
+            if letters(&a.words, &b.main)
+                || letters(&b.words, &a.main)
+                || slip(&a.main.concat(), &b.main.concat()) =>
+        {
             Some(Closeness::Letters)
         }
         (false, false) => None,
