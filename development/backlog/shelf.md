@@ -117,8 +117,8 @@ Nothing here starts until Stephen has chosen.
   - **REP-0015** keeps the label's own box with the choice, in the list's digest and in what the code confirms. It now depends on REP-0020. Its six results have no place yet for a label that needs a box nobody ticked, so it gets a short plan review before its PR 1.
   - **OVT-0015** shows that box beside the publish buttons. The picked design doesn't have it. It goes into the plan review OVT-0015 already needs.
   - **REP-0004** has no plan and no row here, only one commit, `shelf(REP-0004)`: an agent is told only of labels it may already see, also in the refusal that gives a known spelling. It isn't part of #598. Whoever plans REP-0004 takes it.
-- **New evidence sites (REP-0021, D-451, #622, not on `main` yet)** touch the same stories. Once #622 is on `main`, compare them with `development/backlog/plans/REP-0021.md`, before REP-0015's plan review:
-  - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice.
+- **New evidence sites (REP-0021, D-451)** touch the same stories. The plan is on `main` (#622, #640). The next sweep compares them with it and with the code of its PR 2b (#658, once merged), before REP-0015's plan review:
+  - **REP-0015** and **OVT-0015**: one box for each new site, up to five, kept with the rest of the choice, each with the site's name and its kind (new, or not public yet). REP-0015's note 7 says how; no review has seen it. OVT-0015's plan doesn't have it yet.
   - **REP-0004**: #622 itself adds a cap of its own for agents' open Proposals. Its `propose` should treat a new site as the import does. The `shelf(REP-0004)` commit may show a small conflict with #622's lines. Keep both.
 - **REP-0018 and CAD-0015** wait for #509's stories: once those are on `main`, REP-0018 gains REP-0015 in `depends_on`, and CAD-0015 gains FER-0013 and CAD-0014.
 - **#509's commit** adds lines beside other shelved plans' lines in the CAD, FER, OVT and REP epic pages and in D-345. Coming off before those plans, it shows small conflicts there. Take only its own lines.
