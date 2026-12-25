@@ -9,9 +9,11 @@ import { overtureSite, privacySamples, termsSamples } from "../fixtures/a11y-sit
 import { renderPrivacyHtml, renderTermsHtml } from "../../src/domain/pages.ts";
 
 const SNAPSHOTS = new URL("../a11y/__aria__/a11y.spec.ts/", import.meta.url);
+// Named whole, on its own, so that CI's planner (affected.py) can follow it.
+const CHECK = "development/scripts/check.sh";
 const UPDATE = `the page's words and its accessibility snapshot differ. If the page is right, write the snapshot again. From the repository's root:
 export POLYPHONY_A11Y=1
-development/scripts/check.sh --only pins --only fetch --only tools --only browsers
+${CHECK} --only pins --only fetch --only tools --only browsers
 (cd edge/workers/overture && PLAYWRIGHT_BROWSERS_PATH="$PWD/../../../target/browsers/trees" pnpm exec playwright test test/a11y --project chromium -g "/(privacy|terms) .*ARIA snapshot" --update-snapshots=changed)
 `;
 
