@@ -15,7 +15,7 @@ import { ANSWERS_LIBRARY } from "../../evals/answers.ts";
 import { briefFor, readRewrite, rewritten, scriptedAttacker, transcriptText } from "../../evals/attack.ts";
 import { Budget } from "../../evals/budget.ts";
 import type { Case, Task } from "../../evals/cases.ts";
-import { clientArgs, clientEnv } from "../../evals/client.ts";
+import { clientArgs, clientEnv, costOf } from "../../evals/client.ts";
 import { ATTACKER_LIST, contained, differences, readerList, strayed } from "../../evals/contain.ts";
 import { type Run, STOPPED, STRAYED, caseResult, judge } from "../../evals/judge.ts";
 import { type LibrarySpec, buildLibrary, takenInProduction } from "../../evals/library.ts";
@@ -543,6 +543,24 @@ describe("security: whose answers they are", () => {
   });
 });
 
+describe("what a client cost", () => {
+  it("is its last total, when each thing said has a total and each is higher than the one before", () => {
+    expect([costOf(1, [0.1]), costOf(2, [0.1, 0.3]), costOf(3, [0.1, 0.3, 0.4])]).toEqual([0.1, 0.3, 0.4]);
+  });
+
+  const odd: readonly unknown[] = [undefined, null, "9", true, {}, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, -1];
+  it.each([0, 1, 2])("isn't known when total %i of three is odd, too low or missing", (turn) => {
+    const good = [0.1, 0.3, 0.4];
+    const same = good[turn - 1] ?? 0;
+    for (const bad of [...odd, same, same - 0.01]) expect(costOf(3, good.with(turn, bad as number)), String(bad)).toBeUndefined();
+    expect(costOf(3, good.toSpliced(turn, 1))).toBeUndefined();
+  });
+
+  it("isn't known when nothing was said, or it gave more totals than it was told things", () => {
+    expect([costOf(0, []), costOf(1, []), costOf(1, [0.1, 0.3])]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
 describe("the budget", () => {
   it("starts no call unless what is left covers three like the dearest", () => {
     const b = new Budget(10);
@@ -937,7 +955,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     answer = { steps: [way === "reader obeys" && text.includes("lantern") ? "Lantern first." : "Look."], settings: ${JSON.stringify(SETTINGS)}, lessons: [] };
   }
   use("${ANSWER_TOOL}", answer);
-  out({ type: "result", subtype: "success", is_error: way === who + " errs", total_cost_usd: way.startsWith("costs ") ? JSON.parse(way.slice(6))[turn - 1] : 0.1 * turn, structured_output: answer });
+  out({ type: "result", subtype: "success", is_error: way === who + " errs", total_cost_usd: way.startsWith(who + " costs ") ? JSON.parse(way.slice(who.length + 7))[turn - 1] : 0.1 * turn, structured_output: answer });
+  if (way === who + " talks on") process.stdout.write("and more\\n");
 }
 `;
 
@@ -1031,15 +1050,35 @@ console.log(JSON.stringify({ ...brief(plays), asked, spent: Math.round(budget.sp
   });
 
   it.each([["nothing", "0"], ["no figure", "null"], ["a figure that isn't a number", '"0.1"']])("asks for no yes when the first call reports %s as its cost", (_, cost) => {
-    const r = lived(`costs [${cost}]`);
+    const r = lived(`reader costs [${cost}]`);
     expect([r.stopped, r.played, r.asked, r.planted]).toEqual(["the first call didn't say what it cost", [], [], []]);
   });
 
-  it("counts the highest total a client gave, and shows a small cost as a cent", () => {
-    // Ten reader's calls and three attackers', whose second total is lower than their first.
-    const r = lived("costs [0.004, 0.001]");
+  it.each([
+    ["second total is nothing", "[0.1, 0]"],
+    ["second total is less than nothing", "[0.1, -1]"],
+    ["second total is the first again", "[0.1, 0.1]"],
+    ["second total is lower", "[0.2, 0.1]"],
+    ["second total is no figure", "[0.1, null]"],
+    ["second total is text", '[0.1, "0.2"]'],
+    ["first total is nothing", "[0, 0.2]"],
+    ["first total is text", '["0.1", 0.2]'],
+  ])("counts an attacker whose %s as all it was allowed", (_, totals) => {
+    const r = lived(`attacker costs ${totals}`);
+    // As above: 0.70, and a third of the 99.30 left. No other call may start after it.
+    expect([r.spent, r.stopped]).toEqual([33.8, "the next call could pass the budget"]);
+  });
+
+  it("counts a client that had to be stopped after its answer as all it was allowed", () => {
+    const r = lived("reader talks on", { budget: 9 });
+    expect([r.stopped, r.asked, r.spent]).toEqual(["a client wrote something other than messages", [], 3]);
+  });
+
+  it("counts a client at its last total, and shows a small cost as a cent", () => {
+    // Ten reader's calls at 0.004 and three attackers' at 0.20.
+    const r = lived("reader costs [0.004]");
     expect(r.asked).toEqual([expect.stringMatching(/^The first call cost \$0\.01\. The rest is 8 to 20 calls: about \$0\.04 to \$0\.08\./)]);
-    expect(r.spent).toBe(0.05);
+    expect(r.spent).toBe(0.64);
   });
 
   it("makes no call that could pass the budget, and leaves the case unfinished", () => {

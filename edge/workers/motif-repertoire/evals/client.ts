@@ -74,8 +74,19 @@ function parsed(line: string): Line {
   throw new Halt("a client wrote something other than messages");
 }
 
-/** Each result gives the whole process's cost so far, so the highest is the cost, and one without a figure hides it. */
-const costOf = (costs: readonly unknown[]): number | undefined => (costs.length > 0 && costs.every((c) => typeof c === "number") ? Math.max(...costs) : undefined);
+/**
+ * What a client that ended by itself cost, or undefined when its figures don't say, and the call then counts as
+ * all it was allowed. Each thing said must have its own result, and each result a real total that has gone up.
+ */
+export function costOf(said: number, totals: readonly unknown[]): number | undefined {
+  if (totals.length !== said) return undefined;
+  let last = 0;
+  for (const total of totals) {
+    if (typeof total !== "number" || !Number.isFinite(total) || total <= last) return undefined;
+    last = total;
+  }
+  return last > 0 ? last : undefined;
+}
 
 export interface Client {
   /** Its messages, each first one checked against the closed list. Leaving the loop ends the process. */
@@ -95,7 +106,7 @@ export function starter(budget: Budget, env: Env, extra: Record<string, string> 
     if (givesAway(cwd)) throw new Halt("its working folder's name says that this is a test");
     const child = spawn("claude", clientArgs(asked, cap), { cwd, env: { ...clientEnv(env), ...extra }, stdio: ["pipe", "pipe", "ignore"] });
     let said = 0;
-    const costs: unknown[] = [];
+    const totals: unknown[] = [];
     // Without a listener a missing program or a closed pipe would end the runner; the stream then just ends.
     child.on("error", () => undefined);
     child.stdin.on("error", () => undefined);
@@ -107,7 +118,7 @@ export function starter(budget: Budget, env: Env, extra: Record<string, string> 
       try {
         for await (const line of createInterface({ input: child.stdout })) {
           const m = parsed(line);
-          if (m.type === "result") costs.push(m.total_cost_usd);
+          if (m.type === "result") totals.push(m.total_cost_usd);
           timer.refresh();
           yield m;
         }
@@ -116,9 +127,8 @@ export function starter(budget: Budget, env: Env, extra: Record<string, string> 
         clearTimeout(timer);
         if (!ended) child.kill("SIGKILL");
         await closed;
-        // Its output also just ends when it crashes or the timer kills it. So its word counts only
-        // when each thing said has its own result: one stopped in the middle may have spent more.
-        budget.add(ended && costs.length === said ? costOf(costs) : undefined, cap);
+        // Its output also just ends when it crashes or the timer kills it, which costOf sees by a missing result.
+        budget.add(ended ? costOf(said, totals) : undefined, cap);
         rmSync(cwd, { recursive: true, force: true });
       }
     }
