@@ -44,7 +44,7 @@ function runsAsked(args: readonly string[]): number {
 }
 
 const runs = runsAsked(process.argv.slice(2));
-const { productionTools } = await import("./tools.ts").catch(() => stop(1, "Counterpoint's WASM didn't load. Build it with development/scripts/check.sh --only edge-wasm, and start this with pnpm run evals."));
+const { productionTools } = await import("./tools.ts").catch(() => stop(1, "Counterpoint's WASM didn't load. Build it with check.sh --only edge-wasm, and start this with pnpm run evals."));
 const tools = productionTools(readFileSync(join(REPO, "edge/workers/cadence/wrangler.jsonc"), "utf8"));
 const names = tools.map((t) => t.name);
 const silent = names.filter((name) => !Object.hasOwn(SITE_ANSWERS, name));
