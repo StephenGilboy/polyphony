@@ -100,6 +100,7 @@ export function freshEnv(motifs: Record<string, string> = {}, overrides: Record<
   // pool's real GRANT_LIMIT would refuse every second call: tests get a limiter that always allows,
   // and grant_limit.test.ts passes its own (CAD-0004).
   out["GRANT_LIMIT"] = ALLOW_ALL;
+  out["PAGE_LIMIT"] = ALLOW_ALL;
   const env = { ...out, ...overrides };
   if (!Object.hasOwn(overrides, "REGISTRY")) env["REGISTRY"] = seededRegistry(env);
   return env;

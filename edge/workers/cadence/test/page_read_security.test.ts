@@ -153,7 +153,7 @@ describe("security: Lockdown, or no clear answer from Fermata (D-37, D-360)", ()
     ["no binding", { FERMATA: undefined }, "unknown"],
   ])("given Fermata answers %s, then the answer is Lockdown alone, by the deadline, and no Motif or limit is asked", async (_, overrides, lockdown) => {
     const counted: string[] = [];
-    const w = await world({ ...overrides, GRANT_LIMIT: { limit: async (o: { key: string }) => (counted.push(o.key), { success: true }) } });
+    const w = await world({ ...overrides, PAGE_LIMIT: { limit: async (o: { key: string }) => (counted.push(o.key), { success: true }) } });
     const started = Date.now();
     expect(await read(w, page(PROFILE, LATEST), 200)).toEqual({ lockdown });
     expect(Date.now() - started).toBeLessThan(700);
@@ -161,29 +161,40 @@ describe("security: Lockdown, or no clear answer from Fermata (D-37, D-360)", ()
   });
 });
 
-describe("security: the page's own limit (D-327, D-394)", () => {
+describe("security: the pages' own limit (D-394, FU-852)", () => {
   /** A limiter that is used up for `full` only, recording every key. */
   function limiter(full: string) {
     const keys: string[] = [];
-    return { keys, GRANT_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: o.key !== full }) } };
+    return { keys, PAGE_LIMIT: { limit: async (o: { key: string }) => (keys.push(o.key), { success: o.key !== full }) } };
   }
 
   it("given it is used up, then the reads are failed, the plan, states and Lockdown still come back, and neither the chat nor /mcp is limited", async () => {
-    const l = limiter("grant:page");
-    const w = await world({ GRANT_LIMIT: l.GRANT_LIMIT });
-    const a = await read(w, page(own, PROFILE, LATEST));
+    const l = limiter("page:path");
+    const w = await world({ PAGE_LIMIT: l.PAGE_LIMIT });
+    const { result: a, lines } = await logsOf(() => read(w, page(own, PROFILE, LATEST)));
     expect(ends(a)).toEqual(["failed:limited", "failed:limited"]);
+    expect(lines.map((l) => JSON.parse(l) as { outcome: string; reason: string }).map((l) => [l.outcome, l.reason])).toEqual([["limited", "page:page-read:page_limit"]]);
     expect([a.lockdown, a.plan?.type, a.motifs]).toEqual(["off", "page", { tonic: "Online", fugue: "Online" }]);
     expect(w.calls()).toBe(0);
     // One count for the page, not one per read.
-    expect(l.keys).toEqual(["grant:page"]);
+    expect(l.keys).toEqual(["page:path"]);
     expect(await createPublicChat().callTool(w.env, "echo.say", "{}", RID)).toContain("called");
     expect(await mcp(await mcpOver(w), "echo.say", ALL)).toContain("called");
   });
 
-  it("given the chat's is used up, then a page is still read", async () => {
-    const w = await world({ GRANT_LIMIT: limiter("grant:chat").GRANT_LIMIT });
+  it("given every Grant's limit is used up, then a page is still read, and that limit isn't asked", async () => {
+    const asked: string[] = [];
+    const w = await world({ GRANT_LIMIT: { limit: async (o: { key: string }) => (asked.push(o.key), { success: false }) } });
     expect(ends(await read(w, page(PROFILE)))).toEqual(["answered:ok"]);
+    expect(asked).toEqual([]);
+  });
+
+  it("given the count of every other page is used up, then the home page's Panels are still read, on a count of their own", async () => {
+    const l = limiter("page:path");
+    const w = await world({ PAGE_LIMIT: l.PAGE_LIMIT });
+    expect(ends(await read(w, page(PROFILE)))).toEqual(["failed:limited"]);
+    expect(ends(await read(w, JSON.stringify({ place: "home", blocks: [PROFILE] })))).toEqual(["answered:ok"]);
+    expect(l.keys).toEqual(["page:path", "page:home"]);
   });
 
   it.each<[string, unknown, string]>([
@@ -191,8 +202,8 @@ describe("security: the page's own limit (D-327, D-394)", () => {
     ["throwing", { limit: async () => Promise.reject(new Error("down")) }, "failed:unavailable"],
     ["odd", { limit: async () => ({ success: "yes" }) }, "failed:unavailable"],
     ["silent", { limit: () => after(1_500, "") }, "failed:deadline"],
-  ])("given the limiter is %s, then the reads are failed and no Motif is contacted", async (_, GRANT_LIMIT, want) => {
-    const w = await world({ GRANT_LIMIT });
+  ])("given the limiter is %s, then the reads are failed and no Motif is contacted", async (_, PAGE_LIMIT, want) => {
+    const w = await world({ PAGE_LIMIT });
     expect(ends(await read(w, page(PROFILE), 200))).toEqual([want]);
     expect(w.calls()).toBe(0);
   });
@@ -200,7 +211,7 @@ describe("security: the page's own limit (D-327, D-394)", () => {
 
 describe("security: a read is only made when it can be", () => {
   it("given the page's time ran out while its limit was asked, then the reads are failed and no Motif is contacted", async () => {
-    const w = await world({ GRANT_LIMIT: { limit: async () => (advance(1_000), { success: true }) } });
+    const w = await world({ PAGE_LIMIT: { limit: async () => (advance(1_000), { success: true }) } });
     expect(ends(await read(w, page(PROFILE, LATEST), 500))).toEqual(["failed:deadline", "failed:deadline"]);
     expect(w.calls()).toBe(0);
   });
@@ -242,7 +253,7 @@ describe("security: a Motif that asks a form of a page read (CAD-0012)", () => {
 describe("security: a fault of Cadence's own during one read", () => {
   it("given one read whose call can't be made, then only that Panel is failed and the other still answers", async () => {
     let armed = false;
-    const w = await world({ GRANT_LIMIT: { limit: async () => ((armed = true), { success: true }) } });
+    const w = await world({ PAGE_LIMIT: { limit: async () => ((armed = true), { success: true }) } });
     const tonic = w.env["MOTIF_TONIC"];
     Object.defineProperty(w.env, "MOTIF_TONIC", {
       enumerable: true,
