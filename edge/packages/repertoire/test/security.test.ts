@@ -116,10 +116,10 @@ const ENTRIES: Record<string, Entry> = {
     call: (a) => repertoire.audienceChange(t(a[0]), t(a[1]), t(a[2]), w(a[3]), e(a[4])),
   },
   rewiden: {
-    names: ["record", "audience", "confirmed", "environment"],
-    kinds: ["text", "text", "text", "text"],
+    names: ["config", "record", "audience", "confirmed", "public", "environment"],
+    kinds: ["text", "text", "text", "wire", "wire", "text"],
     good: "an owner lesson rewidened with the hash the owner saw",
-    call: (a) => repertoire.rewiden(t(a[0]), t(a[1]), t(a[2]), e(a[3])),
+    call: (a) => repertoire.rewiden(t(a[0]), t(a[1]), t(a[2]), w(a[3]), w(a[4]), e(a[5])),
   },
   proposal_view: { names: ["stored", "environment"], kinds: ["text", "text"], good: "a proposal view", call: (a) => repertoire.proposalView(t(a[0]), e(a[1])) },
   approval: {

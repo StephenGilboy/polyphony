@@ -24,7 +24,8 @@ mod schema_export {
         AddedSketch, Approval, AudienceChangeAnswer, BindingError, CallerWire, ConfirmedWire,
         ContextWire, Declined, EnvironmentWire, FramedLookup, FramedProposal, InUseWire,
         LabelsWire, LessonsAnswer, Limits, MyProposal, ProposalSummary, Proposed, Published,
-        Rewidened, SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire, WithdrawnRecord,
+        Rewidened, SearchWordsAnswer, SketchesAnswer, ThemesAnswer, ViewerWire, WideningWire,
+        WithdrawnRecord,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -72,6 +73,7 @@ mod schema_export {
             ("sketches_answer.schema.json", render::<SketchesAnswer>()),
             ("themes_answer.schema.json", render::<ThemesAnswer>()),
             ("viewer_wire.schema.json", render::<ViewerWire>()),
+            ("widening_wire.schema.json", render::<WideningWire>()),
             ("withdrawn_record.schema.json", render::<WithdrawnRecord>()),
         ];
         let write = std::env::var("REPERTOIRE_WASM_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());

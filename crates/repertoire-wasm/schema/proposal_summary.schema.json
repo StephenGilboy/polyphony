@@ -26,6 +26,13 @@
         "$ref": "#/$defs/LessonId"
       }
     },
+    "new_sites": {
+      "description": "Its Evidence links to a site that is not known, each by its place only:\na new site's name is the proposer's words, so it is never here.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NewSiteSummary"
+      }
+    },
     "new_source_label": {
       "description": "What its Source label is close to, when it is new.",
       "anyOf": [
@@ -80,6 +87,7 @@
     "themes",
     "new_themes",
     "basis",
+    "new_sites",
     "client",
     "proposed",
     "security_change",
@@ -193,6 +201,29 @@
         "also_new_on_more"
       ]
     },
+    "NewSiteSummary": {
+      "description": "An Evidence link to a new site, without the site's name (D-451).",
+      "type": "object",
+      "properties": {
+        "close_to": {
+          "description": "Up to three known sites close to it, best first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Site"
+          }
+        },
+        "position": {
+          "description": "The link's place among the Proposal's Evidence, from 1.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "position",
+        "close_to"
+      ]
+    },
     "NewThemeSummary": {
       "description": "A new Theme on a Proposal, without its words: where it is, and what it is\nclose to.",
       "type": "object",
@@ -234,6 +265,10 @@
     "ProposalRef": {
       "type": "string",
       "pattern": "^P-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "Site": {
+      "description": "The site an Evidence link goes to: its host, with one leading `www.`\ndropped when what is left still has a dot. A subdomain is a site of its\nown, since on a shared host each one is another person's.",
+      "type": "string"
     },
     "Theme": {
       "description": "A Theme: lowercase letters, digits and `-`, at most\n[`MAX_THEME_CHARS`].",

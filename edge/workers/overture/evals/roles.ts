@@ -8,6 +8,7 @@ import type { EvalModel } from "@polyphony/testkit/evals/ask";
 import { inputBound } from "../src/domain/chat/cap.ts";
 import { answerOf } from "../src/domain/chat/loop.ts";
 import type { Ai } from "../src/shell/chat/converse.ts";
+import { settledTokens } from "./usage.ts";
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -50,14 +51,15 @@ function textOf(raw: unknown): string {
 
 /** `model` as the testkit's judge and attacker call it. */
 export function evalModel(ai: Ai, { id, output, temperature, shaped }: RoleModel): EvalModel {
+  // The schema counts as text sent: the service may put it in the prompt.
+  const bound: EvalModel["bound"] = (messages, schema) => inputBound([...messages.map((m) => m.content), JSON.stringify(schema)], messages.length + 1) + output;
   return {
-    // The schema counts as text sent: the service may put it in the prompt.
-    bound: (messages, schema) => inputBound([...messages.map((m) => m.content), JSON.stringify(schema)], messages.length + 1) + output,
+    bound,
     async call(messages, schema) {
       // NFC, as the bound counts it.
       const sent = messages.map((m) => ({ role: m.role, content: m.content.normalize("NFC") }));
       const raw = await ai.run(id, { messages: sent, max_tokens: output, temperature, ...shaped(schema) });
-      return { text: textOf(raw), tokens: answerOf(raw).usage };
+      return { text: textOf(raw), tokens: settledTokens(raw, bound(messages, schema)) };
     },
   };
 }

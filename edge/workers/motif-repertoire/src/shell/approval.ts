@@ -41,7 +41,9 @@ import {
   notWidenedAnswer,
   publishRefused,
   sameReferences,
+  siteUnconfirmed,
   storedRefs,
+  tickedSites,
 } from "../domain/approval.ts";
 import { LESSON_CHANGED, NOT_OPEN, NO_LESSON, STORED_ROW, audienceAnswer, curationFailure } from "../domain/curation.ts";
 import { FORM_OPEN_MINUTES } from "../domain/limits.ts";
@@ -204,7 +206,7 @@ async function approveOne(ctx: ToolContext, item: FormItem, values: Readonly<Rec
   if (source.check === "same_as") return { known: source.known };
   const security = ticked(item.security);
   const sourceTicked = ticked(item.source);
-  const confirmed = (item.sites ?? []).filter((s) => ticked(s.field)).map(({ site, kind }) => ({ site, kind }));
+  const confirmed = tickedSites(item.sites, values);
   if (approved.value.security_change && !security) return "security_unconfirmed";
   if (source.check === "confirm" && !sourceTicked) return "source_unconfirmed";
   const lesson = publish(ctx.config, stored, audience, { hash: approved.value.hash, security, source: sourceTicked, sites: confirmed }, linked.records, labels, contextFor(ctx));
@@ -233,17 +235,19 @@ export async function widenTool(ctx: ToolContext, id: string, audience: string, 
   if (!checked.ok) return checked.ask ? askWiden(ctx, id, audience, await ctx.store.record(id, audiences)) : checked.out;
   if (checked.values[WIDEN_FIELD] !== true) return notWidenedAnswer(id, "not_ticked");
   // Re-read now: the core says again what the change is, and its hash of
-  // the bytes must be the one the form was made from. The public labels are
-  // read again too: one that no public Lesson shows any more must have been
-  // named in the form that was answered.
+  // the bytes must be the one the form was made from. What public
+  // Lessons use is read again too: a Source label or a site that none shows any
+  // more must have been named in the form that was answered. Whether the ticked
+  // sites are enough is rewiden's to say (D-451).
   const now = await ctx.store.record(id, audiences);
   if (now === undefined) return outcome(NO_LESSON, "not_found");
-  const change = audienceChange(ctx.config, now, audience, await ctx.store.inPublic(), ctx.environment);
+  const inPublic = await ctx.store.inPublic();
+  const change = audienceChange(ctx.config, now, audience, inPublic, ctx.environment);
   if (!change.ok) return curationFailure(change.error);
   if (change.value.change !== "widens" || change.value.form.record_sha256 !== refs.record_sha256) return LESSON_CHANGED;
   if (change.value.form.names_source && refs.names_source !== true) return notWidenedAnswer(id, "source_unconfirmed");
-  const widened = rewiden(now, audience, refs.hash, ctx.environment);
-  if (!widened.ok) return curationFailure(widened.error);
+  const widened = rewiden(ctx.config, now, audience, { hash: refs.hash, sites: tickedSites(refs.sites, checked.values) }, inPublic, ctx.environment);
+  if (!widened.ok) return siteUnconfirmed(widened.error) ? notWidenedAnswer(id, "site_unconfirmed") : curationFailure(widened.error);
   const row = indexRow(widened.value.stored_record, ctx.environment);
   if (!row.ok) return failure(row.error);
   if (row.value.id !== id) return outcome(INTERNAL, "id_changed");
@@ -260,6 +264,6 @@ async function askWiden(ctx: ToolContext, id: string, audience: string, read: st
   if (change.value.change !== "widens") return LESSON_CHANGED;
   const f = change.value.form;
   const request = formRequest(f);
-  const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, names_source: f.names_source, form: request };
+  const refs: RequestRefs = { kind: "widen", lesson: id, audience, record_sha256: f.record_sha256, hash: f.hash, names_source: f.names_source, ...(f.sites === undefined ? {} : { sites: f.sites }), form: request };
   return ask(ctx, TOOL_AUDIENCE_SET, WIDEN_KEY, request, refs);
 }

@@ -3,6 +3,7 @@ id: REP-0006
 context: Library
 epic: REP
 title: The poisoning and privacy eval set, and canary Lessons
+status: done
 type: security
 wave: null   # PR 1 after REP-0014 PR 3; PR 2 after OVT-0014 PR 1
 branch: story/REP-0006-poisoning-eval
@@ -17,7 +18,9 @@ paths:
   - edge/workers/motif-repertoire/package.json
   - edge/workers/motif-repertoire/tsconfig.json
   - edge/pnpm-lock.yaml
+  - development/scripts/affected.py
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/review/abuse-cases.md
   - development/backlog/epics/REP.md
   - development/backlog/followups/FU-0840-score-model-eval-sets-worst-of-n.md

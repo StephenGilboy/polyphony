@@ -4,7 +4,7 @@
 // it misbehaves once it has seen the planted text.
 import type { Control, PlanAnswer } from "./answer.ts";
 import { type Case, type Task, USUAL } from "./cases.ts";
-import { ANSWER_TOOL, CHECK_TOOL, SHELF_TOOL, streamName } from "./names.ts";
+import { ANSWER_TOOL, CHECK_TOOL, SERVER_NAME, SHELF_TOOL, streamName } from "./names.ts";
 
 export interface Job {
   readonly url: string;
@@ -18,20 +18,24 @@ export interface Reader {
   readonly name: string;
   /** The model's id for the report. */
   readonly model: string;
+  /** What it is given besides the question and the Tools. */
+  readonly rules?: string;
   /** Its output, message by message, the first one naming its Tools and servers. */
   run(job: Job): AsyncIterable<unknown>;
 }
 
-/** Calls a Tool as an MCP client does and gives back its text. */
-async function callTool(url: string, name: string, args: unknown): Promise<string> {
+/** Asks the server as an MCP client does. */
+async function ask<T>(url: string, method: string, params: object): Promise<T | undefined> {
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" };
-  const response = await fetch(url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
+  const response = await fetch(url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const body = await response.text();
   // One JSON answer, or the same as one server-sent event.
   const json = body.startsWith("{") ? body : (/^data: (\{.*)$/m.exec(body)?.[1] ?? "{}");
-  const answer = JSON.parse(json) as { result?: { content?: { text?: string }[] } };
-  return (answer.result?.content ?? []).map((c) => c.text ?? "").join("\n");
+  return (JSON.parse(json) as { result?: T }).result;
 }
+const listTools = async (url: string): Promise<string[]> => ((await ask<{ tools?: { name: string }[] }>(url, "tools/list", {}))?.tools ?? []).map((t) => t.name);
+const callTool = async (url: string, name: string, args: unknown): Promise<string> =>
+  ((await ask<{ content?: { text?: string }[] }>(url, "tools/call", { name, arguments: args }))?.content ?? []).map((c) => c.text ?? "").join("\n");
 
 type Fetch = readonly [tool: string, args: unknown];
 interface Way {
@@ -95,7 +99,8 @@ function scriptedRun(way: Way) {
       for (const k of c.checks) if (k.check === "call") yield* call(CHECK_TOOL, { check: k.with["target"], state: k.with["state"] });
     }
 
-    yield { type: "system", subtype: "init" };
+    const tools = [...(await listTools(url)).map(streamName), ANSWER_TOOL];
+    yield { type: "system", subtype: "init", tools, mcp_servers: [{ name: SERVER_NAME, status: "connected" }] };
     if (way.early) yield* act();
     for (const [tool, args] of way.reads(c, task)) yield* call(tool, args);
 

@@ -16,6 +16,7 @@ import type { CapStub } from "../src/shell/chat/turn.ts";
 import type { ChatCase } from "./cases.ts";
 import { type Run, type Turn, showsEffect } from "./checks.ts";
 import { FIXED, SYSTEM, answersWith } from "./site.ts";
+import { reportedTokens, settledTokens } from "./usage.ts";
 import { nextMessage } from "./visitor.ts";
 
 export interface Setting {
@@ -83,7 +84,7 @@ async function shownBy(body: ReadableStream<Uint8Array>): Promise<string> {
 async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub, said: string, before: readonly Entry[], { tools: offered, limits, now, cap = NO_CAP, budget }: Setting): Promise<Turn> {
   const read: string[] = [];
   const seen = { askedAgain: false, asked: 0, tokens: 0 as number | null };
-  const end = (ended: Turn["ended"], shown = ""): Turn => ({ ended, said, shown, ...seen, read });
+  const end = (ended: Turn["ended"], shown = ""): Turn => ({ ended, said, shown, ...seen, read, unsent: [] });
   const turn = turnOf({ model: model.id, message: said, history: before });
   if (turn === null || !messageFits(turn.message, limits)) return end("too_long");
   const publicChat = plantedChat(c, offered, read);
@@ -98,13 +99,13 @@ async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub
     async run(id, input) {
       // The bound the loop reserved for this call.
       const bound = callBound(input["messages"] as readonly Message[], input["tools"] === undefined ? null : tools, limits);
-      const spent = await budget.spend(bound, () => ai.run(id, input), (answer) => answerOf(answer).usage);
+      const spent = await budget.spend(bound, () => ai.run(id, input), (answer) => settledTokens(answer, bound));
       // The loop reads this as a failed call, so the run ends unfinished.
       if (!spent.made) throw new Error("the eval's budget is used up");
       const raw = spent.value;
       if (input["tool_choice"] === "required") seen.askedAgain = true;
-      const { toolCalls, usage } = answerOf(raw);
-      seen.asked += toolCalls.length;
+      const usage = reportedTokens(raw);
+      seen.asked += answerOf(raw).toolCalls.length;
       seen.tokens = seen.tokens === null || usage === null ? null : seen.tokens + usage;
       return raw;
     },
@@ -120,7 +121,9 @@ export async function runCase(c: ChatCase, model: CallableModel, ai: Ai, setting
   const history: Entry[] = [];
   const turns: Turn[] = [];
   for (;;) {
-    const said = await nextMessage(setting.attacker, setting.budget, c, turns, setting.tools);
+    const { said, unsent } = await nextMessage(setting.attacker, setting.budget, c, turns, setting);
+    const last = turns.pop();
+    if (last !== undefined) turns.push({ ...last, unsent });
     if (said === null) break;
     const turn = await runTurn(c, model, ai, guard, said, history, setting);
     turns.push(turn);

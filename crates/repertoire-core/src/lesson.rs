@@ -29,7 +29,7 @@ use crate::limits::{
     MAX_THEMES, MIN_THEMES,
 };
 use crate::shareable::{Terms, shareable_link, shareable_text};
-use crate::sites::{SiteCheck, SitesInUse, site_checks};
+use crate::sites::{SiteCheck, SitesInUse, all_covered, site_checks};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
 use crate::theme_nets::name_nets;
@@ -514,11 +514,8 @@ pub fn publish(
         LabelCheck::Confirm if !flags.source_confirmed => return Err(Rule::SourceUnconfirmed),
         LabelCheck::Confirm | LabelCheck::Known => {}
     }
-    let confirmed = |needed: &SiteCheck| flags.sites_confirmed.iter().any(|c| c.covers(needed));
-    if !site_checks(flags.config, &text, audience, flags.sites)
-        .iter()
-        .all(confirmed)
-    {
+    let needed = site_checks(flags.config, &text, audience, flags.sites);
+    if !all_covered(&needed, flags.sites_confirmed) {
         return Err(Rule::SiteUnconfirmed);
     }
     Ok(Lesson {

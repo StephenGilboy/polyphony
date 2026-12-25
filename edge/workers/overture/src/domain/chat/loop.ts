@@ -69,18 +69,19 @@ export function opening(system: string, history: readonly { role: "user" | "assi
   return [{ role: "system", content: system }, ...history.map((h) => ({ role: h.role, content: h.content })), { role: "user", content: message }];
 }
 
-const sound = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
-
-/** The usage a Workers AI answer reports: the larger of total_tokens and prompt plus completion tokens, whichever are reported, or null when that isn't a usable figure (cap.ts). */
+/**
+ * The usage a Workers AI answer reports: its total_tokens, when prompt_tokens
+ * and completion_tokens are reported with it, each is a usable figure (cap.ts)
+ * and the two add up to it. Anything else is null, not reported: figures that
+ * don't fit together say nothing sure, so the call's reservation is kept whole.
+ */
 export function usageOf(usage: unknown): number | null {
   if (usage === null || typeof usage !== "object") return null;
   const u = usage as Record<string, unknown>;
-  const total = sound(u["total_tokens"]);
-  const p = sound(u["prompt_tokens"]);
-  const c = sound(u["completion_tokens"]);
-  const sum = p !== null && c !== null ? p + c : null;
-  // Both reported: settle the larger, so a short total never undercounts.
-  return reportedUsage(total === null ? sum : sum === null ? total : Math.max(total, sum));
+  const total = reportedUsage(u["total_tokens"]);
+  const prompt = reportedUsage(u["prompt_tokens"]);
+  const completion = reportedUsage(u["completion_tokens"]);
+  return total !== null && prompt !== null && completion !== null && prompt + completion === total ? total : null;
 }
 
 function callOf(v: unknown): (Omit<ToolCall, "id"> & { readonly id: string | null }) | null {

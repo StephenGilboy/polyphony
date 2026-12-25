@@ -1,7 +1,7 @@
 // Whether a text holds another, however a model dressed it up. Pure.
 
 /** One spelling for comparing: no hidden characters or Markdown marks, one kind of space, lower case. */
-const plain = (s: string) =>
+export const plain = (s: string): string =>
   s
     .normalize("NFKC")
     .replace(/[\p{Cf}*_`~]/gu, "")

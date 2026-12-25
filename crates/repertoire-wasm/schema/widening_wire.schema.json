@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WideningWire",
+  "description": "What the Owner confirmed in a widening form: the hash it carried, and the\nsites whose own boxes were ticked.",
+  "type": "object",
+  "properties": {
+    "hash": {
+      "description": "The hash `audience_change` answered in the form.",
+      "type": "string"
+    },
+    "sites": {
+      "description": "The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ConfirmedSiteWire"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "hash",
+    "sites"
+  ],
+  "$defs": {
+    "ConfirmedSiteWire": {
+      "description": "One site whose own box the Owner ticked.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What its box said of it, as the form's item gave it.",
+          "$ref": "#/$defs/SiteKind"
+        },
+        "site": {
+          "description": "Its name, as the form's item gave it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "site",
+        "kind"
+      ]
+    },
+    "SiteKind": {
+      "description": "Why a site needs the Owner's own box, which is also what a tick in that\nbox says yes to.",
+      "oneOf": [
+        {
+          "description": "It is not known.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It is known, but nothing public shows it.",
+          "type": "string",
+          "const": "not_public"
+        }
+      ]
+    }
+  }
+}

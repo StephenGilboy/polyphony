@@ -27,7 +27,7 @@
       ]
     },
     {
-      "description": "Widening: ask the Owner with this form; only `rewiden` with its\n`hash` writes.",
+      "description": "Widening: ask the Owner with this form; only `rewiden` with its\n`hash`, and each of its `sites` ticked, writes.",
       "type": "object",
       "properties": {
         "change": {
@@ -163,6 +163,29 @@
         "required"
       ]
     },
+    "FormSite": {
+      "description": "One Evidence site's box in an [`ApprovalForm`] or a [`WidenForm`].",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The box's name, `site_1` to `site_5`.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What the box said of the site, which is all a tick in it confirms.",
+          "$ref": "#/$defs/SiteKind"
+        },
+        "site": {
+          "description": "The site, whole, however its box's title had to cut it.",
+          "$ref": "#/$defs/Site"
+        }
+      },
+      "required": [
+        "site",
+        "field",
+        "kind"
+      ]
+    },
     "LessonId": {
       "type": "string",
       "pattern": "^L-[0-9a-hjkmnp-tv-z]{10}$"
@@ -183,6 +206,25 @@
       "maxLength": 64,
       "minLength": 64,
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "Site": {
+      "description": "The site an Evidence link goes to: its host, with one leading `www.`\ndropped when what is left still has a dot. A subdomain is a site of its\nown, since on a shared host each one is another person's.",
+      "type": "string"
+    },
+    "SiteKind": {
+      "description": "Why a site needs the Owner's own box, which is also what a tick in that\nbox says yes to.",
+      "oneOf": [
+        {
+          "description": "It is not known.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "It is known, but nothing public shows it.",
+          "type": "string",
+          "const": "not_public"
+        }
+      ]
     },
     "WidenForm": {
       "description": "The form the Owner answers to widen one Lesson.",
@@ -209,8 +251,15 @@
           "$ref": "#/$defs/Sha256Digest"
         },
         "requested_schema": {
-          "description": "One box, `widen`, default `false`.",
+          "description": "The box `widen`, then one for each site in `sites`, all default `false`.",
           "$ref": "#/$defs/FormSchema"
+        },
+        "sites": {
+          "description": "Each Evidence site with a box of its own, because no public Lesson\nlinks to it (D-451). [`rewiden`] takes back the ones ticked, by the\nnames and kinds kept here.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FormSite"
+          }
         }
       },
       "required": [
@@ -219,7 +268,8 @@
         "lesson",
         "record_sha256",
         "hash",
-        "names_source"
+        "names_source",
+        "sites"
       ]
     }
   }

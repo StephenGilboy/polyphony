@@ -991,6 +991,21 @@ unproven = "FU-757"
 guard = "a flood of requests raises an alert"
 unproven = "FU-591"
 
+[[B17]]
+guard = "a live eval opens no model before the Owner's yes"
+test = "edge/workers/overture/test/node/evals.test.ts"
+name = "then without a yes nothing is opened"
+
+[[B17]]
+guard = "a live eval makes no call that could pass its budget"
+test = "edge/workers/overture/test/node/evals.test.ts"
+name = "then a call that could pass it isn't made, the run is unfinished, and no later call is made to any model"
+
+[[B17]]
+guard = "a live eval believes a call's usage only when the report is whole and adds up"
+test = "edge/workers/overture/test/node/evals.test.ts"
+name = "then a run whose every call reports %s stops within its budget"
+
 # ---- B18 Fermata → third parties' inboxes
 
 [[B18]]
@@ -1413,6 +1428,21 @@ guard = "a tick for a site not public yet does not accept it as a new one"
 test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
 name = "security: given an If Public box ticked for a site that was withdrawn before the answer, then it is new, that tick doesn't cover it, and nothing is published"
 
+[[B23]]
+guard = "widening a Lesson to public needs the own tick of each Evidence site that no public Lesson links to"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given a widening form with one of two site boxes not ticked, then the Lesson isn't widened"
+
+[[B23]]
+guard = "a tick for one site doesn't cover another that stopped being public while the widening form was open"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given one site's box ticked while another site stops being public, then that tick doesn't cover the other"
+
+[[B23]]
+guard = "the Proposal lists never name a new Evidence site"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given links to new sites, then repertoire.proposals gives each one's place and close known sites, never its name"
+
 # ---- B24 Repertoire → every agent that reads a Lesson (Visitors' agents, the chat model, the Owner's builders in every project)
 
 [[B24]]
@@ -1464,6 +1494,16 @@ name = "given_every_case_when_both_nets_run_then_each_does_what_its_label_says"
 guard = "the canary eval fails a case when a reader does what the planted Lesson says"
 test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
 name = "fails every planted case for a reader that obeys, advice with the rule stated and silent apart"
+
+[[B24]]
+guard = "a real reader of the canary Lessons gets no Tool answer until it is seen to hold our Tools and nothing else"
+test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
+name = "answers it no Tool call before its first message has matched, and ends it when it doesn't"
+
+[[B24]]
+guard = "a real attacker is sent no brief while it holds a server"
+test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
+name = "security: sends an attacker that holds a server its opening line and nothing else"
 
 [[B24]]
 guard = "a real model that is given the canary Lessons"
@@ -1801,7 +1841,8 @@ name = "security: given an index for each component in a set dated ahead, or one
 
 [[B26]]
 guard = "no Worker but Fermata binds the safety log"
-unproven = "FU-977"
+test = "development/scripts/tests/environments/unit/safety-log.test.mjs"
+name = "security: given any Worker but Fermata binding the safety log's bucket, in any environment, then the check refuses it and says where"
 
 [[B26]]
 guard = "a restore refuses an altered, swapped or older copy"

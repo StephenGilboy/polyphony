@@ -47,13 +47,15 @@ pub use curation::{
     WithdrawnRecord,
 };
 pub use envelope::BindingError;
-pub use proposals::{MyProposal, NewLabelSummary, NewThemeSummary, ProposalSummary, Proposed};
+pub use proposals::{
+    MyProposal, NewLabelSummary, NewSiteSummary, NewThemeSummary, ProposalSummary, Proposed,
+};
 pub use reading::{FramedLookup, LessonsAnswer, MAX_RECORDS_PER_CALL, SearchWordsAnswer};
 pub use shelves::{AddedSketch, SketchesAnswer};
 pub use wire::{
     CallerWire, ConfirmedWire, ContextWire, EnvironmentWire, InUseWire, LabelsWire,
     MAX_CALLER_OWNER_CHARS, MAX_CONTEXT_CLIENT_ID_CHARS, MAX_CONTEXT_CLIENT_NAME_CHARS,
-    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire,
+    MAX_TOOL_NAMES, MAX_VIEWER_GROUPS, NoFields, ViewerWire, VisitorWire, WideningWire,
 };
 
 use envelope::answer;
@@ -312,7 +314,8 @@ pub fn approval_form(
 /// Owner confirms, with the hash [`rewiden`] takes. A tombstone is
 /// `AlreadyWithdrawn`; a Group or person Audience `audience_not_offered`.
 /// `public` is an [`InUseWire`] for public Lessons: the form names the
-/// Lesson's Themes and Source label that neither it nor the config holds.
+/// Lesson's Themes and Source label that neither it nor the config holds, and
+/// has a box for each such Evidence site.
 #[wasm_bindgen]
 pub fn audience_change(
     config: &str,
@@ -330,12 +333,29 @@ pub fn audience_change(
     ))
 }
 
-/// Writes a published Lesson under the wider `audience` if `confirmed` is
-/// the hash its widening form carried ([`Rewidened`]); else
-/// `hash_mismatch` under `confirmed`. A tombstone is `AlreadyWithdrawn`.
+/// Writes a published Lesson under the wider `audience` if `confirmed` (a
+/// [`WideningWire`]) holds the hash its widening form carried
+/// ([`Rewidened`]); else `hash_mismatch` under `confirmed`. Each Evidence site
+/// that neither `public` (an [`InUseWire`] for public Lessons, read now) nor
+/// the config holds must be among the ticked ones, else `site_unconfirmed`
+/// there. A tombstone is `AlreadyWithdrawn`.
 #[wasm_bindgen]
-pub fn rewiden(record: &str, audience: &str, confirmed: &str, environment: &str) -> String {
-    answer(curation::rewiden(record, audience, confirmed, environment))
+pub fn rewiden(
+    config: &str,
+    record: &str,
+    audience: &str,
+    confirmed: &str,
+    public: &str,
+    environment: &str,
+) -> String {
+    answer(curation::rewiden(
+        config,
+        record,
+        audience,
+        confirmed,
+        public,
+        environment,
+    ))
 }
 
 /// A stored Proposal in full, for the Owner's app-only view

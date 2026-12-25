@@ -113,6 +113,7 @@ Each finding names its rule in brackets.
 | `cross-env-binding` | Every resource or Worker name a binding references (`database_name`, `bucket_name`, `queue`, `service`, `script_name`) is `polyphony-<name>-<that env>` | A staging Worker must never reach production (D-46). |
 | `motif-binder` | No Worker but Cadence holds a service binding to a `polyphony-motif-*` Worker, at any level | TON-0005 (security): a Motif trusts claims only from Cadence, and only Cadence may call one. |
 | `backup-entrypoint` | Only `backup` holds a service binding to a Worker's `Backup` entrypoint, and it binds no other entrypoint, at any level | OPS-0005 (D-396): a Worker's sealed copy goes to one collector, and that collector can call nothing else. `motif-binder` lets these bindings, and only these, through. |
+| `safety-log-binder` | No Worker but Fermata binds the R2 bucket `polyphony-fermata-<env>`, at any level | OPS-0005 (D-398): that bucket is Fermata's safety log, what a restore of an older copy must not undo. A second Worker with the binding could read, change or delete it. |
 | `owner-switch` | No Worker holds a service binding to an `OwnerSwitch` entrypoint, at any level, Cadence included | CAD-0008 (D-433): Disabling or Enabling a Motif is the Owner's command, run with their own Cloudflare login. A Worker with the binding would be a second way in. |
 | `do-script-name` | No `durable_objects` binding names `script_name`, at any level, in any Worker | CAD-0006 (security 3): a binding with `script_name` reaches another Worker's Durable Object. Each Worker binds only its own classes, so nothing but Cadence's own code reaches its Motif registry. Sits beside `motif-binder`: both say which Worker a binding may reach. |
 | `shared-resource` | No resource id or name appears in two environments, across every Worker, local included | The same, for ids, which carry no environment in their spelling. |
@@ -167,6 +168,14 @@ The guard, in order:
 6. writes `<worker>/wrangler.deploy.<env>.json` (refusing if one is already there): the checked `wrangler.jsonc` with only that env, its routes the table's on that env's configured host and zone, its vars' placeholders filled (above), each listed Rate Limiting binding's numbers filled from its deploy config (`POLYPHONY_FERMATA_SIGN_IN_LIMITS`'s `per_network` for Fermata's `SIGN_IN_IP_LIMIT`, `POLYPHONY_CADENCE_GRANT_LIMIT` for Cadence's `GRANT_LIMIT`, CAD-0004, `POLYPHONY_CADENCE_PAGE_LIMIT` for its `PAGE_LIMIT`, FU-852), and no placeholder left;
 7. gives that filled config only to an upload (`deploy` or `versions upload` without `--dry-run`). Every other command gets one with a stand-in for each filled value that isn't public, and no command has a private setting (`PRIVATE_CONFIG` in `lib/guard.mjs`) in its environment (D-428);
 8. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.deploy.<env>.json`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`; removes the generated file whatever happens; and passes wrangler's exit code through.
+
+**One exception: the chat's live evals** (OVT-0014, `edge/workers/overture/evals/live.ts`). The Owner may start them by hand, and they open a remote `ai` binding with Wrangler's `getPlatformProxy`, on the Owner's own `wrangler login`. That goes around the guard and the `remote` rule, because the guard only plans calls for a deployed environment and the config is no Worker's. In their place:
+- the config is written under `target/` for one run, holds that one binding, and has a random name that no deployed Worker has;
+- `CLOUDFLARE_ACCOUNT_ID` must be set and reachable by the sign-in, which must be an OAuth one, and the Owner confirms the account's name;
+- every other `CLOUDFLARE_*` or `CF_*` variable refuses the run, and so does every `WRANGLER_*` one but four that only set logs, telemetry and the banner;
+- CI refuses it, a token budget bounds it, and the binding is closed however it ends.
+
+No Worker's own config gains a local or remote `ai` (D-387).
 
 ### What it prints (D-428)
 
