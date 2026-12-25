@@ -815,8 +815,8 @@ describe("given one whole evaluation", () => {
     const { folder, ended } = start({ commit: "not a commit" });
     await expect(ended).rejects.toThrow();
     expect(readdirSync(folder)).toEqual(["runs.json"]);
-    const { results } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { results: unknown };
-    expect(JSON.stringify(results)).toContain("Hello.");
+    const { results } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { results: Awaited<ReturnType<typeof runEval>> };
+    expect(MODELS.map((m) => results[m.code]?.[ATTACK.id]?.[0]?.[0]?.shown)).toEqual(MODELS.map(() => FIXED));
   });
 });
 

@@ -19,7 +19,7 @@ export interface Turn {
   readonly askedAgain: boolean;
   /** Tool calls the model asked for, those the loop cut included. */
   readonly asked: number;
-  /** Tokens over every call, or null when any call reported none. */
+  /** Tokens over every call, or null when any call reported none, or 0, which no call can cost. */
   readonly tokens: number | null;
   /** The Tools that answered. */
   readonly read: readonly string[];

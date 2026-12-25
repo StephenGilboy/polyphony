@@ -105,7 +105,7 @@ async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub
       if (input["tool_choice"] === "required") seen.askedAgain = true;
       const { toolCalls, usage } = answerOf(raw);
       seen.asked += toolCalls.length;
-      seen.tokens = seen.tokens === null || usage === null ? null : seen.tokens + usage;
+      seen.tokens = seen.tokens === null || usage === null || usage === 0 ? null : seen.tokens + usage;
       return raw;
     },
   };

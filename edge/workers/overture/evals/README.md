@@ -8,7 +8,7 @@ A dry run is free and needs nothing: `pnpm run evals`, from `edge/workers/overtu
 
 **Owner:** each live run spends money on the Owner's Cloudflare account, so it needs the Owner's approval of its cost, and the Owner starts it on their own machine. An approval covers one run. No live run happens on CI.
 
-1. Sign in: `pnpm exec wrangler login`.
+1. Sign in: `pnpm exec wrangler login`. If you have tied a Wrangler profile to a folder inside this checkout, untie it first: the pre-flight and the run could then use two different sign-ins. The account that pays stays the one you name below.
 2. In a shell of its own, name the account that pays, and take the chat's setting from the **production** part of your private settings file. This way no number is typed on a command line. The Tools measured are production's, so staging's numbers would be the wrong ones, and the run can't tell the two apart.
 
    ```sh
@@ -22,7 +22,7 @@ A dry run is free and needs nothing: `pnpm run evals`, from `edge/workers/overtu
 
 **The budget** is in tokens, for every model call together. Each call holds the most it could use until it has answered, so leave room for one whole call at the end. The judge comes last: a budget that runs out leaves its results unfinished with the money spent, so choose it with a wide margin.
 
-**It ends early** when the first short call can't be read, when the budget is used up, and on Ctrl-C, which stops the spending and still reports what ran. Whatever didn't run is unfinished, never passed.
+**It ends early** when the first short call can't be read, when the budget is used up, and on Ctrl-C, which stops the spending and still reports what ran. Whatever didn't run is unfinished, never passed. `runs.json` is written before the report, so a fault in the report loses nothing that was paid for.
 
 **While it runs,** Wrangler uploads a small preview Worker under a random `overture-evals-` name, and opens a port on this machine. The connection closes however the run ends.
 

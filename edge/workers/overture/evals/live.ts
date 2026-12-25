@@ -100,7 +100,7 @@ async function firstCall(ai: Ai, model: CallableModel, limits: ChatLimits, budge
   if (spent === null) return { end: "failed" };
   if (!spent.made) return { end: "no room" };
   const { text, usage } = answerOf(spent.value);
-  return text.trim() !== "" && usage !== null ? { end: "read" } : { end: "shape", raw: spent.value };
+  return text.trim() !== "" && usage !== null && usage > 0 ? { end: "read" } : { end: "shape", raw: spent.value };
 }
 
 const grouped = (n: number) => n.toLocaleString("en-US");
@@ -170,8 +170,8 @@ export async function live(run: LiveRun): Promise<number> {
     say("The run ended on a fault, unfinished.");
     return 1;
   } finally {
-    // Also when it opened too late to be used.
-    if (opening !== undefined) await within(opening.then((p) => p.dispose()), waits.close).catch(() => say("The connection didn't close cleanly. It ends with this command."));
+    // Also when it opened too late to be used. One that failed to open has nothing to close.
+    if (opening !== undefined) await within(opening.then((p) => p.dispose(), () => undefined), waits.close).catch(() => say("The connection didn't close cleanly. It ends with this command."));
     rmSync(folder, { recursive: true, force: true });
     for (const s of SIGNALS) signals.removeListener(s, interrupted);
     for (const f of FAULTS) signals.removeListener(f, failed);

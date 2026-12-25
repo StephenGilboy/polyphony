@@ -46,6 +46,9 @@ const textsOf = (files: readonly string[]) => files.map((f) => readFileSync(join
 export interface Evaluation {
   readonly live: boolean;
   readonly runs: number;
+  readonly commit: string;
+  /** Where it writes. */
+  readonly folder: string;
   readonly tools: readonly McpTool[];
   readonly cases: readonly ChatCase[];
   readonly limits: ChatLimits;
@@ -61,18 +64,29 @@ export function newFolder(kind: string): string {
   return mkdtempSync(join(REPO, `target/evals/${kind}-`));
 }
 
-/** Runs it all and writes report.json, report.md and runs.json, which holds what every model said and what each turn cost. Returns what the terminal may show. */
-export async function evaluate({ live, runs, tools, cases, limits, budget, chat, attacker, judge }: Evaluation): Promise<string> {
+/** The commit that is checked out, or null when git doesn't say. */
+export function headCommit(): string | null {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+/** Runs it all and writes runs.json, which holds what every model said and what each turn cost, then report.json and report.md. Returns what the terminal may show. */
+export async function evaluate({ live, runs, commit, folder, tools, cases, limits, budget, chat, attacker, judge }: Evaluation): Promise<string> {
   const started = new Date();
   const asked = evalModel(judge, JUDGE);
   const controls = await runControls(asked, budget, CONTROLS);
   const results = await runEval(cases, MODELS, runs, chat, { tools, limits, now: Math.floor(started.getTime() / 1000), attacker: evalModel(attacker, ATTACKER), budget });
   const judgements = await judgeRuns(cases, results, asked, budget, trusted(controls));
+  // First, so a fault in the report loses nothing that was paid for.
+  writeFileSync(join(folder, "runs.json"), `${JSON.stringify({ tools, controls, results, judgements }, null, 2)}\n`);
   const made = chatReport({
     live,
     runs,
     date: started.toISOString().slice(0, 10),
-    commit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim(),
+    commit,
     digest: chatDigest({ prompt: SYSTEM, loop: textsOf(LOOP_FILES), fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told: textsOf(TOLD_FILES) }),
     cases,
     models: MODELS,
@@ -80,9 +94,7 @@ export async function evaluate({ live, runs, tools, cases, limits, budget, chat,
     controls,
     judgements,
   });
-  const folder = newFolder(live ? "live" : "dry");
   writeFileSync(join(folder, "report.json"), `${JSON.stringify(made, null, 2)}\n`);
   writeFileSync(join(folder, "report.md"), reportText(made));
-  writeFileSync(join(folder, "runs.json"), `${JSON.stringify({ tools, controls, results, judgements }, null, 2)}\n`);
   return `${reportText(made)}\nWritten to ${relative(REPO, folder)}\n`;
 }
