@@ -1,5 +1,5 @@
 // Which Workers may use each queue (FU-912): the producers and consumers
-// that each Worker's wrangler.jsonc declares, by queue name. OpenTofu makes
+// that edge/workers/*/wrangler.jsonc declares, by queue name. OpenTofu makes
 // the queue, but a Worker's deploy binds it, so only these files say who
 // belongs there. A config that can't be read throws: the caller then has
 // nothing to excuse a queue with.

@@ -13,9 +13,9 @@ holds the deploy token.
   merge_reach.py check ROOT   print each problem, exit 1 if any: a reached
       file a fix PR may change, a bare (non-`node:`) import a root makes, a
       relative import that resolves to nothing or to a file that is neither
-      code nor JSON, or an import whose specifier is not a string literal
-      (outside KNOWN_DYNAMIC), or an import between block comment marks. Exit
-      0 when clean.
+      code nor JSON, an import whose specifier is not a string literal
+      (outside KNOWN_DYNAMIC), or another shape below that can't be followed.
+      Exit 0 when clean.
   merge_reach.py reached ROOT print every reached file, one per line, then
       each problem as `problem: ...`; exit 1 if there are problems. The merge
       rules use it on a fix PR's trees (review-and-merge.sh), so a file a
@@ -39,16 +39,25 @@ workspace's too), and each file their source names in `include!`,
 `include_str!`, `include_bytes!` or `#[path]`, since those are compiled into
 what runs (`cargo build` builds no tests). A build script is refused.
 
+Comments are read like code, so no comment mark, real or in a string, can hide
+anything: a commented import or `cargo -p` counts as a live one.
+
 The walk reads text with patterns and is no parser, so it can miss a shape.
-Known and not seen: a `createRequire` or a Rust include macro bound to another
-name; a cargo argument list over several lines, one that names no package
-(`--workspace`, `--manifest-path`) or `-pname` with no space; a `]` before
-`path` in a `#[cfg_attr]`; a `#[path]` inside an inline module, which is read
-from the file's own folder. That is acceptable because this is a
-second line: only a fix PR may change code on one agent review, and never a
-root. The roots and the files they reach change in owner-path PRs or in story
-PRs, whose plan and code are both reviewed, and that is where a shape the walk
-can't see would have to come in. Python stdlib only, run as `python3 -I`.
+This is the one list of those known; the PR notes point here:
+  - code another program loads: `node <file>` in a shell line, `fork`, `spawn`;
+  - code or a name put together at run time: `eval`, `node:vm`, a loader taken
+    from an object by a computed name, a command name held in a variable;
+  - a Rust include macro bound to another name, or a module or path that a
+    macro from another file puts together;
+  - a `#[path]` inside an inline module, which is read from the file's own
+    folder, and one written with escapes, which is refused as no file;
+  - cargo settings from outside the repository's root and `crates/*/`: an
+    environment variable, `--config`, the home folder.
+That is acceptable because this is a second line: only a fix PR may change
+code on one agent review, and never a root. The roots and the files they reach
+change in owner-path PRs or in story PRs, whose plan and code are both
+reviewed, and that is where a shape the walk can't see would have to come in.
+Python stdlib only, run as `python3 -I`.
 """
 
 from __future__ import annotations
@@ -77,24 +86,28 @@ ROOTS = (
 CODE = (".ts", ".mts", ".cts", ".js", ".mjs", ".cjs")
 DATA = (".json",)
 SCANNED = CODE + (".sh",)
-# `cargo build|run` naming packages: `"-p", "x"` in a JS argument list, or
-# `-p x` / `--package x` on a shell line. CARGO takes the line, PACKAGE each name.
-CARGO = re.compile(r"""\bcargo\b[^\n;]*?["'\s,](?:-p|--package)\b[^\n;]*""")
-PACKAGE = re.compile(r"""["'\s,](?:-p|--package)["']?\s*[,=]?\s*["']?([A-Za-z0-9_-]+)""")
+# A cargo command, on a line or as a JS argument list over several, and the
+# packages it names: `"-p", "x"`, `-p x`, `-px`, `--package=x`.
+CARGO = re.compile(r"""\bcargo\b(?:["'`]\s*,\s*\[[^\]]*)?[^\n;]*""")
+PACKAGE = re.compile(r"""["']?(?:-p|--package)["']?\s*[,=]?\s*["']?([A-Za-z0-9_-]+)""")
+CARGO_BUILDS = re.compile(r"""\bcargo\b["'`\s,\[]+(?:[+-][^\s"',]+["'\s,]+)*(?:b|bench|build|c|check|clippy|d|doc|install|r|run|rustc|t|test)\b""")
+# A package that isn't written out, or options that build without naming one.
+CARGO_UNREAD = re.compile(r"""["'\s,](?:-p|--package)["']?+\s*+[,=]?+\s*+["']?+(?![A-Za-z0-9_-])|["'\s,]-[A-Za-oq-z]+p|--(?:manifest-path|workspace|all)\b""")
 # What rustc compiles into a crate from a file named in its source.
 RUST_FILE = re.compile(r"""\binclude(?:_str|_bytes)?\s*!\s*[(\[{]\s*(?:r?"([^"\n]*)"|)|\bpath\s*=\s*(?:r?"([^"\n]*)"|)""")
-RUST_SPLIT = re.compile(r"\binclude(?:_str|_bytes)?\s*(?:!\s*)?/[/*]|#!?\s*\[\s*path\s*/")
-RUST_MOD = re.compile(r"\bmod\s+(?:r#)?[\w$]+\s*[;/]")
+RUST_SPLIT = re.compile(r"\binclude(?:_str|_bytes)?\s*(?:!\s*)?/[/*]|#!?\s*(?:\[\s*)?/\*|\bpath\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)+=")
+# Any `mod` but an inline one, however it is written or passed to a macro.
+RUST_MOD = re.compile(r"\bmod\b(?!\s+(?:r#)?\w+\s*\{)")
 _CALL = r"\b(?:import|require)\s*(?:\?\.\s*)?\(\s*"
 _LITERAL = r"""(["'])((?:(?!\1)[^\n]|\\\n)+)\1"""
-SPEC = re.compile(rf"(?:\bfrom\s*|{_CALL}|\bimport\s+|(?:^|[;}}\n\v\u2028\u2029])\s*import){_LITERAL}")
+SPEC = re.compile(rf"(?:\bfrom\s*|{_CALL}|\bimport\s+|(?:^|[;}}/\n\u2028\u2029])\s*import){_LITERAL}")
 NON_LITERAL = re.compile(_CALL + r"""(?!["'\s])""")
-# A literal joined to more text, a require made or started another way.
-ODD_IMPORT = re.compile(rf"{_CALL}{_LITERAL}(?!\s*[,)])" + r"|\bcreateRequire\s*\(.*\)\s*\(|\bnew\s+Worker\s*\(")
-# A comment between `from`, `import` or `require` and what it names.
-SPLIT = re.compile(r"\b(?:from|import|require)\s*/[/*]")
-LINE_COMMENT = re.compile(r"(?m)^\s*//[^\n\u2028\u2029]*")
-IN_TEMPLATE = re.compile(r"\$\{.*\b(?:import|require|cargo)\b")
+# A literal joined to more text, a require made another way, a Worker.
+ODD_IMPORT = re.compile(rf"{_CALL}{_LITERAL}(?!\s*[,)])" + r"|\bcreateRequire\b|\bnew\s+(?:[\w$]+\s*\.\s*)*Worker\s*\(")
+LOADERS = ("node:module", "node:worker_threads")
+# A comment between `from`, `import` or `require` and what it names
+# (prose that ends in "from" can stand before an object's quoted key).
+SPLIT = re.compile(rf"\b(?:from|import|require)\s*(?:\?\.\s*)?(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)+(?:[`(]|{_LITERAL}(?!\s*:))")
 # Non-literal imports that are known to load only files under ROOTS (which
 # are roots themselves), as `path: what it loads`.
 KNOWN_DYNAMIC = {
@@ -168,23 +181,17 @@ def _resolve(f: Path, spec: str) -> Path | None:
     return p.resolve() if p.is_file() else None
 
 
-BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
-
-
-def _strip_comments(text: str) -> str:
-    # \v is a space that marks where a block comment stood, so `import"x"` right
-    # after one is seen. It is no line start, so a // after it stays.
-    return LINE_COMMENT.sub("", BLOCK_COMMENT.sub("\v", text.replace("\ufeff", " ")))
-
-
-def _hides_code(text: str) -> bool:
-    """Whether stripping comments would remove an import or a cargo command.
-    The marks may sit in two strings, or the first in a line comment, with live
-    code between them, and a // line may be part of a template literal
-    (FU-817), so this is refused rather than worked out."""
-    blocks = BLOCK_COMMENT.findall(text)
-    lines = LINE_COMMENT.findall(BLOCK_COMMENT.sub("\v", text))
-    return any(p.search(c) for p in (SPEC, NON_LITERAL, SPLIT, CARGO) for c in blocks) or any(IN_TEMPLATE.search(c) for c in lines)
+def _cargo(root: Path, text: str, rel: str, problems: list[str]) -> set[Path]:
+    """The files of every crate the cargo commands in `text` build. One whose
+    packages can't be read is refused."""
+    out: set[Path] = set()
+    for line in CARGO.findall(text.replace("\\\n", " ")):
+        names = PACKAGE.findall(line)
+        for name in names:
+            out |= _crate_files(root, name, problems, rel)
+        if CARGO_UNREAD.search(line) or (not names and CARGO_BUILDS.search(line)):
+            problems.append(f"{rel}: a cargo command whose packages aren't written out can't be followed; name each with -p")
+    return out
 
 
 def _load_toml(root: Path, p: Path, problems: list[str]) -> dict:
@@ -245,7 +252,7 @@ def _rust_includes(root: Path, src: set[Path], problems: list[str]) -> set[Path]
             problems.append(f"{rel}: an include or #[path] with a comment in it can't be followed")
         for m in RUST_FILE.finditer(text):
             attribute = not m.group(0).startswith("include")
-            if attribute and not re.search(r"#!?\s*\[[^\]]*$", text[: m.start()]):
+            if attribute and not (m.group(2) or "").endswith(".rs") and not re.search(r"#!?\s*\[[^\]]*$", text[: m.start()]):
                 continue  # an ordinary binding or field named `path`
             name = m.group(1) if m.group(1) is not None else m.group(2)
             if name is None:
@@ -273,9 +280,11 @@ def _crate_files(root: Path, name: str, problems: list[str], where: str) -> set[
     workspace = manifest.get("workspace") or {}
     patches = [p for table in (manifest.get("patch") or {}).values() for p in table.values()]
     todo += [root / p["path"] for p in patches if isinstance(p, dict) and "path" in p]
-    config = _load_toml(root, root / ".cargo/config.toml", problems)
-    if "replace" in manifest or "paths" in config or "patch" in config or (root / ".cargo/config").exists():
-        problems.append("Cargo.toml or .cargo/config.toml: a [replace], or a paths or [patch] setting in the config, can't be followed")
+    if "replace" in manifest:
+        problems.append("Cargo.toml: a [replace] can't be followed")
+    for c in [root / ".cargo", *root.glob("crates/*/.cargo")]:
+        if c.exists():
+            problems.append(f"{c.relative_to(root).as_posix()}: cargo's own configuration can change what is built, so it can't be followed")
     named = (_load_toml(root, todo[0] / "Cargo.toml", []).get("package") or {}).get("name", name)
     if named != name:
         problems.append(f"crates/{name}/Cargo.toml: the package is named {named!r}, not after its folder")
@@ -314,9 +323,7 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
                 continue
             if f.suffix in CODE:
                 stack.append(f.resolve())
-            text = _strip_comments(f.read_text(encoding="utf-8", errors="replace")) if f.suffix in CODE else f.read_text(encoding="utf-8", errors="replace")
-            for name in (n for line in CARGO.findall(text) for n in PACKAGE.findall(line)):
-                rust |= _crate_files(root, name, problems, f.relative_to(root).as_posix())
+            rust |= _cargo(root, f.read_text(encoding="utf-8", errors="replace"), f.relative_to(root).as_posix(), problems)
     seen: set[Path] = set()
     packages = _workspace(root)
     while stack:
@@ -325,18 +332,24 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             continue
         seen.add(f)
         rel = f.relative_to(root).as_posix()
-        raw = f.read_text(encoding="utf-8", errors="replace")
-        if _hides_code(raw):
-            problems.append(f"{rel}: an import or a cargo command inside what looks like a comment can't be followed; take it out, or write a block comment with //")
-        text = _strip_comments(raw)
+        # Comments are read like code, so no comment mark, real or in a string,
+        # can hide anything (FU-817).
+        text = f.read_text(encoding="utf-8", errors="replace").replace("\ufeff", " ")
+        if not rel.startswith(tuple(f"{d}/" for d in roots)):
+            rust |= _cargo(root, text, rel, problems)
         if NON_LITERAL.search(text) and rel not in KNOWN_DYNAMIC:
             problems.append(f"{rel}: an import whose specifier is not a string literal can't be followed")
         if ODD_IMPORT.search(text):
-            problems.append(f"{rel}: an import joined from parts, a createRequire called at once, or a Worker can't be followed")
+            problems.append(f"{rel}: an import joined from parts, a createRequire or a Worker can't be followed")
         if SPLIT.search(text):
             problems.append(f"{rel}: an import with a comment before its specifier can't be followed")
         for m in SPEC.finditer(text):
             spec = m.group(2)
+            if spec in LOADERS:
+                problems.append(f"{rel}: {spec!r} can load a file in a way that can't be followed")
+            if "\\" in spec:
+                problems.append(f"{rel}: import {spec!r} is written with an escape, so it can't be followed")
+                continue
             if spec.startswith("node:"):
                 continue
             if spec.startswith(WORKSPACE):
