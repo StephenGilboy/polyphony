@@ -36,7 +36,7 @@ describe("given Copy keys Overture holds fresh", () => {
 
   it("when every Panel is fresh, then no Motif is contacted and nothing is counted, and Lockdown and the states are this request's", async () => {
     const counted: string[] = [];
-    const w = await world({ GRANT_LIMIT: { limit: async (o: { key: string }) => (counted.push(o.key), { success: false }) } });
+    const w = await world({ PAGE_LIMIT: { limit: async (o: { key: string }) => (counted.push(o.key), { success: false }) } });
     const a = await read(w, page(LATEST, PROFILE), 1_000, [PROFILE_KEY, LATEST_KEY, LATEST_KEY]);
     expect(ends(a)).toEqual(["not_read:fresh_copy", "not_read:fresh_copy"]);
     expect([a.lockdown, a.motifs, w.calls(), counted]).toEqual(["off", { fugue: "Online", tonic: "Online" }, 0, []]);

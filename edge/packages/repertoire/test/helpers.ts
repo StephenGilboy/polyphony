@@ -47,7 +47,7 @@ export const CONTEXT = wire<import("@polyphony/repertoire").ContextWire>("a prop
 export const CHAT = { chat: {} } as const;
 export const CALLER = wire<import("@polyphony/repertoire").CallerWire>("framed lessons for the chat", 1);
 /** No published Lesson: nothing in use. */
-export const IN_USE = { themes: [], labels: [] };
+export const IN_USE = { themes: [], labels: [], sites: [] };
 export const LABELS = { used: [], public: [] };
 export const TODAY = "2026-12-21";
 export const LOCAL = "local" as const;

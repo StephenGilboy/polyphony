@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use counterpoint::{OwnerSubject, Sha256Digest, Subject, ToolName};
-use repertoire_core::limits::{MAX_USED_LABELS, MAX_USED_THEMES};
+use repertoire_core::limits::{MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES};
 use repertoire_core::{
-    Date, Environment, GroupId, LessonId, NetInput, SourceLabel, Theme, Viewer, viewer_for,
+    Date, Environment, GroupId, LessonId, NetInput, Site, SourceLabel, Theme, Viewer, viewer_for,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -179,8 +179,9 @@ pub struct ContextWire {
     pub environment: String,
 }
 
-/// What published Lessons use, as the Worker read it from D1 (D-401, D-450):
-/// their Themes and their Source labels, most used first.
+/// What published Lessons use, as the Worker read it from D1 (D-401, D-450,
+/// D-451): their Themes, their Source labels and the sites their Evidence
+/// links go to, most used first.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InUseWire {
@@ -188,6 +189,8 @@ pub struct InUseWire {
     pub themes: Vec<String>,
     /// The Source labels, at most `MAX_USED_LABELS`.
     pub labels: Vec<String>,
+    /// The links' hosts, at most `MAX_USED_SITES`, with or without `www.`.
+    pub sites: Vec<String>,
 }
 
 /// The Source labels on published Lessons, for the rule on a label's own
@@ -255,16 +258,23 @@ fn stored_words<T>(
         .collect()
 }
 
-/// An [`InUseWire`] read and checked: the Themes and the Source labels.
-pub(crate) fn in_use(
-    text: &str,
-    argument: &str,
-) -> Result<(Vec<Theme>, Vec<SourceLabel>), BindingError> {
+/// An [`InUseWire`] read and checked.
+pub(crate) struct InUse {
+    pub(crate) themes: Vec<Theme>,
+    pub(crate) labels: Vec<SourceLabel>,
+    pub(crate) sites: Vec<Site>,
+}
+
+/// An [`InUseWire`], each list as [`stored_themes`].
+pub(crate) fn in_use(text: &str, argument: &str) -> Result<InUse, BindingError> {
     let wire: InUseWire = wire_object(text, argument)?;
-    Ok((
-        stored_themes(&wire.themes, argument)?,
-        stored_labels(&wire.labels, argument)?,
-    ))
+    Ok(InUse {
+        themes: stored_themes(&wire.themes, argument)?,
+        labels: stored_labels(&wire.labels, argument)?,
+        sites: stored_words(&wire.sites, argument, MAX_USED_SITES, |s| {
+            Site::check(s).ok()
+        })?,
+    })
 }
 
 /// A [`LabelsWire`] read and checked: those in use, then the public ones.

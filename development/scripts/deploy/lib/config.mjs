@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, cadencePageLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
 import { ADD_KEY, READ_KEY, isOutsideKey, OUTSIDE_KEY_STAND_IN } from "../../backup/lib/outside-key.mjs";
 import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYING_KEYS, backupVariableProblems } from "../../backup/lib/recovery-keys.mjs";
@@ -181,6 +181,8 @@ export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_FERMATA_OAUTH_LIMIT: ["{{fermata-oauth-network-limit}}"],
   // CAD-0004 (D-327): Cadence's GRANT_LIMIT binding.
   POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
+  // FU-852: Cadence's PAGE_LIMIT binding.
+  POLYPHONY_CADENCE_PAGE_LIMIT: ["{{cadence-page-limit}}"],
   // CAD-0006 (D-391): Cadence's Health policy, read by the probe run.
   POLYPHONY_CADENCE_HEALTH_POLICY: ["{{cadence-health-policy}}"],
   // TON-0005: Tonic's frame, checked by Tonic's own parseFrame.
@@ -199,6 +201,7 @@ const SHAPE = {
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem,
   POLYPHONY_FERMATA_OAUTH_LIMIT: fermataOAuthLimitProblem,
   POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
+  POLYPHONY_CADENCE_PAGE_LIMIT: cadencePageLimitProblem,
   POLYPHONY_CADENCE_HEALTH_POLICY: cadenceHealthPolicyProblem,
   POLYPHONY_TONIC_FRAME: tonicFrameProblem,
   [MCP_SERVER_NAME_VAR]: mcpServerNameProblem,

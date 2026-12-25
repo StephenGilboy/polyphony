@@ -351,7 +351,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // Access answers a service token with its own CF_Authorization cookie, on refusals too (FU-825).
     const access = { "set-cookie": "CF_Authorization=fixture; Path=/; Secure; HttpOnly; SameSite=None" };
     if (url.pathname === "/chat" || url.pathname === "/chat/session" || url.pathname === "/chat/turn") return m("overture-unconfigured") ? html(503) : withAccessCookie(await chat(url, init, h, overture), access);
-    if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
+    if (url.pathname.startsWith("/connect") || url.pathname.startsWith("/chat") || url.pathname.startsWith("/pages") || ["/llms.txt", "/.well-known/ai-catalog.json"].includes(url.pathname)) return html(404, overture);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
     }

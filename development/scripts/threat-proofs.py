@@ -40,7 +40,6 @@ from dataclasses import dataclass, field
 
 MODEL = "development/threat-model.md"
 PROOFS = "development/threat-proofs.toml"
-STILL_TO_COME = "still_to_come"
 HOW_TO_CHANGE = (
     "if it was renamed or replaced, change the entry in the same PR; a fix(FU-n) PR that edits this file "
     "is the Owner's to merge, so label it needs-owner, not merge-ready"
@@ -614,12 +613,8 @@ def check(model: str, proofs: str, statuses: dict[str, str], read: Callable[[str
         data = tomllib.loads(proofs)
     except tomllib.TOMLDecodeError as e:
         return [*out, f"not TOML: {e}"]
-    to_come = data.pop(STILL_TO_COME, [])
-    if not isinstance(to_come, list) or not all(isinstance(b, str) for b in to_come):
-        return [*out, f"{STILL_TO_COME} must be a list of boundaries"]
-    out += [f"{b} isn't a boundary in {MODEL}" for b in sorted({*data, *to_come} - set(known))]
-    out += [f"{b} has entries, so take it out of {STILL_TO_COME}" for b in to_come if b in data]
-    out += [f"{b} has no entry; name what proves its guards" for b in dict.fromkeys(known) if b not in data and b not in to_come]
+    out += [f"{b} isn't a boundary in {MODEL}" for b in sorted(set(data) - set(known))]
+    out += [f"{b} has no entry; name what proves its guards" for b in dict.fromkeys(known) if b not in data]
     for boundary, entries in data.items():
         if not isinstance(entries, list) or not entries:
             out.append(f"{boundary}: write each entry under [[{boundary}]]")

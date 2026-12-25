@@ -50,7 +50,3 @@ export default { fetch: () => new Response(null, { status: 404 }) };
 const bound = (entrypoint: string) => ({ name: NAME, entrypoint });
 /** The stand-in's other entrypoints, by the names the local project's env has them under. */
 export const CADENCE_FAULTS = { CADENCE_NO_PAGE: bound("NoPage"), CADENCE_PAUSED: bound("Paused"), CADENCE_SILENT: bound("Silent"), CADENCE_THROWS: bound("Throws") };
-
-/** PAGES for tests, with `over` replacing any of its times. */
-export const pagesVar = (over: Readonly<Record<string, number>> = {}): string =>
-  JSON.stringify({ page_deadline_ms: 2_000, read_deadline_ms: 1_500, source_deadline_ms: 700, refresh_deadline_ms: 5_000, copy_fresh_secs: 60, copy_stale_secs: 3_600, retry_secs: 45, ...over });

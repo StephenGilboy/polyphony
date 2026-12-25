@@ -3,6 +3,7 @@ id: CAD-0008
 context: Gateway
 epic: CAD
 title: Motif status as a Tool, and the Owner's switch from the command line
+status: done
 type: security
 wave: null   # PR 1 can start at once; PRs 2 to 4 after CTR-0011's PR 3, which edits the same Cadence files (plan)
 branch: story/CAD-0008-motif-status

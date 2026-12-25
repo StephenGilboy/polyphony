@@ -10,6 +10,7 @@ model_tier: top
 paths:
   - edge/workers/overture/**
   - edge/packages/testkit/src/environments.ts
+  - edge/packages/testkit/test/environments.test.ts
   - edge/packages/site-shell/asset-manifest.json
   - development/scripts/environments/**
   - development/scripts/deploy/**
@@ -18,9 +19,12 @@ paths:
   - development/live/overture/**
   - .github/workflows/deploy.yml
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/runbooks/home-page.md
+  - development/runbooks/README.md
   - development/runbooks/deploy.md
   - development/runbooks/production-launch.md
+  - development/scripts/lib/merge_rules.py
   - development/scripts/repo-settings/**
   - development/scripts/tests/**
   - crates/counterpoint/**
@@ -31,7 +35,7 @@ paths:
   - edge/workers/cadence/test/**
   - edge/workers/motif-fugue/test/**
 depends_on: [OVT-0010, FUG-0014, FUG-0011]
-decisions: [D-383, D-384, D-382, D-80, D-14, D-104, D-376, D-394, D-395, D-402]
+decisions: [D-383, D-384, D-382, D-80, D-14, D-104, D-376, D-394, D-395, D-402, D-452]
 blocked_by_oq: []
 acceptance:
   - "/ renders the Page in Slot home through the composer, and /pages/<slug> renders that Page, each with its Markdown twin"
@@ -41,7 +45,7 @@ acceptance:
   - "the route table gains /pages* for Overture (llms.txt lists them in OVT-0002)"
   - "the first home Page holds what SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE say today, its counted numbers from site.numbers, and the Owner's Four Principles word for word, written through Fugue's Owner Tools on staging and production by the Owner's agent"
   - "Overture reads SITE_DESCRIPTION, AGENT_EXAMPLES and SHOWCASE no more, and a guard fails while anything still does (FU-799, closes FU-781)"
-  - "PAGES is filled in staging and production from deploy config, and the deploy refuses a missing or malformed value before it changes anything; it is an Owner variable, POLYPHONY_OVERTURE_PAGES, and the pre-flight names it"
+  - "PAGES is on in staging and production in Overture's wrangler config, and only the word on turns composed pages on; their times are constants in Overture's code, held to their rules by a test, and nothing is left for the Owner to set (D-452)"
   - "a staging live scenario asks for / and /index.md and finds a composed page: the spine with the MCP URL and the chat link, and a Panel, as its content under its source line or as its note; staging's home Page always holds one"
   - "Given readSource answering Lockdown on or unknown, a problem, or Fugue Disabled, or not answering in time (D-395), when a Page is composed, then none of the Page's own sections reach the composer, copies included"
   - "counted twice within the first week with PAGES on in staging, and before the three keys go, the PR notes hold how many composed pages showed the general line (D-395), out of all of them and by reason (lockdown_unknown, no_answer, bad_answer, problem), from Overture's log lines, and the count goes to Stephen, who said to revisit D-395 if it shows often, with what the general line means once the keys are gone"

@@ -17,7 +17,8 @@
 //   {{fermata-lifetimes}} and {{fermata-sign-in-limits}} from facts, each
 //   listed Rate Limiting binding's numbers from its own deploy config
 //   (facts.signInLimits for Fermata's sign-in, facts.oauthLimit for its OAuth
-//   endpoints (FU-727), facts.grantLimit for Cadence's, CAD-0004)
+//   endpoints (FU-727), facts.grantLimit and facts.pageLimit for
+//   Cadence's, CAD-0004 and FU-852)
 //   (FER-0003 PR 3b, RATELIMIT_FILLS), and each D1/KV id placeholder
 //   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
 //   storage ids by component (FER-0004, FU-450).
@@ -37,7 +38,7 @@ import {
   mcpResourceUrl,
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
-  readCadenceGrantLimit,
+  readCadenceGrantLimit, readCadencePageLimit,
   readFermataOAuthLimit,
   oauthIssuerUrl,
   routeTemplateFor,
@@ -48,7 +49,7 @@ import {
 import { RECIPIENTS, VERIFYING_KEYS, parseRecipients, parseVerifyingKeys } from "../../backup/lib/recovery-keys.mjs";
 import { tonicFrameProblem } from "./tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, readFugueConfig } from "./fugue.mjs";
-import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite } from "./overture.mjs";
+import { OVERTURE_CHAT_LIMIT_PLACEHOLDERS, OVERTURE_CHAT_PLACEHOLDER, OVERTURE_SITE_PLACEHOLDERS, SITE_NUMBERS_PLACEHOLDER, overtureChatVar, overtureSiteValue, readOvertureChat, readOvertureSite, siteNumbers } from "./overture.mjs";
 
 // Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
 export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
@@ -230,6 +231,9 @@ export const VAR_PLACEHOLDERS = {
   "{{hsts}}": ["staging", "production"],
   // The Owner's "Built here" section on the Home page (FU-753), from the same variable; empty when left out.
   "{{showcase}}": ["staging", "production"],
+  // The three numbers Overture's composed pages show (OVT-0011), counted from
+  // the deployed commit.
+  "{{site-numbers}}": ["staging", "production"],
   // Overture's public chat (OVT-0007): POLYPHONY_OVERTURE_CHAT's session
   // length, limits and caps, with the environment's Turnstile sitekey:
   // production's widget (the overture_turnstile_sitekey output), staging's
@@ -267,6 +271,7 @@ export const PUBLIC_PLACEHOLDERS = Object.freeze([
   "{{licence-holder}}",
   "{{fermata-turnstile-sitekey}}",
   "{{owner-display-name}}",
+  SITE_NUMBERS_PLACEHOLDER,
   ...OVERTURE_SITE_PLACEHOLDERS,
 ]);
 
@@ -348,6 +353,8 @@ export const RATELIMIT_FILLS = {
   "fermata:OAUTH_NETWORK_LIMIT": { placeholder: "{{fermata-oauth-network-limit}}", envs: ["staging", "production"] },
   // CAD-0004 (D-327): Cadence's per-Grant limit, from POLYPHONY_CADENCE_GRANT_LIMIT.
   "cadence:GRANT_LIMIT": { placeholder: "{{cadence-grant-limit}}", envs: ["staging", "production"] },
+  // FU-852: Cadence's limit on the pages Overture composes, from POLYPHONY_CADENCE_PAGE_LIMIT.
+  "cadence:PAGE_LIMIT": { placeholder: "{{cadence-page-limit}}", envs: ["staging", "production"] },
   // OVT-0007: the chat's per-network and per-session limits, from POLYPHONY_OVERTURE_CHAT.
   "overture:CHAT_IP_LIMIT": { placeholder: OVERTURE_CHAT_LIMIT_PLACEHOLDERS.per_network, envs: ["staging", "production"] },
   "overture:CHAT_SESSION_LIMIT": { placeholder: OVERTURE_CHAT_LIMIT_PLACEHOLDERS.per_session, envs: ["staging", "production"] },
@@ -361,6 +368,7 @@ const RATELIMIT_READERS = {
   },
   "fermata:OAUTH_NETWORK_LIMIT": (facts) => readFermataOAuthLimit(facts?.oauthLimit),
   "cadence:GRANT_LIMIT": (facts) => readCadenceGrantLimit(facts?.grantLimit),
+  "cadence:PAGE_LIMIT": (facts) => readCadencePageLimit(facts?.pageLimit),
   "overture:CHAT_IP_LIMIT": (facts) => chatLimit(facts, "per_network"),
   "overture:CHAT_SESSION_LIMIT": (facts) => chatLimit(facts, "per_session"),
 };
@@ -1186,6 +1194,10 @@ function fillVar(env, k, v, hosts, facts) {
     const site = readOvertureSite(facts?.overtureSite, facts?.repoCounts);
     if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
     return { ok: true, value: overtureSiteValue(site.vars, v) };
+  }
+  if (v === SITE_NUMBERS_PLACEHOLDER) {
+    const r = siteNumbers(facts?.repoCounts);
+    return r.ok ? { ok: true, value: r.value } : { ok: false, reason: `vars.${k}: ${v}: ${r.reason}` };
   }
   if (v === OVERTURE_CHAT_PLACEHOLDER) {
     const chat = readOvertureChat(facts?.overtureChat);

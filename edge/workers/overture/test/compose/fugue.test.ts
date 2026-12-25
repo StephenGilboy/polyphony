@@ -6,7 +6,7 @@
 import { type MotifHealth, type MotifState, type PageBlock, type PanelArgs, type ReadResult, type Registry, copyKey, planPage } from "@polyphony/counterpoint";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PagesConfig } from "../../src/domain/compose/config.ts";
-import { RestingKeys } from "../../src/domain/compose/resting.ts";
+import { MAX_RESTING, type RestingTables, restingTables } from "../../src/domain/compose/resting.ts";
 import type { PageName } from "../../src/domain/compose/source.ts";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import { serveFuguePage } from "../../src/shell/pages/fugue.ts";
@@ -26,7 +26,6 @@ const keyOf = (kind: string, args: PanelArgs): string => {
   return k.value;
 };
 const HOME_KEY = keyOf("fugue.page", { slot: "home" });
-const SLUG_KEY = keyOf("fugue.page", { slug: "about" });
 const LATEST_KEY = keyOf("fugue.latest", {});
 
 type Got = { readonly read: ReadResult; readonly code: string; readonly value?: unknown };
@@ -47,11 +46,19 @@ type Read = { readonly what: "source" | "panels"; readonly deadlineMs: number; r
 
 let worlds = 0;
 
-/** One isolate, data centre and Cadence of a test's own. `real` lets time pass by itself. */
-function world({ slug = false, pages = PAGES, real = false } = {}) {
-  const environment = `fugue-${++worlds}`;
-  const key = slug ? SLUG_KEY : HOME_KEY;
-  const name: PageName = slug ? { slug: "about" } : { slot: "home" };
+/** What pages of one isolate in one data centre share, whatever their place. */
+interface Shared {
+  readonly environment: string;
+  readonly tables: RestingTables | undefined;
+}
+const shared = (pages = PAGES): Shared => ({ environment: `fugue-${++worlds}`, tables: restingTables(pages) });
+
+/** One isolate, data centre and Cadence of a test's own, or `beside` another page's. `slug` true is one of them. `real` lets time pass by itself. */
+function world({ slug = false as boolean | string, pages = PAGES, real = false, beside = shared(pages) } = {}) {
+  const { environment } = beside;
+  const of = slug === true ? "about" : slug;
+  const key = of === false ? HOME_KEY : keyOf("fugue.page", { slug: of });
+  const name: PageName = of === false ? { slot: "home" } : { slug: of };
   const from = Date.now();
   const w = {
     ms: NOW * 1000,
@@ -65,7 +72,8 @@ function world({ slug = false, pages = PAGES, real = false } = {}) {
     panels: null as null | ((deadlineMs: number, blocksText: string) => Promise<unknown>),
     reads: [] as Read[],
     logged: [] as { outcome: string; reason: string | null; status: number }[],
-    resting: new RestingKeys(pages),
+    /** The Resting table of this page's place. */
+    resting: (beside.tables ?? restingTables(pages))[of === false ? "home" : "path"],
     store: copyStore(environment, "https://site.example", pages.copyStaleSecs),
     now: () => w.ms + (real ? Date.now() - from : 0),
     copy: async (k = key) => (await w.store.find([k], 1_000)).get(k),
@@ -97,7 +105,7 @@ function world({ slug = false, pages = PAGES, real = false } = {}) {
         w,
         { name, home, places: [], pages, environment, origin: "https://site.example", format: "markdown", hsts: true, startedMs: w.now() },
         (outcome, { reason, status }: PageLine) => w.logged.push({ outcome, reason, status }),
-        { waitUntil: (q) => work.push(q), now: w.now, resting: w.resting },
+        { waitUntil: (q) => work.push(q), now: w.now, ...(beside.tables && { resting: beside.tables }) },
       );
       if (!leave) await Promise.all(work);
       return { status: got?.status ?? 404, body: got?.body ?? "", headers: got?.headers ?? {}, cache: got?.headers["cache-control"], source: got?.headers["polyphony-home-source"], work };
@@ -106,7 +114,7 @@ function world({ slug = false, pages = PAGES, real = false } = {}) {
   return w;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => (vi.useRealTimers(), void vi.restoreAllMocks()));
 
 describe("given a Page that comes so late that its Panels have less than half of the reads' time (OVT-0011)", () => {
   /** Cadence has the Page `ms` after it was asked, and can't tell Lockdown when it is asked for the Panels. */
@@ -511,12 +519,115 @@ describe("given slow lookups of Copies (OVT-0011, the page's time)", () => {
   });
 
   it("then all of a page's lookups together have one slice of its time", async () => {
+    // Timers that run by hand: what counts is the time given, not how fast this machine is.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const pages: PagesConfig = { ...PAGES, pageDeadlineMs: 1_600, readDeadlineMs: 800, sourceDeadlineMs: 300 };
     const w = world({ pages, real: true });
     vi.spyOn(caches, "open").mockImplementation(never);
     const from = Date.now();
-    expect((await w.ask(true)).body).toContain(WORDS);
+    const asked = w.ask(true).then(({ body }) => ({ body, tookMs: Date.now() - from }));
+    await vi.runAllTimersAsync();
+    const { body, tookMs } = await asked;
+    expect(body).toContain(WORDS);
     // The slice is 400 ms: two lookups with one each would take 800.
-    expect(Date.now() - from).toBeLessThan(700);
+    expect(tookMs).toBeGreaterThanOrEqual(400);
+    expect(tookMs).toBeLessThanOrEqual(401);
+  });
+});
+
+// D-442: the other pages can use up only their own count. Whatever a page
+// leaves behind that could stop a read is kept for its place alone; only
+// Copies, which are the Motif's word, are shared.
+describe("security: given the home page and another page in one isolate that show the same Panel (FU-852, D-442)", () => {
+  const LIMITED = failed("limited");
+  /** The last Panels' read of `w`: whether it asked for the Panel both show. */
+  const asked = (w: ReturnType<typeof world>) => w.reads.filter((r) => r.what === "panels").map((r) => !r.skipped.includes(LATEST_KEY));
+  const both = (beside = shared()) => ({ home: world({ beside }), other: world({ slug: true, beside }) });
+
+  it.each([
+    ["the other page", "the home page", "other", "home"],
+    ["the home page", "the other page", "home", "other"],
+  ] as const)("then a read refused as limited for %s leaves %s to read the Panel at once", async (_a, _b, flooded, spared) => {
+    const pages = both();
+    pages[flooded].panel = LIMITED;
+    expect((await pages[flooded].ask()).body).toContain(NOTE);
+    // Its own next visit leaves the Panel alone.
+    await pages[flooded].ask();
+    expect(asked(pages[flooded])).toEqual([true, false]);
+    expect((await pages[spared].ask()).body).toContain(PANEL);
+    expect(asked(pages[spared])).toEqual([true]);
+  });
+
+  it("then a refresh refused as limited after the other page's response leaves the home page to read at once", async () => {
+    const { home, other } = both();
+    other.panels = async (deadlineMs, text) => {
+      other.panel = deadlineMs === PAGES.refreshDeadlineMs ? LIMITED : failed("deadline");
+      return other.planned(text);
+    };
+    await other.ask();
+    expect(asked(other)).toEqual([true, true]);
+    expect(other.resting.rests(LATEST_KEY, other.ms)).toBe(true);
+    expect((await home.ask()).body).toContain(PANEL);
+    expect(asked(home)).toEqual([true]);
+  });
+
+  it("then a key the other page holds for a refresh under way doesn't stop the home page's read or its own refresh", async () => {
+    const { home, other } = both();
+    other.panels = async (deadlineMs, text) => {
+      if (deadlineMs === PAGES.refreshDeadlineMs) return never();
+      other.panel = failed("deadline");
+      return other.planned(text);
+    };
+    await other.ask(true);
+    expect(other.resting.rests(LATEST_KEY, other.ms)).toBe(true);
+    home.panels = async (deadlineMs, text) => {
+      home.panel = deadlineMs === PAGES.refreshDeadlineMs ? lines(PANEL) : failed("deadline");
+      return home.planned(text);
+    };
+    await home.ask();
+    expect(asked(home)).toEqual([true, true]);
+    expect((await home.ask()).body).toContain(PANEL);
+  });
+
+  it("then more made-up addresses than a Resting table holds don't end the home page's rest", async () => {
+    const beside = shared();
+    const { home } = both(beside);
+    home.panel = failed("transport");
+    await home.ask();
+    for (let i = 0; i <= MAX_RESTING; i++) {
+      const made = world({ slug: `made-up-${i}`, beside });
+      made.page = LIMITED;
+      await made.ask();
+    }
+    await home.ask();
+    expect(asked(home)).toEqual([true, false]);
+  });
+
+  it("then the isolate's own tables, which no test hands over, are apart too", async () => {
+    const { home, other } = both({ environment: shared().environment, tables: undefined });
+    other.panel = LIMITED;
+    await other.ask();
+    await other.ask();
+    expect(asked(other)).toEqual([true, false]);
+    expect((await home.ask()).body).toContain(PANEL);
+    expect(asked(home)).toEqual([true]);
+  });
+
+  it("then a limited read leaves the Copy they share as it was, and a good one is a Copy for both", async () => {
+    const { home, other } = both();
+    await home.ask();
+    const kept = await home.copy(LATEST_KEY);
+    expect(kept).toMatchObject({ madeAt: NOW });
+    home.ms = other.ms = NOW * 1000 + 61_000;
+    other.panel = LIMITED;
+    await other.ask();
+    expect(await home.copy(LATEST_KEY)).toEqual(kept);
+    // The rest is over, and the other page's read is good.
+    home.ms = other.ms = NOW * 1000 + 122_000;
+    other.panel = lines("post two");
+    await other.ask();
+    home.panel = LIMITED;
+    expect((await home.ask()).body).toContain("post two");
+    expect(asked(home)).toEqual([true, false]);
   });
 });

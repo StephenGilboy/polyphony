@@ -1110,7 +1110,7 @@ JS
 given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused() {
     given "a Fermata config with its issuer, Owner, lifetimes and storage id placeholders (FER-0004)"
     when "the node unit tests run the conventions, the fill and the guard over it"
-    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs development/scripts/tests/environments/stand-in/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
     then_ "each is filled from the deploy's own facts, or refused naming the placeholder"
 }
 

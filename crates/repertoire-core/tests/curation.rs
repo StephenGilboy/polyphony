@@ -242,7 +242,7 @@ mod framing {
 
     #[test]
     fn a_proposal_for_a_model_opens_with_the_framing_then_the_flag_then_the_note_then_the_text() {
-        let text = framed_proposal(&config(), &stored(&sample()), &[], &[], &[]);
+        let text = framed_proposal(&config(), &stored(&sample()), &[], &[], &[], &[]);
         assert!(text.starts_with(PROPOSAL_FRAMING));
         let at = |s: &str| {
             text.find(s)
@@ -258,7 +258,7 @@ mod framing {
             ProposalRef::from_random(7)
         )));
         assert!(text.contains("\nWhat happened:\n  The local gate took 40 minutes.\n  We cut"));
-        let flagged = framed_proposal(&config(), &stored(&flagged()), &[], &[], &[]);
+        let flagged = framed_proposal(&config(), &stored(&flagged()), &[], &[], &[], &[]);
         assert!(flagged.contains("\nSecurity change: yes."));
     }
 
@@ -268,7 +268,7 @@ mod framing {
         if let Some(o) = v.as_object_mut() {
             o.remove("review_note");
         }
-        let text = framed_proposal(&config(), &stored(&v), &[], &[], &[]);
+        let text = framed_proposal(&config(), &stored(&v), &[], &[], &[], &[]);
         assert!(!text.contains("Review note"));
     }
 
@@ -289,7 +289,7 @@ mod framing {
                 ClientLabel::from_name(None, "client-1", &NetInput::default()),
                 date("2026-12-20"),
             );
-            let text = framed_proposal(&config(), &s, &[], &[], &[]);
+            let text = framed_proposal(&config(), &s, &[], &[], &[], &[]);
             prop_assert!(text.starts_with(PROPOSAL_FRAMING));
             // Only the renderer writes at the margin; every proposed line is
             // indented under its label.
@@ -684,6 +684,36 @@ mod form {
         assert!(
             matches!(field(&form, "audience_1"), FormField::String { default, .. } if default == "owner")
         );
+    }
+
+    #[test]
+    fn the_form_names_each_lesson_a_proposal_would_supersede_and_how() {
+        let old = lesson(&sample(), Audience::Public);
+        let id = LessonId::from_random(1);
+        let message = |p: &StoredProposal| {
+            let Ok(form) = approval_form(
+                &config(),
+                &[p],
+                &[&old],
+                ThemesInUse::default(),
+                repertoire_core::LabelsInUse::default(),
+            ) else {
+                unreachable!("a form")
+            };
+            form.message
+        };
+        let plain = message(&stored_n(&sample(), 1));
+        assert!(!plain.contains("Supersedes"), "{plain}");
+        for kind in ["replaces", "narrows", "contradicts"] {
+            let linked = message(&stored_n(
+                &with("supersedes", json!([{"id": id, "kind": kind}])),
+                2,
+            ));
+            assert!(
+                linked.contains(&format!("\nSupersedes: {id} ({kind})\n")),
+                "{linked}"
+            );
+        }
     }
 
     #[test]

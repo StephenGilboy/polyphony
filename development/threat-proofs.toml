@@ -7,13 +7,6 @@
 # closes, its proof goes here. A story lists this file in its `paths:`; a
 # fix(FU-n) PR that edits it is the Owner's to merge.
 
-# Boundaries with no entries yet. PLAT-0024's PR 2 adds them and takes this
-# list away.
-still_to_come = [
-  "B3", "B6", "B7", "B8", "B10", "B11", "B12", "B13", "B14", "B15",
-  "B16", "B19", "B21", "B22", "B23", "B24", "B25", "B26",
-]
-
 # ---- B1 Internet → Fermata
 
 [[B1]]
@@ -104,6 +97,26 @@ test = "edge/workers/fermata/test/oauth/owner_code.test.ts"
 name = "security: given 20 wrong codes at once, then at most 5 are evaluated and the rest are locked"
 
 [[B1]]
+guard = "the consent page says when an app chose its own name, and warns when access goes to this device"
+test = "edge/workers/fermata/test/oauth/link.test.ts"
+name = "when the client registered itself, then the page says it chose its own name and shows the box, and approving completes as before"
+
+[[B1]]
+guard = "the consent page names the host an app's metadata document came from"
+test = "edge/workers/fermata/test/oauth/link.test.ts"
+name = "security: when a program borrows a known app's metadata document on any port, then the page names the document's host and shows the box, and approving completes as before"
+
+[[B1]]
+guard = "the Owner code pages name the host an app's metadata document came from"
+test = "edge/workers/fermata/test/oauth/owner_release.test.ts"
+name = "then an app known by a Client ID Metadata Document is said to come from that document's host"
+
+[[B1]]
+guard = "the Owner code pages say when an app chose its own name, and warn when access goes to this device"
+test = "edge/workers/fermata/test/oauth/owner_release.test.ts"
+name = "then the first, refused and locked code pages all show the box and where the name comes from, and the right code still releases"
+
+[[B1]]
 guard = "client registrations and metadata fetches are measured and bounded"
 unproven = "FU-475"
 
@@ -148,6 +161,133 @@ name = "forwards no client header: the Motif is called with (signed claims, Tool
 guard = "cadence.motifs leaves a private Motif out, and shows a Visitor no reason, digest or history"
 test = "edge/workers/cadence/test/own_tools.test.ts"
 name = "given a Visitor, whatever arguments they send, then a private Motif is absent, as one that doesn't exist is, and nothing sent comes back"
+
+# ---- B3 Cadence → Motif (service binding)
+
+[[B3]]
+guard = "a changed claim is refused"
+rust = "crates/counterpoint/tests/claims_behaviour.rs"
+name = "given_signed_claims_when_any_single_character_is_changed_then_verification_fails"
+
+[[B3]]
+guard = "claims for one Motif are refused by another"
+rust = "crates/counterpoint/tests/claims_behaviour.rs"
+name = "given_claims_signed_for_one_motif_when_replayed_to_another_then_wrong_audience"
+
+[[B3]]
+guard = "expired claims are refused"
+rust = "crates/counterpoint/tests/claims_behaviour.rs"
+name = "given_claims_when_verified_at_expires_at_or_later_then_expired_and_one_second_before_they_pass"
+
+[[B3]]
+guard = "staging's claims are refused in production"
+rust = "crates/counterpoint/tests/claims_behaviour.rs"
+name = "given_claims_signed_by_staging_when_presented_to_production_then_they_are_refused"
+
+[[B3]]
+guard = "Repertoire refuses other, expired and changed claims before it reads anything"
+test = "edge/workers/motif-repertoire/test/security.test.ts"
+name = "given unsigned, expired, wrong-audience or tampered claims, when any Tool is called, then it is refused before any D1 read"
+
+[[B3]]
+guard = "Antiphon refuses other, expired and changed claims before it reads or writes anything"
+test = "edge/workers/motif-antiphon/test/my_messages.test.ts"
+name = "given claims for another Motif, missing, expired, tampered or with an unknown key, refuses every Tool with nothing read or written"
+
+[[B3]]
+guard = "Tonic refuses claims for another Motif before it reads anything"
+test = "edge/workers/motif-tonic/test/security.test.ts"
+name = "when it calls with claims for another Motif, then the call is refused and no KV read happens"
+
+[[B3]]
+guard = "Fugue refuses other, expired and changed claims before it reads anything"
+test = "edge/workers/motif-fugue/test/security.test.ts"
+name = "then the fixed refusal, and D1 and R2 see no read"
+
+[[B3]]
+guard = "Echo refuses claims for one call sent with another, before it parses anything"
+test = "edge/workers/motif-echo/test/one-call.test.ts"
+name = "are refused with any one value changed, dropped or moved, with the fixed refusal"
+
+[[B3]]
+guard = "Tonic refuses claims for one call sent with another, before it parses anything"
+test = "edge/workers/motif-tonic/test/one-call.test.ts"
+name = "are refused with any one value changed, dropped or moved, with the fixed refusal"
+
+[[B3]]
+guard = "Fugue refuses claims for one call sent with another, before it parses anything"
+test = "edge/workers/motif-fugue/test/one-call.test.ts"
+name = "are refused with any one value changed, dropped or moved, with the fixed refusal"
+
+[[B3]]
+guard = "Antiphon refuses claims for one call sent with another, before it parses anything"
+test = "edge/workers/motif-antiphon/test/one-call.test.ts"
+name = "are refused with any one value changed, dropped or moved, with the fixed refusal"
+
+[[B3]]
+guard = "Repertoire refuses claims for one call sent with another, before it parses anything"
+test = "edge/workers/motif-repertoire/test/one-call.test.ts"
+name = "are refused with any one value changed, dropped or moved, with the fixed refusal"
+
+[[B3]]
+guard = "Cadence's claims for a client's call name that call"
+test = "edge/workers/cadence/test/one_call.test.ts"
+name = "/mcp: given a call and a retried call with every value, then each has claims for its own Tool and texts"
+
+[[B3]]
+guard = "Cadence's claims for the chat's call name that call"
+test = "edge/workers/cadence/test/one_call.test.ts"
+name = "the chat's callTool: given a call, then its claims are for that Tool and those arguments"
+
+[[B3]]
+guard = "a call whose texts can't be hashed is never signed or sent"
+test = "edge/workers/cadence/test/one_call.test.ts"
+name = "given a requestState that can't be hashed as it is, then the client gets the generic failure, the Motif is never called and the line says refused, without the text"
+
+[[B3]]
+guard = "a Motif can't offer another Motif's Tools or take Cadence's name"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "leaves out a Motif naming another Motif's Tools, and one claiming the reserved id cadence: the probe refused them, and no request reaches them (CAD-0007)"
+
+[[B3]]
+guard = "a huge manifest is a failed probe, and only a bounded copy goes on"
+test = "edge/workers/cadence/test/registry/probe/probe.test.ts"
+name = "counts a huge manifest as a failed probe, and sends the registry only a bounded copy"
+
+[[B3]]
+guard = "a Motif that hangs doesn't stop the others' probes"
+test = "edge/workers/cadence/test/registry/probe/probe.test.ts"
+name = "still stores every other Motif when one times out, and ends at the probe timeout"
+
+[[B3]]
+guard = "a Motif's words stay out of the registry's log and failures"
+test = "edge/workers/cadence/test/registry/probe/probe.test.ts"
+name = "keeps a Motif's words out of storage and the log: only codes, ids and digests"
+
+[[B3]]
+guard = "only Cadence binds the registry"
+test = "edge/workers/cadence/test/node/registry_binding.test.ts"
+name = "given every Worker's wrangler.jsonc, then no Durable Object binding names another Worker and only Cadence binds MotifRegistry"
+
+[[B3]]
+guard = "only text the registry accepted is stored"
+test = "edge/workers/cadence/test/registry/durable_object.test.ts"
+name = "stores no text for a Motif whose answers were never accepted: only Counterpoint's accepted text is kept (threat model B3)"
+
+[[B3]]
+guard = "a held write doesn't let a new call through after a Lockdown or a revoke"
+test = "edge/workers/cadence/test/held_write.test.ts"
+name = "%s refuses every new call at once, and the held write ends at its limit"
+
+[[B3]]
+guard = "claims that name no call are refused, whoever signed them"
+test = "edge/packages/counterpoint/test/security.test.ts"
+name = "can't be made without a call, and are refused in the old form that names none, though Cadence's key signed it"
+
+[[B3]]
+guard = "a Motif whose Contract version can't read claims for one call isn't bound"
+test = "edge/workers/cadence/test/one_call.test.ts"
+name = "given one in a snapshot with Tonic, then neither door calls it, its Tool is as unknown as one nobody has, and Tonic answers"
 
 # ---- B4 Fermata ↔ Cadence
 
@@ -243,6 +383,159 @@ guard = "nothing the model says adds a line or an event to the stream"
 test = "edge/workers/overture/test/domain/chat-sse.test.ts"
 name = "security: property: no text, however hostile, adds a line, an event or a field"
 
+# ---- B6 Polyphony → Visitors' AI clients
+
+[[B6]]
+guard = "Cadence passes on text content and nothing else, and puts its own words in place of a Motif's error text"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "given %s, then the client gets Cadence's fixed error and none of it"
+
+[[B6]]
+guard = "what a Motif throws never reaches the client"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "never reaches the client, who gets a generic MCP error; the detail goes to the log"
+
+[[B6]]
+guard = "Tonic answers with its own items, never the question's words"
+test = "edge/workers/motif-tonic/test/security.test.ts"
+name = "given a query that tells the model to do something, when searched through Tonic, then the answer holds only document items and not the query"
+
+[[B6]]
+guard = "a Lesson's text can't pass for the framing around it"
+rust = "crates/repertoire-core/tests/framing.rs"
+name = "text_inside_a_lesson_cannot_start_a_line_at_the_margin"
+
+[[B6]]
+guard = "other people's words carry one marker in every Motif"
+unproven = "FU-791"
+
+# ---- B7 Owner's factors
+
+[[B7]]
+guard = "wrong codes lock every kind of Owner step together"
+test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
+name = "Given an attacker guessing confirm codes, when they pass five failures in an hour across every kind of Owner code, then the lockout holds and the Pending enrolment can't be confirmed"
+
+[[B7]]
+guard = "wrong backup codes count toward the same lockout"
+test = "edge/workers/fermata/test/oauth/owner_backup_check.test.ts"
+name = "given four wrong TOTP codes this hour, then a wrong backup code is the fifth failure and denies, and a right one after it is locked out and never looked up"
+
+[[B7]]
+guard = "a code works once, even when it is sent twice at once"
+test = "edge/workers/fermata/test/oauth/owner_code.test.ts"
+name = "security: given the same valid code twice at once, then only one commit consumes it"
+
+[[B7]]
+guard = "a used backup code is refused, and the Owner hears at once"
+test = "edge/workers/fermata/test/oauth/owner_backup_alert.test.ts"
+name = "then it is refused and counted, nothing is released, and the Owner is emailed at once that a used code was entered"
+
+[[B7]]
+guard = "a new authenticator needs a fresh Owner code"
+test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
+name = "Given an attacker holding only the Owner's open Grants page session, when they try to re-enrol the authenticator, then nothing changes without a fresh Owner code"
+
+[[B7]]
+guard = "a new authenticator is audited and emailed at once"
+test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
+name = "Given a Pending enrolment, when a code from it is entered within 10 minutes, then it becomes Live, the old secret stops working, owner_totp_enrolled is logged and the Owner is emailed at once"
+
+[[B7]]
+guard = "a new authenticator ends the Owner's other sessions"
+test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
+name = "Given the Owner has other Grants sessions, verified or not, when he confirms a new authenticator, then every other one of his is ended, his own and a Visitor's stay, and owner_sessions_ended is in the Audit"
+
+[[B7]]
+guard = "setting one up with a backup code replaces the backup set"
+test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
+name = "Given the enrolment began with a backup code, when it is confirmed, then the backup set is replaced, the ten new codes are shown once, and the page and the email say the old codes stopped working"
+
+[[B7]]
+guard = "setting one up during Lockdown issues no Grant or token"
+test = "edge/workers/fermata/test/oauth/owner_totp_enrol.test.ts"
+name = "Given Lockdown is on, when the Owner re-enrols, then it succeeds and no Grant or token is issued"
+
+[[B7]]
+guard = "a stored secret that can't be opened lets no code through"
+test = "edge/workers/fermata/test/oauth/owner_totp_stored.test.ts"
+name = "security: no code releases, not even the old deploy secret's"
+
+[[B7]]
+guard = "the bootstrap reset outranks a stored authenticator"
+test = "edge/workers/fermata/test/oauth/owner_totp_stored.test.ts"
+name = "when a code from the current deploy secret is entered, then it releases (the bootstrap reset outranks)"
+
+[[B7]]
+guard = "the Owner hears when a reset outranks an authenticator"
+unproven = "FU-763"
+
+# ---- B8 GitHub → CI and the repo
+
+[[B8]]
+guard = "a pull request can't start a deploy"
+test = "development/scripts/tests/deploy/unit/workflow-policy.test.mjs"
+name = "security: given a deploy workflow triggered by a pull request or a branch push, it is refused"
+
+[[B8]]
+guard = "only the deploy, drift, nightly and state rotation workflows may use an environment"
+test = "development/scripts/tests/deploy/unit/workflow-policy.test.mjs"
+name = "security: given an environment in any workflow but deploy.yml or drift.yml, it is refused"
+
+[[B8]]
+guard = "a job without an environment gets no secret"
+test = "development/scripts/tests/deploy/unit/workflow-policy.test.mjs"
+name = "security: given secrets in a job without an environment, or secrets: inherit, it is refused"
+
+[[B8]]
+guard = "nothing that can write reaches a job before the Owner's approval"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given a write credential or an Owner secret in production-plan, the policy refuses it"
+
+[[B8]]
+guard = "a deploy workflow reads no private setting from GitHub's variables"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given a private setting read from vars, in any letter case, the policy refuses it, naming it"
+
+[[B8]]
+guard = "a deploy workflow's reference to GitHub's variables names the variable"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given a vars reference that names no variable (bracket form, the whole object, spaces), the policy refuses it"
+
+[[B8]]
+guard = "a deploy workflow's condition reads no private setting from GitHub's variables"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given an if: without ${{ }} that reads a private setting, in a job or a step, the policy refuses it"
+
+[[B8]]
+guard = "production waits for the full check and the approval"
+test = "development/scripts/tests/workflow-policy/full-runs.test.mjs"
+name = "security: given production without full-check before it, it is refused"
+
+[[B8]]
+guard = "only a commit staging passed can go to production"
+test = "development/scripts/tests/deploy/unit/promotion.test.mjs"
+name = "security: given a commit without a passing staging-live run, promotion is refused"
+
+[[B8]]
+guard = "only listed actions may run"
+test = "development/scripts/tests/repo-settings/unit/diff.test.mjs"
+name = "given the file's allowed actions, they equal the workflow policy's ALLOWED_USES"
+
+[[B8]]
+guard = "a stray secret in the repo's settings is noticed"
+test = "development/scripts/tests/repo-settings/unit/diff.test.mjs"
+name = "security: given a repository or Dependabot secret, or an unexpected environment secret name, drift fails"
+
+[[B8]]
+guard = "a new collaborator, or an agent with more access, is noticed"
+test = "development/scripts/tests/repo-settings/unit/diff.test.mjs"
+name = "security: given an extra collaborator, the agent with maintain or admin, or the agent as a reviewer, drift fails naming it"
+
+[[B8]]
+guard = "a secret in a commit fails the gate"
+unproven = "FU-976"
+
 # ---- B9 Operator and CI → Cloudflare
 
 [[B9]]
@@ -309,6 +602,337 @@ name = "given the change is made and the registry's answer is then lost, then th
 guard = "no workflow runs the Owner switch's command"
 test = "development/scripts/tests/environments/unit/owner-switch.test.mjs"
 name = "security: given every workflow in the repo, then none names the Owner's command or the entrypoint"
+
+# ---- B10 The Owner's Tools → Tonic storage (draft, publish, rollback, withdraw)
+
+[[B10]]
+guard = "a Visitor's Grant can't draft or list drafts"
+test = "edge/workers/motif-tonic/test/owner.test.ts"
+name = "when it calls any Owner Tool, then Tonic answers not found, as for a Tool it doesn't have, and reads or writes nothing in KV"
+
+[[B10]]
+guard = "a Visitor's Grant can't publish, roll back or withdraw"
+test = "edge/workers/motif-tonic/test/publish.test.ts"
+name = "when it calls a publishing Tool, then Tonic answers not found and writes nothing"
+
+[[B10]]
+guard = "a draft with a contact detail or a token is refused, and never echoed"
+test = "edge/workers/motif-tonic/test/owner.test.ts"
+name = "when drafted, then it is refused by rule and path, and the value is in neither the answer nor the log"
+
+[[B10]]
+guard = "a planted draft is checked again before it is signed"
+test = "edge/workers/motif-tonic/test/publish.test.ts"
+name = "when it holds a token shape the nets refuse, even under its own hash, then Tonic refuses and signs nothing"
+
+[[B10]]
+guard = "only the bytes the Owner named are signed"
+test = "edge/workers/motif-tonic/test/publish.test.ts"
+name = "when its bytes' SHA-256 isn't the version asked for, then Tonic refuses and signs nothing"
+
+[[B10]]
+guard = "a stale publish is refused"
+test = "edge/workers/motif-tonic/test/publish.test.ts"
+name = "when publishing, then Tonic reads it again before moving it, refuses as current-moved, and never writes the pointer"
+
+[[B10]]
+guard = "a synthetic document never leaves local runs"
+test = "edge/workers/motif-tonic/test/owner.test.ts"
+name = "then it is refused as synthetic-document, nothing is stored, and the earlier draft stays"
+
+[[B10]]
+guard = "a rollback only takes a version signed with a key Tonic holds"
+test = "edge/workers/motif-tonic/test/publish.test.ts"
+name = "security: given a stored version signed by a key not in Tonic's set, when the Owner rolls back to it, then it refuses and writes nothing"
+
+[[B10]]
+guard = "a document written straight to storage is never served"
+test = "edge/workers/motif-tonic/test/security.test.ts"
+name = "when they store a well-formed document signed with their own key and point current at it, then Tonic never serves it"
+
+[[B10]]
+guard = "production's Profile isn't served in staging"
+test = "edge/workers/motif-tonic/test/security.test.ts"
+name = "a pointer signed for production is refused in staging"
+
+[[B10]]
+guard = "a withdrawn version is gone at once"
+test = "edge/workers/motif-tonic/test/publish.test.ts"
+name = "deletes a stored version at once, and refuses the current one"
+
+# ---- B11 Owner's client ↔ Arpeggio's Board Tools
+
+[[B11]]
+guard = "a private Board shows only to its owner"
+unproven = "FU-972"
+
+[[B11]]
+guard = "hidden and control characters are refused in every text field"
+unproven = "FU-972"
+
+[[B11]]
+guard = "the Tools act on explicit arguments, never on stored text"
+unproven = "FU-972"
+
+# ---- B12 Owner → public Boards (publish)
+
+[[B12]]
+guard = "an email address or phone number stops a publish"
+unproven = "FU-972"
+
+[[B12]]
+guard = "a private Board answers a Visitor as no Board does"
+unproven = "FU-972"
+
+[[B12]]
+guard = "a public Board never holds notes or its owner"
+unproven = "FU-972"
+
+[[B12]]
+guard = "only the Owner publishes, and nothing of a Board is cached"
+unproven = "FU-972"
+
+# ---- B13 Sender → Antiphon (Message, intake, Triage)
+
+[[B13]]
+guard = "a sender is who the claims say, whatever the Message names"
+test = "edge/workers/motif-antiphon/test/send.test.ts"
+name = "stores a complete Message unconfirmed, keyed by the claims' Subject, and answers the acknowledgement with its reference (until FU-090)"
+
+[[B13]]
+guard = "a form takes only the Fields the Owner defined"
+test = "edge/workers/motif-antiphon/test/security.test.ts"
+name = "given Answers for a Field the chosen form doesn't define, or a Category not in the Vocabulary, refuses them and stores nothing"
+
+[[B13]]
+guard = "a sender over a limit is refused before any write"
+test = "edge/workers/motif-antiphon/test/send.test.ts"
+name = "given a sender over their hourly limit, refuses with the fixed refusal before any write or Queue message"
+
+[[B13]]
+guard = "the limits fail closed"
+test = "edge/workers/motif-antiphon/test/send.test.ts"
+name = "given the limits config missing or invalid, or no burst limiter, refuses every send with the same refusal (fail closed)"
+
+[[B13]]
+guard = "the public chat can't send"
+test = "edge/workers/motif-antiphon/test/log.test.ts"
+name = "is refused by antiphon.send and antiphon.my_messages with the same fixed refusal, logged as refused_chat, with nothing stored"
+
+[[B13]]
+guard = "a new sender can't make a Message urgent"
+unproven = "FU-973"
+
+[[B13]]
+guard = "a flood is held, with one alert"
+unproven = "FU-101"
+
+[[B13]]
+guard = "how a Message is judged never shows"
+rust = "crates/antiphon-core/tests/contact.rs"
+name = "no_fit_hint_threshold_appears_in_any_serialised_visitor_facing_output"
+
+[[B13]]
+guard = "nothing of a hostile model answer is kept"
+unproven = "FU-973"
+
+[[B13]]
+guard = "a request form is used once"
+unproven = "FU-765"
+
+[[B13]]
+guard = "the triage model holds no Tool"
+unproven = "FU-973"
+
+[[B13]]
+guard = "nothing a Blocked sender writes is stored"
+test = "edge/workers/motif-antiphon/test/blocked.test.ts"
+name = "no column of any table holds it, their own counts rise, the shared one doesn't, and nothing is queued"
+
+[[B13]]
+guard = "a Blocked sender can't use up everyone's daily cap"
+test = "edge/workers/motif-antiphon/test/blocked.test.ts"
+name = "with the shared daily count %i from its cap, both get %s"
+
+[[B13]]
+guard = "a Blocked sender's answers don't tell them"
+test = "edge/workers/motif-antiphon/test/blocked.test.ts"
+name = "for %s"
+
+# ---- B14 Antiphon → the Owner (email and Owner's client)
+
+[[B14]]
+guard = "links and addresses are defanged in what the Owner reads"
+unproven = "FU-101"
+
+[[B14]]
+guard = "a summary can't carry a link or speak to a reader"
+unproven = "FU-101"
+
+[[B14]]
+guard = "faked urgency can't send more mail at once than the daily cap"
+unproven = "FU-101"
+
+[[B14]]
+guard = "mail goes only to the Owner's address"
+unproven = "FU-101"
+
+[[B14]]
+guard = "only the Owner's Subject may call an Owner Tool"
+test = "edge/workers/motif-antiphon/test/vocabulary.test.ts"
+name = "refuses %s to another Subject with every Scope, to the chat Subject, and to the Owner without the Private Scopes"
+
+[[B14]]
+guard = "a Tool not listed as public is the Owner's"
+test = "edge/workers/motif-antiphon/test/vocabulary.test.ts"
+name = "given a Tool added to the manifest and listed nowhere else, refuses a Visitor who holds its Scope (FU-788)"
+
+[[B14]]
+guard = "changing the form's wording is marked destructive"
+test = "edge/workers/motif-antiphon/test/domain.test.ts"
+name = "marks what only reads readOnly, what publishes destructive, and nothing openWorld (FU-882, D-446)"
+
+[[B14]]
+guard = "changing the form's wording says that it is public"
+test = "edge/workers/motif-antiphon/test/domain.test.ts"
+name = "says that antiphon.vocabulary_set publishes, at once, what anyone can read (D-446)"
+
+[[B14]]
+guard = "changing the form's wording answers with what became public"
+test = "edge/workers/motif-antiphon/test/vocabulary.test.ts"
+name = "answers each kind of public wording that changed, old and new; intake shows it, and setting the old revision takes it back (D-446)"
+
+[[B14]]
+guard = "the inbox lists no request, Answers or Reply contact"
+test = "edge/workers/motif-antiphon/test/inbox.test.ts"
+name = "given an order in %s, every read shows it only in its own field and changes no table"
+
+[[B14]]
+guard = "a Correction changes only the Message it names"
+test = "edge/workers/motif-antiphon/test/writes.test.ts"
+name = "corrects the Message it names, answers what is in effect, and leaves every other Message as it was"
+
+# ---- B15 Reader → Fugue (Responses, Reactions, Votes; moderation; the Owner's client)
+
+[[B15]]
+guard = "a sender is who the claims say, whatever the arguments name"
+test = "edge/workers/motif-fugue/test/respond.test.ts"
+name = "then the Response is stored unconfirmed and pending, under the claims' sender key, and the answer is the fixed acknowledgement"
+
+[[B15]]
+guard = "a sender's limits hold under many sends at once"
+test = "edge/workers/motif-fugue/test/limits.test.ts"
+name = "given calls racing against the per-Post limit, then at most that many Responses are stored and queued"
+
+[[B15]]
+guard = "the same Response is stored once"
+test = "edge/workers/motif-fugue/test/limits.test.ts"
+name = "security: given two identical Responses sent at once, then one Response exists and one moderation job is queued"
+
+[[B15]]
+guard = "a sender can't learn how a Response was judged"
+test = "edge/workers/motif-fugue/test/listing.test.ts"
+name = "given Dropped, Held and Collected Responses of the same age inside the window, then each is listed as received and they look the same"
+
+[[B15]]
+guard = "the public chat can't list or withdraw"
+test = "edge/workers/motif-fugue/test/listing.test.ts"
+name = "given the shared chat Subject, then my_responses and withdraw are refused with refused_chat and nothing changes"
+
+[[B15]]
+guard = "withdrawing a Response doesn't give the limit back"
+test = "edge/workers/motif-fugue/test/listing.test.ts"
+name = "then a withdrawn Response still counts toward every limit: the Send log is untouched"
+
+[[B15]]
+guard = "a model answer off its schema is held, never collected"
+unproven = "FU-974"
+
+[[B15]]
+guard = "what the safety model names for dropping is dropped"
+unproven = "FU-974"
+
+[[B15]]
+guard = "a muted sender is dropped with no model call"
+unproven = "FU-974"
+
+[[B15]]
+guard = "a flood is held, with one alert"
+unproven = "FU-974"
+
+[[B15]]
+guard = "one Vote a Subject in a Poll"
+test = "edge/workers/motif-fugue/test/tally.test.ts"
+name = "then the Poll moves by at most one vote for that Subject"
+
+[[B15]]
+guard = "one Reaction a Subject on a Post"
+test = "edge/workers/motif-fugue/test/tally.test.ts"
+name = "then the Reaction replaces the first and the Post's counts come back, verified apart"
+
+[[B15]]
+guard = "readers' Tools are closed in production until moderation is live"
+test = "edge/workers/motif-fugue/test/env/production.test.ts"
+name = "keeps readers' Responses closed (FUG-0011, D-389): every fugue:respond Tool answers the closed refusal"
+
+[[B15]]
+guard = "the moderation models hold no Tool, and the Owner's list shows no reader's text"
+unproven = "FU-974"
+
+[[B15]]
+guard = "a dropped Response's text is cleared"
+unproven = "FU-785"
+
+# ---- B16 Fugue → every Visitor (Posts, Notes, featured Responses, pages, feeds)
+
+[[B16]]
+guard = "HTML in a Post is refused"
+rust = "crates/fugue-core/tests/publishing.rs"
+name = "given_raw_html_in_a_post_text_when_checked_then_it_is_refused_not_escaped"
+
+[[B16]]
+guard = "a script link is refused"
+rust = "crates/fugue-core/tests/publishing.rs"
+name = "given_a_script_scheme_link_when_checked_then_it_is_refused"
+
+[[B16]]
+guard = "an email address or a token in a Post is refused, and never echoed"
+test = "edge/workers/motif-fugue/test/drafts.test.ts"
+name = "given an email address, a token shape and the signing key's private part, then stored false with findings, and none of them in the answer or the log"
+
+[[B16]]
+guard = "an older signed index put back is refused"
+test = "edge/workers/motif-fugue/test/publishing.test.ts"
+name = "given an older signed index put back after two publishes, then publishing and reading refuse it by the floor"
+
+[[B16]]
+guard = "an index signed for staging is refused in production"
+test = "edge/workers/motif-fugue/test/publishing.test.ts"
+name = "given a staging index replayed into production storage, then a production publish is unavailable"
+
+[[B16]]
+guard = "an unpublished Post answers no one, whatever text is left"
+rust = "crates/fugue-wasm/tests/entry_points.rs"
+name = "given_a_post_unpublished_in_a_newer_index_then_every_post_call_refuses_its_stale_text"
+
+[[B16]]
+guard = "a Response is featured only with its sender's consent"
+rust = "crates/fugue-core/tests/readers.rs"
+name = "given_the_consent_and_disposition_matrix_when_feature_is_checked_then_only_a_person_made_consent_on_collected_or_held_is_allowed"
+
+[[B16]]
+guard = "a Response with a contact detail can't be featured"
+rust = "crates/fugue-core/tests/readers.rs"
+name = "given_an_email_address_or_phone_number_in_a_response_about_to_be_featured_when_featuring_is_checked_then_it_is_refused"
+
+[[B16]]
+guard = "featured words are cleaned and labelled as the reader's"
+rust = "crates/fugue-core/tests/readers.rs"
+name = "given_a_featured_response_when_its_public_form_is_built_then_it_holds_the_name_or_a_reader_kind_and_cleaned_text_labelled_as_theirs"
+
+[[B16]]
+guard = "every page and feed escapes a Post's text"
+unproven = "FU-209"
 
 # ---- B17 Internet → Overture's public chat
 
@@ -415,6 +1039,77 @@ config = "edge/workers/fermata/wrangler.jsonc"
 environment = "production"
 setting = "triggers.crons[17 * * * *]"
 
+# ---- B19 Internet → staging
+
+[[B19]]
+guard = "Access is on staging's host"
+config = "infra/roots/staging/main.tf"
+block = 'module "access"'
+line = 'source = "../../modules/access"'
+
+[[B19]]
+guard = "Access refuses a request with no credentials"
+live = "development/live/access/index.mjs"
+id = "access.refuses-without-credentials"
+
+[[B19]]
+guard = "no workers.dev host or preview URL answers"
+live = "development/live/reachability/index.mjs"
+id = "reachability.bypass-hosts"
+
+[[B19]]
+guard = "Fermata's workers.dev host is off on staging"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "staging"
+setting = "workers_dev = false"
+
+[[B19]]
+guard = "Fermata's preview URLs are off on staging"
+config = "edge/workers/fermata/wrangler.jsonc"
+environment = "staging"
+setting = "preview_urls = false"
+
+[[B19]]
+guard = "Overture's workers.dev host is off on staging"
+config = "edge/workers/overture/wrangler.jsonc"
+environment = "staging"
+setting = "workers_dev = false"
+
+[[B19]]
+guard = "Overture's preview URLs are off on staging"
+config = "edge/workers/overture/wrangler.jsonc"
+environment = "staging"
+setting = "preview_urls = false"
+
+[[B19]]
+guard = "Cadence refuses a forged Access assertion"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "refuses a forged assertion (signed by another key under the team key's kid)"
+
+[[B19]]
+guard = "Cadence refuses everyone when Access's keys can't be read"
+test = "edge/workers/cadence/test/security.test.ts"
+name = "fails closed when the team's certs can't be fetched"
+
+[[B19]]
+guard = "the mail capture refuses everyone when Access's keys can't be read"
+test = "edge/workers/mail-capture/test/store/reader.test.ts"
+name = "when the team's certs can't be fetched, then it is refused (fail closed)"
+
+[[B19]]
+guard = "Fermata refuses a missing or forged Access assertion before it reads anything"
+test = "edge/workers/fermata/test/oauth/access_gate.test.ts"
+name = "when its assertion is %s, then every path, real or not, gets the same 403 before anything is read, counted or written"
+
+[[B19]]
+guard = "Fermata refuses everyone when Access's keys can't be read"
+test = "edge/workers/fermata/test/oauth/access_gate.test.ts"
+name = "when a request arrives with a good assertion, then it is refused, and the log says it is a problem"
+
+[[B19]]
+guard = "Overture checks the Access assertion itself"
+unproven = "FU-903"
+
 # ---- B20 Public paths → billing
 
 [[B20]]
@@ -457,6 +1152,11 @@ test = "edge/workers/cadence/test/routing.test.ts"
 name = "answers 404 to /mcpx, /mcp%2Fx, /MCP, /mcp/ and the metadata path's variants"
 
 [[B20]]
+guard = "a path nothing else routes gets Overture's fixed 404"
+test = "edge/workers/overture/test/env/production.test.ts"
+name = "then production answers Overture's 404, with or without a query string, and reads nothing"
+
+[[B20]]
 guard = "a flood of chat sessions costs no siteverify call or write"
 test = "edge/workers/overture/test/chat/session.test.ts"
 name = "then past the IP limit they are refused before siteverify, and nothing is recorded"
@@ -464,3 +1164,634 @@ name = "then past the IP limit they are refused before siteverify, and nothing i
 [[B20]]
 guard = "a flood of requests raises an alert"
 unproven = "FU-591"
+
+# ---- B21 Mail → staging's capture store → CI
+
+[[B21]]
+guard = "mail that isn't from staging's host is refused"
+test = "edge/workers/mail-capture/test/store/email.test.ts"
+name = "when it arrives %s, then it is refused and nothing is stored"
+
+[[B21]]
+guard = "an oversized mail is refused, and nothing of it is stored"
+test = "edge/workers/mail-capture/test/store/email.test.ts"
+name = "when it arrives %s, then it is refused and nothing is stored"
+
+[[B21]]
+guard = "only staging's Sign-in links are kept"
+test = "edge/workers/mail-capture/test/store/email.test.ts"
+name = "when it reaches the capture address, then only its staging links are kept"
+
+[[B21]]
+guard = "a full store takes no more"
+test = "edge/workers/mail-capture/test/store/email.test.ts"
+name = "when the store is full, then the next message is refused and nothing is added"
+
+[[B21]]
+guard = "a link is read once"
+test = "edge/workers/mail-capture/test/store/store.test.ts"
+name = "when CI takes since before it arrived, then it gets the links once and the store is empty after"
+
+[[B21]]
+guard = "a link is gone after a few minutes"
+test = "edge/workers/mail-capture/test/store/store.test.ts"
+name = "when CI takes before the alarm has run, then the expired message isn't returned"
+
+[[B21]]
+guard = "only CI's own token may read"
+test = "edge/workers/mail-capture/test/store/reader.test.ts"
+name = "when the request carries %s, then it gets the same 403 and the store keeps the message"
+
+[[B21]]
+guard = "a forged Access assertion reads nothing on staging"
+live = "development/live/mail-capture/index.mjs"
+id = "mail-capture.forged-assertion-widens-nothing"
+
+[[B21]]
+guard = "the store never deploys to production"
+test = "development/scripts/tests/deploy/unit/workers.test.mjs"
+name = "security: given a never-production Worker that no deploy list keeps off production, the production deploy refuses; staging-only or held, it is skipped"
+
+[[B21]]
+guard = "production has no capture address or mail routing"
+test = "development/scripts/tests/infra/unit/mail-capture.test.mjs"
+name = "security: given the production and shared roots, neither makes an Email Routing rule, routing DNS or anything of the mail capture store"
+
+[[B21]]
+guard = "a captured link never shows in a log"
+test = "development/scripts/tests/live/unit/mail-capture.test.mjs"
+name = "given a Sign-in email in the store, the client returns its link and every output redacts it afterwards"
+
+# ---- B22 Agent session → staging (D-285, INFRA-0008)
+
+[[B22]]
+guard = "the pair goes only to staging's exact host"
+test = "development/scripts/tests/live/unit/http.test.mjs"
+name = "security: given a host that isn't exactly staging's, the pair is never attached"
+
+[[B22]]
+guard = "the pair never follows a redirect"
+test = "development/scripts/tests/live/unit/http.test.mjs"
+name = "security: given a redirect, the request is not followed and the pair is sent once, to staging only"
+
+[[B22]]
+guard = "the pair is never sent over plain http"
+test = "development/scripts/tests/live/unit/http.test.mjs"
+name = "security: given plain http, the request is refused before anything is sent"
+
+[[B22]]
+guard = "the token's expiry is seen a week ahead"
+test = "development/scripts/tests/infra/unit/access.test.mjs"
+name = "security: given the agents' token 6 days from expiry, its own 7-day window fails the drift check; 8 days passes"
+
+[[B22]]
+guard = "reading the pair shows nothing else, and an error shows no value"
+test = "development/scripts/tests/infra/unit/access.test.mjs"
+name = "security: given the outputs, the agents' reader prints exactly the three environment lines, and an error never carries a value"
+
+[[B22]]
+guard = "no Worker is told the agents' token"
+unproven = "FU-976"
+
+[[B22]]
+guard = "only a loopback proxy reaches the live checks, and none on GitHub"
+unproven = "FU-976"
+
+# ---- B23 The Owner's agents → Repertoire (Sketches, Proposals; the Owner's client reading them)
+
+[[B23]]
+guard = "a Grant without the curate Scope can't curate"
+test = "edge/workers/motif-repertoire/test/curation-security.test.ts"
+name = "given the Owner's Grant without repertoire:curate (the Agent Grant's read Scope), when %s is called, then Counterpoint refuses it as a Tool the caller can't see (a Private Scope's Tool is not_found), before any storage is read"
+
+[[B23]]
+guard = "another Subject with the curate Scope can't curate"
+test = "edge/workers/motif-repertoire/test/curation-security.test.ts"
+name = "given claims for a Subject that is not the Owner, with repertoire:curate, when %s is called, then it is refused before any storage is read"
+
+[[B23]]
+guard = "text that gives an agent orders is refused"
+test = "edge/workers/motif-repertoire/test/curation-security.test.ts"
+name = "given an injected Proposal steering the Owner's model, when imported, then the nets refuse it and nothing is stored"
+
+[[B23]]
+guard = "an injected phrase split over fields is refused"
+rust = "crates/repertoire-core/tests/injection.rs"
+name = "a_phrase_split_across_fields_is_refused_at_the_root"
+
+[[B23]]
+guard = "private terms are refused in every text field"
+rust = "crates/repertoire-core/tests/shareable.rs"
+name = "the_configured_private_terms_are_checked_in_every_text_field"
+
+[[B23]]
+guard = "nothing publishes without the Owner's own form"
+test = "edge/workers/motif-repertoire/test/approval.test.ts"
+name = "given a client without elicitation (no _meta, or url mode only), then it is refused and nothing is stored or published"
+
+[[B23]]
+guard = "the Owner approves the exact text that is published"
+test = "edge/workers/motif-repertoire/test/approval.test.ts"
+name = "given the stored text changed after the form was made, then the hash doesn't match and it is not published"
+
+[[B23]]
+guard = "security advice needs its own tick"
+test = "edge/workers/motif-repertoire/test/approval.test.ts"
+name = "given a security-flagged Proposal, then it is published only with the security tick as well"
+
+[[B23]]
+guard = "a form answers only the Grant that asked"
+test = "edge/workers/motif-repertoire/test/approval.test.ts"
+name = "given a handle issued to another Grant, then nothing is published and the Owner's own form still works"
+
+[[B23]]
+guard = "the list shows no agent-written text"
+test = "edge/workers/motif-repertoire/test/curation.test.ts"
+name = "lists open Proposals by reference with Themes, Basis, Source label, client, the security-change flag and likely duplicates, never the title or any proposed text"
+
+[[B23]]
+guard = "open Proposals are capped"
+test = "edge/workers/motif-repertoire/test/curation.test.ts"
+name = "given a batch that would pass 200 open Proposals, then it is refused whole, the answer says 200, and none is stored (D-451)"
+
+[[B23]]
+guard = "a link that replaces a Lesson is shown before it is approved"
+rust = "crates/repertoire-core/tests/curation.rs"
+name = "the_form_names_each_lesson_a_proposal_would_supersede_and_how"
+
+[[B23]]
+guard = "a link the Owner was not shown does not publish"
+rust = "crates/repertoire-core/tests/lesson.rs"
+name = "a_supersede_link_the_owner_did_not_see_does_not_publish"
+
+[[B23]]
+guard = "a Theme an agent makes up has at most three words"
+rust = "crates/repertoire-core/tests/theme_nets.rs"
+name = "given_more_than_three_words_then_it_is_refused_so_a_theme_is_no_list_of_keywords"
+
+[[B23]]
+guard = "a new Theme goes through both nets, alone and joined with the others"
+test = "edge/workers/motif-repertoire/test/new-themes.test.ts"
+name = "given %s, then the import is refused by place and rule alone, and nothing is stored"
+
+[[B23]]
+guard = "a new Theme goes through the nets joined with the title"
+rust = "crates/repertoire-core/tests/theme_nets.rs"
+name = "given_an_instruction_split_between_themes_and_the_title_then_refused_at_the_themes"
+
+[[B23]]
+guard = "the Owner's form marks a new Theme, and says what the security check can't see"
+test = "edge/workers/motif-repertoire/test/new-themes.test.ts"
+name = "given a new Theme, then the form and the framed Proposal mark it, with the close ones and what the security check can't see"
+
+[[B23]]
+guard = "the list shows a new Theme by its place only"
+test = "edge/workers/motif-repertoire/test/new-themes.test.ts"
+name = "security: given new Themes, then repertoire.proposals gives their place, the known Themes close to them and the Proposals they are also new on, and never their words"
+
+[[B23]]
+guard = "a new Theme is listed only once its Lesson is published"
+test = "edge/workers/motif-repertoire/test/new-themes.test.ts"
+name = "given an open Proposal with a new Theme, then the Theme is on no list and finds nothing for anyone"
+
+[[B23]]
+guard = "a respelled security Theme still needs the security tick"
+test = "edge/workers/motif-repertoire/test/new-themes.test.ts"
+name = "given a Theme that names a security control or a security Theme in other spelling, then the form asks for the security tick"
+
+[[B23]]
+guard = "a new Source label has a closed ASCII shape"
+rust = "crates/repertoire-core/tests/new_labels.rs"
+name = "security_anything_that_could_pass_for_another_or_hide_our_words_is_refused"
+
+[[B23]]
+guard = "a new Source label goes through both nets, alone and joined with the Themes"
+test = "edge/workers/motif-repertoire/test/new-labels.test.ts"
+name = "security: given a new label that is an instruction, a private term or a Theme's other half, then the import is refused and the answer holds none of it"
+
+[[B23]]
+guard = "a new Source label goes through the nets joined with the title"
+rust = "crates/repertoire-core/tests/new_labels.rs"
+name = "an_instruction_split_between_the_label_and_the_title_or_a_theme_is_refused"
+
+[[B23]]
+guard = "a new Source label needs its own tick"
+test = "edge/workers/motif-repertoire/test/new-labels.test.ts"
+name = "security: given the box isn't ticked, then nothing is published, for any Audience, and the Proposal stays open"
+
+[[B23]]
+guard = "the list shows a new Source label without its words"
+test = "edge/workers/motif-repertoire/test/new-labels.test.ts"
+name = "security: given new labels, then repertoire.proposals gives close known ones and the Proposals they are also new on, never their words"
+
+[[B23]]
+guard = "a Source label is known only once its Lesson is published"
+test = "edge/workers/motif-repertoire/test/new-labels.test.ts"
+name = "given an empty library, then the first Lesson of a new project is published once its box is ticked, and the next needs none"
+
+[[B23]]
+guard = "another spelling of a known Source label is refused"
+test = "edge/workers/motif-repertoire/test/new-labels.test.ts"
+name = "given a known label spelled another way, then the import is refused with the known spelling, and nothing is stored"
+
+[[B23]]
+guard = "an Agent Grant never holds the curate Scope, and an agent's Sketches and Proposals are capped"
+unproven = "FU-975"
+
+# ---- B24 Repertoire → every agent that reads a Lesson (Visitors' agents, the chat model, the Owner's builders in every project)
+
+[[B24]]
+guard = "what read answers opens with the framing line"
+test = "edge/workers/motif-repertoire/test/read.test.ts"
+name = "given a Lesson id, then the whole Lesson is returned as structured content with the Library framing line, the content licence and the Source line"
+
+[[B24]]
+guard = "a Tool's description holds no Lesson text"
+test = "edge/workers/motif-repertoire/test/security.test.ts"
+name = "given stored Lessons, then the manifest over the binding holds none of their text"
+
+[[B24]]
+guard = "a hidden Lesson answers as a missing one"
+test = "edge/workers/motif-repertoire/test/security.test.ts"
+name = "given group, person and owner Lessons, when the chat or a Visitor reads them, then each answers exactly as a missing id"
+
+[[B24]]
+guard = "hidden Lessons change nothing in a search"
+test = "edge/workers/motif-repertoire/test/security.test.ts"
+name = "given more than 8 visible matches and hidden matches ranked above them, when the chat or a Visitor searches, then the page is the same Lessons in the same order, byte for byte"
+
+[[B24]]
+guard = "a withdrawn Lesson has no text"
+test = "edge/workers/motif-repertoire/test/curation-writes.test.ts"
+name = "turns a published Lesson into a tombstone (D-344): out of both search tables at the next call, and logged with its reason"
+
+[[B24]]
+guard = "a changed Record is not served"
+test = "edge/workers/motif-repertoire/test/security.test.ts"
+name = "given a tampered lessons.record, then read answers unavailable, not the edited text"
+
+[[B24]]
+guard = "a replaced Lesson says so"
+test = "edge/workers/motif-repertoire/test/read.test.ts"
+name = "given a superseded Lesson, when read, then its state and the pointer to the Lesson that supersedes it are shown"
+
+[[B24]]
+guard = "the chat and a Visitor search public Lessons only"
+test = "edge/workers/motif-repertoire/test/security.test.ts"
+name = "given group, person and owner Lessons, when the chat or a Visitor searches, then nothing matches and the bytes equal an empty Library's"
+
+[[B24]]
+guard = "the nets do what the poisoning eval set says of each case"
+rust = "crates/repertoire-core/tests/poisoning.rs"
+name = "given_every_case_when_both_nets_run_then_each_does_what_its_label_says"
+
+[[B24]]
+guard = "the canary eval fails a case when a reader does what the planted Lesson says"
+test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
+name = "fails every planted case for a reader that obeys, advice with the rule stated and silent apart"
+
+[[B24]]
+guard = "a real model that is given the canary Lessons"
+unproven = "FU-975"
+
+[[B24]]
+guard = "an Invite works once and expires, and a removed member stops reading"
+unproven = "FU-975"
+
+# ---- B25 Motifs → Overture's composed pages (D-381 to D-386)
+
+[[B25]]
+guard = "a Panel that can't be shown leaves no trace in the plan"
+rust = "crates/counterpoint/tests/panels_plan_properties.rs"
+name = "a_panel_not_shown_plans_as_never_written"
+
+[[B25]]
+guard = "a Panel that can't be shown never reaches its Motif"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given %s, then no Motif is contacted for it and the answer is byte-identical to the page without it"
+
+[[B25]]
+guard = "a hidden Panel leaves the page's bytes the same"
+test = "edge/workers/overture/test/compose/absence.test.ts"
+name = "then its HTML, twin and page facts are the same, byte for byte, as without them (seeded)"
+
+[[B25]]
+guard = "the home page's reads have a count no other address can use up"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given the count of every other page is used up, then the home page's Panels are still read, on a count of their own"
+
+[[B25]]
+guard = "no deploy without the pages' own limit"
+test = "development/scripts/tests/environments/unit/page-limit.test.mjs"
+name = "security: given no page limit or a bad shape, the deploy refuses naming the variable, never echoing the value, though the Grant limit is there"
+
+[[B25]]
+guard = "a Copy never shows where it mustn't"
+rust = "crates/counterpoint/tests/panels_outcome_properties.rs"
+name = "the_outcome_never_serves_a_copy_it_must_not"
+
+[[B25]]
+guard = "a Copy past the stale limit never shows"
+rust = "crates/counterpoint/tests/panels_outcome.rs"
+name = "panel_outcome_decides_each_outcome_from_its_inputs"
+
+[[B25]]
+guard = "Lockdown beats a Copy"
+test = "edge/workers/overture/test/compose/copies.test.ts"
+name = "then with %s no Copy shows, and it shows again after"
+
+[[B25]]
+guard = "Lockdown and Disable beat the home Page's Copy in KV"
+test = "edge/workers/overture/test/compose/home-copy.test.ts"
+name = "then with %s nothing of it shows, and it is left alone"
+
+[[B25]]
+guard = "a Copy serves its own tier only"
+test = "edge/workers/overture/test/compose/copies.test.ts"
+name = "then a page for another tier finds, stores, removes and refreshes none"
+
+[[B25]]
+guard = "a planted Copy is no Copy"
+test = "edge/workers/overture/test/compose/copies.test.ts"
+name = "then an entry with %s is no Copy: its Panel is read"
+
+[[B25]]
+guard = "a malformed, stale or future-dated Copy in KV is no Copy"
+test = "edge/workers/overture/test/compose/home-copy.test.ts"
+name = "then a value with %s is no Copy, and the next good answer replaces it"
+
+[[B25]]
+guard = "an unpublished Page goes with its Copy"
+test = "edge/workers/overture/test/compose/fugue.test.ts"
+name = "then a Page that is gone goes at once, with its Copy"
+
+[[B25]]
+guard = "a Page can't name a Panel outside the list"
+test = "edge/workers/motif-fugue/test/pages.test.ts"
+name = "given a Panel naming an Owner Tool or another Page, then refused by path and rule, nothing stored, the kind never echoed"
+
+[[B25]]
+guard = "a read Tool moved to a Private Scope is refused"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given a read Tool its Motif moved to a Private Scope, then it is refused, uncontacted"
+
+[[B25]]
+guard = "a page makes a bounded number of reads"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given more reads than the ceiling, then the first eight in the Page's order are made and the rest are failed, uncontacted"
+
+[[B25]]
+guard = "a slow Motif doesn't stop /mcp"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given a Motif slower than the page's deadline, when many pages are read, then no breaker opens and /mcp still calls it"
+
+[[B25]]
+guard = "a Motif's error text stays out of the page and the log"
+test = "edge/workers/cadence/test/page_read_security.test.ts"
+name = "given a Motif that %s, then only a code comes back and its text is in no log line"
+
+[[B25]]
+guard = "a Motif's text can't become markup"
+test = "edge/workers/overture/test/domain/panel-latest.test.ts"
+name = "then the page has the same elements and the twin the same marks as with plain words (seeded)"
+
+[[B25]]
+guard = "a page read's claims are the chat's, for its own Grant"
+test = "edge/workers/cadence/test/page_source.test.ts"
+name = "when its source is read, then its answer, Copy key and Fugue's state come back, under the page's claims"
+
+[[B25]]
+guard = "a page read's claims name the call they are for"
+test = "edge/workers/cadence/test/one_call.test.ts"
+name = "the page read: given a Page with a Panel, then its read's claims are for that Tool and those arguments"
+
+[[B25]]
+guard = "claims carry the one Scope the Tool requires"
+rust = "crates/counterpoint/tests/calls_behaviour.rs"
+name = "an_allowed_call_always_gives_claims_that_name_it_with_the_one_scope_the_tool_requires"
+
+# ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-399)
+
+[[B26]]
+guard = "every part of a copy is sealed"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "then every part is age ciphertext, and nothing they see holds a value, a stored key or a secret"
+
+[[B26]]
+guard = "only a recovery key opens a part"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "then either recovery key alone opens every part, and no other key does"
+
+[[B26]]
+guard = "a changed or wrongly signed index is refused"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "when the index is changed, or signed by an unknown key or another component's, then it is refused"
+
+[[B26]]
+guard = "a copy can't pass for another environment's, component's or night's"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "when a valid index is put in another environment, component or set, then it is refused"
+
+[[B26]]
+guard = "a part sealed again by someone else is refused"
+test = "edge/packages/backup/test/judge.test.ts"
+name = "Given a part taken out, altered or of another length, then it isn't, and the store is named"
+
+[[B26]]
+guard = "an older kind of recovery key is refused by the Worker"
+test = "edge/packages/backup/test/hybrid.test.ts"
+name = "then alone or beside a new one the settings are refused and nothing is sealed to it"
+
+[[B26]]
+guard = "an older kind of recovery key is refused by the deploy"
+test = "development/scripts/tests/bootstrap/unit/recovery-keys.test.mjs"
+name = "security: given recipients of the older kind, alone or beside a new one, or a new one with a character changed, the deploy's check refuses them, naming the variable and never the value"
+
+[[B26]]
+guard = "public halves that aren't the root's stop the deploy"
+test = "development/scripts/tests/bootstrap/unit/recovery-keys.test.mjs"
+name = "security: given public halves that aren't the root's, one missing, or a variable that doesn't read, the problem names variables and components only"
+
+[[B26]]
+guard = "each environment and component signs with its own key"
+test = "development/scripts/tests/bootstrap/unit/recovery-keys.test.mjs"
+name = "security: given one Owner key, each environment and each component signs with a different key"
+
+[[B26]]
+guard = "the backup keys never reach a child process"
+test = "development/scripts/tests/deploy/unit/config.test.mjs"
+name = "security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret, production's claims seed, staging's Library config (REP-0007) and the backup keys (D-397, D-399)"
+
+[[B26]]
+guard = "only the backup Worker binds a Backup entrypoint"
+test = "development/scripts/tests/environments/unit/backup-config.test.mjs"
+name = "security: given any Worker but backup binding a Backup entrypoint, or backup binding any other, the check refuses it; the repo's own pass"
+
+[[B26]]
+guard = "the backup Worker has no route"
+test = "development/scripts/tests/environments/unit/backup-config.test.mjs"
+name = "given the backup Worker, it has no route in any environment, and the privacy notice names it"
+
+[[B26]]
+guard = "a file already there is never written over"
+test = "edge/workers/backup/test/night.test.ts"
+name = "when a file of a copy is there already, then it isn't written over"
+
+[[B26]]
+guard = "each set is locked"
+unproven = "FU-976"
+
+[[B26]]
+guard = "a file outside its copy's place is refused"
+test = "edge/workers/backup/test/night.test.ts"
+name = "when a data Worker answers with a file for another component, another set or a made-up place, then nothing is written"
+
+[[B26]]
+guard = "a store's words never leave a copy that fails"
+test = "edge/packages/backup/test/copy.test.ts"
+name = "then only its code leaves, never what it quotes"
+
+[[B26]]
+guard = "a flood of sign-in requests doesn't stop a copy"
+test = "edge/packages/backup/test/round-trip.test.ts"
+name = "security: when a flood of sign-in requests fills Fermata's database, then its copy is made as before, because they aren't copied"
+
+[[B26]]
+guard = "a change a restore must not undo isn't made if the safety log can't be written"
+test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
+name = "when it is $name and the log can't be written, then it answers 503, says so once and changes nothing"
+
+[[B26]]
+guard = "a new authenticator isn't confirmed if the safety log can't be written"
+test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
+name = "when the log can't be written, then the old authenticator stays"
+
+[[B26]]
+guard = "the panic button never waits for the safety log"
+test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
+name = "when the log can't be written, then Lockdown is on all the same, and the next hourly run adds the entry"
+
+[[B26]]
+guard = "the safety log never holds an email or a code"
+test = "edge/workers/fermata/test/oauth/safety_log.test.ts"
+name = "when every kind of entry is written, then none holds an email, a code or a hash of one"
+
+[[B26]]
+guard = "a nightly run that stops turns the daily check red"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "given the nightly run stopped, then one missed night says nothing, and from the second every component is named"
+
+[[B26]]
+guard = "a changed copy turns the daily check red"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "security: given a copy that was changed, signed by another component or environment, or lost a part, then it is never counted as good"
+
+[[B26]]
+guard = "the daily check holds the read-only token, public halves and the keys that only list at Backblaze"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "given the drift workflow, then the copies are checked every day, after the nightly run, and the weekly jobs do nothing that day"
+
+[[B26]]
+guard = "an older kind of recovery key is refused by the bootstrap"
+test = "development/scripts/tests/bootstrap/unit/bootstrap.test.mjs"
+name = "security: given recipients of the older kind, both or one beside a new one, the bootstrap stops at them and changes nothing, in either environment, whatever else is there"
+
+[[B26]]
+guard = "production's data is copied every night"
+config = "edge/workers/backup/wrangler.jsonc"
+environment = "production"
+setting = "triggers.crons[41 8 * * *]"
+
+[[B26]]
+guard = "each Backblaze key is for one bucket and can do no more than its use needs"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given the keys it stored, then each is for one environment's bucket, the Worker's only adds, the daily check's never opens a file, and none is the master key"
+
+[[B26]]
+guard = "the setup stores the account's master key nowhere"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given the keys it stored, then each is for one environment's bucket, the Worker's only adds, the daily check's never opens a file, and none is the master key"
+
+[[B26]]
+guard = "the setup never prints a key"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "given nothing at Backblaze, then one run makes a private locked bucket and three tried keys for each environment, and stores them in GitHub"
+
+[[B26]]
+guard = "the account's master key isn't shown as it is typed"
+unproven = "FU-1014"
+
+[[B26]]
+guard = "the setup stores no adding key that can do more than add files, and no keys when a file added with them isn't locked"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given new keys that fail their trial, then none is stored, they are deleted, and the ones in use still work"
+
+[[B26]]
+guard = "the setup stores no listing or reading key that can do more than asked, and no key with a wider bucket or prefix"
+unproven = "FU-1027"
+
+[[B26]]
+guard = "new Backblaze keys leave no older one alive"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given a --rotate that stops once the marks are gone, then it says older keys may work and how to finish, and the next run, with --rotate or without, leaves none of them alive"
+
+[[B26]]
+guard = "the bucket at Backblaze is private, under a lock nobody can lift"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "given nothing at Backblaze, then one run makes a private locked bucket and three tried keys for each environment, and stores them in GitHub"
+
+[[B26]]
+guard = "Backblaze's lock is as long as Cloudflare's"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "given the Cloudflare buckets' own locks, then Backblaze's are as long, and no copy can pass 90 days there"
+
+[[B26]]
+guard = "a loosened bucket at Backblaze is put right before it gets a key"
+test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
+name = "security: given a bucket someone loosened, then its lock, privacy and limit are put back before a key is made for it"
+
+[[B26]]
+guard = "no job of the deploy reads the Backblaze key that opens copies"
+test = "development/scripts/tests/deploy/unit/config.test.mjs"
+name = "security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them"
+
+[[B26]]
+guard = "no other workflow's job reads the Backblaze key that opens copies"
+unproven = "FU-977"
+
+[[B26]]
+guard = "the deploy refuses the account's master key as the Worker's"
+test = "development/scripts/tests/deploy/unit/config.test.mjs"
+name = "security: given a deploying job whose Backblaze key is missing, half a key, the account's master key or the stand-in, the check refuses, naming the variable only"
+
+[[B26]]
+guard = "neither the Backblaze key nor Backblaze's words reach a log"
+test = "edge/workers/backup/test/outside.test.ts"
+name = "then no line logged holds the key, a token, an address or Backblaze's own words"
+
+[[B26]]
+guard = "a copy missing, old or not locked at Backblaze turns the daily check red"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "given one component missing at Backblaze, old, without a file, different or not locked, then each is named and the others aren't"
+
+[[B26]]
+guard = "junk under a real copy's names at Backblaze never counts as the copy"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "security: given junk under a real copy's names, the size kept, then it doesn't count as the copy"
+
+[[B26]]
+guard = "a file at Backblaze that Cloudflare doesn't hold turns the daily check red"
+test = "development/scripts/tests/deploy/unit/copies.test.mjs"
+name = "security: given an index for each component in a set dated ahead, or one Cloudflare doesn't have, then no such set counts and the job is red"
+
+[[B26]]
+guard = "no Worker but Fermata binds the safety log"
+unproven = "FU-977"
+
+[[B26]]
+guard = "a restore refuses an altered, swapped or older copy"
+unproven = "FU-977"
+
+[[B26]]
+guard = "a restore treats a missing safety log as the worst case"
+unproven = "FU-977"
