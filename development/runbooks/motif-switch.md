@@ -22,13 +22,13 @@ It lists every Motif with its state, since when, and why. Use `staging` in place
 
 ## Switch a Motif off
 
-Owner: run it with the Motif's name, `echo` here:
+Owner: run it with the Motif's name, `fugue` here (Echo runs only on staging):
 
 ```sh
-development/scripts/motif-switch/motif-switch.sh disable production echo
+development/scripts/motif-switch/motif-switch.sh disable production fugue
 ```
 
-**It worked** if it says `Done: echo on production now reads Disabled.` It then says how soon calls stop: a time they normally stop within, and a longer one for the worst case, when a part of Cadence can't read the registry again. A write that was already running may still finish.
+**It worked** if it says `Done: fugue on production now reads Disabled.` It then says how soon calls stop: a time they normally stop within, and a longer one for the worst case, when a part of Cadence can't read the registry again. A write that was already running may still finish.
 
 The Motif stays off through deploys and Lockdown, until you switch it on. A page that shows one of its Panels keeps its other parts.
 
@@ -37,10 +37,10 @@ The Motif stays off through deploys and Lockdown, until you switch it on. A page
 Owner: once the cause is fixed, run:
 
 ```sh
-development/scripts/motif-switch/motif-switch.sh enable production echo
+development/scripts/motif-switch/motif-switch.sh enable production fugue
 ```
 
-**It worked** if it says `Done: echo on production is no longer Disabled.` The Motif reads Offline at first. It takes calls again after the next probe that Cadence accepts, and probes run once a minute. Run `status` after a minute or two to see it Online. If it stays Offline, the reason beside it says what the probe found.
+**It worked** if it says `Done: fugue on production is no longer Disabled.` The Motif reads Offline at first. It takes calls again after the next probe that Cadence accepts, and probes run once a minute. After that probe it reads Degraded, which already takes calls, and Online after a few more good ones. Run `status` after a few minutes to see that. If it stays Offline, the reason beside it says what the probe found.
 
 ## If it says something else
 
@@ -71,7 +71,7 @@ edge/node_modules/.bin/wrangler whoami
 Then run the command with the id of the account that runs Polyphony in front, for this one time:
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=<the id> development/scripts/motif-switch/motif-switch.sh disable production echo
+CLOUDFLARE_ACCOUNT_ID=<the id> development/scripts/motif-switch/motif-switch.sh disable production fugue
 ```
 
 It still checks that this account has the Cadence you named, before it uploads anything.
