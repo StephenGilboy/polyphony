@@ -1042,6 +1042,16 @@ security_given_a_shell_root_that_starts_a_script_elsewhere_when_reach_is_taken_t
     expect_out '^edge/workers/demo/src/a.ts runs in a job that holds secrets' '^edge/workers/demo/src/b.ts runs in a job that holds secrets'
     expect_not_out 'comment.mjs'
 
+    put development/scripts/deploy/z.sh "bash -c '
+# \$(node development/scripts/other/quoted.mjs)'"
+    put development/scripts/other/quoted.mjs 'import { c } from "../../../edge/workers/demo/src/c.ts";'
+    put edge/workers/demo/src/c.ts 'export const c = 1;'
+    given "a script named on a line inside a string that starts with #"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is followed, since the walk can't tell that line from a comment"
+    expect_rc 1
+    expect_out '^edge/workers/demo/src/c.ts runs in a job that holds secrets'
+
     rm development/scripts/other/x.mjs
     given "the script it starts is gone"
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
@@ -1759,6 +1769,16 @@ import { a } from "../../../edge/workers/demo/src/a.ts";'; do
         expect_out '^edge/workers/demo/src/a.ts$'
     done
 
+    for text in '/* from "node: */ import { a } from "../../../edge/workers/demo/src/a.ts";' \
+        "const s = 'from \"node: '; import { a } from \"../../../edge/workers/demo/src/a.ts\";" \
+        '/* from "./gone.mjs */ import { a } from "../../../edge/workers/demo/src/a.ts";'; do
+        put development/live/x/index.mjs "$text"
+        given "a loose quote mark after from, before a real import: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the import is reached all the same"
+        expect_out '^edge/workers/demo/src/a.ts$'
+    done
+
     for text in 'const open = "/*"; run("cargo", ["build", "-p", "demo"]); const close = "*/";' 'const text = `
 //`; run("cargo", ["build", "-p", "demo"]);'; do
         put development/live/x/index.mjs "$text"
@@ -1811,7 +1831,7 @@ security_given_an_import_in_an_unusual_shape_when_reach_is_checked_then_it_is_fo
         'createRequire(
   import.meta.url,
 )("../../../edge/workers/demo/src/a.ts");' 'new Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));' \
-        'new threads.Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));'; do
+        'import.defer("./b.mjs" + where);' 'new threads.Worker(new URL("../../../edge/workers/demo/src/a.ts", import.meta.url));'; do
         put development/live/x/index.mjs "$text"
         put development/live/x/b.mjs 'export const b = 1;'
         given "code loaded another way: $text"
@@ -1845,9 +1865,25 @@ security_given_an_import_in_an_unusual_shape_when_reach_is_checked_then_it_is_fo
     capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
     then_ "both are refused"
     expect_rc 1
-    expect_out "development/live/x/b.mjs: 'node:module' can load a file" 'development/live/x/index.mjs: import .* is written with an escape'
+    expect_out "development/live/x/b.mjs: 'node:module' can load a file" 'development/live/x/index.mjs: import .* holds an escape'
     put development/live/x/index.mjs ''
     put development/live/x/b.mjs ''
+
+    put development/live/x/index.mjs 'await import.defer("../../../edge/workers/demo/src/a.ts");'
+    given "an import with a phase"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+    then_ "it is followed"
+    expect_rc 0
+    expect_out '^edge/workers/demo/src/a.ts$'
+
+    put edge/workers/demo/src/%61.ts 'export const decoy = 1;'
+    put development/live/x/index.mjs 'import "../../../edge/workers/demo/src/%61.ts";'
+    given "a percent escape in a name, beside a file of that very name"
+    capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+    then_ "it is refused: Node loads a.ts"
+    expect_rc 1
+    expect_out 'development/live/x/index.mjs: import .* holds an escape'
+    put development/live/x/index.mjs ''
 
     ln -s ../../edge/workers/demo/src development/live/y
     given "a folder of a root that is a symlink"
@@ -1999,7 +2035,9 @@ security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crat
     done
     # shellcheck disable=SC2016 # as above
     for text in 'cargo build -p "$crate"' 'cargo build --manifest-path crates/demo/Cargo.toml' 'cargo build --workspace' 'cargo build' \
-        'cargo build -p demo --manifest-path crates/other/Cargo.toml' 'cargo build -p demo -qpother'; do
+        'cargo build -p demo --manifest-path crates/other/Cargo.toml' 'cargo build -p demo -qpother' \
+        'cargo "$@"' 'cargo $ARGS -p demo' 'cargo build -p demo "$@"' 'cargo run -p demo --example e' 'cargo test -p demo' 'cargo build -p demo --config x.toml' \
+        'cargo -C crates/other build -p demo'; do
         put development/scripts/infra/x.sh "$text"
         given "a shell line that doesn't write its packages out: $text"
         capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
@@ -2009,6 +2047,14 @@ security_given_a_cargo_command_in_any_spelling_when_reach_is_taken_then_its_crat
     done
 
     rm development/scripts/infra/x.sh
+    for text in 'run("cargo", args);' 'run("cargo", ["build", "-p", "demo", ...args]);' 'run("cargo", [...args]);' 'run("cargo", /* c */ ["build", "-p", "demo"]);'; do
+        put development/live/x/index.mjs "$text"
+        given "an argument list that can't be read whole: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" check "$T"
+        then_ "it is refused"
+        expect_rc 1
+        expect_out "development/live/x/index.mjs: a cargo command whose packages aren't written out"
+    done
     put development/live/x/index.mjs 'import "../../lib/build.mjs";'
     for text in 'run("cargo", ["build", "-pdemo"]);' 'run("cargo", [
   "build",
@@ -2046,6 +2092,15 @@ security_given_a_crate_in_an_unusual_shape_when_reach_is_taken_then_it_is_follow
     then_ "the file is reached"
     expect_rc 0
     expect_out '^crates/other/src/code.rs$'
+
+    put crates/other/src/code.in 'pub fn c() {}'
+    for text in '/* path = " */ #[path = "../../other/src/code.rs"] mod c;' '#[cfg_attr(all(any(), doc = "]"), path = "../../other/src/code.in")] mod c;'; do
+        put crates/demo/src/lib.rs "$text"
+        given "a path the pattern could read past: $text"
+        capture python3 -I "$SCRIPTS/lib/merge_reach.py" reached "$T"
+        then_ "the file is reached"
+        expect_out '^crates/other/src/code\.'
+    done
 
     put crates/demo/src/lib.rs 'include!("../../other/src/code.rs");'
     # shellcheck disable=SC2016 # $name is a macro's
