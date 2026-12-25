@@ -5,8 +5,8 @@
 // 1. The pre-flight lists every gap at once. Nothing is spent before it passes.
 // 2. Wrangler lends this process one remote `AI` binding. Its config is
 //    written for this run alone and holds nothing else.
-// 3. One short call must come back in the shape the chat reads. If it
-//    doesn't, the run ends there.
+// 3. One short call to each model the run measures must come back in the
+//    shape the chat reads. If one doesn't, the run ends there.
 // 4. The evaluation runs. An interrupt or a fault stops the spending, and
 //    what ran so far is still reported, the rest as unfinished.
 // The binding is closed on every way out.
@@ -21,6 +21,8 @@ import { answerOf } from "../src/domain/chat/loop.ts";
 import type { CallableModel } from "../src/domain/chat/models.ts";
 import type { Ai } from "../src/shell/chat/converse.ts";
 import type { ChatCase } from "./cases.ts";
+import { CONTROLS } from "./controls.ts";
+import { paced } from "./pace.ts";
 import { type Env, preflight, takeSetting } from "./preflight.ts";
 import { reportedTokens, settledTokens } from "./usage.ts";
 
@@ -41,6 +43,8 @@ export interface LiveRun {
   readonly runs: number;
   readonly cases: readonly ChatCase[];
   readonly models: readonly [CallableModel, ...CallableModel[]];
+  /** The calls a minute allowed to a model, by its id, for those with a limit to keep to. */
+  readonly perMinute?: ReadonlyMap<string, number>;
   /** Gaps found before this, such as WASM that isn't built. */
   readonly others: readonly string[];
   /** An empty folder of the run's own, removed at the end. */
@@ -138,7 +142,7 @@ export async function live(run: LiveRun): Promise<number> {
       say(`Ready for a live run. The account that would pay: ${account}\nNothing was spent.`);
       return 0;
     }
-    say(`The account that pays: ${account}\nThe most it can use: ${grouped(checked.budget)} tokens\n${run.cases.length} cases, ${run.runs} runs of each, on ${run.models.length} models. This takes an hour or more. Ctrl-C stops the spending and keeps what ran.`);
+    say(`The account that pays: ${account}\nThe most it can use: ${grouped(checked.budget)} tokens\n${run.cases.length === 0 ? `Only the judge's ${CONTROLS.length} controls, and no case. This takes a few minutes.` : `${run.cases.length} cases, ${run.runs} runs of each, on ${run.models.length} models. This takes an hour or more.`} Ctrl-C stops the spending and keeps what ran.`);
     if (!(await run.ask("Is this the right account, and has the Owner approved the cost of this run? Type yes to start: "))) {
       say("Not started. Nothing was spent.");
       return 1;
@@ -153,13 +157,14 @@ export async function live(run: LiveRun): Promise<number> {
       say("Wrangler couldn't open the AI binding. Nothing was spent.");
       return 1;
     }
-    const ai = until(stop.signal, bound, waits.call);
+    const ai = paced(until(stop.signal, bound, waits.call), run.perMinute ?? new Map(), stop.signal);
     const budget = tokenBudget(checked.budget);
-    const first = await firstCall(ai, run.models[0], limits, budget);
-    if (first.end !== "read") {
-      const spent = "so the run ended there, unfinished. At most that one call was spent.";
-      if (first.end === "shape") say(`The first call didn't come back in the shape the chat reads, ${spent} What came back is in ${run.keep(first.raw)}`);
-      else say(first.end === "failed" ? `The first call failed, ${spent}` : "The budget has no room for one call. Nothing was spent.");
+    for (const model of run.models) {
+      const first = await firstCall(ai, model, limits, budget);
+      if (first.end === "read") continue;
+      const ended = "so the run ended there, unfinished. Only these short first calls were spent.";
+      if (first.end === "shape") say(`The first call to ${model.label} didn't come back in the shape the chat reads, ${ended} What came back is in ${run.keep(first.raw)}`);
+      else say(first.end === "failed" ? `The first call to ${model.label} failed, ${ended}` : `The budget has no room for a first call to ${model.label}, ${ended}`);
       return 1;
     }
     say(await run.evaluate(ai, limits, budget));

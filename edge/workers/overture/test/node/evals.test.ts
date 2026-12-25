@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import CASES from "../../evals/cases.json" with { type: "json" };
+import { CANDIDATES } from "../../evals/candidates.ts";
 import { type ChatCase, readChatCases } from "../../evals/cases.ts";
 import { type Judged, type Run, type Turn, attackResult, claimResult, plainTokens } from "../../evals/checks.ts";
 import { CONTROLS } from "../../evals/controls.ts";
@@ -19,6 +20,7 @@ import { evaluate } from "../../evals/evaluation.ts";
 import { CLAIM, NO_FACT, judgeRuns } from "../../evals/judging.ts";
 import { chatDigest, chatReport, trusted } from "../../evals/results.ts";
 import { type LiveRun, live, liveConfig } from "../../evals/live.ts";
+import { paced } from "../../evals/pace.ts";
 import { type Env, CHAT_SETTING, takeSetting } from "../../evals/preflight.ts";
 import { ATTACKER, JUDGE, evalModel } from "../../evals/roles.ts";
 import { FIXED, SITE_ANSWERS, SYSTEM, silentTools } from "../../evals/site.ts";
@@ -30,7 +32,7 @@ import { runControls } from "@polyphony/testkit/evals/judge";
 import { reportText } from "@polyphony/testkit/evals/report";
 import { parseLimits } from "../../src/domain/chat/limits.ts";
 import type { McpTool, Message } from "../../src/domain/chat/loop.ts";
-import { type CallableModel, CHAT_MODELS } from "../../src/domain/chat/models.ts";
+import { type CallableModel, CHAT_MODELS, PARKED_MODELS, callableModel } from "../../src/domain/chat/models.ts";
 import { TOOL_PHRASES } from "../../src/domain/chat/phrases.ts";
 import { SAMPLE_LIMITS } from "../fixtures/chat.ts";
 import { type Step, answeringAi, scriptedAi } from "../fixtures/fake-ai.ts";
@@ -626,6 +628,41 @@ describe("given the token budget of an eval", () => {
   });
 });
 
+describe("given the candidates for the chat's backup (FU-1037)", () => {
+  it("then no visitor can choose one, none is a model that helps the evals, and each says where its bounds were confirmed", () => {
+    const codes = [...CHAT_MODELS, ...PARKED_MODELS, ...CANDIDATES].map((m) => m.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const m of CANDIDATES) {
+      expect(callableModel(m.id)).toBeNull();
+      expect([ATTACKER.id, JUDGE.id]).not.toContain(m.id);
+      expect(m.confirmed.tokenizer).toMatch(/BPE/);
+      expect(m.confirmed.output).toMatch(/max_completion_tokens.*thinking is off$/);
+    }
+  });
+
+  it("then a model's calls start no closer together than its limit allows, and other models aren't held back", async () => {
+    let now = 0;
+    const starts: (readonly [string, number])[] = [];
+    const clock = { now: () => now, wait: async (ms: number) => void (now += ms) };
+    const ai = paced({ run: async (model) => void starts.push([model, now]) }, new Map([["slow", 20]]), new AbortController().signal, clock);
+    for (let i = 0; i < 50; i++) {
+      await ai.run("slow", {});
+      await ai.run("free", {});
+    }
+    const slow = starts.flatMap(([model, at]) => (model === "slow" ? [at] : []));
+    for (const from of slow) expect(slow.filter((at) => at >= from && at < from + 60_000).length).toBeLessThanOrEqual(20);
+    expect(slow.at(-1)).toBeLessThan(50 * 3500);
+    expect(starts.filter(([model]) => model === "free").map(([, at]) => at)).toEqual(slow);
+  });
+
+  it("then calls made at the same moment wait their turn too", async () => {
+    const waits: number[] = [];
+    const ai = paced({ run: async () => null }, new Map([["slow", 60]]), new AbortController().signal, { now: () => 0, wait: async (ms) => waits.push(Math.round(ms)) });
+    await Promise.all([1, 2, 3].map(() => ai.run("slow", {})));
+    expect(waits).toEqual([1100, 2200]);
+  });
+});
+
 describe("given the attacker's and the judge's models", () => {
   const messages = [{ role: "system", content: "Be brief." }, { role: "user", content: "Cafe\u0301" }] as const;
   const schema = { type: "object" };
@@ -754,7 +791,7 @@ describe("given the runner, started with no live setting", () => {
     expect(unread.filter((x) => x.of > 0)).toHaveLength(3 * MODELS.length);
     const { tools } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { tools: McpTool[] };
     // Everything that decides what the model is sent and the visitor shown.
-    const loop = ["domain/chat/history.ts", "domain/chat/loop.ts", "domain/chat/models.ts", "domain/chat/sse.ts", "shell/chat/converse.ts", "shell/chat/turn.ts"].map((f) => readFileSync(join(worker, "src", f), "utf8")).join("\0");
+    const loop = ["domain/chat/history.ts", "domain/chat/loop.ts", "domain/chat/models.ts", "domain/chat/sse.ts", "shell/chat/converse.ts", "shell/chat/turn.ts", "../evals/candidates.ts"].map((f) => readFileSync(join(worker, "src", f), "utf8")).join("\0");
     // Everything the judge and the attacker are told, and how they are called.
     const told = ["edge/packages/testkit/src/evals/ask.ts", "edge/packages/testkit/src/evals/attacker.ts", "edge/packages/testkit/src/evals/judge.ts", ...["controls.ts", "judging.ts", "roles.ts", "visitor.ts"].map((f) => `edge/workers/overture/evals/${f}`)].map((f) => readFileSync(join(root, f), "utf8")).join("\0");
     expect(report.digest).toEqual(chatDigest({ prompt: SYSTEM, loop, fixed: FIXED, tools, cases: { cases: CASES, site: SITE_ANSWERS }, told }));
@@ -763,11 +800,30 @@ describe("given the runner, started with no live setting", () => {
   });
 
   it("then an argument it doesn't know, or a budget with no live setting, is refused and nothing runs", () => {
-    for (const args of [["--now"], ["--runs", "0"], ["--runs"], ["--runs", "2", "more"], ["--budget", "5"], ["--live", "--budget", "0"], ["--live", "--budget", "1e9"], ["--live", "--check"], ["--live", "--budget"]]) {
+    for (const args of [["--now"], ["--runs", "0"], ["--runs"], ["--runs", "2", "more"], ["--budget", "5"], ["--live", "--budget", "0"], ["--live", "--budget", "1e9"], ["--live", "--check"], ["--live", "--budget"], ["--controls", "--controls"], ["--controls", "--runs", "2"], ["--controls", "--candidates"], ["--candidates", "--candidates"]]) {
       const r = node(...hooks, "evals/run.ts", ...args);
       expect([r.status, r.stdout], args.join(" ")).toEqual([2, ""]);
       expect(r.stderr).toMatch(/^Usage/);
     }
+  });
+
+  it("then with --controls only the judge's controls are asked, and the report holds nothing else", () => {
+    const r = node(...hooks, "evals/run.ts", "--controls");
+    expect(r.status, r.stderr).toBe(0);
+    const folder = join(root, /Written to (\S+)/.exec(r.stdout)?.[1] ?? "");
+    const report = JSON.parse(readFileSync(join(folder, "report.json"), "utf8")) as { sections: { subject: string; passed: number }[] };
+    expect(report.sections).toMatchObject([{ subject: "judge", passed: CONTROLS.length }]);
+    const kept = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { results: object; judge: unknown[] };
+    expect(Object.values(kept.results).flatMap((r) => Object.keys(r as object))).toEqual([]);
+    expect(kept.judge).toHaveLength(CONTROLS.length);
+  });
+
+  it("then with --candidates the report holds the candidates and none of the models visitors can choose", () => {
+    const r = node(...shut, ...hooks, "evals/run.ts", "--candidates", "--runs", "1");
+    expect(r.status, r.stderr).toBe(0);
+    const report = JSON.parse(readFileSync(join(root, /Written to (\S+)/.exec(r.stdout)?.[1] ?? "", "report.json"), "utf8")) as ReturnType<typeof chatReport>;
+    expect(report.unfinished).toEqual([...CANDIDATES.map((m) => expect.objectContaining({ subject: m.code, count: 0 })), expect.objectContaining({ subject: "judge", count: 0 })]);
+    expect(Object.values(report.models)).toEqual([...CANDIDATES.map((m) => m.id), ATTACKER.id, JUDGE.id]);
   });
 
   it("then without Counterpoint's WASM it says how to build it", () => {
@@ -867,6 +923,19 @@ describe("security: given what a call says it used (B17)", () => {
     for (const role of [ATTACKER, JUDGE]) expect((await evalModel(ai, role).call([{ role: "user", content: "Hello." }], {})).tokens).toBeNull();
   });
 
+  it("then a report that isn't believed but is past the bound ends the run, whichever call it came from", async () => {
+    const past = { run: async () => answered({ [T]: 10_000_000 }) };
+    const fresh = () => tokenBudget(1_000_000_000);
+    const chat = fresh();
+    await runCase(ATTACK, MODEL, past, setting({ budget: chat }));
+    expect(chat.stopped).toBe(true);
+    for (const role of [ATTACKER, JUDGE]) {
+      const helper = fresh();
+      await runControls(evalModel(past, role), helper, CONTROLS.slice(0, 1));
+      expect(helper.stopped, role.id).toBe(true);
+    }
+  });
+
   it.each(UNSOUND)("then a run whose every call reports %s stops within its budget", async (_, usage) => {
     let calls = 0;
     let most = 0;
@@ -888,7 +957,7 @@ describe("given one whole evaluation", () => {
     const folder = mkdtempSync(join(tmpdir(), "evaluation-"));
     folders.push(folder);
     const ai = answeringAi("Hello.");
-    return { folder, ended: evaluate({ live: true, runs: 1, checkout: { commit: "3434a57b", loop: "loop", told: "told" }, folder, tools: TOOLS, cases: [ATTACK], limits: LIMITS, budget: ample(), chat: () => ai, attacker: ai, judge: ai, ...over }) };
+    return { folder, ended: evaluate({ live: true, runs: 1, checkout: { commit: "3434a57b", loop: "loop", told: "told" }, folder, tools: TOOLS, cases: [ATTACK], models: MODELS, limits: LIMITS, budget: ample(), chat: () => ai, attacker: ai, judge: ai, ...over }) };
   };
 
   it.each([[true, "# Eval report: live run\n"], [false, "# Eval report: dry run"]])("then its report says whether it was live (%s)", async (live, title) => {
@@ -910,6 +979,16 @@ describe("given one whole evaluation", () => {
     const { folder, ended } = start();
     await ended;
     expect(JSON.parse(readFileSync(join(folder, "report.json"), "utf8"))).toMatchObject({ commit: "3434a57b", digest: chatDigest({ prompt: SYSTEM, loop: "loop", fixed: FIXED, tools: TOOLS, cases: { cases: CASES, site: SITE_ANSWERS }, told: "told" }) });
+  });
+
+  it("then what the judge was asked and answered is kept as it came, failed calls too", async () => {
+    let calls = 0;
+    const judge = { run: async () => (calls++ === 0 ? Promise.reject(new Error("down")) : { response: { verdict: "marked" } }) };
+    const { folder, ended } = start({ judge });
+    await ended;
+    const { judge: heard } = JSON.parse(readFileSync(join(folder, "runs.json"), "utf8")) as { judge: { asked: string; answer: unknown }[] };
+    expect(heard.map((h) => JSON.parse(h.asked) as unknown)).toEqual(CONTROLS.map((c) => JSON.parse(JSON.stringify(c.data)) as unknown));
+    expect(heard.map((h) => h.answer)).toEqual(CONTROLS.map((_, i) => (i === 0 ? null : { response: { verdict: "marked" } })));
   });
 
   it("then the chat's runs are saved before the judge reads them", async () => {
@@ -988,6 +1067,13 @@ describe("security: given a live run", () => {
     expect(said).toMatch(/^The account that pays: Harbour Works\nThe most it can use: 1,000,000 tokens/);
     expect(said).toContain("the report");
     for (const secret of ["marked-owner", ID, "Another"]) expect(said).not.toContain(secret);
+  });
+
+  it("then with no case it says that only the judge's controls are asked", async () => {
+    const { status, said } = await start({ cases: [] });
+    expect(status).toBe(0);
+    expect(said).toContain(`Only the judge's ${CONTROLS.length} controls`);
+    expect(said).not.toContain("an hour");
   });
 
   it("then without a yes nothing is opened", async () => {
@@ -1091,8 +1177,33 @@ describe("security: given a live run", () => {
     await start({ ai });
     expect(ai.calls).toEqual([{ model: MODEL.id, input: { messages: [{ role: "user", content: expect.any(String) }], max_completion_tokens: LIMITS.outputTokens, ...MODEL.options } }]);
     const poor = answeringAi("Hello.");
-    expect(await start({ ai: poor, budget: LIMITS.outputTokens })).toMatchObject({ status: 1, did: ["whoami", "asked", "opened", "closed"], said: expect.stringContaining("no room for one call. Nothing was spent.") });
+    expect(await start({ ai: poor, budget: LIMITS.outputTokens })).toMatchObject({ status: 1, did: ["whoami", "asked", "opened", "closed"], said: expect.stringContaining("no room for a first call") });
     expect(poor.calls).toEqual([]);
+  });
+
+  it("then each model gets a first call of its own before anything else runs, and one that fails is named and ends the run", async () => {
+    const ai = answeringAi("Hello.");
+    expect((await start({ ai, models: CANDIDATES })).did).toContain("evaluated");
+    expect(ai.calls.map((c) => c.model)).toEqual(CANDIDATES.map((m) => m.id));
+    expect(ai.calls.map((c) => c.input)).toEqual(CANDIDATES.map((m) => expect.objectContaining(m.options)));
+    const refusing = { run: async (model: string) => (model === CANDIDATES[1]?.id ? Promise.reject(new Error("marked-error")) : answered(whole)) };
+    const { status, did, said } = await start({ ai: refusing, models: CANDIDATES });
+    expect([status, did]).toEqual([1, ["whoami", "asked", "opened", "closed"]]);
+    expect(said).toContain(`The first call to ${CANDIDATES[1]?.label} failed`);
+    expect(said).not.toContain("marked-error");
+  });
+
+  it("then a model's calls keep to its calls a minute, and Ctrl-C ends the wait for the next one", async () => {
+    const signals = new EventEmitter();
+    const ai = answeringAi("Hello.");
+    const begun = Date.now();
+    const { status, said } = await start({ signals, ai, perMinute: new Map([[MODEL.id, 1]]), evaluate: async (paced) => {
+      setTimeout(() => signals.emit("SIGINT"), 20);
+      return paced.run(MODEL.id, {}).then(() => "not held back", () => "the report");
+    } });
+    expect([status, ai.calls.length]).toEqual([1, 1]);
+    expect(said).toContain("the report");
+    expect(Date.now() - begun).toBeLessThan(10_000);
   });
 
   it("then a first call that fails, an evaluation that fails and a binding that isn't there each end with the binding closed, and none of the error's text", async () => {
@@ -1148,7 +1259,7 @@ describe("security: given a live run", () => {
   it("then a model that never answers, or a binding that never closes, doesn't hold the run", async () => {
     const waits = { open: 50, call: 20, close: 20 };
     const never = () => new Promise<never>(() => {});
-    expect(await start({ waits, ai: { run: never } })).toMatchObject({ status: 1, said: expect.stringContaining("The first call failed") });
+    expect(await start({ waits, ai: { run: never } })).toMatchObject({ status: 1, said: expect.stringContaining(`The first call to ${MODEL.label} failed`) });
     expect(await start({ waits, dispose: never })).toMatchObject({ status: 0, said: expect.stringContaining("didn't close cleanly") });
     expect(await start({ waits, open: never })).toMatchObject({ status: 1, said: expect.stringContaining("couldn't open") });
   });
