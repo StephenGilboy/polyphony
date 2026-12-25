@@ -4,11 +4,22 @@ The words of `/` come from a Fugue Page that holds the Slot `home` (OVT-0011, D-
 
 ## Turn composed pages on
 
-**`PAGES` is the switch, not the `/pages*` route.** It is `on` in staging and production in Overture's `wrangler.jsonc` (D-452). Without it Overture answers `/pages/<slug>` with a 404, whatever is routed to it. With it, every published Page there is public. So before the first production run that carries it, look at what `fugue.pages` lists on production.
+**`PAGES` is the switch, not the `/pages*` route.** It is `on` in staging and production in Overture's `wrangler.jsonc` (D-452). Without it Overture answers `/pages/<slug>` with a 404, whatever is routed to it. With it, every published Page there is public. So before the first production run that carries it, look at what `fugue.pages` lists on production (FU-859 holds that run until it is done).
 
-There is nothing to set for it: the pages' times are constants in Overture's code. The limit on page reads, `POLYPHONY_CADENCE_PAGE_LIMIT`, is a private setting that FU-852 brings (`deploy.md`), and its pull request merges first.
+There is nothing to set for it: the pages' times are constants in Overture's code. The limit on page reads, `POLYPHONY_CADENCE_PAGE_LIMIT`, is a private setting (`deploy.md`).
 
-Nothing a visitor sees changes yet, on staging or on production, except that `/pages/<slug>` now answers for published Pages.
+What a visitor sees from the first deploy with it on, on staging and on production, before any home Page is published:
+
+- `/pages/<slug>` answers for every published Page.
+- `/` and `/index.md` ask Cadence on every visit, where they asked nothing before. The words stay those of `POLYPHONY_OVERTURE_SITE`:
+
+  | Cadence | `/` |
+  | --- | --- |
+  | answers | the same page as before |
+  | is slow, for example a gateway that was asleep | the same page, up to 2.5 seconds later |
+  | says nothing in 2.5 seconds | the same words after 2.5 seconds, with "Some parts of this page may be missing right now."; a browser doesn't keep it |
+  | fails | the same words and that line, at once |
+  | says Lockdown is on | the same words, marked as paused |
 
 ## Write the first home Page
 

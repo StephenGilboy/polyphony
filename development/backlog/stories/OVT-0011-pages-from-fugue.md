@@ -19,6 +19,7 @@ paths:
   - development/live/overture/**
   - .github/workflows/deploy.yml
   - development/threat-model.md
+  - development/threat-proofs.toml
   - development/runbooks/home-page.md
   - development/runbooks/README.md
   - development/runbooks/deploy.md
