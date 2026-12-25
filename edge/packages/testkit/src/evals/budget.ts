@@ -8,8 +8,9 @@ export type Spent<T> = { readonly made: true; readonly value: T } | { readonly m
 export interface TokenBudget {
   /**
    * Makes `call` only if `bound` more tokens fit. `used` reads what it
-   * reported, or null, which keeps the whole bound; so does a call that
-   * throws, because it may have been paid for.
+   * reported, or null, which keeps the whole bound. So does a reported 0,
+   * since no call is free, and a call that throws, because it may have been
+   * paid for.
    */
   spend<T>(bound: number, call: () => Promise<T>, used: (value: T) => number | null): Promise<Spent<T>>;
   /** Whether it has stopped making calls. */
@@ -41,7 +42,7 @@ export function tokenBudget(limit: number): TokenBudget {
       left -= bound;
       const value = await call();
       const reported = used(value);
-      if (isCount(reported)) left += bound - reported;
+      if (isCount(reported) && reported > 0) left += bound - reported;
       if (isCount(reported) && reported > bound) stopped = true;
       return { made: true, value };
     },

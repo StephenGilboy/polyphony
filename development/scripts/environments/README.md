@@ -169,6 +169,14 @@ The guard, in order:
 7. gives that filled config only to an upload (`deploy` or `versions upload` without `--dry-run`). Every other command gets one with a stand-in for each filled value that isn't public, and no command has a private setting (`PRIVATE_CONFIG` in `lib/guard.mjs`) in its environment (D-428);
 8. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.deploy.<env>.json`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`; removes the generated file whatever happens; and passes wrangler's exit code through.
 
+**One exception: the chat's live evals** (OVT-0014, `edge/workers/overture/evals/live.ts`). The Owner may start them by hand, and they open a remote `ai` binding with Wrangler's `getPlatformProxy`, on the Owner's own `wrangler login`. That goes around the guard and the `remote` rule, because the guard only plans calls for a deployed environment and the config is no Worker's. In their place:
+- the config is written under `target/` for one run, holds that one binding, and has a random name that no deployed Worker has;
+- `CLOUDFLARE_ACCOUNT_ID` must be set and reachable by the sign-in, which must be an OAuth one, and the Owner confirms the account's name;
+- every other `CLOUDFLARE_*` or `CF_*` variable refuses the run, and so does every `WRANGLER_*` one but four that only set logs, telemetry and the banner;
+- CI refuses it, a token budget bounds it, and the binding is closed however it ends.
+
+No Worker's own config gains a local or remote `ai` (D-387).
+
 ### What it prints (D-428)
 
 The guard holds back all of Wrangler's own text for an upload, `secret put` and `secret bulk`, because an error can repeat what was sent. It prints its own fixed lines instead:
