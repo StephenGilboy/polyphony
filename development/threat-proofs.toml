@@ -279,6 +279,16 @@ guard = "a held write doesn't let a new call through after a Lockdown or a revok
 test = "edge/workers/cadence/test/held_write.test.ts"
 name = "%s refuses every new call at once, and the held write ends at its limit"
 
+[[B3]]
+guard = "claims that name no call are refused, whoever signed them"
+test = "edge/packages/counterpoint/test/security.test.ts"
+name = "can't be made without a call, and are refused in the old form that names none, though Cadence's key signed it"
+
+[[B3]]
+guard = "a Motif whose Contract version can't read claims for one call isn't bound"
+test = "edge/workers/cadence/test/one_call.test.ts"
+name = "given one in a snapshot with Tonic, then neither door calls it, its Tool is as unknown as one nobody has, and Tonic answers"
+
 # ---- B4 Fermata ↔ Cadence
 
 [[B4]]
@@ -1508,7 +1518,7 @@ name = "the page read: given a Page with a Panel, then its read's claims are for
 [[B25]]
 guard = "claims carry the one Scope the Tool requires"
 rust = "crates/counterpoint/tests/calls_behaviour.rs"
-name = "an_allowed_call_always_gives_claims_with_the_one_scope_the_tool_requires_and_names_it_to_a_motif_that_reads_that"
+name = "an_allowed_call_always_gives_claims_that_name_it_with_the_one_scope_the_tool_requires"
 
 # ---- B26 Data Workers, the backup bucket and the recovery keys (OPS-0005, D-396 to D-399)
 
