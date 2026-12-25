@@ -14,7 +14,8 @@ holds the deploy token.
       file a fix PR may change, a bare (non-`node:`) import a root makes, a
       relative import that resolves to nothing or to a file that is neither
       code nor JSON, or an import whose specifier is not a string literal
-      (outside KNOWN_DYNAMIC). Exit 0 when clean.
+      (outside KNOWN_DYNAMIC), or an import between block comment marks. Exit
+      0 when clean.
   merge_reach.py reached ROOT print every reached file, one per line, then
       each problem as `problem: ...`; exit 1 if there are problems. The merge
       rules use it on a fix PR's trees (review-and-merge.sh), so a file a
@@ -33,9 +34,12 @@ An import into a KNOWN_BUILT folder (git-ignored WASM glue) reaches the src/
 of the crate it is built from, whether or not the build is present. JSON imports are data, not code,
 and are not followed. Rust: a `cargo build|run ... -p <crate>` in a root
 (a JavaScript argument list or a shell line) reaches the `src/` of
-`crates/<crate>` and of each `path =` dependency, since those are compiled
-into what runs (`cargo build` builds no tests; `build.rs` and manifests are
-closed to fix PRs anyway). Not modelled: a `createRequire` bound to another name; no root
+`crates/<crate>` and of each path dependency (one taken through the
+workspace's too), and each file their source names in `include!`,
+`include_str!`, `include_bytes!` or `#[path]`, since those are compiled into
+what runs (`cargo build` builds no tests; `build.rs` and manifests are
+closed to fix PRs anyway). Not modelled: a `createRequire` or a Rust include macro bound to
+another name; no root
 uses one, and roots change only through owner-path PRs. Python stdlib only,
 run as `python3 -I`.
 """
@@ -47,6 +51,7 @@ import json
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -68,9 +73,13 @@ SCANNED = CODE + (".sh",)
 # `cargo build|run` naming a package: `"-p", "x"` in a JS argument list, or
 # `-p x` / `--package x` on a shell line.
 CARGO = re.compile(r"""\bcargo\b[^\n;]*?(?:["']?(?:-p|--package)["']?\s*[,=]?\s*["']?)([A-Za-z0-9_-]+)""")
-PATH_DEP = re.compile(r'\bpath\s*=\s*"([^"]+)"')
-SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
+# What rustc compiles into a crate from a file named in its source.
+RUST_FILE = re.compile(r"""\binclude(?:_str|_bytes)?\s*!\s*[(\[{]\s*(?:r?"([^"\n]*)"|)|\bpath\s*=\s*(?:r?"([^"\n]*)"|)""")
+RUST_MOD = re.compile(r"\bmod\s+(?:r#)?\w+\s*;")
+SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|(?:^|[;}\n])[ \t]*import|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
 NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
+# A line comment between `from` or `import` and the specifier.
+SPLIT = re.compile(r"\b(?:from|import)[ \t]*//")
 # Non-literal imports that are known to load only files under ROOTS (which
 # are roots themselves), as `path: what it loads`.
 KNOWN_DYNAMIC = {
@@ -138,25 +147,107 @@ def _built_crate(root: Path, f: Path, spec: str) -> str | None:
 
 
 def _resolve(f: Path, spec: str) -> Path | None:
+    """The file a relative import names, exactly as Node's ES modules do: no
+    extension is guessed, and no folder's index (FU-817)."""
     p = f.parent / spec
-    for c in [p, *(Path(f"{p}{e}") for e in CODE), *(p / f"index{e}" for e in CODE)]:
-        if c.is_file():
-            return c.resolve()
-    return None
+    return p.resolve() if p.is_file() else None
+
+
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
 
 def _strip_comments(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    return re.sub(r"(?m)^\s*//.*$", "", text)
+    return re.sub(r"(?m)^\s*//[^\n\u2028\u2029]*", "", BLOCK_COMMENT.sub("", text))
+
+
+def _hides_import(text: str) -> bool:
+    """Whether stripping block comments would remove an import. The marks may
+    sit in two strings, or the first in a line comment, with live code between
+    them (FU-817), so this is refused rather than worked out."""
+    return any(p.search(c) for p in (SPEC, NON_LITERAL, SPLIT) for c in BLOCK_COMMENT.findall(text))
+
+
+def _load_toml(root: Path, p: Path, problems: list[str]) -> dict:
+    if not p.is_file():
+        return {}
+    try:
+        return tomllib.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        problems.append(f"{p.relative_to(root).as_posix()}: cannot be read ({e}), so its dependencies can't be followed")
+        return {}
+
+
+def _path_deps(root: Path, crate: Path, workspace: dict, problems: list[str]) -> list[Path]:
+    """The folders of a crate's path dependencies, of any kind and for any
+    target, `{ workspace = true }` ones read from the root Cargo.toml."""
+    rel = (crate / "Cargo.toml").relative_to(root).as_posix()
+    doc = _load_toml(root, crate / "Cargo.toml", problems)
+    for t in [doc.get("lib") or {}, *(doc.get("bin") or [])]:
+        if "path" in t and not (crate / t["path"]).resolve().is_relative_to(crate / "src"):
+            problems.append(f"{rel}: a target outside src/ ({t['path']!r}) can't be followed")
+    shared = workspace.get("dependencies") or {}
+    out: list[Path] = []
+    for t in [doc, *(doc.get("target") or {}).values()]:
+        for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, dep in (t.get(kind) or {}).items():
+                if not isinstance(dep, dict):
+                    continue
+                if "path" in dep:
+                    out.append(crate / dep["path"])
+                elif dep.get("workspace") is True:
+                    if name not in shared:
+                        problems.append(f"{rel}: workspace dependency {name!r} is not in the root Cargo.toml")
+                    elif isinstance(shared[name], dict) and "path" in shared[name]:
+                        out.append(root / shared[name]["path"])
+    return out
+
+
+def _rust_includes(root: Path, src: set[Path], problems: list[str]) -> set[Path]:
+    """`src` and every file its Rust source compiles in by name: `include!`,
+    `include_str!`, `include_bytes!` and `#[path = "..."]`, through each file
+    of Rust found, whatever its extension (FU-817). A commented one counts too."""
+    out = set(src)
+    done: set[Path] = set()
+    todo = [f for f in src if f.suffix == ".rs"]
+    while todo:
+        f = todo.pop()
+        if f in done:
+            continue
+        done.add(f)
+        rel = f.relative_to(root).as_posix()
+        text = f.read_text(encoding="utf-8", errors="replace")
+        if f not in src and RUST_MOD.search(text):
+            problems.append(f"{rel}: a module in a file of its own can't be followed from outside a crate's src/")
+        for m in RUST_FILE.finditer(text):
+            attribute = not m.group(0).startswith("include")
+            if attribute and not re.search(r"#!?\s*\[[^\]]*$", text[: m.start()]):
+                continue  # an ordinary binding or field named `path`
+            name = m.group(1) if m.group(1) is not None else m.group(2)
+            if name is None:
+                problems.append(f"{rel}: an include or #[path] that is not a string literal can't be followed")
+                continue
+            p = (f.parent / name).resolve()
+            if not p.is_file() or not p.is_relative_to(root):
+                problems.append(f"{rel}: {name!r} names no file in the repository")
+                continue
+            out.add(p)
+            if attribute or re.match(r"include\s*!", m.group(0)):
+                todo.append(p)
+    return out
 
 
 def _crate_files(root: Path, name: str, problems: list[str], where: str) -> set[Path]:
-    """The src/ files of crates/<name> and of its path dependencies."""
+    """The src/ files of crates/<name> and of its path dependencies, and the
+    files their source includes."""
     out: set[Path] = set()
     todo = [root / "crates" / name]
     if not todo[0].is_dir():
         problems.append(f"{where}: cargo package {name!r} is not a folder under crates/")
         return out
+    manifest = _load_toml(root, root / "Cargo.toml", problems)
+    workspace = manifest.get("workspace") or {}
+    patches = [p for table in (manifest.get("patch") or {}).values() for p in table.values()]
+    todo += [root / p["path"] for p in patches if isinstance(p, dict) and "path" in p]
     done: set[Path] = set()
     while todo:
         d = todo.pop().resolve()
@@ -165,11 +256,8 @@ def _crate_files(root: Path, name: str, problems: list[str], where: str) -> set[
         done.add(d)
         if (d / "src").is_dir():
             out |= {f.resolve() for f in (d / "src").rglob("*") if f.is_file()}
-        manifest = d / "Cargo.toml"
-        if manifest.is_file():
-            for dep in PATH_DEP.findall(manifest.read_text(encoding="utf-8", errors="replace")):
-                todo.append(d / dep)
-    return out
+        todo += _path_deps(root, d, workspace, problems)
+    return _rust_includes(root, out, problems)
 
 
 def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[str]]:
@@ -200,9 +288,14 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
             continue
         seen.add(f)
         rel = f.relative_to(root).as_posix()
-        text = _strip_comments(f.read_text(encoding="utf-8", errors="replace"))
+        raw = f.read_text(encoding="utf-8", errors="replace")
+        if _hides_import(raw):
+            problems.append(f"{rel}: an import inside what looks like a block comment can't be followed; take it out, or write the comment with //")
+        text = _strip_comments(raw)
         if NON_LITERAL.search(text) and rel not in KNOWN_DYNAMIC:
             problems.append(f"{rel}: an import whose specifier is not a string literal can't be followed")
+        if SPLIT.search(text):
+            problems.append(f"{rel}: an import with a comment before its specifier can't be followed")
         for m in SPEC.finditer(text):
             spec = m.group(2)
             if spec.startswith("node:"):
@@ -225,7 +318,7 @@ def reach(root: Path, roots: tuple[str, ...] = ROOTS) -> tuple[set[str], list[st
                 continue
             r = _resolve(f, spec)
             if r is None:
-                problems.append(f"{rel}: import {spec!r} resolves to no file")
+                problems.append(f"{rel}: import {spec!r} resolves to no file; write its full path, with the extension")
             elif r.suffix in CODE:
                 stack.append(r)
             elif r.suffix not in DATA:
