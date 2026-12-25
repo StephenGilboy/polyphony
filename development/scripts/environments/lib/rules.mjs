@@ -535,6 +535,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
     if (kind === "services" && component !== "cadence" && !isCopy && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
       f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
     }
+    // FU-977 (D-398): the safety log is Fermata's alone, so no other Worker binds its bucket, at any level.
+    if (kind === "r2_buckets" && component !== "fermata" && b.bucket_name === `polyphony-fermata-${env}`) {
+      f.add(`${at}.bucket_name`, "safety-log-binder", `${component} binds ${b.bucket_name}: only fermata may bind the bucket that holds its safety log`);
+    }
     // CAD-0008 (D-433): switching a Motif is the Owner's command alone, so no Worker holds a way to it, Cadence included.
     if (kind === "services" && b.entrypoint === OWNER_SWITCH_ENTRYPOINT) {
       f.add(`${at}.entrypoint`, "owner-switch", `${component} binds ${b.service}'s ${OWNER_SWITCH_ENTRYPOINT}: no Worker may; only the Owner's command reaches it`);

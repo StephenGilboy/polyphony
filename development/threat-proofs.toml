@@ -1776,7 +1776,8 @@ name = "security: given an index for each component in a set dated ahead, or one
 
 [[B26]]
 guard = "no Worker but Fermata binds the safety log"
-unproven = "FU-977"
+test = "development/scripts/tests/environments/unit/safety-log.test.mjs"
+name = "security: given any Worker but Fermata binding the safety log's bucket, in any environment, then the check refuses it and says where"
 
 [[B26]]
 guard = "a restore refuses an altered, swapped or older copy"
