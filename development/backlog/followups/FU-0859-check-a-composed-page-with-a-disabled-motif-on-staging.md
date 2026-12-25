@@ -1,7 +1,7 @@
 ---
 id: FU-859
 picked_up_by: "CAD-0008"
-status: "open"
+status: "done (OVT-0011's PR notes, FU-859's two checks: passed on 2026-12-25)"
 release: OVT-0011
 ---
 
