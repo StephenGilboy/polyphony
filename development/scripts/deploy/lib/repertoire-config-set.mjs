@@ -23,7 +23,7 @@
 // Usage: repertoire-config-set.mjs <environment> <file> [--check] [--repo <owner/name>]
 import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REPERTOIRE_CONFIG_ENVIRONMENTS, REPERTOIRE_CONFIG_VAR, REPERTOIRE_SOURCES, readRepertoireConfig, shortPrivateTerms, unreadMembers } from "../../environments/lib/repertoire.mjs";
 
@@ -64,18 +64,24 @@ function holdsGit(dir) {
  * root (this script's own checkout), or under any folder that holds a .git
  * entry, so in any clone or worktree of any repository. It asks the disk, not
  * git, so a git that fails can't let a file through. realpathSync.native
- * gives the name as the disk spells it, since a Mac's paths ignore case. A
- * file that can't be resolved is false: reading it fails next, and says so.
+ * gives the name as the disk spells it, since a Mac's paths ignore case. For
+ * a file that isn't there (one private-config.sh is about to make, or a link
+ * to nothing) it asks about the folder. A folder that isn't there either is
+ * false: reading or making the file fails next, and says so.
  */
 export function insideCheckout(file, root) {
-  let real;
+  let folder;
   try {
-    real = realpathSync.native(file);
+    folder = dirname(realpathSync.native(file));
   } catch {
-    return false;
+    try {
+      folder = realpathSync.native(dirname(resolve(file)));
+    } catch {
+      return false;
+    }
   }
   const own = realpathSync.native(root);
-  for (let dir = dirname(real); ; dir = dirname(dir)) {
+  for (let dir = folder; ; dir = dirname(dir)) {
     if (dir === own || holdsGit(dir)) return true;
     if (dir === dirname(dir)) return false;
   }
@@ -142,7 +148,7 @@ export function runSet({ argv, gh, readFile, inCheckout, loaderBuilt, repo: defa
 }
 
 /** gh's HTTP status alone (never the rest of its stderr, which could echo input): " (HTTP 403)", or "". */
-function httpStatus(stderr) {
+export function httpStatus(stderr) {
   const m = /HTTP (\d{3})/.exec(String(stderr ?? ""));
   return m ? ` (HTTP ${m[1]})` : "";
 }
@@ -151,7 +157,8 @@ function report(gaps, after) {
   return { code: 1, lines: [`repertoire-config-set: ${gaps.length} gap(s); ${after}:`, ...gaps.map((g) => `- ${g}`)] };
 }
 
-function repoFromGit() {
+/** The repository this clone's origin names, or undefined. */
+export function repoFromGit() {
   try {
     const url = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const m = url.match(/github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/) ?? url.match(/\/git\/([^/]+\/[^/]+?)(\.git)?$/);

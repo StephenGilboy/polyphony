@@ -63,6 +63,8 @@ OWNER_PATHS = (
     "development/scripts/lib/bootstrap/*",
     "development/scripts/lib/tools.sh",
     "development/scripts/lib/tools.table",
+    # How workflows may read variables (D-428); private-config.sh runs it too.
+    "development/scripts/lib/workflow-policy.mjs",
     # The gate and the merge tooling: the gate can't protect its own files.
     "development/scripts/check.sh",
     "development/scripts/review-and-merge.sh",

@@ -22,7 +22,8 @@
 //     (BASH_ENV, NODE_OPTIONS, PATH, LD_*, ...) there; secrets
 //     are read only in a job with an environment, never inherited; the
 //     production job has its own concurrency group that never cancels; and
-//     no workflow names wrangler (it runs only through the guard),
+//     no workflow names wrangler (it runs only through the guard); and a
+//     deploy workflow reads vars only as vars.NAME with a public name (D-428),
 //   - the screen-reader shape (ACC-0003, D-126, D-128): schedule only in
 //     drift.yml or a workflow whose only trigger is schedule (GitHub runs
 //     those on main only); macos-26 and windows-2025 only in
@@ -57,7 +58,7 @@
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { secretNames } from "../deploy/lib/config.mjs";
+import { PUBLIC_VARS, optionalSecretNames, secretNames } from "../deploy/lib/config.mjs";
 
 const ALLOWED_TRIGGERS = new Set(["pull_request", "push", "workflow_dispatch", "schedule"]);
 // The deploy, drift and nightly live-check workflows (INFRA-0004, D-250): the
@@ -82,7 +83,8 @@ const CHECK_WORKFLOW = "check.yml";
 const CHECK_TRIGGERS = new Set(["pull_request", "push", "schedule", "workflow_dispatch"]);
 const FULL_CHECK_JOB = "full-check";
 // D-373: deploy.yml's production-plan job runs before the approval, so it
-// reads only the secrets its job spec lists (config.mjs JOBS, all read-only,
+// reads only the secrets its job spec lists (config.mjs JOBS: read-only
+// credentials and the private settings, D-428,
 // config.test.mjs), each by name: an allow-list, so a write credential, an
 // Owner secret or any name added later is refused, as is a reference that
 // names no secret (secrets['X'], toJSON(secrets)). The production job must
@@ -116,6 +118,27 @@ function secretsRead(job) {
     }
   }
   return { named: [...new Set(named)], unnamed };
+}
+
+/**
+ * Every reference to GitHub's variables in a deploy workflow that isn't
+ * exactly vars.NAME with a public name (D-428): what is wrong, naming the
+ * variable where there is one. Any string that holds an expression is read
+ * whole, and so is every if:, which needs no ${{ }}; letter case is ignored,
+ * as GitHub ignores it. A deploy workflow reads only the public ones.
+ */
+function variableProblems(doc) {
+  const texts = strings(doc).filter((s) => s.includes("${{"));
+  const jobs = Object.values(isObj(doc.jobs) ? doc.jobs : {}).filter(isObj);
+  for (const at of [...jobs, ...jobs.flatMap((j) => (Array.isArray(j.steps) ? j.steps.filter(isObj) : []))]) if (at.if !== undefined) texts.push(String(at.if));
+  const out = new Set();
+  for (const text of texts) {
+    for (const m of text.matchAll(/(?<![A-Za-z0-9_-])vars(?![A-Za-z0-9_-])(\.([A-Za-z_][A-Za-z0-9_-]*))?/gi)) {
+      if (m[2] === undefined) out.add(`a vars reference that names no variable (${text.slice(m.index, m.index + 24).trim()}): write vars.NAME (D-428)`);
+      else if (!PUBLIC_VARS.includes(m[2]) || !m[0].startsWith("vars.")) out.add(`${m[0]} isn't a public variable (config.mjs, PUBLIC_VARS): a private setting is read as secrets.NAME (D-428)`);
+    }
+  }
+  return [...out];
 }
 const CONFIG_OUTPUT = "needs.production-plan.outputs.config";
 const FULL_CHECK_ENV = "production-gate";
@@ -431,6 +454,7 @@ function checkDeployShape(doc, name, problems) {
     if (!ok) problems.push(`${name}: ${base}: on: must be ${shape.say}, with no workflow_dispatch inputs`);
     if (doc.defaults !== undefined) problems.push(`${name}: defaults: is not allowed in ${base} (shell and working directory stay GitHub's)`);
     checkStartupEnv(doc.env, name, problems);
+    for (const p of variableProblems(doc)) problems.push(`${name}: ${p}`);
   }
   for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
     if (!isObj(job)) continue;
@@ -450,9 +474,9 @@ function checkDeployShape(doc, name, problems) {
         if (!needs.includes(FULL_CHECK_JOB) || !isObj(gate) || gate.environment !== FULL_CHECK_ENV) problems.push(`${at}: environment production needs: must name ${FULL_CHECK_JOB}, a job in environment ${FULL_CHECK_ENV}`);
       }
       if (base === "deploy.yml" && env === BEFORE_APPROVAL_JOB) {
-        const allowed = new Set(secretNames(BEFORE_APPROVAL_JOB));
+        const allowed = new Set([...secretNames(BEFORE_APPROVAL_JOB), ...optionalSecretNames(BEFORE_APPROVAL_JOB)]);
         const { named, unnamed } = secretsRead(job);
-        for (const n of named.filter((n) => !allowed.has(n))) problems.push(`${at}: ${n} can't be read before the approval (D-373: ${BEFORE_APPROVAL_JOB} reads only the read-only secrets its job spec lists)`);
+        for (const n of named.filter((n) => !allowed.has(n))) problems.push(`${at}: ${n} can't be read before the approval (D-373: ${BEFORE_APPROVAL_JOB} reads only the read-only credentials and private settings its job spec lists)`);
         for (const r of unnamed) problems.push(`${at}: a secrets reference that names no secret (${r.trim()}) can't be read before the approval (D-373: read each listed secret as secrets.NAME)`);
       }
       if (base === "deploy.yml" && env === "production" && !/needs\.production-plan\.outputs\.config(?![A-Za-z0-9_])/.test(JSON.stringify(job))) problems.push(`${at}: production must read ${CONFIG_OUTPUT} (D-373: it deploys only the config checked before the approval)`);
