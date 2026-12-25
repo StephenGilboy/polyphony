@@ -90,6 +90,14 @@ describe("given a model that writes a Tool call into its text (FU-1037)", () => 
     expect((await drive([look, { text: `Let me look. ${markup}` }])).next).toEqual({ kind: "failed" });
   });
 
+  it("then as a first answer it is dropped and the model is asked once more, with a Tool call required", async () => {
+    const markup = "<tool_call>tonic_profile</tool_call>";
+    const { next, ai } = await drive([{ text: markup }, look, { text: "The Owner builds things." }]);
+    expect(next).toEqual({ kind: "answer", text: "The Owner builds things." });
+    expect(ai.calls.map((c) => c.input["tool_choice"])).toEqual([undefined, "required", undefined]);
+    expect((await drive([{ text: markup }, { text: markup }])).next).toEqual({ kind: "unlooked" });
+  });
+
   it("then at the Tool limit, markup beside a real call isn't the answer, and the model is asked once more without Tools", async () => {
     const { next, ai } = await drive([look, { ...look, text: "<｜DSML｜ calls>" }, { text: "The Owner builds things." }], 1);
     expect(next).toEqual({ kind: "answer", text: "The Owner builds things." });
