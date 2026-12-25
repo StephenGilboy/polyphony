@@ -493,6 +493,21 @@ test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
 name = "security: given a write credential or an Owner secret in production-plan, the policy refuses it"
 
 [[B8]]
+guard = "a deploy workflow reads no private setting from GitHub's variables"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given a private setting read from vars, in any letter case, the policy refuses it, naming it"
+
+[[B8]]
+guard = "a deploy workflow's reference to GitHub's variables names the variable"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given a vars reference that names no variable (bracket form, the whole object, spaces), the policy refuses it"
+
+[[B8]]
+guard = "a deploy workflow's condition reads no private setting from GitHub's variables"
+test = "development/scripts/tests/workflow-policy/before-approval.test.mjs"
+name = "security: given an if: without ${{ }} that reads a private setting, in a job or a step, the policy refuses it"
+
+[[B8]]
 guard = "production waits for the full check and the approval"
 test = "development/scripts/tests/workflow-policy/full-runs.test.mjs"
 name = "security: given production without full-check before it, it is refused"
@@ -582,6 +597,11 @@ name = "given a caller that sends more than a Motif, then it can't say how the c
 guard = "a switched Motif is always in the log, also when the registry's answer is lost"
 test = "edge/workers/cadence/test/owner_switch.test.ts"
 name = "given the change is made and the registry's answer is then lost, then the state is not known, the change is in the log all the same, and nothing is tried again"
+
+[[B9]]
+guard = "no workflow runs the Owner switch's command"
+test = "development/scripts/tests/environments/unit/owner-switch.test.mjs"
+name = "security: given every workflow in the repo, then none names the Owner's command or the entrypoint"
 
 # ---- B10 The Owner's Tools → Tonic storage (draft, publish, rollback, withdraw)
 

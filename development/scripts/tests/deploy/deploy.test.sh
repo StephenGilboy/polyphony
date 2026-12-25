@@ -681,7 +681,7 @@ security_given_a_config_gap_before_the_approval_then_production_plan_fails_namin
 }
 
 security_given_a_production_variable_changed_after_the_plan_then_production_refuses_before_any_apply_naming_it() {
-    local out digest plan_config plan_parts
+    local out digest plan_config plan_parts limit
     given "the production-plan job's digest and config fingerprint"
     job_env production-plan
     api "$(plan_routes)"
@@ -699,11 +699,25 @@ security_given_a_production_variable_changed_after_the_plan_then_production_refu
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     then_ "it refuses after the digest check and before any apply or Worker deploy, naming only that variable and saying to run the bootstrap"
     grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
-    grep -q "refused: production's variables differ from the ones production-plan checked before the approval: POLYPHONY_MCP_SERVER_NAME$" <<<"$out" || { show "$out"; fail "the variable isn't named alone"; }
+    grep -q "refused: production's settings differ from the ones production-plan checked before the approval: POLYPHONY_MCP_SERVER_NAME$" <<<"$out" || { show "$out"; fail "the variable isn't named alone"; }
     grep -q 'run the bootstrap' <<<"$out" || { show "$out"; fail "the fix isn't said"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
     if grep -q 'argv=exec wrangler ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; fi
     if grep -q 'fixture-changed\|fixture-production' <<<"$out"; then fail "a value is shown"; fi
+    given "the same job with that variable right and a private setting that differs, then one that is absent (D-428)"
+    export POLYPHONY_MCP_SERVER_NAME=fixture-production
+    for limit in '{"limit":99991,"period":60}' ''; do
+        export POLYPHONY_CADENCE_GRANT_LIMIT="$limit"
+        : >"$STUB_LOG"
+        when "production.sh runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses before any apply, naming that setting and not the bootstrap, and shows no value"
+        grep -q "refus.*POLYPHONY_CADENCE_GRANT_LIMIT" <<<"$out" || { show "$out"; fail "the setting isn't named"; }
+        if grep -q 'run the bootstrap' <<<"$out"; then show "$out"; fail "it sends the Owner to the bootstrap"; fi
+        if grep -q 99991 <<<"$(grep -v "^::add-mask::" <<<"$out")"; then fail "a value is shown"; fi
+        if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    done
+    export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
     given "the same job with no config fingerprint from production-plan"
     export POLYPHONY_MCP_SERVER_NAME=fixture-production EXPECTED_CONFIG=""
     when "production.sh runs"
@@ -969,6 +983,9 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     [[ -s "$envlog" ]] || fail "the hook didn't run"
     if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_CLAIMS_SEED|POLYPHONY_BACKUP_SIGNING_ROOT|POLYPHONY_BACKUP_OUTSIDE_KEY)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
     if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$CLAIMS_SEED" -e "$OUTSIDE_KEY" -f <(cat "$BACKUP_KEYS/staging.root" <(echo) "$BACKUP_KEYS/production.root" <(echo)) "$envlog"; then fail "a held-back value reached the hook"; fi
+    # The seven private settings (D-428), by name: the one list is the guard's.
+    [[ "$(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.filter((n) => process.env[n]).length))' "$ROOT/development/scripts/environments/lib/guard.mjs")" == 7 ]] || fail "the job holds no private setting to keep from the hook"
+    if grep -E "^($(node -e 'import(process.argv[1]).then(({ PRIVATE_CONFIG }) => console.log(PRIVATE_CONFIG.join("|")))' "$ROOT/development/scripts/environments/lib/guard.mjs"))=" "$envlog" >/dev/null; then fail "a private setting reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"
 }

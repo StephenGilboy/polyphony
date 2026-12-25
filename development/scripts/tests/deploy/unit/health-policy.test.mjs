@@ -47,16 +47,16 @@ test("security: given a job whose run uses the policy, a bad shape or a probe ti
 test("given deploy.yml, the staging, production-plan and production jobs pass POLYPHONY_CADENCE_HEALTH_POLICY from the environment's variables, and no other job", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
-  const line = /\n {10}POLYPHONY_CADENCE_HEALTH_POLICY: \$\{\{ vars\.POLYPHONY_CADENCE_HEALTH_POLICY \}\}\n/;
+  const line = /\n {10}POLYPHONY_CADENCE_HEALTH_POLICY: \$\{\{ secrets\.POLYPHONY_CADENCE_HEALTH_POLICY \}\}\n/;
   assert.match(job("staging", "staging-live"), line);
   assert.match(job("production-plan", "full-check"), line);
   assert.match(job("production", null), line);
   for (const [name, next] of [["staging-live", "production-plan"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /CADENCE_HEALTH_POLICY/, name);
 });
 
-test("given the repo settings, staging, production and production-plan list the variable, so the bootstrap mirrors it to production-plan", () => {
+test("given the repo settings, staging, production and production-plan list it as a secret, so the bootstrap's mirror leaves it alone (D-428)", () => {
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   const envs = settings.environments;
-  for (const name of ["staging", "production", "production-plan"]) assert.ok(envs[name].variables.includes(VAR), name);
-  assert.ok(PLAN_MIRRORED_VARS.includes(VAR));
+  for (const name of ["staging", "production", "production-plan"]) assert.ok(envs[name].secrets.includes(VAR) && !envs[name].variables.includes(VAR), name);
+  assert.ok(!PLAN_MIRRORED_VARS.includes(VAR));
 });

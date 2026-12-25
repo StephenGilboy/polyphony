@@ -55,9 +55,9 @@ The run's summary gets a "Production dry run" block: per Worker, `config resolve
 
 ### The dry run before the approval (PLAT-0021 PR 3, D-373)
 
-`production-plan` runs the same dry run before you are asked to approve, with production's own variables (the bootstrap copies them to `production-plan`; `bootstrap.md`, step 12) and its read-only token. It holds none of the six secrets the dry run reads, so it uses named stand-ins for them (`<NAME>: checked after approval; a stand-in was used`); `production` checks the real ones after your approval. A gap fails `production-plan`, so there is nothing to approve: fix it and re-run the deploy workflow.
+`production-plan` runs the same dry run before you are asked to approve, with production's own variables (the bootstrap copies them to `production-plan`; `bootstrap.md`, step 12), its own copy of production's private settings ("The private settings", below) and its read-only token. It holds none of the six secrets the dry run reads, so it uses named stand-ins for them (`<NAME>: checked after approval; a stand-in was used`); `production` checks the real ones after your approval. A gap fails `production-plan`, so there is nothing to approve: fix it and re-run the deploy workflow.
 
-Its summary shows the dry-run block and a **config fingerprint** with keyed per-variable parts (no value can be read from them). `production`, right after its plan digest check, recomputes the fingerprint from its own variables and refuses before any apply if it differs, naming each variable whose part differs: run the bootstrap (it copies production's variables to `production-plan` again), then start a fresh deploy. A missing fingerprint refuses the same way. Before this PR's first run, run the bootstrap from its branch so `production-plan` has the variables.
+Its summary shows the dry-run block and a **config fingerprint** with keyed per-variable parts (no value can be read from them). `production`, right after its plan digest check, recomputes the fingerprint from its own variables and private settings and refuses before any apply if it differs, naming each one whose part differs: run the bootstrap for a variable (it copies production's variables to `production-plan` again), or `private-config.sh <file>` for a private setting, then start a fresh deploy. A private setting that is absent from either job is refused too (D-428). A missing fingerprint refuses the same way. Before this PR's first run, run the bootstrap from its branch so `production-plan` has the variables.
 
 ## After a production run: ask the chat a question
 
@@ -124,6 +124,48 @@ The deploy doesn't show Wrangler's own text about an upload or a stored secret, 
 
 **Don't assume that nothing changed.** `wrangler deploy` uploads the Worker, releases it, then sets its routes and schedules, and it can stop at any of them. Look at the Worker's deployments in the dashboard before deciding. Running the job again is safe, but it skips a Worker whose live version is already tagged with this commit. If the log then says `already tagged` for the Worker that failed, its routes or schedules may be the part that is missing: merge the fix, or any other commit, and that run sets them. A failed `secret bulk` may have stored some of its secrets; the next run writes what is missing.
 
+## The private settings
+
+The limits, caps and other operating numbers (D-06) are GitHub environment secrets, never variables (D-428): `POLYPHONY_CADENCE_GRANT_LIMIT`, `POLYPHONY_CADENCE_HEALTH_POLICY`, `POLYPHONY_FERMATA_LIFETIMES`, `POLYPHONY_FERMATA_OAUTH_LIMIT`, `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, `POLYPHONY_FUGUE_CONFIG` and `POLYPHONY_OVERTURE_CHAT`. `development/self-hosting.md` says what each holds.
+
+GitHub never shows a secret again, so the Owner keeps the readable copy: one file, outside every git checkout, that no one else on the machine can read (`chmod 600`). Its shape, each value a JSON object:
+
+```json
+{
+  "staging": { "POLYPHONY_CADENCE_GRANT_LIMIT": { "limit": "...", "period": "..." }, "...": "the other six" },
+  "production": { "...": "the same seven" }
+}
+```
+
+A file made by `--first` also has a `copied` member. Leave it as it is.
+
+`development/scripts/deploy/private-config.sh` does everything with it. It needs `gh` logged in as the Owner and Fugue's WASM built (`development/scripts/check.sh --only fetch --only tools --only edge-wasm`). It names every gap at once, changes nothing until there is none, and never prints a value.
+
+| Call | What it does |
+| --- | --- |
+| `private-config.sh --check <file>` | judges the file as the deploy will, and lists which settings each environment holds; changes nothing |
+| `private-config.sh <file>` | stores every setting: staging's in `staging`, production's in `production-plan` and `production` |
+| `private-config.sh --first <file>` | once only: makes the file from the variables the settings used to be |
+| `private-config.sh --remove-variables <file>` | once only: deletes those old variables |
+
+**To change a number:** edit it in the file and nowhere else, run `private-config.sh <file>`, then deploy a newer commit: a Worker already tagged with a commit is skipped. If a call stops half-way, make the same call again.
+
+**If a run refuses:**
+- `<NAME> not set`, or `has more than one line`: run `private-config.sh <file>`, then start a fresh deploy.
+- `production's settings differ from the ones production-plan checked`: the message says whether to run `private-config.sh` or the bootstrap. Then start a fresh deploy.
+- `was changed by hand` (from the command): someone edited one of the old variables. Put its value in the file, or add `--file-wins` to keep the file's.
+
+**If the file is lost:** write it again in the shape above. GitHub can't give the old numbers back; the Workers' settings in the Cloudflare dashboard show the ones in use.
+
+### Moving from variables (once)
+
+1. From the branch of PLAT-0025's PR 2, before it merges, with the Node in `.node-version`: `private-config.sh --first <file>`.
+2. Read the file and change any number there.
+3. From the same branch: `private-config.sh <file>`. Then merge, and approve production.
+4. From `main`, after that release: `private-config.sh --remove-variables <file>`. It refuses until `main` and production's newest release both read the secrets.
+
+Between steps 3 and 4 the weekly drift check fails, first on names `main` doesn't list yet, then on the old variables. That is expected and ends with step 4. If something goes wrong after the merge, fix forward. Before step 4 a plain revert of the PR also works, but it deploys the variables' numbers again, not the file's; after it, a revert would need the variables set again first.
+
 ## D1 migrations, prepared storage and Fermata (FER-0004)
 
 Before any Worker deploys, staging and production apply D1 migrations (`wrangler d1 migrations apply <binding> --remote`, through the guard) for every Worker the run deploys or prepares whose config binds D1 with a `migrations_dir` (D-256). A failed migration stops the job before any Worker deploys. Production deploys no Worker with D1 today, so it applies none.
@@ -136,15 +178,15 @@ Staging's seed (REP-0007): after Repertoire's migrations and storage check, and 
 
 Fermata left `held.json` for `staging-only.json` in FER-0003 PR 6 (FU-470, D-318), after a staging deploy of `main` showed that line. Since then it deploys to staging like any staging-only Worker: its migrations run as a deployed Worker's, its live scenarios (`development/live/fermata/`) run in staging-live, and the real-D1 check no longer runs. Its pages show unstyled on staging until Overture is deployed there (D-318). Production gets Fermata with CAD-0005 (FU-476).
 
-Fermata's lifetimes are the `staging` environment's variable `POLYPHONY_FERMATA_LIFETIMES`, a JSON object with exactly `sign_in_link`, `access_token`, `grant_visitor` and `grant_owner` in seconds. Set it in the bootstrap config's `variables.staging` before FER-0004 merges (OQ-03's working values, with the Owner's Grant at seven days (D-358): 900, 3600, 2592000 and 604800). The staging job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_LIFETIMES ...`), whenever a Worker it deploys or prepares uses `{{fermata-lifetimes}}`; production's job doesn't read it until CAD-0005.
+Fermata's lifetimes are the private setting `POLYPHONY_FERMATA_LIFETIMES`, a JSON object with exactly `sign_in_link`, `access_token`, `grant_visitor` and `grant_owner` in seconds. A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_LIFETIMES ...`), whenever a Worker it deploys or prepares uses `{{fermata-lifetimes}}`.
 
-Fermata's sign-in limits are the `staging` environment's variable `POLYPHONY_FERMATA_SIGN_IN_LIMITS` (D-268, FER-0003 PR 3b): `{"per_email":{"count":<n>,"window_seconds":<s>},"per_network":{"limit":<n>,"period":<10 or 60>}}`, numbers of your choosing (`count` 1 to 100, `window_seconds` 60 to 86,400, D-268), set in the bootstrap config's `variables.staging` and written by the next bootstrap run. Set it before FER-0003 PR 3b merges. The staging job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_SIGN_IN_LIMITS ...`), whenever a Worker it deploys or prepares uses `{{fermata-sign-in-limits}}` or Fermata's Rate Limiting binding, which Fermata does from this PR on (it is prepared on staging while held). The guard writes `per_email` into Fermata's `FERMATA_SIGN_IN_LIMITS` and `per_network` into the `SIGN_IN_IP_LIMIT` binding's `simple`.
+Fermata's sign-in limits are the private setting `POLYPHONY_FERMATA_SIGN_IN_LIMITS` (D-268, FER-0003 PR 3b): `{"per_email":{"count":<n>,"window_seconds":<s>},"per_network":{"limit":<n>,"period":<10 or 60>}}`, numbers of your choosing (`count` 1 to 100, `window_seconds` 60 to 86,400, D-268). A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_SIGN_IN_LIMITS ...`), whenever a Worker it deploys or prepares uses `{{fermata-sign-in-limits}}` or Fermata's Rate Limiting binding, which Fermata does from this PR on (it is prepared on staging while held). The guard writes `per_email` into Fermata's `FERMATA_SIGN_IN_LIMITS` and `per_network` into the `SIGN_IN_IP_LIMIT` binding's `simple`.
 
-Fermata's per-network limit on its public OAuth endpoints is the `staging` environment's variable `POLYPHONY_FERMATA_OAUTH_LIMIT` (D-359, FU-727): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing, set in the bootstrap config's `variables.staging` and written by the next bootstrap run. Set it before FU-727 merges. The staging job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_OAUTH_LIMIT ...`), whenever a Worker it deploys holds Fermata's `OAUTH_NETWORK_LIMIT` binding. A network over it gets 429 with `Retry-After: 60` from `/oauth/register`, `/oauth/token` or `/oauth/authorize` (the log says `oauth_network_limited` and the endpoint); a missing binding answers 503 (`oauth_network_limit_unavailable`).
+Fermata's per-network limit on its public OAuth endpoints is the private setting `POLYPHONY_FERMATA_OAUTH_LIMIT` (D-359, FU-727): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing. A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_OAUTH_LIMIT ...`), whenever a Worker it deploys holds Fermata's `OAUTH_NETWORK_LIMIT` binding. A network over it gets 429 with `Retry-After: 60` from `/oauth/register`, `/oauth/token` or `/oauth/authorize` (the log says `oauth_network_limited` and the endpoint); a missing binding answers 503 (`oauth_network_limit_unavailable`).
 
-Cadence's per-Grant limit is the `staging` environment's variable `POLYPHONY_CADENCE_GRANT_LIMIT` (D-327, CAD-0004 PR 1): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing, set in the bootstrap config's `variables.staging` and written by the next bootstrap run. Set it before CAD-0004 PR 1 merges. The staging job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_CADENCE_GRANT_LIMIT ...`), whenever it deploys Cadence, and the guard writes it into the `GRANT_LIMIT` binding's `simple`. Production needs it too once Cadence leaves `staging-only.json`: the production job refuses a run that deploys Cadence without it.
+Cadence's per-Grant limit is the private setting `POLYPHONY_CADENCE_GRANT_LIMIT` (D-327, CAD-0004 PR 1): `{"limit":<n>,"period":<10 or 60>}`, numbers of your choosing. A deploying job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_CADENCE_GRANT_LIMIT ...`), whenever it deploys Cadence, and the guard writes it into the `GRANT_LIMIT` binding's `simple`.
 
-Cadence's Health policy is the variable `POLYPHONY_CADENCE_HEALTH_POLICY` in `staging` and `production` (D-391, CAD-0006 PR 3): `{"open_after_failures":<n>,"close_after_successes":<n>,"probe_timeout_ms":<ms>,"slow_probe_ms":<ms>,"isolate_open_after":<n>,"isolate_cool_down_secs":<s>,"snapshot_fresh_secs":<s>,"snapshot_max_age_secs":<s>}`, numbers of your choosing, each a positive whole number, `probe_timeout_ms` at most 30,000 (half the probe's one-minute cron, D-390) and `slow_probe_ms` below it. Set it in the bootstrap config's `variables.staging` and `variables.production`, then run the bootstrap **from CAD-0006 PR 3's branch** before that PR merges: the bootstrap copies production's variables to `production-plan` only for the names in the `settings.json` of the branch it runs from, so run from `main` it would leave `production-plan` without it and the first release after the merge would refuse there. From then on the staging job, the production job and the `production-plan` dry run refuse to start without it, or with another shape or a timeout over the cap (`refusing to run: POLYPHONY_CADENCE_HEALTH_POLICY ...`), whenever they deploy Cadence, and the guard writes it into Cadence's `CADENCE_HEALTH_POLICY`. Every minute Cadence's Cron Trigger then probes each bound Motif and records it in the Motif registry. A Motif that doesn't answer logs `registry_probe_failed` with its binding and a code once a minute (an event, not an error); `registry_policy_unusable` (the policy can't be used: nothing is stored) and `registry_unavailable` (the registry object failed) go through `console.error`, so Workers Issues groups them.
+Cadence's Health policy is the private setting `POLYPHONY_CADENCE_HEALTH_POLICY` (D-391, CAD-0006 PR 3): `{"open_after_failures":<n>,"close_after_successes":<n>,"probe_timeout_ms":<ms>,"slow_probe_ms":<ms>,"isolate_open_after":<n>,"isolate_cool_down_secs":<s>,"snapshot_fresh_secs":<s>,"snapshot_max_age_secs":<s>}`, numbers of your choosing, each a positive whole number, `probe_timeout_ms` at most 30,000 (half the probe's one-minute cron, D-390) and `slow_probe_ms` below it. The staging job, the production job and the `production-plan` dry run refuse to start without it, or with another shape or a timeout over the cap (`refusing to run: POLYPHONY_CADENCE_HEALTH_POLICY ...`), whenever they deploy Cadence, and the guard writes it into Cadence's `CADENCE_HEALTH_POLICY`. Every minute Cadence's Cron Trigger then probes each bound Motif and records it in the Motif registry. A Motif that doesn't answer logs `registry_probe_failed` with its binding and a code once a minute (an event, not an error); `registry_policy_unusable` (the policy can't be used: nothing is stored) and `registry_unavailable` (the registry object failed) go through `console.error`, so Workers Issues groups them.
 
 Cadence's MCP server name is the variable `POLYPHONY_MCP_SERVER_NAME` in `staging` and `production` (CAD-0005, D-367): the name an MCP client shows for the server, different per environment so a client never mixes them up, set in the bootstrap config's `variables.<env>` and written by the next bootstrap run (or set by hand in the environment's variables). Set both before CAD-0005 PR 1 merges: from then on the staging job refuses to start without it whenever it deploys Cadence (`refusing to run: POLYPHONY_MCP_SERVER_NAME ...`), and the guard writes it into Cadence's `CADENCE_SERVER_NAME`.
 
@@ -274,7 +316,7 @@ A run that stops halfway leaves calls working: the Motifs deploy first, and they
 
 FUG-0011 PR 4 takes Fugue off `held.json` and binds it to Cadence (`MOTIF_FUGUE`) at every level, so its merge deploys Fugue to staging, and its production run to production. Fugue has no route (D-02): it is reached only through Cadence.
 
-**Before you merge PR 4.** `POLYPHONY_FUGUE_CONFIG` is set for `staging` and `production` (`development/self-hosting.md`), and `development/scripts/deploy/fugue-config-check.sh` reports no gap for either. `development/scripts/numbers.sh index followups --open --release FUG-0011` lists nothing. No other production approval is waiting (approvals strand when newer commits pass staging), and `main` merges hold until this run finishes.
+**Before you merge PR 4.** `POLYPHONY_FUGUE_CONFIG` is set for `staging` and `production` (`development/self-hosting.md`), and `development/scripts/deploy/private-config.sh --check <file>` finds the file sound. `development/scripts/numbers.sh index followups --open --release FUG-0011` lists nothing. No other production approval is waiting (approvals strand when newer commits pass staging), and `main` merges hold until this run finishes.
 
 **Staging, after the merge.** The job applies Fugue's D1 migrations, deploys Fugue before Cadence, and writes the claims pair to Cadence, Tonic, Echo and Fugue (Fugue's verifier is new, so the whole pair is rewritten, D-332). Readers' Responses are open on staging (`FUGUE_RESPONSES` `open`). `staging-live` then runs `fugue.scope-advertised`; the nightly adds `fugue.tools-listed`, `fugue.owner-tools-hidden`, `fugue.latest` and `fugue.responses` (`development/live/fugue/`). Until you publish a staging Post, `fugue.responses` sends one Response to a slug no Post has and expects Fugue's not-found answer; once a Post exists, it sends a Response, lists it, withdraws it, reacts, and votes if the Post has a Poll. The Response is gone afterwards, but the check's own Reaction (and Vote) stays on that Post's counts: one each, the same every night, from the nightly's sign-in.
 
@@ -299,7 +341,7 @@ Which processes in those two deploy steps see the pepper:
 | `staging.sh` / `production.sh` and `common.sh` (bash, repo code), and the system tools they start (`mkdir`, `mktemp`, `chmod`, `rm`) | yes (the step's `env:`) |
 | `node config.mjs secret-names` and `check` (repo code; no npm module): masks it first, then runs the Owner check | yes |
 | `node config.mjs exec <job> <root> -- …`: the parent | yes |
-| … its child (`infra-plan.sh`, `infra-apply.sh`, `show-json.sh`, tofu and its provider, `cli.mjs digest`) | no: every job secret is removed |
+| … its child (`infra-plan.sh`, `infra-apply.sh`, `show-json.sh`, tofu and its provider, `cli.mjs digest`) | no: every job secret is removed, the private settings too (`--with-private` keeps those for `cli.mjs` alone, D-428) |
 | `node cli.mjs may-promote` (production; GitHub's API in-process, no child) | yes |
 | `node cli.mjs workers <env>`: the parent, which reads it for a `subject-pepper` row | yes |
 | … the wrangler guard, `pnpm exec wrangler`, esbuild and everything they load | no (held back; a Worker gets it only through the 0600 bulk file, removed at once) |
@@ -350,8 +392,6 @@ Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <de
 - "production wasn't asked": no Sign-in mail arrived, usually because the hour's mails were spent. Run the nightly again an hour later.
 - The detail starts "not reached", or names no answer from production: the staging part of the check failed, and production may or may not have been asked. Fix that and run the nightly again.
 - Anything else about production: it didn't answer as Cadence does. Look at production first.
-
-A pass has one limit: until FU-880 is merged, a production Fermata that can't read its storage gets the same 401.
 
 Re-running the nightly: run `live-nightly.yml` by hand (`workflow_dispatch`, no inputs) on `main`. A red nightly doesn't block promotion by itself, since promotion counts only `staging-live` in `deploy.yml` push runs on `main` (D-172); the next merge's `staging-live` meets the same drift or expired credential, so fix a red nightly before the next merge. `attack.audience` is the exception: no deploy runs it, so a fix for production doesn't wait for a green nightly. A nightly that overlapped a staging deploy may see a half-deployed state: re-run it. `production-plan` refuses while `live-nightly.yml` is disabled (GitHub disables a public repo's scheduled workflows after 60 days without activity); enable it again in the Actions tab.
 

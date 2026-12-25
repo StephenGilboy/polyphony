@@ -9,7 +9,7 @@
 // catch-all, "/" (D-425), makes every path on the host Polyphony's, so only a
 // pin to another host proves a rule safe. The named paths stay for the day
 // something else serves the rest of the host and that row goes.
-export const ROUTE_PREFIXES = ["/", "/mcp", "/.well-known/oauth-protected-resource/mcp", "/oauth", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/connect", "/chat"];
+export const ROUTE_PREFIXES = ["/", "/mcp", "/.well-known/oauth-protected-resource/mcp", "/oauth", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/connect", "/chat", "/pages"];
 // D-260: /index.md is the Home page's Markdown twin. FU-909: a rule on
 // /robots.txt could turn every crawler away.
 export const ROUTE_EXACT = ["/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md", "/robots.txt"];

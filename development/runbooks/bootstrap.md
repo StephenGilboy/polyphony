@@ -74,6 +74,8 @@ In order, each step keeping what exists:
 
 ## Changing a variable that already exists
 
+The limits, caps and other private settings aren't variables (D-428): `deploy.md`, "The private settings", says how to change one. A name of theirs left in an older config's `variables` is skipped, and the run says so.
+
 Step 6 writes a variable only when it is missing: it keeps any value already there, so editing a variable in your bootstrap config and running the bootstrap again changes nothing in GitHub. To change one (a new `POLYPHONY_OVERTURE_SITE`, say):
 
 1. Set it in the environment, from your config, with `gh variable set <NAME> --env <environment> --repo <owner>/<repo>` (the value on stdin, for example `gh variable set POLYPHONY_OVERTURE_SITE --env production --repo <owner>/<repo> < site.json`). Edit your bootstrap config to match, so the two don't drift.

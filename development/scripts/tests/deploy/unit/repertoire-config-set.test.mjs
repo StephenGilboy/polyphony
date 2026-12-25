@@ -234,6 +234,11 @@ test("security: a file in the main clone, any worktree or a second clone counts 
     t.git("init", "-q", join(t.outside, "mine"));
     assert.equal(insideCheckout(file(join(t.outside, "mine")), t.main), true);
     assert.equal(insideCheckout(join(t.outside, "none.json"), t.main), false, "a missing file is the reader's gap to name");
+    // PLAT-0025: a file about to be made counts by its folder, links followed; so does a link to nothing.
+    for (const d of [t.main, join(t.main, "sub"), t.nested, t.beside, second, join(t.outside, "folder")]) assert.equal(insideCheckout(join(d, "new.json"), t.outside), true, d);
+    symlinkSync(join(t.dir, "nowhere"), join(t.main, "dangling.json"));
+    assert.equal(insideCheckout(join(t.main, "dangling.json"), t.outside), true);
+    assert.equal(insideCheckout(join(t.outside, "no-such-folder", "none.json"), t.main), false, "a missing folder is the caller's gap to name");
   } finally {
     rmSync(t.dir, { recursive: true, force: true });
   }
