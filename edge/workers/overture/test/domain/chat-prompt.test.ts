@@ -23,6 +23,12 @@ describe("security: given the system prompt (security 13)", () => {
     expect(p).toContain("Never say you can see, have checked or have access to something unless a Tool returned it in this turn");
   });
 
+  it("then it says the chat only looks things up and answers, and forbids offering to watch for news, come back later or pass on a message (FU-1031)", () => {
+    const p = systemPrompt(facts);
+    expect(p).toContain("All you can do is look things up with the Tools and answer when the visitor writes");
+    expect(p).toContain("Never offer to do anything else, such as watching for news, getting back to them later or passing on a message");
+  });
+
   it("then it holds no secret, key, token, limit or URL", () => {
     const p = systemPrompt(facts);
     for (const v of Object.values(chatBindings())) expect(p).not.toContain(v);
