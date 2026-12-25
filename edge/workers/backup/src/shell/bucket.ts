@@ -79,10 +79,23 @@ export async function readCopies(bucket: CopiesBucket, shelf: Shelf, component: 
   return out;
 }
 
+const isIndex = (path: string) => path.endsWith("/index.json");
+
+/** A copy's files, its index last. */
+export function filesOf(shelf: Shelf, set: string, component: string): string[] {
+  const all = [...shelf.files.keys()].filter((k) => k.startsWith(`sets/${set}/${component}/`));
+  return [...all.filter((k) => !isIndex(k)), ...all.filter(isIndex)];
+}
+
+export async function readFile(bucket: CopiesBucket, path: string): Promise<Uint8Array> {
+  const file = await bucket.get(path);
+  if (file === null) throw new BackupError("a file of this copy is gone");
+  return new Uint8Array(await file.arrayBuffer());
+}
+
 /** Removes whole sets, their indexes first, so one that is stopped half-way is no longer a copy. */
 export async function removeSets(bucket: CopiesBucket, shelf: Shelf, sets: readonly string[]): Promise<void> {
   const keys = [...shelf.files.keys()].filter((k) => sets.includes(k.split("/")[1] ?? ""));
-  const isIndex = (k: string) => k.endsWith("/index.json");
   for (const group of [keys.filter(isIndex), keys.filter((k) => !isIndex(k))]) {
     for (let i = 0; i < group.length; i += DELETE_AT_ONCE) await bucket.delete(group.slice(i, i + DELETE_AT_ONCE));
   }

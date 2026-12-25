@@ -11,6 +11,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+# shellcheck source=development/scripts/lib/unit-failures.sh
+source "$ROOT/development/scripts/lib/unit-failures.sh"
 HERE="$ROOT/development/scripts/tests/environments"
 ENVDIR="$ROOT/development/scripts/environments"
 CHECKER="$ENVDIR/check-workers.mjs"
@@ -1108,8 +1110,38 @@ JS
 given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused() {
     given "a Fermata config with its issuer, Owner, lifetimes and storage id placeholders (FER-0004)"
     when "the node unit tests run the conventions, the fill and the guard over it"
-    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/unit.log" | grep -E 'not ok|Error|assert' | head -40; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { unit_failures "$SCRATCH/unit.log"; fail "unit tests failed"; }
     then_ "each is filled from the deploy's own facts, or refused naming the placeholder"
+}
+
+given_unit_tests_that_fail_when_a_suite_says_why_then_each_is_named_with_its_message_and_difference() {
+    local out
+    given "a unit test file where one test passes, one fails on a value and one throws, and a file that can't load"
+    cat >"$SCRATCH/a.test.mjs" <<'JS'
+import { test } from "node:test";
+import assert from "node:assert/strict";
+test("given a good thing, it passes", () => {});
+test("given a wrong value, it is refused", () => assert.equal("the value it got", "the value it wanted"));
+test("given a broken thing, it stops", () => { throw new TypeError("it broke here"); });
+JS
+    echo 'import "./not-there.mjs";' >"$SCRATCH/b.test.mjs"
+    when "node --test runs them and the suite prints what failed (FU-1009)"
+    if node --test "$SCRATCH/a.test.mjs" "$SCRATCH/b.test.mjs" >"$SCRATCH/failing.log" 2>&1; then fail "the fixture tests passed"; fi
+    out="$(unit_failures "$SCRATCH/failing.log")"
+    then_ "it holds each failed test's name, message and difference, and why the file didn't load"
+    for want in "3 failed:" "✖ given a wrong value, it is refused" "the value it got" "the value it wanted" "✖ given a broken thing, it stops" "TypeError" "it broke here" "b.test.mjs" "ERR_MODULE_NOT_FOUND"; do
+        grep -Fq -- "$want" <<<"$out" || { say "$out"; fail "it doesn't say: $want"; }
+    done
+    then_ "it holds no passing test and no stack frame"
+    if grep -Eq 'given a good thing|\| +at ' <<<"$out"; then say "$out"; fail "it prints more than the failures"; fi
+
+    given "a run that was stopped before its summary"
+    echo "✔ the last test that ran" >"$SCRATCH/stopped.log"
+    then_ "its last lines are printed"
+    out="$(unit_failures "$SCRATCH/stopped.log")"
+    for want in "no summary" "the last test that ran"; do
+        grep -Fq "$want" <<<"$out" || { say "$out"; fail "it doesn't say: $want"; }
+    done
 }
 
 given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails() {
@@ -1201,7 +1233,7 @@ given_cadence_s_probe_cron_when_it_is_missing_or_differs_at_a_level_then_the_gat
 given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass() {
     given "Overture's assets block and public folder (OVT-0001, FU-100)"
     when "the assets conventions run over configs and fixture trees mutated one way each"
-    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/assets.test.mjs >"$SCRATCH/assets.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/assets.log" | grep -E 'not ok|Error|assert' | head -40; fail "assets tests failed"; }
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/assets.test.mjs >"$SCRATCH/assets.log" 2>&1) || { unit_failures "$SCRATCH/assets.log"; fail "assets tests failed"; }
     then_ "the Worker first, Cloudflare's handling off, a folder inside the Worker's, one binding name and no _headers or _redirects pass; anything else is refused naming its rule"
 }
 
@@ -1295,6 +1327,7 @@ scenarios=(
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
+    given_unit_tests_that_fail_when_a_suite_says_why_then_each_is_named_with_its_message_and_difference
     given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
     given_cadence_s_probe_cron_when_it_is_missing_or_differs_at_a_level_then_the_gate_fails
     given_a_durable_object_binding_that_names_another_worker_when_the_gate_runs_then_it_fails

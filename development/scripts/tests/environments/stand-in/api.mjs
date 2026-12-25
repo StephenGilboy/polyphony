@@ -42,6 +42,10 @@ export async function standInApi({ refuse = () => undefined, exists = false, dro
       return json(res, 200, ok({ id: "stand-in", deployment_id: "00000000000000000000000000000001", startup_time_ms: 1, enabled: false, previews_enabled: false, subdomain: { enabled: false, previews_enabled: false }, schedules: [], routes: [], items: [], bindings: [] }));
     });
   });
+  // Never hang up on a quiet client (Node's default is 5 seconds): on a busy
+  // machine Wrangler can be held up for longer between two calls, and its next
+  // call then fails on the closed connection (FU-1009).
+  server.keepAliveTimeout = 0;
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   return { url: `http://127.0.0.1:${server.address().port}/client/v4`, requests, close: () => new Promise((r) => (server.closeAllConnections(), server.close(r))) };
 }

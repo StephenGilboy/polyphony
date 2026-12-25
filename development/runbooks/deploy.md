@@ -306,13 +306,15 @@ Which processes in those two deploy steps see the pepper:
 | `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
 | checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
 
-Production's Owner TOTP secret and its claims seed (D-388) are held back from the same children, and so are both environments' backup signing root and GitHub's recovery key (D-397). Backup codes never pass through the deploy: Fermata makes them (D-355).
+Production's Owner TOTP secret and its claims seed (D-388) are held back from the same children, and so are both environments' backup signing root, GitHub's recovery key (D-397) and their Backblaze keys (D-399). Backup codes never pass through the deploy: Fermata makes them (D-355).
 
 ## The backup keys (OPS-0005, D-397)
 
 The deploy derives each data Worker's `BACKUP_SIGNING_KEY` from the environment's `POLYPHONY_BACKUP_SIGNING_ROOT` and puts it in that Worker, as it does the claims pair. The staging and production jobs first check that `POLYPHONY_BACKUP_RECIPIENTS` and `POLYPHONY_BACKUP_VERIFYING_KEYS` read, name every component that signs, and belong to the root; `production-plan` checks all but the last before you are asked to approve. A refusal names the variable, and the way on is the bootstrap (`bootstrap.md`, "The recovery keys"). No job reads `POLYPHONY_RECOVERY_KEY` yet.
 
 The deploy also writes each data Worker's `BACKUP_SETTINGS` (the commit, the recovery keys' public halves and its stores' ids) and the `backup` Worker's `BACKUP_VERIFYING_KEYS`. Both are plain vars and hold nothing secret. The `backup` Worker goes to staging and production, after the data Workers it asks for copies. What it says when something is wrong, and the daily check of the copies in `drift.yml`, are in [restore.md](restore.md).
+
+The `backup` Worker's one secret is `OUTSIDE_KEY`, from the environment's `POLYPHONY_BACKUP_OUTSIDE_KEY` (D-399). The staging and production jobs refuse to start without it, naming `outside-store.sh`, which makes it: [restore.md](restore.md#the-copy-at-backblaze).
 
 ## Building the Workers' WASM
 

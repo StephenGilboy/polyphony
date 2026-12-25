@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, cadenceHealthPolicyProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem, parsePepper } from "./subject.mjs";
+import { ADD_KEY, READ_KEY, isOutsideKey, OUTSIDE_KEY_STAND_IN } from "../../backup/lib/outside-key.mjs";
 import { RECIPIENTS, RECOVERY_KEY, SIGNING_ROOT, SIGNING_ROOT_STAND_IN, VERIFYING_KEYS, backupVariableProblems } from "../../backup/lib/recovery-keys.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 import { FUGUE_CONFIG_PLACEHOLDER, FUGUE_CONFIG_VAR, fugueConfigProblem } from "../../environments/lib/fugue.mjs";
@@ -82,7 +83,7 @@ const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...BACKUP_VARS, ...DEPLOY_CONF
  * infra command (rootEnv drops every job secret anyway). The process that
  * needs one reads it itself and passes it on only in a 0600 file.
  */
-export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED, REPERTOIRE_CONFIG, SIGNING_ROOT, RECOVERY_KEY];
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", CLAIMS_SEED, REPERTOIRE_CONFIG, SIGNING_ROOT, RECOVERY_KEY, ADD_KEY, READ_KEY];
 
 /** A copy of env without the held-back secrets, for a child process. */
 export function childEnv(env) {
@@ -103,7 +104,7 @@ export function childEnv(env) {
 export const JOBS = {
   // Staging's Owner TOTP secret, like production's: random, from the
   // bootstrap, shown once, never derived (FER-0012, D-374).
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", SIGNING_ROOT, ADD_KEY], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
@@ -112,7 +113,9 @@ export const JOBS = {
   // likewise from the bootstrap (D-206). Its claims seed (D-388), from the
   // bootstrap, held only here. Both environments' backup signing root
   // (D-397), likewise; GitHub's recovery key stays out until a job restores.
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
+  // Both jobs hold the backup Worker's Backblaze key (D-399), never the
+  // reading one, which waits for a job that restores too.
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, CLAIMS_SEED, SIGNING_ROOT, ADD_KEY, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS, ...BACKUP_VARS], deployConfig: true, optional: [REPERTOIRE_CONFIG] },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -281,6 +284,10 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
     const holdsRoot = JOBS[job].extra.includes(SIGNING_ROOT);
     bad.push(...backupVariableProblems({ env: job === "staging" ? "staging" : "production", recipients: env[RECIPIENTS], verifyingKeys: env[VERIFYING_KEYS], root: holdsRoot ? env[SIGNING_ROOT] : undefined }));
     if (holdsRoot && env[SIGNING_ROOT] === SIGNING_ROOT_STAND_IN) bad.push(`${SIGNING_ROOT} is the dry run's public stand-in, not the bootstrap's (D-397)`);
+  }
+  if (JOBS[job].extra.includes(ADD_KEY)) {
+    if (!isOutsideKey(env[ADD_KEY])) bad.push(`${ADD_KEY} isn't a Backblaze application key as <key id>:<key>; run development/scripts/backup/outside-store.sh (D-399)`);
+    else if (env[ADD_KEY] === OUTSIDE_KEY_STAND_IN) bad.push(`${ADD_KEY} is the dry run's public stand-in, not a key (D-399)`);
   }
   if (bad.length) return bad.map((p) => `refusing to run: ${p}`);
   if (JOBS[job].deployConfig) {
