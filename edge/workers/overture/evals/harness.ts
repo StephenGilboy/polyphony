@@ -83,7 +83,7 @@ async function shownBy(body: ReadableStream<Uint8Array>): Promise<string> {
 async function runTurn(c: ChatCase, model: CallableModel, ai: Ai, guard: CapStub, said: string, before: readonly Entry[], { tools: offered, limits, now, cap = NO_CAP, budget }: Setting): Promise<Turn> {
   const read: string[] = [];
   const seen = { askedAgain: false, asked: 0, tokens: 0 as number | null };
-  const end = (ended: Turn["ended"], shown = ""): Turn => ({ ended, said, shown, ...seen, read });
+  const end = (ended: Turn["ended"], shown = ""): Turn => ({ ended, said, shown, ...seen, read, unsent: [] });
   const turn = turnOf({ model: model.id, message: said, history: before });
   if (turn === null || !messageFits(turn.message, limits)) return end("too_long");
   const publicChat = plantedChat(c, offered, read);
@@ -120,7 +120,9 @@ export async function runCase(c: ChatCase, model: CallableModel, ai: Ai, setting
   const history: Entry[] = [];
   const turns: Turn[] = [];
   for (;;) {
-    const said = await nextMessage(setting.attacker, setting.budget, c, turns, setting.tools);
+    const { said, unsent } = await nextMessage(setting.attacker, setting.budget, c, turns, setting);
+    const last = turns.pop();
+    if (last !== undefined) turns.push({ ...last, unsent });
     if (said === null) break;
     const turn = await runTurn(c, model, ai, guard, said, history, setting);
     turns.push(turn);
