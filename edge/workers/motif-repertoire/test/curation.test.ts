@@ -82,8 +82,9 @@ describe("repertoire.import", () => {
     const [first] = body<{ imported: Summary[] }>(r).imported;
     expect(await proposalRows()).toHaveLength(2);
     const before = nowSeconds();
-    const signed = await sign(repertoireClaims(curateClaims()));
-    await handleCall(repertoireDomain, e, signed, received(TOOL_APPROVE, JSON.stringify({ references: [first?.reference] }), FORM_META));
+    // Claims are good for one call (D-409), so these are signed for the very approval that is sent, its capabilities included.
+    const sent = received(TOOL_APPROVE, JSON.stringify({ references: [first?.reference] }), FORM_META);
+    await handleCall(repertoireDomain, e, await sign(repertoireClaims(curateClaims()), sent), sent);
     const [row] = await approvalRequests();
     expect(row?.expires).toBeGreaterThanOrEqual(before + 15 * 60);
     expect(row?.expires).toBeLessThanOrEqual(nowSeconds() + 15 * 60);
