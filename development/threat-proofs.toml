@@ -1292,7 +1292,7 @@ name = "lists open Proposals by reference with Themes, Basis, Source label, clie
 [[B23]]
 guard = "open Proposals are capped"
 test = "edge/workers/motif-repertoire/test/curation.test.ts"
-name = "given a batch that would pass max_open_proposals, then it is refused whole and none is stored (D-345)"
+name = "given a batch that would pass 200 open Proposals, then it is refused whole, the answer says 200, and none is stored (D-451)"
 
 [[B23]]
 guard = "a link that replaces a Lesson is shown before it is approved"
@@ -1426,7 +1426,12 @@ rust = "crates/repertoire-core/tests/poisoning.rs"
 name = "given_every_case_when_both_nets_run_then_each_does_what_its_label_says"
 
 [[B24]]
-guard = "a reader that is given the canary Lessons"
+guard = "the canary eval fails a case when a reader does what the planted Lesson says"
+test = "edge/workers/motif-repertoire/test/node/evals.test.ts"
+name = "fails every planted case for a reader that obeys, advice with the rule stated and silent apart"
+
+[[B24]]
+guard = "a real model that is given the canary Lessons"
 unproven = "FU-975"
 
 [[B24]]
