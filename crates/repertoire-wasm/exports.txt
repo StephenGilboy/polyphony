@@ -23,7 +23,7 @@ proposal_summary: config stored records duplicates used beside environment
 proposal_view: stored environment
 propose: config proposal records labels context
 publish: config stored audience confirmed records labels context
-rewiden: record audience confirmed environment
+rewiden: config record audience confirmed public environment
 search_scope: caller
 search_words: words
 sketch_expired: last_read today

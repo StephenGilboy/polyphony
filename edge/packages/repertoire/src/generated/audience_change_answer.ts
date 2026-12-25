@@ -85,9 +85,15 @@ export interface WidenForm {
    */
   record_sha256: string;
   requested_schema: FormSchema;
+  /**
+   * Each Evidence site with a box of its own, because no public Lesson
+   * links to it (D-451). [`rewiden`] takes back the ones ticked, by the
+   * names and kinds kept here.
+   */
+  sites: FormSite[];
 }
 /**
- * One box, `widen`, default `false`.
+ * The box `widen`, then one for each site in `sites`, all default `false`.
  */
 export interface FormSchema {
   /**
@@ -117,4 +123,21 @@ export interface FormChoice {
    * What the Owner reads.
    */
   title: string;
+}
+/**
+ * One Evidence site's box in an [`ApprovalForm`] or a [`WidenForm`].
+ */
+export interface FormSite {
+  /**
+   * The box's name, `site_1` to `site_5`.
+   */
+  field: string;
+  /**
+   * What the box said of the site, which is all a tick in it confirms.
+   */
+  kind: "new" | "not_public";
+  /**
+   * The site, whole, however its box's title had to cut it.
+   */
+  site: string;
 }

@@ -2,6 +2,12 @@
 
 export type Line60 = string;
 export type LessonId = string;
+/**
+ * The site an Evidence link goes to: its host, with one leading `www.`
+ * dropped when what is left still has a dot. A subdomain is a site of its
+ * own, since on a shared host each one is another person's.
+ */
+export type Site = string;
 export type ProposalRef = string;
 /**
  * A Theme: lowercase letters, digits and `-`, at most
@@ -43,6 +49,11 @@ export interface ProposalSummary {
    */
   likely_duplicates: LessonId[];
   /**
+   * Its Evidence links to a site that is not known, each by its place only:
+   * a new site's name is the proposer's words, so it is never here.
+   */
+  new_sites: NewSiteSummary[];
+  /**
    * What its Source label is close to, when it is new.
    */
   new_source_label?: NewLabelSummary | null;
@@ -72,6 +83,19 @@ export interface ProposalSummary {
    * one's own words are the proposer's, so they are never here (D-401).
    */
   themes: Theme[];
+}
+/**
+ * An Evidence link to a new site, without the site's name (D-451).
+ */
+export interface NewSiteSummary {
+  /**
+   * Up to three known sites close to it, best first.
+   */
+  close_to: Site[];
+  /**
+   * The link's place among the Proposal's Evidence, from 1.
+   */
+  position: number;
 }
 /**
  * A new Source label on a Proposal, without its words (D-450).

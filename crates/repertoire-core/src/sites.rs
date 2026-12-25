@@ -6,8 +6,9 @@
 //! A new site may be a look-alike of a known one, so [`close_sites`] names
 //! those it is close to. That is a hint for the person reading the name, not
 //! a guard: the rule has known misses (REP-0021's plan lists them). The guard
-//! is [`site_checks`]: the Owner confirms each such site by its name before a
-//! Lesson that links to it is published.
+//! is [`site_checks`], and [`widen_checks`] for a published Lesson: the Owner
+//! confirms each such site by its name before a Lesson that links to it is
+//! published, or shown to more people.
 
 use std::collections::BTreeSet;
 
@@ -153,6 +154,30 @@ pub fn site_checks(
         })
         .filter(|c| audience != Audience::Owner || c.kind == SiteKind::New)
         .collect()
+}
+
+/// The sites a published Lesson with `evidence` links to: known by that
+/// Lesson alone, whatever the Worker's capped list holds.
+pub(crate) fn own_sites(evidence: &[Evidence]) -> Vec<Site> {
+    linked_sites(evidence).map(|(_, site)| site).collect()
+}
+
+/// [`site_checks`] for `text` of a Lesson that is published already, under a
+/// new `audience`: `public` are the sites of public Lessons. Its own sites are
+/// known, so each one that needs a tick is [`SiteKind::NotPublic`].
+pub fn widen_checks(
+    config: &RepertoireConfig,
+    text: &ApprovedText,
+    audience: Audience,
+    public: &[Site],
+) -> Vec<SiteCheck> {
+    let own = own_sites(&text.evidence);
+    site_checks(config, text, audience, SitesInUse { all: &own, public })
+}
+
+/// Whether the boxes the Owner `ticked` cover every site that is `needed`.
+pub(crate) fn all_covered(needed: &[SiteCheck], ticked: &[SiteCheck]) -> bool {
+    needed.iter().all(|n| ticked.iter().any(|t| t.covers(n)))
 }
 
 /// Those of `evidence`'s links that go to a site `known` ([`known_sites`])

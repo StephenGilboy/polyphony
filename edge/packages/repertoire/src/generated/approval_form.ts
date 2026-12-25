@@ -95,7 +95,7 @@ export interface FormItem {
   stored_sha256: string;
 }
 /**
- * One Evidence site's box in an [`ApprovalForm`].
+ * One Evidence site's box in an [`ApprovalForm`] or a [`WidenForm`].
  */
 export interface FormSite {
   /**

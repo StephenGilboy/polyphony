@@ -234,6 +234,17 @@ pub struct ConfirmedWire {
     pub sites: Vec<ConfirmedSiteWire>,
 }
 
+/// What the Owner confirmed in a widening form: the hash it carried, and the
+/// sites whose own boxes were ticked.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WideningWire {
+    /// The hash `audience_change` answered in the form.
+    pub hash: String,
+    /// The sites whose own boxes were ticked, at most `MAX_EVIDENCE`.
+    pub sites: Vec<ConfirmedSiteWire>,
+}
+
 /// `text` as a wire object of type `T`; any other shape is `InvalidWire`
 /// naming `argument`.
 fn wire_object<T: serde::de::DeserializeOwned>(
@@ -349,35 +360,52 @@ pub(crate) struct Confirmed {
     pub(crate) sites: Vec<SiteCheck>,
 }
 
-/// A [`ConfirmedWire`]; a hash or a site off its spelling, or more sites than
-/// a Lesson has links, is `InvalidWire`.
-pub(crate) fn confirmed(text: &str) -> Result<Confirmed, BindingError> {
+/// The hash and the ticked sites in `text`, the `confirmed` argument they were
+/// read from. A hash or a site off its spelling, or more sites than a Lesson
+/// has links, is `InvalidWire`.
+fn hash_and_sites(
+    text: &str,
+    hash: &str,
+    sites: &[ConfirmedSiteWire],
+) -> Result<(Sha256Digest, Vec<SiteCheck>), BindingError> {
     let invalid = || invalid_wire("confirmed");
-    let wire: ConfirmedWire = wire_object(text, "confirmed")?;
     // serde also reads a struct from an array; each site is an object.
     let objects = serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| {
         v["sites"]
             .as_array()
             .is_some_and(|l| l.iter().all(serde_json::Value::is_object))
     });
-    if !objects || wire.sites.len() > MAX_EVIDENCE {
+    if !objects || sites.len() > MAX_EVIDENCE {
         return Err(invalid());
     }
+    let sites = sites
+        .iter()
+        .map(|s| {
+            Ok(SiteCheck {
+                site: Site::check(&s.site).map_err(|_| invalid())?,
+                kind: s.kind,
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((Sha256Digest::try_from(hash).map_err(|_| invalid())?, sites))
+}
+
+/// A [`ConfirmedWire`], as [`hash_and_sites`] reads it.
+pub(crate) fn confirmed(text: &str) -> Result<Confirmed, BindingError> {
+    let wire: ConfirmedWire = wire_object(text, "confirmed")?;
+    let (hash, sites) = hash_and_sites(text, &wire.hash, &wire.sites)?;
     Ok(Confirmed {
-        hash: Sha256Digest::try_from(wire.hash.as_str()).map_err(|_| invalid())?,
+        hash,
         security: wire.security,
         source: wire.source,
-        sites: wire
-            .sites
-            .iter()
-            .map(|s| {
-                Ok(SiteCheck {
-                    site: Site::check(&s.site).map_err(|_| invalid())?,
-                    kind: s.kind,
-                })
-            })
-            .collect::<Result<_, _>>()?,
+        sites,
     })
+}
+
+/// A [`WideningWire`], as [`hash_and_sites`] reads it.
+pub(crate) fn widening(text: &str) -> Result<(Sha256Digest, Vec<SiteCheck>), BindingError> {
+    let wire: WideningWire = wire_object(text, "confirmed")?;
+    hash_and_sites(text, &wire.hash, &wire.sites)
 }
 
 /// A context read and checked.

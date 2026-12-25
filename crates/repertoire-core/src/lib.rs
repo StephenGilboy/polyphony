@@ -104,7 +104,7 @@ pub use reading::{
 pub use shareable::{shareable_link, shareable_net};
 pub use sites::{
     NewSite, Site, SiteCheck, SiteKind, SitesInUse, close_sites, known_sites, new_sites,
-    site_checks,
+    site_checks, widen_checks,
 };
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
 pub use stored::{StoredProposal, read_sketch, read_stored_proposal};

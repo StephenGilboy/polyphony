@@ -52,12 +52,13 @@ import type { SearchWordsAnswer } from "./generated/search_words_answer.ts";
 import type { SketchesAnswer } from "./generated/sketches_answer.ts";
 import type { ThemesAnswer } from "./generated/themes_answer.ts";
 import type { ViewerWire } from "./generated/viewer_wire.ts";
+import type { WideningWire } from "./generated/widening_wire.ts";
 import type { WithdrawnRecord } from "./generated/withdrawn_record.ts";
 import { MALFORMED, type Result, Runtime, fail } from "./runtime.ts";
 
 export type { AddedSketch, Approval, ContextWire, EnvironmentWire, LessonsAnswer, Limits, Lookup, MyProposal, ProposalSummary, Proposed, Published };
 export type { RepertoireConfig, RepertoireError, SketchesAnswer, StoredProposal, ThemesAnswer, ViewerWire, WithdrawnRecord };
-export type { CallerWire, ConfirmedSiteWire, ConfirmedWire, FramedLookup, InUseWire, IndexRow, LabelsWire, LessonSearch, SearchScope, SearchWordsAnswer };
+export type { CallerWire, ConfirmedSiteWire, ConfirmedWire, FramedLookup, InUseWire, IndexRow, LabelsWire, LessonSearch, SearchScope, SearchWordsAnswer, WideningWire };
 export type { ApprovalForm, AudienceChangeAnswer, Declined, FramedProposal, Rewidened };
 export type { BindingError, Result } from "./runtime.ts";
 
@@ -477,7 +478,7 @@ export function approvalForm(
  * changes) or `widens` (ask the Owner with `form`; only `rewiden` with its
  * hash writes). A tombstone is `AlreadyWithdrawn`. The form names the
  * Lesson's Themes, and its Source label, that neither `inPublic` nor the
- * config hold.
+ * config hold, and has a box for each such Evidence site (D-451).
  */
 export function audienceChange(
   config: string,
@@ -499,17 +500,31 @@ export function audienceChange(
   );
 }
 
-/** Writes a published Lesson under the wider `audience` only with the hash its widening form carried; else `hash_mismatch`. */
-export function rewiden(storedRecord: string, audience: string, confirmed: string, environment: EnvironmentWire): Result<Rewidened> {
+/**
+ * Writes a published Lesson under the wider `audience` only with the hash its
+ * widening form carried in `confirmed`; else `hash_mismatch`. Each Evidence
+ * site that neither `inPublic`, read again now, nor the config holds must be
+ * among the ones ticked, as the form gave them; else `site_unconfirmed` (D-451).
+ */
+export function rewiden(
+  config: string,
+  storedRecord: string,
+  audience: string,
+  confirmed: WideningWire,
+  inPublic: InUseWire,
+  environment: EnvironmentWire,
+): Result<Rewidened> {
   return run(
     "rewiden",
     [
+      ["config", { text: config }],
       ["record", { text: storedRecord }],
       ["audience", { text: audience }],
-      ["confirmed", { text: confirmed }],
+      ["confirmed", { wire: confirmed }],
+      ["public", { wire: inPublic }],
       ["environment", { text: environment }],
     ],
-    (v) => raw.rewiden(s(v[0]), s(v[1]), s(v[2]), s(v[3])),
+    (v) => raw.rewiden(s(v[0]), s(v[1]), s(v[2]), s(v[3]), s(v[4]), s(v[5])),
   );
 }
 

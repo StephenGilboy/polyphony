@@ -27,7 +27,7 @@ use crate::config::read as read_config;
 use crate::envelope::{BindingError, invalid_wire};
 use crate::proposals::stored_proposal;
 use crate::reading::{SearchWordsAnswer, records, stored_list};
-use crate::wire::{confirmed, context, day, environment, in_use, labels};
+use crate::wire::{confirmed, context, day, environment, in_use, labels, widening};
 
 /// What the Owner confirms at Approval: the exact text under the chosen
 /// Audience, its hash, and whether the form must ask for the security
@@ -273,7 +273,7 @@ pub enum AudienceChangeAnswer {
         changed: bool,
     },
     /// Widening: ask the Owner with this form; only `rewiden` with its
-    /// `hash` writes.
+    /// `hash`, and each of its `sites` ticked, writes.
     Widens {
         /// The form, with the hash and the stored Record's SHA-256.
         form: WidenForm,
@@ -301,11 +301,12 @@ fn stored_record(text: &str, argument: &str, env: Environment) -> Result<Record,
 
 /// The core's refusal of an Audience change: a tombstone is
 /// `AlreadyWithdrawn`, as `withdraw` answers; anything else is the rule
-/// under `audience` (or `confirmed` for a hash, `record` for a message).
+/// under `audience` (or `confirmed` for a hash or a site not ticked, `record`
+/// for a message).
 fn audience_refusal(rule: Rule) -> BindingError {
     match rule {
         Rule::AlreadyWithdrawn => BindingError::AlreadyWithdrawn,
-        Rule::HashMismatch => BindingError::rule("confirmed", rule),
+        Rule::HashMismatch | Rule::SiteUnconfirmed => BindingError::rule("confirmed", rule),
         Rule::LinkOutsideEvidence => BindingError::rule("record", rule),
         _ => BindingError::rule("audience", rule),
     }
@@ -455,9 +456,16 @@ pub(crate) fn audience_change(
     let record = stored_record(record, "record", env)?;
     let chosen = audience(chosen)?;
     let public = in_use(public, "public")?;
-    if let Some(form) = widen_form(&config, &record, chosen, &public.themes, &public.labels)
-        .map_err(audience_refusal)?
-    {
+    let form = widen_form(
+        &config,
+        &record,
+        chosen,
+        &public.themes,
+        &public.labels,
+        &public.sites,
+    )
+    .map_err(audience_refusal)?;
+    if let Some(form) = form {
         return Ok(AudienceChangeAnswer::Widens { form });
     }
     match core_audience_change(&record, chosen).map_err(audience_refusal)? {
@@ -471,24 +479,32 @@ pub(crate) fn audience_change(
 }
 
 pub(crate) fn rewiden(
+    config: &str,
     record: &str,
     chosen: &str,
     confirmed: &str,
+    public: &str,
     env: &str,
 ) -> Result<Rewidened, BindingError> {
     fit(
         "rewiden",
         &[
+            ("config", config),
             ("record", record),
             ("audience", chosen),
             ("confirmed", confirmed),
+            ("public", public),
             ("environment", env),
         ],
     )?;
-    let record = stored_record(record, "record", environment(env)?)?;
+    let env = environment(env)?;
+    let config = read_config(config, env)?;
+    let record = stored_record(record, "record", env)?;
     let chosen = audience(chosen)?;
-    let confirmed = Sha256Digest::try_from(confirmed).map_err(|_| invalid_wire("confirmed"))?;
-    let widened = core_rewiden(&record, chosen, &confirmed).map_err(audience_refusal)?;
+    let (hash, ticked) = widening(confirmed)?;
+    let public = in_use(public, "public")?;
+    let widened = core_rewiden(&config, &record, chosen, &hash, &public.sites, &ticked)
+        .map_err(audience_refusal)?;
     Ok(Rewidened {
         stored_record: text_of(&widened)?,
     })
