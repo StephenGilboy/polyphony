@@ -140,6 +140,7 @@ Each environment has two keys that open its backups (D-397): yours, which is sto
 - **"a saved key can't be checked"**: both public variables and `drift`'s copy are gone. With no backup of that environment yet, delete its remaining values as above and start afresh. With backups, stop: a wrong key here would make them all fail their signature check. Ask an agent to rebuild `POLYPHONY_BACKUP_VERIFYING_KEYS` from an earlier copy first.
 - `--rotate` for a recovery key is refused until that part ships.
 - **"this Node can't make the post-quantum recovery keys"**: nothing was changed. Install the Node version the message names and run it again.
+- The keys for the copies at Backblaze aren't the bootstrap's. `development/scripts/backup/outside-store.sh` makes them, once, after this: [restore.md](restore.md#the-copy-at-backblaze).
 
 ### The older recovery keys (OPS-0010)
 

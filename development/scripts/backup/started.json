@@ -1,3 +1,4 @@
 {
-  "nightly": ["staging"]
+  "nightly": ["staging"],
+  "backblaze": []
 }

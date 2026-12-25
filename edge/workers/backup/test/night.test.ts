@@ -5,9 +5,13 @@ import { judgeTonight, words } from "../src/shell/judge.ts";
 import { createBackup } from "../src/index.ts";
 import { type CopiesBucket, putFile } from "../src/shell/bucket.ts";
 import { type BackupEnv, type Clock, RETRY_AFTER_MS, runNight } from "../src/shell/night.ts";
+import { backblaze } from "./backblaze.ts";
 import { COMPONENTS, DAY, bucket, clear, clock, files, now, older, ownerKey, read, tonicKv, world } from "./world.ts";
 
-beforeEach(clear);
+beforeEach(async () => {
+  await clear();
+  backblaze();
+});
 afterEach(() => vi.restoreAllMocks());
 
 /** A run, and every problem it told of. */

@@ -10,6 +10,7 @@ import { defineConfig } from "vitest/config";
 // @ts-expect-error: a plain script, with no types.
 import { componentSigningJwk, newIdentity, publicHalves, recipientEntry, signingRootOf } from "../../../development/scripts/backup/lib/recovery-keys.mjs";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
+import { OUTSIDE_KEY } from "./test/outside-key.ts";
 
 const edge = resolve(import.meta.dirname, "../..");
 const owner = newIdentity();
@@ -53,6 +54,7 @@ export default defineConfig({
         workers: dataWorkers,
         bindings: {
           BACKUP_VERIFYING_KEYS: JSON.stringify({ current: publicHalves("staging", root), accepted: [] }),
+          OUTSIDE_KEY,
           // For the tests alone: what only the Owner or a data Worker holds.
           OWNER_KEY: owner,
           SIGNING_KEYS: Object.fromEntries(Object.keys(STORES).map((c) => [c, componentSigningJwk("staging", root, c)])),
