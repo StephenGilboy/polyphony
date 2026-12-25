@@ -506,6 +506,104 @@ security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same
     expect_refused 'is not its newest round'
 }
 
+security_given_a_changes_round_under_another_label_when_an_older_number_approves_then_it_is_refused() {
+    local label
+    finished_world other_label PR3
+    for label in " (PR 3)" " (PR  3)" " (PR 3 addendum)" " (PR 2 + PR 3)" " (pr 3)" " (PR 649)" " (the rest)" ""; do
+        printf '\n%s\n#### Not checked\n- nothing\n' "### Round 2$label: CHANGES (mid tier, 2026-12-08)" >>"$NOTES_REL"
+        commit_all "docs(TST-0001): code review"
+        late_verdict "### Round 2 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+        given "the branch's own Round 2$label: CHANGES, then an APPROVE with the same number"
+        dry
+        then_ "the APPROVE is not the newest round, whatever the label"
+        expect_refused 'is not its newest round'
+        g reset -q --hard HEAD~1
+        late_verdict "### Round 3 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+        given "a higher number instead"
+        dry
+        then_ "it passes"
+        expect_rc 0
+        g reset -q --hard HEAD~2
+    done
+}
+
+given_a_landed_prs_changes_round_when_the_next_pr_starts_at_round_1_then_only_the_branchs_own_rounds_count() {
+    finished_world landed_changes PR3
+    g checkout -q main
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 2: CHANGES (mid tier, 2026-12-07)
+#### Not checked
+- nothing
+
+### Round 3 (PR 2): APPROVE"
+    commit_all "docs(TST-0001): PR 2 took three rounds"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g merge -q --no-edit main
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a landed PR's CHANGES with no label, and round 1 of the next PR"
+    dry
+    then_ "it passes: that round was about another PR"
+    expect_rc 0
+    g reset -q --hard HEAD~1
+    printf '\n%s\n#### Not checked\n- nothing\n' "### Round 2: CHANGES (mid tier, 2026-12-08)" >>"$NOTES_REL"
+    commit_all "docs(TST-0001): code review"
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "the branch's own CHANGES that reads like the landed one"
+    dry
+    then_ "main's doesn't stand in for it"
+    expect_refused 'is not its newest round'
+}
+
+security_given_a_label_with_a_number_the_script_cant_read_when_it_is_judged_then_it_is_refused() {
+    local label
+    finished_world unread PR3
+    for label in "PR 3, pr2" "PR 3, Pr2" "PR 3, PR_2" "PR 3, PR2A" "PR 3, rest of 2" "PR 3 of 3a"; do
+        late_verdict "### Round 1 ($label): APPROVE (mid tier, 2026-12-08)" ""
+        given "the third PR reviewed as ($label)"
+        dry
+        then_ "it is refused: the number may name another PR"
+        expect_refused 'a number the script can.t read'
+        g reset -q --hard HEAD~1
+    done
+    g checkout -q main
+    replace_in "$PLAN_REL" "PR3]" "PR3, PR4]"
+    replace_in "$NOTES_REL" "### Round 1 (PR 2): APPROVE" "### Round 1 (PR 2, pr3): APPROVE"
+    commit_all "docs(TST-0001): a label with two PRs"
+    g push -q origin main 2>/dev/null
+    g checkout -q -
+    g merge -q --no-edit main
+    late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+    given "a landed PR reviewed as (PR 2, pr3), and more code as PR 3"
+    dry
+    then_ "the number it can't read uses up a listed PR"
+    expect_refused 'PR 3 of the plan already landed'
+    g reset -q --hard HEAD~1
+    late_verdict "### Round 1 (PR 4): APPROVE (mid tier, 2026-12-08)" ""
+    dry
+    then_ "and only one"
+    expect_rc 0
+}
+
+security_given_two_spellings_of_white_space_when_a_label_is_judged_then_they_are_one_label() {
+    local label
+    finished_world blanks PR3
+    for label in "PR  3" " PR 3 " "PR 	3"; do
+        late_verdict "### Round 1 ($label): APPROVE (mid tier, 2026-12-08)" ""
+        given "the third PR reviewed as ($label)"
+        dry
+        then_ "it reads as (PR 3)"
+        expect_rc 0
+        put src/late.txt "late"
+        commit_all "feat(TST-0001): more"
+        late_verdict "### Round 1 (PR 3): APPROVE (mid tier, 2026-12-08)" ""
+        given "code after it, then the same round in the usual spelling"
+        dry
+        then_ "that is no new round"
+        expect_refused 'after the Code review APPROVE'
+        g reset -q --hard HEAD~3
+    done
+}
+
 security_given_a_chain_branch_cut_before_its_plan_merged_when_it_is_judged_then_it_must_merge_main() {
     new_world cut_early
     start_branch
@@ -1499,6 +1597,10 @@ scenarios=(
     given_a_first_pr_that_landed_with_two_unlabelled_rounds_when_the_next_pr_is_judged_then_it_passes
     security_given_a_list_of_prs_changed_after_the_new_plan_review_when_it_is_judged_then_it_is_refused
     security_given_a_label_with_no_space_when_it_is_judged_then_it_reads_as_the_same_label
+    security_given_a_changes_round_under_another_label_when_an_older_number_approves_then_it_is_refused
+    given_a_landed_prs_changes_round_when_the_next_pr_starts_at_round_1_then_only_the_branchs_own_rounds_count
+    security_given_a_label_with_a_number_the_script_cant_read_when_it_is_judged_then_it_is_refused
+    security_given_two_spellings_of_white_space_when_a_label_is_judged_then_they_are_one_label
     security_given_a_merge_commit_that_cannot_be_read_when_a_pr_is_judged_then_it_is_refused
 )
 (($# > 0)) && scenarios=("$@")
