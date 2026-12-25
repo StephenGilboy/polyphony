@@ -3,6 +3,7 @@ id: PLAT-0025
 context: Platform
 epic: PLAT
 title: Private settings are environment secrets, and the deploy prints names only
+status: done
 type: security
 wave: 10
 branch: story/PLAT-0025-private-settings-are-secrets
