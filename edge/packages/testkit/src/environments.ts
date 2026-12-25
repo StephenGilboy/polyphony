@@ -230,14 +230,14 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
   ],
   // Production serves the home page and its twin (D-369), the legal pages,
   // the page shell's assets that Fermata's pages load (D-261), the chat
-  // (OVT-0007) and robots.txt (FU-909); the connect page, Fugue's Pages and the discovery files stay
-  // on staging until their stories (OVT-0004, OVT-0011).
+  // (OVT-0007), the Owner's Pages (OVT-0011) and robots.txt (FU-909); the connect page and the discovery
+  // files stay on staging until their story (OVT-0004).
   overture: [
     { path: "/connect", match: "prefix", environments: ["staging"] },
     { path: "/connect/assets", match: "prefix", environments: ["production"] },
     { path: "/chat", match: "prefix" },
-    // OVT-0011: Fugue's Pages, staging only until the story turns them on in production (FU-945).
-    { path: "/pages", match: "prefix", environments: ["staging"] },
+    // OVT-0011 (D-383): the Owner's Pages by slug. Overture's own router says which exist.
+    { path: "/pages", match: "prefix" },
     { path: "/", match: "exact" },
     // D-260: every exact page route has an exact .md twin route; / maps to /index.md.
     { path: "/index.md", match: "exact" },

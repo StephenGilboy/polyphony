@@ -110,6 +110,7 @@ FIX_ALLOWED_EXCEPT = (
     "edge/workers/overture/src/domain/chat/limits.ts",
     "edge/workers/overture/src/domain/chat/models.ts",
     "edge/workers/overture/src/domain/chat/turnstile.ts",
+    "edge/workers/overture/src/domain/compose/numbers.ts",
     "edge/workers/overture/src/domain/config.ts",
     "edge/workers/overture/src/domain/legal/facts.ts",
     # The deploy reads POLYPHONY_FUGUE_CONFIG with Fugue's own loader
