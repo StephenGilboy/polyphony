@@ -10,6 +10,7 @@ model_tier: top
 paths:
   - edge/workers/overture/evals/**
   - edge/workers/overture/test/node/evals.test.ts
+  - edge/workers/overture/test/fixtures/fake-ai.ts
   - edge/workers/overture/tsconfig.json
   - edge/packages/testkit/src/evals/**
   - edge/packages/testkit/test/evals/**
