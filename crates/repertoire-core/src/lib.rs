@@ -77,9 +77,9 @@ pub use config::{
 };
 pub use curation::{
     APPROVAL_FRAMING, ApprovalForm, AudienceChange, DeclineReason, FormChoice, FormField, FormItem,
-    FormProperties, FormRefusal, FormSchema, NEW_THEME_LIMIT, ObjectWord, PROPOSAL_FRAMING,
-    SOURCE_RULE, WIDEN_FRAMING, WidenForm, approval_form, audience_change, framed_proposal,
-    link_free, rewiden, widen_form,
+    FormProperties, FormRefusal, FormSchema, FormSite, NEW_THEME_LIMIT, ObjectWord,
+    PROPOSAL_FRAMING, SOURCE_RULE, WIDEN_FRAMING, WidenForm, approval_form, audience_change,
+    framed_proposal, link_free, rewiden, widen_form,
 };
 pub use error::{RepertoireError, Rule};
 pub use flags::{SECURITY_WORDS, security_change, touches};
@@ -102,7 +102,10 @@ pub use reading::{
     search_words, split_closest, viewer_for,
 };
 pub use shareable::{shareable_link, shareable_net};
-pub use sites::{NewSite, Site, close_sites, known_sites, new_sites};
+pub use sites::{
+    NewSite, Site, SiteCheck, SiteKind, SitesInUse, close_sites, known_sites, new_sites,
+    site_checks,
+};
 pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
 pub use stored::{StoredProposal, read_sketch, read_stored_proposal};
 pub use synthetic::{Environment, Synthetic, deployable};

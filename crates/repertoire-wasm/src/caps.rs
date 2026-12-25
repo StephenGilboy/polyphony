@@ -15,10 +15,11 @@ use std::collections::BTreeMap;
 
 use repertoire_core::Rule;
 use repertoire_core::limits::{
-    MAX_CONFIG_BYTES, MAX_FORM_PROPOSALS, MAX_HOST_BYTES, MAX_IMPORT_BATCH, MAX_LIKELY_DUPLICATES,
-    MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS, MAX_SKETCH_INPUT_BYTES,
-    MAX_SOURCE_LABEL_CHARS, MAX_STORED_PROPOSAL_BYTES, MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS,
-    MAX_THEMES, MAX_USED_LABELS, MAX_USED_SITES, MAX_USED_THEMES,
+    MAX_CONFIG_BYTES, MAX_EVIDENCE, MAX_FORM_PROPOSALS, MAX_HOST_BYTES, MAX_IMPORT_BATCH,
+    MAX_LIKELY_DUPLICATES, MAX_PROPOSAL_BYTES, MAX_RECORD_BYTES, MAX_SEARCH_CHARS,
+    MAX_SKETCH_INPUT_BYTES, MAX_SOURCE_LABEL_CHARS, MAX_STORED_PROPOSAL_BYTES,
+    MAX_STORED_SKETCH_BYTES, MAX_THEME_CHARS, MAX_THEMES, MAX_USED_LABELS, MAX_USED_SITES,
+    MAX_USED_THEMES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -92,8 +93,10 @@ const AUDIENCE_BYTES: usize = "person:".len() + ID_CHARS;
 const HASH_BYTES: usize = 64;
 
 /// What the Owner confirmed, as [`ConfirmedWire`](crate::ConfirmedWire).
-const CONFIRMED_BYTES: usize =
-    r#"{"hash": "", "security": false, "source": false}"#.len() + HASH_BYTES;
+const CONFIRMED_BYTES: usize = r#"{"hash": "", "security": false, "source": false, "sites": []}"#
+    .len()
+    + HASH_BYTES
+    + MAX_EVIDENCE * (r#"{"site": "", "kind": "not_public"}, "#.len() + MAX_HOST_BYTES);
 
 /// The longest Withdrawal reason, `duplicate`.
 const REASON_BYTES: usize = "duplicate".len();
@@ -122,8 +125,11 @@ const IN_USE_BYTES: usize = r#"{"themes": , "labels": , "sites": }"#.len()
     + USED_LABELS_BYTES
     + USED_SITES_BYTES;
 
-/// Source labels in use and public ones, as [`LabelsWire`](crate::LabelsWire).
-const LABELS_BYTES: usize = r#"{"used": , "public": }"#.len() + 2 * USED_LABELS_BYTES;
+/// Source labels and sites in use and public ones, as
+/// [`LabelsWire`](crate::LabelsWire).
+const LABELS_BYTES: usize = r#"{"used": , "public": , "used_sites": , "public_sites": }"#.len()
+    + 2 * USED_LABELS_BYTES
+    + 2 * USED_SITES_BYTES;
 
 /// The most Proposals one is compared with: the largest import batch, which
 /// is more than a list page holds.

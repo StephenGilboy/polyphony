@@ -79,6 +79,11 @@ export interface FormItem {
    */
   security_change: boolean;
   /**
+   * Each site with a box of its own, new or on no public Lesson (D-451).
+   * The retry confirms the ones ticked by the names and kinds kept here.
+   */
+  sites: FormSite[];
+  /**
    * The Source label's box, `source_<n>`, only when the label is new or
    * on no public Lesson (D-450).
    */
@@ -88,6 +93,23 @@ export interface FormItem {
    * form; the retry publishes only bytes with this hash.
    */
   stored_sha256: string;
+}
+/**
+ * One Evidence site's box in an [`ApprovalForm`].
+ */
+export interface FormSite {
+  /**
+   * The box's name, `site_1` to `site_5`.
+   */
+  field: string;
+  /**
+   * What the box said of the site, which is all a tick in it confirms.
+   */
+  kind: "new" | "not_public";
+  /**
+   * The site, whole, however its box's title had to cut it.
+   */
+  site: string;
 }
 /**
  * The choices.

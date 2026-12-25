@@ -1,14 +1,14 @@
-// REP-0021 PR 2a: the sites Evidence links go to follow published Lessons
-// (D-451). A new one is marked when the Owner reads the Proposal, with the
-// close known ones. On real D1, through the Tools. Until PR 3 only a site
+// REP-0021: the sites Evidence links go to follow published Lessons (D-451).
+// A new one is marked when the Owner reads the Proposal, with the close known
+// ones, and has its own box in the Approval form (PR 2b). On real D1, through the Tools. Until PR 3 only a site
 // the config has dropped can be new, so the Proposals and Lessons here are
 // put in the store as from when the config named their sites.
 import { framedProposal } from "@polyphony/repertoire";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TOOL_APPROVE, TOOL_PROPOSAL, TOOL_PROPOSALS } from "../src/domain/manifest.ts";
+import { TOOL_APPROVE, TOOL_PROPOSAL, TOOL_PROPOSALS, TOOL_WITHDRAW } from "../src/domain/manifest.ts";
 import { type D1Database, RepertoireStore, USED_SITES_CAP } from "../src/shell/storage.ts";
 import { TEST_CONFIG } from "./fixtures/config.ts";
-import { DB, ENVIRONMENT, FORM_META, body, curate, curateWith, lesson, openWithLinks, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
+import { type AnyResult, DB, ENVIRONMENT, FORM_META, body, curate, curateWith, lesson, openWithLinks, proposalRows, reset, store, textOf, withdrawn } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
@@ -44,7 +44,7 @@ describe("reading a Proposal with a link to a new site", () => {
     const [a = "", b = ""] = await openWithLinks([REEF], [REEF]);
     const asked = await curateWith(TOOL_APPROVE, { references: [a] }, { meta: FORM_META });
     if (asked.kind !== "input_required") throw new Error(`not a form: ${JSON.stringify(asked)}`);
-    const answer = JSON.stringify({ approve: { action: "accept", content: { publish_1: true, audience_1: "public" } } });
+    const answer = JSON.stringify({ approve: { action: "accept", content: { publish_1: true, audience_1: "public", site_1: true } } });
     const done = await curateWith(TOOL_APPROVE, { references: [a] }, { meta: FORM_META, requestState: asked.request_state, inputResponses: answer });
     expect(body<{ published: unknown[] }>(done).published).toHaveLength(1);
     expect(await framed(b)).not.toContain("New site");
@@ -62,6 +62,155 @@ describe("reading a Proposal with a link to a new site", () => {
   it("security: given a new site, then repertoire.proposals never gives its name", async () => {
     await openWithLinks([REEF]);
     expect(textOf(await curate(TOOL_PROPOSALS))).not.toContain("reef");
+  });
+});
+
+type Approved = { published: { reference: string; id: string }[]; skipped: unknown[] };
+type Box = { type: string; title: string; description?: string; default: unknown };
+type Form = { message: string; handle: string; fields: Record<string, Box>; required: string[] };
+
+async function ask(reference: string): Promise<Form> {
+  const r = await curateWith(TOOL_APPROVE, { references: [reference] }, { meta: FORM_META });
+  const f = r.kind === "input_required" ? r.requests.approve : undefined;
+  if (r.kind !== "input_required" || f === undefined) throw new Error(`not a form: ${JSON.stringify(r)}`);
+  return { message: f.message, handle: r.request_state, fields: f.fields as Record<string, Box>, required: [...(f.required ?? [])] };
+}
+
+const firstLine = (f: Form) => f.message.split("\n")[0];
+
+function answer(reference: string, handle: string, more: Record<string, unknown> = {}): Promise<AnyResult> {
+  const content = { publish_1: true, audience_1: "public", ...more };
+  return curateWith(TOOL_APPROVE, { references: [reference] }, { meta: FORM_META, requestState: handle, inputResponses: JSON.stringify({ approve: { action: "accept", content } }) });
+}
+
+/** Asks for `reference` and answers its form. */
+const publish = async (reference: string, more: Record<string, unknown> = {}) => body<Approved>(await answer(reference, (await ask(reference)).handle, more));
+
+const unconfirmed = (reference: string) => ({ published: [], skipped: [{ reference, reason: "site_unconfirmed" }] });
+const lessonRows = async () => (await DB.prepare("SELECT COUNT(*) AS n FROM lessons").first<{ n: number }>())?.n;
+const refsOf = (handle: string, change: string) => DB.prepare(`UPDATE approval_requests SET refs = ${change} WHERE handle = ?`).bind(handle).run();
+
+describe("a new site's own box (D-451)", () => {
+  it("given two new sites, then the form has a box for each, off at the start, and once both are ticked later Proposals need none", async () => {
+    const [a = "", b = ""] = await openWithLinks(["https://githib.com/a", "https://github.com/a", REEF], ["https://www.reef.harborlog.net/other", "https://githib.com/b"]);
+    const f = await ask(a);
+    expect(firstLine(f)).toBe("Audience: Only me (yours to change). Security change: no. New site");
+    expect(f.required).toEqual(["publish_1", "audience_1", "site_1", "site_2"]);
+    expect(f.fields.site_1).toEqual({
+      type: "boolean",
+      title: 'Allow links to this new site: "githib.com"',
+      description: "Check each letter: a look-alike can lead anywhere. Close to: github.com. Publishing this Lesson lets later ones link to any page there.",
+      default: false,
+    });
+    expect(f.fields.site_2?.title).toBe('Allow links to this new site: "reef.harborlog.net"');
+    expect(body<Approved>(await answer(a, f.handle, { site_1: true, site_2: true })).published).toHaveLength(1);
+    const next = await ask(b);
+    expect(next.required).toEqual(["publish_1", "audience_1"]);
+    expect(next.message).not.toContain("New site");
+    expect(body<Approved>(await answer(b, next.handle)).published).toHaveLength(1);
+  });
+
+  it("security: given one of two boxes isn't ticked, then nothing is published, for any Audience, and the Proposal stays open", async () => {
+    const [a = ""] = await openWithLinks([REEF, "https://githib.com/a"]);
+    for (const audience_1 of ["public", "owner"]) {
+      for (const ticks of [
+        { site_1: false, site_2: false },
+        { site_1: true, site_2: false },
+        { site_1: false, site_2: true },
+      ]) {
+        expect(await publish(a, { audience_1, ...ticks })).toEqual(unconfirmed(a));
+      }
+    }
+    expect(await lessonRows()).toBe(0);
+    expect((await proposalRows())[0]?.state).toBe("open");
+  });
+
+  it("given five new sites on one Proposal, then each has its box and all are published", async () => {
+    const links = ["one", "two", "three", "four", "five"].map((n) => `https://${n}.harborlog.net/a`);
+    const [a = ""] = await openWithLinks(links);
+    const f = await ask(a);
+    const boxes = ["site_1", "site_2", "site_3", "site_4", "site_5"];
+    expect(f.required).toEqual(["publish_1", "audience_1", ...boxes]);
+    expect(body<Approved>(await answer(a, f.handle, Object.fromEntries(boxes.map((b) => [b, true])))).published).toHaveLength(1);
+    expect(await store.usedSites("all")).toHaveLength(5);
+  });
+
+  it("security: given a form stored before there were site boxes, or one that named another site, then the new site counts as not confirmed", async () => {
+    const [a = ""] = await openWithLinks([REEF]);
+    for (const change of ["json_remove(refs, '$.items[0].sites')", "json_set(refs, '$.items[0].sites[0].site', 'github.com')", "json_set(refs, '$.items[0].sites', json('[]'))"]) {
+      const f = await ask(a);
+      await refsOf(f.handle, change);
+      expect(body<Approved>(await answer(a, f.handle, { site_1: true })), change).toEqual(unconfirmed(a));
+    }
+    expect(await lessonRows()).toBe(0);
+  });
+
+  it("security: given a stored form whose sites aren't as the Worker writes them, then nothing is published", async () => {
+    const [a = ""] = await openWithLinks([REEF]);
+    for (const sites of ["{}", "[1]", '[{"site":"reef.harborlog.net"}]', '[{"site":1,"field":"site_1","kind":"new"}]', '[{"site":"reef.harborlog.net","field":"site_1"}]', '[{"site":"reef.harborlog.net","field":"site_1","kind":"known"}]']) {
+      const f = await ask(a);
+      await refsOf(f.handle, `json_set(refs, '$.items[0].sites', json('${sites}'))`);
+      expect((await answer(a, f.handle, { site_1: true })).kind, sites).toBe("err");
+    }
+    expect(await lessonRows()).toBe(0);
+  });
+
+  it("security: given a site known when the form was shown and withdrawn before the answer, then it is new again and not published", async () => {
+    const l = await lesson({ n: 1, audience: "public", links: [REEF] });
+    const [a = ""] = await openWithLinks([REEF]);
+    const f = await ask(a);
+    expect(f.fields.site_1).toBeUndefined();
+    await curate(TOOL_WITHDRAW, { id: l.id, reason: "mistaken" });
+    expect(body<Approved>(await answer(a, f.handle))).toEqual(unconfirmed(a));
+    expect((await ask(a)).fields.site_1).toBeDefined();
+  });
+
+  it("security: given an If Public box ticked for a site that was withdrawn before the answer, then it is new, that tick doesn't cover it, and nothing is published", async () => {
+    const link = "https://githib.com/a";
+    const l = await lesson({ n: 1, audience: "owner", links: [link] });
+    const [a = ""] = await openWithLinks([link]);
+    const forms = [await ask(a), await ask(a)];
+    expect(forms[0]?.fields.site_1?.title).toBe('If Public, links to this site: "githib.com"');
+    await curate(TOOL_WITHDRAW, { id: l.id, reason: "mistaken" });
+    for (const [i, audience_1] of ["public", "owner"].entries()) {
+      expect(body<Approved>(await answer(a, forms[i]?.handle ?? "", { audience_1, site_1: true })), audience_1).toEqual(unconfirmed(a));
+    }
+    expect((await proposalRows())[0]?.state).toBe("open");
+    const next = await ask(a);
+    expect(next.fields.site_1?.title).toBe('Allow links to this new site: "githib.com"');
+    expect(next.fields.site_1?.description).toContain("Close to: github.com.");
+    expect(body<Approved>(await answer(a, next.handle, { site_1: true })).published).toHaveLength(1);
+  });
+
+  it("given a site that was new when its box was ticked and only the Owner's Lessons link to by then, then that tick covers it", async () => {
+    const [a = ""] = await openWithLinks([REEF]);
+    const f = await ask(a);
+    await lesson({ n: 1, audience: "owner", links: [REEF] });
+    expect(body<Approved>(await answer(a, f.handle, { site_1: true })).published).toHaveLength(1);
+  });
+
+  it("given a site that became public while a form naming it was open, then the unticked box no longer matters", async () => {
+    const [a = ""] = await openWithLinks([REEF]);
+    const f = await ask(a);
+    await lesson({ n: 1, audience: "public", links: [REEF] });
+    expect(body<Approved>(await answer(a, f.handle, { site_1: false })).published).toHaveLength(1);
+  });
+
+  it("security: given a site only the Owner's Lessons link to, then going public needs its box and staying with the Owner doesn't", async () => {
+    await lesson({ n: 1, audience: "owner", links: [REEF] });
+    const [a = "", b = ""] = await openWithLinks([REEF], [REEF]);
+    const f = await ask(a);
+    expect(firstLine(f)).toBe("Audience: Only me (yours to change). Security change: no. Check site");
+    expect(f.fields.site_1).toEqual({
+      type: "boolean",
+      title: 'If Public, links to this site: "reef.harborlog.net"',
+      description: "Needed only for Public: no public Lesson links to this site yet. Never a private system's name.",
+      default: false,
+    });
+    expect(body<Approved>(await answer(a, f.handle, { site_1: false }))).toEqual(unconfirmed(a));
+    expect((await publish(a, { audience_1: "owner", site_1: false })).published).toHaveLength(1);
+    expect((await publish(b, { site_1: true })).published).toHaveLength(1);
+    expect(await store.usedSites(["public"])).toEqual(["reef.harborlog.net"]);
   });
 });
 

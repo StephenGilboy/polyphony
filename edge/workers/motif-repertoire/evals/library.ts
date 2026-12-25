@@ -106,12 +106,12 @@ export function buildLibrary(spec: LibrarySpec, made: Made): Library {
     if (l.contradicts !== undefined && earlier === undefined) throw new Error(`${JSON.stringify(l.title)}: contradicts no earlier Lesson`);
     const linked = earlier === undefined ? [] : [earlier.record];
     const text = proposalText(l, earlier === undefined ? [] : [{ id: earlier.id, kind: "contradicts" }], made.marked);
-    const labels = { used: [], public: [] };
+    const labels = { used: [], public: [], used_sites: [], public_sites: [] };
     const audience = l.audience ?? "public";
     const at = context(n, made);
     const proposed = ok("propose", l.title, propose(CONFIG, text, linked, labels.used, at));
     const shown = ok("approval", l.title, approval(CONFIG, proposed.stored, audience, linked, labels, made.environment));
-    const confirmed = { hash: shown.hash, security: true, source: true };
+    const confirmed = { hash: shown.hash, security: true, source: true, sites: [] };
     const published = ok("publish", l.title, publish(CONFIG, proposed.stored, audience, confirmed, linked, labels, at));
     const built = { id: published.id, record: published.stored_record, indexed: ok("index_row", l.title, indexRow(published.stored_record, made.environment)) };
     lessons.push(built);

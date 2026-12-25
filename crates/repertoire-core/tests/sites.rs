@@ -151,6 +151,8 @@ fn security_a_look_alike_of_a_known_site_is_close_to_it() {
         ("apacke.org", "apache.org"),
         ("modejs.org", "nodejs.org"),
         ("orakle.com", "docs.oracle.com"),
+        // The same with a word beside it.
+        ("goagle-login.com", "google.com"),
         // A dropped letter leaves five.
         ("githb.com", "github.com"),
         // A slip in a short word of a longer name.
@@ -195,6 +197,8 @@ fn the_known_misses_stay_the_ones_the_plan_lists() {
         // A country's own second-level ending the rule doesn't list.
         ("nic-login.com", "nic.go.jp"),
         ("sat-login.com", "sat.gob.mx"),
+        // A slipped name with a hyphen, as a subdomain of another site.
+        ("rust-lamg.org.sample.net", "rust-lang.org"),
     ] {
         assert!(!close(new, known), "{new} beside {known}");
     }
@@ -278,7 +282,7 @@ fn a_site_on_a_published_lesson_or_in_the_config_is_not_marked() {
 }
 
 #[test]
-fn the_mark_asks_for_no_box_since_there_is_none_yet() {
+fn the_mark_a_model_reads_asks_for_no_box() {
     let text = framed(&json!([{"link": "https://docs.example.org"}]), &[], &[]);
     assert!(!text.contains("box") && !text.contains("tick"), "{text}");
 }

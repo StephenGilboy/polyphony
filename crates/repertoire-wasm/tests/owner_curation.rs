@@ -15,12 +15,13 @@ mod owner_curation {
 
     /// Nothing in use, as a `LabelsWire`.
     #[allow(dead_code)]
-    const LABELS: &str = r#"{"used":[],"public":[]}"#;
+    const LABELS: &str = r#"{"used":[],"public":[],"used_sites":[],"public_sites":[]}"#;
 
     /// A `ConfirmedWire`: the hash the Owner saw and the security tick.
     #[allow(dead_code)]
     fn confirmed(hash: &str, security: bool) -> String {
-        serde_json::json!({"hash": hash, "security": security, "source": false}).to_string()
+        serde_json::json!({"hash": hash, "security": security, "source": false, "sites": []})
+            .to_string()
     }
     use counterpoint::Sha256Digest;
     use repertoire_core::{
@@ -125,6 +126,8 @@ mod owner_curation {
             security_confirmed: true,
             labels: repertoire_core::LabelsInUse::default(),
             source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         };
         let day = Date::parse("2026-12-19").unwrap();
         let l = publish(&p, audience, &hash, LessonId::from_random(n), day, flags).unwrap();

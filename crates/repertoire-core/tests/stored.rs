@@ -60,6 +60,8 @@ fn published(v: &Value, audience: Audience) -> Record {
         security_confirmed: true,
         labels: repertoire_core::LabelsInUse::default(),
         source_confirmed: false,
+        sites: repertoire_core::SitesInUse::default(),
+        sites_confirmed: &[],
     };
     Record::Published(
         publish(

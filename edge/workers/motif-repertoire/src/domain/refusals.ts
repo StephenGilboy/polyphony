@@ -63,6 +63,7 @@ export const FIXES: Readonly<Record<Rule, string>> = Object.freeze({
   hash_mismatch: "The text changed after it was shown. Start again.",
   security_unconfirmed: "This touches a security control. Confirm that when approving.",
   source_unconfirmed: "This Source label is new. Confirm it when approving.",
+  site_unconfirmed: "This links to a site that is new, or that no public Lesson links to yet. Confirm it when approving.",
   use_known_label: "This Source label is a known one spelled another way. Use the spelling in known.",
   link_outside_evidence: "A text here holds ://, www., or one of file:, data:, mailto:, tel: and javascript: with no space after it, as a link has. Links go in evidence, but one that holds any of these after its own https:// can't be used: describe it in words.",
   encoded_run: "This holds a long run of letters, digits, hyphens, underscores, + or = with no space, as encoded text has. A long setting, test name or commit id counts too. Shorten it or break it up.",

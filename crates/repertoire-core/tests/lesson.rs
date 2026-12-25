@@ -54,6 +54,8 @@ fn no_flags() -> FlagInput<'static> {
         security_confirmed: true,
         labels: repertoire_core::LabelsInUse::default(),
         source_confirmed: false,
+        sites: repertoire_core::SitesInUse::default(),
+        sites_confirmed: &[],
     }
 }
 
@@ -418,6 +420,8 @@ mod security_tick {
             security_confirmed,
             labels: repertoire_core::LabelsInUse::default(),
             source_confirmed: false,
+            sites: repertoire_core::SitesInUse::default(),
+            sites_confirmed: &[],
         }
     }
 

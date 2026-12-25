@@ -1398,6 +1398,21 @@ name = "given a known label spelled another way, then the import is refused with
 guard = "an Agent Grant never holds the curate Scope, and an agent's Sketches and Proposals are capped"
 unproven = "FU-975"
 
+[[B23]]
+guard = "a new Evidence site needs its own tick"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given one of two boxes isn't ticked, then nothing is published, for any Audience, and the Proposal stays open"
+
+[[B23]]
+guard = "a site that became new while the form was open is not published"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given a site known when the form was shown and withdrawn before the answer, then it is new again and not published"
+
+[[B23]]
+guard = "a tick for a site not public yet does not accept it as a new one"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given an If Public box ticked for a site that was withdrawn before the answer, then it is new, that tick doesn't cover it, and nothing is published"
+
 # ---- B24 Repertoire → every agent that reads a Lesson (Visitors' agents, the chat model, the Owner's builders in every project)
 
 [[B24]]

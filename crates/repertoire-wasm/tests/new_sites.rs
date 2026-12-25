@@ -1,9 +1,10 @@
 //! D-451 through the exports that take what published Lessons use: the sites
-//! they link to, read again as the core reads them (REP-0021 PR 2a).
+//! they link to, read again as the core reads them (REP-0021 PR 2a), and
+//! the sites the Owner confirms before a Lesson is published (PR 2b).
 #![cfg(not(target_arch = "wasm32"))]
 
-use repertoire_core::limits::MAX_USED_SITES;
-use repertoire_wasm::{framed_proposal, propose};
+use repertoire_core::limits::{MAX_EVIDENCE, MAX_USED_LABELS, MAX_USED_SITES};
+use repertoire_wasm::{approval, approval_form, framed_proposal, propose, publish};
 use serde_json::{Value, json};
 
 const CONFIG: &str = include_str!("../../repertoire-core/tests/fixtures/config.synthetic.json");
@@ -133,5 +134,182 @@ fn given_the_most_sites_the_longest_each_then_read_and_one_more_is_too_large() {
     assert_eq!(
         framed("github.com", &used)["error"],
         json!({ "type": "TooLarge", "detail": { "argument": "used" } })
+    );
+}
+
+// ------------------------------------------------- confirming (PR 2b)
+
+/// A `LabelsWire` with these sites in use and on public Lessons.
+fn in_use(used: &[&str], public: &[&str]) -> String {
+    json!({ "used": [], "public": [], "used_sites": used, "public_sites": public }).to_string()
+}
+
+/// A site confirmed in a new site's box.
+fn new(site: &str) -> Value {
+    json!({ "site": site, "kind": "new" })
+}
+
+fn approved(host: &str, audience: &str, labels: &str) -> Value {
+    let out = approval(CONFIG, &stored(host), audience, "[]", labels, "local");
+    serde_json::from_str(&out).unwrap_or_default()
+}
+
+fn published(host: &str, labels: &str, sites: &Value) -> Value {
+    let hash = &approved(host, "public", &in_use(&[], &[]))["value"]["hash"];
+    let context = json!({
+        "tool_names": [],
+        "client_name": null,
+        "client_id": "client-1",
+        "random": "00000000000000ff",
+        "today": "2026-12-25",
+        "environment": "local"
+    });
+    let confirmed = json!({ "hash": hash, "security": false, "source": false, "sites": sites });
+    let out = publish(
+        CONFIG,
+        &stored(host),
+        "public",
+        &confirmed.to_string(),
+        "[]",
+        labels,
+        &context.to_string(),
+    );
+    serde_json::from_str(&out).unwrap_or_default()
+}
+
+#[test]
+fn security_given_a_new_site_then_publish_refuses_without_its_name() {
+    let refused = json!({
+        "type": "Refused",
+        "detail": {
+            "argument": "confirmed",
+            "problems": [{ "path": "$", "rule": "site_unconfirmed" }]
+        }
+    });
+    let docs = &["docs.example.net"][..];
+    for labels in [in_use(&[], &[]), in_use(docs, &[])] {
+        for sites in [json!([]), json!([new("example.net")])] {
+            assert_eq!(
+                published("docs.example.net", &labels, &sites)["error"],
+                refused
+            );
+        }
+        assert_eq!(
+            published(
+                "docs.example.net",
+                &labels,
+                &json!([new("docs.example.net")])
+            )["ok"],
+            true
+        );
+    }
+    assert_eq!(
+        published("docs.example.net", &in_use(docs, docs), &json!([]))["ok"],
+        true
+    );
+    // A tick that said only "not public" covers the site while it is known.
+    let ticked = json!([{ "site": "docs.example.net", "kind": "not_public" }]);
+    assert_eq!(
+        published("docs.example.net", &in_use(docs, &[]), &ticked)["ok"],
+        true
+    );
+    assert_eq!(
+        published("docs.example.net", &in_use(&[], &[]), &ticked)["error"],
+        refused
+    );
+}
+
+#[test]
+fn given_a_form_for_a_new_site_then_its_item_names_the_site_and_its_box() {
+    let form = |used: &str| -> Value {
+        let list = json!([stored("docs.example.net")]).to_string();
+        let out = approval_form(CONFIG, &list, "[]", used, used, "local");
+        serde_json::from_str::<Value>(&out).unwrap_or_default()["value"]["items"][0].clone()
+    };
+    assert_eq!(
+        form(r#"{"themes":[],"labels":[],"sites":[]}"#)["sites"],
+        json!([{ "site": "docs.example.net", "field": "site_1", "kind": "new" }])
+    );
+    let known = form(r#"{"themes":[],"labels":[],"sites":["docs.example.net"]}"#);
+    assert_eq!(known["publish"], "publish_1");
+    assert_eq!(known.get("sites"), None);
+}
+
+#[test]
+fn security_given_confirmed_sites_out_of_shape_then_refused_with_nothing_from_them() {
+    let error =
+        |sites: &Value| published("docs.example.net", &in_use(&[], &[]), sites)["error"].clone();
+    let six: Vec<String> = (0..=MAX_EVIDENCE).map(|i| format!("s{i}.org")).collect();
+    let six: Vec<Value> = six.iter().map(|s| new(s)).collect();
+    for bad in [
+        json!(null),
+        json!("docs.example.net"),
+        json!([1]),
+        json!(["docs.example.net"]),
+        json!([["docs.example.net", "new"]]),
+        json!([{ "site": "docs.example.net" }]),
+        json!([{ "site": "docs.example.net", "kind": "zqmark" }]),
+        json!([{ "site": "docs.example.net", "kind": "new", "field": "site_1" }]),
+        json!([new("docs.example.net"), new("https://zqmark.org")]),
+        json!([new("Docs.example.net")]),
+        json!(six),
+    ] {
+        assert_eq!(
+            error(&bad),
+            json!({ "type": "InvalidWire", "detail": { "argument": "confirmed" } }),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn security_given_sites_in_labels_not_as_the_core_reads_them_then_refused_by_place() {
+    let error = |labels: &str| approved("github.com", "public", labels)["error"].clone();
+    for bad in [
+        r#"{"used":[],"public":[]}"#,
+        r#"{"used":[],"public":[],"used_sites":[]}"#,
+        r#"{"used":[],"public":[],"used_sites":[],"public_sites":null}"#,
+    ] {
+        assert_eq!(
+            error(bad),
+            json!({ "type": "InvalidWire", "detail": { "argument": "labels" } }),
+            "{bad}"
+        );
+    }
+    let tampered =
+        json!({ "type": "StoredInvalid", "detail": { "argument": "labels", "index": 1 } });
+    let bad = &["example.org", "zqmark"][..];
+    assert_eq!(error(&in_use(bad, &[])), tampered);
+    assert_eq!(error(&in_use(&[], bad)), tampered);
+    let many: Vec<String> = (0..=MAX_USED_SITES).map(|i| format!("s{i}.org")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(
+        error(&in_use(&[], &many)),
+        json!({ "type": "TooLarge", "detail": { "argument": "labels" } })
+    );
+}
+
+#[test]
+fn given_the_most_labels_and_sites_the_longest_each_then_labels_are_read() {
+    let label = |i: usize| format!("{i:0>3}{}", "\u{1F600}".repeat(57));
+    let labels: Vec<String> = (0..MAX_USED_LABELS).map(label).collect();
+    let tail = format!("{0}.{0}.{0}.org", "a".repeat(63));
+    let sites: Vec<String> = (0..MAX_USED_SITES)
+        .map(|i| format!("{i:0>57}.{tail}"))
+        .collect();
+    let all =
+        json!({ "used": labels, "public": labels, "used_sites": sites, "public_sites": sites });
+    assert_eq!(
+        approved("github.com", "public", &all.to_string())["ok"],
+        true
+    );
+    // Five confirmed names, the longest each.
+    let five: Vec<Value> = sites[..MAX_EVIDENCE]
+        .iter()
+        .map(|s| json!({ "site": s, "kind": "not_public" }))
+        .collect();
+    assert_eq!(
+        published("github.com", &in_use(&[], &[]), &json!(five))["ok"],
+        true
     );
 }

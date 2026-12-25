@@ -2,13 +2,15 @@
 //! public Lesson yet, and each such label needs its own box before a Lesson
 //! with it is published.
 
-use counterpoint::FormRequest;
+mod common;
+
+use common::counterpoint_takes;
 use proptest::prelude::*;
 use repertoire_core::limits::MAX_FORM_TITLE_CHARS;
 use repertoire_core::{
-    ApprovalForm, Audience, ClientLabel, Date, FlagInput, FormField, FormSchema, LabelCheck,
-    LabelsInUse, Lesson, LessonId, NetInput, ProposalRef, Record, RepertoireConfig, Rule,
-    SOURCE_RULE, SourceLabel, StoredProposal, ThemesInUse, approval_form, check_config,
+    ApprovalForm, Audience, ClientLabel, Date, FlagInput, FormField, LabelCheck, LabelsInUse,
+    Lesson, LessonId, NetInput, ProposalRef, Record, RepertoireConfig, Rule, SOURCE_RULE,
+    SitesInUse, SourceLabel, StoredProposal, ThemesInUse, approval_form, check_config,
     check_proposal, close_labels, framed_proposal, known_labels, label_check, link_free, new_label,
     publish, widen_form,
 };
@@ -69,8 +71,15 @@ fn stored(source: &str, audience: &str) -> StoredProposal {
 
 fn form(stored: &StoredProposal, all: &[SourceLabel], public: &[SourceLabel]) -> ApprovalForm {
     let in_use = LabelsInUse { all, public };
-    approval_form(&ours(), &[stored], &[], ThemesInUse::default(), in_use)
-        .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
+    approval_form(
+        &ours(),
+        &[stored],
+        &[],
+        ThemesInUse::default(),
+        in_use,
+        SitesInUse::default(),
+    )
+    .unwrap_or_else(|e| unreachable!("a form: {e:?}"))
 }
 
 fn first_line(form: &ApprovalForm) -> &str {
@@ -117,6 +126,8 @@ fn publish_as(
             security_confirmed: false,
             labels: in_use,
             source_confirmed: ticked,
+            sites: SitesInUse::default(),
+            sites_confirmed: &[],
         },
     )
 }
@@ -473,40 +484,6 @@ fn an_old_label_too_long_for_a_title_is_cut_there_and_whole_in_the_message() {
 }
 
 // -------------------------------------------------------------- any label
-
-/// The form as the Worker sends it, read by Counterpoint's own check.
-fn counterpoint_takes(message: &str, schema: &FormSchema) -> bool {
-    let fields: serde_json::Map<String, Value> = schema
-        .properties
-        .fields()
-        .iter()
-        .map(|(name, field)| {
-            let field = match field {
-                FormField::Boolean {
-                    title,
-                    description,
-                    default,
-                } => {
-                    json!({"type": "boolean", "title": title, "description": description, "default": default})
-                }
-                FormField::String {
-                    title,
-                    options,
-                    default,
-                } => {
-                    let options: Vec<Value> = options
-                        .iter()
-                        .map(|o| json!({"value": o.value, "title": o.title}))
-                        .collect();
-                    json!({"type": "choice", "title": title, "options": options, "default": default})
-                }
-            };
-            (name.clone(), field)
-        })
-        .collect();
-    let sent = json!({"message": message, "fields": fields, "required": schema.required});
-    FormRequest::from_json(&sent.to_string()).is_ok()
-}
 
 proptest! {
     #[test]

@@ -108,6 +108,9 @@ pub enum Rule {
     /// No public Lesson shows the Source label yet, or it is new, and the
     /// Owner's box for it wasn't ticked (D-450).
     SourceUnconfirmed,
+    /// An Evidence link goes to a new site, or to one no public Lesson links
+    /// to yet, and the Owner didn't confirm that site by name (D-451).
+    SiteUnconfirmed,
     /// The Source label is a known one, spelled another way (D-450).
     UseKnownLabel,
     /// A link (`://` or `www.`) anywhere but an Evidence link.
@@ -191,6 +194,7 @@ impl Rule {
             Self::HashMismatch => "hash_mismatch",
             Self::SecurityUnconfirmed => "security_unconfirmed",
             Self::SourceUnconfirmed => "source_unconfirmed",
+            Self::SiteUnconfirmed => "site_unconfirmed",
             Self::UseKnownLabel => "use_known_label",
             Self::LinkOutsideEvidence => "link_outside_evidence",
             Self::EncodedRun => "encoded_run",

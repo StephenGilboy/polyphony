@@ -38,7 +38,7 @@ use crate::ids::{LessonId, ProposalRef};
 use crate::labels::{LabelsInUse, close_labels, known_labels, shown_publicly};
 use crate::lesson::{ApprovedText, Evidence, Record};
 use crate::limits::{MAX_FORM_DESCRIPTION_CHARS, MAX_FORM_PROPOSALS, MAX_FORM_TITLE_CHARS};
-use crate::sites::{NewSite, Site, known_sites, new_sites};
+use crate::sites::{Site, SiteKind, SitesInUse, known_sites, linked_sites, new_sites};
 use crate::stored::StoredProposal;
 use crate::themes::{NewTheme, ThemesInUse, known_themes, new_themes};
 
@@ -220,15 +220,14 @@ pub fn framed_proposal(
         &[],
     );
     let label = &stored.proposal().text().source_label;
-    let new_sites = new_sites(
-        &stored.proposal().text().evidence,
-        &known_sites(config, sites),
-    );
     let marks = Marks {
         themes: new_theme_lines(&new, flag),
         source: SourceMark::of_new(label, &known_labels(config, labels))
             .map_or_else(String::new, |m| m.line()),
-        sites: new_sites,
+        sites: MarkedSite::new_ones(
+            &stored.proposal().text().evidence,
+            &known_sites(config, sites),
+        ),
     };
     proposal_body(&mut out, stored, &marks);
     out
@@ -241,8 +240,8 @@ struct Marks {
     themes: String,
     /// Under the Source label.
     source: String,
-    /// The new sites, each marked under its own link.
-    sites: Vec<NewSite>,
+    /// The sites, each marked under its own link.
+    sites: Vec<MarkedSite>,
 }
 
 /// Why a Source label gets its own box (D-450).
@@ -307,12 +306,9 @@ impl SourceMark {
         };
         let description = match self {
             Self::New(close) => {
+                let names: Vec<&str> = close.iter().map(SourceLabel::as_str).collect();
                 let rest = format!("{SOURCE_RULE} Publishing this Lesson adds the label.");
-                (1..=close.len())
-                    .rev()
-                    .map(|n| format!("Close to: {}. {rest}", label_list(&close[..n])))
-                    .find(|d| d.chars().count() <= MAX_FORM_DESCRIPTION_CHARS)
-                    .unwrap_or(rest)
+                naming_close("", &names, &rest)
             }
             Self::NotPublic => {
                 format!(
@@ -330,6 +326,141 @@ impl SourceMark {
             default: false,
         }
     }
+}
+
+/// A link to a site that gets its own box (D-451), or in a Proposal framed
+/// for a model, only a mark.
+struct MarkedSite {
+    /// The link's place among the Evidence, from 1.
+    position: usize,
+    /// Where it goes.
+    site: Site,
+    /// Why it is marked.
+    mark: SiteMark,
+}
+
+/// Why an Evidence site gets its own box.
+enum SiteMark {
+    /// It is not known; the known sites close to it.
+    New(Vec<Site>),
+    /// It is known, but no public Lesson links to it yet.
+    NotPublic,
+}
+
+impl MarkedSite {
+    /// The links to a site that `known` doesn't hold.
+    fn new_ones(evidence: &[Evidence], known: &[Site]) -> Vec<Self> {
+        new_sites(evidence, known)
+            .into_iter()
+            .map(|n| Self {
+                position: n.position,
+                site: n.site,
+                mark: SiteMark::New(n.close_to),
+            })
+            .collect()
+    }
+
+    /// The links an Approval form marks: to a new site, or to one nothing
+    /// public shows, whichever Audience the Owner goes on to choose.
+    fn for_approval(
+        config: &RepertoireConfig,
+        evidence: &[Evidence],
+        in_use: SitesInUse<'_>,
+    ) -> Vec<Self> {
+        let known = known_sites(config, in_use.all);
+        let public = known_sites(config, in_use.public);
+        let mut marked = Self::new_ones(evidence, &known);
+        marked.extend(
+            linked_sites(evidence)
+                .filter(|(_, site)| known.contains(site))
+                .map(|(position, site)| Self {
+                    position,
+                    site,
+                    mark: SiteMark::NotPublic,
+                }),
+        );
+        marked.retain(|m| !public.contains(&m.site));
+        marked.sort_by_key(|m| m.position);
+        marked
+    }
+
+    /// The line under the link: a new site's name, so that it can be read
+    /// apart from the path, and the known ones close to it.
+    fn line(&self) -> String {
+        match &self.mark {
+            SiteMark::New(close) => {
+                let close = if close.is_empty() {
+                    "none found spelled alike".to_owned()
+                } else {
+                    format!("close to: {}", site_names(close).join(", "))
+                };
+                format!("\nNew site: {} ({close})", self.site.as_str())
+            }
+            SiteMark::NotPublic => "\nNo public Lesson links to this site yet.".to_owned(),
+        }
+    }
+
+    /// The box: our words first, and the site last in quotes.
+    fn field(&self) -> FormField {
+        let (ours, description) = match &self.mark {
+            SiteMark::New(close) => (
+                "Allow links to this new site: ",
+                naming_close(
+                    "Check each letter: a look-alike can lead anywhere. ",
+                    &site_names(close),
+                    "Publishing this Lesson lets later ones link to any page there.",
+                ),
+            ),
+            SiteMark::NotPublic => (
+                "If Public, links to this site: ",
+                "Needed only for Public: no public Lesson links to this site yet. Never a private system's name.".to_owned(),
+            ),
+        };
+        FormField::Boolean {
+            title: site_title(ours, &self.site),
+            description: Some(description),
+            default: false,
+        }
+    }
+}
+
+/// A site's box title. A name too long for it is cut at its start, since the
+/// end of a host says whose it is, and past any `www.` that would come first
+/// then: that reads as a link ([`link_free`]). The message holds it whole.
+fn site_title(ours: &str, site: &Site) -> String {
+    let room = MAX_FORM_TITLE_CHARS.saturating_sub(ours.len() + 2);
+    let name = site.as_str();
+    if name.len() <= room {
+        return format!("{ours}\"{name}\"");
+    }
+    // A host is ASCII, so any place in it is between two characters.
+    let end = &name[name.len() - room.saturating_sub(1)..];
+    format!("{ours}\"…{}\"", end.trim_start_matches("www."))
+}
+
+fn site_names(sites: &[Site]) -> Vec<&str> {
+    sites.iter().map(Site::as_str).collect()
+}
+
+/// The end of an Approval form's first line: which boxes to look at.
+fn first_line_end(source: Option<&SourceMark>, sites: &[MarkedSite]) -> &'static str {
+    match (source, sites) {
+        (None, []) => "",
+        (Some(source), []) => source.first_line(),
+        (Some(_), _) => ". Check boxes",
+        (None, sites) if sites.iter().any(|s| matches!(s.mark, SiteMark::New(_))) => ". New site",
+        (None, _) => ". Check site",
+    }
+}
+
+/// A box's description, `before` and `rest` around as many of the `close`
+/// names as fit, the last ones left out first.
+fn naming_close(before: &str, close: &[&str], rest: &str) -> String {
+    (1..=close.len())
+        .rev()
+        .map(|n| format!("{before}Close to: {}. {rest}", close[..n].join(", ")))
+        .find(|d| d.chars().count() <= MAX_FORM_DESCRIPTION_CHARS)
+        .unwrap_or_else(|| format!("{before}{rest}"))
 }
 
 fn label_list(labels: &[SourceLabel]) -> String {
@@ -447,22 +578,10 @@ fn approved_text(out: &mut String, t: &ApprovedText, audience_label: &str, marks
             Evidence::Link(u) => field(out, "Evidence (https link)", without_scheme(u.as_str())),
             Evidence::Described(d) => field(out, "Evidence", d.as_str()),
         }
-        if let Some(new) = marks.sites.iter().find(|s| s.position == i + 1) {
-            out.push_str(&new_site_line(new));
+        if let Some(marked) = marks.sites.iter().find(|s| s.position == i + 1) {
+            out.push_str(&marked.line());
         }
     }
-}
-
-/// The line under a link to a new site: its name, so that it can be read
-/// apart from the path, and the known ones close to it.
-fn new_site_line(new: &NewSite) -> String {
-    let close = if new.close_to.is_empty() {
-        "none found spelled alike".to_owned()
-    } else {
-        let names: Vec<&str> = new.close_to.iter().map(Site::as_str).collect();
-        format!("close to: {}", names.join(", "))
-    };
-    format!("\nNew site: {} ({close})", new.site.as_str())
 }
 
 /// An `https` link as host and path, a leading `www.` dropped: never
@@ -606,6 +725,21 @@ pub struct FormItem {
     /// on no public Lesson (D-450).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Each site with a box of its own, new or on no public Lesson (D-451).
+    /// The retry confirms the ones ticked by the names and kinds kept here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<FormSite>,
+}
+
+/// One Evidence site's box in an [`ApprovalForm`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct FormSite {
+    /// The site, whole, however its box's title had to cut it.
+    pub site: Site,
+    /// The box's name, `site_1` to `site_5`.
+    pub field: String,
+    /// What the box said of the site, which is all a tick in it confirms.
+    pub kind: SiteKind,
 }
 
 /// The form the Owner answers to approve a Proposal: the exact text in
@@ -633,8 +767,10 @@ pub struct ApprovalForm {
 /// Lesson has yet (`in_use`, D-401). A Source label (`labels`, D-450) that is
 /// not known, or that nothing public shows, is marked in the first line and
 /// gets its own box after the Audience, `source_1`; another spelling of a
-/// known label is shown as new here, and [`crate::publish`] refuses it. The
-/// marks are not part of what is confirmed: the item's hash is of the stored
+/// known label is shown as new here, and [`crate::publish`] refuses it. Each
+/// Evidence site (`sites`, D-451) that is not known, or that nothing public
+/// shows, is marked under its links and in the first line, and gets a box that
+/// names it, `site_1` on, after the Source label's. The marks are not part of what is confirmed: the item's hash is of the stored
 /// bytes alone.
 ///
 /// Refused: no Proposal (`too_few`), more than one (`too_many`), or one
@@ -648,6 +784,7 @@ pub fn approval_form(
     records: &[&Record],
     in_use: ThemesInUse<'_>,
     labels: LabelsInUse<'_>,
+    sites: SitesInUse<'_>,
 ) -> Result<ApprovalForm, FormRefusal> {
     let Some(stored) = proposals.first() else {
         return Err(Rule::TooFew.into());
@@ -665,12 +802,13 @@ pub fn approval_form(
         _ => Audience::Owner,
     };
     let source_mark = SourceMark::of(config, &text.source_label, labels);
+    let marked_sites = MarkedSite::for_approval(config, &text.evidence, sites);
     let mut message = first_lines(
         &format!(
             "Audience: {} (yours to change). Security change: {}{}",
             audience_title(suggested),
             if flag { "YES" } else { "no" },
-            source_mark.as_ref().map_or("", SourceMark::first_line)
+            first_line_end(source_mark.as_ref(), &marked_sites)
         ),
         ("Proposed title", text.title.as_str()),
         "repertoire.proposal",
@@ -694,7 +832,7 @@ pub fn approval_form(
         source: source_mark
             .as_ref()
             .map_or_else(String::new, SourceMark::line),
-        ..Marks::default()
+        sites: marked_sites,
     };
     marks.themes.push_str(&not_public_line(
         config,
@@ -739,6 +877,22 @@ pub fn approval_form(
         fields.push((name.clone(), mark.field(&text.source_label)));
         name
     });
+    let mut boxed: Vec<FormSite> = Vec::new();
+    for marked in &marks.sites {
+        if boxed.iter().any(|b| b.site == marked.site) {
+            continue;
+        }
+        let field = format!("site_{}", boxed.len() + 1);
+        fields.push((field.clone(), marked.field()));
+        boxed.push(FormSite {
+            site: marked.site.clone(),
+            field,
+            kind: match marked.mark {
+                SiteMark::New(_) => SiteKind::New,
+                SiteMark::NotPublic => SiteKind::NotPublic,
+            },
+        });
+    }
     if let Some(name) = &security {
         fields.push((
             name.clone(),
@@ -760,6 +914,7 @@ pub fn approval_form(
             audience,
             security,
             source,
+            sites: boxed,
         }],
     })
 }

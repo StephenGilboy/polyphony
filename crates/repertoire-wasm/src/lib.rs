@@ -378,7 +378,8 @@ pub fn approval(
 /// (`security_unconfirmed`). Nor is it when the Source label needs its box by
 /// `labels` (a [`LabelsWire`]) and `confirmed` doesn't say `source`
 /// (`source_unconfirmed`), or is a known one spelled another way
-/// (`use_known_label`).
+/// (`use_known_label`). Each site that needs its box must be among
+/// `confirmed`'s `sites`, in a box that said as much, else `site_unconfirmed` (D-451).
 #[wasm_bindgen]
 pub fn publish(
     config: &str,

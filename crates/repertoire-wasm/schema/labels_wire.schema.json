@@ -1,18 +1,32 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "LabelsWire",
-  "description": "The Source labels on published Lessons, for the rule on a label's own\nbox (D-450).",
+  "description": "The Source labels on published Lessons and the sites they link to, for the\nrules on a label's and a site's own box (D-450, D-451).",
   "type": "object",
   "properties": {
     "public": {
-      "description": "Those on public Lessons.",
+      "description": "The labels on public Lessons.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "public_sites": {
+      "description": "The links' hosts of public Lessons.",
       "type": "array",
       "items": {
         "type": "string"
       }
     },
     "used": {
-      "description": "Those on any Lesson the caller may see.",
+      "description": "The labels on any Lesson the caller may see.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "used_sites": {
+      "description": "The links' hosts of any Lesson the caller may see.",
       "type": "array",
       "items": {
         "type": "string"
@@ -22,6 +36,8 @@
   "additionalProperties": false,
   "required": [
     "used",
-    "public"
+    "public",
+    "used_sites",
+    "public_sites"
   ]
 }
