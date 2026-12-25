@@ -11,7 +11,7 @@ import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { renderGrants, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
-import { fermataSite } from "../fixtures/a11y-site.ts";
+import { consentQuestion, fermataSite } from "../fixtures/a11y-site.ts";
 
 const TOKEN = "t".repeat(43);
 const LINK = `/oauth/link/${TOKEN}`;
@@ -180,5 +180,40 @@ test("security: given a page whose URL holds a Sign-in link's token, when the br
   } finally {
     site.server.close();
     other.server.close();
+  }
+});
+
+// FER-0017 (D-449, D-123): the Owner's question by keyboard alone. Nothing is selected, the browser never stops the form, and our own error takes focus.
+test("given the consent page's question, when the Owner presses Approve without an answer and then answers with the keyboard, then each POST says the page and only what was chosen", async ({ page }) => {
+  let shown = renderConsent({ ...consentQuestion, action: LINK });
+  const site = await serve((path) => (path === LINK ? shown : undefined));
+  const posts = () => site.got.filter((g) => g.method === "POST");
+  try {
+    await page.goto(`${site.origin}${LINK}`);
+    const group = page.getByRole("radiogroup", { name: "Will any of your agents use this app?" });
+    const yes = page.getByRole("radio", { name: "Yes, even if I use it too" });
+    const onlyMe = page.getByRole("radio", { name: "No, only me" });
+    await expect(group).toBeVisible();
+    await expect(yes).not.toBeChecked();
+    await expect(onlyMe).not.toBeChecked();
+    shown = renderConsent({ ...consentQuestion, action: LINK, problem: "no-answer" });
+    await page.getByRole("button", { name: "Approve" }).press("Enter");
+    await expect.poll(() => posts().length).toBe(1);
+    expect(posts()[0]?.body).toBe("page=question&decision=approve");
+    expect(posts()[0]?.headers.origin).toBe(site.origin);
+
+    await expect(page.locator(".error-summary")).toBeFocused();
+    await expect(group).toHaveAttribute("aria-invalid", "true");
+    for (const answer of [yes, onlyMe]) await expect(answer).toHaveAccessibleDescription(/^Say if any of your agents will use this app /);
+    await expect(yes).not.toBeChecked();
+    await page.getByRole("link", { name: "Say if any of your agents will use this app" }).press("Enter");
+    await expect(yes).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(yes).toBeChecked();
+    await page.getByRole("button", { name: "Approve" }).press("Enter");
+    await expect.poll(() => posts().length).toBe(2);
+    expect(posts()[1]?.body).toBe("page=question&agents=yes&decision=approve");
+  } finally {
+    site.server.close();
   }
 });

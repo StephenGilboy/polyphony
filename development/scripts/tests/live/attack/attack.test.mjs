@@ -79,6 +79,8 @@ function fakeStaging({ bad = null, mail = true } = {}) {
       if (!same) return new Response("Open this link where you asked for it", { status: 403, headers });
       if (req.method === "GET") return new Response(`<p>live-check.example.com</p>${bad === "consent-name-unsaid" ? "" : "<p>This app chose its own name, and nobody has checked it.</p>"}<button name="decision" value="approve">${MARK}`, { status: 200, headers });
       if (l.used) return new Response("used", { status: 410 });
+      // FER-0017: an approval says which page it came from, and this Visitor's page asks nothing.
+      if (new URLSearchParams(await req.text()).get("page") !== "plain") return new Response("This page has changed.", { status: 409, headers });
       l.used = true;
       const code = fresh("code");
       codes.set(code, { query: l.query, used: false });

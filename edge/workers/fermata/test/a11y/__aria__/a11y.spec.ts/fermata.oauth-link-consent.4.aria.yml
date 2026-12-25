@@ -1,0 +1,51 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Another Example Site With Agents And A Rather Long Name
+- main:
+  - heading "Approve access" [level=1]
+  - region "A Fixture Client With A Long Descriptive Name":
+    - heading "A Fixture Client With A Long Descriptive Name" [level=2]
+    - paragraph:
+      - text: This app's details come from
+      - strong: client.example.test
+      - text: . Check that it's the app you meant.
+    - paragraph:
+      - text: If you approve, you go back to
+      - strong: 127.0.0.1:33418
+      - text: .
+    - radiogroup "Will any of your agents use this app?":
+      - text: Will any of your agents use this app?
+      - radio "Yes, even if I use it too"
+      - text: Yes, even if I use it too
+      - paragraph: The app gets these three, whatever it asked for. It can read Lessons, keep notes and propose Lessons. It can't publish.
+      - list:
+        - listitem:
+          - code: repertoire:propose
+          - text: (not asked for)
+        - listitem:
+          - code: repertoire:read
+          - text: (not asked for)
+        - listitem:
+          - code: repertoire:shelf
+          - text: (not asked for)
+      - paragraph: This is private access. After you approve, you'll be asked for a code from your authenticator app.
+      - radio "No, only me"
+      - text: No, only me
+      - paragraph:
+        - text: The app gets everything it asked for, and so does anything that uses the app. That includes things your agents don't need.
+        - strong: It can publish in your name.
+      - list:
+        - listitem:
+          - code: fugue:write
+        - listitem:
+          - code: tonic:write
+      - paragraph: This is private access. After you approve, you'll be asked for a code from your authenticator app.
+    - paragraph:
+      - strong: Approving sends access to a program on this device.
+      - text: Any program here could be using this app's name. Approve only if you started this sign-in yourself, just now.
+    - paragraph: Didn't start this? Choose Deny. Nothing is granted.
+    - button "Approve"
+    - button "Deny"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.
