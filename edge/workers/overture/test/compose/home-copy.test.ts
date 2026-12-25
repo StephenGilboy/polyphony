@@ -6,7 +6,7 @@ import { env } from "cloudflare:workers";
 import type { MotifState } from "@polyphony/counterpoint";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PagesConfig } from "../../src/domain/compose/config.ts";
-import { RestingKeys } from "../../src/domain/compose/resting.ts";
+import { restingTables } from "../../src/domain/compose/resting.ts";
 import type { PageName } from "../../src/domain/compose/source.ts";
 import { serveFuguePage } from "../../src/shell/pages/fugue.ts";
 import { HOME_COPY_KEY, homeCopy } from "../../src/shell/pages/home-copy.ts";
@@ -47,7 +47,7 @@ function world() {
     kv: KV as unknown,
     calls: [] as string[],
     logged: [] as [string, string | null][],
-    resting: new RestingKeys(PAGES),
+    resting: restingTables(PAGES),
     /** KV as this page has it, telling which of its methods were called. */
     counted: (over: Partial<Record<"get" | "put" | "delete", () => Promise<unknown>>> = {}) => {
       const call = (m: "get" | "put" | "delete") => (...args: unknown[]) => (w.calls.push(m), over[m]?.() ?? (KV[m] as (...a: unknown[]) => Promise<unknown>).apply(KV, args));

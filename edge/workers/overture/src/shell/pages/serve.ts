@@ -14,7 +14,7 @@ export interface PageToServe extends Asked {
 
 /** The page as a Response's parts, or null when nothing of it is the Viewer's to see. */
 export async function servePage(publicChat: unknown, page: PageToServe, log: PageLog, deps: PageDeps = {}): Promise<ServedPage | null> {
-  const visit = openVisit(publicChat, page, log, deps);
+  const visit = openVisit(publicChat, page.input.place, page, log, deps);
   const { read, copies, keep } = await askPanels(visit, page.input, page.blocksText).done;
   keep();
   const composed = composePage({ ...page.input, answer: read.answer, copies, outcomeOf: outcomesUnder(page.pages), now: Math.floor(visit.now() / 1000) });

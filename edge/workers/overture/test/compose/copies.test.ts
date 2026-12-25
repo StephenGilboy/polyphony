@@ -5,7 +5,7 @@
 import { type MotifHealth, type MotifState, type PageBlock, type PanelArgs, type ReadResult, type Registry, type ViewerTier, copyKey, planPage } from "@polyphony/counterpoint";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PagesConfig } from "../../src/domain/compose/config.ts";
-import { RestingKeys } from "../../src/domain/compose/resting.ts";
+import { restingTables } from "../../src/domain/compose/resting.ts";
 import { copyStore } from "../../src/shell/pages/copies.ts";
 import { copyKeys } from "../../src/shell/pages/outcomes.ts";
 import { servePage } from "../../src/shell/pages/serve.ts";
@@ -52,7 +52,11 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
     cadence: null as null | ((refresh: boolean) => Promise<unknown>),
     calls: [] as Call[],
     logged: [] as { outcome: string; line: PageLine }[],
-    resting: new RestingKeys(PAGES),
+    tables: restingTables(PAGES),
+    /** The Resting table of this page's place. */
+    get resting() {
+      return w.tables[w.place];
+    },
     store: copyStore(environment, "https://site.example", PAGES.copyStaleSecs),
     copies: async () => Object.fromEntries([...(await w.store.find([LATEST_KEY, PROFILE_KEY], 1_000))].map(([k, c]) => [k === LATEST_KEY ? "latest" : "profile", c])),
     pass: (secs: number) => void (w.ms += secs * 1000),
@@ -82,7 +86,7 @@ function world(blocks: readonly PageBlock[] = [LATEST]) {
         w,
         { input: pageInput({ place: w.place, kinds: KINDS, tier: w.tier, own: w.blocks.filter((b) => b.type === "own").map((_b, i) => own("motif", `o${i}`)) }), blocksText: JSON.stringify({ place: w.place, blocks: w.blocks }), pages: PAGES, environment, origin: "https://site.example", format: "markdown", hsts: true, startedMs: w.ms },
         (outcome, line) => w.logged.push({ outcome, line }),
-        { waitUntil: (p) => work.push(p), now: () => w.ms, resting: w.resting },
+        { waitUntil: (p) => work.push(p), now: () => w.ms, resting: w.tables },
       );
       const done = Promise.all(work);
       if (!leave) await done;
@@ -564,7 +568,7 @@ describe("given what OVT-0010's review asked to pin (OVT-0011)", () => {
     expect(JSON.stringify(w.logged)).not.toContain(LATEST_KEY);
   });
 
-  it("then an isolate's requests share one Resting table", async () => {
+  it("then an isolate's requests for one place share a Resting table", async () => {
     const skipped: unknown[] = [];
     const down = {
       readPage: (text: string, _ms: number, skip: readonly string[]) => {
