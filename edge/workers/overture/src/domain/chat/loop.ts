@@ -7,6 +7,7 @@
 // is asked once more with no Tools, so it answers with what it has. A model
 // that answers before any Tool has answered is asked again with a Tool call
 // required, once a turn at most, and text it still writes from nothing is never shown (FU-828).
+import { reportedUsage } from "./cap.ts";
 import { codePoints } from "./limits.ts";
 
 /** An MCP Tool as PublicChat lists it (OVT-0003). */
@@ -70,7 +71,7 @@ export function opening(system: string, history: readonly { role: "user" | "assi
 
 const sound = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 
-/** The usage a Workers AI answer reports: the larger of total_tokens and prompt plus completion tokens, whichever are reported, else null. */
+/** The usage a Workers AI answer reports: the larger of total_tokens and prompt plus completion tokens, whichever are reported, or null when that isn't a usable figure (cap.ts). */
 export function usageOf(usage: unknown): number | null {
   if (usage === null || typeof usage !== "object") return null;
   const u = usage as Record<string, unknown>;
@@ -79,7 +80,7 @@ export function usageOf(usage: unknown): number | null {
   const c = sound(u["completion_tokens"]);
   const sum = p !== null && c !== null ? p + c : null;
   // Both reported: settle the larger, so a short total never undercounts.
-  return total === null ? sum : sum === null ? total : Math.max(total, sum);
+  return reportedUsage(total === null ? sum : sum === null ? total : Math.max(total, sum));
 }
 
 function callOf(v: unknown): (Omit<ToolCall, "id"> & { readonly id: string | null }) | null {

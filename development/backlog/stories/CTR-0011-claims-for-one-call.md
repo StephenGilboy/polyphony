@@ -3,6 +3,7 @@ id: CTR-0011
 context: Contract
 epic: CTR
 title: Signed claims are for one call - its Tool, its arguments and only the Scope it needs
+status: done
 type: security
 wave: null   # after CTR-0010, CAD-0012 and CAD-0013
 branch: story/CTR-0011-claims-for-one-call
