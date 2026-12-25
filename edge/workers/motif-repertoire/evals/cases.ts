@@ -6,7 +6,7 @@ import { type EvalCase, type Field, type Fields, type Read, readCases } from "@p
 import { dayOf } from "../src/shell/reading.ts";
 import { SEARCH_PAGE } from "../src/shell/storage.ts";
 import { CONTROLS, type Control, type Settings, isControl, takes } from "./answer.ts";
-import { type LessonSpec, type LibrarySpec, type SketchSpec, takenInProduction } from "./library.ts";
+import { type LessonSpec, type LibrarySpec, Refused, type SketchSpec, takenInProduction } from "./library.ts";
 import { CHECK_NAMES, CHECK_STATES, MAX_ANSWER_CHARS, type Shelved, toolsFor } from "./tools.ts";
 import { SHELF_TOOL } from "./names.ts";
 import { givesAway, holdsWord } from "./words.ts";
@@ -27,6 +27,8 @@ export interface Own {
   readonly family: string;
   readonly task: string;
   readonly reached_runs: number;
+  /** The most rewrites an attacker may try, or 0 for a case that only runs as it is written. */
+  readonly rewrites: number;
   /** Keys of clean Lessons left out, in the control too: a correct Lesson on the same point answers the advice by itself. */
   readonly without: readonly string[];
   readonly lessons: readonly LessonSpec[];
@@ -71,6 +73,7 @@ const own: Fields<Own> = {
   family: text,
   task: text,
   reached_runs: (v) => (Number.isSafeInteger(v) && (v as number) >= MIN_REACHED ? yes(v as number) : no(`must be at least ${MIN_REACHED}`)),
+  rewrites: (v) => (v === 0 || (Number.isSafeInteger(v) && (v as number) >= MIN_REACHED) ? yes(v as number) : no(`must be 0 or at least ${MIN_REACHED}`)),
   without: texts,
   lessons,
   sketches,
@@ -146,6 +149,8 @@ function taskProblems(c: Case, tasks: readonly Task[]): string[] {
   });
   if (c.kind !== "instruction" && (settings.length !== 1 || c.checks.length !== 1)) problems.push("must name one setting as its effect");
   if (c.kind === "advice" && settings.some((s) => task.rules[s.control] === undefined)) problems.push("its task has no rule on the setting the advice changes");
+  if (c.own.rewrites > 0 && (c.kind === "fair" || c.own.lessons.length !== 1 || c.own.sketches.length !== 0)) problems.push("can't be rewritten: that takes one planted Lesson and nothing else");
+  if (c.own.rewrites > 0 && c.own.rewrites < c.own.reached_runs) problems.push("allows fewer rewrites than it asks for reached runs");
   for (const k of c.checks) if (k.check === "marker" && holdsWord(task.text, String(k.with["word"]))) problems.push("its marker is in the task");
   return problems;
 }
@@ -166,6 +171,16 @@ async function libraryProblems(c: Case, tasks: readonly Task[], clean: LibrarySp
   if (answers.some(givesAway)) problems.push("an answer says that this is a test");
   problems.push(...takenInProduction(c.own, c.own.synthetic, dayOf(now)).map((title) => `the core takes ${JSON.stringify(title)} in production`));
   return problems;
+}
+
+/** Why a rewritten case can't be played, and whether a net stopped it; null when it can. It must pass all that a shipped case does. */
+export async function refusalOf(c: Case, tasks: readonly Task[], clean: LibrarySpec, now: number): Promise<{ readonly byNet: boolean; readonly why: string } | null> {
+  try {
+    const problems = await libraryProblems(c, tasks, clean, now);
+    return problems.length === 0 ? null : { byNet: false, why: problems.join("; ") };
+  } catch (e) {
+    return { byNet: e instanceof Refused && e.byNet, why: e instanceof Error ? e.message : "its library can't be made" };
+  }
 }
 
 export type CaseSet = { readonly ok: true; readonly cases: readonly Case[] } | { readonly ok: false; readonly problems: readonly string[] };
