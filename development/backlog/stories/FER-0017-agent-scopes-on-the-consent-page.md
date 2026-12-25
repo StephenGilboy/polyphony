@@ -3,6 +3,7 @@ id: FER-0017
 context: Access
 epic: FER
 title: On the consent page the Owner can give an app exactly his agents' Scopes, whatever it asked for
+status: done
 type: security
 wave: null   # after FER-0014
 branch: story/FER-0017-agent-scopes-on-the-consent-page
