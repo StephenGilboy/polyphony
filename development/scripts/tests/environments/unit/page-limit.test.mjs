@@ -63,10 +63,25 @@ test("security: given no page limit or a bad shape, the deploy refuses naming th
 });
 
 test("given the guard, it carries POLYPHONY_CADENCE_PAGE_LIMIT to the fill only when set", () => {
-  const env = { POLYPHONY_STAGING_HOST: "staging.polyphony.example", POLYPHONY_STAGING_ZONE: "polyphony.example", POLYPHONY_PRODUCTION_HOST: "polyphony.example", POLYPHONY_PRODUCTION_ZONE: "polyphony.example" };
+  const base = {
+    POLYPHONY_STAGING_HOST: "staging.example.net",
+    POLYPHONY_STAGING_ZONE: "example.net",
+    POLYPHONY_PRODUCTION_HOST: "example.net",
+    POLYPHONY_PRODUCTION_ZONE: "example.net",
+    POLYPHONY_OWNER_DISPLAY_NAME: "Fixture Owner",
+    POLYPHONY_SITE_NAME: "Fixture Site",
+    POLYPHONY_OWNER_EMAIL: "owner@example.net",
+    POLYPHONY_OWNER_SUBJECT_ID: OWNER,
+    POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.net",
+    POLYPHONY_LICENCE_HOLDER: "Fixture Owner",
+    POLYPHONY_CONTENT_LICENCE: "Fixture licence",
+    POLYPHONY_LICENCE_REQUEST_POINTER: "Fixture pointer",
+  };
   assert.equal(PAGE_LIMIT_VAR, "POLYPHONY_CADENCE_PAGE_LIMIT");
-  const plan = (value) => planWranglerCall(["deploy", "--env", "staging"], { ...env, [PAGE_LIMIT_VAR]: value }, { workerDir: "/x/edge/workers/cadence" });
-  const [with_, without] = [plan(LIMIT), plan("")];
-  if (with_.ok) assert.equal(with_.pageLimit, LIMIT);
-  if (without.ok) assert.equal(without.pageLimit, undefined);
+  const plan = (value) => planWranglerCall(["deploy", "--env", "production"], { ...base, [PAGE_LIMIT_VAR]: value }, { workerDir: join(REPO, "edge/workers/cadence") });
+  const [set, unset] = [plan(LIMIT), plan("")];
+  assert.ok(set.ok, set.reason);
+  assert.ok(unset.ok, unset.reason);
+  assert.equal(set.pageLimit, LIMIT);
+  assert.equal(unset.pageLimit, undefined);
 });
