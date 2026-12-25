@@ -203,7 +203,8 @@ describe("security: PublicChat (OVT-0003)", () => {
 });
 
 describe("PublicChat (OVT-0003)", () => {
-  it("lists exactly what /mcp lists for a Grant holding the chat model Scope set", async () => {
+  // The chat model Scope set holds cadence:read (Public, Read), but the chat reaches Motifs only (CAD-0008).
+  it("lists exactly what /mcp lists for a Grant holding the chat model Scope set, less Cadence's own Tool", async () => {
     const scopes = chatModelScopes();
     if (!scopes.ok) throw new Error("chatModelScopes");
     const env = freshEnv();
@@ -213,10 +214,15 @@ describe("PublicChat (OVT-0003)", () => {
       { jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} } } },
       { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list", authorization: `Bearer ${testToken("chatset")}` },
     );
-    const mcp = ((await r.json()) as { result: { tools: unknown[] } }).result.tools;
+    const mcp = ((await r.json()) as { result: { tools: { name: string }[] } }).result.tools;
     const listed = parse(await chat().listTools(env)) as { tools: unknown[] };
-    expect(mcp.length).toBeGreaterThan(0);
-    expect(listed.tools).toEqual(mcp);
+    expect(mcp.map((t) => t.name)).toContain("cadence.motifs");
+    expect(listed.tools.length).toBeGreaterThan(0);
+    expect(listed.tools).toEqual(mcp.filter((t) => t.name !== "cadence.motifs"));
+  });
+
+  it("security: given the chat calls cadence.motifs, then it is an unknown Tool, whatever the arguments (CAD-0008)", async () => {
+    for (const args of ["{}", '{"motif":"vault"}']) expect(parse(await chat().callTool(freshEnv(), "cadence.motifs", args, RID))).toEqual(UNKNOWN_TOOL);
   });
 
   it("given no bound Motif offers a Tool the chat may read, then listTools() answers no Tools", async () => {
