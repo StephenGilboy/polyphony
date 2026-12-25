@@ -1712,9 +1712,13 @@ guard = "the account's master key isn't shown as it is typed"
 unproven = "FU-1014"
 
 [[B26]]
-guard = "the setup stores no key that is wider than asked or whose file isn't locked"
+guard = "the setup stores no adding key that can do more than add files, and no keys when a file added with them isn't locked"
 test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
 name = "security: given new keys that fail their trial, then none is stored, they are deleted, and the ones in use still work"
+
+[[B26]]
+guard = "the setup stores no listing or reading key that can do more than asked, and no key with a wider bucket or prefix"
+unproven = "FU-1027"
 
 [[B26]]
 guard = "new Backblaze keys leave no older one alive"
@@ -1737,9 +1741,13 @@ test = "development/scripts/tests/deploy/unit/outside-store.test.mjs"
 name = "security: given a bucket someone loosened, then its lock, privacy and limit are put back before a key is made for it"
 
 [[B26]]
-guard = "no job reads the Backblaze key that opens copies"
+guard = "no job of the deploy reads the Backblaze key that opens copies"
 test = "development/scripts/tests/deploy/unit/config.test.mjs"
 name = "security: given each job, only staging and production hold the key that adds files at Backblaze, and none reads the one that opens them"
+
+[[B26]]
+guard = "no other workflow's job reads the Backblaze key that opens copies"
+unproven = "FU-977"
 
 [[B26]]
 guard = "the deploy refuses the account's master key as the Worker's"
