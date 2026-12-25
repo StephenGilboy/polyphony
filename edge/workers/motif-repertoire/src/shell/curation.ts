@@ -65,10 +65,10 @@ function othersThan(i: number, all: readonly ProposalBeside[]): ProposalBeside[]
 /**
  * repertoire.import: each Proposal through the core's propose (both nets;
  * synthetic refused in production, a new Source label only in D-450's
- * shape and spelling) and the approval form's link check
+ * shape and spelling, a new Evidence site only in D-451's shape) and the approval form's link check
  * (CTR-0010's rule). Every one is checked before the answer, so one refused
  * import names them all (REP-0020). Only once all pass, each one's closest
- * Lessons, flag, new Themes and new Source label (compared across the batch);
+ * Lessons, flag, new Evidence sites, and new Themes and new Source label (compared across the batch);
  * all of them stored in one guarded batch with a log row each, or none.
  * One that is already open is not stored again but named in the answer, so
  * the same call can be repeated (FU-881). Which those are is known only
@@ -82,7 +82,7 @@ async function importTool(ctx: ToolContext, texts: readonly string[], audiences:
   const refused: RefusedProposal[] = [];
   const [used, inPublic] = await Promise.all([ctx.store.inUse(audiences), ctx.store.inPublic()]);
   for (const [i, text] of texts.entries()) {
-    const proposed = propose(ctx.config, text, [], used.labels, contextFor(ctx));
+    const proposed = propose(ctx.config, text, [], used, contextFor(ctx));
     if (!proposed.ok) {
       const one = refusedProposal(i, proposed.error);
       if (one === undefined) return failure(proposed.error);

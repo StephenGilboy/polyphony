@@ -1,8 +1,8 @@
 //! The Owner's Library config (D-349, D-104): the starting Themes, if any, and
-//! which Themes touch security, the Source labels, the Evidence host allowlist,
+//! which Themes touch security, the starting Source labels and Evidence sites,
 //! the private terms the shareable net refuses and the content licence. Only
-//! the two starting lists, `themes` and `source_labels`, may be left out, and
-//! nothing has a default that names anyone; the repository holds only
+//! the three starting lists, `themes`, `source_labels` and `evidence_hosts`,
+//! may be left out, and nothing has a default that names anyone; the repository holds only
 //! synthetic samples. Its numbers are constants (D-451): a config from before
 //! may still hold them, and nothing reads them (`UNREAD`).
 
@@ -75,7 +75,7 @@ fn slug(s: &str, max: usize) -> Result<(), Rule> {
     }
 }
 
-/// A host on the Evidence allowlist: a lowercase DNS name with at least
+/// The host of a starting Evidence site: a lowercase DNS name with at least
 /// one dot, labels of letters, digits and `-`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(transparent)]
@@ -151,7 +151,8 @@ impl RepertoireConfig {
     pub fn source_labels(&self) -> &[SourceLabel] {
         &self.source_labels
     }
-    /// The Evidence host allowlist.
+    /// The hosts of the starting Evidence sites (D-451): known before any
+    /// Lesson links to them. May be empty.
     pub fn evidence_hosts(&self) -> &[Host] {
         &self.evidence_hosts
     }
@@ -188,12 +189,7 @@ impl Synthetic for RepertoireConfig {
     }
 }
 
-const REQUIRED: &[&str] = &[
-    "security_themes",
-    "evidence_hosts",
-    "private_terms",
-    "content_licence",
-];
+const REQUIRED: &[&str] = &["security_themes", "private_terms", "content_licence"];
 /// The numbers a config held before they were constants (D-451). Taken, so
 /// that a stored config still works and older code can be rolled back to, and
 /// never read, whatever they hold. FU-1006 refuses them again.
@@ -206,6 +202,7 @@ const UNREAD: [&str; 4] = [
 const OPTIONAL: &[&str] = &[
     "themes",
     "source_labels",
+    "evidence_hosts",
     "synthetic",
     UNREAD[0],
     UNREAD[1],
@@ -259,9 +256,10 @@ fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
             SourceLabel::check,
         ),
     };
-    let evidence_hosts = obj
-        .get("evidence_hosts")
-        .and_then(|v| list(p, v, "$.evidence_hosts", MAX_EVIDENCE_HOSTS, 0, Host::check));
+    let evidence_hosts = match obj.get("evidence_hosts") {
+        None => Some(Vec::new()),
+        Some(v) => list(p, v, "$.evidence_hosts", MAX_EVIDENCE_HOSTS, 0, Host::check),
+    };
     let private_terms = obj.get("private_terms").and_then(|v| {
         list(
             p,

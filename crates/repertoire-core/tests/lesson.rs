@@ -203,11 +203,14 @@ mod proposals {
     }
 
     #[test]
-    fn an_evidence_link_off_the_allowlist_or_not_plain_https_is_refused() {
-        let r = check(&with("evidence", json!([{"link": "https://evil.test/x"}])))
-            .err()
-            .unwrap_or_default();
-        assert_eq!(r, vec![("$.evidence[0].link".into(), Rule::HostNotAllowed)]);
+    fn an_evidence_link_that_is_not_plain_https_is_refused_and_a_new_site_is_not() {
+        assert!(
+            check(&with(
+                "evidence",
+                json!([{"link": "https://docs.example.net/x"}])
+            ))
+            .is_ok()
+        );
         for bad in [
             "http://github.com/x",
             "https://user@github.com/x",

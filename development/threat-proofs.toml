@@ -1443,6 +1443,16 @@ guard = "the Proposal lists never name a new Evidence site"
 test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
 name = "security: given links to new sites, then repertoire.proposals gives each one's place and close known sites, never its name"
 
+[[B23]]
+guard = "a new Evidence site has a closed shape"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given a site in another script's spelling, on a private network or too long for its box, then the import is refused by place, holds none of the name, and nothing is stored"
+
+[[B23]]
+guard = "the name of an Evidence site the config doesn't name goes through both nets"
+test = "edge/workers/motif-repertoire/test/new-sites.test.ts"
+name = "security: given a site whose name is an instruction, a Tool's or a private term, then the import is refused and the answer holds none of it"
+
 # ---- B24 Repertoire → every agent that reads a Lesson (Visitors' agents, the chat model, the Owner's builders in every project)
 
 [[B24]]

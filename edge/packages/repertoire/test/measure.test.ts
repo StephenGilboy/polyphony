@@ -4,7 +4,7 @@
 // guide.
 import { lessons, propose } from "@polyphony/repertoire";
 import { describe, expect, it } from "vitest";
-import { CHAT, CONFIG, CONTEXT, IDS, LOCAL, PROPOSAL, RECORDS, TODAY, value } from "./helpers";
+import { CHAT, CONFIG, CONTEXT, IDS, LOCAL, IN_USE, PROPOSAL, RECORDS, TODAY, value } from "./helpers";
 
 function stats(times: number[]): string {
   const sorted = [...times].sort((a, b) => a - b);
@@ -26,7 +26,7 @@ describe("1,000 calls each", () => {
       expect(value(lessons(CHAT, IDS, RECORDS, TODAY, LOCAL)).found.length).toBeGreaterThan(0);
       read.push(performance.now() - t);
       t = performance.now();
-      value(propose(CONFIG, PROPOSAL, [], [], CONTEXT));
+      value(propose(CONFIG, PROPOSAL, [], IN_USE, CONTEXT));
       write.push(performance.now() - t);
     }
     console.log(`TIMING lessons ${stats(read)}; propose ${stats(write)}`);

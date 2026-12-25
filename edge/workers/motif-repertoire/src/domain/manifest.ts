@@ -44,6 +44,9 @@ export const NEW_SOURCE = "New Source labels: the same, in new_source_label.";
 /** The same for the site an Evidence link goes to (D-451). */
 export const NEW_SITES = "Evidence links to a new site: their places and close known sites, in new_sites.";
 
+/** Where repertoire.import takes a Proposal, what its Evidence may link to (D-451): the Tool's own description has no room. */
+export const IMPORT_SITES = "An evidence link may go to a new site: new_sites in the answer gives its place and close known sites, and the Owner confirms the site by name when approving.";
+
 /** What the likely-duplicate and closest lists rest on, said wherever they are answered: a repeat in other words can be in neither (FU-865). */
 export const WORDS_ONLY = "These lists compare words only: an empty one doesn't mean the Lesson is new.";
 export const PROPOSALS_DESCRIPTION =
@@ -86,7 +89,7 @@ function curationTools(): ToolManifest["tools"] {
           proposals: {
             type: "array",
             minItems: 1,
-            items: { type: "string", description: `One Proposal as JSON text: title, what_happened, what_we_learned, applies_when, themes, basis, evidence, source_label, happened, supersedes, and optionally audience and review_note. ${LABELS}` },
+            items: { type: "string", description: `One Proposal as JSON text: title, what_happened, what_we_learned, applies_when, themes, basis, evidence, source_label, happened, supersedes, and optionally audience and review_note. ${LABELS} ${IMPORT_SITES}` },
           },
         },
         ["proposals"],

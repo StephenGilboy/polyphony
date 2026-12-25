@@ -96,8 +96,10 @@ pub enum Rule {
     InvalidDate,
     /// Not an `https` link with a plain host, no userinfo and no port.
     InvalidLink,
-    /// An Evidence link to a host off the allowlist.
-    HostNotAllowed,
+    /// An Evidence link to a new site whose name isn't in a new one's shape:
+    /// too long for its box, an `xn--` label, or an ending kept for special
+    /// use or common on private networks (D-451).
+    SiteShape,
     /// An Evidence item with both or neither of `link` and `described`.
     OneOf,
     /// The confirmed hash isn't the hash of the text being published.
@@ -189,7 +191,7 @@ impl Rule {
             Self::InvalidAudience => "invalid_audience",
             Self::InvalidDate => "invalid_date",
             Self::InvalidLink => "invalid_link",
-            Self::HostNotAllowed => "host_not_allowed",
+            Self::SiteShape => "site_shape",
             Self::OneOf => "one_of",
             Self::HashMismatch => "hash_mismatch",
             Self::SecurityUnconfirmed => "security_unconfirmed",

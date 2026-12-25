@@ -1,7 +1,7 @@
 // Generated from crates/repertoire-wasm/schema/approval.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
 
 /**
- * One Evidence item: a link to an allowlisted host, or one sentence
+ * One Evidence item: a link to an Evidence site (D-451), or one sentence
  * describing private evidence without identifying it (D-344).
  */
 export type Evidence =

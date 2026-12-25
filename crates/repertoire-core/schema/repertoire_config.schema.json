@@ -51,7 +51,7 @@
   ],
   "$defs": {
     "Host": {
-      "description": "A host on the Evidence allowlist: a lowercase DNS name with at least\none dot, labels of letters, digits and `-`.",
+      "description": "The host of a starting Evidence site: a lowercase DNS name with at least\none dot, labels of letters, digits and `-`.",
       "type": "string"
     },
     "Line200": {

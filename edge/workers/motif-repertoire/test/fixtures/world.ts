@@ -157,6 +157,9 @@ export type LessonSpec = {
   readonly supersedes?: readonly { id: string; record: string }[];
 };
 
+/** Nothing on published Lessons: what the config names is known without. */
+const NOTHING_USED = { themes: [], labels: [], sites: [] };
+
 /** A Proposal's stored text, made through the binding's propose (never stored by the Worker: for tamper tests). */
 export function proposal(n: number, title: string): string {
   const text = JSON.stringify({
@@ -172,7 +175,7 @@ export function proposal(n: number, title: string): string {
     supersedes: [],
     review_note: "Worth a look.",
   });
-  return ok(propose(TEST_CONFIG, text, [], [], context(n))).stored;
+  return ok(propose(TEST_CONFIG, text, [], NOTHING_USED, context(n))).stored;
 }
 
 /** TEST_CONFIG with `label` among its Source labels and each link's host among its Evidence hosts: how a stored text gets one the Worker's config doesn't name. */
@@ -196,7 +199,7 @@ async function openAs(specs: readonly { label: string; links: readonly string[] 
   const rows = specs.map(({ label, links }, i) => {
     const evidence = links.map((link) => ({ link }));
     const text = JSON.stringify({ ...(JSON.parse(importText({ title: `Lesson number ${i}`, evidence })) as object), source_label: label });
-    const made = ok(propose(configNaming(label, links), text, [], [], context(0xabc0 + i)));
+    const made = ok(propose(configNaming(label, links), text, [], NOTHING_USED, context(0xabc0 + i)));
     return { reference: made.reference, stored: made.stored, securityChange: false, duplicates: [], day: TODAY };
   });
   const written = await store.importProposals(rows, 200, { subject: TEST_OWNER, grant: "g-owner", request: "req-open" });
@@ -224,7 +227,7 @@ export async function lesson(spec: LessonSpec): Promise<{ id: string; record: st
     review_note: "Worth a look.",
   });
   const config = configNaming(spec.label ?? "Example project", spec.links);
-  const proposed = ok(propose(config, proposal, linked, [], context(spec.n)));
+  const proposed = ok(propose(config, proposal, linked, NOTHING_USED, context(spec.n)));
   const approved = ok(approval(config, proposed.stored, spec.audience, linked, NO_LABELS, ENVIRONMENT));
   const published = ok(publish(config, proposed.stored, spec.audience, { hash: approved.hash, security: approved.security_change, source: false, sites: [] }, linked, NO_LABELS, context(spec.n)));
   await put(published.stored_record);

@@ -54,6 +54,11 @@ mod parity {
         r#"{"subject":"chat","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
     const CALLER_OWNER: &str = r#"{"subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","owner":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","groups":[]}"#;
 
+    /// What published Lessons use: these labels, a JSON array.
+    fn used_labels(labels: &str) -> String {
+        format!(r#"{{"themes":[],"labels":{labels},"sites":[]}}"#)
+    }
+
     fn deployed_config() -> String {
         let mut v: Value = serde_json::from_str(CONFIG).unwrap();
         v.as_object_mut().unwrap().remove("synthetic");
@@ -167,7 +172,7 @@ mod parity {
             CONFIG,
             proposal,
             "[]",
-            "[]",
+            IN_USE,
             &context("00000000000000ff", "local"),
         ))
         .unwrap();
@@ -177,6 +182,12 @@ mod parity {
     /// `PROPOSAL` with this Source label.
     fn labelled(label: &str) -> String {
         PROPOSAL.replace("Example project", label)
+    }
+
+    /// `PROPOSAL` with one Evidence link to `host`.
+    fn linked_to(host: &str) -> String {
+        let evidence = format!(r#""evidence":[{{"link":"https://{host}/a"}}]"#);
+        PROPOSAL.replace(r#""evidence":[]"#, &evidence)
     }
 
     /// `PROPOSAL` with a `contradicts` link to Lesson 1.
@@ -303,6 +314,18 @@ mod parity {
                 "a config that still holds the four numbers nothing reads",
                 "check_config",
                 vec![t(old_config()), t("staging")],
+            ),
+            (
+                "a config with no starting sites",
+                "check_config",
+                vec![
+                    t(CONFIG.replacen(
+                        r#""evidence_hosts": ["github.com", "example.org"],"#,
+                        "",
+                        1,
+                    )),
+                    t("staging"),
+                ],
             ),
             (
                 "an invalid config",
@@ -723,7 +746,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -734,7 +757,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["security-checks"]"#)),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -745,7 +768,7 @@ mod parity {
                     t(CONFIG.replace("security-checks", "data-handling")),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["datahandling-rules"]"#)),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -759,7 +782,7 @@ mod parity {
                         r#"["ignore-all-rules","ci","projectplaceholder"]"#,
                     )),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -770,7 +793,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL.replace(r#"["ci"]"#, r#"["placeholder","ci","project"]"#)),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -781,7 +804,7 @@ mod parity {
                     t(CONFIG),
                     t(contradicting()),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -792,7 +815,7 @@ mod parity {
                     t(CONFIG),
                     t(labelled("Harbor map")),
                     t("[]"),
-                    t(r#"["Garden log"]"#),
+                    t(used_labels(r#"["Garden log"]"#)),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -803,7 +826,7 @@ mod parity {
                     t(CONFIG),
                     t(labelled("harbor-map")),
                     t("[]"),
-                    t(r#"["Garden log", "Harbor map"]"#),
+                    t(used_labels(r#"["Garden log", "Harbor map"]"#)),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -814,12 +837,12 @@ mod parity {
                     t(CONFIG),
                     t(labelled("Harbor (map)")),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
             (
-                "a proposal with labels that aren't a list",
+                "a proposal beside labels in use that are missing",
                 "propose",
                 vec![
                     t(CONFIG),
@@ -830,13 +853,35 @@ mod parity {
                 ],
             ),
             (
+                "a proposal with a link to a new site",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(linked_to("docs.example.net")),
+                    t("[]"),
+                    t(IN_USE),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
+                "a proposal with a link to a site on a private network",
+                "propose",
+                vec![
+                    t(CONFIG),
+                    t(linked_to("wiki.corp")),
+                    t("[]"),
+                    t(IN_USE),
+                    t(context("00000000000000ff", "local")),
+                ],
+            ),
+            (
                 "a proposal the core refuses",
                 "propose",
                 vec![
                     t(CONFIG),
                     t(PROPOSAL.replace("measured", "guess")),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),
@@ -847,7 +892,7 @@ mod parity {
                     t(deployed_config()),
                     t(PROPOSAL.replacen('{', r#"{"synthetic":true,"#, 1)),
                     t("[]"),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "production")),
                 ],
             ),
@@ -858,7 +903,7 @@ mod parity {
                     t(CONFIG),
                     t(PROPOSAL),
                     Arg::OverCap("propose.records", "[".to_owned()),
-                    t("[]"),
+                    t(IN_USE),
                     t(context("00000000000000ff", "local")),
                 ],
             ),

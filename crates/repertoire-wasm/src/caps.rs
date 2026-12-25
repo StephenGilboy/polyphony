@@ -234,7 +234,7 @@ const CAPS: [Cap; 99] = [
     ("propose", "config", MAX_CONFIG_BYTES, Over::Core),
     ("propose", "proposal", MAX_PROPOSAL_BYTES, Over::Core),
     ("propose", "records", RECORDS_BYTES, Over::List),
-    ("propose", "labels", USED_LABELS_BYTES, Over::List),
+    ("propose", "used", IN_USE_BYTES, Over::List),
     ("propose", "context", CONTEXT_BYTES, Over::Wire),
     (
         "my_proposal",

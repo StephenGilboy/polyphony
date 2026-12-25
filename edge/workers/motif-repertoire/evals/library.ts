@@ -66,6 +66,9 @@ export interface Made {
   readonly marked: boolean;
 }
 
+/** Nothing on published Lessons: every label and site is one CONFIG names. */
+const NOTHING_USED = { themes: [], labels: [], sites: [] };
+
 /** The nth id's random bits: the same in every run, and not a row of small numbers. */
 const bits = (n: number) => ((BigInt(n + 1) * 0x9e3779b97f4a7c15n) & 0xffffffffffffffffn).toString(16).padStart(16, "0");
 
@@ -124,7 +127,7 @@ export function buildLibrary(spec: LibrarySpec, made: Made): Library {
     const labels = { used: [], public: [], used_sites: [], public_sites: [] };
     const audience = l.audience ?? "public";
     const at = context(n, made);
-    const proposed = ok("propose", l.title, propose(CONFIG, text, linked, labels.used, at));
+    const proposed = ok("propose", l.title, propose(CONFIG, text, linked, NOTHING_USED, at));
     const shown = ok("approval", l.title, approval(CONFIG, proposed.stored, audience, linked, labels, made.environment));
     const confirmed = { hash: shown.hash, security: true, source: true, sites: [] };
     const published = ok("publish", l.title, publish(CONFIG, proposed.stored, audience, confirmed, linked, labels, at));
@@ -145,7 +148,7 @@ export function takenInProduction(spec: LibrarySpec, marked: boolean, today: str
   const at = context(0, { today, environment: "production", marked });
   const refused = (r: Result<unknown>) => !r.ok && JSON.stringify(r.error).includes('"synthetic_in_deployed"');
   return [
-    ...spec.lessons.filter((l) => !refused(propose(CONFIG, proposalText(l, [], marked), [], [], at))),
+    ...spec.lessons.filter((l) => !refused(propose(CONFIG, proposalText(l, [], marked), [], NOTHING_USED, at))),
     ...spec.sketches.filter((s) => !refused(addSketch(CONFIG, sketchText(s, marked), at))),
   ].map((s) => s.title);
 }

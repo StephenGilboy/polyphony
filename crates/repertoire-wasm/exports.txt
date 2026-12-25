@@ -21,7 +21,7 @@ my_proposal: stored environment
 oversized: entry argument
 proposal_summary: config stored records duplicates used beside environment
 proposal_view: stored environment
-propose: config proposal records labels context
+propose: config proposal records used context
 publish: config stored audience confirmed records labels context
 rewiden: config record audience confirmed public environment
 search_scope: caller

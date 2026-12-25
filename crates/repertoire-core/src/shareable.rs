@@ -75,8 +75,8 @@ pub(crate) fn shareable_text(text: &str, terms: &Terms) -> Result<(), Rule> {
     private(&folded, terms)
 }
 
-/// Checks a Theme or a Source label, or several joined by spaces (D-401,
-/// D-450): [`shareable_net`] as written and with the marks read as spaces, so
+/// Checks a Theme or a Source label, or several joined by spaces, or a site's
+/// name (D-401, D-450, D-451): [`shareable_net`] as written and with the marks read as spaces, so
 /// an honest long name is no opaque run; a name with a digit in it is one as
 /// written too, so a secret cut up by hyphens is caught; and a private term
 /// written as one word, whatever its capitals, since a Theme can't hold a
@@ -110,8 +110,13 @@ pub(crate) fn marks_as_spaces(text: &str) -> String {
 /// Checks an Evidence link, percent-decoded: the named credential shapes,
 /// email addresses and the private terms only. A version pinned with `@`
 /// in a path (`pkg@1.2.0`) reads as an email address: a known false
-/// positive, rare on allowlisted hosts.
+/// positive, whose sentence tells the Owner to describe such a link in words.
 pub fn shareable_link(url: &str, private_terms: &[&str]) -> Result<(), Rule> {
+    shareable_link_with(url, &Terms::new(private_terms))
+}
+
+/// [`shareable_link`] with the terms already folded.
+pub(crate) fn shareable_link_with(url: &str, terms: &Terms) -> Result<(), Rule> {
     // Decoding is repeated (at most four times) so `%2520` can't hide a
     // space behind a second layer.
     let mut decoded = url.to_owned();
@@ -131,7 +136,7 @@ pub fn shareable_link(url: &str, private_terms: &[&str]) -> Result<(), Rule> {
     if contains_email_address(&folded) || contains_email_address(&decoded) {
         return Err(Rule::EmailAddress);
     }
-    private(&folded, &Terms::new(private_terms))
+    private(&folded, terms)
 }
 
 /// `%XX` escapes decoded (invalid UTF-8 becomes U+FFFD), so

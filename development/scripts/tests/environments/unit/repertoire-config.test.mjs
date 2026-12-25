@@ -128,6 +128,28 @@ test("given a config that names no Source label, or not the one staging's seed u
   }
 });
 
+test("given a config with no evidence_hosts, or an empty list, with the four old numbers or without, it is taken in every environment (D-451)", () => {
+  const old = { shelf_expiry_days: 90, max_open_proposals: 50, max_import_batch: 25, approval_expiry_minutes: 15 };
+  for (const environment of REPERTOIRE_CONFIG_ENVIRONMENTS) {
+    for (const evidence_hosts of [["example.org"], [], undefined]) {
+      for (const numbers of [old, {}]) {
+        const r = readRepertoireConfig(library({ ...numbers, evidence_hosts }), SOURCES, environment);
+        assert.equal(r.ok, true, `${environment}, evidence_hosts: ${JSON.stringify(evidence_hosts)}: ${r.reason}`);
+      }
+    }
+  }
+});
+
+test("security: given a config without private_terms or security_themes, no environment takes it, whatever else it leaves out (D-451)", () => {
+  for (const environment of REPERTOIRE_CONFIG_ENVIRONMENTS) {
+    for (const name of ["private_terms", "security_themes"]) {
+      const r = readRepertoireConfig(library({ evidence_hosts: undefined, [name]: undefined }), SOURCES, environment);
+      assert.equal(r.ok, false, `${environment}, ${name}`);
+      assert.match(r.reason, new RegExp(name));
+    }
+  }
+});
+
 test("staging's seed config is synthetic, holds no private terms, and Repertoire's loader takes it on staging only", () => {
   const text = readFileSync(join(REPO, "development/live/repertoire/staging-seed/config.json"), "utf8");
   const v = JSON.parse(text);

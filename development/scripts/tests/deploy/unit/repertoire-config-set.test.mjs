@@ -93,6 +93,14 @@ test("given a staging config with no Source label, it is set: a label joins when
   assert.equal(sets(r.calls).length, 1);
 });
 
+test("given a config with no evidence_hosts, it is set in either environment: a site joins when its Lesson is published (D-451)", () => {
+  for (const env of ["staging", "production"]) {
+    const r = run({ argv: [env, "config.json"], text: library({ evidence_hosts: undefined }) });
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(sets(r.calls).length, 1);
+  }
+});
+
 test("given a staging config naming content_licence, it is refused naming it", () => {
   const licence = run({ text: library({ content_licence: "x" }) });
   assert.equal(licence.code, 1);
