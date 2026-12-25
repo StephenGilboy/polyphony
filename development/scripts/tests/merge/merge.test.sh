@@ -897,7 +897,7 @@ security_given_a_fix_pr_that_changes_an_owner_path_a_plan_or_a_story_when_it_is_
         edge/package.json edge/pnpm-workspace.yaml edge/pnpm-lock.yaml edge/.oxlintrc.json edge/tsconfig.base.json \
         edge/workers/demo/package.json edge/workers/demo/tsconfig.json edge/workers/demo/vitest.config.ts \
         edge/workers/demo/playwright.config.ts edge/packages/a11y-testkit/src/judge.ts edge/packages/testkit/test/x.test.ts \
-        edge/workers/demo/src/shell/backup.ts edge/packages/demo/src/package.json edge/workers/demo/src/node_modules/x/index.js \
+        edge/workers/demo/src/shell/backup.ts edge/packages/demo/src/package.json edge/workers/demo/src/node_modules/x/index.js edge/workers/demo/src/node_modules \
         edge/packages/tonic/src/domain/frame.ts edge/workers/cadence/src/domain/limits.ts edge/workers/overture/src/domain/config.ts \
         development/runbooks/x.md README.md development/backlog/pr-notes/FU-900.md development/backlog/followups.md; do
         n=$((n + 1))
@@ -1089,6 +1089,10 @@ security_given_an_import_that_only_looks_like_a_types_import_when_reach_is_taken
         'import { type A, a } from "../../../edge/workers/demo/src/a.ts";' \
         'export type { A }; import { a } from "../../../edge/workers/demo/src/a.ts";' \
         'import type { A } from "node:fs"; import { a } from "../../../edge/workers/demo/src/a.ts";' \
+        'const t = `
+export type {
+`
+import { a } from "../../../edge/workers/demo/src/a.ts";' \
         'export type { A }
 import "../../../edge/workers/demo/src/a.ts";'; do
         put development/live/x/index.mjs "$line"

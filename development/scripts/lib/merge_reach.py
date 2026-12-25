@@ -76,7 +76,7 @@ SCANNED = CODE + (".sh",)
 CARGO = re.compile(r"""\bcargo\b[^\n;]*?(?:["']?(?:-p|--package)["']?\s*[,=]?\s*["']?)([A-Za-z0-9_-]+)""")
 PATH_DEP = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(["'])([^"'\n]+)\1""")
-TYPES_ONLY = re.compile(r"""(?m)^(?:import|export)\s+type\s*\{[^}"';]*\}\s*from\s*(["'])[^"'\n]+\1;?$""")
+TYPES_ONLY = re.compile(r"""(?m)^(?:import|export)\s+type\s*\{[^{}"'`;]*\}\s*from\s*(["'])[^"'\n]+\1;?$""")
 NAMED_SCRIPT = re.compile(r"\b(development/scripts/[\w./-]+\.(?:mjs|js|ts))\b")
 NON_LITERAL = re.compile(r"""\b(?:import|require)\s*\(\s*(?!["'\s])""")
 # Files with an import that isn't a string literal, and every file it may

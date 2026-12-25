@@ -97,7 +97,8 @@ FIX_ALLOWED = (
 # check fails while any of them is open to a fix PR.
 FIX_ALLOWED_EXCEPT = (
     "*/.gitattributes",  # says how git checks files out and merges them
-    "*/node_modules/*",  # these two say which file an import by name loads
+    "*/node_modules",  # these three say which file an import by name loads
+    "*/node_modules/*",
     "*/package.json",
     "edge/packages/*testkit/*",
     "edge/packages/tonic/src/*",
